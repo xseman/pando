@@ -362,7 +362,7 @@ daemon saw it run in or found (`seen_env`) that no profile sets (`profiles`),
 named as in Usage (`proto.ConfigName`: `~/.claude-work` is _work_); the choice
 goes in `session.new`'s `env`. A profile is a block as Usage's wide layout
 draws its account (`roomRows`): its name over its plan beside a row per window,
-a meter, the share and the reset, or why its limits are not current; a blank
+a meter, the share and the reset, why its limits are not current over them; a blank
 between two. The rows under the first are `item.more`, drawn and selected with
 it (`item.part`, `modal.owner`). `●` marks
 the active one (`State.Active`, `item.lead`), which the picker opens on, and the
@@ -714,8 +714,8 @@ its limits; a narrower column puts them on a row of their own over its limits.
  ● default  5h     ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   8%  2h 20m  usLimit, the head: ● State.Active's
    Max 5x   7d     ▰▰▰▰▰▰▰▰▰┃▱▱▱▱▱▱▱▱▱  47% 21h 20m  the plan beside; ┃ a model's own (ticks)
                                                      usGap: before each account and agent but the first
-   nike     paused · sign-in lapsed until the agent  usNote: Account.Note, no limits
-   Team                                              usName: the plan alone
+   work     paused · sign-in lapsed until the agent  usNote: Account.Note over the last limits
+   Team     7d     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 100%  2d 19h  at its limit, its sign-in lapses until the reset
 
  ◎ Codex
    Free     30d    ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   0%  2d 23h  an only account: its plan in the column
@@ -729,6 +729,7 @@ its limits; a narrower column puts them on a row of their own over its limits.
                                           usGap: before each account and agent but the first
    work · Team 5x               paused
    sign-in lapsed until the agent runs    usNote: its explanation, for a note that has one
+   7d  ▰▰▰▰▰▰▰▰▰▰▰▰▰  100%  2d 19h          then the last limits
 
  ◎ Codex · Free                           an only account rides its agent's row
    30d ▱▱▱▱▱▱▱▱▱▱▱▱▱    0% 16d 11h

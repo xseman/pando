@@ -41,7 +41,7 @@ func usageModel(t *testing.T) *Model {
 
 // TestUsageView holds what the tab draws and does in a narrow column: an
 // agent's accounts each over a row per window, a model's own allowance a ┃ on
-// the window it shares, a stale one its reason in place of its limits, an only account on its agent's row; the
+// the window it shares, a stale one its reason over its last limits, an only account on its agent's row; the
 // cursor goes from account to account, and ⏎ makes one the account new
 // sessions start with.
 func TestUsageView(t *testing.T) {
@@ -65,12 +65,12 @@ func TestUsageView(t *testing.T) {
 		kinds[i] = r.kind
 	}
 
-	if want := []int{usAgent, usAccount, usLimit, usLimit, usGap, usAccount, usNote, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) {
+	if want := []int{usAgent, usAccount, usLimit, usLimit, usGap, usAccount, usNote, usLimit, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) {
 		t.Fatalf("rows %v, want %v", kinds, want)
 	}
 
-	if len(rows[3].ticks) != 1 || rows[3].ticks[0].Percent != 18 || !rows[8].solo || rows[0].solo || strings.Contains(out, " 18% ") || strings.Contains(out, " 30% ") {
-		t.Fatalf("7d row %+v, codex %+v, the first %+v, or a tick's or stale share drawn:\n%s", rows[3], rows[8], rows[0], out)
+	if len(rows[3].ticks) != 1 || rows[3].ticks[0].Percent != 18 || !rows[9].solo || rows[0].solo || strings.Contains(out, " 18% ") || !strings.Contains(out, " 30% ") {
+		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share drawn or the stale one not:\n%s", rows[3], rows[9], rows[0], out)
 	}
 
 	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "▰┃▰▰▰▰▰▰") {
@@ -117,14 +117,14 @@ func TestUsageView(t *testing.T) {
 	// A filter keeps the accounts it matches under their agent.
 	press(m, "ctrl+f", "w", "o", "r", "k")
 
-	if got := m.us.rows(m); len(got) != 3 || got[1].acct.Name != ".claude-work" {
+	if got := m.us.rows(m); len(got) != 4 || got[1].acct.Name != ".claude-work" {
 		t.Fatalf("filtered rows %+v", got)
 	}
 }
 
 // TestUsageWide holds the tab in a column wide enough for its names' column:
 // an account's name over its plan beside its limits, ● the active one's, a
-// stale one's reason beside its name; the cursor's account tinted down all
+// stale one's reason beside its name over its last limits; the cursor's account tinted down all
 // its rows.
 func TestUsageWide(t *testing.T) {
 	m := usageModel(t)
@@ -139,6 +139,7 @@ func TestUsageWide(t *testing.T) {
 		" ● default       5h":                          "40%",
 		"Max 5x        7d":                             "┃",
 		"   .claude-work  paused · its sign-in lapsed": "",
+		"Team 5x       7d":                             "30%",
 		"   Free          30d":                         "0%",
 	} {
 		if !strings.Contains(lines[bodyY(t, m, want)], after) {
@@ -153,7 +154,7 @@ func TestUsageWide(t *testing.T) {
 		kinds[i] = r.kind
 	}
 
-	if want := []int{usAgent, usLimit, usLimit, usGap, usNote, usName, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) || !rows[1].head || rows[2].head || !rows[4].head || !rows[7].head {
+	if want := []int{usAgent, usLimit, usLimit, usGap, usNote, usLimit, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) || !rows[1].head || rows[2].head || !rows[4].head || !rows[7].head {
 		t.Fatalf("rows %v, want %v; heads %+v", kinds, want, rows)
 	}
 
@@ -305,8 +306,8 @@ func TestProfileRoom(t *testing.T) {
 
 	// A profile is Usage's block: its name over its plan beside a row per
 	// window, 5h over 7d, the meters and shares lined up, Fable's own limit
-	// a ┃ on the 7d meter, a blank between two profiles. Work's stale limits
-	// are not drawn, why instead, and ● marks the active one. The box ends
+	// a ┃ on the 7d meter, a blank between two profiles. Work says why its
+	// limits are stale over the last ones, and ● marks the active one. The box ends
 	// with the last profile's rows.
 	lines := strings.Split(v, "\n")
 	cell := func(s, sub string) int {
@@ -326,8 +327,8 @@ func TestProfileRoom(t *testing.T) {
 	if !strings.Contains(h5, " 40%    2d 2h") || !strings.Contains(d7, "Max 5x   7d ▰") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
 		cell(h5, "▰") != cell(d7, "▰") || cell(h5, "%") != cell(d7, "%") ||
 		strings.TrimSpace(gap) != "" ||
-		!strings.Contains(work, "● work     paused · its sign-in lapsed") || strings.Contains(work+plan, "%") ||
-		strings.TrimSpace(plan) != "Team 5x" || !strings.HasPrefix(strings.TrimSpace(rule), "├") {
+		!strings.Contains(work, "● work     paused · its sign-in lapsed") || strings.Contains(work, "%") ||
+		!strings.Contains(plan, "Team 5x  7d ▰") || !strings.Contains(plan, " 30%") || !strings.HasPrefix(strings.TrimSpace(rule), "├") {
 		t.Fatalf("the profiles' blocks:\n%s", strings.Join([]string{h5, d7, gap, work, plan, rule}, "\n"))
 	}
 

@@ -206,7 +206,7 @@ func windowLimit(limits []proto.Limit, window string) (proto.Limit, []proto.Limi
 // roomRows draw account a in a profile picker as Usage's wide layout does:
 // its name, marked ● when active, over its plan in nameW cells, beside a row
 // per window, its label in labelW cells, a meter of w cells, then the share
-// and the reset; why its limits are not current instead of them. Each row is
+// and the reset; why its limits are not current over them. Each row is
 // its left and its right.
 func roomRows(a proto.Account, name string, active bool, nameW, labelW, w int) [][2][]seg {
 	names := slices.DeleteFunc([]string{name, a.Plan}, func(s string) bool { return s == "" })
@@ -216,14 +216,14 @@ func roomRows(a proto.Account, name string, active bool, nameW, labelW, w int) [
 
 	if a.Note != "" {
 		rows = append(rows, [2][]seg{noteSegs(a.Note, labelW+1+w+13)})
-	} else {
-		for _, win := range roomWindows([]proto.Account{a}) {
-			l, ticks := windowLimit(a.Limits, win)
-			rows = append(rows, [2][]seg{
-				append([]seg{sg(pad(limitLabel(l), labelW, false)+" ", dim)}, limitMeter(w, l.Percent, ticks, fg(pal.accent))...),
-				{sg(fmt.Sprintf("%3.0f%%", l.Percent), levelStyle(l.Percent, plain)), sg(pad(until(l.Resets, now), 9, true), dim)},
-			})
-		}
+	}
+
+	for _, win := range roomWindows([]proto.Account{a}) {
+		l, ticks := windowLimit(a.Limits, win)
+		rows = append(rows, [2][]seg{
+			append([]seg{sg(pad(limitLabel(l), labelW, false)+" ", dim)}, limitMeter(w, l.Percent, ticks, fg(pal.accent))...),
+			{sg(fmt.Sprintf("%3.0f%%", l.Percent), levelStyle(l.Percent, plain)), sg(pad(until(l.Resets, now), 9, true), dim)},
+		})
 	}
 
 	for len(rows) < len(names) {
@@ -397,7 +397,8 @@ func blockNames(a proto.Account, solo bool) []string {
 
 // rows are each agent, then its accounts, a blank between two, with a row
 // per limit window, a model's own allowance a tick on the window it shares;
-// an account whose limits are not current says why instead. Wide, an
+// an account whose limits are not current says why over the ones last known,
+// which an account at its limit cannot outgrow until they reset. Wide, an
 // account's name and plan run down a column beside its limits, its first row
 // its head; narrow, they head its limits on a row of their own. A filter
 // keeps the accounts it matches.
@@ -431,20 +432,20 @@ func (v *usageView) rows(m *Model) []usRow {
 
 		block := len(out)
 
-		switch {
-		case a.Note == "":
-			for _, l := range a.Limits {
-				shared := slices.IndexFunc(out[block:], func(r usRow) bool { return r.lim.Window == l.Window && r.lim.Model == "" })
-				if l.Model != "" && shared >= 0 {
-					out[block+shared].ticks = append(out[block+shared].ticks, l)
-					continue
-				}
+		if a.Note != "" && (wide || strings.Contains(a.Note, ": ")) { // narrow, the word alone ends the account's row
+			out = append(out, usRow{kind: usNote, acct: a, solo: solo})
+		}
 
-				out = append(out, usRow{kind: usLimit, acct: a, solo: solo, lim: l})
+		for _, l := range a.Limits {
+			shared := slices.IndexFunc(out[block:], func(r usRow) bool {
+				return r.kind == usLimit && r.lim.Window == l.Window && r.lim.Model == ""
+			})
+			if l.Model != "" && shared >= 0 {
+				out[block+shared].ticks = append(out[block+shared].ticks, l)
+				continue
 			}
 
-		case wide || strings.Contains(a.Note, ": "): // narrow, the word alone ends the account's row
-			out = append(out, usRow{kind: usNote, acct: a, solo: solo})
+			out = append(out, usRow{kind: usLimit, acct: a, solo: solo, lim: l})
 		}
 
 		if !wide {
