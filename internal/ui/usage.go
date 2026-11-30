@@ -184,15 +184,15 @@ func roomWindows(accounts []proto.Account) []string {
 }
 
 // windowLimit is what a meter of limits on window shows: the limit every
-// model draws from, else the fullest of the models' own, the others as its
-// ticks. The zero limit for a window none of limits is on.
+// model draws from, else the fullest of the pools' and models' own, the
+// others as its ticks. The zero limit for a window none of limits is on.
 func windowLimit(limits []proto.Limit, window string) (proto.Limit, []proto.Limit) {
 	on := slices.DeleteFunc(slices.Clone(limits), func(l proto.Limit) bool { return l.Window != window })
 	if len(on) == 0 {
 		return proto.Limit{}, nil
 	}
 
-	i := slices.IndexFunc(on, func(l proto.Limit) bool { return l.Model == "" })
+	i := slices.IndexFunc(on, func(l proto.Limit) bool { return l.Model == "" && l.Pool == "" })
 	if i < 0 {
 		i = slices.Index(on, slices.MaxFunc(on, func(x, y proto.Limit) int { return cmp.Compare(x.Percent, y.Percent) }))
 	}
@@ -345,20 +345,22 @@ const (
 	usLimit          // one window of its allowance, or a model's own
 	usNote           // why its limits are not current
 	usName           // a row only the name column says something on, wide
+	usPool           // a pool's name over its limits, narrow
 	usGap            // the blank before an agent or account but the first
 )
 
 // usRow is a row of the view. acct is the account it belongs to, an agent's
 // first for its heading; solo marks an agent with one account, which has
-// nothing to pick. head is the row the cursor takes for its account; line is
-// the row's place in its account's block when wide, which the name column
-// reads (blockNames). ticks are the models' own allowances on the row's
-// window.
+// nothing to pick. pool is the pool of the account's block the row is in, ""
+// for the plan's own. head is the row the cursor takes for its account; line
+// is the row's place in its block when wide, which the name column reads
+// (names). ticks are the models' own allowances on the row's window.
 type usRow struct {
 	kind  int
 	acct  proto.Account
 	solo  bool
 	head  bool
+	pool  string
 	line  int
 	lim   proto.Limit
 	ticks []proto.Limit
@@ -383,25 +385,43 @@ func agentMark(agent string) seg {
 // inert reports a row the cursor passes over: all but an account's head.
 func (r usRow) inert() bool { return !r.head }
 
-// blockNames are what the wide layout's name column says down an account's
-// rows: its name, then its plan; an agent's only account its plan alone, as
-// the heading names the agent.
-func blockNames(a proto.Account, solo bool) []string {
-	names := []string{a.Name, a.Plan}
-	if solo {
-		names = names[1:]
+// names are what the wide layout's name column says down r's block: a
+// pool's name, else its account's name, then its plan; none for an agent's
+// only account, as the heading names the agent and the plan.
+func (r usRow) names() []string {
+	switch {
+	case r.pool != "":
+		return []string{r.pool}
+	case r.solo:
+		return nil
 	}
 
-	return slices.DeleteFunc(names, func(s string) bool { return s == "" })
+	return slices.DeleteFunc([]string{r.acct.Name, r.acct.Plan}, func(s string) bool { return s == "" })
+}
+
+// pools are the blocks of a's limits: the plan's own, then each pool in the
+// order its limits come.
+func pools(a proto.Account) []string {
+	out := []string{""}
+
+	for _, l := range a.Limits {
+		if !slices.Contains(out, l.Pool) {
+			out = append(out, l.Pool)
+		}
+	}
+
+	return out
 }
 
 // rows are each agent, then its accounts, a blank between two, with a row
-// per limit window, a model's own allowance a tick on the window it shares;
-// an account whose limits are not current says why over the ones last known,
-// which an account at its limit cannot outgrow until they reset. Wide, an
-// account's name and plan run down a column beside its limits, its first row
-// its head; narrow, they head its limits on a row of their own. A filter
-// keeps the accounts it matches.
+// per limit window labelled by the window alone, a model's own allowance a
+// tick on its pool's limit of the window, and each pool a block of its own
+// after the plan's; an account whose limits are not current says why over
+// the ones last known, which an account at its limit cannot outgrow until
+// they reset. Wide, an account's name and plan, and a pool's name, run down a
+// column beside its limits, the account's first row its head; narrow, they
+// head its limits on a row of their own. A filter keeps the accounts it
+// matches.
 func (v *usageView) rows(m *Model) []usRow {
 	var out []usRow
 
@@ -430,38 +450,50 @@ func (v *usageView) rows(m *Model) []usRow {
 			out = append(out, usRow{kind: usAccount, acct: a, head: true})
 		}
 
-		block := len(out)
+		first := len(out)
 
-		if a.Note != "" && (wide || strings.Contains(a.Note, ": ")) { // narrow, the word alone ends the account's row
-			out = append(out, usRow{kind: usNote, acct: a, solo: solo})
-		}
+		for _, pool := range pools(a) {
+			block := len(out)
 
-		for _, l := range a.Limits {
-			shared := slices.IndexFunc(out[block:], func(r usRow) bool {
-				return r.kind == usLimit && r.lim.Window == l.Window && r.lim.Model == ""
-			})
-			if l.Model != "" && shared >= 0 {
-				out[block+shared].ticks = append(out[block+shared].ticks, l)
+			switch {
+			case a.Note != "" && pool == "":
+				if wide || strings.Contains(a.Note, ": ") { // narrow, the word alone ends the account's row
+					out = append(out, usRow{kind: usNote, acct: a, solo: solo})
+				}
+
+			case pool != "" && !wide:
+				out = append(out, usRow{kind: usPool, acct: a, solo: solo, pool: pool})
+			}
+
+			for _, l := range a.Limits {
+				if l.Pool != pool {
+					continue
+				}
+
+				shared := slices.IndexFunc(out[block:], func(r usRow) bool { return r.kind == usLimit && r.lim.Window == l.Window && r.lim.Model == "" })
+				if l.Model != "" && shared >= 0 {
+					out[block+shared].ticks = append(out[block+shared].ticks, l)
+					continue
+				}
+
+				out = append(out, usRow{kind: usLimit, acct: a, solo: solo, pool: pool, lim: l})
+			}
+
+			if !wide {
 				continue
 			}
 
-			out = append(out, usRow{kind: usLimit, acct: a, solo: solo, lim: l})
+			for len(out)-block < len(usRow{acct: a, solo: solo, pool: pool}.names()) {
+				out = append(out, usRow{kind: usName, acct: a, solo: solo, pool: pool})
+			}
+
+			for j := block; j < len(out); j++ {
+				out[j].line = j - block
+			}
 		}
 
-		if !wide {
-			continue
-		}
-
-		for len(out)-block < len(blockNames(a, solo)) {
-			out = append(out, usRow{kind: usName, acct: a, solo: solo})
-		}
-
-		for j := block; j < len(out); j++ {
-			out[j].line = j - block
-		}
-
-		if !solo {
-			out[block].head = true
+		if wide && !solo && len(out) > first {
+			out[first].head = true
 		}
 	}
 
@@ -509,7 +541,7 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			labelW = max(labelW, strWidth(limitLabel(r.lim)))
 		}
 
-		for _, n := range blockNames(r.acct, r.solo) {
+		for _, n := range r.names() {
 			nameW = max(nameW, strWidth(n))
 		}
 	}
@@ -563,7 +595,7 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			case !r.solo:
 				return row(rw, bg, left, sg(ifElse(m.st.Settings.Switch == "auto", "auto ", ""), dim))
 			case wide:
-				return row(rw, bg, left)
+				return row(rw, bg, append(left, sg(plan, dim)))
 			}
 
 			return row(rw, bg, append(left, sg(plan, dim)), v.status(m, r, false, false)...)
@@ -584,6 +616,8 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 
 		case usName:
 			return row(rw, bg, lead)
+		case usPool:
+			return row(rw, bg, []seg{sg("   "+r.pool, dim)})
 		}
 
 		if !wide {
@@ -616,9 +650,9 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 
 // nameColumn is the wide layout's name column on row r, nameW cells and the
 // gap after: the account's name in st on its first row, ● before it for the
-// one new sessions start with, then its plan dim (blockNames).
+// one new sessions start with, then its plan dim; a pool's name dim (names).
 func nameColumn(m *Model, r usRow, nameW int, st lipgloss.Style) []seg {
-	names := blockNames(r.acct, r.solo)
+	names := r.names()
 	text := ""
 
 	if r.line < len(names) {
@@ -626,11 +660,11 @@ func nameColumn(m *Model, r usRow, nameW int, st lipgloss.Style) []seg {
 	}
 
 	mark := sg("   ", plain)
-	if r.line == 0 && !r.solo && m.active(r.acct) {
+	if r.line == 0 && !r.solo && r.pool == "" && m.active(r.acct) {
 		mark = sg(" ● ", fg(pal.ok))
 	}
 
-	if r.line > 0 || r.solo {
+	if r.line > 0 || r.solo || r.pool != "" {
 		st = dim
 	}
 

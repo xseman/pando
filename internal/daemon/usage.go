@@ -1035,15 +1035,15 @@ func agyLogin(ctx context.Context, env []string) agyToken {
 	return v.Token
 }
 
-// agyPlan names a tier as agy does: Ultra, Pro or Free where its id or name
-// says one, else its name.
+// agyPlan names a tier as agy does: Ultra, Pro, Free or Starter where its id
+// or name says one, else its name.
 func agyPlan(tier *agyTier) string {
 	if tier == nil {
 		return ""
 	}
 
 	named := strings.ToLower(tier.ID + " " + tier.Name)
-	for _, word := range []string{"ultra", "pro", "free"} {
+	for _, word := range []string{"ultra", "pro", "free", "starter"} {
 		if strings.Contains(named, word) {
 			return title(word)
 		}
@@ -1054,8 +1054,9 @@ func agyPlan(tier *agyTier) string {
 
 // parseAgyQuota reads the quota summary: per group of models (Gemini, Claude
 // and GPT) a 5-hour and a weekly bucket, as the share left. Each bucket is its
-// group's own, no group's use counts against another's, so every limit names
-// its group. An answer of buckets without groups lists Gemini's.
+// group's own, no group's use counts against another's, so every group is a
+// pool, named without its trailing "models". An answer of buckets without
+// groups lists Gemini's.
 func parseAgyQuota(b []byte) ([]proto.Limit, error) {
 	type bucket struct {
 		ID       string   `json:"bucketId"`
@@ -1087,6 +1088,8 @@ func parseAgyQuota(b []byte) ([]proto.Limit, error) {
 	var out []proto.Limit
 
 	for _, g := range v.Groups {
+		start := len(out)
+
 		for _, bk := range g.Buckets {
 			resets, _ := time.Parse(time.RFC3339, bk.Resets) // none: the reset is not known
 
@@ -1114,8 +1117,12 @@ func parseAgyQuota(b []byte) ([]proto.Limit, error) {
 				window = "7d"
 			}
 
-			out = append(out, proto.Limit{Window: window, Model: strings.TrimSpace(g.Name), Percent: p, Resets: resets})
+			out = append(out, proto.Limit{Window: window, Pool: strings.TrimSuffix(strings.TrimSpace(g.Name), " models"), Percent: p, Resets: resets})
 		}
+
+		// The 5-hour bucket before the weekly, as the other agents list
+		// theirs; the answer may name the weekly first.
+		slices.SortStableFunc(out[start:], func(x, y proto.Limit) int { return cmp.Compare(x.Window, y.Window) })
 	}
 
 	return out, nil
@@ -1204,7 +1211,7 @@ func parseCopilotQuota(b []byte) (string, []proto.Limit, error) {
 			scope = ""
 		}
 
-		out = append(out, proto.Limit{Window: "1mo", Model: scope, Percent: p, Resets: resets})
+		out = append(out, proto.Limit{Window: "1mo", Pool: scope, Percent: p, Resets: resets})
 	}
 
 	return plan, out, nil

@@ -413,11 +413,14 @@ data of the `usage` event, and `usage.json` in the data dir, read at start.
   it, and nothing is sent until it has. A redirect is refused, so no token
   reaches another host (`askJSON`). codex's app-server reads and renews its
   own.
-- A `Limit` is a window (`5h`, `7d`, `1mo`) and the models whose own
-  allowance it is, `Model`, empty for every model's. claude's Fable weekly and
-  codex's other limit ids are a model's; each of agy's groups (Gemini, Claude
-  and GPT) is its own, as are copilot's chat and completions on the free plan,
-  while premium requests are the plan's.
+- A `Limit` is a window (`5h`, `7d`, `1mo`), its `Pool` and its `Model`, both
+  empty for the plan's own. The usage source decides which, so the UI draws
+  every agent alike: a `Pool` is an allowance apart whose use no other limit
+  counts, each of agy's groups (Gemini, Claude and GPT) and copilot's chat and
+  completions on the free plan, while premium requests are the plan's; a
+  `Model` is a model's own allowance within its pool's limit of the window,
+  claude's Fable weekly and codex's other limit ids. A source names its plan
+  by its tier alone (`Starter`, not `Antigravity Starter Quota`).
 - `State.Active` is per agent the profile new sessions start with, its
   `KEY=VALUE`: `session.new` without an `env` gets it (`activeEnv`, while it
   is still one of the agent's accounts), so `pando session new` does; a TUI

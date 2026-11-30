@@ -778,8 +778,8 @@ func TestCopilotUsage(t *testing.T) {
 	resets, left := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), 99.9 // a share computed as the parser does, not folded at compile time
 
 	want := []proto.Limit{
-		{Window: "1mo", Model: "chat", Percent: 100 - left, Resets: resets},
-		{Window: "1mo", Model: "completions", Percent: 0, Resets: resets},
+		{Window: "1mo", Pool: "chat", Percent: 100 - left, Resets: resets},
+		{Window: "1mo", Pool: "completions", Percent: 0, Resets: resets},
 	}
 	if !reflect.DeepEqual(limits, want) {
 		t.Fatalf("limits %+v\nwant   %+v", limits, want)
@@ -787,7 +787,7 @@ func TestCopilotUsage(t *testing.T) {
 
 	answer = `{"copilot_plan":"individual_pro","quota_snapshots":{"chat":{"unlimited":true},"premium_interactions":{"percent_remaining":25,"entitlement":1500}}}`
 
-	if plan, limits, _ := copilotUsage(context.Background(), nil); plan != "Pro+" || len(limits) != 1 || limits[0].Model != "" || limits[0].Percent != 75 {
+	if plan, limits, _ := copilotUsage(context.Background(), nil); plan != "Pro+" || len(limits) != 1 || limits[0].Pool != "" || limits[0].Percent != 75 {
 		t.Fatalf("a paid plan: %q %+v", plan, limits)
 	}
 
@@ -796,12 +796,13 @@ func TestCopilotUsage(t *testing.T) {
 	}
 }
 
-// agyQuotaAnswer is a quota summary of two groups, the Claude one's weekly
-// bucket spent to nothing, which protobuf JSON leaves its share out of.
+// agyQuotaAnswer is a quota summary of two groups, the Gemini one naming its
+// weekly bucket first, the Claude one's weekly bucket spent to nothing, which
+// protobuf JSON leaves its share out of.
 const agyQuotaAnswer = `{"groups":[{"displayName":"Gemini","buckets":[
-{"bucketId":"gemini-5h","window":"5h","remainingFraction":0.88,"resetTime":"2026-11-15T18:00:00Z"},
-{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.7,"resetTime":"2026-11-20T00:00:00Z"}]},
-{"displayName":"Claude + GPT","buckets":[{"bucketId":"3p-5h","remainingFraction":1},
+{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.7,"resetTime":"2026-11-20T00:00:00Z"},
+{"bucketId":"gemini-5h","window":"5h","remainingFraction":0.88,"resetTime":"2026-11-15T18:00:00Z"}]},
+{"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-5h","remainingFraction":1},
 {"bucketId":"3p-weekly","resetTime":"2026-11-20T00:00:00Z"},{"bucketId":"3p-other","disabled":true}]}]}`
 
 // TestAgyUsage holds agy's sign-in read from the keyring, the plan and the
@@ -852,10 +853,10 @@ func TestAgyUsage(t *testing.T) {
 
 	got := make([]string, len(limits))
 	for i, l := range limits {
-		got[i] = l.Window + " " + l.Model + " " + strconv.FormatFloat(math.Round(l.Percent), 'f', -1, 64)
+		got[i] = l.Window + " " + l.Pool + " " + strconv.FormatFloat(math.Round(l.Percent), 'f', -1, 64)
 	}
 
-	if want := []string{"5h Gemini 12", "7d Gemini 30", "5h Claude + GPT 0", "7d Claude + GPT 100"}; !slices.Equal(got, want) {
+	if want := []string{"5h Gemini 12", "7d Gemini 30", "5h Claude and GPT 0", "7d Claude and GPT 100"}; !slices.Equal(got, want) {
 		t.Fatalf("limits %q, want %q", got, want)
 	}
 

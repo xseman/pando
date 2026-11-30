@@ -708,6 +708,9 @@ there while `hasUsage`: `usage` on and an account known.
 
 From `usWide` (50) cells an account's name and plan run down a column beside
 its limits; a narrower column puts them on a row of their own over its limits.
+Every agent is drawn alike: a row's label is its window alone, so meters line
+up across agents, and each pool (`Limit.Pool`) is a block of its own after the
+plan's, its name where an account's would be (`pools`, `usRow.names`).
 
 ```text
  ✳ Claude Code                                       usAgent: its mark, profile_switch when "auto"
@@ -717,8 +720,12 @@ its limits; a narrower column puts them on a row of their own over its limits.
    work     paused · sign-in lapsed until the agent  usNote: Account.Note over the last limits
    Team     7d     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 100%  2d 19h  at its limit, its sign-in lapses until the reset
 
- ◎ Codex
-   Free     30d    ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   0%  2d 23h  an only account: its plan in the column
+ ◎ Codex · Free                                      an only account: its plan on the heading
+            30d    ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   0%  2d 23h
+
+ Antigravity · Starter
+   Gemini   5h     ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱  12%  3h 10m  a pool: its name in the column
+            7d     ▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱  30%  5d 2h
 ```
 
 ```text
@@ -733,15 +740,20 @@ its limits; a narrower column puts them on a row of their own over its limits.
 
  ◎ Codex · Free                           an only account rides its agent's row
    30d ▱▱▱▱▱▱▱▱▱▱▱▱▱    0% 16d 11h
+
+ Antigravity · Starter
+   Gemini                                 usPool: a pool's name over its limits
+   5h  ▰▰▱▱▱▱▱▱▱▱▱▱▱   12%  3h 10m
 ```
 
 - The cursor and the mouse take an account's whole block (`headOf`): every row
   but its head is `inert`, so `↑↓` and a page go account to account, and a
   click anywhere in it selects it.
-- A model's limit (`Limit.Model`) is a `┃` on the row of the window it shares,
+- A model's limit (`Limit.Model`) is a `┃` on its pool's row of the window,
   colored as its own share is, its share in the row's tip (`ticks`); with no
-  such row it gets one of its own, named (`limitLabel`). In the picker a
-  window's meter does the same (`windowLimit`).
+  such row it gets one of its own, named (`limitLabel`). The picker has one
+  meter per window: the plan's own limit, else the fullest pool's or model's,
+  the others its ticks (`windowLimit`).
 - `limitMeter` draws `▰` over a `▱` track as wide as the row allows, in the
   profile picker too; any use fills one cell. `levelStyle` colors the fill
   from 75% and 90%, the status bar's chip too (`usageChip`), and the track is

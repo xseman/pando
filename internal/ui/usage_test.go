@@ -124,8 +124,9 @@ func TestUsageView(t *testing.T) {
 
 // TestUsageWide holds the tab in a column wide enough for its names' column:
 // an account's name over its plan beside its limits, ● the active one's, a
-// stale one's reason beside its name over its last limits; the cursor's account tinted down all
-// its rows.
+// stale one's reason beside its name over its last limits, an agent's only
+// account its plan on the heading; the cursor's account tinted down all its
+// rows.
 func TestUsageWide(t *testing.T) {
 	m := usageModel(t)
 	m.st.Settings.Right, m.st.Settings.WidthR = proto.Columns{{Views: []string{"agents"}}}, 62
@@ -140,7 +141,8 @@ func TestUsageWide(t *testing.T) {
 		"Max 5x        7d":                             "┃",
 		"   .claude-work  paused · its sign-in lapsed": "",
 		"Team 5x       7d":                             "30%",
-		"   Free          30d":                         "0%",
+		"◎ Codex · Free":                               "",
+		"                 30d":                         "0%",
 	} {
 		if !strings.Contains(lines[bodyY(t, m, want)], after) {
 			t.Fatalf("no %q with %q:\n%s", want, after, out)
@@ -449,14 +451,14 @@ func TestLimitMeter(t *testing.T) {
 // window's meter shows: the limit every model draws from, else the fullest
 // of the models' own, agy's groups, the others its ticks.
 func TestRoomWindows(t *testing.T) {
-	groups := []proto.Limit{{Window: "5h", Model: "Gemini", Percent: 12}, {Window: "5h", Model: "Claude + GPT", Percent: 81}, {Window: "7d", Model: "Gemini", Percent: 30}}
+	groups := []proto.Limit{{Window: "5h", Pool: "Gemini", Percent: 12}, {Window: "5h", Pool: "Claude and GPT", Percent: 81}, {Window: "7d", Pool: "Gemini", Percent: 30}}
 
 	if got := roomWindows([]proto.Account{{Limits: groups}, {Limits: []proto.Limit{{Window: "1mo"}}}}); !slices.Equal(got, []string{"5h", "7d", "1mo"}) {
 		t.Fatalf("windows %q", got)
 	}
 
 	shown, ticks := windowLimit(groups, "5h")
-	if shown.Model != "Claude + GPT" || len(ticks) != 1 || ticks[0].Model != "Gemini" {
+	if shown.Pool != "Claude and GPT" || len(ticks) != 1 || ticks[0].Pool != "Gemini" {
 		t.Fatalf("5h shows %+v, ticks %+v", shown, ticks)
 	}
 
@@ -794,6 +796,42 @@ func TestUsageAgentReorder(t *testing.T) {
 
 	if r := m.us.selected(m); !slices.Equal(names(), codexFirst) || r == nil || r.acct.Name != "default" || r.acct.Agent != "claude" {
 		t.Fatalf("alt+shift+down moves the account's agent, the account selected: %v, %+v", names(), r)
+	}
+}
+
+// TestUsagePools holds an account's pools, as agy's groups, drawn alike in
+// both layouts: each a block of its own after the plan's, named in the names'
+// column wide and on a row of its own narrow, its rows labelled by the window
+// alone, so its meters line up with every other agent's.
+func TestUsagePools(t *testing.T) {
+	m := usageModel(t)
+	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "agy", Name: "default", Plan: "Starter", Limits: []proto.Limit{
+		{Window: "5h", Pool: "Gemini", Percent: 12}, {Window: "7d", Pool: "Gemini", Percent: 30}, {Window: "5h", Pool: "Claude and GPT", Percent: 81},
+	}})
+	m.showView(viewUsage)
+
+	at := func(s string) int { return strings.Index(strings.Split(checkWidths(t, m), "\n")[bodyY(t, m, s)], s) }
+
+	for _, want := range []string{"Antigravity · Starter", "Gemini", "Claude and GPT", " 81% "} {
+		bodyY(t, m, want)
+	}
+
+	if got := m.us.rows(m); got[len(got)-1].kind != usLimit || got[len(got)-2].kind != usPool || got[len(got)-2].pool != "Claude and GPT" {
+		t.Fatalf("narrow, a pool's name heads its limits: %+v", got[len(got)-2:])
+	}
+
+	m.st.Settings.Right, m.st.Settings.WidthR = proto.Columns{{Views: []string{"agents"}}}, 62
+	m.resize()
+
+	lines := strings.Split(checkWidths(t, m), "\n")
+	gemini, claude := lines[bodyY(t, m, "Gemini")], lines[bodyY(t, m, "Max 5x")]
+
+	if !strings.Contains(gemini, "5h") || strings.Index(gemini, " 5h ") != strings.Index(claude, " 7d ") || at("Claude and GPT") != at("Gemini") {
+		t.Fatalf("wide, a pool's limits line up with the others':\n%s\n%s", gemini, claude)
+	}
+
+	if strings.Contains(strings.Join(lines, "\n"), "Gemini 5h") {
+		t.Fatal("a pool's name in its label")
 	}
 }
 

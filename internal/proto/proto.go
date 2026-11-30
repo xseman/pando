@@ -436,14 +436,14 @@ func (s *State) ProfileName(agent string, env []string, name string) string {
 }
 
 // Peak is how spent the account is, in percent: its fullest limit every
-// model draws from, as a model's own at its end leaves the others room; the
-// fullest of the models' own where it has none, as agy's groups. False when
-// no limit is known.
+// model draws from, as a model's own or a pool's at its end leaves the others
+// room; the fullest of those where it has none, as agy's pools. False when no
+// limit is known.
 func (a Account) Peak() (float64, bool) {
 	shared, own, hasShared := 0.0, 0.0, false
 
 	for _, l := range a.Limits {
-		if l.Model != "" {
+		if l.Model != "" || l.Pool != "" {
 			own = max(own, l.Percent)
 			continue
 		}
@@ -458,10 +458,13 @@ func (a Account) Peak() (float64, bool) {
 	return shared, true
 }
 
-// Limit is one window of a plan's allowance.
+// Limit is one window of a plan's allowance. Each agent's usage source says
+// whose it is, so Usage draws every agent alike: a pool is a block of its
+// own, a model's own allowance a tick on its pool's limit of the window.
 type Limit struct {
 	Window  string    `json:"window"`          // its span: "5h", "7d", "30d", "1mo" for a calendar month
-	Model   string    `json:"model,omitempty"` // the models whose own allowance it is ("Fable", "Claude + GPT", "chat"), "" for every model's
+	Pool    string    `json:"pool,omitempty"`  // the models of an allowance apart, whose use no other limit counts ("Claude and GPT", "chat"); "" for the plan's own
+	Model   string    `json:"model,omitempty"` // the model whose own allowance it is within its pool's limit of the window ("Fable"), "" for every model's
 	Percent float64   `json:"percent"`         // used, 0 to 100
 	Resets  time.Time `json:"resets,omitzero"` // zero where the service does not say
 }

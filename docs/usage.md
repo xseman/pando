@@ -453,11 +453,12 @@ show a warning.
 A tab beside Sessions (`9`) while `usage` is on and `claude`, `codex`, `agy`,
 `copilot` or `grok` is installed: each sign-in's plan and a row per limit,
 how much of it is used and when it resets. The meter's track turns yellow and
-red where the fill would, from 75% and 90%. A model's own allowance on the
-window is a `┃` on its meter, colored as its own share is and named in the
-row's tip; a limit of some models only, with no window of every model's to
-mark, takes a row named after them: agy's `Gemini 5h` and `Claude + GPT 5h`,
-copilot's `chat 1mo` on the free plan. A sign-in whose numbers are not current
+red where the fill would, from 75% and 90%. Every agent looks alike: a row is
+labelled by its window alone. A model's own allowance on the window is a `┃`
+on its meter, colored as its own share is and named in the row's tip; an
+allowance of some models apart is a block of its own named after them: agy's
+`Gemini` and `Claude and GPT`, copilot's `chat` and `completions` on the free
+plan. A sign-in whose numbers are not current
 says why in place of them (`paused`, `signed out`). In a column 50 cells wide
 or more, a profile's name and plan stand beside its limits, `●` before the
 active one. An agent has a sign-in per config: _default_,
