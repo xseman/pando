@@ -197,6 +197,9 @@ type State struct {
 	// KEY=VALUE as Active keeps them, none for its default; the accounts it
 	// does not name follow in the daemon's order.
 	Order map[string][][]string `json:"profile_order,omitempty"`
+	// AgentOrder is the agents in the order Usage left them; the ones it does
+	// not name follow A–Z.
+	AgentOrder []string `json:"agent_order,omitempty"`
 	// Names is per agent the names Usage gave its accounts, by their KEY=VALUE
 	// as Active keeps them joined with a blank, "" for its default.
 	Names map[string]map[string]string `json:"profile_names,omitempty"`

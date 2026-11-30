@@ -725,6 +725,78 @@ func TestUsageDragReorder(t *testing.T) {
 	}
 }
 
+// TestUsageAgentReorder drags an agent among the agents by its heading, one
+// with a single account by its row too: the release moves its accounts with
+// it and saves the order, the selection stays on its account, and alt+↑↓ on
+// an only account or alt+shift+↑↓ on any moves its agent.
+func TestUsageAgentReorder(t *testing.T) {
+	m := usageModel(t)
+	m.showView(viewUsage)
+
+	cs, _ := m.layout()
+	x := cs[m.colOf(viewUsage)].x + 1
+	names := func() []string {
+		out := make([]string, len(m.usage.Accounts))
+		for i, a := range m.usage.Accounts {
+			out[i] = a.Agent + ":" + a.Name
+		}
+
+		return out
+	}
+	original := names()
+	codexFirst := []string{"codex:default", "claude:default", "claude:.claude-work"}
+
+	m.Update(tea.MouseClickMsg{X: x, Y: bodyY(t, m, "Claude Code"), Button: tea.MouseLeft})
+
+	if m.drag == nil || m.drag.kind != dragAgent || m.drag.col != 0 {
+		t.Fatalf("a press on an agent's heading starts its drag: %+v", m.drag)
+	}
+
+	m.Update(tea.MouseReleaseMsg{X: x, Y: bodyY(t, m, "Claude Code"), Button: tea.MouseLeft})
+
+	codex := bodyY(t, m, "Codex · Free")
+	m.Update(tea.MouseClickMsg{X: x, Y: codex, Button: tea.MouseLeft})
+
+	if m.drag == nil || m.drag.kind != dragAgent || m.drag.col != 1 {
+		t.Fatalf("a press on an only account starts its agent's drag: %+v", m.drag)
+	}
+
+	m.Update(tea.MouseMotionMsg{X: x, Y: bodyY(t, m, ".claude-work · Team"), Button: tea.MouseLeft})
+
+	if m.drag.slot != 0 || !slices.Equal(names(), original) || m.us.dropSlot(m, m.us.rows(m)) != 0 {
+		t.Fatalf("the rows stay put while the drop is marked: slot %d, %v", m.drag.slot, names())
+	}
+
+	checkWidths(t, m)
+
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: codex, Button: tea.MouseLeft})
+	if cmd == nil || m.drag != nil || !slices.Equal(names(), codexFirst) {
+		t.Fatalf("the release saves the order: cmd %v, drag %+v, %v", cmd != nil, m.drag, names())
+	}
+
+	if r := m.us.selected(m); r == nil || r.acct.Agent != "codex" {
+		t.Fatalf("the moved agent's account stays selected: %+v", r)
+	}
+
+	press(m, "alt+down")
+
+	if !slices.Equal(names(), original) {
+		t.Fatalf("alt+down on an only account moves its agent: %v", names())
+	}
+
+	press(m, "g", "alt+shift+up")
+
+	if !slices.Equal(names(), original) {
+		t.Fatalf("alt+shift+up past the first: %v", names())
+	}
+
+	press(m, "alt+shift+down")
+
+	if r := m.us.selected(m); !slices.Equal(names(), codexFirst) || r == nil || r.acct.Name != "default" || r.acct.Agent != "claude" {
+		t.Fatalf("alt+shift+down moves the account's agent, the account selected: %v, %+v", names(), r)
+	}
+}
+
 // TestProfileChip holds a profile's chip on a session's row: its color by
 // its place among its agent's accounts in Usage, so two profiles differ and
 // a reorder moves the color.

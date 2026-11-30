@@ -477,7 +477,9 @@ A profile's new name is what Usage, the profile picker, a session's row and
 `pando session profile ID NAME` go by; two profiles of one agent cannot share
 one.
 
-Drag a profile, or `alt+↑` `alt+↓`, to reorder an agent's profiles.
+Drag a profile, or `alt+↑` `alt+↓`, to reorder an agent's profiles. Drag an
+agent by its heading, or `alt+shift+↑` `alt+shift+↓`, to reorder the agents;
+an agent with one profile moves by its row and `alt+↑` `alt+↓` too.
 
 The active profile is the row a new session's profile picker opens on, and
 what `pando session new` starts an agent with. The picker shows each profile

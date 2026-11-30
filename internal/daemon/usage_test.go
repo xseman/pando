@@ -284,6 +284,18 @@ func TestProfileSwitch(t *testing.T) {
 
 	call(t, "state.set", map[string]any{"profile_order": map[string][][]string{"sh": {nil, {"D=b"}}}}, nil)
 
+	// agent_order is kept as sent, and an empty one forgets it.
+	for _, want := range [][]string{{"sh", "claude"}, {}} {
+		call(t, "state.set", map[string]any{"agent_order": want}, nil)
+
+		var st proto.State
+		call(t, "state.get", nil, &st)
+
+		if !slices.Equal(st.AgentOrder, want) {
+			t.Fatalf("agent_order %q, want %q", st.AgentOrder, want)
+		}
+	}
+
 	// profile_names renames an account at once and over a refresh, and
 	// session.profile takes the new name; a name another account of the
 	// agent has is refused, as session.profile could not tell them apart,
@@ -404,6 +416,25 @@ func TestProfileSwitch(t *testing.T) {
 
 	if u = refresh(); u.Accounts[1].Limits[0].Percent != 30 || len(u.Offer) != 0 {
 		t.Fatalf("with usage off: %+v, offer %v", u.Accounts[1], u.Offer)
+	}
+}
+
+// TestOrdered sorts accounts by agent_order, the agents it does not name A–Z
+// after it, each agent's by its profile_order.
+func TestOrdered(t *testing.T) {
+	accounts := []proto.Account{
+		{Agent: "agy", Name: "a"}, {Agent: "claude", Name: "c"}, {Agent: "claude", Name: "w", Env: []string{"D=w"}}, {Agent: "codex", Name: "x"},
+	}
+
+	ordered(accounts, map[string][][]string{"claude": {{"D=w"}}}, []string{"codex", "claude"})
+
+	names := make([]string, len(accounts))
+	for i, a := range accounts {
+		names[i] = a.Name
+	}
+
+	if want := []string{"x", "w", "c", "a"}; !slices.Equal(names, want) {
+		t.Fatalf("ordered %q, want %q", names, want)
 	}
 }
 

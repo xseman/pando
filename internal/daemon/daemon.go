@@ -918,8 +918,9 @@ func (d *Daemon) save() error {
 		Seen      map[string][][]string        `json:"seen_env,omitempty"`
 		Active    map[string][]string          `json:"active_profile,omitempty"`
 		Order     map[string][][]string        `json:"profile_order,omitempty"`
+		Agents    []string                     `json:"agent_order,omitempty"`
 		Names     map[string]map[string]string `json:"profile_names,omitempty"`
-	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active, d.state.Order, d.state.Names}, "", "  ")
+	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active, d.state.Order, d.state.AgentOrder, d.state.Names}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -1009,18 +1010,19 @@ func writeFile(path string, b []byte) error {
 
 func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	var p struct {
-		Settings  json.RawMessage              `json:"settings"`
-		Agents    map[string][]string          `json:"agents"`
-		Databases map[string]string            `json:"databases"` // "" drops one
-		Drafts    map[string]string            `json:"drafts"`
-		Editors   map[string]*proto.Editors    `json:"editors"`   // null or no tabs forgets the workspace
-		Terminals map[string]*proto.Terminal   `json:"terminals"` // null forgets the workspace
-		Last      *string                      `json:"last_workspace"`
-		Folded    *[]string                    `json:"spaces_folded"`  // the whole list, replacing the last
-		Pinned    *[]string                    `json:"spaces_pinned"`  // the whole list, replacing the last
-		Active    map[string][]string          `json:"active_profile"` // per agent, none for its default
-		Order     map[string][][]string        `json:"profile_order"`  // per agent, the whole list replacing the last; empty forgets it
-		Names     map[string]map[string]string `json:"profile_names"`  // per agent, an account's KEY=VALUE joined with a blank to its name; "" forgets it
+		Settings   json.RawMessage              `json:"settings"`
+		Agents     map[string][]string          `json:"agents"`
+		Databases  map[string]string            `json:"databases"` // "" drops one
+		Drafts     map[string]string            `json:"drafts"`
+		Editors    map[string]*proto.Editors    `json:"editors"`   // null or no tabs forgets the workspace
+		Terminals  map[string]*proto.Terminal   `json:"terminals"` // null forgets the workspace
+		Last       *string                      `json:"last_workspace"`
+		Folded     *[]string                    `json:"spaces_folded"`  // the whole list, replacing the last
+		Pinned     *[]string                    `json:"spaces_pinned"`  // the whole list, replacing the last
+		Active     map[string][]string          `json:"active_profile"` // per agent, none for its default
+		Order      map[string][][]string        `json:"profile_order"`  // per agent, the whole list replacing the last; empty forgets it
+		AgentOrder *[]string                    `json:"agent_order"`    // the whole list, replacing the last
+		Names      map[string]map[string]string `json:"profile_names"`  // per agent, an account's KEY=VALUE joined with a blank to its name; "" forgets it
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, err
@@ -1118,7 +1120,11 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		d.state.Pinned = *p.Pinned
 	}
 
-	if p.Order != nil {
+	if p.AgentOrder != nil {
+		d.state.AgentOrder = *p.AgentOrder
+	}
+
+	if p.Order != nil || p.AgentOrder != nil {
 		d.setOrder(p.Order)
 	}
 
@@ -1143,11 +1149,11 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		d.advise(false)
 	}
 
-	if p.Active != nil || p.Order != nil || p.Names != nil || switched || was.Usage != now.Usage {
+	if p.Active != nil || p.Order != nil || p.AgentOrder != nil || p.Names != nil || switched || was.Usage != now.Usage {
 		usage, _ = json.Marshal(d.usage) // strings, numbers and times
 	}
 
-	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || p.Order != nil || p.Names != nil || moved {
+	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || p.Order != nil || p.AgentOrder != nil || p.Names != nil || moved {
 		err = errors.Join(err, d.save())
 	}
 	d.mu.Unlock()

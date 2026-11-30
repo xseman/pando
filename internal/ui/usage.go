@@ -775,6 +775,8 @@ func (v *usageView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return v.use(m, v.selected(m))
 	case "alt+up", "alt+down":
 		return v.shift(m, map[bool]int{true: -1, false: 1}[k.String() == "alt+up"])
+	case "alt+shift+up", "alt+shift+down":
+		return v.shiftAgent(m, map[bool]int{true: -1, false: 1}[k.String() == "alt+shift+up"])
 	case "R", "f2":
 		if r := v.selected(m); r != nil {
 			return m.renameProfile(r.acct)
@@ -831,9 +833,14 @@ func (v *usageView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		if w := m.colRect(col).w - m.barW(col); i >= 0 && rows[i].kind == usAccount && overUse(x, w) {
 			return v.use(m, &rows[i])
 		}
-		// An account of an agent with more than one drags among them by any
-		// of its rows.
-		if head >= 0 && mo.Button == tea.MouseLeft && !rows[head].solo {
+		// An agent drags among the agents by its heading, one with a single
+		// account by any of its rows; an account of an agent with more than
+		// one drags among them by any of its rows.
+		switch {
+		case mo.Button != tea.MouseLeft || i < 0:
+		case rows[i].kind == usAgent || head >= 0 && rows[head].solo:
+			m.drag = &drag{kind: dragAgent, col: slices.Index(usageAgents(m.usage.Accounts), rows[i].acct.Agent), slot: -1, y0: mo.Y}
+		case head >= 0:
 			m.drag = &drag{kind: dragProfile, col: m.accountAt(rows[head].acct.Agent, rows[head].acct.Env), slot: -1, y0: mo.Y}
 		}
 	}
@@ -841,9 +848,9 @@ func (v *usageView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	return nil
 }
 
-// dragTo marks where the dragged account would land, a tinted row before the
-// one whose place it takes or past it (dropSlot), and the release moves it
-// there. Let go anywhere else it stays.
+// dragTo marks where the dragged account or agent would land, a tinted row
+// before the one whose place it takes or past it (dropSlot), and the release
+// moves it there. Let go anywhere else it stays.
 func (v *usageView) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
 	if y != d.y0 {
 		d.moved = true
@@ -859,16 +866,20 @@ func (v *usageView) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
 
 	m.drag = nil
 
-	if d.slot < 0 {
+	switch {
+	case d.slot < 0:
 		return nil
+	case d.kind == dragAgent:
+		return m.reorderAgent(d.col, d.slot)
 	}
 
 	return m.reorderProfile(d.col, d.slot)
 }
 
 // dropOn is the account whose place drag d takes with the pointer over one of
-// its rows: one of the dragged one's agent, not itself. Over a gap or the
-// band it keeps the last; -1 for none.
+// its rows: one of the dragged one's agent, not itself; dragging an agent,
+// the agent of the row, not itself. Over a gap or the band it keeps the
+// last; -1 for none.
 func (v *usageView) dropOn(m *Model, d *drag, rows []usRow) int {
 	y := m.hoverRow(viewUsage)
 	if y < 0 || d.col >= len(m.usage.Accounts) {
@@ -892,6 +903,11 @@ func (v *usageView) dropOn(m *Model, d *drag, rows []usRow) int {
 		return d.slot
 	}
 
+	if d.kind == dragAgent {
+		to := slices.Index(usageAgents(m.usage.Accounts), rows[i].acct.Agent)
+		return ifElse(to == d.col, -1, to)
+	}
+
 	to := m.accountAt(rows[i].acct.Agent, rows[i].acct.Env)
 	if to < 0 || to == d.col || m.usage.Accounts[to].Agent != m.usage.Accounts[d.col].Agent {
 		return -1
@@ -900,11 +916,29 @@ func (v *usageView) dropOn(m *Model, d *drag, rows []usRow) int {
 	return to
 }
 
-// dropSlot is the row the drop band goes before while an account drags: the
-// head of the one it takes the place of moving up, past that one's rows
-// moving down; -1 with no drop.
+// dropSlot is the row the drop band goes before while an account or an agent
+// drags: the head of the one it takes the place of moving up, past that one's
+// rows moving down; -1 with no drop.
 func (v *usageView) dropSlot(m *Model, rows []usRow) int {
-	d := m.drag
+	d, agents := m.drag, usageAgents(m.usage.Accounts)
+	if d != nil && d.kind == dragAgent && d.slot >= 0 && d.slot < len(agents) {
+		on := func(r usRow) bool { return r.kind != usGap && r.acct.Agent == agents[d.slot] }
+
+		if d.slot < d.col {
+			return slices.IndexFunc(rows, on)
+		}
+
+		at := -1
+
+		for j, r := range rows {
+			if on(r) {
+				at = j + 1
+			}
+		}
+
+		return at
+	}
+
 	if d == nil || d.kind != dragProfile || d.slot < 0 || d.slot >= len(m.usage.Accounts) {
 		return -1
 	}
@@ -924,12 +958,16 @@ func (v *usageView) dropSlot(m *Model, rows []usRow) int {
 	return at
 }
 
-// shift moves the selected account d places among its agent's: alt+↑↓'s
-// half of the drag.
+// shift moves the selected account d places among its agent's, an agent's
+// only account its agent among the agents: alt+↑↓'s half of the drag.
 func (v *usageView) shift(m *Model, d int) tea.Cmd {
 	r := v.selected(m)
-	if r == nil || r.solo {
+	if r == nil {
 		return nil
+	}
+
+	if r.solo { // nothing to move among: the row is its agent's
+		return v.shiftAgent(m, d)
 	}
 
 	from := m.accountAt(r.acct.Agent, r.acct.Env)
@@ -958,13 +996,67 @@ func (m *Model) reorderProfile(from, to int) tea.Cmd {
 		}
 	}
 
-	rows := m.us.rows(m)
-	if i := slices.IndexFunc(rows, func(r usRow) bool {
-		return r.head && sameAccount(r.acct, a)
-	}); i >= 0 {
-		m.us.l.sel = i
-		m.us.l.snap(m.bodyH(viewUsage))
-	}
+	m.us.selectAccount(m, a)
 
 	return do("state.set", map[string]any{"profile_order": map[string][][]string{a.Agent: order}})
+}
+
+// shiftAgent moves the selected account's agent d places among the agents:
+// alt+shift+↑↓'s half of dragging its heading.
+func (v *usageView) shiftAgent(m *Model, d int) tea.Cmd {
+	r := v.selected(m)
+	if r == nil {
+		return nil
+	}
+
+	agents := usageAgents(m.usage.Accounts)
+	from := slices.Index(agents, r.acct.Agent)
+
+	if to := from + d; from >= 0 && to >= 0 && to < len(agents) {
+		return m.reorderAgent(from, to)
+	}
+
+	return nil
+}
+
+// usageAgents are the agents of accounts, in their order.
+func usageAgents(accounts []proto.Account) []string {
+	var out []string
+
+	for _, a := range accounts {
+		if !slices.Contains(out, a.Agent) {
+			out = append(out, a.Agent)
+		}
+	}
+
+	return out
+}
+
+// reorderAgent puts agent from where agent to is among usageAgents, its
+// accounts with it, here at once and in state.json's agent_order; the
+// selected account stays selected.
+func (m *Model) reorderAgent(from, to int) tea.Cmd {
+	agents := usageAgents(m.usage.Accounts)
+	agent := agents[from]
+	agents = slices.Insert(slices.Delete(agents, from, from+1), to, agent)
+	sel := m.us.selected(m)
+
+	m.usage.Accounts = slices.Clone(m.usage.Accounts)
+	slices.SortStableFunc(m.usage.Accounts, func(x, y proto.Account) int {
+		return slices.Index(agents, x.Agent) - slices.Index(agents, y.Agent)
+	})
+
+	if sel != nil {
+		m.us.selectAccount(m, sel.acct)
+	}
+
+	return do("state.set", map[string]any{"agent_order": agents})
+}
+
+// selectAccount puts the cursor on account a's head.
+func (v *usageView) selectAccount(m *Model, a proto.Account) {
+	if i := slices.IndexFunc(v.rows(m), func(r usRow) bool { return r.head && sameAccount(r.acct, a) }); i >= 0 {
+		v.l.sel = i
+		v.l.snap(m.bodyH(viewUsage))
+	}
 }
