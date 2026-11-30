@@ -379,8 +379,9 @@ session, put off until `session.wake` (`sleep.go`).
 `usage.go`. The daemon asks each agent's service how much of its plan every
 sign-in has used (`WatchUsage`: at start and every 15 minutes, while `usage`
 is on) and keeps the answer (`proto.Usage`): the reply to `usage.get`, the
-data of the `usage` event, and `usage.json` in the data dir, read at start.
-`usage.refresh` asks again; an answer younger than 15 s stands.
+data of the `usage` event, and `usage-2.json` in the data dir, read at start;
+its number goes up when `Limit` changes meaning. `usage.refresh` asks again;
+an answer younger than 15 s stands.
 
 ```text
  accounts: per agent with a source that is installed (usageSources)

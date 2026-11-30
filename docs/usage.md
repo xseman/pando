@@ -688,7 +688,7 @@ what `--instance work` does, except inside a session, whose
 | `~/.config/pando/prompts/*.md`             | saved prompts, `alt+i`                    |
 | `~/.local/share/pando/worktrees/`          | worktrees created by pando                |
 | `~/.local/share/pando/drafts/`             | unsaved editor text                       |
-| `~/.local/share/pando/usage.json`          | the limits last measured                  |
+| `~/.local/share/pando/usage-2.json`        | the limits last measured                  |
 | `$XDG_RUNTIME_DIR/pando/instances/NAME/`   | instance NAME's socket and log            |
 | `~/.config/pando/instances/NAME/`          | instance NAME's `state.json`              |
 

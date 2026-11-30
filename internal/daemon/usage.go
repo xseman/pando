@@ -189,8 +189,10 @@ func (d *Daemon) findConfigs() bool {
 }
 
 // usagePath keeps the last limits over a restart: a paused account has
-// nothing else to show, and a restart is no reason to ask everyone again.
-func (d *Daemon) usagePath() string { return filepath.Join(d.dataDir, "usage.json") }
+// nothing else to show, and a restart is no reason to ask everyone again. Its
+// number goes up when proto.Limit changes meaning, as Pool split from Model:
+// a paused account would show limits read the old way until its agent runs.
+func (d *Daemon) usagePath() string { return filepath.Join(d.dataDir, "usage-2.json") }
 
 // accounts are the sign-ins to ask about, limits not yet in: per agent with a
 // source that is installed, its default, its [profiles] that pick a config
