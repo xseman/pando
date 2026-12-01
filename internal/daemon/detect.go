@@ -228,7 +228,7 @@ func aboveInput(lines []string) string {
 
 // shells are what agents run a tool's command line in: claude's Bash tool is
 // `bash -c source …/shell-snapshots/… && eval …`, codex's `bash -lc`,
-// gemini's and opencode's `bash -c`.
+// grok's `bash -O extglob -c`, gemini's and opencode's `bash -c`.
 var shells = []string{"sh", "bash", "zsh", "fish", "dash", "ksh"}
 
 // shellCommand reports an argv that runs a command line in a shell (`sh -c`,
@@ -239,12 +239,15 @@ func shellCommand(argv []string) bool {
 		return false
 	}
 
-	for _, a := range argv[1:] {
-		if !strings.HasPrefix(a, "-") {
-			return false
-		}
+	for i := 1; i < len(argv); i++ {
+		a := argv[i]
 
-		if !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'c') {
+		switch {
+		case a == "-o" || a == "-O": // its option name is the next word
+			i++
+		case !strings.HasPrefix(a, "-"):
+			return false
+		case !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'c'):
 			return true
 		}
 	}

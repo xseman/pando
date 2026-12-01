@@ -355,6 +355,8 @@ func TestShellCommand(t *testing.T) {
 		{[]string{"/usr/bin/zsh", "-c", "ls"}, true},
 		{[]string{"-sh", "-c", "make"}, true},
 		{[]string{"sh", "-e", "-c", "make"}, true},
+		{[]string{"/bin/bash", "-O", "extglob", "-c", "echo hello"}, true}, // grok's
+		{[]string{"bash", "-o", "pipefail", "script.sh"}, false},
 		{[]string{"bash"}, false},                               // an interactive shell
 		{[]string{"bash", "script.sh", "-c"}, false},            // a script's own flag
 		{[]string{"bash", "--noprofile", "--norc"}, false},      // long flags only
