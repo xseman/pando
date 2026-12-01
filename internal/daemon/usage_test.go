@@ -805,9 +805,19 @@ const agyQuotaAnswer = `{"groups":[{"displayName":"Gemini Models","buckets":[
 {"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-5h","remainingFraction":1},
 {"bucketId":"3p-weekly","resetTime":"2026-11-20T00:00:00Z"},{"bucketId":"3p-other","disabled":true}]}]}`
 
+// agyModelsAnswer is agy's model list on a Starter tier, whose summary has no
+// Gemini group: every Gemini model with the share the group has left, a week
+// off, and a tab model outside any group.
+const agyModelsAnswer = `{"models":{
+"gemini-3-flash":{"quotaInfo":{"remainingFraction":0.1720368,"resetTime":"2099-01-07T10:23:02Z"},"displayName":"Gemini 3 Flash"},
+"gemini-3.8-flash-tiered":{"quotaInfo":{"remainingFraction":0.1720368,"resetTime":"2099-01-07T10:23:02Z"}},
+"claude-sonnet-4-6":{"quotaInfo":{"remainingFraction":1,"resetTime":"2099-01-07T19:55:05Z"}},
+"tab_flash_lite_preview":{"quotaInfo":{"remainingFraction":1}}},"defaultAgentModelId":"gemini-3.8-flash-tiered"}`
+
 // TestAgyUsage holds agy's sign-in read from the keyring, the plan and the
-// project from loadCodeAssist, and every bucket its group's own limit; a
-// lapsed token is never sent.
+// project from loadCodeAssist, and every bucket its group's own limit, the
+// Gemini pool off the model list when the summary has none; a lapsed token is
+// never sent.
 func TestAgyUsage(t *testing.T) {
 	bin, expiry := t.TempDir(), time.Now().Add(time.Hour).Format(time.RFC3339)
 	token := `{"token":{"access_token":"agy-tok","refresh_token":"r","expiry":"` + expiry + `"},"auth_method":"consumer"}`
@@ -821,7 +831,7 @@ func TestAgyUsage(t *testing.T) {
 
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	asked := 0
+	asked, summary := 0, agyQuotaAnswer
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
@@ -834,7 +844,9 @@ func TestAgyUsage(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, ":loadCodeAssist"):
 			_, _ = w.Write([]byte(`{"currentTier":{"id":"free-tier"},"paidTier":{"id":"g1-pro-tier","name":"Google AI Pro"},"cloudaicompanionProject":"proj-1"}`))
 		case strings.HasSuffix(r.URL.Path, ":retrieveUserQuotaSummary") && string(body) == `{"project":"proj-1"}`:
-			_, _ = w.Write([]byte(agyQuotaAnswer))
+			_, _ = w.Write([]byte(summary))
+		case strings.HasSuffix(r.URL.Path, ":fetchAvailableModels") && string(body) == `{"project":"proj-1"}`:
+			_, _ = w.Write([]byte(agyModelsAnswer))
 		default:
 			t.Errorf("asked %s %s", r.URL.Path, body)
 			w.WriteHeader(http.StatusBadRequest)
@@ -858,6 +870,13 @@ func TestAgyUsage(t *testing.T) {
 
 	if want := []string{"5h Gemini 12", "7d Gemini 30", "5h Claude and GPT 0", "7d Claude and GPT 100"}; !slices.Equal(got, want) {
 		t.Fatalf("limits %q, want %q", got, want)
+	}
+
+	summary = `{"groups":[{"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-5h","remainingFraction":1}]}]}`
+
+	_, limits, err = agyUsage(context.Background(), nil)
+	if err != nil || len(limits) != 2 || limits[0].Pool != "Gemini" || math.Round(limits[0].Percent) != 83 || limits[0].Window != "7d" {
+		t.Fatalf("a summary without Gemini: %+v, err %v", limits, err)
 	}
 
 	asked = 0
@@ -945,6 +964,14 @@ func FuzzParseAgyQuota(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		limits, _ := parseAgyQuota(b)
 		checkLimits(t, limits)
+	})
+}
+
+func FuzzParseAgyModels(f *testing.F) {
+	f.Add([]byte(agyModelsAnswer))
+
+	f.Fuzz(func(t *testing.T, b []byte) {
+		checkLimits(t, parseAgyModels(b, time.Now()))
 	})
 }
 

@@ -947,8 +947,9 @@ type agyTier struct {
 }
 
 // agyUsage asks Google's Cloud Code API for the quota of agy's sign-in: the
-// plan, then a 5-hour and a weekly bucket per group of models. The token is
-// only read: agy alone renews it.
+// plan, then a 5-hour and a weekly bucket per group of models, Gemini's from
+// the model list where the summary has none. The token is only read: agy
+// alone renews it.
 func agyUsage(ctx context.Context, env []string) (string, []proto.Limit, error) {
 	login := agyLogin(ctx, env)
 
@@ -1007,8 +1008,20 @@ func agyUsage(ctx context.Context, env []string) (string, []proto.Limit, error) 
 	}
 
 	limits, err := parseAgyQuota(quota)
+	if err != nil {
+		return plan, nil, err
+	}
 
-	return plan, limits, err
+	// A Starter tier's summary lists no Gemini group: its models' list
+	// carries that quota.
+	if !slices.ContainsFunc(limits, func(l proto.Limit) bool { return l.Pool == "Gemini" }) {
+		var models json.RawMessage
+		if ask("fetchAvailableModels", body, &models) == nil { // unanswered: the summary's groups alone
+			limits = append(parseAgyModels(models, time.Now()), limits...)
+		}
+	}
+
+	return plan, limits, nil
 }
 
 // agyLogin is the sign-in agy keeps in the Secret Service keyring, else in its
@@ -1134,6 +1147,57 @@ func parseAgyQuota(b []byte) ([]proto.Limit, error) {
 	}
 
 	return out, nil
+}
+
+// parseAgyModels reads the Gemini pool off agy's model list: each gemini-*
+// model carries the share its group has left and when that resets, the
+// tightest of its windows; a reset more than five hours off is the weekly
+// one's. The model spent the most stands for the pool.
+func parseAgyModels(b []byte, now time.Time) []proto.Limit {
+	var v struct {
+		Models map[string]struct {
+			Quota *struct {
+				Left   *float64 `json:"remainingFraction"`
+				Resets string   `json:"resetTime"`
+			} `json:"quotaInfo"`
+		} `json:"models"`
+	}
+	if json.Unmarshal(b, &v) != nil {
+		return nil
+	}
+
+	var out []proto.Limit
+
+	for id, m := range v.Models {
+		if !strings.HasPrefix(id, "gemini-") || m.Quota == nil {
+			continue
+		}
+
+		// As in the summary, a share left out is none left, once it resets.
+		resets, err := time.Parse(time.RFC3339, m.Quota.Resets)
+		if err != nil {
+			continue
+		}
+
+		used := 100.0
+		if m.Quota.Left != nil {
+			used = (1 - *m.Quota.Left) * 100
+		}
+
+		p, ok := percent(used)
+		if !ok || len(out) > 0 && p <= out[0].Percent {
+			continue
+		}
+
+		window := "5h"
+		if resets.Sub(now) > 5*time.Hour {
+			window = "7d"
+		}
+
+		out = []proto.Limit{{Window: window, Pool: "Gemini", Percent: p, Resets: resets}}
+	}
+
+	return out
 }
 
 // copilotPlans name Copilot's plans as GitHub's quota answer spells them.
