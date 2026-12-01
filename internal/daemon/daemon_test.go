@@ -940,6 +940,43 @@ func TestResumeAgentWithoutShell(t *testing.T) {
 	}
 }
 
+// TestExitedAgentKeepsResume is an agent that fails rather than is left:
+// its session keeps what brings it back, for the next start to run.
+func TestExitedAgentKeepsResume(t *testing.T) {
+	needProc(t)
+
+	boot := start(t)
+
+	d := boot()
+	defer d.Close()
+
+	ws := t.TempDir()
+	agent := filepath.Join(ws, "myagent")
+	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nread line\nexit 1\n")
+
+	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
+		t.Fatalf("chmod %s: %v", agent, err)
+	}
+
+	d.mu.Lock()
+	d.state.Resume = map[string][]string{"myagent": {"myagent", "--resume"}}
+	d.mu.Unlock()
+
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{agent}}, &s)
+
+	sess := d.sessions[s.ID]
+
+	waitFor(t, "the agent to be recognised", func() bool { return remembered(d, sess).Resume != nil })
+
+	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "x\r"}, nil)
+	waitFor(t, "the agent to fail", func() bool { return sess.info().Status == "exited" })
+
+	if got := remembered(d, sess); got.Resume == nil {
+		t.Fatalf("a failed agent forgot its resume: %+v", got)
+	}
+}
+
 // remembered is what the ticker does for session s: notice the program and
 // remember how to bring it back. It returns the spec as it is then.
 func remembered(d *Daemon, s *session) proto.SessionSpec {

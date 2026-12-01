@@ -230,6 +230,14 @@ func (d *Daemon) respawn(spec proto.SessionSpec, by map[string]string, cols, row
 // records the job, to attach to again. It reports a change worth saving, and
 // a config the program runs in that d.state.Seen did not have; d.mu is held.
 func (d *Daemon) remember(s *session, pid int, prog string) (dirty, saw bool) {
+	s.mu.Lock()
+	exited := s.exited
+	s.mu.Unlock()
+
+	if exited { // it failed rather than left: the next start brings it back
+		return false, false
+	}
+
 	if pid == 0 { // the terminal cannot tell what runs (no /proc): an agent's session runs the agent
 		pid, prog = s.ownAgent()
 	}
