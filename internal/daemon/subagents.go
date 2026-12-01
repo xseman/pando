@@ -153,6 +153,63 @@ func sameLimit(a, b *proto.HitLimit) bool {
 	return a.Message == b.Message && a.Resets.Equal(b.Resets)
 }
 
+// harnessArgs is how much of its prompt describes an agent harnessRuns
+// lists: one given as an argument can be a whole document.
+const harnessArgs = 200
+
+// harnessRuns are the agents the shell commands cmds of a session's agent
+// run as programs of their own: a `grok --prompt-file …` under claude's Bash
+// tool, any program agentRules knows under any other. Each lists as a
+// subagent named for its program, described by its longest argument that is
+// no option, the prompt or the file it is in (all of them when it has
+// none), on the model and effort its own subagentReaders row reads. What runs under one is its
+// own, so the walk stops there: codex's binary under its node script is no
+// second agent.
+// ponytail: the subagents of one, and the agents it runs in turn, are not
+// listed; a claude's model is not read, its reader going by a conversation
+// nothing looks up here. Linux only, as commandsUnder.
+func harnessRuns(cmds []int, now time.Time) []proto.Subagent {
+	var out []proto.Subagent
+
+	for todo := slices.Clone(cmds); len(todo) > 0; {
+		p := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+
+		argv := cmdline(p)
+		prog := programOf(argv)
+
+		if _, ok := agentRules[prog]; !ok {
+			todo = append(todo, childrenOf(p)...)
+			continue
+		}
+
+		named := slices.IndexFunc(argv, func(a string) bool { return programOf([]string{a}) == prog }) // past the runtime of a script
+
+		prompt := ""
+
+		for _, a := range argv[named+1:] {
+			if !strings.HasPrefix(a, "-") && len(a) > len(prompt) {
+				prompt = a
+			}
+		}
+
+		desc := []rune(strings.Join(strings.Fields(cmp.Or(prompt, strings.Join(argv[named+1:], " "))), " "))
+		if len(desc) > harnessArgs {
+			desc = desc[:harnessArgs]
+		}
+
+		sub := proto.Subagent{Type: prog, Agent: prog, Description: string(desc), Started: startedAt(p)}
+		if read := subagentReaders[prog]; read != nil {
+			runs := read(p, nil, now)
+			sub.Model, sub.Effort = runs.model, runs.effort
+		}
+
+		out = append(out, sub)
+	}
+
+	return out
+}
+
 func byStart(out []proto.Subagent) []proto.Subagent {
 	slices.SortFunc(out, func(a, b proto.Subagent) int { return a.Started.Compare(b.Started) })
 

@@ -1637,7 +1637,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 			if y == hover { // a label the row cuts, whole, over what it runs on
 				tip := runsOn(r.sub.Model, r.sub.Effort)
-				if !r.job { // a subagent runs in its session's profile
+				if !r.job && r.sub.Agent == "" { // a subagent runs in its session's profile, an agent of its own in its own
 					tip = m.harnessOf(&r.s) + "\n" + tip
 				}
 

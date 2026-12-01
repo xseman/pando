@@ -123,7 +123,10 @@ the user already told you how to answer.
 `subagents` lists what the agent of a claude, codex, agy or grok session runs
 inside it right now (`type`, `description`, `started`; with claude, codex
 and grok also the `model` and `effort` it runs on), oldest first; codex,
-agy and grok on Linux only, none while `asleep` or `exited`. They are part of
+agy and grok on Linux only, none while `asleep` or `exited`. An agent one of
+its shell commands runs (`grok -p …` under claude, any under any other; Linux
+only) lists the same way, with `agent` its program and `description` the
+prompt it started with. They are part of
 that session, not sessions of their own: there is nothing to read, wait on or
 send to but the session itself.
 

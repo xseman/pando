@@ -554,9 +554,10 @@ func (s *session) info() proto.Session {
 
 // setSubagents records what program prog, process pid in front, runs now:
 // its subagents, the model and effort of its own last turn and the recurring
-// jobs it set up and the plan limit it stopped at (subagentReaders); it
+// jobs it set up and the plan limit it stopped at (subagentReaders), and the
+// agents its shell commands cmds run (harnessRuns), subagents too; it
 // reports a change clients show.
-func (s *session) setSubagents(pid int, prog string, now time.Time) bool {
+func (s *session) setSubagents(pid int, prog string, cmds []int, now time.Time) bool {
 	if pid == 0 { // the terminal cannot tell what runs (no /proc), as remember
 		pid, prog = s.ownAgent()
 	}
@@ -571,6 +572,8 @@ func (s *session) setSubagents(pid int, prog string, now time.Time) bool {
 	if read := subagentReaders[prog]; read != nil {
 		runs = read(pid, c, now) // files read outside s.mu, which info waits on
 	}
+
+	runs.subagents = byStart(append(runs.subagents, harnessRuns(cmds, now)...))
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

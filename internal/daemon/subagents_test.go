@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -336,5 +337,41 @@ func TestGeminiModel(t *testing.T) {
 
 	if model, _ := geminiModel(home, "/home/me/old"); model != "gemini-2.5-pro" {
 		t.Fatalf("by the hash: %q", model)
+	}
+}
+
+// An agent a shell command runs lists as a subagent, by its program and the
+// prompt it started with, its longest argument; what it runs in turn is its
+// own.
+func TestHarnessRuns(t *testing.T) {
+	needProc(t)
+
+	grok := filepath.Join(t.TempDir(), "grok")
+	mustWrite(t, grok, "sleep 30\n")
+
+	sh := exec.Command("sh", "-c", "sh "+grok+" --permission-mode ask -p 'review  the diff'; true") // the list keeps sh from exec'ing it
+	if err := sh.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = sh.Process.Kill(); _ = sh.Wait() })
+
+	var got []proto.Subagent
+
+	for range 100 { // until the script has exec'd
+		if got = harnessRuns([]int{sh.Process.Pid}, time.Now()); len(got) > 0 {
+			break
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	if len(got) != 1 || got[0].Started.IsZero() {
+		t.Fatalf("harnessRuns = %+v, want the one grok, with its start", got)
+	}
+
+	got[0].Started = time.Time{}
+	if want := (proto.Subagent{Type: "grok", Agent: "grok", Description: "review the diff"}); got[0] != want {
+		t.Fatalf("harnessRuns = %+v, want %+v", got[0], want)
 	}
 }

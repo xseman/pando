@@ -172,7 +172,7 @@ re-roots Explorer and Source Control to its worktree.
 ▾ ◐ repo +⎇ New Worktree  project: most demanding session's glyph (· none), button (hover)
    ⌂ main + New Session  ↺ Resume ▥ 2  the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit before the count is left out), session count
  ⊙ ├─ ◐ claude · fix   running ✕       ⊙ pinned, ✕ kills it (hover)
-   │  ↳ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf)
+   │  ↳ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↳ grok · review the diff`, `Subagent.Agent`) names no profile
    │  ↻ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
    └─ ○ shell            3h   idle since (shortAgo); a shell says shell, other states their word
    └─ ○ work pr-737      2m   the profile it runs in off its agent's default (profileOf) in its color by its place in Usage, no fill (profileChip, profileColor), in a column before the name as wide as the longest profile among the sessions listed together, the default's name dimmed on an agent session beside them, none where they all run on the default (profileWidths); first letters with profile_initial or where the whole would leave a name under 12 cells

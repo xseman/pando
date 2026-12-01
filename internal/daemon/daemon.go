@@ -444,12 +444,13 @@ func (d *Daemon) Serve(ln net.Listener) error {
 				}
 
 				pid, prog := s.foreground()
-				changed = s.setCommands(commandsUnder(s.worker(pid))) || changed
+				cmds := commandsUnder(s.worker(pid))
+				changed = s.setCommands(cmds) || changed
 				changed = s.tick(now) || changed
 				changed = s.setProgram(prog) || changed
 				r, seen := d.remember(s, pid, prog)
 				dirty, saw = r || dirty, seen || saw
-				changed = s.setSubagents(pid, prog, now) || changed
+				changed = s.setSubagents(pid, prog, cmds, now) || changed
 			}
 
 			if dirty {

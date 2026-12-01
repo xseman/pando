@@ -174,7 +174,9 @@ checkout.
   lists them. The pointer over a link underlines it.
 - The subagents a claude, codex, agy or grok session runs list under its row in
   Sessions while they work: their kind (codex: the name it gave the agent)
-  and what they do. They live inside the session; a
+  and what they do. So does an agent one of its commands runs, any under
+  any other (`grok -p …` from claude's shell; Linux only): its program and
+  the prompt it started with. They live inside the session; a
   click on one opens the session. The pointer over one, or over its session,
   shows the model and effort it runs on: a claude, codex, grok, copilot, agy
   or gemini session, and the subagents of the first three. Above it the tip

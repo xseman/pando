@@ -243,6 +243,15 @@ tick, `session.tick` decides:
   Agy runs every command as a background task and ends the turn: a task
   runs until a message says it finished or a `manage_task` killed it.
   Gemini and opencode report none.
+
+  An agent run as a program of its own lists too, whatever agent runs it:
+  `harnessRuns` walks down from the worker's shell commands to the first
+  process whose program `agentRules` knows (a `grok --prompt-file …` under
+  claude's Bash tool) and stops there. Its `Type` and `Agent` are the
+  program, its `Description` its longest argument that is no option (the
+  prompt, or its file), its model and effort what its
+  own reader reads (not claude's, which goes by a conversation). Its own
+  subagents are not listed.
 - `Session.Schedules`, the recurring jobs an agent set up for itself, come
   from the same readers (`schedules.go`): the log is read once, then only
   what was appended, and a job is listed from its creation to its cancel:

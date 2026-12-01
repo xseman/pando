@@ -340,8 +340,9 @@ type Session struct {
 	// first 30 s, the agent coming back, do not count.
 	Updated time.Time `json:"updated,omitzero"`
 	// Subagents are the subagents its agent runs now, oldest first, where
-	// the agent records them (claude, codex, agy, grok); they live inside its
-	// process, so they are seen, not attached to.
+	// the agent records them (claude, codex, agy, grok), and the agents its
+	// shell commands run (any agent under any other, Linux only); they live
+	// inside its process or under it, so they are seen, not attached to.
 	Subagents []Subagent `json:"subagents,omitempty"`
 	// Schedules are the recurring jobs its agent set up for itself and has
 	// not cancelled, oldest first, where the agent records them (claude,
@@ -377,6 +378,11 @@ type Subagent struct {
 	Started     time.Time `json:"started"`
 	Model       string    `json:"model,omitempty"` // of its last turn, as Session's
 	Effort      string    `json:"effort,omitempty"`
+	// Agent is the agent program one is that a shell command of the
+	// session's agent runs, a `grok -p …` under claude: its Type too, its
+	// Description the prompt it started with, its longest argument that is
+	// no option. "" for one inside the agent.
+	Agent string `json:"agent,omitempty"`
 }
 
 // Schedule is one recurring job a session's agent set up for itself.
