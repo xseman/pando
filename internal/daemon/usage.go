@@ -1547,11 +1547,6 @@ func (d *Daemon) profileSession(p proto.SessionProfileParams) (proto.Session, er
 
 	s.spec.Conversation = &proto.Conversation{Agent: c.Agent, ID: c.ID, Env: env}
 	s.spec.Resume = resume
-	// The limit it hit stays behind, also through a second move before the
-	// next prompt.
-	// ponytail: kept in memory: a daemon restarted before the next prompt
-	// shows it again.
-	s.leftLimit, s.hitLimit = cmp.Or(s.hitLimit, s.leftLimit), nil
 	s.mu.Unlock()
 
 	err = d.save()

@@ -369,6 +369,26 @@ func TestClaudeSubagents(t *testing.T) {
 	if r := claudeModel(c); r.hitLimit != nil {
 		t.Fatalf("a new prompt ends the stop: %+v", r.hitLimit)
 	}
+
+	// Moved to another profile, the transcript there is a link to it: the
+	// limit it ends in is the one the profile it left hit, one after the
+	// move this profile's.
+	appendTo(t, conv, limit)
+
+	link := filepath.Join(t.TempDir(), "conv-s.jsonl")
+	if err := os.Symlink(conv, link); err != nil {
+		t.Fatal(err)
+	}
+
+	if r := claudeRuns(link); r.hitLimit != nil {
+		t.Fatalf("the limit of the profile it left: %+v", r.hitLimit)
+	}
+
+	appendTo(t, conv, strings.Replace(limit, "2026-11-15T13:33:47.876Z", time.Now().Add(time.Minute).UTC().Format(time.RFC3339), 1))
+
+	if r := claudeRuns(link); r.hitLimit == nil {
+		t.Fatal("a limit after the move")
+	}
 }
 
 // A limit message names its reset in its own zone, a time alone the next

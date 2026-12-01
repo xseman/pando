@@ -338,6 +338,16 @@ func claudeRuns(path string) claudeRan {
 		return claudeRan{}
 	}
 
+	// A link is a conversation moved here from another profile
+	// (profileSession), when the link was made: a limit from before then is
+	// the one the profile it left hit.
+	// ponytail: moved back where it began, the transcript is no link, and a
+	// limit the other profile hit shows until the next prompt.
+	var moved time.Time
+	if l, err := os.Lstat(path); err == nil && l.Mode()&os.ModeSymlink != 0 {
+		moved = l.ModTime()
+	}
+
 	r := claudeRun.m[path]
 	if r.size == st.Size() {
 		return r
@@ -359,7 +369,7 @@ func claudeRuns(path string) claudeRan {
 	lines := bytes.Split(b[:n], []byte{'\n'})
 	for _, line := range slices.Backward(lines) {
 		if !turn && (bytes.Contains(line, []byte(`"type":"assistant"`)) || bytes.Contains(line, []byte(`"type":"user"`))) {
-			turn, r.hitLimit = true, claudeLimit(line)
+			turn, r.hitLimit = true, claudeLimit(line, moved)
 		}
 
 		if !bytes.Contains(line, []byte(`"effort":"`)) { // the rest hold whole tool output
@@ -387,8 +397,9 @@ func claudeRuns(path string) claudeRan {
 
 // claudeLimit is the plan limit transcript line says claude stopped at: an
 // API error line with error "rate_limit" whose message reads "You've hit
-// your 5-hour limit · resets 3pm (Europe/Bratislava)". nil for any other.
-func claudeLimit(line []byte) *proto.HitLimit {
+// your 5-hour limit · resets 3pm (Europe/Bratislava)". nil for any other,
+// and for one written before since.
+func claudeLimit(line []byte, since time.Time) *proto.HitLimit {
 	if !bytes.Contains(line, []byte(`"error":"rate_limit"`)) {
 		return nil
 	}
@@ -403,7 +414,7 @@ func claudeLimit(line []byte) *proto.HitLimit {
 		} `json:"message"`
 	}
 
-	if json.Unmarshal(line, &v) != nil || v.Error != "rate_limit" || len(v.Message.Content) == 0 {
+	if json.Unmarshal(line, &v) != nil || v.Error != "rate_limit" || len(v.Message.Content) == 0 || v.Timestamp.Before(since) {
 		return nil
 	}
 
