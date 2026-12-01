@@ -940,6 +940,79 @@ func TestResumeAgentWithoutShell(t *testing.T) {
 	}
 }
 
+// TestResumeAgentNotInstalled is an agent gone from PATH when the daemon
+// restarts: its session stays asleep with what brings it back, rather than
+// exit at once and forget it, and wakes once the agent is installed again.
+func TestResumeAgentNotInstalled(t *testing.T) {
+	needProc(t)
+
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	boot := start(t)
+	d := boot()
+	ws := t.TempDir()
+	agent := filepath.Join(bin, "myagent")
+	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
+
+	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
+		t.Fatalf("chmod %s: %v", agent, err)
+	}
+
+	d.mu.Lock()
+	d.state.Resume = map[string][]string{"myagent": {"myagent", "--resume"}}
+	d.mu.Unlock()
+
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"myagent"}}, &s)
+
+	sess := d.sessions[s.ID]
+
+	waitFor(t, "the agent to be recognised", func() bool { return remembered(d, sess).Resume != nil })
+
+	d.mu.Lock()
+	saveErr := d.save()
+	d.mu.Unlock()
+
+	if saveErr != nil {
+		t.Fatal(saveErr)
+	}
+
+	d.Close()
+
+	if err := os.Remove(agent); err != nil {
+		t.Fatal(err)
+	}
+
+	d = boot()
+	defer d.Close()
+
+	var got proto.Session
+	call(t, "session.get", map[string]string{"id": s.ID}, &got)
+
+	if got.Status != "asleep" || got.Resume == nil {
+		t.Fatalf("an agent not installed: status %q, resume %q; want asleep with its resume", got.Status, got.Resume)
+	}
+
+	if err := proto.Call("session.wake", map[string]string{"id": s.ID}, nil); err == nil || !strings.Contains(err.Error(), "myagent is not installed") {
+		t.Fatalf("wake without the agent: %v", err)
+	}
+
+	mustWrite(t, agent, "#!/bin/sh\necho RESUMED \"$@\"\nsleep 300\n")
+
+	if err := os.Chmod(agent, 0o755); err != nil {
+		t.Fatalf("chmod %s: %v", agent, err)
+	}
+
+	call(t, "session.wake", map[string]string{"id": s.ID}, nil)
+	waitFor(t, "the agent to be resumed", func() bool {
+		var scr proto.Screen
+		call(t, "session.screen", proto.ScreenParams{ID: s.ID, Cols: 40, Rows: 8}, &scr)
+
+		return strings.Contains(strings.Join(scr.Lines, "\n"), "RESUMED --resume")
+	})
+}
+
 // TestExitedAgentKeepsResume is an agent that fails rather than is left:
 // its session keeps what brings it back, for the next start to run.
 func TestExitedAgentKeepsResume(t *testing.T) {

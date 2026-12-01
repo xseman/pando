@@ -254,6 +254,9 @@ its background job and its `claude attach` together.
 - Asleep (`◌`), its screen stays, its process and a claude's background job
   are stopped. A daemon restart leaves it asleep. A Terminal panel's shell
   goes with it, idle at its prompt with no job behind it.
+- An agent not installed when the daemon restarts (not on its `PATH`) leaves
+  its session asleep rather than `exit 1`, the conversation kept: install it,
+  then open the session.
 - Opening it, or a key typed into it, wakes it: the conversation is resumed
   as after a restart. A shell wakes to a new shell; a server or an editor
   that ran in it does not come back.

@@ -349,6 +349,9 @@ session, put off until `session.wake` (`sleep.go`).
         spec's title and program, else its conversation's title; the
         screen 3 rows (dormantRows) until a client shows it at its size,
         a wake at the size it was to have
+ missing: a ResumeExec resume whose program is not on PATH (missing) is not
+        started: a restart lists it dormant with a notice, a wake fails;
+        an exited session's spec is not remembered over, so it keeps its resume
 ```
 
 | A session in front runs…                             | By hand | On its own | Wakes to           |

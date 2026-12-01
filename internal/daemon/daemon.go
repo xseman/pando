@@ -159,12 +159,46 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 			continue
 		}
 
-		if _, _, err := d.respawn(spec, resumed, 0, 0); err != nil {
+		_, _, err := d.respawn(spec, resumed, 0, 0)
+		if errors.Is(err, errNotInstalled) { // asleep until it is, its conversation kept
+			spec.Asleep = true
+			s := dormant(spec, 0, 0)
+			s.notice(err.Error())
+			d.add(s)
+
+			continue
+		}
+
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "respawn", spec.ID, err)
 		}
 	}
 
 	return d, nil
+}
+
+// errNotInstalled is respawn's error for an agent not on the daemon's PATH.
+var errNotInstalled = errors.New("is not installed")
+
+// missing is the program resume argv runs when it is not installed, else "":
+// past the KEY=VALUE before it and pando itself, which runs claude as a
+// background session (byID). A quoted word is taken as there.
+func missing(argv []string) string {
+	exe, _ := os.Executable()
+
+	for _, a := range argv {
+		if strings.Contains(a, "=") || exe != "" && a == shellWord(exe) {
+			continue
+		}
+
+		if _, err := exec.LookPath(a); err != nil && !strings.HasPrefix(a, "'") {
+			return a
+		}
+
+		return ""
+	}
+
+	return ""
 }
 
 // respawn starts saved session spec again, as a restart does for each and
@@ -188,6 +222,12 @@ func (d *Daemon) respawn(spec proto.SessionSpec, by map[string]string, cols, row
 		}
 
 	case spec.ResumeExec && len(argv) > 0: // no shell to type it into: it runs in place of the agent
+		if prog := missing(argv); prog != "" { // it would exit at once, and its conversation with it
+			return nil, nil, fmt.Errorf("%s %w: install it, then wake the session", prog, errNotInstalled)
+		}
+		// ponytail: a resume typed into a shell is not checked, the shell's
+		// PATH finds it; one not installed leaves the shell, which forgets it.
+
 		hangUp(leftover)
 
 		cmd, line := spec.Cmd, execLine(argv)
