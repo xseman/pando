@@ -799,7 +799,7 @@ func TestCopilotUsage(t *testing.T) {
 // agyQuotaAnswer is a quota summary of two groups, the Gemini one naming its
 // weekly bucket first, the Claude one's weekly bucket spent to nothing, which
 // protobuf JSON leaves its share out of.
-const agyQuotaAnswer = `{"groups":[{"displayName":"Gemini","buckets":[
+const agyQuotaAnswer = `{"groups":[{"displayName":"Gemini Models","buckets":[
 {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.7,"resetTime":"2026-11-20T00:00:00Z"},
 {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.88,"resetTime":"2026-11-15T18:00:00Z"}]},
 {"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-5h","remainingFraction":1},

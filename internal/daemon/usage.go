@@ -1119,7 +1119,13 @@ func parseAgyQuota(b []byte) ([]proto.Limit, error) {
 				window = "7d"
 			}
 
-			out = append(out, proto.Limit{Window: window, Pool: strings.TrimSuffix(strings.TrimSpace(g.Name), " models"), Percent: p, Resets: resets})
+			// The service writes the word either way: "Gemini Models".
+			pool := strings.TrimSpace(g.Name)
+			if cut, ok := strings.CutSuffix(strings.ToLower(pool), " models"); ok {
+				pool = pool[:len(cut)]
+			}
+
+			out = append(out, proto.Limit{Window: window, Pool: pool, Percent: p, Resets: resets})
 		}
 
 		// The 5-hour bucket before the weekly, as the other agents list
