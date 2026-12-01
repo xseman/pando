@@ -71,7 +71,7 @@ var custAgents = map[string]custAgent{
 	},
 	"agy": {
 		dir:    ".gemini",
-		skills: [2][]string{{"$/config/skills"}, {".agents/skills", ".agent/skills"}},
+		skills: [2][]string{{"$/config/skills", "$/antigravity-cli/skills", "$/skills", ".agents/skills"}, {".agents/skills", ".agent/skills"}},
 		rules:  [2][]string{{"$/GEMINI.md"}, {"GEMINI.md", "AGENTS.md", ".agents/rules/*.md"}},
 	},
 }

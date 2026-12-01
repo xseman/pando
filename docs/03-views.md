@@ -672,12 +672,12 @@ while on screen. A scan reads files only: nothing starts the agent or its MCP
 servers, so connectors and live status are out of reach, and a skill a plugin
 or the agent bundles is not listed.
 
-| Agent    | Skills, User and Workspace                                   | Instructions, User and Workspace                                                                  |
-| -------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `claude` | `$CONF/skills`, `.claude/skills`                             | `$CONF/CLAUDE.md`, `$CONF/rules/*.md`; `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, rules |
-| `codex`  | `~/.agents/skills`, `$CONF/skills`; `.agents/skills`         | `$CONF/AGENTS.override.md`, `$CONF/AGENTS.md`; the same two in the worktree                       |
-| `grok`   | its own, `.agents` and `.claude` skills, at both levels      | `$CONF/AGENTS.md`; `AGENTS.md`, `CLAUDE.md`                                                       |
-| `agy`    | `~/.gemini/config/skills`; `.agents/skills`, `.agent/skills` | `~/.gemini/GEMINI.md`; `GEMINI.md`, `AGENTS.md`, `.agents/rules/*.md`                             |
+| Agent    | Skills, User and Workspace                                                          | Instructions, User and Workspace                                                                  |
+| -------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `claude` | `$CONF/skills`, `.claude/skills`                                                    | `$CONF/CLAUDE.md`, `$CONF/rules/*.md`; `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, rules |
+| `codex`  | `~/.agents/skills`, `$CONF/skills`; `.agents/skills`                                | `$CONF/AGENTS.override.md`, `$CONF/AGENTS.md`; the same two in the worktree                       |
+| `grok`   | its own, `.agents` and `.claude` skills, at both levels                             | `$CONF/AGENTS.md`; `AGENTS.md`, `CLAUDE.md`                                                       |
+| `agy`    | its own three in `~/.gemini`, `~/.agents/skills`; `.agents/skills`, `.agent/skills` | `~/.gemini/GEMINI.md`; `GEMINI.md`, `AGENTS.md`, `.agents/rules/*.md`                             |
 
 `$CONF` is the agent's config directory: the session's own
 `CLAUDE_CONFIG_DIR` or `CODEX_HOME` first, a profile's, then pando's
