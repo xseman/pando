@@ -24,7 +24,9 @@ import (
 // and the recurring jobs it set up for itself (schedules.go). pid is the
 // agent's process, c the conversation remember found for it. Copilot and
 // gemini list no subagents, codex and gemini no jobs; opencode reports
-// nothing.
+// nothing. Only claude says which plan limit its last turn stopped at.
+// ponytail: codex, copilot, gemini, grok and agy stop at limits too; no
+// file of theirs seen to record one yet.
 var subagentReaders = map[string]func(pid int, c *proto.Conversation, now time.Time) agentRuns{
 	"claude": func(pid int, c *proto.Conversation, now time.Time) agentRuns {
 		if c == nil {
@@ -32,22 +34,27 @@ var subagentReaders = map[string]func(pid int, c *proto.Conversation, now time.T
 		}
 
 		subagents := claudeSubagents(*c, now)
-		model, effort := claudeModel(*c)
+		run := claudeModel(*c)
 
-		return agentRuns{subagents, model, effort, claudeSchedules(*c, startedAt(pid), now)}
+		hit := run.hitLimit
+		if hit != nil && !hit.Resets.IsZero() && !now.Before(hit.Resets) { // reset: claude takes the next prompt
+			hit = nil
+		}
+
+		return agentRuns{subagents, run.model, run.effort, claudeSchedules(*c, startedAt(pid), now), hit}
 	},
 	"codex": func(pid int, _ *proto.Conversation, _ time.Time) agentRuns {
 		files := openFiles(pid)
 		subagents := codexSubagents(files)
 		model, effort := codexModel(files)
 
-		return agentRuns{subagents, model, effort, nil}
+		return agentRuns{subagents, model, effort, nil, nil}
 	},
 	"agy": func(pid int, _ *proto.Conversation, now time.Time) agentRuns {
 		files := openFiles(pid)
 		model, effort := agyModel(files)
 
-		return agentRuns{agySubagents(files), model, effort, agySchedules(files, startedAt(pid), now)}
+		return agentRuns{agySubagents(files), model, effort, agySchedules(files, startedAt(pid), now), nil}
 	},
 	"gemini": func(pid int, _ *proto.Conversation, _ time.Time) agentRuns {
 		dir, _ := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd") // gone, or not on Linux: no session found
@@ -59,19 +66,19 @@ var subagentReaders = map[string]func(pid int, c *proto.Conversation, now time.T
 
 		model, effort := geminiModel(filepath.Join(home, ".gemini"), dir)
 
-		return agentRuns{nil, model, effort, nil}
+		return agentRuns{nil, model, effort, nil, nil}
 	},
 	"copilot": func(pid int, _ *proto.Conversation, now time.Time) agentRuns {
 		files := openFiles(pid)
 		model, effort := copilotModel(files)
 
-		return agentRuns{nil, model, effort, copilotSchedules(files, now)}
+		return agentRuns{nil, model, effort, copilotSchedules(files, now), nil}
 	},
 	"grok": func(pid int, _ *proto.Conversation, now time.Time) agentRuns {
 		files := openFiles(pid)
 		model, effort := grokModel(files)
 
-		return agentRuns{grokSubagents(files), model, effort, grokSchedules(files, startedAt(pid), now)}
+		return agentRuns{grokSubagents(files), model, effort, grokSchedules(files, startedAt(pid), now), nil}
 	},
 }
 
@@ -80,6 +87,16 @@ type agentRuns struct {
 	subagents     []proto.Subagent
 	model, effort string
 	schedules     []proto.Schedule
+	hitLimit      *proto.HitLimit
+}
+
+// sameLimit reports whether a and b are the same plan limit, or both none.
+func sameLimit(a, b *proto.HitLimit) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+
+	return a.Message == b.Message && a.Resets.Equal(b.Resets)
 }
 
 func byStart(out []proto.Subagent) []proto.Subagent {
@@ -154,8 +171,8 @@ func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 			continue
 		}
 
-		model, effort := claudeRuns(filepath.Join(sc.dir, name+".jsonl"))
-		out = append(out, proto.Subagent{Type: v.Type, Description: v.Description, Started: meta.ModTime(), Model: model, Effort: effort})
+		run := claudeRuns(filepath.Join(sc.dir, name+".jsonl"))
+		out = append(out, proto.Subagent{Type: v.Type, Description: v.Description, Started: meta.ModTime(), Model: run.model, Effort: run.effort})
 	}
 
 	slices.SortFunc(out, func(a, b proto.Subagent) int { return a.Started.Compare(b.Started) })
@@ -176,15 +193,15 @@ type subScan struct {
 	done map[string]bool
 }
 
-// claudeModel is the model and effort conversation c's last reply ran on,
-// "" until claudeSubagents has found its transcript.
-func claudeModel(c proto.Conversation) (model, effort string) {
+// claudeModel is what claudeRuns reads off conversation c's transcript,
+// nothing until claudeSubagents has found it.
+func claudeModel(c proto.Conversation) claudeRan {
 	subs.Lock()
 	sc := subs.m[c.ID]
 	subs.Unlock()
 
 	if sc == nil {
-		return "", ""
+		return claudeRan{}
 	}
 
 	return claudeRuns(filepath.Dir(sc.dir) + ".jsonl")
@@ -198,25 +215,26 @@ const claudeTail = 256 << 10
 
 // claudeRuns is the model and effort of the last reply in claude transcript
 // path, the conversation's or a subagent's: each assistant line carries
-// message.model and effort. "" before the first; a transcript is read again
-// only once it grew.
-func claudeRuns(path string) (model, effort string) {
+// message.model and effort. "" before the first. Its last turn, the last
+// line of a reply or a prompt, says whether it stopped at a plan limit
+// (claudeLimit). A transcript is read again only once it grew.
+func claudeRuns(path string) claudeRan {
 	claudeRun.Lock()
 	defer claudeRun.Unlock()
 
 	st, err := os.Stat(path)
 	if err != nil {
-		return "", ""
+		return claudeRan{}
 	}
 
 	r := claudeRun.m[path]
 	if r.size == st.Size() {
-		return r.model, r.effort
+		return r
 	}
 
 	f, err := os.Open(path)
 	if err != nil {
-		return r.model, r.effort
+		return r
 	}
 	defer func() { _ = f.Close() }() // read only: nothing to lose
 
@@ -224,8 +242,15 @@ func claudeRuns(path string) (model, effort string) {
 	b := make([]byte, st.Size()-off)
 	n, _ := f.ReadAt(b, off)
 
+	r.hitLimit = nil
+	turn := false // the last reply or prompt is behind
+
 	lines := bytes.Split(b[:n], []byte{'\n'})
 	for _, line := range slices.Backward(lines) {
+		if !turn && (bytes.Contains(line, []byte(`"type":"assistant"`)) || bytes.Contains(line, []byte(`"type":"user"`))) {
+			turn, r.hitLimit = true, claudeLimit(line)
+		}
+
 		if !bytes.Contains(line, []byte(`"effort":"`)) { // the rest hold whole tool output
 			continue
 		}
@@ -246,7 +271,86 @@ func claudeRuns(path string) (model, effort string) {
 	r.size = st.Size()
 	claudeRun.m[path] = r
 
-	return r.model, r.effort
+	return r
+}
+
+// claudeLimit is the plan limit transcript line says claude stopped at: an
+// API error line with error "rate_limit" whose message reads "You've hit
+// your 5-hour limit · resets 3pm (Europe/Bratislava)". nil for any other.
+func claudeLimit(line []byte) *proto.HitLimit {
+	if !bytes.Contains(line, []byte(`"error":"rate_limit"`)) {
+		return nil
+	}
+
+	var v struct {
+		Error     string    `json:"error"`
+		Timestamp time.Time `json:"timestamp"`
+		Message   struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+
+	if json.Unmarshal(line, &v) != nil || v.Error != "rate_limit" || len(v.Message.Content) == 0 {
+		return nil
+	}
+
+	msg := v.Message.Content[0].Text
+
+	return &proto.HitLimit{Message: msg, Resets: claudeResets(msg, cmp.Or(v.Timestamp, time.Now()))} // a line with no time: printed now
+}
+
+// resetsAt is when a claude limit message says the limit resets: "resets
+// 3pm (Europe/Bratislava)", "resets 4:30pm (…)", "resets Nov 18, 7am (…)".
+var resetsAt = regexp.MustCompile(`resets (?:([A-Z][a-z]{2}) (\d{1,2}), )?(\d{1,2})(?::(\d{2}))?([ap]m) \(([^)]+)\)`)
+
+// claudeResets is the moment limit message msg, printed at at, says its
+// limit resets: the first such time after at, in the zone it names (the
+// local one when that is unknown). Zero when msg names none.
+func claudeResets(msg string, at time.Time) time.Time {
+	m := resetsAt.FindStringSubmatch(msg)
+	if m == nil {
+		return time.Time{}
+	}
+
+	loc, err := time.LoadLocation(m[6])
+	if err != nil {
+		loc = time.Local
+	}
+
+	hour, _ := strconv.Atoi(m[3])
+	minute, _ := strconv.Atoi(m[4]) // "" for a whole hour: 0
+
+	hour %= 12
+	if m[5] == "pm" {
+		hour += 12
+	}
+
+	at = at.In(loc)
+	year, month, day := at.Date()
+
+	if m[1] != "" {
+		mon, err := time.Parse("Jan", m[1])
+		if err != nil {
+			return time.Time{}
+		}
+
+		month = mon.Month()
+		day, _ = strconv.Atoi(m[2])
+	}
+
+	t := time.Date(year, month, day, hour, minute, 0, 0, loc)
+
+	switch {
+	case !t.Before(at):
+	case m[1] == "": // a time alone: today's has passed, so tomorrow's
+		t = t.AddDate(0, 0, 1)
+	default: // a date that passed this year: next year's
+		t = t.AddDate(1, 0, 0)
+	}
+
+	return t.UTC()
 }
 
 // claudeRun are the transcripts claudeRuns has read, by path.
@@ -258,6 +362,7 @@ var claudeRun = struct {
 type claudeRan struct {
 	size          int64
 	model, effort string
+	hitLimit      *proto.HitLimit
 }
 
 // openFiles are the files process pid and its descendants hold open, where

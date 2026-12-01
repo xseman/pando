@@ -139,6 +139,13 @@ and putting it to sleep or killing it stops the job.
 them: claude, codex, grok, copilot, agy and gemini (no effort), all but
 claude on Linux only. Empty before its first reply.
 
+`hit_limit` is set on an `idle` claude session whose last turn stopped at a
+plan limit: `message` is what claude printed, `resets` when the limit
+resets. The agent does nothing until then, and work sent to it stops at the
+same limit. Tell the user, or move it with `session profile` (_Profiles and
+plan limits_) when the user asked you to; it clears at the reset or with
+the next turn.
+
 ## Wait instead of polling
 
 `pando session wait` blocks until the session settles. Never poll `session

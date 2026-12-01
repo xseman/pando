@@ -91,6 +91,7 @@ type session struct {
 	subagents     []proto.Subagent // what its agent runs now (setSubagents)
 	schedules     []proto.Schedule // the recurring jobs its agent set up (setSubagents)
 	model, effort string           // what its agent's last reply ran on (setSubagents)
+	hitLimit      *proto.HitLimit  // the plan limit its agent's last turn stopped at (setSubagents)
 
 	started  time.Time  // set before the session is registered, read-only after
 	fallback [][]string // the shells left to try if this one fails at once
@@ -527,21 +528,22 @@ func (s *session) info() proto.Session {
 		updated = s.spec.Created
 	}
 
-	subagents, schedules := s.subagents, s.schedules
+	subagents, schedules, hitLimit := s.subagents, s.schedules, s.hitLimit
 	if status == "asleep" || status == "exited" { // nothing runs them: the ticker no longer looks
-		subagents, schedules = nil, nil
+		subagents, schedules, hitLimit = nil, nil, nil
 	}
 
 	return proto.Session{
 		SessionSpec: s.spec, Status: status, ExitCode: s.exitCode, Attention: s.attention, Shell: status == "running" && s.onShell(),
 		Title: s.shownTitle(), Program: s.program, Updated: updated, Subagents: subagents, Schedules: schedules,
-		Model: s.model, Effort: s.effort,
+		Model: s.model, Effort: s.effort, HitLimit: hitLimit,
 	}
 }
 
 // setSubagents records what program prog, process pid in front, runs now:
 // its subagents, the model and effort of its own last turn and the recurring
-// jobs it set up (subagentReaders); it reports a change clients show.
+// jobs it set up and the plan limit it stopped at (subagentReaders); it
+// reports a change clients show.
 func (s *session) setSubagents(pid int, prog string, now time.Time) bool {
 	if pid == 0 { // the terminal cannot tell what runs (no /proc), as remember
 		pid, prog = s.ownAgent()
@@ -562,11 +564,11 @@ func (s *session) setSubagents(pid int, prog string, now time.Time) bool {
 	defer s.mu.Unlock()
 
 	same := slices.Equal(s.subagents, runs.subagents) && slices.Equal(s.schedules, runs.schedules)
-	if same && s.model == runs.model && s.effort == runs.effort {
+	if same && s.model == runs.model && s.effort == runs.effort && sameLimit(s.hitLimit, runs.hitLimit) {
 		return false
 	}
 
-	s.subagents, s.schedules, s.model, s.effort = runs.subagents, runs.schedules, runs.model, runs.effort
+	s.subagents, s.schedules, s.model, s.effort, s.hitLimit = runs.subagents, runs.schedules, runs.model, runs.effort, runs.hitLimit
 
 	return true
 }

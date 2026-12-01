@@ -39,8 +39,8 @@ type palette struct {
 	// merge conflict blocks in an editor: VS Code's merge.*Background over the editor background
 	mergeCurrentHeadBg, mergeCurrentBg, mergeIncomingHeadBg, mergeIncomingBg, mergeCommonHeadBg, mergeCommonBg color.Color
 	ok, warn, errc, attention                                                                                  color.Color
-	blockedBg, doneBg                                                                                          color.Color // session_highlight: error and attention over the sidebar
-	blockedSoftBg, doneSoftBg                                                                                  color.Color // the other shade of their pulse
+	blockedBg, limitBg, doneBg                                                                                 color.Color // session_highlight: error, warning and attention over the sidebar
+	blockedSoftBg, limitSoftBg, doneSoftBg                                                                     color.Color // the other shade of their pulse
 	sliderBg, sliderHoverBg, sliderActiveBg, rulerBorder                                                       color.Color // VS Code's scrollbarSlider at rest, hovered and held over the editor, and editorOverviewRuler.border, the same as activityBar.border
 	trackBg                                                                                                    color.Color // the scrollbar's track, a solid column; nil draws a thin rule in rulerBorder
 	tabBorder                                                                                                  color.Color // tab.border, a shade stronger for a terminal
@@ -77,8 +77,8 @@ var (
 		mergeCurrentHeadBg: hex("#2f7366"), mergeCurrentBg: hex("#25403b"), mergeIncomingHeadBg: hex("#2f628f"), mergeIncomingBg: hex("#25394b"),
 		mergeCommonHeadBg: hex("#383838"), mergeCommonBg: hex("#282828"),
 		ok: hex("#72c892"), warn: hex("#cca700"), errc: hex("#f48771"), attention: hex("#ad80d7"),
-		blockedBg: hex("#4f342e"), doneBg: hex("#3d3248"),
-		blockedSoftBg: hex("#35272a"), doneSoftBg: hex("#2b2733"),
+		blockedBg: hex("#4f342e"), limitBg: hex("#4a3f1e"), doneBg: hex("#3d3248"),
+		blockedSoftBg: hex("#35272a"), limitSoftBg: hex("#332b1a"), doneSoftBg: hex("#2b2733"),
 		sliderBg: hex("#606162"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"), rulerBorder: hex("#2a2b2c"), trackBg: hex("#2a2b2c"),
 		tabBorder: hex("#3c3d40"), panelBorder: hex("#5f5f5f"),
 		sashHover: hex("#2c7092"), whitespace: hex("#3e3f40"), indentGuide: hex("#585858"), mdCode: hex("#ff7b72"), mdCodeBg: hex("#242526"),
@@ -112,8 +112,8 @@ var (
 		mergeCurrentHeadBg: hex("#a0e4d7"), mergeCurrentBg: hex("#d9f4ef"), mergeIncomingHeadBg: hex("#a0d3ff"), mergeIncomingBg: hex("#d9edff"),
 		mergeCommonHeadBg: hex("#c0c0c0"), mergeCommonBg: hex("#e6e6e6"),
 		ok: hex("#1f883d"), warn: hex("#9a5a00"), errc: hex("#c5000b"), attention: hex("#862f95"),
-		blockedBg: hex("#edd4d4"), doneBg: hex("#e2d9e8"),
-		blockedSoftBg: hex("#f6e8e8"), doneSoftBg: hex("#efeaf3"),
+		blockedBg: hex("#edd4d4"), limitBg: hex("#f0e2c8"), doneBg: hex("#e2d9e8"),
+		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
 		// Zed's slider over no track: a rule down it, its border.
 		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#e5e5e5"),
 		tabBorder: hex("#d0d0d6"), panelBorder: hex("#c4c4c4"),
@@ -141,8 +141,8 @@ var (
 		mergeIncomingHeadBg: vscodeDark.mergeIncomingHeadBg, mergeIncomingBg: vscodeDark.mergeIncomingBg,
 		mergeCommonHeadBg: vscodeDark.mergeCommonHeadBg, mergeCommonBg: vscodeDark.mergeCommonBg,
 		ok: ansi16(2), warn: ansi16(3), errc: ansi16(1), attention: ansi16(5),
-		blockedBg: vscodeDark.blockedBg, doneBg: vscodeDark.doneBg,
-		blockedSoftBg: vscodeDark.blockedSoftBg, doneSoftBg: vscodeDark.doneSoftBg,
+		blockedBg: vscodeDark.blockedBg, limitBg: vscodeDark.limitBg, doneBg: vscodeDark.doneBg,
+		blockedSoftBg: vscodeDark.blockedSoftBg, limitSoftBg: vscodeDark.limitSoftBg, doneSoftBg: vscodeDark.doneSoftBg,
 		sliderBg: ansi16(8), sliderHoverBg: ansi16(7), sliderActiveBg: ansi16(7), rulerBorder: ansi16(8),
 		tabBorder: ansi16(8), panelBorder: ansi16(8),
 		sashHover: ansi16(12), whitespace: ansi16(8), indentGuide: ansi16(7), mdCode: ansi16(9), mdCodeBg: ansi16(0),
@@ -212,7 +212,7 @@ func (p *palette) colorKeys() map[string]*color.Color {
 		"merge_incoming_head_bg": &p.mergeIncomingHeadBg, "merge_incoming_bg": &p.mergeIncomingBg,
 		"merge_common_head_bg": &p.mergeCommonHeadBg, "merge_common_bg": &p.mergeCommonBg,
 		"ok": &p.ok, "warn": &p.warn, "error": &p.errc, "attention": &p.attention,
-		"blocked_bg": &p.blockedBg, "done_bg": &p.doneBg, "blocked_soft_bg": &p.blockedSoftBg, "done_soft_bg": &p.doneSoftBg,
+		"blocked_bg": &p.blockedBg, "limit_bg": &p.limitBg, "done_bg": &p.doneBg, "blocked_soft_bg": &p.blockedSoftBg, "limit_soft_bg": &p.limitSoftBg, "done_soft_bg": &p.doneSoftBg,
 		"scrollbar_slider": &p.sliderBg, "scrollbar_slider_hover": &p.sliderHoverBg, "scrollbar_slider_active": &p.sliderActiveBg, "overview_ruler_border": &p.rulerBorder, "scrollbar_track": &p.trackBg,
 		"tab_border": &p.tabBorder, "panel_border": &p.panelBorder, "sash_hover": &p.sashHover, "whitespace": &p.whitespace, "indent_guide": &p.indentGuide,
 		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg, "bar_bg": &p.barBg,

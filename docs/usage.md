@@ -198,6 +198,7 @@ checkout.
 | Mark | State     | Means                                                     |
 | ---- | --------- | --------------------------------------------------------- |
 | `×`  | `blocked` | waits for you: a permission or a question                 |
+| `⊘`  | `limit`   | stopped at a plan limit, its plate says when it resets    |
 | `◐`  | `running` | works; it turns while it does                             |
 | `◐`  | `shell`   | at its prompt, a shell command running under it (blue)    |
 | `✓`  | `done`    | finished, not looked at yet                               |

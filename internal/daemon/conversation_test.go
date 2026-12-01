@@ -337,20 +337,55 @@ func TestClaudeSubagents(t *testing.T) {
 		t.Fatalf("a subagent's last reply: %+v", got)
 	}
 
-	if model, effort := claudeModel(c); model != "" || effort != "" {
-		t.Fatalf("no reply in the conversation yet: %q %q", model, effort)
+	if r := claudeModel(c); r.model != "" || r.effort != "" {
+		t.Fatalf("no reply in the conversation yet: %+v", r)
 	}
 
 	conv := filepath.Join(claudeDir(), "projects", "-ws", "conv-s.jsonl")
 	mustWrite(t, conv, reply("claude-fable-5-2", "medium")+`{"type":"user"}`+"\n")
 
-	if model, effort := claudeModel(c); model != "claude-fable-5-2" || effort != "medium" {
-		t.Fatalf("the conversation's last reply: %q %q", model, effort)
+	if r := claudeModel(c); r.model != "claude-fable-5-2" || r.effort != "medium" {
+		t.Fatalf("the conversation's last reply: %+v", r)
 	}
 
 	mustWrite(t, conv, reply("claude-fable-5-2", "medium")+`{"type":"user"}`+"\n"+`{"type":"user"}`+"\n")
 
-	if model, effort := claudeModel(c); model != "claude-fable-5-2" || effort != "medium" {
-		t.Fatalf("grown by no reply, it keeps the last: %q %q", model, effort)
+	if r := claudeModel(c); r.model != "claude-fable-5-2" || r.effort != "medium" || r.hitLimit != nil {
+		t.Fatalf("grown by no reply, it keeps the last: %+v", r)
+	}
+
+	// A turn that stopped at a plan limit ends in claude's API error line;
+	// the lines claude adds after it are no turn, a new prompt is.
+	limit := `{"type":"assistant","timestamp":"2026-11-15T13:33:47.876Z","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"You've hit your 5-hour limit · resets 3pm (Europe/Bratislava)"}]},"error":"rate_limit","isApiErrorMessage":true}` + "\n"
+	appendTo(t, conv, `{"type":"user","message":{"role":"user","content":"go on"}}`+"\n"+limit+`{"type":"last-prompt"}`+"\n")
+
+	want := proto.HitLimit{Message: "You've hit your 5-hour limit · resets 3pm (Europe/Bratislava)", Resets: time.Date(2026, 11, 15, 14, 0, 0, 0, time.UTC)}
+	if r := claudeModel(c); r.model != "claude-fable-5-2" || r.hitLimit == nil || *r.hitLimit != want {
+		t.Fatalf("stopped at the limit, on the model it ran on: %+v %+v", r, r.hitLimit)
+	}
+
+	appendTo(t, conv, `{"type":"user","message":{"role":"user","content":"go on"}}`+"\n")
+
+	if r := claudeModel(c); r.hitLimit != nil {
+		t.Fatalf("a new prompt ends the stop: %+v", r.hitLimit)
+	}
+}
+
+// A limit message names its reset in its own zone, a time alone the next
+// one after it was printed, with a date the next such day.
+func TestClaudeResets(t *testing.T) {
+	at := time.Date(2026, 11, 15, 22, 10, 0, 0, time.UTC) // 23:10 in Bratislava
+
+	for msg, want := range map[string]time.Time{
+		"You've hit your 5-hour limit · resets 11:30pm (Europe/Bratislava)":                              time.Date(2026, 11, 15, 22, 30, 0, 0, time.UTC),
+		"You've hit your 5-hour limit · resets 3pm (Europe/Bratislava)":                                  time.Date(2026, 11, 16, 14, 0, 0, 0, time.UTC),
+		"You've hit your 5-hour limit · resets 12am (Europe/Bratislava)":                                 time.Date(2026, 11, 15, 23, 0, 0, 0, time.UTC),
+		"You've hit your Fable limit · resets Nov 18, 7am (Europe/Bratislava). /model to switch models.": time.Date(2026, 11, 18, 6, 0, 0, 0, time.UTC),
+		"You've hit your weekly limit · resets Jan 2, 1pm (Europe/Bratislava)":                           time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC),
+		"API Error: Rate limited": {},
+	} {
+		if got := claudeResets(msg, at); !got.Equal(want) {
+			t.Errorf("%q: %v, want %v", msg, got, want)
+		}
 	}
 }

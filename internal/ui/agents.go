@@ -1243,6 +1243,8 @@ func sessionGlyph(s proto.Session) (string, color.Color) {
 		return "◐ ", pal.warn
 	case s.Status == "exited":
 		return "✕ ", pal.ignored
+	case limited(s):
+		return "⊘ ", pal.warn
 	case watching(s):
 		return "↻ ", pal.accent
 	case s.Attention:
@@ -1306,12 +1308,14 @@ func (m *Model) spinLater() tea.Cmd {
 }
 
 // sessionState names what a session's symbol says: blocked, running,
-// asleep, exited, watch (idle between the runs of a recurring job), done
-// (finished unseen) or idle.
+// asleep, exited, limit (stopped at a plan limit), watch (idle between the
+// runs of a recurring job), done (finished unseen) or idle.
 func sessionState(s proto.Session) string {
 	switch {
 	case s.Status == "blocked", s.Status == "running", s.Status == "asleep", s.Status == "exited":
 		return s.Status
+	case limited(s):
+		return "limit"
 	case watching(s):
 		return "watch"
 	case s.Attention:
@@ -1325,6 +1329,23 @@ func sessionState(s proto.Session) string {
 // set up: each run ends by itself, so its end is no news.
 func watching(s proto.Session) bool { return s.Status == "idle" && len(s.Schedules) > 0 }
 
+// limited reports a session whose agent stopped at a plan limit: it waits
+// for the limit to reset, or for a move to a profile with room.
+func limited(s proto.Session) bool { return s.Status == "idle" && s.HitLimit != nil }
+
+// limitWord is a limited session's status: limit, and when it resets, the
+// time within a day, else the date.
+func limitWord(s proto.Session, now time.Time) string {
+	switch t := s.HitLimit.Resets.Local(); {
+	case s.HitLimit.Resets.IsZero():
+		return "limit"
+	case t.Sub(now) < 24*time.Hour:
+		return "limit " + t.Format("15:04")
+	default:
+		return "limit " + t.Format("Jan 2")
+	}
+}
+
 // sessionTint is the background session_highlight gives s in its symbol's
 // color: waiting for an answer (×) or ended with an error (✕) in the error's,
 // finished unseen (✓) in the attention's; nil for any other state. soft is
@@ -1333,6 +1354,8 @@ func sessionTint(s proto.Session) (tint, soft color.Color) {
 	switch sessionState(s) {
 	case "blocked", "exited":
 		return pal.blockedBg, pal.blockedSoftBg
+	case "limit":
+		return pal.limitBg, pal.limitSoftBg
 	case "done":
 		return pal.doneBg, pal.doneSoftBg
 	}
@@ -1416,19 +1439,21 @@ func sessionRank(s proto.Session) int {
 	switch {
 	case s.Status == "blocked":
 		return 0
-	case s.Status == "running":
+	case limited(s):
 		return 1
-	case watching(s):
-		return 3
-	case s.Attention:
+	case s.Status == "running":
 		return 2
-	case s.Status == "idle":
+	case watching(s):
 		return 4
+	case s.Attention:
+		return 3
+	case s.Status == "idle":
+		return 5
 	case s.Status == "asleep":
-		return 6
+		return 7
 	}
 
-	return 5
+	return 6
 }
 
 // groupGlyph is a project's symbol: its most demanding session, · for none.
@@ -1697,6 +1722,8 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		switch state := sessionState(r.s); {
 		case state == "blocked":
 			status = "input"
+		case state == "limit":
+			status = limitWord(r.s, time.Now())
 		case state == "done", state == "watch":
 			status = state
 		case r.s.Status == "exited":
@@ -1757,6 +1784,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 		if y == hover && !onPin && !onKill {
 			tip := m.harnessOf(&r.s) + "\n" + runsOn(r.s.Model, r.s.Effort)
+			if limited(r.s) {
+				tip += "\n" + r.s.HitLimit.Message
+			}
+
 			if full := fullName(r.s); full != sessionName(r.s) || 3+chipW+ansi.StringWidth(conn+g+full+after+right) > rw {
 				tip = full + after + "\n" + tip
 			}
@@ -3113,7 +3144,7 @@ func (a *agents) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(a.items(m), 
 
 // sessionStates are the states the Filter can leave out, in sessionRank's order.
 var sessionStates = []struct{ state, label string }{
-	{"blocked", "Blocked"}, {"running", "Working"}, {"done", "Done"}, {"watch", "Watching"}, {"idle", "Idle"}, {"exited", "Exited"}, {"asleep", "Asleep"},
+	{"blocked", "Blocked"}, {"limit", "Limit"}, {"running", "Working"}, {"done", "Done"}, {"watch", "Watching"}, {"idle", "Idle"}, {"exited", "Exited"}, {"asleep", "Asleep"},
 }
 
 // checked is a menu label with VS Code's check column: ✓ when on.
@@ -3736,10 +3767,11 @@ func (m *Model) agentNavigator() tea.Cmd {
 
 // alarmStates are the session states that wait on the user, the most urgent
 // first.
-var alarmStates = []string{"blocked", "exited", "done"}
+var alarmStates = []string{"blocked", "limit", "exited", "done"}
 
-// alarms are the sessions waiting on the user: blocked, then ended with an
-// error, then finished unseen, the one waiting longest first in each.
+// alarms are the sessions waiting on the user: blocked, then stopped at a
+// plan limit, then ended with an error, then finished unseen, the one
+// waiting longest first in each.
 func (m *Model) alarms() []proto.Session {
 	rank := func(s proto.Session) int { return slices.Index(alarmStates, sessionState(s)) }
 	out := slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool { return rank(s) < 0 })
@@ -3776,6 +3808,8 @@ func (m *Model) sessionItems(ss []proto.Session) []item {
 
 		status := s.Status
 		switch state := sessionState(s); {
+		case state == "limit":
+			status = limitWord(s, time.Now())
 		case state == "done", state == "watch":
 			status = state
 		case s.Shell:

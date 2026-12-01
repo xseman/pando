@@ -832,6 +832,8 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 	switch sessionState(*s) {
 	case "blocked", "exited":
 		c = pal.errc
+	case "limit":
+		c = pal.warn
 	case "done":
 		c = pal.attention
 	default:

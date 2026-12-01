@@ -5055,3 +5055,53 @@ func TestKilledSessionClosesPanel(t *testing.T) {
 		t.Fatalf("the last shell gone, the panel stays open on %q", m.tv.id)
 	}
 }
+
+// A session stopped at a plan limit says when it resets, on a plate in the
+// warning's color over its tint, and waits on the user after a question.
+func TestSpacesLimit(t *testing.T) {
+	m := testModel(t)
+	press(m, "3")
+
+	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
+	s1 := m.sessions[0]
+	s1.Status, s1.Attention = "idle", true
+	s1.HitLimit = &proto.HitLimit{Message: "You've hit your 5-hour limit · resets 3pm (Europe/Bratislava)", Resets: resets}
+	m.sess = ""
+	m.Update(sessionsMsg{s1})
+
+	rows := m.ag.rows(m)
+	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == "s1" })
+	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
+
+	want := " limit " + resets.Format("15:04")
+	if l := ansi.Strip(lines[i]); sessionState(s1) != "limit" || !strings.Contains(l, "⊘ ") || !strings.HasSuffix(strings.TrimRight(l, " "), want) {
+		t.Fatalf("the limited session's row: %q", l)
+	}
+
+	if tint, _ := sessionTint(s1); tint != pal.limitBg {
+		t.Fatal("a limited session is tinted in the warning's shade")
+	}
+
+	blocked := proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked"}
+	m.sessions = []proto.Session{s1, blocked}
+
+	if q := m.alarms(); len(q) != 2 || q[0].ID != "s2" || q[1].ID != "s1" {
+		t.Fatalf("a question first, then the limit: %v", q)
+	}
+
+	if g, _ := groupGlyph([]proto.Session{s1, blocked}); g != "× " {
+		t.Fatalf("a question outranks a limit in its project's symbol: %q", g)
+	}
+
+	done := blocked
+	done.Status, done.Attention = "idle", true
+
+	if g, _ := groupGlyph([]proto.Session{done, s1}); g != "⊘ " {
+		t.Fatalf("a limit outranks a finished session: %q", g)
+	}
+
+	s1.HitLimit = &proto.HitLimit{Message: "Claude AI usage limit reached"}
+	if w := limitWord(s1, time.Now()); w != "limit" {
+		t.Fatalf("a message naming no reset: %q", w)
+	}
+}

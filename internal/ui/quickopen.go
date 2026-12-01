@@ -809,6 +809,8 @@ func qoStatus(s proto.Session, c color.Color, now time.Time) seg {
 		return sg(shortAgo(s.Updated, now), dim)
 	case state == "blocked":
 		return sg("input", fg(c))
+	case state == "limit":
+		return sg(limitWord(s, now), fg(c))
 	case s.Status == "exited":
 		return sg(fmt.Sprintf("exit %d", s.ExitCode), fg(c))
 	case s.Shell:

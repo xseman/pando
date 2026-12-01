@@ -239,7 +239,10 @@ re-roots Explorer and Source Control to its worktree.
 The daemon decides each status
 ([01-architecture.md](01-architecture.md#status)); Sessions
 draws herdr's glyphs, one per state (`sessionGlyph`, `sessionState`; the
-table is in [usage.md](usage.md#sessions)). `done` is `idle` with
+table is in [usage.md](usage.md#sessions)). `limit` is `idle` with
+`HitLimit` (`limited`), shown as `limit` and when it resets (`limitWord`:
+the time within a day, else the date), its message in the row's tip;
+`done` is `idle` with
 `attention`, `watch` is `idle` with `Schedules`, whatever its `attention`; an `exited` row is a failure, shown as `exit N`.
 
 - Rows roll up the most demanding glyph of what they hold (`groupGlyph`).
@@ -253,12 +256,12 @@ table is in [usage.md](usage.md#sessions)). `done` is `idle` with
   in a Terminal panel tab too (`runsAgent`, its `Program`):
   a shell's screen reads like an agent's, so a server's logs would show as
   working.
-- `session_highlight` tints blocked, exited and done tabs (`sessionTint`),
+- `session_highlight` tints blocked, exited, limit and done tabs (`sessionTint`),
   and their Sessions rows in the tint's soft shade, the status on a plate in
   the symbol's color; a row asleep, and a project with nothing awake, is grey;
   the tint pulses until the session is clicked or shown in the focused
   group (`pulses`); shown in another group it pulses on that group's frame.
-  The plate says `input`, `done` or `exit N`, bold on the pulse's beat; the
+  The plate says `input`, `limit 15:00`, `done` or `exit N`, bold on the pulse's beat; the
   selection and the row under the pointer keep their own background.
   `"steady"` drops the pulse, `"off"` the tint and the plate.
 - The session on screen has the accent's `▎` in its row's first cell and
@@ -327,11 +330,12 @@ table is in [usage.md](usage.md#sessions)). `done` is `idle` with
   in the first 30 s after a reconnect, a restarted daemon's agents coming back
   (`resumeGrace`).
 - `alt+t` opens quick open on its Sessions tab (`sessionTree`), with
-  `@blocked`, `@running`, `@shell`, `@done`, `@watch`, `@idle`, `@exited`, `@asleep`
+  `@blocked`, `@limit`, `@running`, `@shell`, `@done`, `@watch`, `@idle`, `@exited`, `@asleep`
   and `!agent` filters.
 - `alt+a` opens the next session waiting on you (`alarms`): blocked, then
-  ended with an error, then finished unseen, the one waiting longest first in
-  each. Each press walks on from the session on screen.
+  stopped at a plan limit, then ended with an error, then finished unseen,
+  the one waiting longest first in each. Each press walks on from the
+  session on screen.
 
 ### View options
 

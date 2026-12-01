@@ -93,7 +93,7 @@ type Settings struct {
 	SpSort    string              `json:"spaces_sort" toml:"spaces_sort"`                 // sessions by "created" or "updated"
 	SpGroup   string              `json:"spaces_group" toml:"spaces_group"`               // Sessions rows: "workspace" (the project tree), "project" (a project's sessions in one list), "time" (Today, Yesterday, …) or "state" (Blocked, Working, …)
 	SpProj    string              `json:"spaces_project_sort" toml:"spaces_project_sort"` // Sessions projects in their "manual" order or by "updated" (their sessions' last output)
-	SpHide    []string            `json:"spaces_hide" toml:"spaces_hide"`                 // session states Sessions leaves out: blocked, running, done, watch, idle, asleep, exited
+	SpHide    []string            `json:"spaces_hide" toml:"spaces_hide"`                 // session states Sessions leaves out: blocked, limit, running, done, watch, idle, asleep, exited
 	Sleep     int                 `json:"sleep_after" toml:"sleep_after"`                 // minutes an idle session goes unused before it is put to sleep; 0 never
 	// Profiles is per agent preset what a new session of it can run with:
 	// profile name to KEY=VALUE, such as CLAUDE_CONFIG_DIR=~/.claude-work.
@@ -353,6 +353,17 @@ type Session struct {
 	// but claude on Linux only); "" before its first.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// HitLimit is the plan limit its agent's last turn stopped at, until
+	// the limit resets or a new turn starts (claude); nil otherwise. The
+	// agent sits at its prompt, idle, and goes on only when told to.
+	HitLimit *HitLimit `json:"hit_limit,omitempty"`
+}
+
+// HitLimit is a plan limit an agent stopped at: the message it printed and
+// when the limit resets, zero when the message names no time.
+type HitLimit struct {
+	Message string    `json:"message"`
+	Resets  time.Time `json:"resets,omitzero"`
 }
 
 // Subagent is one a session's agent runs, as the agent describes it.
