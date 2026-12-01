@@ -206,15 +206,17 @@ tick, `session.tick` decides:
   scrolled shows `running` until then.
 
 - `agentRules` in `internal/daemon/detect.go` holds the phrases per agent
-  (`claude`, `codex`, `gemini`, `opencode`); agy and grok have none, output
-  timing alone decides. The screen is reclassified only after output or a
-  change of foreground program. With claude's input box in view (a ❯ line
-  under a rule) its phrases count only under it, in the footer, and on the
-  line over its rule (`Waiting for permission…` while the user types): the
+  (`claude`, `codex`, `gemini`, `opencode`, `grok`, `agy`). Grok's and agy's
+  footer at rest says idle over their output: agy redraws its prompt every
+  few seconds, grok ticks a watcher's countdown. The screen is reclassified
+  only after output or a change of foreground program. With claude's input
+  box in view (a ❯ line under a rule) its phrases count only under it, in
+  the footer, and on the line over its rule (`Waiting for permission…`
+  while the user types): the
   conversation over the box can quote them, and scrolled back shows whatever
   history is in view. A dialog takes the box's place; then the whole tail
-  counts. Its spinner row counts anywhere, a retry's `esc to interrupt` there
-  too.
+  counts. Its spinner row counts anywhere, a retry's `esc to interrupt`
+  there too.
 - `Session.Mode` (claude): `screenMode` reads the permission mode off the
   footer under the input box (`⏵⏵ bypass permissions on`; `? for shortcuts`
   or `esc to interrupt` alone is the default, `ask`), the last one named

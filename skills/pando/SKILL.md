@@ -108,15 +108,15 @@ pando session get reviewer
 | `exited`  | the process is gone; `exit_code` says how         |
 
 pando reads the screen for the agents it recognizes (claude, codex, gemini,
-opencode; agy and grok only by their output); output an agent writes on its
-own keeps it `running` whatever its screen says, and `idle` comes once its
-output has stopped for 1.5 s. A human scrolling an agent's view leaves the
-status as it was. A shell command the agent runs keeps it `running`, a
-background one too: waiting for `idle` waits for the agent's background
-shells, a dev server included; `shell` is set while one is what keeps it
-`running`. A `blocked` screen is an approval or a question **that you must not
-answer on the user's behalf** — read it and ask, unless the user already told
-you how to answer.
+opencode, grok, agy); output an agent writes on its own keeps it `running`
+whatever its screen says, except under grok's and agy's footer at rest, and
+`idle` comes once its output has stopped for 1.5 s. A human scrolling an
+agent's view leaves the status as it was. A shell command the agent runs
+keeps it `running`, a background one too: waiting for `idle` waits for the
+agent's background shells, a dev server included; `shell` is set while one
+is what keeps it `running`. A `blocked` screen is an approval or a question
+**that you must not answer on the user's behalf** — read it and ask, unless
+the user already told you how to answer.
 
 `attention` is a UI flag for the human, not a state. Ignore it.
 

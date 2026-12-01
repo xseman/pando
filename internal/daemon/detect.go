@@ -30,6 +30,11 @@ type rules struct {
 	// last wheel.
 	scrolled   *regexp.Regexp
 	idlePrompt bool // a ❯ prompt line with nothing above says idle
+	// idle is what only the prompt at rest shows: a footer a turn replaces.
+	// It stays idle under output that leaves the text over the last ❯ line
+	// as it was (agy draws none, grok's are the user's messages): a redraw,
+	// a ticking clock.
+	idle []string
 	// modes are the permission modes the app names under its input box,
 	// phrase to mode, the first that matches (screenMode). Its default
 	// names none: the footer it draws then says "ask".
@@ -87,6 +92,21 @@ var agentRules = map[string]rules{
 		blocked: []string{"permission required", "esc dismiss"},
 		running: []string{"esc to interrupt", "ctrl+c to interrupt"},
 	},
+	// Its footer: "Shift+Tab:mode │ Ctrl+c:cancel │ Ctrl+x:shortcuts" while a
+	// turn runs, without the cancel at rest. A tool's permission says
+	// "Tab:next option" in its own footer.
+	"grok": {
+		blocked: []string{"do you trust the contents of this directory", "tab:next option", "waiting for plan approval"},
+		running: []string{"ctrl+c:cancel"},
+		idle:    []string{"ctrl+x:shortcuts"},
+	},
+	// Its footer: "? for shortcuts" at rest, "esc to cancel" while a turn
+	// runs and under a dialog.
+	"agy": {
+		blocked: []string{"do you trust the contents of this project", "requesting permission for:"},
+		running: []string{"esc to cancel"},
+		idle:    []string{"? for shortcuts"},
+	},
 }
 
 // screenState is "blocked", "running" or "idle" when the program's rules
@@ -129,7 +149,7 @@ func screenState(program, title string, lines []string) string {
 		return "running"
 	case r.backgroundLine != nil && r.backgroundLine.MatchString(text):
 		return ""
-	case r.idlePrompt && promptLine.MatchString(text):
+	case r.idlePrompt && promptLine.MatchString(text), has(chrome, r.idle):
 		return "idle"
 	}
 

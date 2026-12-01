@@ -61,6 +61,25 @@ func TestScreenState(t *testing.T) {
 		{"gemini", "", []string{"│ Apply this change?", "│ ● Yes, allow once"}, "blocked"},
 		{"opencode", "", []string{"△ Permission required"}, "blocked"},
 		{"opencode", "", []string{"esc to interrupt"}, "running"},
+		// grok's screens, its prompt boxed: trust, a tool's permission, a plan
+		// to approve, a turn, the prompt at rest under a watcher's countdown.
+		{"grok", "grok", []string{"Do you trust the contents of this directory?", "/tmp/repo", "Yes, proceed   y", "No, quit       n"}, "blocked"},
+		{"grok", "grok", []string{
+			"   ◆ Create note.txt containing hello… 15s                 20s ⇣30.4k [↓][stop]", "  ┃  ›  Create note.txt containing hello",
+			"  ┃  │ echo hello > note.txt", "  ┃  2 (●) Yes, proceed", "  ┃  3 (○) No, reject (type to add feedback)",
+			"  2/4:select  │  Tab:next option  │  →:scope  │  Ctrl+c:cancel  │  Esc:scrollback",
+		}, "blocked"},
+		{"grok", "grok", []string{"   ◆ Waiting for plan approval", "  │ ❯ Build anything     │", "  c:comment  │  y:copy plan  │  a:approve  │  q:quit plan"}, "blocked"},
+		{"grok", "grok", []string{"   ⠴ Thinking… 0.1s       2.3s ⇣28.8k [stop]", "  │ ❯         │", "  Shift+Tab:mode  │  Ctrl+c:cancel  │  Ctrl+x:shortcuts"}, "running"},
+		{"grok", "grok", []string{"     ◆ Loop say tick every 5 minutes (next in 3m25s)", "  │ ❯         │", "  Shift+Tab:mode  │  Ctrl+x:shortcuts"}, "idle"},
+		// agy's: trust, a command's permission under its "esc to cancel", a turn, at rest.
+		{"agy", "", []string{"Do you trust the contents of this project?", "> Yes, I trust this folder", "  No, exit", "  ↑/↓ Navigate · enter Confirm"}, "blocked"},
+		{"agy", "", []string{
+			"Requesting permission for:", "   echo hello > note.txt", "Run this command?", "> 1. Yes, run command", "  4. No, cancel",
+			"esc to cancel                                  accept-edits · Gemini 3.8 Flash · medium",
+		}, "blocked"},
+		{"agy", "", []string{"> Run sleep 20", "────", ">", "────", "esc to cancel                    auto · Gemini 3.8 Flash · medium"}, "running"},
+		{"agy", "", []string{"  agy-ok", "────", ">", "────", "? for shortcuts                  auto · Gemini 3.8 Flash · medium"}, "idle"},
 		{"bash", "", []string{"$ "}, ""},
 		{"claude", "Claude Code", []string{"plain output, no prompt"}, ""}, // unrecognised: output timing decides
 	}
@@ -153,6 +172,33 @@ func TestRedrawUnderIdlePrompt(t *testing.T) {
 		{"● Done.\r\n● More.", "  ✔ Update installed", "← 11 agents", "running"},
 	} {
 		if got := draw(c.text, c.notice, c.footer); got != c.want {
+			t.Fatalf("%q over %q: %q, want %q", c.text, c.footer, got, c.want)
+		}
+	}
+}
+
+// agy redraws its prompt every few seconds and grok ticks a watcher's
+// countdown over its own: the footer at rest says idle under that output, a
+// turn's says running.
+func TestFooterOverOutput(t *testing.T) {
+	s := &session{status: "running", program: "grok", emu: vt.NewEmulator(80, 8)}
+	at := time.Now()
+
+	draw := func(text, footer string) string {
+		at = at.Add(time.Second)
+		s.lastOutput = at
+		_, _ = s.emu.WriteString("\x1b[H\x1b[2J" + text + "\r\n  │ ❯     │\r\n  " + footer)
+		s.tick(at)
+
+		return s.status
+	}
+
+	for _, c := range []struct{ text, footer, want string }{
+		{"◆ Loop say tick every 5 minutes (next in 3m25s)", "Shift+Tab:mode  │  Ctrl+x:shortcuts", "idle"},
+		{"◆ Loop say tick every 5 minutes (next in 3m24s)", "Shift+Tab:mode  │  Ctrl+x:shortcuts", "idle"},
+		{"⠴ Thinking… 0.1s", "Shift+Tab:mode  │  Ctrl+c:cancel  │  Ctrl+x:shortcuts", "running"},
+	} {
+		if got := draw(c.text, c.footer); got != c.want {
 			t.Fatalf("%q over %q: %q, want %q", c.text, c.footer, got, c.want)
 		}
 	}
