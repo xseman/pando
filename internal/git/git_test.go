@@ -14,6 +14,15 @@ import (
 	"time"
 )
 
+// TestMain keeps the person's git config out of the tests: a global
+// merge.log or commit.gpgsign would change what the commands write.
+func TestMain(m *testing.M) {
+	_ = os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	_ = os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	os.Exit(m.Run())
+}
+
 func TestParseStatus(t *testing.T) {
 	raw := "## main...origin/main [ahead 2, behind 1]\x00" +
 		"M  staged.go\x00" +
@@ -685,13 +694,16 @@ func FuzzParseNameStatus(f *testing.F) {
 		var b strings.Builder
 
 		for _, e := range es {
-			b.WriteString(string([]byte{e.Letter}) + "\x00")
+			b.WriteByte(e.Letter)
+			b.WriteByte(0)
 
 			if e.Orig != "" {
-				b.WriteString(e.Orig + "\x00")
+				b.WriteString(e.Orig)
+				b.WriteByte(0)
 			}
 
-			b.WriteString(e.Path + "\x00")
+			b.WriteString(e.Path)
+			b.WriteByte(0)
 		}
 
 		if again := parseNameStatus(b.String()); !slices.Equal(again, es) {
