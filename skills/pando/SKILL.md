@@ -146,8 +146,8 @@ claude on Linux only. Empty before its first reply.
 plan limit: `message` is what claude printed, `resets` when the limit
 resets. The agent does nothing until then, and work sent to it stops at the
 same limit. Tell the user, or move it with `session profile` (_Profiles and
-plan limits_) when the user asked you to; it clears at the reset or with
-the next turn.
+plan limits_) when the user asked you to; it clears at the reset, with
+the move, or with the next turn.
 
 `mode` is the permission mode a claude session runs in when it is not the
 one its profile starts in: `bypass` (it asks nothing), `edits`, `plan`,

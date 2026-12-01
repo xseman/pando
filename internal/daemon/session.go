@@ -92,6 +92,7 @@ type session struct {
 	schedules     []proto.Schedule // the recurring jobs its agent set up (setSubagents)
 	model, effort string           // what its agent's last reply ran on (setSubagents)
 	hitLimit      *proto.HitLimit  // the plan limit its agent's last turn stopped at (setSubagents)
+	leftLimit     *proto.HitLimit  // the one it stopped at in the profile it moved from (profileSession)
 	mode          string           // the permission mode its screen last named (screenMode)
 	usualMode     string           // the one its agent's profile starts in (setSubagents)
 
@@ -577,6 +578,16 @@ func (s *session) setSubagents(pid int, prog string, cmds []int, now time.Time) 
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// The transcript ends in the limit the profile it left hit until the
+	// next prompt; another limit there is this profile's.
+	if s.leftLimit != nil && subagentReaders[prog] != nil {
+		if sameLimit(runs.hitLimit, s.leftLimit) {
+			runs.hitLimit = nil
+		} else {
+			s.leftLimit = nil
+		}
+	}
 
 	same := slices.Equal(s.subagents, runs.subagents) && slices.Equal(s.schedules, runs.schedules)
 	if same && s.model == runs.model && s.effort == runs.effort && sameLimit(s.hitLimit, runs.hitLimit) && s.usualMode == runs.usualMode {
