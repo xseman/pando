@@ -209,7 +209,9 @@ checkout.
 
 One needing you has a tinted row with its status on a colored plate, pulses
 until clicked (`session_highlight`) and can play a sound (`sounds`). One
-asleep is grey.
+asleep is grey. A claude session in a permission mode other than the one its
+profile's `settings.json` starts in names it before its status: `edits`,
+`plan`, `auto` or `ask`; `bypass` is not shown.
 
 ![three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×, pulsing), and the finished one's diff is reviewed and committed without leaving pando](demo/tui.gif)
 

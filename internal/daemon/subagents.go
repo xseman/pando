@@ -24,9 +24,10 @@ import (
 // and the recurring jobs it set up for itself (schedules.go). pid is the
 // agent's process, c the conversation remember found for it. Copilot and
 // gemini list no subagents, codex and gemini no jobs; opencode reports
-// nothing. Only claude says which plan limit its last turn stopped at.
+// nothing. Only claude says which plan limit its last turn stopped at, and
+// which permission mode its profile starts in.
 // ponytail: codex, copilot, gemini, grok and agy stop at limits too; no
-// file of theirs seen to record one yet.
+// file of theirs seen to record one yet. Their default modes are not read.
 var subagentReaders = map[string]func(pid int, c *proto.Conversation, now time.Time) agentRuns{
 	"claude": func(pid int, c *proto.Conversation, now time.Time) agentRuns {
 		if c == nil {
@@ -41,20 +42,20 @@ var subagentReaders = map[string]func(pid int, c *proto.Conversation, now time.T
 			hit = nil
 		}
 
-		return agentRuns{subagents, run.model, run.effort, claudeSchedules(*c, startedAt(pid), now), hit}
+		return agentRuns{subagents, run.model, run.effort, claudeSchedules(*c, startedAt(pid), now), hit, claudeUsualMode(claudeDirIn(c.Env))}
 	},
 	"codex": func(pid int, _ *proto.Conversation, _ time.Time) agentRuns {
 		files := openFiles(pid)
 		subagents := codexSubagents(files)
 		model, effort := codexModel(files)
 
-		return agentRuns{subagents, model, effort, nil, nil}
+		return agentRuns{subagents, model, effort, nil, nil, ""}
 	},
 	"agy": func(pid int, _ *proto.Conversation, now time.Time) agentRuns {
 		files := openFiles(pid)
 		model, effort := agyModel(files)
 
-		return agentRuns{agySubagents(files), model, effort, agySchedules(files, startedAt(pid), now), nil}
+		return agentRuns{agySubagents(files), model, effort, agySchedules(files, startedAt(pid), now), nil, ""}
 	},
 	"gemini": func(pid int, _ *proto.Conversation, _ time.Time) agentRuns {
 		dir, _ := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd") // gone, or not on Linux: no session found
@@ -66,19 +67,19 @@ var subagentReaders = map[string]func(pid int, c *proto.Conversation, now time.T
 
 		model, effort := geminiModel(filepath.Join(home, ".gemini"), dir)
 
-		return agentRuns{nil, model, effort, nil, nil}
+		return agentRuns{nil, model, effort, nil, nil, ""}
 	},
 	"copilot": func(pid int, _ *proto.Conversation, now time.Time) agentRuns {
 		files := openFiles(pid)
 		model, effort := copilotModel(files)
 
-		return agentRuns{nil, model, effort, copilotSchedules(files, now), nil}
+		return agentRuns{nil, model, effort, copilotSchedules(files, now), nil, ""}
 	},
 	"grok": func(pid int, _ *proto.Conversation, now time.Time) agentRuns {
 		files := openFiles(pid)
 		model, effort := grokModel(files)
 
-		return agentRuns{grokSubagents(files), model, effort, grokSchedules(files, startedAt(pid), now), nil}
+		return agentRuns{grokSubagents(files), model, effort, grokSchedules(files, startedAt(pid), now), nil, ""}
 	},
 }
 
@@ -88,6 +89,59 @@ type agentRuns struct {
 	model, effort string
 	schedules     []proto.Schedule
 	hitLimit      *proto.HitLimit
+	usualMode     string // the permission mode its profile starts in, "" unknown
+}
+
+// claudeModes are claude's permission modes, as settings.json's
+// permissions.defaultMode names them, in screenMode's words.
+var claudeModes = map[string]string{"default": "ask", "acceptEdits": "edits", "plan": "plan", "bypassPermissions": "bypass", "auto": "auto"}
+
+// claudeUsual are the settings.json claudeUsualMode read, by path.
+var claudeUsual = struct {
+	sync.Mutex
+	m map[string]usualMode
+}{m: map[string]usualMode{}}
+
+type usualMode struct {
+	mod  time.Time
+	mode string
+}
+
+// claudeUsualMode is the permission mode claude starts in under config
+// directory dir: its settings.json's permissions.defaultMode, "ask" for
+// none, "" for a mode claude has no word for here or a file that does not
+// parse. A file is read again only once it changed.
+// ponytail: a worktree's .claude/settings*.json and a --permission-mode at
+// launch choose too; the session then shows its mode as not the usual one.
+func claudeUsualMode(dir string) string {
+	path := filepath.Join(dir, "settings.json")
+
+	st, err := os.Stat(path)
+	if err != nil {
+		return "ask"
+	}
+
+	claudeUsual.Lock()
+	defer claudeUsual.Unlock()
+
+	if u, ok := claudeUsual.m[path]; ok && u.mod.Equal(st.ModTime()) {
+		return u.mode
+	}
+
+	var v struct {
+		Permissions struct {
+			DefaultMode string `json:"defaultMode"`
+		} `json:"permissions"`
+	}
+
+	mode := ""
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &v) == nil {
+		mode = claudeModes[cmp.Or(v.Permissions.DefaultMode, "default")]
+	}
+
+	claudeUsual.m[path] = usualMode{st.ModTime(), mode}
+
+	return mode
 }
 
 // sameLimit reports whether a and b are the same plan limit, or both none.

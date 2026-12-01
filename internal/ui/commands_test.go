@@ -5105,3 +5105,30 @@ func TestSpacesLimit(t *testing.T) {
 		t.Fatalf("a message naming no reset: %q", w)
 	}
 }
+
+// A session in a permission mode other than its profile's says it before
+// its status, bypass aside.
+func TestSpacesMode(t *testing.T) {
+	m := testModel(t)
+	press(m, "3")
+
+	s1 := m.sessions[0]
+	s1.Status, s1.Mode = "running", "plan"
+	m.Update(sessionsMsg{s1})
+
+	rows := m.ag.rows(m)
+	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == "s1" })
+
+	if l := ansi.Strip(m.ag.lines(m, 50, m.bodyH(viewAgents))[i]); !strings.HasSuffix(strings.TrimRight(l, " "), " plan · running") {
+		t.Fatalf("the planning session's row: %q", l)
+	}
+
+	for _, mode := range []string{"bypass", ""} {
+		s1.Mode = mode
+		m.Update(sessionsMsg{s1})
+
+		if l := ansi.Strip(m.ag.lines(m, 50, m.bodyH(viewAgents))[i]); strings.Contains(l, "·") {
+			t.Fatalf("mode %q says nothing: %q", mode, l)
+		}
+	}
+}

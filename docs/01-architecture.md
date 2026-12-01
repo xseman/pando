@@ -215,6 +215,12 @@ tick, `session.tick` decides:
   history is in view. A dialog takes the box's place; then the whole tail
   counts. Its spinner row counts anywhere, a retry's `esc to interrupt` there
   too.
+- `Session.Mode` (claude): `screenMode` reads the permission mode off the
+  footer under the input box (`⏵⏵ bypass permissions on`; `? for shortcuts`
+  or `esc to interrupt` alone is the default, `ask`), the last one named
+  while no box or another footer is in view;
+  `claudeUsualMode` reads the profile's `settings.json`
+  `permissions.defaultMode`. `Mode` is set only when they differ.
 - Foreground program: the PTY's process group (`TIOCGPGRP`, `/proc/<pgid>/cmdline`).
 - Shell commands: `commandsUnder` keeps the worker's direct children that run a
   command line (`sh -c`, `bash -lc`). An MCP server is no shell; a hook is gone

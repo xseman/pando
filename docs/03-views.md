@@ -244,6 +244,8 @@ table is in [usage.md](usage.md#sessions)). `limit` is `idle` with
 the time within a day, else the date), its message in the row's tip;
 `done` is `idle` with
 `attention`, `watch` is `idle` with `Schedules`, whatever its `attention`; an `exited` row is a failure, shown as `exit N`.
+A `Mode` (a permission mode not its profile's) goes before the status,
+dimmed; `bypass` is left out.
 
 - Rows roll up the most demanding glyph of what they hold (`groupGlyph`).
 - A working `◐` turns a quarter every `spinStep` (250 ms), in Sessions and on

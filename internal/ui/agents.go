@@ -1768,6 +1768,13 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		g, after, right := m.spin(glyph, r.s), titleAfter(r.s), " "+status+" "
 		chipW := segsWidth(chip[:])
 
+		// A permission mode other than its profile's goes before its status;
+		// not bypass, which the user knows they started.
+		pre := ""
+		if r.s.Mode != "" && r.s.Mode != "bypass" {
+			pre = " " + r.s.Mode + " ·"
+		}
+
 		var plate string
 		if needs && strings.HasSuffix(status, word) { // grouped by State its status is a time: no plate
 			plate = " " + word + " "
@@ -1788,7 +1795,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				tip += "\n" + r.s.HitLimit.Message
 			}
 
-			if full := fullName(r.s); full != sessionName(r.s) || 3+chipW+ansi.StringWidth(conn+g+full+after+right) > rw {
+			if full := fullName(r.s); full != sessionName(r.s) || 3+chipW+ansi.StringWidth(conn+g+full+after+pre+right) > rw {
 				tip = full + after + "\n" + tip
 			}
 
@@ -1818,7 +1825,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		if m.flat() && !r.pinned && r.ws.Path != "" {
 			lead := " " + wtGlyph(r.ws).s() + " "
 			name := wsName(r.ws)
-			room := min(20, rw-3-12-chipW-ansi.StringWidth(conn+g+lead+right)) // the gutter, the name's 12
+			room := min(20, rw-3-12-chipW-ansi.StringWidth(conn+g+lead+pre+right)) // the gutter, the name's 12
 
 			if room >= 6 {
 				where = []seg{sg(lead+ansi.Truncate(name[strings.LastIndex(name, "/")+1:], room, "…"), fg(m.wtColor(r.ws)))}
@@ -1828,6 +1835,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		ends := []seg{sg(right, statusSt)}
 		if at := strings.LastIndex(right, plate); plate != "" {
 			ends = []seg{sg(right[:at], dim), sg(plate, statusSt.Reverse(true)), sg(right[at+len(plate):], dim)}
+		}
+
+		if pre != "" {
+			ends = append([]seg{sg(pre, dim)}, ends...)
 		}
 
 		ends = append(ends, kill...)

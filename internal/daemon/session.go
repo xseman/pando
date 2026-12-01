@@ -92,6 +92,8 @@ type session struct {
 	schedules     []proto.Schedule // the recurring jobs its agent set up (setSubagents)
 	model, effort string           // what its agent's last reply ran on (setSubagents)
 	hitLimit      *proto.HitLimit  // the plan limit its agent's last turn stopped at (setSubagents)
+	mode          string           // the permission mode its screen last named (screenMode)
+	usualMode     string           // the one its agent's profile starts in (setSubagents)
 
 	started  time.Time  // set before the session is registered, read-only after
 	fallback [][]string // the shells left to try if this one fails at once
@@ -414,7 +416,7 @@ func (s *session) tick(now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	prev, prevAttn, prevShell := s.status, s.attention, s.onShell()
+	prev, prevAttn, prevShell, prevMode := s.status, s.attention, s.onShell(), s.mode
 
 	viewed := now.Sub(s.lastViewed) < viewedWindow
 
@@ -427,6 +429,10 @@ func (s *session) tick(now time.Time) bool {
 		s.screenAt, s.screenProg = s.lastOutput, prog
 		lines := strings.Split(s.emu.String(), "\n")
 		s.seen = screenState(prog, s.title, lines)
+
+		if m := screenMode(prog, lines); m != "" || len(agentRules[prog].modes) == 0 {
+			s.mode = m
+		}
 
 		// A wheel back down redraws the live view as an echo of the input:
 		// with the turn over, no output follows to end the hold.
@@ -485,7 +491,7 @@ func (s *session) tick(now time.Time) bool {
 		s.active = now
 	}
 
-	return prev != s.status || prevAttn != s.attention || prevShell != s.onShell() || worked
+	return prev != s.status || prevAttn != s.attention || prevShell != s.onShell() || prevMode != s.mode || worked
 }
 
 // onShell reports a session running on a shell command alone, its screen not
@@ -533,10 +539,15 @@ func (s *session) info() proto.Session {
 		subagents, schedules, hitLimit = nil, nil, nil
 	}
 
+	mode := s.mode
+	if s.usualMode == "" || mode == s.usualMode || status == "asleep" || status == "exited" {
+		mode = ""
+	}
+
 	return proto.Session{
 		SessionSpec: s.spec, Status: status, ExitCode: s.exitCode, Attention: s.attention, Shell: status == "running" && s.onShell(),
 		Title: s.shownTitle(), Program: s.program, Updated: updated, Subagents: subagents, Schedules: schedules,
-		Model: s.model, Effort: s.effort, HitLimit: hitLimit,
+		Model: s.model, Effort: s.effort, HitLimit: hitLimit, Mode: mode,
 	}
 }
 
@@ -564,11 +575,12 @@ func (s *session) setSubagents(pid int, prog string, now time.Time) bool {
 	defer s.mu.Unlock()
 
 	same := slices.Equal(s.subagents, runs.subagents) && slices.Equal(s.schedules, runs.schedules)
-	if same && s.model == runs.model && s.effort == runs.effort && sameLimit(s.hitLimit, runs.hitLimit) {
+	if same && s.model == runs.model && s.effort == runs.effort && sameLimit(s.hitLimit, runs.hitLimit) && s.usualMode == runs.usualMode {
 		return false
 	}
 
 	s.subagents, s.schedules, s.model, s.effort, s.hitLimit = runs.subagents, runs.schedules, runs.model, runs.effort, runs.hitLimit
+	s.usualMode = runs.usualMode
 
 	return true
 }

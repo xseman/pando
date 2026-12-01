@@ -357,6 +357,10 @@ type Session struct {
 	// the limit resets or a new turn starts (claude); nil otherwise. The
 	// agent sits at its prompt, idle, and goes on only when told to.
 	HitLimit *HitLimit `json:"hit_limit,omitempty"`
+	// Mode is the permission mode its agent runs in when that is not the
+	// one its profile starts in (claude): bypass, edits, plan, auto or ask;
+	// "" when it is, or unknown.
+	Mode string `json:"mode,omitempty"`
 }
 
 // HitLimit is a plan limit an agent stopped at: the message it printed and

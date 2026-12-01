@@ -30,6 +30,12 @@ type rules struct {
 	// last wheel.
 	scrolled   *regexp.Regexp
 	idlePrompt bool // a ❯ prompt line with nothing above says idle
+	// modes are the permission modes the app names under its input box,
+	// phrase to mode, the first that matches (screenMode). Its default
+	// names none: the footer it draws then says "ask".
+	// ponytail: claude's only; codex, gemini, grok and agy show theirs
+	// elsewhere, not checked on their screens.
+	modes [][2]string
 }
 
 const screenLines = 12
@@ -55,6 +61,15 @@ var agentRules = map[string]rules{
 		// "            Jump to bottom (ctrl+End) ↓", centred; an answer is indented by two
 		scrolled:   regexp.MustCompile(`(?m)^\s{3,}Jump to bottom\b.*↓\s*$`),
 		idlePrompt: true,
+		// "⏵⏵ bypass permissions on (shift+tab to cycle)" first in its footer.
+		modes: [][2]string{
+			{"bypass permissions on", "bypass"},
+			{"accept edits on", "edits"},
+			{"plan mode on", "plan"},
+			{"auto mode on", "auto"},
+			{"? for shortcuts", "ask"},
+			{"esc to interrupt", "ask"},
+		},
 	},
 	"codex": {
 		titleBlocked: regexp.MustCompile(`Action Required`),
@@ -135,6 +150,31 @@ func inputBox(lines []string) int {
 	}
 
 	return -1
+}
+
+// screenMode is the permission mode program's screen names under its input
+// box: one of its rules' modes. "" when it has none, no input box is in
+// view (a dialog in its place, a view scrolled back) or its footer says
+// something else for a moment, so the last one named stands.
+func screenMode(program string, lines []string) string {
+	r := agentRules[program]
+	if len(r.modes) == 0 {
+		return ""
+	}
+
+	i := inputBox(lines)
+	if i < 0 {
+		return ""
+	}
+
+	footer := strings.ToLower(strings.Join(lines[i+1:], "\n"))
+	for _, m := range r.modes {
+		if strings.Contains(footer, m[0]) {
+			return m[1]
+		}
+	}
+
+	return ""
 }
 
 // scrolledBack reports r's scrolled line in the few lines over the last ❯

@@ -386,3 +386,31 @@ func TestCommandsUnder(t *testing.T) {
 		t.Fatalf("commandsUnder = %v, want %d (sh -c) and not %d (sleep)", got, sh.Process.Pid, plain.Process.Pid)
 	}
 }
+
+// Claude names its permission mode first in the footer under its input box,
+// none for its default; with no box in view the mode is not known.
+func TestScreenMode(t *testing.T) {
+	box := func(footer string) []string {
+		return []string{"● Done.", "", "───", "❯ ", "───", footer}
+	}
+
+	for _, c := range []struct {
+		program string
+		lines   []string
+		want    string
+	}{
+		{"claude", box("  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interr…"), "bypass"},
+		{"claude", box("  ⏵⏵ accept edits on (shift+tab to cycle)"), "edits"},
+		{"claude", box("  ⏸ plan mode on (shift+tab to cycle)"), "plan"},
+		{"claude", box("  ? for shortcuts"), "ask"},
+		{"claude", box("  esc to interrupt"), "ask"},
+		{"claude", box("  Press Ctrl-C again to exit"), ""},                                        // a notice in the footer's place
+		{"claude", []string{"● plan mode on", "", "───", "❯ ", "───", "  ? for shortcuts"}, "ask"}, // quoted over the box
+		{"claude", []string{"Do you want to proceed?", "❯ 1. Yes", "  2. No"}, ""},                 // a dialog in the box's place
+		{"codex", box("  ⏵⏵ bypass permissions on"), ""},
+	} {
+		if got := screenMode(c.program, c.lines); got != c.want {
+			t.Errorf("%s %q: %q, want %q", c.program, c.lines[len(c.lines)-1], got, c.want)
+		}
+	}
+}

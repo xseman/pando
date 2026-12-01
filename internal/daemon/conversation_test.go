@@ -389,3 +389,33 @@ func TestClaudeResets(t *testing.T) {
 		}
 	}
 }
+
+// A profile's settings.json says which permission mode claude starts in;
+// one it does not name is claude's default, one pando has no word for is
+// not known.
+func TestClaudeUsualMode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+
+	if got := claudeUsualMode(dir); got != "ask" {
+		t.Fatalf("no settings: %q", got)
+	}
+
+	for i, c := range []struct{ json, want string }{
+		{`{"permissions":{"defaultMode":"bypassPermissions"}}`, "bypass"},
+		{`{"model":"opus"}`, "ask"},
+		{`{"permissions":{"defaultMode":"dontAsk"}}`, ""},
+		{`{"permissions":`, ""},
+	} {
+		mustWrite(t, path, c.json)
+
+		at := time.Unix(int64(1000+i), 0) // each write a new time, as a later edit has
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := claudeUsualMode(dir); got != c.want {
+			t.Errorf("%s: %q, want %q", c.json, got, c.want)
+		}
+	}
+}
