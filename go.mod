@@ -10,7 +10,7 @@ require (
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
 	github.com/charmbracelet/x/ansi v0.11.9
-	github.com/charmbracelet/x/vt v0.0.0-20260906004030-3986e9119cf9
+	github.com/charmbracelet/x/vt v0.1.1
 	github.com/creack/pty v1.1.24
 	github.com/yuin/goldmark v1.8.2
 	golang.org/x/sys v0.47.0
@@ -39,5 +39,5 @@ require (
 // the version required above, so a go.work using local clones still wins.
 replace (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 => github.com/xseman/ultraviolet v0.0.0-20261105130557-446999fe9388
-	github.com/charmbracelet/x/vt v0.0.0-20260906004030-3986e9119cf9 => github.com/xseman/x/vt v0.0.0-20261105131241-f3d3f4450cfd
+	github.com/charmbracelet/x/vt v0.1.1 => github.com/xseman/x/vt v0.0.0-20261201143931-c035e7983571
 )
