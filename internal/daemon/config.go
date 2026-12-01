@@ -62,13 +62,13 @@ func defaultConfig() config {
 		},
 		Resume: map[string][]string{
 			"claude": {"claude", "--continue"}, "codex": {"codex", "resume", "--last"},
-			"opencode": {"opencode", "--continue"},
+			"opencode": {"opencode", "--continue"}, "grok": {"grok", "--continue"}, "agy": {"agy", "--continue"},
 		},
 		ResumeID:  map[string][]string{"claude": {"claude", "--resume", "{id}"}},
 		ResumeJob: map[string][]string{"claude": {"claude", "attach", "{id}"}},
 		StopJob:   map[string][]string{"claude": {"claude", "stop", "{id}"}},
 		ResumeEnv: map[string][]string{
-			"claude": {"CLAUDE_CONFIG_DIR"}, "codex": {"CODEX_HOME"},
+			"claude": {"CLAUDE_CONFIG_DIR"}, "codex": {"CODEX_HOME"}, "grok": {"GROK_HOME"},
 			"opencode": {"OPENCODE_CONFIG_DIR", "OPENCODE_DATA_DIR"},
 		},
 	}

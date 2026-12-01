@@ -125,7 +125,7 @@ dropdown with its `opts`.
 | `[profiles]`   | per preset, profile name to the `KEY=VALUE` a new session of it can run with                                           |
 | `[databases]`  | name to a `postgres://`, `mariadb://`, `mysql://` or `sqlite:///path` URL the Databases view lists; its form writes it |
 | `[agents]`     | preset to a new session's command: claude, codex, gemini, agy, grok, opencode, shell, terminal                         |
-| `[resume]`     | program to its "continue last": claude, codex, opencode                                                                |
+| `[resume]`     | program to its "continue last": claude, codex, opencode, grok, agy                                                     |
 | `[resume_id]`  | program to its "continue `{id}`": claude                                                                               |
 | `[resume_job]` | program to its "re-attach job `{id}`": claude                                                                          |
 | `[stop_job]`   | program to its "stop job `{id}`", run when the session is killed: claude                                               |
