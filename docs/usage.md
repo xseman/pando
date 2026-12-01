@@ -459,7 +459,8 @@ on its meter, colored as its own share is and named in the row's tip; an
 allowance of some models apart is a block of its own named after them: agy's
 `Gemini` and `Claude and GPT`, copilot's `chat` and `completions` on the free
 plan. A sign-in whose numbers are not current
-says why in place of them (`paused`, `signed out`). In a column 50 cells wide
+keeps the last ones with `paused` by its name, why under the mouse; with none
+known it says why in place of them (`paused`, `signed out`). In a column 50 cells wide
 or more, a profile's name and plan stand beside its limits, `●` before the
 active one. An agent has a sign-in per config: _default_,
 each of its `[profiles]` that sets its config directory (`CLAUDE_CONFIG_DIR`,

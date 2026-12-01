@@ -41,7 +41,7 @@ func usageModel(t *testing.T) *Model {
 
 // TestUsageView holds what the tab draws and does in a narrow column: an
 // agent's accounts each over a row per window, a model's own allowance a ┃ on
-// the window it shares, a stale one its reason over its last limits, an only account on its agent's row; the
+// the window it shares, a stale one its word on its row over its last limits, an only account on its agent's row; the
 // cursor goes from account to account, and ⏎ makes one the account new
 // sessions start with.
 func TestUsageView(t *testing.T) {
@@ -51,7 +51,7 @@ func TestUsageView(t *testing.T) {
 	out := checkWidths(t, m)
 	for _, want := range []string{
 		"Sessions  Usage", "✳ Claude Code", "◎ Codex", "default · Max 5x", "active", ".claude-work · Team", "paused",
-		" 40% ", " 96% ", "┃", "2d 2h", "  its sign-in lapsed", "Codex · Free", "30d ",
+		" 40% ", " 96% ", "┃", "2d 2h", "Codex · Free", "30d ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("no %q:\n%s", want, out)
@@ -65,12 +65,12 @@ func TestUsageView(t *testing.T) {
 		kinds[i] = r.kind
 	}
 
-	if want := []int{usAgent, usAccount, usLimit, usLimit, usGap, usAccount, usNote, usLimit, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) {
+	if want := []int{usAgent, usAccount, usLimit, usLimit, usGap, usAccount, usLimit, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) {
 		t.Fatalf("rows %v, want %v", kinds, want)
 	}
 
-	if len(rows[3].ticks) != 1 || rows[3].ticks[0].Percent != 18 || !rows[9].solo || rows[0].solo || strings.Contains(out, " 18% ") || !strings.Contains(out, " 30% ") {
-		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share drawn or the stale one not:\n%s", rows[3], rows[9], rows[0], out)
+	if len(rows[3].ticks) != 1 || rows[3].ticks[0].Percent != 18 || !rows[8].solo || rows[0].solo || strings.Contains(out, " 18% ") || !strings.Contains(out, " 30% ") || strings.Contains(out, "lapsed") {
+		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share drawn, the stale one not or its reason:\n%s", rows[3], rows[8], rows[0], out)
 	}
 
 	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "▰┃▰▰▰▰▰▰") {
@@ -117,7 +117,7 @@ func TestUsageView(t *testing.T) {
 	// A filter keeps the accounts it matches under their agent.
 	press(m, "ctrl+f", "w", "o", "r", "k")
 
-	if got := m.us.rows(m); len(got) != 4 || got[1].acct.Name != ".claude-work" {
+	if got := m.us.rows(m); len(got) != 3 || got[1].acct.Name != ".claude-work" {
 		t.Fatalf("filtered rows %+v", got)
 	}
 }
@@ -137,12 +137,13 @@ func TestUsageWide(t *testing.T) {
 	lines := strings.Split(out, "\n")
 
 	for want, after := range map[string]string{
-		" ● default       5h":                          "40%",
-		"Max 5x        7d":                             "┃",
-		"   .claude-work  paused · its sign-in lapsed": "",
-		"Team 5x       7d":                             "30%",
-		"◎ Codex · Free":                               "",
-		"                 30d":                         "0%",
+		" ● default       5h":  "40%",
+		"Max 5x        7d":     "┃",
+		"   .claude-work  7d":  "30%",
+		"   Team 5x         ":  "",
+		"   paused          ":  "",
+		"◎ Codex · Free":       "",
+		"                 30d": "0%",
 	} {
 		if !strings.Contains(lines[bodyY(t, m, want)], after) {
 			t.Fatalf("no %q with %q:\n%s", want, after, out)
@@ -156,7 +157,7 @@ func TestUsageWide(t *testing.T) {
 		kinds[i] = r.kind
 	}
 
-	if want := []int{usAgent, usLimit, usLimit, usGap, usNote, usLimit, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) || !rows[1].head || rows[2].head || !rows[4].head || !rows[7].head {
+	if want := []int{usAgent, usLimit, usLimit, usGap, usLimit, usName, usName, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) || !rows[1].head || rows[2].head || !rows[4].head || !rows[8].head {
 		t.Fatalf("rows %v, want %v; heads %+v", kinds, want, rows)
 	}
 
@@ -172,7 +173,7 @@ func TestUsageWide(t *testing.T) {
 	// alt+↑ moves the whole block, and the cursor stays on its head.
 	press(m, "alt+up")
 
-	if r, rows := m.us.selected(m), m.us.rows(m); r == nil || r.acct.Name != ".claude-work" || rows[1].acct.Name != ".claude-work" || !rows[1].head || rows[3].kind != usGap {
+	if r, rows := m.us.selected(m), m.us.rows(m); r == nil || r.acct.Name != ".claude-work" || rows[1].acct.Name != ".claude-work" || !rows[1].head || rows[4].kind != usGap {
 		t.Fatalf("after alt+up %+v, rows %+v", r, rows[:3])
 	}
 }
@@ -318,20 +319,20 @@ func TestProfileRoom(t *testing.T) {
 	}
 
 	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "default  5h ") })
-	if at < 0 || at+5 >= len(lines) {
+	if at < 0 || at+6 >= len(lines) {
 		t.Fatalf("no default block:\n%s", v)
 	}
 
 	top := lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "╭") })]
 	box := func(l string) string { return ansi.Cut(l, cell(top, "╭")+1, cell(top, "╮")) } // the line inside the frame
 
-	h5, d7, gap, work, plan, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), lines[at+5]
+	h5, d7, gap, work, plan, paused, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), box(lines[at+5]), lines[at+6]
 	if !strings.Contains(h5, " 40%    2d 2h") || !strings.Contains(d7, "Max 5x   7d ▰") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
 		cell(h5, "▰") != cell(d7, "▰") || cell(h5, "%") != cell(d7, "%") ||
 		strings.TrimSpace(gap) != "" ||
-		!strings.Contains(work, "● work     paused · its sign-in lapsed") || strings.Contains(work, "%") ||
-		!strings.Contains(plan, "Team 5x  7d ▰") || !strings.Contains(plan, " 30%") || !strings.HasPrefix(strings.TrimSpace(rule), "├") {
-		t.Fatalf("the profiles' blocks:\n%s", strings.Join([]string{h5, d7, gap, work, plan, rule}, "\n"))
+		!strings.Contains(work, "● work     7d ▰") || !strings.Contains(work, " 30%") || strings.Contains(work, "lapsed") ||
+		strings.TrimSpace(plan) != "Team 5x" || strings.TrimSpace(paused) != "paused" || !strings.HasPrefix(strings.TrimSpace(rule), "├") {
+		t.Fatalf("the profiles' blocks:\n%s", strings.Join([]string{h5, d7, gap, work, plan, paused, rule}, "\n"))
 	}
 
 	// Both of work's rows are its own: the cursor on it, they are drawn
@@ -559,8 +560,8 @@ func TestUsageUseTip(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: rc.x + 6, Y: y})
 	m.View()
 
-	if m.tip != "" {
-		t.Fatalf("the account's name says %q", m.tip)
+	if want := "its sign-in lapsed"; m.tip != want { // why its limits are stale
+		t.Fatalf("the account's name says %q, want %q", m.tip, want)
 	}
 
 	m.Update(tea.MouseMotionMsg{X: right - 1, Y: bodyY(t, m, "default")})

@@ -2355,7 +2355,7 @@ func (m *Model) profileModal(title, agent, dir string, cmd []string, profiles []
 
 	for i, p := range profiles {
 		accounts[i], _ = m.spends(agent, p.env)
-		nameW = max(nameW, strWidth(p.name), strWidth(accounts[i].Plan))
+		nameW = max(nameW, strWidth(p.name), strWidth(accounts[i].Plan), strWidth(staleWord(accounts[i])))
 
 		for _, win := range roomWindows(accounts[i : i+1]) {
 			l, _ := windowLimit(accounts[i].Limits, win)

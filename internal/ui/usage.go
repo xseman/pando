@@ -206,15 +206,17 @@ func windowLimit(limits []proto.Limit, window string) (proto.Limit, []proto.Limi
 // roomRows draw account a in a profile picker as Usage's wide layout does:
 // its name, marked ● when active, over its plan in nameW cells, beside a row
 // per window, its label in labelW cells, a meter of w cells, then the share
-// and the reset; why its limits are not current over them. Each row is
+// and the reset; why its limits are not current over them, or its word
+// under its plan while it has limits last known. Each row is
 // its left and its right.
 func roomRows(a proto.Account, name string, active bool, nameW, labelW, w int) [][2][]seg {
-	names := slices.DeleteFunc([]string{name, a.Plan}, func(s string) bool { return s == "" })
+	word := staleWord(a)
+	names := slices.DeleteFunc([]string{name, a.Plan, word}, func(s string) bool { return s == "" })
 	now := time.Now()
 
 	var rows [][2][]seg
 
-	if a.Note != "" {
+	if a.Note != "" && word == "" {
 		rows = append(rows, [2][]seg{noteSegs(a.Note, labelW+1+w+13)})
 	}
 
@@ -238,6 +240,8 @@ func roomRows(a proto.Account, name string, active bool, nameW, labelW, w int) [
 			mark, text, st = sg("● ", fg(pal.ok)), names[0], plain
 		case i == 0:
 			text, st = names[0], plain
+		case i == len(names)-1 && word != "":
+			text, st = word, fg(pal.warn)
 		case i < len(names):
 			text = names[i]
 		}
@@ -396,7 +400,26 @@ func (r usRow) names() []string {
 		return nil
 	}
 
-	return slices.DeleteFunc([]string{r.acct.Name, r.acct.Plan}, func(s string) bool { return s == "" })
+	return slices.DeleteFunc([]string{r.acct.Name, r.acct.Plan, staleWord(r.acct)}, func(s string) bool { return s == "" })
+}
+
+// staleWord is the word of a's note ("paused") while a still shows the limits
+// last known, which the wide layout puts by its name; "" otherwise.
+func staleWord(a proto.Account) string {
+	if len(a.Limits) == 0 {
+		return ""
+	}
+
+	word, _, _ := strings.Cut(a.Note, ":")
+
+	return word
+}
+
+// staleTip says why a's limits are not current and how old they are.
+func staleTip(a proto.Account) string {
+	word, why, _ := strings.Cut(a.Note, ": ")
+
+	return strings.TrimSuffix(cmp.Or(why, word)+" · measured "+ghAgo(a.Checked), " · measured ")
 }
 
 // pools are the blocks of a's limits: the plan's own, then each pool in the
@@ -456,7 +479,7 @@ func (v *usageView) rows(m *Model) []usRow {
 			block := len(out)
 
 			switch {
-			case a.Note != "" && pool == "":
+			case a.Note != "" && pool == "" && len(a.Limits) == 0: // with limits, its word goes by its name
 				if wide || strings.Contains(a.Note, ": ") { // narrow, the word alone ends the account's row
 					out = append(out, usRow{kind: usNote, acct: a, solo: solo})
 				}
@@ -587,6 +610,10 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			lead = nameColumn(m, r, nameW, name)
 		}
 
+		if y == hover && staleWord(r.acct) != "" && (r.kind != usAgent || r.solo) {
+			m.tip = staleTip(r.acct)
+		}
+
 		switch r.kind {
 		case usAgent:
 			left := []seg{sg(" ", plain), agentMark(r.acct.Agent), sg(cmp.Or(agentNames[r.acct.Agent], r.acct.Agent), name.Bold(true))}
@@ -594,6 +621,8 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			switch {
 			case !r.solo:
 				return row(rw, bg, left, sg(ifElse(m.st.Settings.Switch == "auto", "auto ", ""), dim))
+			case wide && staleWord(r.acct) != "":
+				return row(rw, bg, append(left, sg(plan+"  ", dim), sg(staleWord(r.acct), fg(pal.warn))))
 			case wide:
 				return row(rw, bg, append(left, sg(plan, dim)))
 			}
@@ -664,7 +693,10 @@ func nameColumn(m *Model, r usRow, nameW int, st lipgloss.Style) []seg {
 		mark = sg(" ● ", fg(pal.ok))
 	}
 
-	if r.line > 0 || r.solo || r.pool != "" {
+	switch {
+	case text != "" && r.line == len(names)-1 && r.pool == "" && staleWord(r.acct) != "":
+		st = fg(pal.warn)
+	case r.line > 0 || r.solo || r.pool != "":
 		st = dim
 	}
 

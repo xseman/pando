@@ -362,7 +362,8 @@ daemon saw it run in or found (`seen_env`) that no profile sets (`profiles`),
 named as in Usage (`proto.ConfigName`: `~/.claude-work` is _work_); the choice
 goes in `session.new`'s `env`. A profile is a block as Usage's wide layout
 draws its account (`roomRows`): its name over its plan beside a row per window,
-a meter, the share and the reset, why its limits are not current over them; a blank
+a meter, the share and the reset; one whose limits are not current has its
+note's word under its plan, or the whole note with no limits known; a blank
 between two. The rows under the first are `item.more`, drawn and selected with
 it (`item.part`, `modal.owner`). `●` marks
 the active one (`State.Active`, `item.lead`), which the picker opens on, and the
@@ -717,8 +718,12 @@ plan's, its name where an account's would be (`pools`, `usRow.names`).
  ● default  5h     ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   8%  2h 20m  usLimit, the head: ● State.Active's
    Max 5x   7d     ▰▰▰▰▰▰▰▰▰┃▱▱▱▱▱▱▱▱▱  47% 21h 20m  the plan beside; ┃ a model's own (ticks)
                                                      usGap: before each account and agent but the first
-   work     paused · sign-in lapsed until the agent  usNote: Account.Note over the last limits
-   Team     7d     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 100%  2d 19h  at its limit, its sign-in lapses until the reset
+   work     5h     ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   0%          not current: the last limits, an account at its
+   Team     7d     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 100%  2d 19h  limit lapses until the reset
+   paused                                            usName: the note's word (staleWord), why in the tip
+
+   nike     paused · sign-in lapsed until the agent  usNote: Account.Note, no limits known
+   Team
 
  ◎ Codex · Free                                      an only account: its plan on the heading
             30d    ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   0%  2d 23h
@@ -734,9 +739,11 @@ plan's, its name where an account's would be (`pools`, `usRow.names`).
    5h  ▰▰▰▱▱▱▱▱▱▱▱▱▱   35%   3h 4m          not current, or "use" under the cursor or mouse
    7d  ▰▰▰▰┃▰▰▰▰▰▰▰▱   92%  9h 44m
                                           usGap: before each account and agent but the first
-   work · Team 5x               paused
-   sign-in lapsed until the agent runs    usNote: its explanation, for a note that has one
-   7d  ▰▰▰▰▰▰▰▰▰▰▰▰▰  100%  2d 19h          then the last limits
+   work · Team 5x               paused    the last limits, why in the tip
+   7d  ▰▰▰▰▰▰▰▰▰▰▰▰▰  100%  2d 19h
+
+   nike · Team                  paused
+   sign-in lapsed until the agent runs    usNote: its explanation, no limits known
 
  ◎ Codex · Free                           an only account rides its agent's row
    30d ▱▱▱▱▱▱▱▱▱▱▱▱▱    0% 16d 11h
