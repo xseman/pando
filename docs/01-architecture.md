@@ -208,11 +208,12 @@ tick, `session.tick` decides:
 - `agentRules` in `internal/daemon/detect.go` holds the phrases per agent
   (`claude`, `codex`, `gemini`, `opencode`, `grok`, `agy`). Grok's and agy's
   footer at rest says idle over their output: agy redraws its prompt every
-  few seconds, grok ticks a watcher's countdown. The screen is reclassified
-  only after output or a change of foreground program. With claude's input
-  box in view (a ❯ line under a rule) its phrases count only under it, in
-  the footer, and on the line over its rule (`Waiting for permission…`
-  while the user types): the
+  few seconds, grok ticks a watcher's countdown. Agy ends its turn while its
+  subagents work and takes it up with their answer: one listed says
+  running. The screen is reclassified only after output or a change of
+  foreground program. With claude's input box in view (a ❯ line under a
+  rule) its phrases count only under it, in the footer, and on the line over
+  its rule (`Waiting for permission…` while the user types): the
   conversation over the box can quote them, and scrolled back shows whatever
   history is in view. A dialog takes the box's place; then the whole tail
   counts. Its spinner row counts anywhere, a retry's `esc to interrupt`
@@ -236,11 +237,12 @@ tick, `session.tick` decides:
   | ------ | ------------------------------------------------------------------------------- | ------------------------------------------------------ |
   | claude | `<transcript>/subagents/agent-<id>.meta.json`                                   | no `finished`, written within 15 min (`subagentStale`) |
   | codex  | the rollouts it holds open (`openFiles`), `thread_spawn` in `session_meta`      | its last task event is `task_started`                  |
-  | agy    | `brain/<id>/.system_generated/subagents/*.json`, `<id>` its `presence` lock     | `ALIVE`, its transcript's last step no final reply     |
+  | agy    | `brain/<id>/.system_generated/subagents/*.json`, `<id>` its `presence` lock     | `ALIVE`, no final reply last or a background task runs |
   | grok   | `<session>/subagents/*/meta.json` of each session whose `events.jsonl` it holds | `running`, its own session held open too               |
 
-  An agy subagent waiting on a background command has ended its turn and
-  is left out until woken. Gemini and opencode report none.
+  Agy runs every command as a background task and ends the turn: a task
+  runs until a message says it finished or a `manage_task` killed it.
+  Gemini and opencode report none.
 - `Session.Schedules`, the recurring jobs an agent set up for itself, come
   from the same readers (`schedules.go`): the log is read once, then only
   what was appended, and a job is listed from its creation to its cancel:

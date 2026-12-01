@@ -309,6 +309,26 @@ func TestBackgroundAgentRuns(t *testing.T) {
 	}
 }
 
+// agy ends its turn at its idle prompt while its subagent works, and takes
+// it up again with the answer: running while one is listed.
+func TestAgySubagentRuns(t *testing.T) {
+	now := time.Now()
+
+	s := &session{status: "idle", program: "agy", seen: "idle", lastOutput: now.Add(-time.Minute), subagents: []proto.Subagent{{Type: "subagent"}}}
+	s.tick(now)
+
+	if s.status != "running" {
+		t.Fatalf("its subagent at work: %q, want running", s.status)
+	}
+
+	s.subagents = nil
+	s.tick(now)
+
+	if s.status != "idle" {
+		t.Fatalf("its subagent done: %q, want idle", s.status)
+	}
+}
+
 // Where the terminal cannot tell what runs (macOS: no /proc), an agent's
 // session is read by its agent's rules: claude's permission prompt says
 // blocked while the pending tool's ● blinks over it.

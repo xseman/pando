@@ -52,10 +52,10 @@ var subagentReaders = map[string]func(pid int, c *proto.Conversation, now time.T
 		return agentRuns{subagents, model, effort, nil, nil, ""}
 	},
 	"agy": func(pid int, _ *proto.Conversation, now time.Time) agentRuns {
-		files := openFiles(pid)
+		files, since := openFiles(pid), startedAt(pid)
 		model, effort := agyModel(files)
 
-		return agentRuns{agySubagents(files), model, effort, agySchedules(files, startedAt(pid), now), nil, ""}
+		return agentRuns{agySubagents(files, since), model, effort, agySchedules(files, since, now), nil, ""}
 	},
 	"gemini": func(pid int, _ *proto.Conversation, _ time.Time) agentRuns {
 		dir, _ := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd") // gone, or not on Linux: no session found
@@ -632,10 +632,11 @@ func (t *codexThread) read(path string) {
 // open, the one whose presence/<id>.lock it holds in files. agy keeps
 // brain/<id>/.system_generated/subagents/<child>.json for each subagent it
 // started, ALIVE until killed: one can be sent more work. An alive one works
-// while its transcript's last step leaves its turn going.
-// ponytail: one waiting on a background command of its own has ended its
-// turn, and reads as done until agy wakes it.
-func agySubagents(files []string) []proto.Subagent {
+// while its transcript's last step leaves its turn going, or a background
+// task of its own runs: agy runs every command that way, ends the turn, and
+// wakes it when the task finishes. Only a task started since the process
+// did, at since, can run: a crash's never says it finished.
+func agySubagents(files []string, since time.Time) []proto.Subagent {
 	var out []proto.Subagent
 
 	for _, p := range files {
@@ -664,7 +665,7 @@ func agySubagents(files []string) []proto.Subagent {
 			}
 
 			info, err := e.Info()
-			if err != nil || !agyWorking(filepath.Join(home, "brain", v.ID, ".system_generated", "logs", "transcript.jsonl")) {
+			if err != nil || !agyWorking(filepath.Join(home, "brain", v.ID, ".system_generated", "logs", "transcript.jsonl"), since) {
 				continue
 			}
 
@@ -957,9 +958,10 @@ func agyModel(files []string) (model, effort string) {
 const agyTail = 1 << 20
 
 // agyWorking reports whether the last step in agy transcript path leaves
-// its turn going: anything but a finished model reply that calls no tool.
-// A transcript is read again only once it grew.
-func agyWorking(path string) bool {
+// its turn going, anything but a finished model reply that calls no tool,
+// or a background task it started since still runs. A transcript is read
+// again only once it grew.
+func agyWorking(path string, since time.Time) bool {
 	agyTurns.Lock()
 	defer agyTurns.Unlock()
 
@@ -968,7 +970,7 @@ func agyWorking(path string) bool {
 		return false
 	}
 
-	if t, ok := agyTurns.m[path]; ok && t.size == st.Size() {
+	if t, ok := agyTurns.m[path]; ok && t.size == st.Size() && t.since.Equal(since) {
 		return t.working
 	}
 
@@ -991,10 +993,53 @@ func agyWorking(path string) bool {
 		ToolCalls []json.RawMessage `json:"tool_calls"`
 	}
 
-	working := json.Unmarshal(line, &v) != nil || v.Type != "PLANNER_RESPONSE" || v.Status != "DONE" || len(v.ToolCalls) > 0
-	agyTurns.m[path] = agyTurn{st.Size(), working}
+	working := json.Unmarshal(line, &v) != nil || v.Type != "PLANNER_RESPONSE" || v.Status != "DONE" || len(v.ToolCalls) > 0 || agyWaiting(b, since)
+	agyTurns.m[path] = agyTurn{st.Size(), since, working}
 
 	return working
+}
+
+// agyStarted is how agy answers a call it runs as a background task, with
+// the id the task's agyFinished message names.
+var agyStarted = regexp.MustCompile(`running as a background task with task id: (\S+)`)
+
+// agyWaiting reports a background task started in transcript tail b at
+// since or later that no message says finished and no manage_task killed.
+func agyWaiting(b []byte, since time.Time) bool {
+	running := map[string]bool{}
+
+	for line := range bytes.SplitSeq(b, []byte("\n")) {
+		var v struct {
+			Type    string    `json:"type"`
+			Status  string    `json:"status"`
+			At      time.Time `json:"created_at"`
+			Content string    `json:"content"`
+			Calls   []struct {
+				Name string                     `json:"name"`
+				Args map[string]json.RawMessage `json:"args"`
+			} `json:"tool_calls"`
+		}
+
+		if json.Unmarshal(line, &v) != nil {
+			continue
+		}
+
+		if m := agyStarted.FindStringSubmatch(v.Content); v.Type == "GENERIC" && v.Status == "RUNNING" && !v.At.Before(since) && m != nil {
+			running[m[1]] = true
+		}
+
+		if m := agyTask.FindStringSubmatch(v.Content); v.Type == "SYSTEM_MESSAGE" && m != nil {
+			delete(running, m[1])
+		}
+
+		for _, c := range v.Calls {
+			if c.Name == "manage_task" && agyArg(c.Args["Action"]) == "kill" {
+				delete(running, agyArg(c.Args["TaskId"]))
+			}
+		}
+	}
+
+	return len(running) > 0
 }
 
 // agyTurns are the transcripts agyWorking has read, by path.
@@ -1005,5 +1050,6 @@ var agyTurns = struct {
 
 type agyTurn struct {
 	size    int64
+	since   time.Time
 	working bool
 }

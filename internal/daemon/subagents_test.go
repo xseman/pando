@@ -87,8 +87,8 @@ func TestCodexSubagents(t *testing.T) {
 }
 
 // An agy subagent of the conversation whose presence lock the process holds
-// is listed while alive and its turn goes on: not after a final reply, nor
-// once killed.
+// is listed while alive and its turn goes on, or a command it runs in the
+// background: not after a final reply, nor once killed.
 func TestAgySubagents(t *testing.T) {
 	home := t.TempDir()
 	lock := filepath.Join(home, "presence", "conv.lock")
@@ -98,7 +98,9 @@ func TestAgySubagents(t *testing.T) {
 
 	mustWrite(t, lock, "")
 
-	if got := agySubagents(files); got != nil {
+	since := time.Date(2026, 11, 30, 20, 0, 0, 0, time.UTC) // when the agy process started
+
+	if got := agySubagents(files, since); got != nil {
 		t.Fatalf("no subagent yet: %v", got)
 	}
 
@@ -112,25 +114,57 @@ func TestAgySubagents(t *testing.T) {
 	}
 
 	want := []proto.Subagent{{Type: "subagent", Description: "find callers", Started: at}}
-	if got := agySubagents(files); !slices.Equal(got, want) {
+	if got := agySubagents(files, since); !slices.Equal(got, want) {
 		t.Fatalf("a tool call on the way: %v", got)
 	}
 
 	appendTo(t, transcript, `{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"done"}`+"\n")
 
-	if got := agySubagents(files); got != nil {
+	if got := agySubagents(files, since); got != nil {
 		t.Fatalf("a final reply ends its turn: %v", got)
 	}
 
 	appendTo(t, transcript, `{"step_index":3,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE"}`+"\n")
 
-	if got := agySubagents(files); len(got) != 1 {
+	if got := agySubagents(files, since); len(got) != 1 {
 		t.Fatalf("woken again: %v", got)
+	}
+
+	// Its command runs as a background task: the reply that ends the turn
+	// waits on it, until the message that it finished, or a kill.
+	appendTo(t, transcript, `{"step_index":4,"type":"GENERIC","status":"RUNNING","created_at":"2026-11-30T20:01:00Z","content":"Tool is running as a background task with task id: kid/task-4\nTask Description: sleep 30"}`+"\n"+
+		`{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"waiting"}`+"\n")
+
+	if got := agySubagents(files, since); len(got) != 1 {
+		t.Fatalf("waiting on its command: %v", got)
+	}
+
+	appendTo(t, transcript, `{"step_index":6,"type":"SYSTEM_MESSAGE","status":"DONE","content":"[Message] content=Task id \"kid/task-4\" finished with result:\nCommand exited with code 0."}`+"\n"+
+		`{"step_index":7,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"done"}`+"\n")
+
+	if got := agySubagents(files, since); got != nil {
+		t.Fatalf("its command finished, its reply final: %v", got)
+	}
+
+	appendTo(t, transcript, `{"step_index":8,"type":"GENERIC","status":"RUNNING","created_at":"2026-11-30T20:02:00Z","content":"Tool is running as a background task with task id: kid/task-8"}`+"\n"+
+		`{"step_index":9,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"manage_task","args":{"Action":"\"kill\"","TaskId":"\"kid/task-8\""}}]}`+"\n"+
+		`{"step_index":10,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"stopped"}`+"\n")
+
+	if got := agySubagents(files, since); got != nil {
+		t.Fatalf("its command killed: %v", got)
+	}
+
+	// A task of a process before this one never says it finished.
+	appendTo(t, transcript, `{"step_index":11,"type":"GENERIC","status":"RUNNING","created_at":"2026-11-30T19:00:00Z","content":"Tool is running as a background task with task id: kid/task-11"}`+"\n"+
+		`{"step_index":12,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"waiting"}`+"\n")
+
+	if got := agySubagents(files, since); got != nil {
+		t.Fatalf("a crashed process's task: %v", got)
 	}
 
 	mustWrite(t, meta, `{"conversationId":"kid", "subagentDescriptor":{"typeName":"self", "role":"find callers"}, "state":"SUBAGENT_STATE_KILLED"}`)
 
-	if got := agySubagents(files); got != nil {
+	if got := agySubagents(files, since); got != nil {
 		t.Fatalf("killed: %v", got)
 	}
 }

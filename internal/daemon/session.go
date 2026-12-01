@@ -468,7 +468,8 @@ func (s *session) tick(now time.Time) bool {
 	case s.held: // the screen shows the view the user scrolled to
 	// A program that has printed nothing yet has not drawn its prompt: it
 	// starts busy, so session new --wait waits for it.
-	case s.seen == "running", s.command, s.seen == "" && s.lastOutput.IsZero(), live:
+	case s.seen == "running", s.command, s.seen == "" && s.lastOutput.IsZero(), live,
+		len(s.subagents) > 0 && agentRules[prog].subagentTurn:
 		s.status = "running"
 	case now.Sub(s.inputAt) < busyWindow: // what the app draws now answers the input, not what it does
 	default:

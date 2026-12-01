@@ -35,6 +35,9 @@ type rules struct {
 	// as it was (agy draws none, grok's are the user's messages): a redraw,
 	// a ticking clock.
 	idle []string
+	// subagentTurn is an agent that ends its turn while its subagents work
+	// and takes it up again with their answer: one listed says running.
+	subagentTurn bool
 	// modes are the permission modes the app names under its input box,
 	// phrase to mode, the first that matches (screenMode). Its default
 	// names none: the footer it draws then says "ask".
@@ -103,9 +106,10 @@ var agentRules = map[string]rules{
 	// Its footer: "? for shortcuts" at rest, "esc to cancel" while a turn
 	// runs and under a dialog.
 	"agy": {
-		blocked: []string{"do you trust the contents of this project", "requesting permission for:"},
-		running: []string{"esc to cancel"},
-		idle:    []string{"? for shortcuts"},
+		blocked:      []string{"do you trust the contents of this project", "requesting permission for:"},
+		running:      []string{"esc to cancel"},
+		idle:         []string{"? for shortcuts"},
+		subagentTurn: true,
 	},
 }
 
