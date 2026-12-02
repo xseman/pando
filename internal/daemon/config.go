@@ -52,7 +52,7 @@ func defaultConfig() config {
 			ActBar: "side", TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
 			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60,
-			Usage: true, Switch: "notify", SwitchAt: 95,
+			Usage: true, Switch: "notify", SwitchAt: 95, USort: "profiles",
 			Drawers: []string{"Commits", "Graph", "Branches", "Stashes", "Remotes"},
 			Right:   proto.Columns{{Views: []string{"agents"}}},
 		},
@@ -275,6 +275,7 @@ func (c *config) encode() []byte {
 		"new sessions start with, \"off\" does neither. Running sessions stay where they are.", "profile_switch", s.Switch)
 	kv("", "profile_switch_at", s.SwitchAt)
 	kv("A session's profile in Sessions by its first letter only; its tip names it whole.", "profile_initial", s.Initial)
+	kv("Usage lists a window's rows in the \"profiles\" order (drag, alt+up/down) or by \"use\",\nthe fullest first.", "usage_sort", s.USort)
 	b.WriteString("\n# Sidebar columns per side, from the screen edge toward main, each with its tabs\n" +
 		"# and optional width. Views: \"files\", \"git\", \"agents\", \"search\", \"session\"; unlisted\n" +
 		"# views join the left column next to main.\n")

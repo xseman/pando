@@ -334,12 +334,10 @@ func levelStyle(pct float64, calm lipgloss.Style) lipgloss.Style {
 // usageView is the Usage tab of Sessions: each agent's plan limits by
 // sign-in, and which of them new sessions start with. It shows what the
 // daemon measured (Model.usage) and asks for nothing itself. w is the width
-// it was last drawn in, which picks its layout (lines); byUse sorts each
-// window's rows by their share, the fullest first.
+// it was last drawn in, which picks its layout (lines).
 type usageView struct {
-	l     list
-	w     int
-	byUse bool
+	l list
+	w int
 }
 
 // usWide is the narrowest Usage that marks the active account with ● in a
@@ -508,7 +506,7 @@ func (v *usageView) rows(m *Model) []usRow {
 			}
 		}
 
-		if v.byUse {
+		if m.byUse() {
 			head := slices.IndexFunc(out, func(r usRow) bool { return r.kind == usWindow && r.window == win })
 			slices.SortStableFunc(out[head+1:], func(x, y usRow) int { return cmp.Compare(y.lim.Percent, x.lim.Percent) })
 		}
@@ -619,7 +617,7 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 		case usWindow:
 			var flags []string
 
-			if j == 0 && v.byUse {
+			if j == 0 && m.byUse() {
 				flags = append(flags, "by use")
 			}
 
@@ -733,17 +731,21 @@ func (v *usageView) use(m *Model, r *usRow) tea.Cmd {
 	return m.useProfile(r.acct)
 }
 
-// toggleSort flips Usage between the profiles' order and each window's by
-// use, the cursor staying on its account.
+// byUse reports whether Usage sorts each window's rows by their share, the
+// fullest first (usage_sort).
+func (m *Model) byUse() bool { return m.st.Settings.USort == "use" }
+
+// toggleSort flips usage_sort between "profiles" and "use", the cursor
+// staying on its account.
 func (m *Model) toggleSort() tea.Cmd {
 	r := m.us.selected(m)
-	m.us.byUse = !m.us.byUse
+	cmd := m.setSettings(map[string]any{"usage_sort": ifElse(m.byUse(), "profiles", "use")})
 
 	if r != nil {
 		m.us.selectAccount(m, r.acct)
 	}
 
-	return nil
+	return cmd
 }
 
 // toggleAuto flips profile_switch between "auto" and "notify".
@@ -825,7 +827,7 @@ func (v *usageView) items(m *Model) []item {
 
 	return append(items,
 		item{label: checked(m.st.Settings.Switch == "auto", "Switch Profiles Automatically"), hint: "a", run: (*Model).toggleAuto},
-		item{label: checked(v.byUse, "Sort by Use"), hint: "s", run: (*Model).toggleSort},
+		item{label: checked(m.byUse(), "Sort by Use"), hint: "s", run: (*Model).toggleSort},
 		item{label: "Refresh", hint: "r", run: func(*Model) tea.Cmd { return refreshUsage() }})
 }
 
@@ -849,7 +851,7 @@ func (v *usageView) mouse(m *Model, msg tea.MouseMsg, _, y int) tea.Cmd {
 		// only account its agent among the agents; sorted by use, the order
 		// is the shares'.
 		switch {
-		case mo.Button != tea.MouseLeft || i < 0 || rows[i].inert() || v.byUse:
+		case mo.Button != tea.MouseLeft || i < 0 || rows[i].inert() || m.byUse():
 		case rows[i].solo:
 			m.drag = &drag{kind: dragAgent, col: slices.Index(usageAgents(m.usage.Accounts), rows[i].acct.Agent), slot: -1, y0: mo.Y}
 		default:
@@ -973,7 +975,7 @@ func (v *usageView) dropSlots(m *Model, rows []usRow) []int {
 // only account its agent among the agents: alt+↑↓'s half of the drag.
 func (v *usageView) shift(m *Model, d int) tea.Cmd {
 	r := v.selected(m)
-	if r == nil || v.byUse {
+	if r == nil || m.byUse() {
 		return nil
 	}
 
@@ -1016,7 +1018,7 @@ func (m *Model) reorderProfile(from, to int) tea.Cmd {
 // alt+shift+↑↓, as dragging an only account's row moves it.
 func (v *usageView) shiftAgent(m *Model, d int) tea.Cmd {
 	r := v.selected(m)
-	if r == nil || v.byUse {
+	if r == nil || m.byUse() {
 		return nil
 	}
 

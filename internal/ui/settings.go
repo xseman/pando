@@ -184,6 +184,11 @@ func settingsTable() []setting {
 			},
 		},
 		checkbox("Sessions", "Usage", "Profile initial only", "profile_initial", func(m *Model) bool { return m.st.Settings.Initial }),
+		{
+			section: "Sessions", group: "Usage", label: "Sort by", opts: []string{"profiles", "use"},
+			get: func(m *Model) string { return cmp.Or(m.st.Settings.USort, "profiles") },
+			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"usage_sort": v}) },
+		},
 	}
 }
 

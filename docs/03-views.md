@@ -761,8 +761,9 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
   as `state.set`'s `profile_order`, which the daemon sorts `Usage.Accounts` by
   (`ordered`).
 - `s`, or the menu's _Sort by Use_, sorts each window's rows by their share,
-  the fullest first (`usageView.byUse`, not kept across restarts); sorted,
-  nothing reorders: no drag, `alt+↑↓` and `alt+shift+↑↓` do nothing.
+  the fullest first: `usage_sort = "use"` in config.toml (`byUse`), kept
+  over a restart. Sorted, nothing reorders: no drag, `alt+↑↓` and
+  `alt+shift+↑↓` do nothing.
 - An agent with one account drags among the agents by any of its rows
   (`dragAgent`), `alt+shift+↑↓` too, `alt+↑↓` on an only
   account (`reorderAgent`): its accounts move with it, and `state.set`'s
