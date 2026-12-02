@@ -385,7 +385,11 @@ session, put off until `session.wake` (`sleep.go`).
   `sleep_after` is on), or a status change that is real work (`worked`: a
   question, an exit, a burst over `longBurst`, not a redraw's flip) past
   `startGrace` (30 s) after a start, so an agent coming back does not count. `Active` keeps it over a
-  restart. Not with `attention` (done unseen), not a shell (a Terminal shell
+  restart. Not with `attention` (done unseen), nor with text typed into
+  claude's input box and not sent (`typedInput`: the rows between the last
+  two rules, its prompt and the faint suggestion aside, or a draft stashed
+  with ctrl+s),
+  not a shell (a Terminal shell
   goes with its session), nor a session one of whose shells is not unused the
   same way (a quiet server, an editor, a job behind the prompt). An agent's
   shell tool keeps it `running`, a background one too (`commandsUnder`); a

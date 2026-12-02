@@ -86,6 +86,7 @@ type session struct {
 	seen          string           // screenState of it: blocked, running, idle or ""
 	body          string           // aboveInput of it
 	still         bool             // it is an idle prompt with the same body as before
+	typed         bool             // its input box holds text not sent (typedInput)
 	commands      []int            // the shell commands under the foreground, as last seen
 	command       bool             // one of them was there the tick before too
 	subagents     []proto.Subagent // what its agent runs now (setSubagents)
@@ -439,6 +440,8 @@ func (s *session) tick(now time.Time) bool {
 		if r := agentRules[prog]; r.scrolled != nil {
 			s.held = r.scrolledBack(lines)
 		}
+
+		s.typed = agentRules[prog].idlePrompt && typedInput(s.emu, lines)
 
 		body := aboveInput(lines)
 		s.still = s.seen == "idle" && body == s.body

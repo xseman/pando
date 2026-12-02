@@ -482,3 +482,29 @@ func TestScreenMode(t *testing.T) {
 		}
 	}
 }
+
+// Text typed into claude's box and left there keeps the session from sleeping:
+// the faint suggestion claude puts in an empty box is no draft.
+func TestTypedInput(t *testing.T) {
+	for _, c := range []struct {
+		name, box string
+		want      bool
+	}{
+		{"empty", "❯ ", false},
+		{"suggestion", "❯ \x1b[2mpush and open a PR\x1b[m", false},
+		{"typed", "❯ fix the", true},
+		{"typed second line", "❯ \r\n  /retro", true},
+		{"bash mode", "! git push", true},
+		{"bash mode empty", "! ", false},
+		{"to an agent", "deep-task check the decoder", true},
+		{"stashed", "                                draft stashed\r\n────\r\n❯ ", true},
+	} {
+		s := &session{status: "idle", program: "claude", emu: vt.NewEmulator(60, 12), lastOutput: time.Now()}
+		_, _ = s.emu.WriteString("❯ push it\r\n● Done.\r\n\r\n────\r\n" + c.box + "\r\n────\r\n  ⏵⏵ bypass permissions on")
+		s.tick(time.Now())
+
+		if s.typed != c.want {
+			t.Errorf("%s: typed %v, want %v", c.name, s.typed, c.want)
+		}
+	}
+}

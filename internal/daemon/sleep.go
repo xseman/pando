@@ -133,14 +133,15 @@ func (d *Daemon) sleepy(s *session, now time.Time) bool {
 }
 
 // unused reports session s idle and unused for after, its finished turn seen
-// (attention), with what runs in front one pando brings back: an agent with
+// (attention) and nothing typed into its input box and left there, with what
+// runs in front one pando brings back: an agent with
 // a resume, or its own shell at the prompt with no job left running. A server
 // or an editor, or nothing that says what runs (no /proc), keeps it awake,
 // and so does a recurring job its agent set up, which fires inside it.
 // d.mu is held.
 func (d *Daemon) unused(s *session, now time.Time, after time.Duration) bool {
 	info := s.info()
-	if info.Status != "idle" || info.Attention || len(info.Schedules) > 0 || now.Sub(s.used()) < after {
+	if info.Status != "idle" || info.Attention || len(info.Schedules) > 0 || s.typing() || now.Sub(s.used()) < after {
 		return false
 	}
 
@@ -151,6 +152,14 @@ func (d *Daemon) unused(s *session, now time.Time, after time.Duration) bool {
 	pid, _ := s.foreground()
 
 	return info.Program != "" && info.Program == programOf(info.Cmd) && !d.knownAgent(info.Program) && len(childrenOf(pid)) == 0
+}
+
+// typing reports text typed into the session's input box and not sent.
+func (s *session) typing() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.typed
 }
 
 // startGrace is how long after a session starts its status changes are its

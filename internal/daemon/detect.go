@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/vt"
 )
 
 // rules classify an agent's screen the way herdr's detection manifests do,
@@ -170,6 +173,62 @@ func inputBox(lines []string) int {
 			}
 
 			return -1
+		}
+	}
+
+	return -1
+}
+
+// typedInput reports text typed into claude's input box and not sent: a
+// sleep would lose it. The box is the rows between the last two rules, its
+// first word the prompt: ❯, ! in bash mode, or the name of the agent it
+// talks to. The suggestion claude puts in an empty box ("❯ commit this") is
+// faint and does not count. A draft put aside with ctrl+s lives only in
+// claude's memory: "draft stashed" over the box counts too.
+func typedInput(emu *vt.Emulator, lines []string) bool {
+	bottom := lastRule(lines, len(lines))
+
+	top := lastRule(lines, bottom)
+	if top < 0 {
+		return false
+	}
+
+	if strings.Contains(strings.Join(lines[max(top-1, 0):top+1], "\n"), "draft stashed") {
+		return true
+	}
+
+	for y := top + 1; y < bottom; y++ {
+		word, prompt := false, y == top+1
+
+		for x := range emu.Width() {
+			c := emu.CellAt(x, y)
+			if c == nil {
+				continue
+			}
+
+			blank := strings.TrimSpace(c.Content) == ""
+			if prompt {
+				prompt = !word || !blank
+				word = word || !blank
+
+				continue
+			}
+
+			if !blank && c.Style.Attrs&uv.AttrFaint == 0 {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// lastRule is the index in lines of the last rule (a row of ─) above row
+// end, -1 when there is none.
+func lastRule(lines []string, end int) int {
+	for i := end - 1; i >= 0; i-- {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "─") {
+			return i
 		}
 	}
 
