@@ -880,6 +880,51 @@ func TestProfileWidths(t *testing.T) {
 	}
 }
 
+// TestUsageSortByUse holds s: each window's rows by their share, the
+// fullest first, the heading saying so, and no reordering while sorted.
+func TestUsageSortByUse(t *testing.T) {
+	m := usageModel(t)
+	m.usage.Accounts[0].Limits[1].Percent = 10 // default's 7d under work's 30%
+	m.showView(viewUsage)
+	checkWidths(t, m) // the cursor on the first account
+
+	names := func() (got []string) {
+		for _, r := range m.us.rows(m) {
+			if r.kind == usLimit && r.lim.Window == "7d" {
+				got = append(got, r.acct.Name)
+			}
+		}
+
+		return got
+	}
+
+	if got := names(); !slices.Equal(got, []string{"default", ".claude-work"}) {
+		t.Fatalf("7d in profile order %v", got)
+	}
+
+	press(m, "down", "down", "s") // on work's 7d row, the second
+
+	if got := names(); !slices.Equal(got, []string{".claude-work", "default"}) || !strings.Contains(checkWidths(t, m), "by use") {
+		t.Fatalf("7d by use %v", got)
+	}
+
+	if r := m.us.selected(m); r == nil || r.acct.Name != ".claude-work" {
+		t.Fatalf("the cursor left its account: %+v", r)
+	}
+
+	press(m, "alt+down", "alt+shift+down")
+
+	if m.usage.Accounts[1].Name != ".claude-work" || m.usage.Accounts[2].Agent != "codex" {
+		t.Fatalf("reordered while sorted: %v", m.usage.Accounts)
+	}
+
+	press(m, "s")
+
+	if got := names(); !slices.Equal(got, []string{"default", ".claude-work"}) || strings.Contains(checkWidths(t, m), "by use") {
+		t.Fatalf("7d back in profile order %v", got)
+	}
+}
+
 // TestWindowSpan holds the order Usage's windows go in: shortest first, a
 // name it does not read last.
 func TestWindowSpan(t *testing.T) {

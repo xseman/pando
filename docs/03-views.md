@@ -720,7 +720,7 @@ account's own, named after it, by the pool alone for an agent's only account
 (`pools`, `usRow.label`). Accounts with no limits known follow the windows.
 
 ```text
- 5h                                                  usWindow, profile_switch when "auto"
+ 5h                                                  usWindow, "by use" and "auto" on the first
  ✳ ● default        ━━━━━━━━━━╾──────────  40%  2h 20m  usLimit: agentMark, ● State.Active's from usWide (50)
  ✳   work           ───────────────────────   0%        a stale name in the warning color, why in the tip
  ✦   Gemini         ━━╾────────────────────  12%  3h 10m  a pool of an only account: its name alone
@@ -760,6 +760,9 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
   (`dropSlots`), the release moves it here and sends the agent's whole order
   as `state.set`'s `profile_order`, which the daemon sorts `Usage.Accounts` by
   (`ordered`).
+- `s`, or the menu's _Sort by Use_, sorts each window's rows by their share,
+  the fullest first (`usageView.byUse`, not kept across restarts); sorted,
+  nothing reorders: no drag, `alt+↑↓` and `alt+shift+↑↓` do nothing.
 - An agent with one account drags among the agents by any of its rows
   (`dragAgent`), `alt+shift+↑↓` too, `alt+↑↓` on an only
   account (`reorderAgent`): its accounts move with it, and `state.set`'s

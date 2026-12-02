@@ -491,7 +491,8 @@ one.
 
 Drag a profile by any of its rows, or `alt+↑` `alt+↓`, to reorder an agent's
 profiles; `alt+shift+↑` `alt+shift+↓` reorders the agents, and an agent with
-one profile moves by dragging its row and `alt+↑` `alt+↓` too.
+one profile moves by dragging its row and `alt+↑` `alt+↓` too. `s` sorts
+each window by use, the fullest first, and back; sorted, nothing reorders.
 
 The active profile is the row a new session's profile picker opens on, and
 what `pando session new` starts an agent with. The picker shows each profile
