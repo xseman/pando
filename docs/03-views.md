@@ -366,8 +366,7 @@ sessions come first, under _recently opened_. An agent with profiles asks which
 (`profilePicker`): _default_, its `[profiles.<agent>]`, then the configs the
 daemon saw it run in or found (`seen_env`) that no profile sets (`profiles`),
 named as in Usage (`proto.ConfigName`: `~/.claude-work` is _work_); the choice
-goes in `session.new`'s `env`. A profile is a block as Usage's wide layout
-draws its account (`roomRows`): its name over its plan beside a row per window,
+goes in `session.new`'s `env`. A profile is a block (`roomRows`): its name over its plan beside a row per window,
 a meter, the share and the reset; one whose limits are not current has its
 note's word under its plan, or the whole note with no limits known; a blank
 between two. The rows under the first are `item.more`, drawn and selected with
@@ -713,78 +712,56 @@ for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
 after Sessions in its header, before Customizations (`headed`, `headTab`),
 there while `hasUsage`: `usage` on and an account known.
 
-From `usWide` (50) cells an account's name and plan run down a column beside
-its limits; a narrower column puts them on a row of their own over its limits.
-Every agent is drawn alike: a row's label is its window alone, so meters line
-up across agents, and each pool (`Limit.Pool`) is a block of its own after the
-plan's, its name where an account's would be (`pools`, `usRow.names`).
+A section per limit window, shortest first (`windowSpan`), and under it a row
+per account on it, in `Usage.Accounts`' order: the agent's mark, the name, a
+meter, the share and the reset. The names share one column, so meters line up
+across agents and windows; each pool (`Limit.Pool`) is a row after its
+account's own, named after it, by the pool alone for an agent's only account
+(`pools`, `usRow.label`). Accounts with no limits known follow the windows.
 
 ```text
- ✳ Claude Code                                       usAgent: its mark, profile_switch when "auto"
- ● default  5h     ━━─────────────────   8%  2h 20m  usLimit, the head: ● State.Active's
-   Max 5x   7d     ━━━━━━━━━┃─────────  47% 21h 20m  the plan beside; ┃ a model's own (ticks)
-                                                     usGap: before each account and agent but the first
-   work     5h     ───────────────────   0%          not current: the last limits, an account at its
-   Team     7d     ━━━━━━━━━━━━━━━━━━━ 100%  2d 19h  limit lapses until the reset
-   paused                                            usName: the note's word (staleWord), why in the tip
+ 5h                                                  usWindow, profile_switch when "auto"
+ ✳ ● default        ━━━━━━━━━━╾──────────  40%  2h 20m  usLimit: agentMark, ● State.Active's from usWide (50)
+ ✳   work           ───────────────────────   0%        a stale name in the warning color, why in the tip
+ ✦   Gemini         ━━╾────────────────────  12%  3h 10m  a pool of an only account: its name alone
+                                                     usGap: before each section but the first
+ 7d
+ ✳ ● default        ━━━━┃━━━━━━━━━━━━━━━━━─  96%  2d 2h   ┃ a model's own (ticks)
+ ✳   work           ━━━━━━━━━━━━━━━━━━━━━━━ 100%  2d 19h
 
-   nike     paused · sign-in lapsed until the agent  usNote: Account.Note, no limits known
-   Team
-
- ◎ Codex · Free                                      an only account: its plan on the heading
-            30d    ───────────────────   0%  2d 23h
-
- Antigravity · Starter
-   Gemini   5h     ━━─────────────────  12%  3h 10m  a pool: its name in the column
-            7d     ━━━━━━─────────────  30%  5d 2h
+ ✳   nike           paused · sign-in lapsed  usNote: Account.Note, no limits known
 ```
 
-```text
- ✳ Claude Code                    auto
-   default · Max 5x             active    usAccount, the head: active, why its limits are
-   5h  ━━━──────────   35%   3h 4m          not current, or "use" under the cursor or mouse
-   7d  ━━━━┃━━━━━━━─   92%  9h 44m
-                                          usGap: before each account and agent but the first
-   work · Team 5x               paused    the last limits, why in the tip
-   7d  ━━━━━━━━━━━━━  100%  2d 19h
+Narrower than `usWide` the `●` column goes, the active name takes the ok
+color, and the names are cut to leave a meter `usMeter` (5) cells.
 
-   nike · Team                  paused
-   sign-in lapsed until the agent runs    usNote: its explanation, no limits known
-
- ◎ Codex · Free                           an only account rides its agent's row
-   30d ─────────────    0% 16d 11h
-
- Antigravity · Starter
-   Gemini                                 usPool: a pool's name over its limits
-   5h  ━━───────────   12%  3h 10m
-```
-
-- The cursor and the mouse take an account's whole block (`headOf`): every row
-  but its head is `inert`, so `↑↓` and a page go account to account, and a
-  click anywhere in it selects it.
+- The cursor goes row by row past headings and blanks (`inert`); the
+  selection and the mouse tint the account's every row, in every window.
 - A model's limit (`Limit.Model`) is a `┃` on its pool's row of the window,
   colored as its own share is, its share in the row's tip (`ticks`); with no
-  such row it gets one of its own, named (`limitLabel`). The picker has one
+  such row it gets one of its own, named after the account. The picker has one
   meter per window: the plan's own limit, else the fullest pool's or model's,
   the others its ticks (`windowLimit`).
 - `limitMeter` draws a line as wide as the row allows, in the profile picker
-  too: `━` used, `╾` for half a cell, `─` the rest; any use shows half a
-  cell. `levelStyle` colors the used part from 75% and 90%, the status bar's
-  chip too (`usageChip`).
-- `⏎`, or a click on `use`, is `useProfile`: `state.set`'s `active_profile`,
-  set here at once; `use` under the mouse lights and its tip says what a
-  click does (`overUse`). An agent's only account has nothing to pick (`solo`).
+  too: `━` used, `╾` half a cell, `─` the rest; any use draws half a cell.
+  `levelStyle` colors the used part from 75% and 90%, the status bar's chip
+  too (`usageChip`). Nothing projected: shares and resets as measured.
+- `⏎` is `useProfile`: `state.set`'s `active_profile`, set here at once; the
+  tip on another account's row says so, on a name its plan and why its limits
+  are stale (`accountTip`). An agent's only account has nothing to pick
+  (`solo`).
 - The chip names the active account of the agent in view, else the first
   known, and its `Peak`: the fullest limit every model draws from, as a
   model's own at its end leaves the others room. With an offer (`Usage.Offer`) it adds `use NAME`, and a click takes
   it; `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
   made active (`profile_switch = "auto"`).
 - An account drags among its agent's by any of its rows, `alt+↑↓` too
-  (`reorderProfile`): a tinted row marks the drop (`dropSlot`), the release
-  moves it here and sends the agent's whole order as `state.set`'s
-  `profile_order`, which the daemon sorts `Usage.Accounts` by (`ordered`).
-- An agent drags among the agents by its heading, an only account's agent by
-  any of its rows (`dragAgent`), `alt+shift+↑↓` too, `alt+↑↓` on an only
+  (`reorderProfile`): a tinted band marks the drop in each window
+  (`dropSlots`), the release moves it here and sends the agent's whole order
+  as `state.set`'s `profile_order`, which the daemon sorts `Usage.Accounts` by
+  (`ordered`).
+- An agent with one account drags among the agents by any of its rows
+  (`dragAgent`), `alt+shift+↑↓` too, `alt+↑↓` on an only
   account (`reorderAgent`): its accounts move with it, and `state.set`'s
   `agent_order` sends the agents whole; `ordered` puts the ones it names
   first, the rest A–Z.

@@ -460,18 +460,19 @@ show a warning.
 ## Usage
 
 A tab beside Sessions (`9`) while `usage` is on and `claude`, `codex`, `agy`,
-`copilot` or `grok` is installed: each sign-in's plan and a row per limit,
-how much of it is used and when it resets, on a meter (`━━━╾───`) that turns
-yellow from 75% and red from 90%. Every agent looks alike: a row is
-labelled by its window alone. A model's own allowance on the window is a `┃`
-on its meter, colored as its own share is and named in the row's tip; an
-allowance of some models apart is a block of its own named after them: agy's
-`Gemini` and `Claude and GPT`, copilot's `chat` and `completions` on the free
-plan. A sign-in whose numbers are not current
-keeps the last ones with `paused` by its name, why under the mouse; with none
-known it says why in place of them (`paused`, `signed out`). In a column 50 cells wide
-or more, a profile's name and plan stand beside its limits, `●` before the
-active one. An agent has a sign-in per config: _default_,
+`copilot` or `grok` is installed: a section per limit window, shortest first,
+and under it a row per sign-in on it, the agent's mark (`✳` claude, `◎` codex,
+`✦` agy, `⬡` copilot, `◆` grok) before its name, a meter (`━━━╾───`), how
+much is used and when it resets. The meter turns yellow from 75% and red from
+90%. A model's own allowance on the window is a `┃` on its meter, colored as
+its own share is and named in the row's tip; an allowance of some models apart
+is a row of its own after its sign-in's, named after them: agy's `Gemini` and
+`Claude and GPT`, copilot's `chat` and `completions` on the free plan. The
+cursor takes a profile's every row. A sign-in whose numbers are not current
+keeps the last ones with its name in yellow, why under the mouse, with the
+plan; with none known it is listed after the windows with why (`paused`,
+`signed out`). In a column 50 cells wide or more `●` marks the active
+profile; narrower its name is green. An agent has a sign-in per config: _default_,
 each of its `[profiles]` that sets its config directory (`CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`), and every config pando found, by its directory without the
 agent's name: `~/.claude-work` is _work_. A profile that sets
@@ -488,13 +489,13 @@ A profile's new name is what Usage, the profile picker, a session's row and
 `pando session profile ID NAME` go by; two profiles of one agent cannot share
 one.
 
-Drag a profile, or `alt+↑` `alt+↓`, to reorder an agent's profiles. Drag an
-agent by its heading, or `alt+shift+↑` `alt+shift+↓`, to reorder the agents;
-an agent with one profile moves by its row and `alt+↑` `alt+↓` too.
+Drag a profile by any of its rows, or `alt+↑` `alt+↓`, to reorder an agent's
+profiles; `alt+shift+↑` `alt+shift+↓` reorders the agents, and an agent with
+one profile moves by dragging its row and `alt+↑` `alt+↓` too.
 
 The active profile is the row a new session's profile picker opens on, and
 what `pando session new` starts an agent with. The picker shows each profile
-as Usage does: its name over its plan beside a row per window, claude's `5h`
+as a block: its name over its plan beside a row per window, claude's `5h`
 over `7d`, each a meter, the share and the reset, a model's own allowance a
 `┃` on the meter, a blank between two profiles; `●` marks the
 active profile, and the footer says what the selected one runs where. The

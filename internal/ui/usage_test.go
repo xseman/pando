@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
@@ -39,19 +40,19 @@ func usageModel(t *testing.T) *Model {
 	return m
 }
 
-// TestUsageView holds what the tab draws and does in a narrow column: an
-// agent's accounts each over a row per window, a model's own allowance a ┃ on
-// the window it shares, a stale one its word on its row over its last limits, an only account on its agent's row; the
-// cursor goes from account to account, and ⏎ makes one the account new
-// sessions start with.
+// TestUsageView holds what the tab draws and does in a narrow column: a
+// heading per window, under it a row per account on it, a model's own
+// allowance a ┃ on the window it shares, a stale account's name in the
+// warning color over its last limits, and the active one's in the ok color;
+// the cursor goes row by row and takes the account's every row, and ⏎ makes
+// one the account new sessions start with.
 func TestUsageView(t *testing.T) {
 	m := usageModel(t)
 	m.showView(viewUsage)
 
 	out := checkWidths(t, m)
 	for _, want := range []string{
-		"Sessions  Usage", "✳ Claude Code", "◎ Codex", "default · Max 5x", "active", ".claude-work · Team", "paused",
-		" 40% ", " 96% ", "┃", "2d 2h", "Codex · Free", "30d ",
+		"Sessions  Usage", " 5h ", " 7d ", " 30d ", "✳ default", "✳ .clau", "◎ default", " 40% ", " 96% ", "┃", "2d 2h", " 30% ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("no %q:\n%s", want, out)
@@ -65,15 +66,20 @@ func TestUsageView(t *testing.T) {
 		kinds[i] = r.kind
 	}
 
-	if want := []int{usAgent, usAccount, usLimit, usLimit, usGap, usAccount, usLimit, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) {
+	if want := []int{usWindow, usLimit, usGap, usWindow, usLimit, usLimit, usGap, usWindow, usLimit}; !slices.Equal(kinds, want) {
 		t.Fatalf("rows %v, want %v", kinds, want)
 	}
 
-	if len(rows[3].ticks) != 1 || rows[3].ticks[0].Percent != 18 || !rows[8].solo || rows[0].solo || strings.Contains(out, " 18% ") || !strings.Contains(out, " 30% ") || strings.Contains(out, "lapsed") {
-		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share drawn, the stale one not or its reason:\n%s", rows[3], rows[8], rows[0], out)
+	if len(rows[4].ticks) != 1 || rows[4].ticks[0].Percent != 18 || !rows[8].solo || rows[1].solo || strings.Contains(out, " 18% ") || strings.Contains(out, "lapsed") || strings.Contains(out, "Max 5x") {
+		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share, the stale reason or a plan drawn:\n%s", rows[4], rows[8], rows[1], out)
 	}
 
-	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "━┃━━━━━╾") {
+	view := strings.Split(m.View().Content, "\n")
+	if work, first := view[bodyY(t, m, "✳ .clau")], view[bodyY(t, m, " 40% ")]; !strings.Contains(work, fgParams(pal.warn)) || !strings.Contains(first, fgParams(pal.ok)) {
+		t.Fatalf("the stale name not in the warning color %q, or the active one not in ok %q", work, first)
+	}
+
+	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "┃━") {
 		t.Fatalf("the weekly meter: %q", week)
 	}
 
@@ -84,7 +90,13 @@ func TestUsageView(t *testing.T) {
 		t.Fatalf("cursor on row %d, want the first account", m.us.l.sel)
 	}
 
-	// Down goes to the next account, past the rows of this one's limits.
+	// Down goes row by row, past the blank and the next heading.
+	press(m, "down")
+
+	if r := m.us.selected(m); r == nil || r.acct.Name != "default" || r.lim.Window != "7d" {
+		t.Fatalf("down selects %+v", r)
+	}
+
 	press(m, "down")
 
 	if r := m.us.selected(m); r == nil || r.acct.Name != ".claude-work" {
@@ -95,10 +107,6 @@ func TestUsageView(t *testing.T) {
 
 	if !slices.Equal(m.st.Active["claude"], workEnv) {
 		t.Fatalf("active %v", m.st.Active)
-	}
-
-	if out := checkWidths(t, m); strings.Count(out, "active") != 1 || !strings.Contains(strings.Split(out, "\n")[bodyY(t, m, ".claude-wor")], "active") {
-		t.Fatalf("after ⏎:\n%s", out)
 	}
 
 	// An agent's only account has nothing to pick.
@@ -114,51 +122,39 @@ func TestUsageView(t *testing.T) {
 		t.Fatalf("profile_switch %q", m.st.Settings.Switch)
 	}
 
-	// A filter keeps the accounts it matches under their agent.
+	// A filter keeps the accounts it matches.
 	press(m, "ctrl+f", "w", "o", "r", "k")
 
-	if got := m.us.rows(m); len(got) != 3 || got[1].acct.Name != ".claude-work" {
+	if got := m.us.rows(m); len(got) != 2 || got[0].window != "7d" || got[1].acct.Name != ".claude-work" {
 		t.Fatalf("filtered rows %+v", got)
 	}
 }
 
-// TestUsageWide holds the tab in a column wide enough for its names' column:
-// an account's name over its plan beside its limits, ● the active one's, a
-// stale one's reason beside its name over its last limits, an agent's only
-// account its plan on the heading; the cursor's account tinted down all its
-// rows.
+// TestUsageWide holds the tab in a wide column: ● before the active account's
+// name in a column of its own, the meters lined up across the windows, and
+// the cursor's account tinted in every window; an account with no limits
+// known says why after the windows.
 func TestUsageWide(t *testing.T) {
 	m := usageModel(t)
+	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "grok", Name: "default", Note: "signed out"})
 	m.st.Settings.Right, m.st.Settings.WidthR = proto.Columns{{Views: []string{"agents"}}}, 62
 	m.resize()
 	m.showView(viewUsage)
 
 	out := checkWidths(t, m)
 	lines := strings.Split(out, "\n")
-
-	for want, after := range map[string]string{
-		" ● default       5h":  "40%",
-		"Max 5x        7d":     "┃",
-		"   .claude-work  7d":  "30%",
-		"   Team 5x         ":  "",
-		"   paused          ":  "",
-		"◎ Codex · Free":       "",
-		"                 30d": "0%",
-	} {
-		if !strings.Contains(lines[bodyY(t, m, want)], after) {
-			t.Fatalf("no %q with %q:\n%s", want, after, out)
-		}
+	at := func(want, sub string) int {
+		before, _, _ := strings.Cut(lines[bodyY(t, m, want)], sub)
+		return ansi.StringWidth(before)
 	}
 
-	rows := m.us.rows(m)
-
-	kinds := make([]int, len(rows))
-	for i, r := range rows {
-		kinds[i] = r.kind
+	if !strings.Contains(lines[bodyY(t, m, " 40% ")], "✳ ● default") || !strings.Contains(out, "✳   .claude-work") || !strings.Contains(out, "◎   default") ||
+		at(" 40% ", "━") != at(" 30% ", "━") || at(" 40% ", "%") != at(" 0% ", "%") || !strings.Contains(out, "◆   default") || !strings.Contains(out, "signed out") {
+		t.Fatalf("the rows:\n%s", out)
 	}
 
-	if want := []int{usAgent, usLimit, usLimit, usGap, usLimit, usName, usName, usGap, usAgent, usLimit}; !slices.Equal(kinds, want) || !rows[1].head || rows[2].head || !rows[4].head || !rows[8].head {
-		t.Fatalf("rows %v, want %v; heads %+v", kinds, want, rows)
+	if rows := m.us.rows(m); rows[len(rows)-1].kind != usNote || rows[len(rows)-2].kind != usGap {
+		t.Fatalf("no note after a blank: %+v", rows[len(rows)-2:])
 	}
 
 	press(m, "down")
@@ -166,15 +162,15 @@ func TestUsageWide(t *testing.T) {
 	sel, _ := m.rowColors(viewUsage, true, false)
 	view := strings.Split(m.View().Content, "\n")
 
-	if plan, first := view[bodyY(t, m, "Team 5x")], view[bodyY(t, m, "Max 5x")]; !strings.Contains(plan, bgParams(sel)) || strings.Contains(first, bgParams(sel)) {
-		t.Fatalf("the selected account's plan row %q, the first's %q", plan, first)
+	if h5, d7, work := view[bodyY(t, m, " 40% ")], view[bodyY(t, m, " 96% ")], view[bodyY(t, m, " 30% ")]; !strings.Contains(h5, bgParams(sel)) || !strings.Contains(d7, bgParams(sel)) || strings.Contains(work, bgParams(sel)) {
+		t.Fatalf("the selected account's 5h row %q, 7d %q, the other's %q", h5, d7, work)
 	}
 
-	// alt+↑ moves the whole block, and the cursor stays on its head.
-	press(m, "alt+up")
+	// alt+↓ moves the account past the next, and the cursor stays on it.
+	press(m, "alt+down")
 
-	if r, rows := m.us.selected(m), m.us.rows(m); r == nil || r.acct.Name != ".claude-work" || rows[1].acct.Name != ".claude-work" || !rows[1].head || rows[4].kind != usGap {
-		t.Fatalf("after alt+up %+v, rows %+v", r, rows[:3])
+	if r, rows := m.us.selected(m), m.us.rows(m); r == nil || r.acct.Name != "default" || r.acct.Agent != "claude" || rows[4].acct.Name != ".claude-work" {
+		t.Fatalf("after alt+down %+v, rows %+v", r, rows[3:6])
 	}
 }
 
@@ -538,41 +534,43 @@ func TestHeadTabHover(t *testing.T) {
 	}
 }
 
-// TestUsageUseTip is the mouse on an account's "use": it says what a click
-// does, and nothing beside it does; on a meter with a model's ┃, it names it.
+// TestUsageUseTip is the mouse on Usage: on an account's name its plan and
+// why its limits are stale, on another account's row what ⏎ does, on a meter
+// with a model's ┃ its name, and on the active account's row nothing.
 func TestUsageUseTip(t *testing.T) {
 	m := usageModel(t)
 	press(m, "9")
 
 	s := m.colOf(viewUsage)
-	rc, y := m.colRect(s), bodyY(t, m, ".claude-work")
+	rc := m.colRect(s)
+	x0 := rc.x + ifElse(m.side(s) == 0, 0, m.barW(s))
 	right := rc.x + rc.w - 1 - ifElse(m.side(s) == 0, 0, m.barW(s))
+	tip := func(x, y int) string {
+		m.Update(tea.MouseMotionMsg{X: x, Y: y})
+		m.View()
 
-	m.Update(tea.MouseMotionMsg{X: right - 1, Y: y})
-	m.View()
+		return m.tip
+	}
 
-	if want := "Start New claude Sessions as .claude-work  ⏎"; m.tip != want {
+	work := bodyY(t, m, " 30% ")
+
+	if want := "Start New claude Sessions as .claude-work  ⏎"; tip(right-1, work) != want {
 		t.Fatalf("tip %q, want %q", m.tip, want)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: rc.x + 6, Y: y})
-	m.View()
-
-	if want := "its sign-in lapsed"; m.tip != want { // why its limits are stale
+	if want := "Team 5x · its sign-in lapsed"; tip(x0+3, work) != want {
 		t.Fatalf("the account's name says %q, want %q", m.tip, want)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: right - 1, Y: bodyY(t, m, "default")})
-	m.View()
-
-	if m.tip != "" {
-		t.Fatalf("the active account says %q", m.tip)
+	if got := tip(right-1, bodyY(t, m, " 40% ")); got != "" {
+		t.Fatalf("the active account says %q", got)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: rc.x + 6, Y: bodyY(t, m, " 96% ")})
-	m.View()
+	week := bodyY(t, m, " 96% ")
+	line := ansi.Strip(strings.Split(m.View().Content, "\n")[week])
+	before, _, _ := strings.Cut(line, "┃")
 
-	if want := "┃ Fable's Own 7d Limit  18%"; m.tip != want {
+	if want := "┃ Fable's Own 7d Limit  18%"; tip(ansi.StringWidth(before), week) != want {
 		t.Fatalf("the weekly meter says %q, want %q", m.tip, want)
 	}
 }
@@ -664,16 +662,17 @@ func TestProfileShown(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestUsageDragReorder drags an account among its agent's: the rows stay put
-// while a band marks the drop, the release moves it and saves the order,
-// another agent's rows take no drop, and alt+↑↓ moves it within its agent.
+// TestUsageDragReorder drags an account among its agent's by any of its
+// rows: the rows stay put while a band marks the drop in each window, the
+// release moves it and saves the order, another agent's rows take no drop,
+// and alt+↑↓ moves it within its agent.
 func TestUsageDragReorder(t *testing.T) {
 	m := usageModel(t)
 	m.showView(viewUsage)
 
 	cs, _ := m.layout()
 	x := cs[m.colOf(viewUsage)].x + 1
-	from, to := bodyY(t, m, ".claude-work · Team"), bodyY(t, m, "default · Max 5x")
+	from, to := bodyY(t, m, " 30% "), bodyY(t, m, " 40% ")
 	names := func() []string {
 		out := make([]string, len(m.usage.Accounts))
 		for i, a := range m.usage.Accounts {
@@ -690,7 +689,7 @@ func TestUsageDragReorder(t *testing.T) {
 		t.Fatalf("a press on an account starts a drag: %+v", m.drag)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: x, Y: bodyY(t, m, "Codex · Free"), Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x, Y: bodyY(t, m, " 0% "), Button: tea.MouseLeft})
 
 	if m.drag.slot != -1 {
 		t.Fatalf("another agent's row takes a drop: %d", m.drag.slot)
@@ -698,8 +697,8 @@ func TestUsageDragReorder(t *testing.T) {
 
 	m.Update(tea.MouseMotionMsg{X: x, Y: to, Button: tea.MouseLeft})
 
-	if m.drag.slot != 0 || !slices.Equal(names(), original) || m.us.dropSlot(m, m.us.rows(m)) != 1 {
-		t.Fatalf("the rows stay put while the drop is marked: slot %d, %v", m.drag.slot, names())
+	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1, 4}) {
+		t.Fatalf("the rows stay put while the drop is marked: slot %d, bands %v, %v", m.drag.slot, m.us.dropSlots(m, m.us.rows(m)), names())
 	}
 
 	checkWidths(t, m)
@@ -709,7 +708,7 @@ func TestUsageDragReorder(t *testing.T) {
 		t.Fatalf("the release saves the order: cmd %v, drag %+v, %v", cmd != nil, m.drag, names())
 	}
 
-	if r := m.us.selected(m); r == nil || !r.head || r.acct.Name != ".claude-work" {
+	if r := m.us.selected(m); r == nil || r.acct.Name != ".claude-work" {
 		t.Fatalf("the moved account stays selected: %+v", r)
 	}
 
@@ -726,10 +725,10 @@ func TestUsageDragReorder(t *testing.T) {
 	}
 }
 
-// TestUsageAgentReorder drags an agent among the agents by its heading, one
-// with a single account by its row too: the release moves its accounts with
-// it and saves the order, the selection stays on its account, and alt+↑↓ on
-// an only account or alt+shift+↑↓ on any moves its agent.
+// TestUsageAgentReorder drags an agent with a single account by its row: the
+// release moves its accounts with it and saves the order, the selection
+// stays on its account, and alt+↑↓ on an only account or alt+shift+↑↓ on any
+// moves its agent.
 func TestUsageAgentReorder(t *testing.T) {
 	m := usageModel(t)
 	m.showView(viewUsage)
@@ -747,24 +746,16 @@ func TestUsageAgentReorder(t *testing.T) {
 	original := names()
 	codexFirst := []string{"codex:default", "claude:default", "claude:.claude-work"}
 
-	m.Update(tea.MouseClickMsg{X: x, Y: bodyY(t, m, "Claude Code"), Button: tea.MouseLeft})
-
-	if m.drag == nil || m.drag.kind != dragAgent || m.drag.col != 0 {
-		t.Fatalf("a press on an agent's heading starts its drag: %+v", m.drag)
-	}
-
-	m.Update(tea.MouseReleaseMsg{X: x, Y: bodyY(t, m, "Claude Code"), Button: tea.MouseLeft})
-
-	codex := bodyY(t, m, "Codex · Free")
+	codex := bodyY(t, m, " 0% ")
 	m.Update(tea.MouseClickMsg{X: x, Y: codex, Button: tea.MouseLeft})
 
 	if m.drag == nil || m.drag.kind != dragAgent || m.drag.col != 1 {
 		t.Fatalf("a press on an only account starts its agent's drag: %+v", m.drag)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: x, Y: bodyY(t, m, ".claude-work · Team"), Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x, Y: bodyY(t, m, " 30% "), Button: tea.MouseLeft})
 
-	if m.drag.slot != 0 || !slices.Equal(names(), original) || m.us.dropSlot(m, m.us.rows(m)) != 0 {
+	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1, 4}) {
 		t.Fatalf("the rows stay put while the drop is marked: slot %d, %v", m.drag.slot, names())
 	}
 
@@ -798,39 +789,31 @@ func TestUsageAgentReorder(t *testing.T) {
 	}
 }
 
-// TestUsagePools holds an account's pools, as agy's groups, drawn alike in
-// both layouts: each a block of its own after the plan's, named in the names'
-// column wide and on a row of its own narrow, its rows labelled by the window
-// alone, so its meters line up with every other agent's.
+// TestUsagePools holds an account's pools, as agy's groups: each a row of
+// its own in its window after the account's own, named by the pool alone for
+// an agent's only account, its meter lined up with every other agent's.
 func TestUsagePools(t *testing.T) {
 	m := usageModel(t)
 	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "agy", Name: "default", Plan: "Starter", Limits: []proto.Limit{
-		{Window: "5h", Pool: "Gemini", Percent: 12}, {Window: "7d", Pool: "Gemini", Percent: 30}, {Window: "5h", Pool: "Claude and GPT", Percent: 81},
+		{Window: "5h", Pool: "Gemini", Percent: 12}, {Window: "7d", Pool: "Gemini", Percent: 30}, {Window: "5h", Pool: "Claude and GPT", Percent: 82},
 	}})
-	m.showView(viewUsage)
-
-	at := func(s string) int { return strings.Index(strings.Split(checkWidths(t, m), "\n")[bodyY(t, m, s)], s) }
-
-	for _, want := range []string{"Antigravity · Starter", "Gemini", "Claude and GPT", " 81% "} {
-		bodyY(t, m, want)
-	}
-
-	if got := m.us.rows(m); got[len(got)-1].kind != usLimit || got[len(got)-2].kind != usPool || got[len(got)-2].pool != "Claude and GPT" {
-		t.Fatalf("narrow, a pool's name heads its limits: %+v", got[len(got)-2:])
-	}
-
 	m.st.Settings.Right, m.st.Settings.WidthR = proto.Columns{{Views: []string{"agents"}}}, 62
 	m.resize()
+	m.showView(viewUsage)
 
 	lines := strings.Split(checkWidths(t, m), "\n")
-	gemini, claude := lines[bodyY(t, m, "Gemini")], lines[bodyY(t, m, "Max 5x")]
-
-	if !strings.Contains(gemini, "5h") || strings.Index(gemini, " 5h ") != strings.Index(claude, " 7d ") || at("Claude and GPT") != at("Gemini") {
-		t.Fatalf("wide, a pool's limits line up with the others':\n%s\n%s", gemini, claude)
+	at := func(want, sub string) int {
+		before, _, _ := strings.Cut(lines[bodyY(t, m, want)], sub)
+		return ansi.StringWidth(before)
 	}
 
-	if strings.Contains(strings.Join(lines, "\n"), "Gemini 5h") {
-		t.Fatal("a pool's name in its label")
+	if !strings.Contains(lines[bodyY(t, m, " 12% ")], "✦   Gemini ") || !strings.Contains(lines[bodyY(t, m, " 82% ")], "✦   Claude and GPT ") ||
+		at(" 12% ", "━") != at(" 40% ", "━") || at(" 82% ", "%") != at(" 40% ", "%") || strings.Contains(strings.Join(lines, "\n"), "Gemini 5h") {
+		t.Fatalf("a pool's rows:\n%s", strings.Join(lines, "\n"))
+	}
+
+	if rows := m.us.rows(m); rows[2].pool != "Gemini" || rows[3].pool != "Claude and GPT" || rows[8].pool != "Gemini" {
+		t.Fatalf("the pools' rows %+v", rows)
 	}
 }
 
@@ -894,5 +877,16 @@ func TestProfileWidths(t *testing.T) {
 
 	if got := m.ag.profileWidths(m, rows, 60); !slices.Equal(got, []int{0, 7, 7, 7, 0, 0}) {
 		t.Fatalf("widths %v", got)
+	}
+}
+
+// TestWindowSpan holds the order Usage's windows go in: shortest first, a
+// name it does not read last.
+func TestWindowSpan(t *testing.T) {
+	wins := []string{"limit", "30d", "7d", "1mo", "45m", "5h"}
+	slices.SortStableFunc(wins, func(x, y string) int { return cmp.Compare(windowSpan(x), windowSpan(y)) })
+
+	if want := []string{"45m", "5h", "7d", "30d", "1mo", "limit"}; !slices.Equal(wins, want) {
+		t.Fatalf("windows %q, want %q", wins, want)
 	}
 }
