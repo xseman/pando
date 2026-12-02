@@ -1,5 +1,71 @@
 # Changelog
 
+## [0.15.0](https://github.com/xseman/pando/compare/v0.14.0...v0.15.0) (2026-12-02)
+
+
+### Features
+
+* **daemon:** keep a session asleep while its agent is not installed ([98f8882](https://github.com/xseman/pando/commit/98f8882cda331265720ba614cd4a95e0ea30f803))
+* **daemon:** keep a session awake while its input holds a draft ([0a41e33](https://github.com/xseman/pando/commit/0a41e33f0c60886f782d25f62975adf430d3c92e))
+* **daemon:** list an agent a session's shell command runs as a subagent ([0347bd1](https://github.com/xseman/pando/commit/0347bd1d5b9145741dd5e1c3114c5f2f22f88e76))
+* **daemon:** read agy's Gemini pool from its model list ([cb5f3f5](https://github.com/xseman/pando/commit/cb5f3f58a481fcb806b170550a83042ec64baec9))
+* **daemon:** read grok's and agy's screen ([3a8bb0b](https://github.com/xseman/pando/commit/3a8bb0bccb509a1d15471a25d5df420a880753f4))
+* **daemon:** resume grok and agy sessions ([afc2c99](https://github.com/xseman/pando/commit/afc2c9907de76ed3676bbbab6301598bc07512fe))
+* mark a claude session stopped at a plan limit ([f8692ce](https://github.com/xseman/pando/commit/f8692ce2ff5a82bb80221b4f56c5b5f9164655b4))
+* name a claude session's permission mode when not its profile's ([75a4b68](https://github.com/xseman/pando/commit/75a4b682b10ff70266ca44dd01a6991b1d7adf94))
+* rename a profile in Usage ([6dcfeb3](https://github.com/xseman/pando/commit/6dcfeb3d6a7fc6f3498e22d68ba5e61906a0dbda))
+* show only a profile's first letter with profile_initial ([7fa0c88](https://github.com/xseman/pando/commit/7fa0c885ae7e4d97f53c6c300d900d9c7b3dc3de))
+* **ui:** drag Sessions rows without moving the tree ([aa09e86](https://github.com/xseman/pando/commit/aa09e862b3b8f5a1af57db59c41662e0820a35cf))
+* **ui:** drag Usage accounts without moving the rows ([8abc923](https://github.com/xseman/pando/commit/8abc923ccfac6df7ac1ef149dc7f495e7b3afa6b))
+* **ui:** draw every agent's limits alike in Usage ([bafdb58](https://github.com/xseman/pando/commit/bafdb58745b09610d97ea8b9d7da512ab2479093))
+* **ui:** draw limit meters as a line ([843f957](https://github.com/xseman/pando/commit/843f957bbcdb8518393bc6004b84e5b357a8612a))
+* **ui:** group Usage by limit window ([419c8ac](https://github.com/xseman/pando/commit/419c8ace53f6a5ae0d3c15e590a70dc47f8d9058))
+* **ui:** keep Usage's sort over a restart ([5376e06](https://github.com/xseman/pando/commit/5376e064cac01cde7e1c229340b448bb87dca2b1))
+* **ui:** list recent sessions first in quick open and set its projects apart ([c4f81d6](https://github.com/xseman/pando/commit/c4f81d6d0418a241221de724cd79640309e5df7d))
+* **ui:** mark a paused account by its name over its last limits ([0e130f6](https://github.com/xseman/pando/commit/0e130f60366b2e6e9da8203319668b38536e85b8))
+* **ui:** name a session's agent and profile in its tip ([6b7fceb](https://github.com/xseman/pando/commit/6b7fcebef2aee0b054e19da7d299ca8a103c9d42))
+* **ui:** name a session's default profile in the profile column ([7796898](https://github.com/xseman/pando/commit/77968988a12174b35ac8415a8d725e2e78cf533b))
+* **ui:** name a session's profile in its color before its name ([6066501](https://github.com/xseman/pando/commit/60665012517ca4e27c2a8c34118758498d0cac74))
+* **ui:** name the agent and profile in a subagent's tip too ([54bc359](https://github.com/xseman/pando/commit/54bc3594578dee6ffdc7bbef706ba60abb9f5d42))
+* **ui:** reorder agents in Usage by drag and alt+shift+up/down ([e3c7a0f](https://github.com/xseman/pando/commit/e3c7a0f774b50c6c6df80e768e726db87aee47ca))
+* **ui:** show a session's profile on a chip after its name ([3a905ff](https://github.com/xseman/pando/commit/3a905ff0df1722a1d6f3223b3f0300b9eeecfda1))
+* **ui:** sort Usage windows by use ([2d6c48e](https://github.com/xseman/pando/commit/2d6c48e0d84eb06f3cc405d5110efbbd1ed2270d))
+
+
+### Bug Fixes
+
+* **daemon:** count grok's bash -O extglob -c as a shell command ([dd095ee](https://github.com/xseman/pando/commit/dd095ee35f85db5a9bab2db3fb7759914f3fb67b))
+* **daemon:** date a moved conversation's limit by its transcript link ([2328cb2](https://github.com/xseman/pando/commit/2328cb21c624795f3752e236d1436405007fdf3e))
+* **daemon:** drop agy's "Models" from a pool's name in either case ([7bd6a2b](https://github.com/xseman/pando/commit/7bd6a2b43dee1c713b0b7e46fe3ab21968feba58))
+* **daemon:** drop the plan limit a session's old profile hit ([a7980c0](https://github.com/xseman/pando/commit/a7980c00f809e60386a3348a4a45ca47c97d9208))
+* **daemon:** keep agy running while its subagent's command runs ([69b73e5](https://github.com/xseman/pando/commit/69b73e576b81574e811a2e7fd1a7e1e0e80d7bc4))
+* **daemon:** keep the resume of an agent that exits with an error ([da4f623](https://github.com/xseman/pando/commit/da4f623ae70d2c82f67456ff8a4c23aa34e15368))
+* **daemon:** read no usage.json written before Pool split from Model ([2096dc6](https://github.com/xseman/pando/commit/2096dc6ac925f175de189c2ea5939629c065e64a))
+* **ui:** keep a paused account's last limits in Usage ([60527fb](https://github.com/xseman/pando/commit/60527fbc2100b16a0f83894434fe929d6e3b4fdf))
+* **ui:** list agy's skills from ~/.gemini and ~/.agents ([3002eeb](https://github.com/xseman/pando/commit/3002eeb18a71fbe8cfe7c2e3761a6a4a45b45a6e))
+
+
+### Documentation
+
+* **demo:** re-record the GIFs with a narrower margin ([abbda03](https://github.com/xseman/pando/commit/abbda03cb3ca44df9276eeb8c71689c931d53027))
+* **readme:** sections per feature, laid out like strata-files ([97d4548](https://github.com/xseman/pando/commit/97d45483f1c09ace00defef447e31f1509e8e89a))
+
+
+### Build System
+
+* **deps:** bump x/vt to v0.1.1 and rebase the fork pin onto it ([18d52b2](https://github.com/xseman/pando/commit/18d52b25a507ef6af2c5ee6ee4f44d4aabf95efc))
+
+
+### Maintenance
+
+* **release:** publish the release after its assets are attached ([#28](https://github.com/xseman/pando/issues/28)) ([5018716](https://github.com/xseman/pando/commit/5018716b376a8bd325ca8169872745928ad89888))
+* **ui:** tint a color by any share, not only a tab's 7% ([e87557d](https://github.com/xseman/pando/commit/e87557df8cd4f4000d52421c880e715390261489))
+
+
+### Testing
+
+* **git:** keep the user's git config out of the tests ([529bbbd](https://github.com/xseman/pando/commit/529bbbd9871a9537b7f8a0370d5b810a8d014da1))
+
 ## [0.14.0](https://github.com/xseman/pando/compare/v0.13.0...v0.14.0) (2026-11-24)
 
 
