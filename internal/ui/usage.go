@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -747,31 +746,26 @@ func limitLabel(l proto.Limit) string {
 	return strings.TrimPrefix(l.Model+" "+l.Window, " ")
 }
 
-// limitMeter draws pct of w cells, ▰ over a ▱ track, any use one cell at
-// least: the fill in tone, or as levelStyle colors pct near its end, and the
-// track tinted toward those colors past the shares they start at. Each of
-// ticks, a model's own share, is a ┃ colored as that share is.
+// limitMeter draws pct of w cells as a line: ━ used, ╾ for half a cell, ─
+// the rest, any use half a cell at least; the used part in tone, or as
+// levelStyle colors pct near its end. Each of ticks, a model's own share, is
+// a ┃ colored as that share is.
 func limitMeter(w int, pct float64, ticks []proto.Limit, tone lipgloss.Style) []seg {
-	full := min(int(math.Round(pct/100*float64(w))), w)
-	if pct > 0 {
-		full = max(full, 1)
-	}
+	x := min(pct, 100) / 100 * float64(w)
+	full := int(x)
+	half := x-float64(full) >= 0.5 || pct > 0 && full == 0
 
 	fill := levelStyle(pct, tone)
 	cells := make([]seg, w)
 
 	for i := range cells {
-		at := float64(i+1) / float64(w) * 100
-
 		switch {
 		case i < full:
-			cells[i] = sg("▰", fill)
-		case at > 90:
-			cells[i] = sg("▱", meterTrack[2])
-		case at > 75:
-			cells[i] = sg("▱", meterTrack[1])
+			cells[i] = sg("━", fill)
+		case i == full && half:
+			cells[i] = sg("╾", fill)
 		default:
-			cells[i] = sg("▱", meterTrack[0])
+			cells[i] = sg("─", fg(pal.indentGuide))
 		}
 	}
 

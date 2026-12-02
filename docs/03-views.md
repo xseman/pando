@@ -721,42 +721,42 @@ plan's, its name where an account's would be (`pools`, `usRow.names`).
 
 ```text
  ✳ Claude Code                                       usAgent: its mark, profile_switch when "auto"
- ● default  5h     ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   8%  2h 20m  usLimit, the head: ● State.Active's
-   Max 5x   7d     ▰▰▰▰▰▰▰▰▰┃▱▱▱▱▱▱▱▱▱  47% 21h 20m  the plan beside; ┃ a model's own (ticks)
+ ● default  5h     ━━─────────────────   8%  2h 20m  usLimit, the head: ● State.Active's
+   Max 5x   7d     ━━━━━━━━━┃─────────  47% 21h 20m  the plan beside; ┃ a model's own (ticks)
                                                      usGap: before each account and agent but the first
-   work     5h     ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   0%          not current: the last limits, an account at its
-   Team     7d     ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 100%  2d 19h  limit lapses until the reset
+   work     5h     ───────────────────   0%          not current: the last limits, an account at its
+   Team     7d     ━━━━━━━━━━━━━━━━━━━ 100%  2d 19h  limit lapses until the reset
    paused                                            usName: the note's word (staleWord), why in the tip
 
    nike     paused · sign-in lapsed until the agent  usNote: Account.Note, no limits known
    Team
 
  ◎ Codex · Free                                      an only account: its plan on the heading
-            30d    ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱   0%  2d 23h
+            30d    ───────────────────   0%  2d 23h
 
  Antigravity · Starter
-   Gemini   5h     ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱  12%  3h 10m  a pool: its name in the column
-            7d     ▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱  30%  5d 2h
+   Gemini   5h     ━━─────────────────  12%  3h 10m  a pool: its name in the column
+            7d     ━━━━━━─────────────  30%  5d 2h
 ```
 
 ```text
  ✳ Claude Code                    auto
    default · Max 5x             active    usAccount, the head: active, why its limits are
-   5h  ▰▰▰▱▱▱▱▱▱▱▱▱▱   35%   3h 4m          not current, or "use" under the cursor or mouse
-   7d  ▰▰▰▰┃▰▰▰▰▰▰▰▱   92%  9h 44m
+   5h  ━━━──────────   35%   3h 4m          not current, or "use" under the cursor or mouse
+   7d  ━━━━┃━━━━━━━─   92%  9h 44m
                                           usGap: before each account and agent but the first
    work · Team 5x               paused    the last limits, why in the tip
-   7d  ▰▰▰▰▰▰▰▰▰▰▰▰▰  100%  2d 19h
+   7d  ━━━━━━━━━━━━━  100%  2d 19h
 
    nike · Team                  paused
    sign-in lapsed until the agent runs    usNote: its explanation, no limits known
 
  ◎ Codex · Free                           an only account rides its agent's row
-   30d ▱▱▱▱▱▱▱▱▱▱▱▱▱    0% 16d 11h
+   30d ─────────────    0% 16d 11h
 
  Antigravity · Starter
    Gemini                                 usPool: a pool's name over its limits
-   5h  ▰▰▱▱▱▱▱▱▱▱▱▱▱   12%  3h 10m
+   5h  ━━───────────   12%  3h 10m
 ```
 
 - The cursor and the mouse take an account's whole block (`headOf`): every row
@@ -767,11 +767,10 @@ plan's, its name where an account's would be (`pools`, `usRow.names`).
   such row it gets one of its own, named (`limitLabel`). The picker has one
   meter per window: the plan's own limit, else the fullest pool's or model's,
   the others its ticks (`windowLimit`).
-- `limitMeter` draws `▰` over a `▱` track as wide as the row allows, in the
-  profile picker too; any use fills one cell. `levelStyle` colors the fill
-  from 75% and 90%, the status bar's chip too (`usageChip`), and the track is
-  tinted toward those colors past the same shares (`meterTrack`), so where a
-  limit bites shows before the fill gets there.
+- `limitMeter` draws a line as wide as the row allows, in the profile picker
+  too: `━` used, `╾` for half a cell, `─` the rest; any use shows half a
+  cell. `levelStyle` colors the used part from 75% and 90%, the status bar's
+  chip too (`usageChip`).
 - `⏎`, or a click on `use`, is `useProfile`: `state.set`'s `active_profile`,
   set here at once; `use` under the mouse lights and its tip says what a
   click does (`overUse`). An agent's only account has nothing to pick (`solo`).

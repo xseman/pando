@@ -461,8 +461,8 @@ show a warning.
 
 A tab beside Sessions (`9`) while `usage` is on and `claude`, `codex`, `agy`,
 `copilot` or `grok` is installed: each sign-in's plan and a row per limit,
-how much of it is used and when it resets. The meter's track turns yellow and
-red where the fill would, from 75% and 90%. Every agent looks alike: a row is
+how much of it is used and when it resets, on a meter (`━━━╾───`) that turns
+yellow from 75% and red from 90%. Every agent looks alike: a row is
 labelled by its window alone. A model's own allowance on the window is a `┃`
 on its meter, colored as its own share is and named in the row's tip; an
 allowance of some models apart is a block of its own named after them: agy's

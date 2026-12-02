@@ -73,7 +73,7 @@ func TestUsageView(t *testing.T) {
 		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share drawn, the stale one not or its reason:\n%s", rows[3], rows[8], rows[0], out)
 	}
 
-	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "▰┃▰▰▰▰▰▰") {
+	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "━┃━━━━━╾") {
 		t.Fatalf("the weekly meter: %q", week)
 	}
 
@@ -327,10 +327,10 @@ func TestProfileRoom(t *testing.T) {
 	box := func(l string) string { return ansi.Cut(l, cell(top, "╭")+1, cell(top, "╮")) } // the line inside the frame
 
 	h5, d7, gap, work, plan, paused, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), box(lines[at+5]), lines[at+6]
-	if !strings.Contains(h5, " 40%    2d 2h") || !strings.Contains(d7, "Max 5x   7d ▰") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
-		cell(h5, "▰") != cell(d7, "▰") || cell(h5, "%") != cell(d7, "%") ||
+	if !strings.Contains(h5, " 40%    2d 2h") || !strings.Contains(d7, "Max 5x   7d ━") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
+		cell(h5, "━") != cell(d7, "━") || cell(h5, "%") != cell(d7, "%") ||
 		strings.TrimSpace(gap) != "" ||
-		!strings.Contains(work, "● work     7d ▰") || !strings.Contains(work, " 30%") || strings.Contains(work, "lapsed") ||
+		!strings.Contains(work, "● work     7d ━") || !strings.Contains(work, " 30%") || strings.Contains(work, "lapsed") ||
 		strings.TrimSpace(plan) != "Team 5x" || strings.TrimSpace(paused) != "paused" || !strings.HasPrefix(strings.TrimSpace(rule), "├") {
 		t.Fatalf("the profiles' blocks:\n%s", strings.Join([]string{h5, d7, gap, work, plan, paused, rule}, "\n"))
 	}
@@ -421,11 +421,11 @@ func TestLimitMeter(t *testing.T) {
 	for _, c := range []struct {
 		got, want string
 	}{
-		{segsText(limitMeter(8, 0, nil, dim)), "▱▱▱▱▱▱▱▱"},
-		{segsText(limitMeter(8, 2, nil, dim)), "▰▱▱▱▱▱▱▱"}, // any use shows
-		{segsText(limitMeter(8, 50, nil, dim)), "▰▰▰▰▱▱▱▱"},
-		{segsText(limitMeter(8, 56, nil, dim)), "▰▰▰▰▱▱▱▱"},
-		{segsText(limitMeter(8, 100, nil, dim)), "▰▰▰▰▰▰▰▰"},
+		{segsText(limitMeter(8, 0, nil, dim)), "────────"},
+		{segsText(limitMeter(8, 2, nil, dim)), "╾───────"}, // any use shows
+		{segsText(limitMeter(8, 50, nil, dim)), "━━━━────"},
+		{segsText(limitMeter(8, 60, nil, dim)), "━━━━╾───"},
+		{segsText(limitMeter(8, 100, nil, dim)), "━━━━━━━━"},
 	} {
 		if c.got != c.want {
 			t.Errorf("meter %q, want %q", c.got, c.want)
@@ -434,17 +434,15 @@ func TestLimitMeter(t *testing.T) {
 
 	// A tick is a ┃ colored as its own share is, one at 0% none.
 	ticked := limitMeter(8, 25, []proto.Limit{{Percent: 100}, {Percent: 0}, {Percent: 50}}, dim)
-	if segsText(ticked) != "▰▰▱▱┃▱▱┃" || ticked[7].st.GetForeground() != pal.errc || ticked[4].st.GetForeground() != plain.GetForeground() {
+	if segsText(ticked) != "━━──┃──┃" || ticked[7].st.GetForeground() != pal.errc || ticked[4].st.GetForeground() != plain.GetForeground() {
 		t.Errorf("ticks %q", segsText(ticked))
 	}
 
-	// The track is tinted where the fill would turn the warning and the error
-	// color; the fill takes them once it is that far.
+	// The used part takes the warning and the error color near the end; the
+	// rest stays faint.
 	low, high := limitMeter(8, 25, nil, dim), limitMeter(8, 96, nil, dim)
-	if low[0].st.GetForeground() != dim.GetForeground() || low[5].st.GetForeground() != pal.indentGuide ||
-		low[6].st.GetForeground() != meterTrack[1].GetForeground() || low[7].st.GetForeground() != meterTrack[2].GetForeground() ||
-		high[0].st.GetForeground() != pal.errc {
-		t.Errorf("meter colors %v %v %v %v, full %v", low[0].st.GetForeground(), low[5].st.GetForeground(), low[6].st.GetForeground(), low[7].st.GetForeground(), high[0].st.GetForeground())
+	if low[0].st.GetForeground() != dim.GetForeground() || low[7].st.GetForeground() != pal.indentGuide || high[0].st.GetForeground() != pal.errc {
+		t.Errorf("meter colors %v %v, full %v", low[0].st.GetForeground(), low[7].st.GetForeground(), high[0].st.GetForeground())
 	}
 }
 
