@@ -325,8 +325,9 @@ func (m *Model) grabTab(s int, id string, x int) {
 // as VS Code drags a tab's image: the cell it was picked up by stays under
 // the pointer, a row lower so the drop mark on the strip stays in sight. A
 // file held from Explorer, or a session from Sessions, rides as the tab it
-// opens in, its label starting under the pointer; an account or an agent
-// held in Usage as its name.
+// opens in, its label starting under the pointer, wherever it goes; a
+// project or a worktree held in Sessions, or an account or an agent in
+// Usage, as its name.
 func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	d := m.drag
 	if d == nil || !d.moved {
@@ -336,8 +337,16 @@ func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	id := d.tab
 	switch s := m.session(d.sess); {
 	case d.kind == dragStrip, d.kind == dragOpen:
-	case d.kind == dragRow && s != nil && s.Workspace == m.ws && d.to == "": // out to the groups, not onto a row of the list
+	case d.kind == dragRow && s != nil:
 		id = d.sess
+	case d.kind == dragRow: // a project or a worktree, by its row's label
+		if d.chip == "" {
+			rows := m.ag.rows(m)
+			if from, _ := m.ag.held(m, rows); from >= 0 {
+				d.chip, d.chipOff = ghostLabel(agLabel(rows[from])), 1
+			}
+		}
+
 	case d.kind == dragProfile, d.kind == dragAgent:
 		if d.chip == "" {
 			d.chip, d.chipOff = ghostLabel(m.us.heldLabel(m, d)), 1

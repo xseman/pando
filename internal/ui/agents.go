@@ -1469,8 +1469,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	rows := a.rows(m)
 	p := a.pane(rows, h)
 
-	slot, mark, band := a.dropSlot(m, rows) // the drop mark takes rows of its own, in the tree
-	n := len(rows) - p.n + mark             // the tree's, under the Pinned pane
+	// A drag moves no row: the held one's rows fade where they are, and a
+	// hairline under the row before the drop slot marks where it would land.
+	slot, n := a.dropSlot(m, rows), len(rows)-p.n // n: the tree's, under the Pinned pane
+	from, last := a.held(m, rows)
 	a.l.sel = min(a.l.sel, len(rows)-1)
 	a.l.top = max(min(a.l.top, n-(h-p.lines)), 0)
 
@@ -1479,6 +1481,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	every := m.mainSessions() // their tabs too, which roll up
 
 	widths := a.profileWidths(m, rows, w)
+	rule := false // the row the drop mark underlines
 
 	draw := func(i, y, rw int) string { // row i on line y
 		r := rows[i]
@@ -1554,10 +1557,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			}
 
 			if r.caption() {
-				return row(rw, bg, []seg{sg(" "+chevron(open), dim), sg(strings.ToLower(r.when), dim)}, right...)
+				return markedRow(rule, rw, bg, []seg{sg(" "+chevron(open), dim), sg(strings.ToLower(r.when), dim)}, right...)
 			}
 
-			return row(rw, bg, []seg{sg(" "+chevron(open), dim), sg(m.spin(glyph, ss...), fg(c)), sg(r.when, base.Bold(true))}, right...)
+			return markedRow(rule, rw, bg, []seg{sg(" "+chevron(open), dim), sg(m.spin(glyph, ss...), fg(c)), sg(r.when, base.Bold(true))}, right...)
 
 		case agProject:
 			open := !r.closed
@@ -1582,7 +1585,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			}
 
 			if r.bare { // no fold, no glyph, nothing to bold: a place to start a session in, its name under the projects'
-				return row(rw, bg, append([]seg{sg("     ", plain), sg(agLabel(r), dim)}, plus...))
+				return markedRow(rule, rw, bg, append([]seg{sg("     ", plain), sg(agLabel(r), dim)}, plus...))
 			}
 
 			chev := sg(" "+chevron(open), dim)
@@ -1601,10 +1604,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			}
 
 			if !open { // how many it hides, as bareHead's strip counts
-				return row(rw, bg, append(left, plus...), sg(strconv.Itoa(len(ss))+" ", dim))
+				return markedRow(rule, rw, bg, append(left, plus...), sg(strconv.Itoa(len(ss))+" ", dim))
 			}
 
-			return row(rw, bg, append(left, plus...))
+			return markedRow(rule, rw, bg, append(left, plus...))
 
 		case agWorkspace:
 			left := append([]seg{sg("   ", plain)}, m.wsSegs(r.ws, base)...)
@@ -1614,7 +1617,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				right = strings.TrimSuffix(right, " ")
 			}
 
-			return row(rw, bg, append(left, plus...), append([]seg{sg(right, dim)}, kill...)...)
+			return markedRow(rule, rw, bg, append(left, plus...), append([]seg{sg(right, dim)}, kill...)...)
 
 		case agPlace: // under its session's name, on the tree's guide while sessions follow
 			guide := "   "
@@ -1627,7 +1630,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				segs = append(segs, sg(" · "+filepath.Base(r.ws.Project), dim))
 			}
 
-			return row(rw, bg, segs)
+			return markedRow(rule, rw, bg, segs)
 
 		case agSub: // under its session's glyph, on the tree's guide while sessions follow
 			guide := "   "
@@ -1655,7 +1658,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				mark = "↻ "
 			}
 
-			return row(rw, bg, []seg{sg("   "+guide+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)})
+			return markedRow(rule, rw, bg, []seg{sg("   "+guide+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)})
 		}
 		// herdr's tree: sessions hang off their branch, the last one on └─.
 		conn := "├─ "
@@ -1846,7 +1849,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			ends = append(where, ends...)
 		}
 
-		return row(rw, bg, append(left, sg(after, nameSt)), ends...)
+		return markedRow(rule, rw, bg, append(left, sg(after, nameSt)), ends...)
 	}
 
 	var out []string
@@ -1865,27 +1868,22 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		out = append(out, ruleRow(w, nil, fg(pal.tabBorder))) // its border: heavy, a shade over the tree's rules
 	}
 
-	if slot >= 0 {
-		slot -= p.n
-	}
-
 	stick := a.sticky(m, rows)
 
 	return append(out, a.l.render(w, h-p.lines, n, func(i, rw int) string {
-		y := p.lines + i - a.l.top
+		y, j := p.lines+i-a.l.top, p.n+i
+		rule = j+1 == slot
 
 		switch {
 		case i == a.l.top && stick >= 0:
 			return draw(stick, y, rw)
-		case slot < 0 || i < slot:
-			return draw(p.n+i, y, rw)
-		case i == slot+band: // a band in the selection's tint, thick enough to see while dragging
-			return row(rw, pal.selBg, nil)
-		case i < slot+mark:
-			return blank(rw)
+		case j+1 == slot && rows[j].kind == agGap: // the gap between projects, as a rule in the accent
+			return markedRule(rw, nil, "─", fg(pal.accent))
+		case j >= from && j <= last: // the place it was picked up from, faded with a dashed edge
+			return renderText(dim, "╎"+ansi.Cut(ansi.Strip(draw(j, y, rw)), 1, rw))
 		}
 
-		return draw(p.n+i-mark, y, rw)
+		return draw(j, y, rw)
 	})...)
 }
 
@@ -3324,7 +3322,7 @@ func (a *agents) onBranch(r agRow, x int) bool {
 }
 
 // dragRowTo marks where the dragged project, worktree or session would land,
-// a tinted row between the rows (dropSlot), and the release moves it there and tells the
+// a hairline between the rows (dropSlot), and the release moves it there and tells the
 // daemon. Let go anywhere else it stays; a press that never left its row is a
 // click instead.
 func (a *agents) dragRowTo(m *Model, d *drag, x, y int, release bool) tea.Cmd {
@@ -3392,15 +3390,7 @@ func (a *agents) dropOn(m *Model, d *drag) string {
 		return ""
 	}
 
-	i := p.n + a.l.top + y - p.lines // the tree's row on line y, the drop mark counted
-	// Over the drop mark it stays; the rows below it sit lower by its rows.
-	if at, mark, _ := a.dropSlot(m, rows); at >= 0 && y >= 0 && i >= at {
-		if i < at+mark {
-			return d.to
-		}
-
-		y, i = y-mark, i-mark
-	}
+	i := p.n + a.l.top + y - p.lines // the tree's row on line y
 
 	var (
 		over string
@@ -3431,57 +3421,71 @@ func (a *agents) dropOn(m *Model, d *drag) string {
 }
 
 // dropSlot is the row the drop mark goes before, the dragged row's new
-// place, the rows the mark takes and which of them is the band: past the
-// one it takes the place of, with what hangs off it, moving down; that one
-// itself moving up. An open project's band sits apart as a project would,
-// a blank row below it, or above it at the end. -1, 0, 0 with no drop.
-func (a *agents) dropSlot(m *Model, rows []agRow) (at, h, band int) {
+// place: past the one it takes the place of, with what hangs off it, moving
+// down; that one itself moving up. An open project's mark is the gap that
+// sets it apart, below the one it passes. -1 with no drop.
+func (a *agents) dropSlot(m *Model, rows []agRow) int {
 	d := m.drag
 	if d == nil || d.kind != dragRow || d.to == "" {
-		return -1, 0, 0
+		return -1
 	}
 
-	open := d.proj != "" && a.top(m, d.proj) // a tree under it
-
-	key := func(r agRow) string {
-		switch {
-		case d.sess != "" && r.kind == agSession && !r.pinned:
-			return r.s.ID
-		case d.ws != "" && r.kind == agWorkspace && !r.pinned:
-			return r.ws.Path
-		case d.proj != "" && r.kind == agProject && !r.pinned:
-			return r.project
-		}
-
-		return ""
-	}
-
-	from := slices.IndexFunc(rows, func(r agRow) bool { return key(r) == cmp.Or(d.ws, d.sess, d.proj) })
-	to := slices.IndexFunc(rows, func(r agRow) bool { return key(r) == d.to })
+	from, _ := a.held(m, rows)
+	to := slices.IndexFunc(rows, func(r agRow) bool { return dragKey(d, r) == d.to })
 
 	switch {
 	case from < 0 || to < 0:
-		return -1, 0, 0
-	case to < from && open:
-		return to, 2, 0
+		return -1
 	case to < from:
-		return to, 1, 0
+		return to
 	}
 
-	for k := rows[to].kind; to+1 < len(rows) && rows[to+1].kind > k && rows[to+1].kind <= agSub; { // the tree under it
+	to = treeEnd(rows, to)
+	if open := d.proj != "" && a.top(m, d.proj); open && to+1 < len(rows) && rows[to+1].kind == agGap {
 		to++
 	}
 
+	return to + 1
+}
+
+// dragKey is row r's id among the rows drag d moves among: its session's,
+// worktree's or project's, as d's kind; "" for any other row.
+func dragKey(d *drag, r agRow) string {
 	switch {
-	case !open:
-		return to + 1, 1, 0
-	case to+1 == len(rows):
-		return to + 1, 2, 1
-	case rows[to+1].kind == agGap:
-		to++
+	case d.sess != "" && r.kind == agSession && !r.pinned:
+		return r.s.ID
+	case d.ws != "" && r.kind == agWorkspace && !r.pinned:
+		return r.ws.Path
+	case d.proj != "" && r.kind == agProject && !r.pinned:
+		return r.project
 	}
 
-	return to + 1, 2, 0
+	return ""
+}
+
+// treeEnd is the last row of row i with what hangs off it.
+func treeEnd(rows []agRow, i int) int {
+	for k := rows[i].kind; i+1 < len(rows) && rows[i+1].kind > k && rows[i+1].kind <= agSub; {
+		i++
+	}
+
+	return i
+}
+
+// held are the first and last rows of the project, worktree or session a
+// drag carries, with what hangs off it, once it has moved; -1, -1 for none.
+func (a *agents) held(m *Model, rows []agRow) (from, last int) {
+	d := m.drag
+	if d == nil || d.kind != dragRow || !d.moved {
+		return -1, -1
+	}
+
+	from = slices.IndexFunc(rows, func(r agRow) bool { return dragKey(d, r) == cmp.Or(d.ws, d.sess, d.proj) })
+	if from < 0 {
+		return -1, -1
+	}
+
+	return from, treeEnd(rows, from)
 }
 
 // shiftProject moves a project d places and saves it at once: the menu's and

@@ -1131,15 +1131,13 @@ func TestSpacesFoldedSink(t *testing.T) {
 
 // dropRow is the row the Spaces drag's mark goes before.
 func dropRow(m *Model) int {
-	at, _, _ := m.ag.dropSlot(m, m.ag.rows(m))
-
-	return at
+	return m.ag.dropSlot(m, m.ag.rows(m))
 }
 
 // TestSpacesDragProjectMark drags an open project down: a project's upper
-// half puts it above, the lower half below, a gap where the gap is; its band
-// sits apart as a project would, past the gap after the next project with a
-// blank row below it, past the last with one above it.
+// half puts it above, the lower half below, a gap where the gap is; no row
+// moves, the gap after the project it passes turns an accent rule, and past
+// the last its last row is underlined.
 func TestSpacesDragProjectMark(t *testing.T) {
 	m := testModel(t)
 	first := m.ws
@@ -1181,38 +1179,33 @@ func TestSpacesDragProjectMark(t *testing.T) {
 		t.Fatalf("the second's lower half puts it below: to %q", got)
 	}
 
-	if at, mark, _ := m.ag.dropSlot(m, m.ag.rows(m)); at != 6 || mark != 2 {
-		t.Fatalf("the mark goes past the gap after the second: at %d, rows %d", at, mark)
+	lines := strings.Split(m.View().Content, "\n")
+	if at := dropRow(m); at != 6 || !strings.Contains(lines[top+5], fgParams(pal.accent)+"m─") || !strings.Contains(ansi.Strip(lines[top+6]), filepath.Base(third)) {
+		t.Fatalf("the gap after the second is the mark, the third in its place: at %d\n%q\n%q", at, lines[top+5], lines[top+6])
 	}
 
-	lines := strings.Split(m.View().Content, "\n")
-	if !strings.Contains(lines[top+6], bgParams(pal.selBg)) || strings.Contains(lines[top+7], bgParams(pal.selBg)) {
-		t.Fatalf("the band, then a blank row before the next project:\n%q\n%q", lines[top+6], lines[top+7])
+	if !strings.Contains(ansi.Strip(lines[top]), "╎") || !strings.Contains(ansi.Strip(lines[top+1]), "╎") || !strings.Contains(ansi.Strip(lines[top+5]), "▎"+filepath.Base(first)) {
+		t.Fatalf("the held rows fade where they are, its name rides the pointer:\n%s", ansi.Strip(m.View().Content))
 	}
 
 	if got := to(5); got != second {
 		t.Fatalf("the gap above the third puts it there: to %q", got)
 	}
 
-	if got := to(7); got != second {
-		t.Fatalf("over the mark it stays: to %q", got)
-	}
-
-	if got := to(8); got != second {
+	if got := to(6); got != second {
 		t.Fatalf("the third's upper half puts it above the third: to %q", got)
 	}
 
-	if got := to(9); got != third {
+	if got := to(7); got != third {
 		t.Fatalf("the third's lower half puts it below: to %q", got)
 	}
 
 	lines = strings.Split(m.View().Content, "\n")
-	if at, mark, _ := m.ag.dropSlot(m, m.ag.rows(m)); at != 8 || mark != 2 ||
-		strings.Contains(lines[top+8], bgParams(pal.selBg)) || !strings.Contains(lines[top+9], bgParams(pal.selBg)) {
-		t.Fatalf("past the last, a blank row keeps the gap above the mark: at %d, rows %d\n%q\n%q", at, mark, lines[top+8], lines[top+9])
+	if at := dropRow(m); at != 8 || !strings.Contains(lines[top+7], ulParams(pal.accent)) {
+		t.Fatalf("past the last, its last row is underlined: at %d\n%q", at, lines[top+7])
 	}
 
-	if got := to(11); got != third {
+	if got := to(9); got != third {
 		t.Fatalf("past the end of the list it goes last: to %q", got)
 	}
 }
@@ -1258,20 +1251,14 @@ func TestSpacesDragSession(t *testing.T) {
 		t.Fatalf("the tree stays put, the slot under s2: %q, to %q, slot %d", got, m.drag.to, dropRow(m))
 	}
 
-	if line := strings.Split(m.View().Content, "\n")[top+3]; !strings.Contains(line, bgParams(pal.selBg)) {
-		t.Fatalf("the slot is drawn as a band of its own under s2: %q", line)
+	if line := strings.Split(m.View().Content, "\n")[top+2]; !strings.Contains(line, ulParams(pal.accent)) {
+		t.Fatalf("the slot is a hairline under s2 and its tab: %q", line)
 	}
 
 	m.Update(tea.MouseMotionMsg{X: x, Y: top + 3, Button: tea.MouseLeft})
 
-	if m.drag.to != "s2" {
-		t.Fatalf("over the line the mark stays: to %q", m.drag.to)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: top + 4, Button: tea.MouseLeft})
-
 	if m.drag.to != "s3" {
-		t.Fatalf("below the line the rows sit a line lower: to %q", m.drag.to)
+		t.Fatalf("no row moves, s3 is where it was: to %q", m.drag.to)
 	}
 
 	m.Update(tea.MouseMotionMsg{X: x, Y: top + 2, Button: tea.MouseLeft})

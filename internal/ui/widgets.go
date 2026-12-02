@@ -116,6 +116,16 @@ func ruled(w int, bg color.Color, left []seg, right ...seg) string {
 	return row(w, bg, left, right...)
 }
 
+// markedRow is row, ruled when rule holds: a list's row with a drag's drop
+// mark under it or without.
+func markedRow(rule bool, w int, bg color.Color, left []seg, right ...seg) string {
+	if rule {
+		return ruled(w, bg, left, right...)
+	}
+
+	return row(w, bg, left, right...)
+}
+
 // renderSides are the escapes st.Render puts either side of a line of text
 // with no tab, for st of colors and text attributes only (no width, padding,
 // border, or spaces styled apart): pre+text+suf is that text rendered,

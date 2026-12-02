@@ -53,6 +53,11 @@ func fgParams(c color.Color) string {
 	return fmt.Sprintf("38;2;%d;%d;%d", r>>8, g>>8, b>>8)
 }
 
+func ulParams(c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("58;2;%d;%d;%d", r>>8, g>>8, b>>8)
+}
+
 func TestDiffGuttersTintsAndWordRanges(t *testing.T) {
 	applyLook("vscode", true, "ascii", nil)
 
