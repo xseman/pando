@@ -107,7 +107,7 @@ pending SQL in one transaction. [More](docs/usage.md#databases)
 Plan limits of every claude and codex sign-in, a meter per limit window. Near a
 limit pando offers the profile with the most room. [More](docs/usage.md#usage)
 
-<p align="center"><img src="docs/demo/usage.gif" alt="the Usage tab with claude's default and work profiles and codex, a meter per limit window; the default near its weekly limit, work made the profile new sessions start with, then the profile picker with each one's room" width="820"></p>
+<p align="center"><img src="docs/demo/usage.gif" alt="the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, each window sorted by use, then the profile picker with each one's room" width="820"></p>
 
 ## Laid out like VS Code
 

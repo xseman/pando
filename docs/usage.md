@@ -544,7 +544,7 @@ limits as _paused_ until its agent runs again.
 On macOS Claude Code and agy keep their sign-ins in the Keychain, where pando
 does not look: they read _signed out_ there.
 
-![the Usage tab with claude's default and work profiles and codex, a meter per limit window; the default near its weekly limit, work made the profile new sessions start with, then the profile picker with each one's room](demo/usage.gif)
+![the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, each window sorted by use, then the profile picker with each one's room](demo/usage.gif)
 
 ## Editor
 

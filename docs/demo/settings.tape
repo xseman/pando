@@ -7,10 +7,10 @@ Set FontSize 20
 # itself stays 1248x774, the size the tapes count columns against, panel borders
 # included (side by side wants a 90 column main area, beside a hidden sidebar's
 # icons).
-Set Width 1368
-Set Height 894
+Set Width 1344
+Set Height 870
 Set Padding 20
-Set Margin 40
+Set Margin 28
 # A blue gradient, which `make demo` builds (make docs/demo/bg.png for a bare vhs run).
 Set MarginFill "docs/demo/bg.png"
 Set BorderRadius 10
