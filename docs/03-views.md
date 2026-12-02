@@ -478,16 +478,28 @@ The tab's keys sit in the bottom edge (`qoHints`).
   its folder dim after) and `tree`, Files' only; the tree shows as `name`
   elsewhere. All, Files and Text offer it.
 - Sessions is the Sessions tree (`treeRows` with every project open), with
-  no chevrons, rules, captions, Pinned pane or subagents: the projects with a
+  no chevrons, captions, Pinned pane or subagents: the projects with a
   session awake in their order, the 3 used last, the rest A–Z, one with no
-  session dimmed. A query finds as the tree's filter does (`hits`, `matching`)
-  and lights the words found (`wordRuns`); `@state` and `!agent` narrow the
-  sessions, a project staying with those left. A session awake says its
-  state in its glyph's color, an asleep one since when. `⏎` on a project
-  goes to its checkout (on top, `lift`), on a worktree to it. Selected: the
-  session on screen, under a query the first session found. All shows the
-  first 3 sessions found the same way, under their projects, selected when
-  no file is found; a project with no session counts as one.
+  session dimmed. A project is a heading with a rule to its count of
+  sessions (`item.rule`), a blank row over it, the projects with no session
+  a tight list; its worktrees are indented 2 under it and their sessions 4.
+  Browsing, a project's worktrees with no session fold into one dim row,
+  `⏎` unfolds them for this quick open with the first selected
+  (`quickOpenState.unfold`); a query lists them as found. A query finds as
+  the tree's filter does (`hits`, `matching`) and lights the words found
+  (`wordRuns`); `@state` and `!agent` narrow the sessions, a project
+  staying with those left. A session awake says its state in its glyph's
+  color, an asleep one since when. `⏎` on a project goes to its checkout
+  (on top, `lift`), on a worktree to it. Browsing, the last 3 sessions
+  shown (`noteOpened`, not kept across restarts), the one on screen aside,
+  come first under _recently opened_, each with its project › worktree in
+  a column, the newest selected: with a file in front, the session behind
+  it; with none, the session on screen is. Under a query the first session
+  found is selected. All, browsing, lists the same 3 under _recent
+  sessions_, the ones waiting on you aside; under a query it shows the
+  first 3 sessions found the same way, under their projects with no blank
+  between them, selected when no file is found; a project with no session
+  counts as one.
 - Text is `runSearch` as Search runs it: literal, any case, from 2
   characters, 150 ms after the last key (`quickTextWait`), stopped at 200
   matches (`quickTextLimit`): which 200 is up to rg's threads, `--sort=path`

@@ -415,19 +415,19 @@ func TestAgentNavigator(t *testing.T) {
 	m.Update(cmd())                     // once the files are listed
 
 	head := "◐ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
-	if got := labels(m); !slices.Equal(got, []string{head, "├─ ○ shell", "└─ ◐ claude · fix"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ○ shell", "    ◐ claude · fix"}) {
 		t.Fatalf("navigator %q", got)
 	}
 
 	press(m, "@", "i", "d", "l", "e")
 
-	if got := labels(m); !slices.Equal(got, []string{head, "└─ ○ shell"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ○ shell"}) {
 		t.Fatalf("@idle %q", got)
 	}
 
 	press(m, "backspace", "backspace", "backspace", "backspace", "s", "h", "e", "l", "l")
 
-	if got := labels(m); !slices.Equal(got, []string{head, "└─ ◐ claude · fix"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ◐ claude · fix"}) {
 		t.Fatalf("@shell %q", got)
 	}
 

@@ -185,6 +185,7 @@ type Model struct {
 	ticks       int
 	clock       int      // counter behind recent
 	files       []string // files opened, most recent first, for quick open
+	opened      []string // the ids of the sessions shown, most recent first, for quick open (noteOpened)
 	open        string   // the FILE[:LINE[:COL]] pando was started on, which Init opens
 	hidden      [2]bool  // per side, left and right: folded into a rail
 	unfold      [2]bool  // per side: opened by hand while squeezed, so it stays open until the next resize
@@ -2462,6 +2463,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	m.noteFx()
 	m.noteDiags()
+	m.noteOpened()
 
 	m.still = stillEvent(msg)
 
@@ -2478,6 +2480,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.noteBlame(), m.animate(), m.spinLater(), m.motionFrame(msg))
+}
+
+// noteOpened puts the session on screen first in opened, however it got
+// there: a switch, a worktree entered, a tab moved, a group focused.
+func (m *Model) noteOpened() {
+	if !m.showsSession() || len(m.opened) > 0 && m.opened[0] == m.sess {
+		return
+	}
+
+	m.opened = slices.Insert(slices.DeleteFunc(m.opened, func(id string) bool { return id == m.sess }), 0, m.sess)
 }
 
 // motionFrame keeps mouse motion to a frame per motionGap: a motion sooner

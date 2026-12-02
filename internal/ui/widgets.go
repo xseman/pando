@@ -1216,6 +1216,7 @@ type item struct {
 	cont   bool  // the detail row of the selected item above it, placed by focus
 	part   bool  // one of the more rows of the item above it, selected with it
 	sep    bool  // a rule between groups, or with a label a group's muted heading; run stays nil so it is skipped
+	rule   bool  // segs run on in a rule to right: a project's heading in quick open's Sessions tree
 	lead   bool  // the row a fresh list selects, over its first
 	sess   bool  // a session's row in quick open's Sessions tree, or a project's with none: what All counts
 	words  bool  // the label lights the query's words, as text found does, not its letters
@@ -2636,7 +2637,14 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 				bg = pal.selBg
 			}
 
-			return row(rw, bg, append([]seg{sg(" ", plain)}, it.segs...), append(append([]seg{sg(" ", plain)}, it.right...), sg(" ", plain))...)
+			left := append([]seg{sg(" ", plain)}, it.segs...)
+			right := append(append([]seg{sg(" ", plain)}, it.right...), sg(" ", plain))
+
+			if it.rule {
+				left = append(left, sg(" "+strings.Repeat("─", max(rw-segsWidth(left)-segsWidth(right)-1, 0)), dim))
+			}
+
+			return row(rw, bg, left, right...)
 		}
 
 		k := boxRowKey{it.label, it.hint, it.inline, it.file, ifElse(it.words, md.input.Value(), md.pattern), rw, md.shownView(), lookGen, i == md.l.sel, it.run != nil, it.always, it.words}

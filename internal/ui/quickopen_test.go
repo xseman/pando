@@ -60,7 +60,7 @@ func TestQuickOpenTabs(t *testing.T) {
 
 	press(m, "tab")
 
-	if got := labels(m); m.modal.tab != qoSessions || !slices.Equal(got, []string{"○ " + filepath.Base(m.ws) + "  ⌂ main", "└─ ○ shell"}) {
+	if got := labels(m); m.modal.tab != qoSessions || !slices.Equal(got, []string{"○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ shell"}) {
 		t.Fatalf("Sessions lists the Sessions tree: %q", got)
 	}
 
@@ -113,7 +113,7 @@ func TestQuickOpenAll(t *testing.T) {
 
 	press(m, "s", "h", "e", "l", "l")
 
-	if got := labels(m); !slices.Equal(got, []string{"files", "shell.txt", "", "sessions", "× " + filepath.Base(m.ws) + "  ⌂ main", "└─ ○ shell", "", "text"}) { // the text still searching
+	if got := labels(m); !slices.Equal(got, []string{"files", "shell.txt", "", "sessions", "× " + filepath.Base(m.ws) + "  ⌂ main", "    ○ shell", "", "text"}) { // the text still searching
 		t.Fatalf("files before sessions, those under their project: %q", got)
 	}
 
@@ -363,20 +363,20 @@ func TestQuickOpenSessionTree(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)
 
 	headA, headC := "○ "+filepath.Base(m.ws)+"  ⌂ main", "◌ "+filepath.Base(c)+"  ⌂ main"
-	want := []string{headA, "└─ ○ shell", "· " + filepath.Base(bare) + "  ⌂ dev", headC, "└─ ◌ Zmazané pravidlá"}
+	want := []string{headA, "    ○ shell", "", "· " + filepath.Base(bare) + "  ⌂ dev", "", headC, "    ◌ Zmazané pravidlá"}
 
-	if got := labels(m); !slices.Equal(got, want) || m.modal.disp[m.modal.l.sel].label != "└─ ○ shell" {
+	if got := labels(m); !slices.Equal(got, want) || m.modal.disp[m.modal.l.sel].label != "    ○ shell" {
 		t.Fatalf("the tree, the session on screen selected: %q, sel %d", got, m.modal.l.sel)
 	}
 
-	if h := m.modal.disp[4].hint; h != "3h" {
+	if h := m.modal.disp[6].hint; h != "3h" {
 		t.Fatalf("an asleep session says since when: %q", h)
 	}
 
 	checkWidths(t, m)
 	typeText(m, "zmazane PRAV")
 
-	if got := labels(m); !slices.Equal(got, want[3:]) || m.modal.l.sel != 1 {
+	if got := labels(m); !slices.Equal(got, want[5:]) || m.modal.l.sel != 1 {
 		t.Fatalf("found without accents, its session selected: %q, sel %d", got, m.modal.l.sel)
 	}
 
@@ -397,14 +397,14 @@ func TestQuickOpenSessionTree(t *testing.T) {
 	m.st.Settings.SpHide = []string{"asleep"} // the panel's Filter: a search still finds them
 	typeText(m, "@asleep")
 
-	if got := labels(m); !slices.Equal(got, want[3:]) {
+	if got := labels(m); !slices.Equal(got, want[5:]) {
 		t.Fatalf("@asleep, hidden in the panel: %q", got)
 	}
 
 	press(m, "ctrl+u")
 	typeText(m, filepath.Base(bare)+" dev") // with its branch: the temp dir all projects share may hold the name too
 
-	if got := labels(m); !slices.Equal(got, want[2:3]) {
+	if got := labels(m); !slices.Equal(got, want[3:4]) {
 		t.Fatalf("a project with no session found by its name: %q", got)
 	}
 
@@ -412,6 +412,83 @@ func TestQuickOpenSessionTree(t *testing.T) {
 
 	if m.ws != bare || !m.ag.top(m, bare) {
 		t.Fatalf("⏎ switches into it, on top of the tree: ws %q", m.ws)
+	}
+}
+
+// Browsing, Sessions lists the sessions switched to last over the tree, the
+// one before the session on screen selected; a query searches the tree alone.
+func TestQuickOpenRecentSessions(t *testing.T) {
+	m := testModelSized(t, 120, 40)
+	c := addProject(t, m, "main")
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "c1", Workspace: c, Agent: "claude", Name: "Rules"}, Status: "idle"})
+	m.switchSession("c1")
+	m.noteOpened()
+	m.switchSession("s1")
+	m.noteOpened()
+	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)
+
+	got := labels(m)
+	want := []string{recentGroup, "○ Rules  " + filepath.Base(c) + " › main", ""}
+
+	if !slices.Equal(got[:len(want)], want) || m.modal.disp[m.modal.l.sel].label != want[1] {
+		t.Fatalf("the session opened before first, selected: %q, sel %d", got, m.modal.l.sel)
+	}
+
+	checkWidths(t, m)
+	typeText(m, "rules")
+
+	if got := labels(m); slices.Contains(got, recentGroup) {
+		t.Fatalf("a query lists no recent sessions: %q", got)
+	}
+
+	m.modal = nil
+	m.openFile(filepath.Join(m.ws, "README.md"), false)
+	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)
+
+	if got := labels(m); !slices.Equal(got[:3], []string{recentGroup, "○ shell  " + filepath.Base(m.ws) + " › main", "○ Rules  " + filepath.Base(c) + " › main"}) || m.modal.l.sel != 1 {
+		t.Fatalf("a file in front: the session behind it first, selected: %q, sel %d", got, m.modal.l.sel)
+	}
+
+	m.modal = nil
+	m.quickOpen(indexMsg{ws: m.ws}, qoAll)
+
+	got = labels(m)
+	if i := slices.Index(got, "recent sessions"); i < 0 || got[i+1] != "○ shell  "+filepath.Base(m.ws)+" › main" {
+		t.Fatalf("All lists them too: %q", got)
+	}
+
+	checkWidths(t, m)
+}
+
+// Browsing, a project's worktrees without a session fold into one row,
+// which ⏎ unfolds with the first of them selected; a query finds them.
+func TestQuickOpenFoldsEmptyWorktrees(t *testing.T) {
+	m := testModelSized(t, 120, 40)
+	wt := t.TempDir()
+	m.Update(workspacesMsg{m.wss[0], {Path: wt, Project: m.ws, Branch: "feat"}})
+	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)
+
+	got := labels(m)
+	fold := len(got) - 1
+
+	if !strings.HasSuffix(got[fold], " 1 worktree without a session") || slices.ContainsFunc(got, func(l string) bool { return strings.HasSuffix(l, " feat") }) {
+		t.Fatalf("the empty worktree folded: %q", got)
+	}
+
+	m.modal.focus(fold)
+	press(m, "enter")
+
+	if got := labels(m); m.modal == nil || !strings.HasSuffix(got[fold], " feat") || m.modal.l.sel != fold {
+		t.Fatalf("unfolded, the worktree selected: %q", got)
+	}
+
+	checkWidths(t, m)
+	m.modal = nil
+	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)
+	typeText(m, "feat")
+
+	if got := labels(m); !slices.ContainsFunc(got, func(l string) bool { return strings.HasSuffix(l, " feat") }) {
+		t.Fatalf("a query finds the folded worktree: %q", got)
 	}
 }
 
@@ -427,7 +504,7 @@ func TestQuickOpenAllSessions(t *testing.T) {
 	typeText(m, "fix")
 
 	got := labels(m)
-	if want := []string{"sessions", "○ " + filepath.Base(m.ws) + "  ⌂ main", "├─ ○ fix 0", "├─ ○ fix 1", "├─ ○ fix 2", "+ 2 more"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+	if want := []string{"sessions", "○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ fix 0", "    ○ fix 1", "    ○ fix 2", "+ 2 more"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("three sessions under their project: %q", got)
 	}
 

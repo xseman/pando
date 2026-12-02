@@ -55,8 +55,10 @@ const (
 	quickTextAll   = 5                      // the lines All shows
 	quickTextWait  = 150 * time.Millisecond // the pause in typing a search waits for
 
-	quickSessionsAll  = 3                      // the sessions All shows
-	quickSessionsRoom = 3 + 3*quickSessionsAll // their rows: a heading, a blank, a "+ N more", each with a project and a worktree over it
+	quickSessionsAll    = 3                      // the sessions All shows
+	quickSessionsRecent = 3                      // the sessions opened last Sessions lists first, and All
+	quickSessionsName   = 40                     // the widest a recent session's name goes before its worktree
+	quickSessionsRoom   = 3 + 3*quickSessionsAll // their rows: a heading, a blank, a "+ N more", each with a project and a worktree over it
 
 	quickChanged    = 5 // the changed files All lists while browsing
 	quickActionsAll = 3 // the commands All shows under a query
@@ -70,12 +72,15 @@ type quickOpenState struct {
 	ws         string
 	files      []item // the recent ones first
 	recent     int
-	grouped    string // what the files' groups are set for: "all", "browse" or "query"
-	changed    []item // what git status lists, the recent files left out: All's while browsing
-	waiting    []item // the sessions waiting on you, All's while browsing
-	actions    []item // the Command Palette's, the one run last first
-	allActions []item // the same under All's heading
-	asked      bool   // "@" went on to the symbols
+	grouped    string          // what the files' groups are set for: "all", "browse" or "query"
+	changed    []item          // what git status lists, the recent files left out: All's while browsing
+	waiting    []item          // the sessions waiting on you, All's while browsing
+	opened     []item          // the sessions shown last, those waiting on you aside: All's while browsing
+	actions    []item          // the Command Palette's, the one run last first
+	allActions []item          // the same under All's heading
+	asked      bool            // "@" went on to the symbols
+	unfold     map[string]bool // the projects whose worktrees without a session Sessions lists
+	unfolded   string          // the one unfolded last: its first such worktree is selected
 
 	query           string // the one the text belongs to
 	text            []searchFile
@@ -117,7 +122,16 @@ func (m *Model) quickOpen(msg indexMsg, tab int) {
 
 	view := slices.Index(quickViews, m.st.Settings.QuickView)
 	md := &modal{filter: true, x: -1, input: modalInput(), tabs: qoTabs, fileView: max(view, 0)}
-	q := &quickOpenState{md: md, ws: msg.ws, recent: len(recent), waiting: m.sessionItems(m.alarms()), actions: m.paletteItems()}
+	alarms := m.alarms()
+	q := &quickOpenState{
+		md:      md,
+		ws:      msg.ws,
+		recent:  len(recent),
+		waiting: m.sessionItems(alarms),
+		opened:  m.recentSessions(time.Now(), alarms),
+		actions: m.paletteItems(),
+		unfold:  map[string]bool{},
+	}
 
 	q.allActions = slices.Clone(q.actions)
 	for i := range q.allActions {
@@ -334,7 +348,7 @@ func (q *quickOpenState) fill(m *Model) {
 		md.items = q.files
 
 	case qoSessions:
-		md.items = m.sessionTree(q.md.input.Value())
+		md.items = m.sessionTree(q, q.md.input.Value())
 
 	case qoText:
 		md.items = q.textItems(m, 0)
@@ -391,17 +405,18 @@ func (q *quickOpenState) group(how string) {
 }
 
 // browseAll is All with no query: the recent files, what git status lists,
-// the sessions waiting on you, and the first quickFilesAll of the other
-// files with a row that goes to Files for the rest.
+// the sessions waiting on you, those shown last, and the first
+// quickFilesAll of the other files with a row that goes to Files for the
+// rest.
 func (q *quickOpenState) browseAll() []item {
 	rest := q.files[q.recent:]
-	one := q.recent == 0 && len(q.changed) == 0 && len(q.waiting) == 0 // nothing to set apart: no headings
+	one := q.recent == 0 && len(q.changed) == 0 && len(q.waiting) == 0 && len(q.opened) == 0 // nothing to set apart: no headings
 
 	var out []item
 
 	add := func(items []item, group string) {
 		for _, it := range items {
-			it.group = ifElse(one, "", group)
+			it.group, it.always = ifElse(one, "", group), false // the Sessions tab's rows filed under All's headings
 			out = append(out, it)
 		}
 	}
@@ -409,6 +424,7 @@ func (q *quickOpenState) browseAll() []item {
 	add(q.files[:q.recent], recentGroup)
 	add(q.changed, "changed")
 	add(q.waiting, "waiting on you")
+	add(q.opened, "recent sessions")
 	add(rest[:min(len(rest), quickFilesAll)], "files")
 
 	if len(rest) > quickFilesAll {
@@ -605,7 +621,7 @@ func (q *quickOpenState) allSessions(m *Model, text bool) []item {
 		return nil // browsing lists the sessions waiting on you
 	}
 
-	tree := m.sessionTree(v)
+	tree := slices.DeleteFunc(m.sessionTree(q, v), func(it item) bool { return it.label == "" }) // the blanks over its projects would end All's group
 
 	n := 0
 	for _, it := range tree {
@@ -645,12 +661,17 @@ func (q *quickOpenState) allSessions(m *Model, text bool) []item {
 	return out
 }
 
-// sessionTree is the Sessions tab for query v: the Sessions tree with every
-// project open and no Pinned pane, found as its filter finds (hits); "@idle"
-// and "!claude" narrow the sessions by state and agent, a project staying
-// with those left. The session on screen is selected, under a query the
-// first session found.
-func (m *Model) sessionTree(v string) []item {
+// sessionTree is the Sessions tab of quick open qo for query v: the
+// Sessions tree with every project open and no Pinned pane, found as its
+// filter finds (hits); "@idle" and "!claude" narrow the sessions by state
+// and agent, a project staying with those left. A project is a heading with
+// a rule to its count of sessions, a blank row over it; its worktrees and
+// their sessions are indented under it. Browsing, the sessions shown last
+// come first (recentSessions), the newest selected: ⏎ goes back to it, else
+// the session on screen is. The worktrees with no session fold into one row
+// for each project, which ⏎ unfolds. Under a query the first session found
+// is selected.
+func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 	var words, states, agents []string
 
 	for _, w := range strings.Fields(strings.ToLower(v)) {
@@ -698,13 +719,50 @@ func (m *Model) sessionTree(v string) []item {
 		every[m.projectOf(s.Workspace)] = append(every[m.projectOf(s.Workspace)], s)
 	}
 
-	items, lead, now := make([]item, 0, len(rows)), -1, time.Now()
+	browsing := !narrowed && q == ""
+	items, lead, unfoldLead, now := make([]item, 0, len(rows)), -1, -1, time.Now()
+
+	if browsing {
+		recent := m.recentSessions(now, nil)
+		if len(recent) > 0 {
+			items = append([]item{{label: recentGroup, sep: true, always: true}}, recent...)
+			lead = 1
+		}
+	}
+
+	project, folded, tight := "", 0, false // the project the rows are under, its worktrees left out
+
+	fold := func() {
+		if folded == 0 {
+			return
+		}
+
+		p := project
+		label := fmt.Sprintf("  %s %s without a session", icLinkedWt.s(), plural(folded, "worktree"))
+		run := func(m *Model) tea.Cmd {
+			m.modal = qo.md // choosing closed it
+			qo.unfold[p], qo.unfolded = true, p
+
+			return qo.setTab(m, qoSessions)
+		}
+
+		items = append(items, item{always: true, label: label, segs: []seg{sg(label, dim)}, run: run})
+		folded = 0
+	}
 
 	for i, r := range rows {
 		it := item{always: true}
 
 		switch r.kind {
 		case agProject:
+			fold()
+
+			if len(items) > 0 && (!tight || !r.bare) { // the projects with no session stay a tight list
+				items = append(items, item{always: true})
+			}
+
+			project, tight = r.project, r.bare
+
 			glyph, c := groupGlyph(every[r.project])
 			name, st := agLabel(r), plain.Bold(true)
 
@@ -717,6 +775,10 @@ func (m *Model) sessionTree(v string) []item {
 				it.segs = append(append(it.segs, sg("  ", plain)), m.wsSegs(r.ws, plain)...)
 			}
 
+			if n := projectSessions(rows, i); n > 0 {
+				it.right, it.rule = []seg{sg(strconv.Itoa(n), dim)}, true
+			}
+
 			if r.project != "" { // "other" is no place to go
 				p := r.project
 				it.run = func(m *Model) tea.Cmd { return m.enterWorkspace(m.projectPath(p)) }
@@ -724,19 +786,24 @@ func (m *Model) sessionTree(v string) []item {
 			}
 
 		case agWorkspace:
+			empty := i+1 == len(rows) || rows[i+1].kind != agSession
+			if browsing && empty && !qo.unfold[project] {
+				folded++
+				continue
+			}
+
+			if empty && project == qo.unfolded && unfoldLead < 0 {
+				unfoldLead = len(items)
+			}
+
 			path := r.ws.Path
-			it.segs = m.wsSegs(r.ws, plain)
+			it.segs = append([]seg{sg("  ", plain)}, m.wsSegs(r.ws, plain)...)
 			it.run = func(m *Model) tea.Cmd { return m.enterWorkspace(path) }
 
 		case agSession:
-			conn := "└─ "
-			if moreSessions(rows, i) {
-				conn = "├─ "
-			}
-
 			glyph, c := sessionGlyph(r.s)
 			name := sessionName(r.s) + titleAfter(r.s)
-			it.segs = append([]seg{sg(conn, dim), sg(glyph, fg(c))}, markRuns(name, wordRuns(q, name), plain)...)
+			it.segs = append([]seg{sg("    ", plain), sg(glyph, fg(c))}, markRuns(name, wordRuns(q, name), plain)...)
 			it.right = []seg{qoStatus(r.s, c, now)}
 			it.sess = true
 
@@ -759,11 +826,92 @@ func (m *Model) sessionTree(v string) []item {
 		items = append(items, it)
 	}
 
+	fold()
+
+	if browsing && unfoldLead >= 0 {
+		lead = unfoldLead
+	}
+
 	if lead >= 0 {
 		items[lead].lead = true
 	}
 
 	return items
+}
+
+// recentSessions are the Sessions tab's first rows, and All's: the sessions
+// shown last, newest first, the one on screen, the Terminal panel's shells
+// and those in skip aside, each with its worktree. A file in front leaves
+// the session behind it in: ⏎ goes back to it.
+func (m *Model) recentSessions(now time.Time, skip []proto.Session) []item {
+	var shown []proto.Session
+
+	for _, id := range m.opened {
+		s := m.session(id)
+		if s == nil || id == m.sess && m.showsSession() || s.Agent == termAgent {
+			continue
+		}
+
+		if slices.ContainsFunc(skip, func(k proto.Session) bool { return k.ID == id }) {
+			continue
+		}
+
+		shown = append(shown, *s)
+		if len(shown) == quickSessionsRecent {
+			break
+		}
+	}
+
+	nameW := 0
+	for _, s := range shown {
+		nameW = max(nameW, strWidth(sessionName(s)+titleAfter(s)))
+	}
+
+	nameW = min(nameW, quickSessionsName)
+	items := make([]item, 0, len(shown))
+
+	for _, s := range shown {
+		glyph, c := sessionGlyph(s)
+		name := ansi.Truncate(sessionName(s)+titleAfter(s), nameW, "…")
+		it := item{always: true, sess: true}
+		it.segs = []seg{sg(glyph, fg(c)), sg(name+strings.Repeat(" ", nameW-strWidth(name)), plain)}
+		it.right = []seg{qoStatus(s, c, now)}
+
+		if w := m.workspace(s.Workspace); w != nil {
+			where := wsName(*w)
+			if w.Project != "" {
+				where = filepath.Base(w.Project) + " › " + where
+			}
+
+			it.segs = append(it.segs, sg("  "+where, dim))
+		}
+
+		for _, x := range it.segs {
+			it.label += x.s
+		}
+
+		id := s.ID
+		it.hint = it.right[0].s
+		it.run = func(m *Model) tea.Cmd { m.focus = onMain; return m.switchSession(id) }
+		items = append(items, it)
+	}
+
+	return items
+}
+
+// projectSessions counts the sessions under the project heading at row i.
+func projectSessions(rows []agRow, i int) int {
+	n := 0
+
+	for _, r := range rows[i+1:] {
+		if r.kind == agProject {
+			break
+		}
+
+		n += b2i(r.kind == agSession)
+	}
+
+	return n
 }
 
 // withSessions are the rows that hold a session: a project, or a worktree,
