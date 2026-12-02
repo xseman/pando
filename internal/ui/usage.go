@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"image/color"
 	"maps"
 	"math"
 	"slices"
@@ -554,23 +555,6 @@ func (v *usageView) selected(m *Model) *usRow {
 	return nil
 }
 
-// unband is the row display row i shows, with a drop band before each of
-// slots' rows; band for a band.
-func unband(slots []int, i int) (int, bool) {
-	k := 0
-
-	for b, s := range slots {
-		switch {
-		case i == s+b:
-			return -1, true
-		case i > s+b:
-			k++
-		}
-	}
-
-	return i - k, false
-}
-
 func (v *usageView) lines(m *Model, w, h int) []string {
 	v.w = w
 	rows, now := v.rows(m), time.Now()
@@ -595,37 +579,37 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 		v.move(m, 1, len(rows), m.bodyH(viewUsage))
 	}
 
-	// The cursor and the pointer take an account's every row.
-	slots := v.dropSlots(m, rows)
+	// The cursor and the pointer take an account's every row. A drag moves
+	// no row: the held account's rows fade where they are, and a hairline
+	// under the row before each drop slot marks where it would land.
+	slots, held := v.dropSlots(m, rows), v.held(m)
 	sel, over := v.selected(m), (*usRow)(nil)
 
-	if j, band := unband(slots, v.l.top+hover); hover >= 0 && !band && j < len(rows) && !rows[j].inert() {
+	if j := v.l.top + hover; hover >= 0 && j < len(rows) && !rows[j].inert() {
 		over = &rows[j]
 	}
 
-	return v.l.render(w, h, len(rows)+len(slots), func(i, rw int) string {
-		j, band := unband(slots, i)
-		if band { // a band in the selection's tint, as Sessions' drop mark
-			return row(rw, pal.selBg, nil)
+	return v.l.render(w, h, len(rows), func(i, rw int) string {
+		r, draw := rows[i], row
+		if slices.Contains(slots, i+1) {
+			draw = ruled
 		}
-
-		r := rows[j]
 
 		switch r.kind {
 		case usGap:
-			return blank(rw)
+			return draw(rw, nil, nil)
 		case usWindow:
 			var flags []string
 
-			if j == 0 && m.byUse() {
+			if i == 0 && m.byUse() {
 				flags = append(flags, "by use")
 			}
 
-			if j == 0 && m.st.Settings.Switch == "auto" {
+			if i == 0 && m.st.Settings.Switch == "auto" {
 				flags = append(flags, "auto")
 			}
 
-			return row(rw, nil, []seg{sg(" "+r.window, bold)}, sg(strings.Join(append(flags, ""), " "), dim))
+			return draw(rw, nil, []seg{sg(" "+r.window, bold)}, sg(strings.Join(append(flags, ""), " "), dim))
 		}
 
 		bg, name := m.rowColors(viewUsage, sel != nil && sameAccount(r.acct, sel.acct), over != nil && sameAccount(r.acct, over.acct))
@@ -664,8 +648,15 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			}
 		}
 
+		if held(r) { // the place it was picked up from, faded with a dashed edge
+			draw = func(w int, _ color.Color, left []seg, right ...seg) string {
+				left = append([]seg{sg("╎", dim)}, faded(left[1:])...)
+				return row(w, nil, left, faded(right)...)
+			}
+		}
+
 		if r.kind == usNote {
-			return row(rw, bg, append(lead, noteSegs(r.acct.Note, rw-segsWidth(lead)-1)...))
+			return draw(rw, bg, append(lead, noteSegs(r.acct.Note, rw-segsWidth(lead)-1)...))
 		}
 
 		right := []seg{
@@ -675,11 +666,56 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 
 		cells := rw - segsWidth(lead) - segsWidth(right)
 		if cells < 3 { // too narrow for a meter that says anything
-			return row(rw, bg, lead, right...)
+			return draw(rw, bg, lead, right...)
 		}
 
-		return row(rw, bg, append(lead, limitMeter(cells, r.lim.Percent, r.ticks, fg(pal.accent))...), right...)
+		return draw(rw, bg, append(lead, limitMeter(cells, r.lim.Percent, r.ticks, fg(pal.accent))...), right...)
 	})
+}
+
+// faded are ss in the dim color, every one: a meter's levels too.
+func faded(ss []seg) []seg {
+	out := make([]seg, len(ss))
+	for i, s := range ss {
+		out[i] = sg(s.s, dim)
+	}
+
+	return out
+}
+
+// held reports a row of the account or the agent a drag carries, once it
+// has moved.
+func (v *usageView) held(m *Model) func(usRow) bool {
+	d := m.drag
+
+	switch {
+	case d == nil || !d.moved:
+	case d.kind == dragAgent && d.col < len(usageAgents(m.usage.Accounts)):
+		agent := usageAgents(m.usage.Accounts)[d.col]
+		return func(r usRow) bool { return r.acct.Agent == agent }
+
+	case d.kind == dragProfile && d.col < len(m.usage.Accounts):
+		a := m.usage.Accounts[d.col]
+		return func(r usRow) bool { return sameAccount(r.acct, a) }
+	}
+
+	return func(usRow) bool { return false }
+}
+
+// heldLabel is the label dragGhost carries for drag d: the account's name,
+// or the agent's.
+func (v *usageView) heldLabel(m *Model, d *drag) string {
+	switch {
+	case d.kind == dragAgent && d.col < len(usageAgents(m.usage.Accounts)):
+		agent := usageAgents(m.usage.Accounts)[d.col]
+		return agentMark(agent).s + cmp.Or(agentNames[agent], agent)
+
+	case d.kind == dragProfile && d.col < len(m.usage.Accounts):
+		a := m.usage.Accounts[d.col]
+		return agentMark(a.Agent).s + a.Name
+	}
+
+	return ""
 }
 
 // limitLabel names a limit's row in the profile picker: its window, after
@@ -862,7 +898,7 @@ func (v *usageView) mouse(m *Model, msg tea.MouseMsg, _, y int) tea.Cmd {
 	return nil
 }
 
-// dragTo marks where the dragged account or agent would land, a tinted row
+// dragTo marks where the dragged account or agent would land, a hairline
 // before or past the one whose place it takes in each window (dropSlots), and
 // the release moves it there. Let go anywhere else it stays.
 func (v *usageView) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
@@ -892,19 +928,17 @@ func (v *usageView) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
 
 // dropOn is the account whose place drag d takes with the pointer over one of
 // its rows: one of the dragged one's agent, not itself; dragging an agent,
-// the agent of the row, not itself. Over a heading, a blank or a band it
-// keeps the last; -1 for none.
+// the agent of the row, not itself. Over a heading or a blank it keeps the
+// last; -1 for none.
 func (v *usageView) dropOn(m *Model, d *drag, rows []usRow) int {
 	y := m.hoverRow(viewUsage)
 	if y < 0 || d.col >= len(m.usage.Accounts) {
 		return -1
 	}
 
-	i, band := unband(v.dropSlots(m, rows), v.l.top+y)
+	i := v.l.top + y
 
 	switch {
-	case band:
-		return d.slot
 	case i >= len(rows):
 		return -1
 	case rows[i].inert():
@@ -922,7 +956,7 @@ func (v *usageView) dropOn(m *Model, d *drag, rows []usRow) int {
 	return to
 }
 
-// dropSlots are the rows a drop band goes before while an account or an
+// dropSlots are the rows a drop mark goes before while an account or an
 // agent drags, one in each window the one whose place it takes is in: before
 // its first row there moving up, past its last moving down; none with no
 // drop.

@@ -99,6 +99,23 @@ func row(w int, bg color.Color, left []seg, right ...seg) string {
 	return b.String()
 }
 
+// ruled is row with its every cell underlined in the accent: a hairline
+// under it, thinner than a ▁, as the tab strip's │ marks a drop between
+// tabs, and nothing moves to make room for it.
+func ruled(w int, bg color.Color, left []seg, right ...seg) string {
+	fill := sg(blank(w-segsWidth(left)-segsWidth(right)), plain)
+	left = append(slices.Clone(left), fill)
+	right = slices.Clone(right)
+
+	for _, ss := range [][]seg{left, right} {
+		for i := range ss {
+			ss[i].st = ss[i].st.Underline(true).UnderlineColor(pal.accent)
+		}
+	}
+
+	return row(w, bg, left, right...)
+}
+
 // renderSides are the escapes st.Render puts either side of a line of text
 // with no tab, for st of colors and text attributes only (no width, padding,
 // border, or spaces styled apart): pre+text+suf is that text rendered,

@@ -663,9 +663,10 @@ func TestProfileShown(t *testing.T) {
 }
 
 // TestUsageDragReorder drags an account among its agent's by any of its
-// rows: the rows stay put while a band marks the drop in each window, the
-// release moves it and saves the order, another agent's rows take no drop,
-// and alt+↑↓ moves it within its agent.
+// rows: no row moves while its own fade where they are, a hairline marks the
+// drop in each window and its name rides the pointer, the release moves it
+// and saves the order, another agent's rows take no drop, and alt+↑↓ moves it
+// within its agent.
 func TestUsageDragReorder(t *testing.T) {
 	m := usageModel(t)
 	m.showView(viewUsage)
@@ -698,10 +699,12 @@ func TestUsageDragReorder(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: x, Y: to, Button: tea.MouseLeft})
 
 	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1, 4}) {
-		t.Fatalf("the rows stay put while the drop is marked: slot %d, bands %v, %v", m.drag.slot, m.us.dropSlots(m, m.us.rows(m)), names())
+		t.Fatalf("the rows stay put while the drop is marked: slot %d, marks %v, %v", m.drag.slot, m.us.dropSlots(m, m.us.rows(m)), names())
 	}
 
-	checkWidths(t, m)
+	if bodyY(t, m, " 40% ") != to || !strings.Contains(checkWidths(t, m), "▎✳ .claude-work") || !strings.Contains(checkWidths(t, m), "╎") {
+		t.Fatalf("no row moves, the held one faded and carried:\n%s", checkWidths(t, m))
+	}
 
 	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: to, Button: tea.MouseLeft})
 	if want := []string{"claude:.claude-work", "claude:default", "codex:default"}; cmd == nil || m.drag != nil || !slices.Equal(names(), want) {
@@ -753,15 +756,18 @@ func TestUsageAgentReorder(t *testing.T) {
 		t.Fatalf("a press on an only account starts its agent's drag: %+v", m.drag)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: x, Y: bodyY(t, m, " 30% "), Button: tea.MouseLeft})
+	claude := bodyY(t, m, " 30% ")
+	m.Update(tea.MouseMotionMsg{X: x, Y: claude, Button: tea.MouseLeft})
 
 	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1, 4}) {
 		t.Fatalf("the rows stay put while the drop is marked: slot %d, %v", m.drag.slot, names())
 	}
 
-	checkWidths(t, m)
+	if bodyY(t, m, " 30% ") != claude || !strings.Contains(checkWidths(t, m), "▎◎ Codex") {
+		t.Fatalf("no row moves, the agent carried:\n%s", checkWidths(t, m))
+	}
 
-	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: codex, Button: tea.MouseLeft})
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: claude, Button: tea.MouseLeft})
 	if cmd == nil || m.drag != nil || !slices.Equal(names(), codexFirst) {
 		t.Fatalf("the release saves the order: cmd %v, drag %+v, %v", cmd != nil, m.drag, names())
 	}
