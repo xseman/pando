@@ -93,6 +93,37 @@ func TestHolderPrefersBackgroundJob(t *testing.T) {
 	}
 }
 
+// `claude agents` writes no sessions file of its own: the job it shows is
+// the one its title names, when no other job has that name.
+func TestOpenAgentsViewByTitle(t *testing.T) {
+	needProc(t)
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+
+	view := exec.Command("sh", "-c", "sleep 60; :", "sh", "agents")
+	if err := view.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = view.Process.Kill(); _ = view.Wait() })
+
+	a, b, c := sleeper(t), sleeper(t), sleeper(t)
+	fakeClaudeProc(t, claudeProcess{PID: a, SessionID: "conv-a", Kind: "bg", JobID: "job-a", Name: "#12 fix login"})
+	fakeClaudeProc(t, claudeProcess{PID: b, SessionID: "conv-b", Kind: "bg", JobID: "job-b", Name: "add search"})
+	fakeClaudeProc(t, claudeProcess{PID: c, SessionID: "conv-c", Kind: "bg", JobID: "job-c", Name: "add search"})
+
+	id, job, name, worker := (claudeSource{}).open(view.Process.Pid, "✳ #12 fix login")
+	if id != "conv-a" || job != "job-a" || name != "#12 fix login" || worker != a {
+		t.Fatalf("open %q %q %q %d, want job-a", id, job, name, worker)
+	}
+
+	for _, title := range []string{"add search", "Claude Code", ""} {
+		if id, _, _, _ := (claudeSource{}).open(view.Process.Pid, title); id != "" {
+			t.Fatalf("title %q opened %q, want none", title, id)
+		}
+	}
+}
+
 // A file left by a claude that exited is skipped, whatever it holds.
 func TestClaudeProcessesSkipsTheGone(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())

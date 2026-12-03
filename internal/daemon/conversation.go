@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -23,8 +24,8 @@ type conversationSource interface {
 	// open is the conversation process pid has open, "" when it does not
 	// say; job is the background job it runs in when pid only attaches to
 	// it, worker that job's own process, and name the conversation's name,
-	// as the agent shows it.
-	open(pid int) (id, job, name string, worker int)
+	// as the agent shows it. title is the terminal title pid set.
+	open(pid int, title string) (id, job, name string, worker int)
 	// holder is a live process that has conversation c open, 0 when none;
 	// job is set when that process is a background job, which outlives pando
 	// and is attached to again rather than resumed.
@@ -136,9 +137,10 @@ const (
 )
 
 // open reads the conversation of a claude in the terminal from its own
-// sessions/<pid>.json. `claude attach JOB` writes none: its conversation is
-// the background session whose job id JOB begins.
-func (claudeSource) open(pid int) (id, job, name string, worker int) {
+// sessions/<pid>.json. `claude attach JOB` and `claude agents` write none:
+// the conversation is the background session whose job id JOB begins, or
+// the one whose name the agents view puts in its title while it shows it.
+func (claudeSource) open(pid int, title string) (id, job, name string, worker int) {
 	dir := envOf(pid, "CLAUDE_CONFIG_DIR")
 	if dir == "" {
 		dir = claudeDir()
@@ -149,21 +151,29 @@ func (claudeSource) open(pid int) (id, job, name string, worker int) {
 	}
 
 	argv := cmdline(pid)
+	glyph := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) } // what claude puts before a name in its title
+	title = strings.TrimLeftFunc(title, glyph)
 
-	i := slices.Index(argv, "attach")
-	if i < 1 || i+1 >= len(argv) || argv[i+1] == "" {
+	var shows func(claudeProcess) bool
+
+	switch i := slices.Index(argv, "attach"); {
+	case i >= 1 && i+1 < len(argv) && argv[i+1] != "":
+		shows = func(p claudeProcess) bool { return strings.HasPrefix(p.bgJob(), argv[i+1]) }
+	case slices.Index(argv, "agents") >= 1 && title != "":
+		shows = func(p claudeProcess) bool { return strings.TrimLeftFunc(strings.TrimSpace(p.Name), glyph) == title }
+	default:
 		return "", "", "", 0
 	}
 
 	var found []claudeProcess
 
 	for _, p := range claudeProcesses(dir) {
-		if j := p.bgJob(); j != "" && strings.HasPrefix(j, argv[i+1]) {
+		if p.bgJob() != "" && shows(p) {
 			found = append(found, p)
 		}
 	}
 
-	if len(found) != 1 { // none, or a prefix too short to say which
+	if len(found) != 1 { // none, or a prefix too short or a name too common to say which
 		return "", "", "", 0
 	}
 

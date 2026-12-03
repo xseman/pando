@@ -271,7 +271,7 @@ func (d *Daemon) respawn(spec proto.SessionSpec, by map[string]string, cols, row
 // a config the program runs in that d.state.Seen did not have; d.mu is held.
 func (d *Daemon) remember(s *session, pid int, prog string) (dirty, saw bool) {
 	s.mu.Lock()
-	exited := s.exited
+	exited, title := s.exited, s.title
 	s.mu.Unlock()
 
 	if exited { // it failed rather than left: the next start brings it back
@@ -287,7 +287,7 @@ func (d *Daemon) remember(s *session, pid int, prog string) (dirty, saw bool) {
 	saw = d.see(prog, env)
 
 	if src, t := conversations[prog], d.state.ResumeID[prog]; src != nil && len(t) > 0 && pid > 0 {
-		id, job, name, worker := src.open(pid)
+		id, job, name, worker := src.open(pid, title)
 		if job != "" && (name == "" || name == job || strings.HasPrefix(id, name)) { // a job without a name goes by its id
 			name = src.title(proto.Conversation{Agent: prog, ID: id, Env: env})
 		}
