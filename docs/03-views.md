@@ -724,36 +724,34 @@ for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
 after Sessions in its header, before Customizations (`headed`, `headTab`),
 there while `hasUsage`: `usage` on and an account known.
 
-A section per limit window, shortest first (`windowSpan`), and under it a row
-per account on it, in `Usage.Accounts`' order: the agent's mark, the name, a
-meter, the share and the reset. The names share one column, so meters line up
-across agents and windows; each pool (`Limit.Pool`) is a row after its
+Each account's limits together, as the profile picker draws them, in
+`Usage.Accounts`' order: a row per window, shortest first (`windowSpan`), the
+first naming the account with the agent's mark, then the window, a meter, the
+share and the reset. The names and the windows share a column each, so meters
+line up across agents; each pool (`Limit.Pool`) is a block after its
 account's own, named after it, by the pool alone for an agent's only account
-(`pools`, `usRow.label`). Accounts with no limits known follow the windows.
+(`pools`, `usRow.label`). Accounts with no limits known follow after a blank.
 
 ```text
- 5h                                                  usWindow, "by use" and "auto" on the first
- ✳ ● default        ━━━━━━━━━━╾──────────  40%  2h 20m  usLimit: agentMark, ● State.Active's from usWide (50)
- ✳   work           ───────────────────────   0%        a stale name in the warning color, why in the tip
- ✦   Gemini         ━━╾────────────────────  12%  3h 10m  a pool of an only account: its name alone
-                                                     usGap: before each section but the first
- 7d
- ✳ ● default        ━━━━┃━━━━━━━━━━━━━━━━━─  96%  2d 2h   ┃ a model's own (ticks)
- ✳   work           ━━━━━━━━━━━━━━━━━━━━━━━ 100%  2d 19h
-
- ✳   nike           paused · sign-in lapsed  usNote: Account.Note, no limits known
+                                       by use auto  usHead, always: a drop before the first account marks it
+ ✳ ● default        5h  ━━━━━━━━╾──────  40%  2h 20m  usLimit: agentMark, ● State.Active's from usWide (50)
+                    7d  ━━━┃━━━━━━━━━━─  96%   2d 2h  the block's next rows leave the name blank; ┃ a model's own (ticks)
+ ✳   work           7d  ━━━━━━━━━━━━━━━ 100%  2d 19h  a stale name in the warning color, why in the tip
+ ✦   Gemini         5h  ━━╾────────────  12%  3h 10m  a pool of an only account: its name alone
+                                                    usGap: before the notes
+ ✳   nike           paused · sign-in lapsed         usNote: Account.Note, no limits known
 ```
 
 Narrower than `usWide` the `●` column goes, the active name takes the ok
 color, and the names are cut to leave a meter `usMeter` (5) cells.
 
 - The cursor goes row by row past headings and blanks (`inert`); the
-  selection and the mouse tint the account's every row, in every window.
+  selection and the mouse tint the account's every row.
 - A model's limit (`Limit.Model`) is a `┃` on its pool's row of the window,
   colored as its own share is, its share in the row's tip (`ticks`); with no
-  such row it gets one of its own, named after the account. The picker has one
-  meter per window: the plan's own limit, else the fullest pool's or model's,
-  the others its ticks (`windowLimit`).
+  such row it gets one of its own in the block, the model under the account
+  (`rowName`). The picker has one meter per window: the plan's own limit,
+  else the fullest pool's or model's, the others its ticks (`windowLimit`).
 - `limitMeter` draws a line as wide as the row allows, in the profile picker
   too: `━` used, `╾` half a cell, `─` the rest; any use draws half a cell.
   `levelStyle` colors the used part from 75% and 90%, the status bar's chip
@@ -768,12 +766,12 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
   it; `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
   made active (`profile_switch = "auto"`).
 - An account drags among its agent's by any of its rows, `alt+↑↓` too
-  (`reorderProfile`): a tinted band marks the drop in each window
-  (`dropSlots`), the release moves it here and sends the agent's whole order
+  (`reorderProfile`): a hairline before or past the rows it would take the
+  place of marks the drop (`dropSlots`), the release moves it here and sends the agent's whole order
   as `state.set`'s `profile_order`, which the daemon sorts `Usage.Accounts` by
   (`ordered`).
-- `s`, or the menu's _Sort by Use_, sorts each window's rows by their share,
-  the fullest first: `usage_sort = "use"` in config.toml (`byUse`), kept
+- `s`, or the menu's _Sort by Use_, sorts the accounts by their fullest
+  limit (`Peak`), the fullest first: `usage_sort = "use"` in config.toml (`byUse`), kept
   over a restart. Sorted, nothing reorders: no drag, `alt+↑↓` and
   `alt+shift+↑↓` do nothing.
 - An agent with one account drags among the agents by any of its rows

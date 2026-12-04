@@ -40,9 +40,9 @@ func usageModel(t *testing.T) *Model {
 	return m
 }
 
-// TestUsageView holds what the tab draws and does in a narrow column: a
-// heading per window, under it a row per account on it, a model's own
-// allowance a ┃ on the window it shares, a stale account's name in the
+// TestUsageView holds what the tab draws and does in a narrow column: under
+// a heading, a row per window of each account together, 5h over 7d, a
+// model's own allowance a ┃ on the window it shares, a stale account's name in the
 // warning color over its last limits, and the active one's in the ok color;
 // the cursor goes row by row and takes the account's every row, and ⏎ makes
 // one the account new sessions start with.
@@ -52,7 +52,7 @@ func TestUsageView(t *testing.T) {
 
 	out := checkWidths(t, m)
 	for _, want := range []string{
-		"Sessions  Usage", " 5h ", " 7d ", " 30d ", "✳ default", "✳ .clau", "◎ default", " 40% ", " 96% ", "┃", "2d 2h", " 30% ",
+		"Sessions  Usage", " 5h ", " 7d ", " 30d ", "✳ de…", "✳ .c…", "◎ de…", " 40% ", " 96% ", "┃", "2d 2h", " 30% ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("no %q:\n%s", want, out)
@@ -66,20 +66,20 @@ func TestUsageView(t *testing.T) {
 		kinds[i] = r.kind
 	}
 
-	if want := []int{usWindow, usLimit, usGap, usWindow, usLimit, usLimit, usGap, usWindow, usLimit}; !slices.Equal(kinds, want) {
+	if want := []int{usHead, usLimit, usLimit, usLimit, usLimit}; !slices.Equal(kinds, want) {
 		t.Fatalf("rows %v, want %v", kinds, want)
 	}
 
-	if len(rows[4].ticks) != 1 || rows[4].ticks[0].Percent != 18 || !rows[8].solo || rows[1].solo || strings.Contains(out, " 18% ") || strings.Contains(out, "lapsed") || strings.Contains(out, "Max 5x") {
-		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share, the stale reason or a plan drawn:\n%s", rows[4], rows[8], rows[1], out)
+	if len(rows[2].ticks) != 1 || rows[2].ticks[0].Percent != 18 || !rows[4].solo || rows[1].solo || strings.Contains(out, " 18% ") || strings.Contains(out, "lapsed") || strings.Contains(out, "Max 5x") {
+		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share, the stale reason or a plan drawn:\n%s", rows[2], rows[4], rows[1], out)
 	}
 
 	view := strings.Split(m.View().Content, "\n")
-	if work, first := view[bodyY(t, m, "✳ .clau")], view[bodyY(t, m, " 40% ")]; !strings.Contains(work, fgParams(pal.warn)) || !strings.Contains(first, fgParams(pal.ok)) {
+	if work, first := view[bodyY(t, m, "✳ .c…")], view[bodyY(t, m, " 40% ")]; !strings.Contains(work, fgParams(pal.warn)) || !strings.Contains(first, fgParams(pal.ok)) {
 		t.Fatalf("the stale name not in the warning color %q, or the active one not in ok %q", work, first)
 	}
 
-	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "┃━") {
+	if week := strings.Split(out, "\n")[bodyY(t, m, " 96% ")]; !strings.Contains(week, "┃━") || strings.Contains(week, "default") {
 		t.Fatalf("the weekly meter: %q", week)
 	}
 
@@ -90,7 +90,7 @@ func TestUsageView(t *testing.T) {
 		t.Fatalf("cursor on row %d, want the first account", m.us.l.sel)
 	}
 
-	// Down goes row by row, past the blank and the next heading.
+	// Down goes row by row, the account's 7d first.
 	press(m, "down")
 
 	if r := m.us.selected(m); r == nil || r.acct.Name != "default" || r.lim.Window != "7d" {
@@ -125,14 +125,14 @@ func TestUsageView(t *testing.T) {
 	// A filter keeps the accounts it matches.
 	press(m, "ctrl+f", "w", "o", "r", "k")
 
-	if got := m.us.rows(m); len(got) != 2 || got[0].window != "7d" || got[1].acct.Name != ".claude-work" {
+	if got := m.us.rows(m); len(got) != 2 || got[0].kind != usHead || got[1].acct.Name != ".claude-work" {
 		t.Fatalf("filtered rows %+v", got)
 	}
 }
 
 // TestUsageWide holds the tab in a wide column: ● before the active account's
 // name in a column of its own, the meters lined up across the windows, and
-// the cursor's account tinted in every window; an account with no limits
+// the cursor's account tinted in every row; an account with no limits
 // known says why after the windows.
 func TestUsageWide(t *testing.T) {
 	m := usageModel(t)
@@ -169,8 +169,8 @@ func TestUsageWide(t *testing.T) {
 	// alt+↓ moves the account past the next, and the cursor stays on it.
 	press(m, "alt+down")
 
-	if r, rows := m.us.selected(m), m.us.rows(m); r == nil || r.acct.Name != "default" || r.acct.Agent != "claude" || rows[4].acct.Name != ".claude-work" {
-		t.Fatalf("after alt+down %+v, rows %+v", r, rows[3:6])
+	if r, rows := m.us.selected(m), m.us.rows(m); r == nil || r.acct.Name != "default" || r.acct.Agent != "claude" || rows[1].acct.Name != ".claude-work" {
+		t.Fatalf("after alt+down %+v, rows %+v", r, rows[:4])
 	}
 }
 
@@ -664,7 +664,7 @@ func TestProfileShown(t *testing.T) {
 
 // TestUsageDragReorder drags an account among its agent's by any of its
 // rows: no row moves while its own fade where they are, a hairline marks the
-// drop in each window and its name rides the pointer, the release moves it
+// drop and its name rides the pointer, the release moves it
 // and saves the order, another agent's rows take no drop, and alt+↑↓ moves it
 // within its agent.
 func TestUsageDragReorder(t *testing.T) {
@@ -698,7 +698,7 @@ func TestUsageDragReorder(t *testing.T) {
 
 	m.Update(tea.MouseMotionMsg{X: x, Y: to, Button: tea.MouseLeft})
 
-	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1, 4}) {
+	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1}) {
 		t.Fatalf("the rows stay put while the drop is marked: slot %d, marks %v, %v", m.drag.slot, m.us.dropSlots(m, m.us.rows(m)), names())
 	}
 
@@ -759,7 +759,7 @@ func TestUsageAgentReorder(t *testing.T) {
 	claude := bodyY(t, m, " 30% ")
 	m.Update(tea.MouseMotionMsg{X: x, Y: claude, Button: tea.MouseLeft})
 
-	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1, 4}) {
+	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1}) {
 		t.Fatalf("the rows stay put while the drop is marked: slot %d, %v", m.drag.slot, names())
 	}
 
@@ -795,9 +795,9 @@ func TestUsageAgentReorder(t *testing.T) {
 	}
 }
 
-// TestUsagePools holds an account's pools, as agy's groups: each a row of
-// its own in its window after the account's own, named by the pool alone for
-// an agent's only account, its meter lined up with every other agent's.
+// TestUsagePools holds an account's pools, as agy's groups: each a block of
+// its own after the account's own, named by the pool alone for an agent's
+// only account, its meter lined up with every other agent's.
 func TestUsagePools(t *testing.T) {
 	m := usageModel(t)
 	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "agy", Name: "default", Plan: "Starter", Limits: []proto.Limit{
@@ -818,8 +818,25 @@ func TestUsagePools(t *testing.T) {
 		t.Fatalf("a pool's rows:\n%s", strings.Join(lines, "\n"))
 	}
 
-	if rows := m.us.rows(m); rows[2].pool != "Gemini" || rows[3].pool != "Claude and GPT" || rows[8].pool != "Gemini" {
+	if rows := m.us.rows(m); rows[5].pool != "Gemini" || rows[6].pool != "Gemini" || rows[6].lim.Window != "7d" || rows[7].pool != "Claude and GPT" {
 		t.Fatalf("the pools' rows %+v", rows)
+	}
+}
+
+// TestUsageModelRow holds a model's own limit with no row of every model's
+// on its window: a row of the account's block, the model named in the name
+// column under the account, as the picker draws it, and the account named
+// once.
+func TestUsageModelRow(t *testing.T) {
+	m := usageModel(t)
+	m.usage.Accounts[0].Limits = []proto.Limit{{Window: "5h", Percent: 40}, {Window: "7d", Model: "Fable", Percent: 70}}
+	m.st.Settings.Right, m.st.Settings.WidthR = proto.Columns{{Views: []string{"agents"}}}, 62
+	m.resize()
+	m.showView(viewUsage)
+
+	out := checkWidths(t, m)
+	if week := strings.Split(out, "\n")[bodyY(t, m, " 70% ")]; !strings.Contains(week, " Fable ") || strings.Contains(week, "default") || strings.Contains(week, "✳") || strings.Count(out, "✳ ● default") != 1 {
+		t.Fatalf("the model's row %q:\n%s", week, out)
 	}
 }
 
@@ -886,11 +903,11 @@ func TestProfileWidths(t *testing.T) {
 	}
 }
 
-// TestUsageSortByUse holds s: each window's rows by their share, the
+// TestUsageSortByUse holds s: the accounts by their fullest limit, the
 // fullest first, the heading saying so, and no reordering while sorted.
 func TestUsageSortByUse(t *testing.T) {
 	m := usageModel(t)
-	m.usage.Accounts[0].Limits[1].Percent = 10 // default's 7d under work's 30%
+	m.usage.Accounts[0].Limits[0].Percent, m.usage.Accounts[0].Limits[1].Percent = 10, 10 // default's 5h and 7d under work's 30%
 	m.showView(viewUsage)
 	checkWidths(t, m) // the cursor on the first account
 

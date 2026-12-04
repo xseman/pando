@@ -460,17 +460,17 @@ show a warning.
 ## Usage
 
 A tab beside Sessions (`9`) while `usage` is on and `claude`, `codex`, `agy`,
-`copilot` or `grok` is installed: a section per limit window, shortest first,
-and under it a row per sign-in on it, the agent's mark (`✳` claude, `◎` codex,
-`✦` agy, `⬡` copilot, `◆` grok) before its name, a meter (`━━━╾───`), how
-much is used and when it resets. The meter turns yellow from 75% and red from
+`copilot` or `grok` is installed: a row per limit window of each sign-in, its
+windows together, shortest first (claude's `5h` over `7d`), the agent's mark
+(`✳` claude, `◎` codex, `✦` agy, `⬡` copilot, `◆` grok) before its name, a
+meter (`━━━╾───`), how much is used and when it resets. The meter turns yellow from 75% and red from
 90%. A model's own allowance on the window is a `┃` on its meter, colored as
 its own share is and named in the row's tip; an allowance of some models apart
-is a row of its own after its sign-in's, named after them: agy's `Gemini` and
+is a block of its own after its sign-in's, named after them: agy's `Gemini` and
 `Claude and GPT`, copilot's `chat` and `completions` on the free plan. The
 cursor takes a profile's every row. A sign-in whose numbers are not current
 keeps the last ones with its name in yellow, why under the mouse, with the
-plan; with none known it is listed after the windows with why (`paused`,
+plan; with none known it is listed after the others with why (`paused`,
 `signed out`). In a column 50 cells wide or more `●` marks the active
 profile; narrower its name is green. An agent has a sign-in per config: _default_,
 each of its `[profiles]` that sets its config directory (`CLAUDE_CONFIG_DIR`,
@@ -492,8 +492,8 @@ one.
 Drag a profile by any of its rows, or `alt+↑` `alt+↓`, to reorder an agent's
 profiles; `alt+shift+↑` `alt+shift+↓` reorders the agents, and an agent with
 one profile moves by dragging its row and `alt+↑` `alt+↓` too. `s` sorts
-each window by use, the fullest first, and back (`usage_sort`, kept over a
-restart); sorted, nothing reorders.
+the profiles by use, the fullest limit first, and back (`usage_sort`, kept
+over a restart); sorted, nothing reorders.
 
 The active profile is the row a new session's profile picker opens on, and
 what `pando session new` starts an agent with. The picker shows each profile

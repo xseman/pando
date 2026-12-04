@@ -350,24 +350,22 @@ const usWide = 50
 const usMeter = 5
 
 const (
-	usWindow = iota // a limit window's heading: "5h"
-	usLimit         // an account's limit on the window above it
-	usNote          // an account with no limits known, and why
-	usGap           // the blank before a window but the first, and before the notes
+	usHead  = iota // the heading: "by use" and "auto" while on
+	usLimit        // an account's limit on a window
+	usNote         // an account with no limits known, and why
+	usGap          // the blank before the notes
 )
 
 // usRow is a row of the view. acct is the account it is about; solo marks an
-// agent with one account, which has nothing to pick. window is a heading's,
-// pool and lim the limit a row draws, ticks the models' own allowances on its
-// window.
+// agent with one account, which has nothing to pick. pool and lim are the
+// limit a row draws, ticks the models' own allowances on its window.
 type usRow struct {
-	kind   int
-	window string
-	acct   proto.Account
-	solo   bool
-	pool   string
-	lim    proto.Limit
-	ticks  []proto.Limit
+	kind  int
+	acct  proto.Account
+	solo  bool
+	pool  string
+	lim   proto.Limit
+	ticks []proto.Limit
 }
 
 // agentNames are the agents as their makers call them.
@@ -393,7 +391,7 @@ func agentMark(agent string) seg {
 }
 
 // inert reports a row the cursor passes over: a heading or a blank.
-func (r usRow) inert() bool { return r.kind == usWindow || r.kind == usGap }
+func (r usRow) inert() bool { return r.kind == usHead || r.kind == usGap }
 
 // label is what the name column says on r: its account's name, a pool's
 // after it, or the pool alone for an agent's only account, and the model
@@ -409,6 +407,23 @@ func (r usRow) label() string {
 	}
 
 	return strings.TrimSuffix(name+" "+r.lim.Model, " ")
+}
+
+// rowName is what the name column says on rows[i]: the label on the first
+// row of its block, an account's pool's limits, which gets the agent's mark;
+// on the others a model's own limit names the model where the row above is
+// not its, as the picker's "Fable 7d" under the account, else nothing.
+func rowName(rows []usRow, i int) (string, bool) {
+	r, p := rows[i], i-1
+
+	switch {
+	case p < 0 || rows[p].inert() || !sameAccount(rows[p].acct, r.acct) || rows[p].pool != r.pool:
+		return r.label(), true
+	case r.lim.Model != rows[p].lim.Model:
+		return r.lim.Model, false
+	}
+
+	return "", false
 }
 
 // staleWord is the word of a's note ("paused") while a still shows the limits
@@ -455,12 +470,13 @@ func pools(a proto.Account) []string {
 	return out
 }
 
-// rows are a section per limit window, in the order the accounts name them,
-// a blank before each but the first: its heading, then a row for each
-// account on it, in Usage.Accounts' order, each pool's after its account's
-// own. A model's own allowance is a tick on the row of its window it shares,
-// else a row of its own. The accounts with no limits known follow after a
-// blank, each saying why. A filter keeps the accounts it matches.
+// rows are each account's limits together, as the profile picker draws
+// them: in Usage.Accounts' order, or sorted by use the fullest account
+// (Peak) first, a block per pool, the plan's own first, and in it a row per
+// window, shortest first, under a heading that says the sort and the
+// switch. A model's own allowance is a tick on the row of its window it
+// shares, else a row of its own. The accounts with no limits known follow
+// after a blank, each saying why. A filter keeps the accounts it matches.
 func (v *usageView) rows(m *Model) []usRow {
 	q := strings.ToLower(m.query(viewUsage))
 	count := map[string]int{}
@@ -475,28 +491,33 @@ func (v *usageView) rows(m *Model) []usRow {
 		}
 	}
 
-	var out []usRow
+	if m.byUse() {
+		slices.SortStableFunc(shown, func(x, y proto.Account) int {
+			px, _ := x.Peak()
+			py, _ := y.Peak()
+
+			return cmp.Compare(py, px)
+		})
+	}
+
+	// The heading is there with no flag to say too: a drop before the first
+	// account marks the row above it.
+	out := []usRow{{kind: usHead}}
 
 	wins := roomWindows(shown)
 	slices.SortStableFunc(wins, func(x, y string) int { return cmp.Compare(windowSpan(x), windowSpan(y)) })
 
-	for _, win := range wins {
-		if len(out) > 0 {
-			out = append(out, usRow{kind: usGap})
-		}
+	for _, a := range shown {
+		for _, pool := range pools(a) {
+			block := len(out)
 
-		out = append(out, usRow{kind: usWindow, window: win})
-
-		for _, a := range shown {
-			for _, pool := range pools(a) {
-				block := len(out)
-
+			for _, win := range wins {
 				for _, l := range a.Limits {
 					if l.Window != win || l.Pool != pool {
 						continue
 					}
 
-					shared := slices.IndexFunc(out[block:], func(r usRow) bool { return r.lim.Model == "" })
+					shared := slices.IndexFunc(out[block:], func(r usRow) bool { return r.lim.Window == win && r.lim.Model == "" })
 					if l.Model != "" && shared >= 0 {
 						out[block+shared].ticks = append(out[block+shared].ticks, l)
 						continue
@@ -506,14 +527,9 @@ func (v *usageView) rows(m *Model) []usRow {
 				}
 			}
 		}
-
-		if m.byUse() {
-			head := slices.IndexFunc(out, func(r usRow) bool { return r.kind == usWindow && r.window == win })
-			slices.SortStableFunc(out[head+1:], func(x, y usRow) int { return cmp.Compare(y.lim.Percent, x.lim.Percent) })
-		}
 	}
 
-	gap := len(out) > 0
+	gap := len(out) > 1
 
 	for _, a := range shown {
 		if len(a.Limits) > 0 {
@@ -561,17 +577,22 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 	hover, mx := m.hoverRow(viewUsage), m.mouseCol(viewUsage)
 	wide := w >= usWide
 
-	// The names in one column, so the meters line up, cut where a narrow
-	// column would leave a meter less than usMeter cells.
-	resetW, nameW := ifElse(wide, 9, 8), 0
+	// The names in one column and the windows in the next, so the meters
+	// line up, the names cut where a narrow column would leave a meter less
+	// than usMeter cells.
+	resetW, nameW, labelW := ifElse(wide, 9, 8), 0, 0
 
 	for _, r := range rows {
 		if !r.inert() {
 			nameW = max(nameW, strWidth(r.label()))
 		}
+
+		if r.kind == usLimit {
+			labelW = max(labelW, strWidth(r.lim.Window))
+		}
 	}
 
-	nameW = min(nameW, max(w-ifElse(wide, 6, 4)-5-resetW-1-usMeter, 3))
+	nameW = min(nameW, max(w-ifElse(wide, 6, 4)-labelW-1-5-resetW-1-usMeter, 3))
 
 	v.l.bar = m.barState("list:usage")
 
@@ -598,18 +619,18 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 		switch r.kind {
 		case usGap:
 			return draw(rw, nil, nil)
-		case usWindow:
+		case usHead:
 			var flags []string
 
-			if i == 0 && m.byUse() {
+			if m.byUse() {
 				flags = append(flags, "by use")
 			}
 
-			if i == 0 && m.st.Settings.Switch == "auto" {
+			if m.st.Settings.Switch == "auto" {
 				flags = append(flags, "auto")
 			}
 
-			return draw(rw, nil, []seg{sg(" "+r.window, bold)}, sg(strings.Join(append(flags, ""), " "), dim))
+			return draw(rw, nil, nil, sg(strings.Join(append(flags, ""), " "), dim))
 		}
 
 		bg, name := m.rowColors(viewUsage, sel != nil && sameAccount(r.acct, sel.acct), over != nil && sameAccount(r.acct, over.acct))
@@ -624,12 +645,14 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			nameSt = fg(pal.ok)
 		}
 
-		lead := []seg{sg(" ", plain), agentMark(r.acct.Agent)}
+		text, head := rowName(rows, i)
+
+		lead := []seg{sg(" ", plain), ifElse(head, agentMark(r.acct.Agent), sg("  ", plain))}
 		if wide {
-			lead = append(lead, ifElse(active, sg("● ", fg(pal.ok)), sg("  ", plain)))
+			lead = append(lead, ifElse(active && head, sg("● ", fg(pal.ok)), sg("  ", plain)))
 		}
 
-		lead = append(lead, sg(pad(r.label(), nameW, false)+" ", nameSt))
+		lead = append(lead, sg(pad(text, nameW, false)+" ", ifElse(head, nameSt, dim)))
 
 		if i-v.l.top == hover {
 			switch {
@@ -663,6 +686,8 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			sg(fmt.Sprintf(" %3.0f%%", r.lim.Percent), levelStyle(r.lim.Percent, name)),
 			sg(pad(until(r.lim.Resets, now), resetW, true)+" ", dim),
 		}
+
+		lead = append(lead, sg(pad(r.lim.Window, labelW, false)+" ", dim))
 
 		cells := rw - segsWidth(lead) - segsWidth(right)
 		if cells < 3 { // too narrow for a meter that says anything
@@ -767,8 +792,8 @@ func (v *usageView) use(m *Model, r *usRow) tea.Cmd {
 	return m.useProfile(r.acct)
 }
 
-// byUse reports whether Usage sorts each window's rows by their share, the
-// fullest first (usage_sort).
+// byUse reports whether Usage sorts its accounts by their fullest limit
+// (Peak), the fullest first (usage_sort).
 func (m *Model) byUse() bool { return m.st.Settings.USort == "use" }
 
 // toggleSort flips usage_sort between "profiles" and "use", the cursor
@@ -899,7 +924,7 @@ func (v *usageView) mouse(m *Model, msg tea.MouseMsg, _, y int) tea.Cmd {
 }
 
 // dragTo marks where the dragged account or agent would land, a hairline
-// before or past the one whose place it takes in each window (dropSlots), and
+// before or past the one whose place it takes (dropSlots), and
 // the release moves it there. Let go anywhere else it stays.
 func (v *usageView) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
 	if y != d.y0 {
@@ -957,9 +982,8 @@ func (v *usageView) dropOn(m *Model, d *drag, rows []usRow) int {
 }
 
 // dropSlots are the rows a drop mark goes before while an account or an
-// agent drags, one in each window the one whose place it takes is in: before
-// its first row there moving up, past its last moving down; none with no
-// drop.
+// agent drags: before the first row of the one whose place it takes moving
+// up, past its last moving down; none with no drop.
 func (v *usageView) dropSlots(m *Model, rows []usRow) []int {
 	d := m.drag
 
