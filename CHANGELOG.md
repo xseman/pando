@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.0](https://github.com/xseman/pando/compare/v0.15.0...v0.16.0) (2026-12-04)
+
+
+### Features
+
+* **ui:** group Usage by account, windows together ([ad689fd](https://github.com/xseman/pando/commit/ad689fd95608c5befecc9b93bad094084d3df30b))
+
+
+### Bug Fixes
+
+* **daemon:** read a moved conversation's transcript in its new profile ([b0540b3](https://github.com/xseman/pando/commit/b0540b305d1d361504b8dd3de988d0fe9416dfa2))
+* **daemon:** tell the job claude agents shows from its title ([a3a5d9a](https://github.com/xseman/pando/commit/a3a5d9a0754fe54c9af87ffc11523f46ca603d3e))
+
 ## [0.15.0](https://github.com/xseman/pando/compare/v0.14.0...v0.15.0) (2026-12-02)
 
 
