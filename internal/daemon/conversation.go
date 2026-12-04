@@ -68,6 +68,13 @@ func claudeDirIn(env []string) string {
 	return claudeDir()
 }
 
+// claudeKey is what keeps conversation c's transcript read: its config
+// directory and id. Moved to another profile, claude may write a new
+// transcript there, one with no link to the old.
+func claudeKey(c proto.Conversation) string {
+	return filepath.Join(claudeDirIn(c.Env), c.ID)
+}
+
 type claudeSource struct{}
 
 // claudeProcess is the part of Claude Code's sessions/<pid>.json pando reads:
@@ -269,7 +276,7 @@ func (claudeSource) title(c proto.Conversation) string {
 	titles.Lock()
 	defer titles.Unlock()
 
-	t := titles.m[c.ID]
+	t := titles.m[claudeKey(c)]
 	if t == nil {
 		m, _ := filepath.Glob(filepath.Join(claudeDirIn(c.Env), "projects", "*", c.ID+".jsonl"))
 		if len(m) == 0 {
@@ -277,7 +284,7 @@ func (claudeSource) title(c proto.Conversation) string {
 		}
 
 		t = &titleScan{path: m[0]}
-		titles.m[c.ID] = t
+		titles.m[claudeKey(c)] = t
 	}
 
 	t.read()
@@ -285,7 +292,7 @@ func (claudeSource) title(c proto.Conversation) string {
 	return cmp.Or(t.custom, t.ai)
 }
 
-// titles are the transcripts title has read, by conversation.
+// titles are the transcripts title has read, by claudeKey.
 var titles = struct {
 	sync.Mutex
 	m map[string]*titleScan

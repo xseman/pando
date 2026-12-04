@@ -184,7 +184,7 @@ func startedAt(pid int) time.Time {
 // Nil until claudeSubagents has found its transcript.
 func claudeSchedules(c proto.Conversation, since, now time.Time) []proto.Schedule {
 	subs.Lock()
-	sc := subs.m[c.ID]
+	sc := subs.m[claudeKey(c)]
 	subs.Unlock()
 
 	if sc == nil {

@@ -230,7 +230,7 @@ func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 	subs.Lock()
 	defer subs.Unlock()
 
-	sc := subs.m[c.ID]
+	sc := subs.m[claudeKey(c)]
 	if sc == nil {
 		m, _ := filepath.Glob(filepath.Join(claudeDirIn(c.Env), "projects", "*", c.ID+".jsonl"))
 		if len(m) == 0 {
@@ -238,7 +238,7 @@ func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 		}
 
 		sc = &subScan{dir: filepath.Join(strings.TrimSuffix(m[0], ".jsonl"), "subagents"), done: map[string]bool{}}
-		subs.m[c.ID] = sc
+		subs.m[claudeKey(c)] = sc
 	}
 
 	es, _ := os.ReadDir(sc.dir) // none yet: the directory comes with the first
@@ -291,7 +291,7 @@ func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 	return out
 }
 
-// subs are the subagents directories subagents has read, by conversation.
+// subs are the subagents directories subagents has read, by claudeKey.
 var subs = struct {
 	sync.Mutex
 	m map[string]*subScan
@@ -308,7 +308,7 @@ type subScan struct {
 // nothing until claudeSubagents has found it.
 func claudeModel(c proto.Conversation) claudeRan {
 	subs.Lock()
-	sc := subs.m[c.ID]
+	sc := subs.m[claudeKey(c)]
 	subs.Unlock()
 
 	if sc == nil {

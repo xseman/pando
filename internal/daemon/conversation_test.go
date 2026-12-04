@@ -420,6 +420,16 @@ func TestClaudeSubagents(t *testing.T) {
 	if r := claudeRuns(link); r.hitLimit == nil {
 		t.Fatal("a limit after the move")
 	}
+
+	// Claude can set the link aside and start a transcript of its own in the
+	// profile it moved to: that one is read, not the one it left.
+	moved := proto.Conversation{Agent: "claude", ID: "conv-s", Env: []string{"CLAUDE_CONFIG_DIR=" + t.TempDir()}}
+	mustWrite(t, filepath.Join(claudeDirIn(moved.Env), "projects", "-ws", "conv-s.jsonl"), reply("claude-opus-5-5", "high"))
+	claudeSubagents(moved, now)
+
+	if r := claudeModel(moved); r.model != "claude-opus-5-5" || r.hitLimit != nil {
+		t.Fatalf("the transcript in the profile it moved to: %+v %+v", r, r.hitLimit)
+	}
 }
 
 // A limit message names its reset in its own zone, a time alone the next
