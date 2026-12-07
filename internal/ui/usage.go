@@ -620,11 +620,10 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 		}
 
 		switch r.kind {
-		case usGap: // a dashed rule from the name column
-			indent := ifElse(wide, 5, 3)
-			rule := strings.Repeat("╌", max(rw-indent-1, 0))
+		case usGap: // a dashed rule, a cell in from either side
+			rule := strings.Repeat("╌", max(rw-2, 0))
 
-			return draw(rw, nil, []seg{sg(blank(indent), plain), sg(rule, fg(pal.tabBorder))})
+			return draw(rw, nil, []seg{sg(" ", plain), sg(rule, fg(pal.tabBorder))})
 
 		case usHead:
 			var flags []string
