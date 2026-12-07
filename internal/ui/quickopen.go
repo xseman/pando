@@ -665,7 +665,7 @@ func (q *quickOpenState) allSessions(m *Model, text bool) []item {
 // Sessions tree with every project open and no Pinned pane, found as its
 // filter finds (hits); "@idle" and "!claude" narrow the sessions by state
 // and agent, a project staying with those left. A project is a heading with
-// a rule to its count of sessions, a blank row over it; its worktrees and
+// its count of sessions at the right, a blank row over it; its worktrees and
 // their sessions are indented under it. Browsing, the sessions shown last
 // come first (recentSessions), the newest selected: ⏎ goes back to it, else
 // the session on screen is. The worktrees with no session fold into one row
@@ -776,7 +776,7 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 			}
 
 			if n := projectSessions(rows, i); n > 0 {
-				it.right, it.rule = []seg{sg(strconv.Itoa(n), dim)}, true
+				it.right = []seg{sg(strconv.Itoa(n), dim)}
 			}
 
 			if r.project != "" { // "other" is no place to go

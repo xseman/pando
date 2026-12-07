@@ -482,8 +482,8 @@ The tab's keys sit in the bottom edge (`qoHints`).
 - Sessions is the Sessions tree (`treeRows` with every project open), with
   no chevrons, captions, Pinned pane or subagents: the projects with a
   session awake in their order, the 3 used last, the rest A–Z, one with no
-  session dimmed. A project is a heading with a rule to its count of
-  sessions (`item.rule`), a blank row over it, the projects with no session
+  session dimmed. A project is a heading with its count of
+  sessions at the right, a blank row over it, the projects with no session
   a tight list; its worktrees are indented 2 under it and their sessions 4.
   Browsing, a project's worktrees with no session fold into one dim row,
   `⏎` unfolds them for this quick open with the first selected
