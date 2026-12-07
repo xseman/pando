@@ -229,7 +229,8 @@ func (d *Daemon) accounts() []proto.Account {
 		for _, env := range d.state.Seen[agent] {
 			if _, ok := account(out, agent, env); !ok && len(env) > 0 {
 				_, dir, _ := strings.Cut(env[0], "=")
-				out = append(out, proto.Account{Agent: agent, Name: d.state.ProfileName(agent, env, proto.ConfigName(agent, dir)), Env: env})
+				name := proto.ConfigName(agent, dir, accountNames(out, agent))
+				out = append(out, proto.Account{Agent: agent, Name: d.state.ProfileName(agent, env, name), Env: env})
 			}
 		}
 	}
@@ -237,6 +238,19 @@ func (d *Daemon) accounts() []proto.Account {
 	ordered(out, d.state.Order, d.state.AgentOrder)
 
 	return out
+}
+
+// accountNames are the names agent's accounts go by.
+func accountNames(accounts []proto.Account, agent string) []string {
+	var names []string
+
+	for _, a := range accounts {
+		if a.Agent == agent {
+			names = append(names, a.Name)
+		}
+	}
+
+	return names
 }
 
 // ordered sorts accounts, grouped by agent in the order agents gives, the ones

@@ -437,10 +437,11 @@ type Account struct {
 
 // ConfigName is what agent's config directory dir goes by where no profile
 // names it: its name without the leading dot and the agent's name before a
-// dash, "work" for ~/.claude-work; the directory's name when that leaves none.
-func ConfigName(agent, dir string) string {
+// dash, "work" for ~/.claude-work; the directory's name when that leaves none
+// or one of taken, the names its other accounts go by, so a name picks one.
+func ConfigName(agent, dir string, taken []string) string {
 	base := filepath.Base(dir)
-	if name := strings.TrimPrefix(strings.TrimPrefix(base, "."), agent+"-"); name != "" {
+	if name := strings.TrimPrefix(strings.TrimPrefix(base, "."), agent+"-"); name != "" && !slices.Contains(taken, name) {
 		return name
 	}
 

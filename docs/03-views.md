@@ -365,7 +365,8 @@ session that opens the `shell` setting. The harnesses of the three newest
 sessions come first, under _recently opened_. An agent with profiles asks which
 (`profilePicker`): _default_, its `[profiles.<agent>]`, then the configs the
 daemon saw it run in or found (`seen_env`) that no profile sets (`profiles`),
-named as in Usage (`proto.ConfigName`: `~/.claude-work` is _work_); the choice
+named as in Usage (`proto.ConfigName`: `~/.claude-work` is _work_, its directory's name where
+another goes by that); the choice
 goes in `session.new`'s `env`. A profile is a block (`roomRows`): its name over its plan beside a row per window,
 a meter, the share and the reset; one whose limits are not current has its
 note's word under its plan, or the whole note with no limits known; a blank

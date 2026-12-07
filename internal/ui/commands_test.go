@@ -1508,6 +1508,16 @@ func TestNewSessionProfile(t *testing.T) {
 		t.Fatalf("claude asks for the profile: %+v", m.modal)
 	}
 
+	// A seen config whose short name a profile already goes by goes by its
+	// directory's, so a name picks one config.
+	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"work": {"CLAUDE_CONFIG_DIR=/opt/work"}}}
+
+	newClaude()
+
+	if !slices.Equal(labels(m), []string{"default", "work", ".claude-work", "nike"}) {
+		t.Fatalf("a taken name: %v", labels(m))
+	}
+
 	checkWidths(t, m)
 }
 

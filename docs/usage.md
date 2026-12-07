@@ -475,7 +475,8 @@ plan; with none known it is listed after the others with why (`paused`,
 profile; narrower its name is green. An agent has a sign-in per config: _default_,
 each of its `[profiles]` that sets its config directory (`CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`), and every config pando found, by its directory without the
-agent's name: `~/.claude-work` is _work_. A profile that sets
+agent's name: `~/.claude-work` is _work_, or _.claude-work_ when a profile
+already goes by _work_. A profile that sets
 anything else runs on the default's sign-in and is not listed.
 
 | Key      | Does                                                              |

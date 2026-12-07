@@ -2476,12 +2476,23 @@ func (m *Model) profiles(agent string) []profile {
 	for _, env := range m.st.Seen[agent] {
 		if !slices.ContainsFunc(out, func(p profile) bool { return slices.Equal(p.env, env) }) {
 			_, dir, _ := strings.Cut(env[0], "=")
+			name := proto.ConfigName(agent, dir, profileNames(out))
 
-			out = append(out, profile{name: m.st.ProfileName(agent, env, proto.ConfigName(agent, dir)), hint: "seen", env: env})
+			out = append(out, profile{name: m.st.ProfileName(agent, env, name), hint: "seen", env: env})
 		}
 	}
 
 	return out
+}
+
+// profileNames are the names profiles go by.
+func profileNames(profiles []profile) []string {
+	names := make([]string, len(profiles))
+	for i, p := range profiles {
+		names[i] = p.name
+	}
+
+	return names
 }
 
 // canMove reports a session whose agent can continue its conversation in
@@ -2682,14 +2693,16 @@ func (m *Model) runsIn(s *proto.Session) string {
 	}
 
 	for _, p := range profiles {
-		if p.hint != "seen" && slices.Equal(slices.Sorted(slices.Values(p.env)), now) {
+		if slices.Equal(slices.Sorted(slices.Values(p.env)), now) {
 			return p.name
 		}
 	}
 
 	_, dir, _ := strings.Cut(now[0], "=") // a config no profile names, as Usage calls it
 
-	return m.st.ProfileName(s.Conversation.Agent, now, proto.ConfigName(s.Conversation.Agent, dir))
+	name := proto.ConfigName(s.Conversation.Agent, dir, profileNames(profiles))
+
+	return m.st.ProfileName(s.Conversation.Agent, now, name)
 }
 
 // moveProfile asks which profile session id's agent continues in. The agent

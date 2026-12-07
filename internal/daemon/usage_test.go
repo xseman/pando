@@ -995,3 +995,23 @@ func checkLimits(t *testing.T, limits []proto.Limit) {
 		}
 	}
 }
+
+// TestAccountNames gives a seen config whose short name a profile already
+// goes by its directory's name: session.profile picks an account by name.
+func TestAccountNames(t *testing.T) {
+	usageSources["myagent"] = func(context.Context, []string) (string, []proto.Limit, error) { return "", nil, nil }
+
+	t.Cleanup(func() { delete(usageSources, "myagent") })
+
+	d := &Daemon{}
+	d.state.Agents = map[string][]string{"myagent": {"sh"}}
+	d.state.ResumeEnv = map[string][]string{"myagent": {"CONF"}}
+	d.state.Settings.Profiles = map[string]map[string][]string{"myagent": {"work": {"CONF=/opt/work"}}}
+	d.state.Seen = map[string][][]string{"myagent": {{"CONF=/home/u/.myagent-work"}, {"CONF=/home/u/.myagent-play"}}}
+
+	accounts := d.accounts()
+
+	if got, want := accountNames(accounts, "myagent"), []string{"default", "work", ".myagent-work", "play"}; !slices.Equal(got, want) {
+		t.Fatalf("account names %q, want %q", got, want)
+	}
+}
