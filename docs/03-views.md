@@ -171,7 +171,7 @@ re-roots Explorer and Source Control to its worktree.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━  its border, heavy in tab_border
 ▾ ◐ repo +⎇ New Worktree  project: most demanding session's glyph (· none), button (hover)
    ⌂ main + New Session  ↺ Resume ▥ 2  the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit before the count is left out), session count
- ⊙ ├─ ◐ claude · fix   running ✕       ⊙ pinned, ✕ kills it (hover)
+ ⊙ ├─ ◐ claude · fix   running ⇆ ✕     ⊙ pinned, ⇆ Move to Profile where it can move, ✕ kills it (hover)
    │  ↳ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↳ grok · review the diff`, `Subagent.Agent`) names no profile
    │  ↻ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
    └─ ○ shell            3h   idle since (shortAgo); a shell says shell, other states their word
@@ -392,7 +392,8 @@ Terminal panel.
 
 _Move to Profile…_ (`moveProfile`) shows where the daemon knows the session's
 conversation, its agent has a `[resume_id]` and another profile to go to
-(`canMove`): the other profiles, then `session.profile`.
+(`canMove`): the other profiles, then `session.profile`. Its row's `⇆`, on
+hover before its `✕`, opens the same picker.
 
 ## Terminal
 

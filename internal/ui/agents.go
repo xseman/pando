@@ -1676,8 +1676,8 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		pin := acts[0]
 		_, onPin := hit([]rowAction{pin}, mx)
 		onPin = onPin && y == hover
-		_, onKill := hit(acts[1:], mx)
-		onKill = onKill && y == hover
+		btn, onButton := hit(acts[1:], mx)
+		onButton = onButton && y == hover
 
 		gutter := sg("   ", dim)
 
@@ -1788,11 +1788,11 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			right, kill = strings.TrimSuffix(right, " "), drawActions(acts[1:], mx)
 		}
 
-		if onKill {
-			m.tip = acts[1].tip
+		if onButton {
+			m.tip = btn.tip
 		}
 
-		if y == hover && !onPin && !onKill {
+		if y == hover && !onPin && !onButton {
 			tip := m.harnessOf(&r.s) + "\n" + runsOn(r.s.Model, r.s.Effort)
 			if limited(r.s) {
 				tip += "\n" + r.s.HitLimit.Message
@@ -2923,7 +2923,8 @@ func wsRight(m *Model, r agRow, rw int) string {
 // project heading holding its checkout all three, as glyphs with a tip, and
 // either's Split Sessions with two sessions or more; a
 // session's are its pin, in the gutter before it, and its ✕ at the row's
-// right end, x's kill, as a linked worktree's ✕ is x's delete, last after
+// right end, x's kill, after Move to Profile where it can move (canMove),
+// as a linked worktree's ✕ is x's delete, last after
 // its session count. On a row w cells wide a
 // button that would run into the row's right end is left out, whole.
 func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
@@ -2933,7 +2934,16 @@ func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 			pin.g = icPinned
 		}
 
-		return []rowAction{pin, a.killAction(r, w)}
+		kill := a.killAction(r, w)
+		if !m.canMove(&r.s) {
+			return []rowAction{pin, kill}
+		}
+
+		move := rowAction{g: icProfile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(r.s.ID) }}
+		move.w = ansi.StringWidth(move.label())
+		move.x = kill.x - move.w
+
+		return []rowAction{pin, move, kill}
 	}
 
 	head := " " + chevron(!r.closed) + "· " + agLabel(r) // any status glyph is a cell and a space

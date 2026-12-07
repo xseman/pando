@@ -444,8 +444,9 @@ var (
 	icMainWt     = glyph{"home", "\ueb06", "⌂", ""}           // a project's own checkout
 	icLinkedWt   = glyph{"source-control", "\uea68", "⑂", ""} // a linked worktree of it
 	icResume     = glyph{"comment-discussion", "\ueac7", "↺", ""}
-	icPin        = glyph{"pin", "\ueb2b", "⊙", ""}    // a session's pin button
-	icPinned     = glyph{"pinned", "\ueba0", "⊙", ""} // a pinned session's
+	icPin        = glyph{"pin", "\ueb2b", "⊙", ""}     // a session's pin button
+	icPinned     = glyph{"pinned", "\ueba0", "⊙", ""}  // a pinned session's
+	icProfile    = glyph{"account", "\ueb99", "⇆", ""} // a session's Move to Profile button
 	icDatabase   = glyph{"database", "\ueace", "Databases", "💾"}
 	icTable      = glyph{"table", "\uebb7", "▦", ""}
 	icView       = glyph{"eye", "\uea70", "◫", ""} // a view of a database: rows read, never written
@@ -456,7 +457,7 @@ var (
 		icAdd, icRemove, icDiscard, icWorktree, icSparkle, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icOptions, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
-		icMainWt, icLinkedWt, icResume, icPin, icPinned, icWrap, icGitHub, icPR, icPRDraft, icPRNew, icIssue, icBell, icBellDot, icCheckAll,
+		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icWrap, icGitHub, icPR, icPRDraft, icPRNew, icIssue, icBell, icBellDot, icCheckAll,
 		icMerge, icCompare, icComment, icPRClosed, icReopen, icDatabase, icTable, icView, icCustom, icUsage,
 	}
 )

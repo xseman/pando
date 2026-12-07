@@ -366,6 +366,23 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("move picker %+v", m.modal)
 	}
 
+	// The session's row offers the same picker on hover, before its ✕.
+	m.modal = nil
+	rows := m.ag.rows(m)
+	sess := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
+	w := m.bodyW(viewAgents)
+
+	acts := m.ag.actions(m, rows[sess], w)
+	if len(acts) != 3 || acts[1].g != icProfile || acts[2].g != icClose || acts[1].x+acts[1].w != acts[2].x {
+		t.Fatalf("a movable session's buttons %+v", acts)
+	}
+
+	acts[1].run(m)
+
+	if m.modal == nil || len(m.modal.items) != 1 {
+		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
+	}
+
 	// A profile is told by all it sets, not by its config alone: one that
 	// sets no config is not the default, and a session in it can go there.
 	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"fast": {"ANTHROPIC_MODEL=x"}}}
@@ -390,6 +407,10 @@ func TestProfileRoom(t *testing.T) {
 
 	if m.modal != nil || m.canMove(m.session(id)) {
 		t.Fatal("a session with no conversation known can be moved")
+	}
+
+	if acts := m.ag.actions(m, m.ag.rows(m)[sess], w); len(acts) != 2 || acts[1].g != icClose {
+		t.Fatalf("an unmovable session's buttons %+v", acts)
 	}
 }
 
