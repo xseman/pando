@@ -353,7 +353,7 @@ const (
 	usHead  = iota // the heading: "by use" and "auto" while on
 	usLimit        // an account's limit on a window
 	usNote         // an account with no limits known, and why
-	usGap          // the blank before the notes
+	usGap          // the blank between two accounts
 )
 
 // usRow is a row of the view. acct is the account it is about; solo marks an
@@ -475,8 +475,9 @@ func pools(a proto.Account) []string {
 // (Peak) first, a block per pool, the plan's own first, and in it a row per
 // window, shortest first, under a heading that says the sort and the
 // switch. A model's own allowance is a tick on the row of its window it
-// shares, else a row of its own. The accounts with no limits known follow
-// after a blank, each saying why. A filter keeps the accounts it matches.
+// shares, else a row of its own. The accounts with no limits known follow,
+// each saying why; a blank goes between two accounts. A filter keeps the
+// accounts it matches.
 func (v *usageView) rows(m *Model) []usRow {
 	q := strings.ToLower(m.query(viewUsage))
 	count := map[string]int{}
@@ -508,6 +509,10 @@ func (v *usageView) rows(m *Model) []usRow {
 	slices.SortStableFunc(wins, func(x, y string) int { return cmp.Compare(windowSpan(x), windowSpan(y)) })
 
 	for _, a := range shown {
+		if len(a.Limits) > 0 && len(out) > 1 {
+			out = append(out, usRow{kind: usGap})
+		}
+
 		for _, pool := range pools(a) {
 			block := len(out)
 
@@ -529,15 +534,13 @@ func (v *usageView) rows(m *Model) []usRow {
 		}
 	}
 
-	gap := len(out) > 1
-
 	for _, a := range shown {
 		if len(a.Limits) > 0 {
 			continue
 		}
 
-		if gap {
-			out, gap = append(out, usRow{kind: usGap}), false
+		if len(out) > 1 {
+			out = append(out, usRow{kind: usGap})
 		}
 
 		out = append(out, usRow{kind: usNote, acct: a, solo: count[a.Agent] == 1})
@@ -1017,10 +1020,11 @@ func (v *usageView) dropSlots(m *Model, rows []usRow) []int {
 
 	for i, r := range rows {
 		switch {
-		case r.inert():
-			flush()
+		case r.inert(): // the blanks between its accounts keep one mark
 		case on(r):
 			first, last = ifElse(first < 0, i, first), i
+		default:
+			flush()
 		}
 	}
 

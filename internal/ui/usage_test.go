@@ -66,12 +66,12 @@ func TestUsageView(t *testing.T) {
 		kinds[i] = r.kind
 	}
 
-	if want := []int{usHead, usLimit, usLimit, usLimit, usLimit}; !slices.Equal(kinds, want) {
+	if want := []int{usHead, usLimit, usLimit, usGap, usLimit, usGap, usLimit}; !slices.Equal(kinds, want) {
 		t.Fatalf("rows %v, want %v", kinds, want)
 	}
 
-	if len(rows[2].ticks) != 1 || rows[2].ticks[0].Percent != 18 || !rows[4].solo || rows[1].solo || strings.Contains(out, " 18% ") || strings.Contains(out, "lapsed") || strings.Contains(out, "Max 5x") {
-		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share, the stale reason or a plan drawn:\n%s", rows[2], rows[4], rows[1], out)
+	if len(rows[2].ticks) != 1 || rows[2].ticks[0].Percent != 18 || !rows[6].solo || rows[1].solo || strings.Contains(out, " 18% ") || strings.Contains(out, "lapsed") || strings.Contains(out, "Max 5x") {
+		t.Fatalf("7d row %+v, codex %+v, the first %+v, a tick's share, the stale reason or a plan drawn:\n%s", rows[2], rows[6], rows[1], out)
 	}
 
 	view := strings.Split(m.View().Content, "\n")
@@ -839,7 +839,7 @@ func TestUsagePools(t *testing.T) {
 		t.Fatalf("a pool's rows:\n%s", strings.Join(lines, "\n"))
 	}
 
-	if rows := m.us.rows(m); rows[5].pool != "Gemini" || rows[6].pool != "Gemini" || rows[6].lim.Window != "7d" || rows[7].pool != "Claude and GPT" {
+	if rows := m.us.rows(m); rows[8].pool != "Gemini" || rows[9].pool != "Gemini" || rows[9].lim.Window != "7d" || rows[10].pool != "Claude and GPT" {
 		t.Fatalf("the pools' rows %+v", rows)
 	}
 }
