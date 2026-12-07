@@ -353,7 +353,7 @@ const (
 	usHead  = iota // the heading: "by use" and "auto" while on
 	usLimit        // an account's limit on a window
 	usNote         // an account with no limits known, and why
-	usGap          // the blank between two accounts
+	usGap          // the rule between two accounts
 )
 
 // usRow is a row of the view. acct is the account it is about; solo marks an
@@ -476,7 +476,7 @@ func pools(a proto.Account) []string {
 // window, shortest first, under a heading that says the sort and the
 // switch. A model's own allowance is a tick on the row of its window it
 // shares, else a row of its own. The accounts with no limits known follow,
-// each saying why; a blank goes between two accounts. A filter keeps the
+// each saying why; a dashed rule goes between two accounts. A filter keeps the
 // accounts it matches.
 func (v *usageView) rows(m *Model) []usRow {
 	q := strings.ToLower(m.query(viewUsage))
@@ -620,8 +620,12 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 		}
 
 		switch r.kind {
-		case usGap:
-			return draw(rw, nil, nil)
+		case usGap: // a dashed rule from the name column
+			indent := ifElse(wide, 5, 3)
+			rule := strings.Repeat("╌", max(rw-indent-1, 0))
+
+			return draw(rw, nil, []seg{sg(blank(indent), plain), sg(rule, fg(pal.tabBorder))})
+
 		case usHead:
 			var flags []string
 
@@ -1020,7 +1024,7 @@ func (v *usageView) dropSlots(m *Model, rows []usRow) []int {
 
 	for i, r := range rows {
 		switch {
-		case r.inert(): // the blanks between its accounts keep one mark
+		case r.inert(): // the rules between its accounts keep one mark
 		case on(r):
 			first, last = ifElse(first < 0, i, first), i
 		default:

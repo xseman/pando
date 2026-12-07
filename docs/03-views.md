@@ -732,18 +732,18 @@ first naming the account with the agent's mark, then the window, a meter, the
 share and the reset. The names and the windows share a column each, so meters
 line up across agents; each pool (`Limit.Pool`) is a block after its
 account's own, named after it, by the pool alone for an agent's only account
-(`pools`, `usRow.label`), a blank between two accounts. Accounts with no
+(`pools`, `usRow.label`), a dashed `╌` rule between two accounts. Accounts with no
 limits known follow.
 
 ```text
                                        by use auto  usHead, always: a drop before the first account marks it
  ✳ ● default        5h  ━━━━━━━━╾──────  40%  2h 20m  usLimit: agentMark, ● State.Active's from usWide (50)
                     7d  ━━━┃━━━━━━━━━━─  96%   2d 2h  the block's next rows leave the name blank; ┃ a model's own (ticks)
-                                                    usGap: between two accounts
+     ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  usGap: between two accounts, from the name column, tab_border
  ✳   work           7d  ━━━━━━━━━━━━━━━ 100%  2d 19h  a stale name in the warning color, why in the tip
-
+     ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  ✦   Gemini         5h  ━━╾────────────  12%  3h 10m  a pool of an only account: its name alone
-
+     ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  ✳   nike           paused · sign-in lapsed         usNote: Account.Note, no limits known
 ```
 

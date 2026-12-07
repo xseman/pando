@@ -52,7 +52,7 @@ func TestUsageView(t *testing.T) {
 
 	out := checkWidths(t, m)
 	for _, want := range []string{
-		"Sessions  Usage", " 5h ", " 7d ", " 30d ", "✳ de…", "✳ .c…", "◎ de…", " 40% ", " 96% ", "┃", "2d 2h", " 30% ",
+		"Sessions  Usage", "╌╌╌", " 5h ", " 7d ", " 30d ", "✳ de…", "✳ .c…", "◎ de…", " 40% ", " 96% ", "┃", "2d 2h", " 30% ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("no %q:\n%s", want, out)
