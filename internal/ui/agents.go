@@ -2715,23 +2715,50 @@ func (m *Model) moveProfile(id string) tea.Cmd {
 	}
 
 	c := s.Conversation
-	profiles := m.profiles(c.Agent)
-	now := runsWith(s, profiles, m.st.ResumeEnv[c.Agent])
-
-	others := slices.DeleteFunc(profiles, func(p profile) bool { return slices.Equal(slices.Sorted(slices.Values(p.env)), now) })
 	resume := slices.Clone(m.st.ResumeID[c.Agent])
 
 	for i, a := range resume {
 		resume[i] = strings.ReplaceAll(a, "{id}", c.ID)
 	}
 
-	m.modal = m.profileModal("Move Session to Profile", c.Agent, s.Workspace, resume, others, func(p profile) func(*Model) tea.Cmd {
-		return func(*Model) tea.Cmd {
-			return tea.Batch(flash("moving the session to "+p.name+"…", false), do("session.profile", proto.SessionProfileParams{ID: id, Env: p.env}))
-		}
+	m.modal = m.profileModal("Move Session to Profile", c.Agent, s.Workspace, resume, m.movesTo(s), func(p profile) func(*Model) tea.Cmd {
+		return moveTo(id, p)
 	})
 
 	return nil
+}
+
+// moveMenu is moveProfile as a dropdown at x, y, the profiles by name
+// alone: the session row's ⇆ opens it under the pointer.
+func (m *Model) moveMenu(id string, x, y int) tea.Cmd {
+	s := m.session(id)
+	if !m.canMove(s) {
+		return nil
+	}
+
+	var items []item
+	for _, p := range m.movesTo(s) {
+		items = append(items, item{label: p.name, run: moveTo(id, p)})
+	}
+
+	return m.menuOf(items, x, y)
+}
+
+// movesTo are the profiles session s's agent can move to: all but the one
+// it runs in.
+func (m *Model) movesTo(s *proto.Session) []profile {
+	agent := s.Conversation.Agent
+	profiles := m.profiles(agent)
+	now := runsWith(s, profiles, m.st.ResumeEnv[agent])
+
+	return slices.DeleteFunc(profiles, func(p profile) bool { return slices.Equal(slices.Sorted(slices.Values(p.env)), now) })
+}
+
+// moveTo moves session id to profile p (session.profile).
+func moveTo(id string, p profile) func(*Model) tea.Cmd {
+	return func(*Model) tea.Cmd {
+		return tea.Batch(flash("moving the session to "+p.name+"…", false), do("session.profile", proto.SessionProfileParams{ID: id, Env: p.env}))
+	}
 }
 
 // homeEnv is KEY=VALUE env with a leading ~ in each value expanded, as a
@@ -2952,7 +2979,7 @@ func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 			return []rowAction{pin, kill}
 		}
 
-		move := rowAction{g: icProfile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(r.s.ID) }}
+		move := rowAction{g: icProfile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveMenu(r.s.ID, m.mouseX, m.mouseY+1) }}
 		move.w = ansi.StringWidth(move.label())
 		move.x = kill.x - move.w
 

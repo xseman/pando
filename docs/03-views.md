@@ -394,7 +394,8 @@ Terminal panel.
 _Move to Profile…_ (`moveProfile`) shows where the daemon knows the session's
 conversation, its agent has a `[resume_id]` and another profile to go to
 (`canMove`): the other profiles, then `session.profile`. Its row's `⇆`, on
-hover before its `✕`, opens the same picker.
+hover before its `✕`, lists them by name in a dropdown under the pointer
+(`moveMenu`).
 
 ## Terminal
 

@@ -366,7 +366,8 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("move picker %+v", m.modal)
 	}
 
-	// The session's row offers the same picker on hover, before its ✕.
+	// The session's row offers the same profiles on hover, before its ✕, as
+	// a dropdown at the pointer.
 	m.modal = nil
 	rows := m.ag.rows(m)
 	sess := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
@@ -377,9 +378,10 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("a movable session's buttons %+v", acts)
 	}
 
+	m.mouseX, m.mouseY = 7, 4
 	acts[1].run(m)
 
-	if m.modal == nil || len(m.modal.items) != 1 {
+	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" || m.modal.x != 7 || m.modal.y != 5 {
 		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
 	}
 
