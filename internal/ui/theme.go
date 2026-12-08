@@ -116,7 +116,7 @@ var (
 		blockedBg: hex("#edd4d4"), limitBg: hex("#f0e2c8"), doneBg: hex("#e2d9e8"),
 		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
 		// Zed's slider over no track: a rule down it, its border.
-		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#efefef"),
+		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#e4e4e4"),
 		tabBorder: hex("#e4e4e4"), panelBorder: hex("#dddddd"),
 		sashHover: hex("#8a8a8a"), whitespace: hex("#d3d3d3"), indentGuide: hex("#919191"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"),
