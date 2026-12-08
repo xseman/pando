@@ -418,8 +418,8 @@ func TestTabChips(t *testing.T) {
 		labels = append(labels, t.label)
 	}
 
-	if !strings.Contains(labels[0], "◐") || strings.Contains(labels[1], "◐") || strings.Contains(labels[2], "◐") ||
-		!strings.Contains(labels[3], "◐") || !strings.Contains(labels[4], "○") {
+	if !strings.Contains(labels[0], "⠋") || strings.Contains(labels[1], "⠋") || strings.Contains(labels[2], "⠋") ||
+		!strings.Contains(labels[3], "⠋") || !strings.Contains(labels[4], "○") {
 		t.Fatalf("agents' tabs show their state, shells' none: %q", labels)
 	}
 }

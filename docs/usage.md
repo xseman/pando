@@ -27,7 +27,7 @@ sessions in each worktree.
 app                      project: pando ~/code/app, or `a` in Sessions
 ├─ ⌂ main                its own checkout
 │  ├─ ○ shell            session: idle
-│  └─ ◐ claude           session: working
+│  └─ ⠋ claude           session: working
 └─ ⑂ feat-login          linked worktree, `w`
    └─ × claude           session: waits for you
 ```
@@ -98,7 +98,7 @@ checkout.
 │ SPACES │ Files Git ⌕    │ main.go │ notes.md   │ claude           │
 │ ▾ app  │ ▾ src          │                      │                  │
 │  ⌂ main│    main.go   M │   editor or diff     │   session        │
-│   ◐ fix│                │                      │   (its own PTY)  │
+│   ⠋ fix│                │                      │   (its own PTY)  │
 │  ⑂ feat│                ├──────────────────────┴──────────────────┤
 │   × ui │                │ Terminal panel                          │
 ├────────┴────────────────┴─────────────────────────────────────────┤
@@ -183,7 +183,7 @@ checkout.
   names the agent and its profile in the color the session's row shows, or
   `claude · default` on the agent's own.
 - The recurring jobs a claude, copilot, grok or agy session set up for itself
-  (`/loop`, `/every`, a cron) list under its row too, on `↻`: the cadence
+  (`/loop`, `/every`, a cron) list under its row too, on `∞`: the cadence
   and the first line of the prompt, until the agent cancels them or its
   process ends.
 - `alt+i` picks a saved prompt, a file in `~/.config/pando/prompts/`, by
@@ -201,10 +201,10 @@ checkout.
 | ---- | --------- | --------------------------------------------------------- |
 | `×`  | `blocked` | waits for you: a permission or a question                 |
 | `⊘`  | `limit`   | stopped at a plan limit, its plate says when it resets    |
-| `◐`  | `running` | works; it turns while it does                             |
-| `◐`  | `shell`   | at its prompt, a shell command running under it (blue)    |
+| `⠋`  | `running` | works; it turns while it does                             |
+| `⠋`  | `shell`   | at its prompt, a shell command running under it (blue)    |
 | `✓`  | `done`    | finished, not looked at yet                               |
-| `↻`  | `watch`   | between runs of a recurring job: its turns end unannounced |
+| `∞`  | `watch`   | between runs of a recurring job: its turns end unannounced |
 | `○`  | `idle`    | at its prompt                                             |
 | `◌`  | `asleep`  | stopped to free memory; opening it brings it back         |
 | `✕`  | `exited`  | failed (`exit N`); a clean exit closes the session        |
@@ -254,7 +254,7 @@ its background job and its `claude attach` together.
   that long: nobody typed into it, looked at it or saw it change. Blocked,
   working, a background command running, finished but not looked at yet (`✓`),
   or running something pando would not bring back, it stays awake, and so does
-  a plain shell, one with a recurring job (`↻`), which would stop with
+  a plain shell, one with a recurring job (`∞`), which would stop with
   it, and a claude with text typed into its input box and not sent. `sleep_after` in `config.toml`, or
   _Settings → Sessions_, sets the minutes; `0` turns it off.
 - Asleep (`◌`), its screen stays, its process and a claude's background job

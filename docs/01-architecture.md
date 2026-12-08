@@ -169,7 +169,7 @@ character. Output costs a sixth of the CPU it did.
 
 `Session.Status` is `blocked`, `running`, `idle`, `asleep` or `exited`; the TUI shows
 `idle` with `hit_limit` as limit, `idle` with `attention` as done, `idle` with `Schedules` as watch, and `running` with `shell` (a shell command
-under the worker, the screen not saying running) as shell, its ◐ blue. Each
+under the worker, the screen not saying running) as shell, its ⠋ blue. Each
 tick, `session.tick` decides:
 
 ```text

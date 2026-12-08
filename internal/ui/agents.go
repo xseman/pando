@@ -1227,8 +1227,8 @@ func shortAgo(t, now time.Time) string {
 }
 
 // sessionGlyph is herdr's status symbol set: × blocked on a permission or a
-// question, ◐ working (in the accent's blue on a shell command), ✓ done
-// (idle, unseen since it finished), ↻ between the runs of a recurring job, ○
+// question, ⠋ working (in the accent's blue on a shell command), ✓ done
+// (idle, unseen since it finished), ∞ between the runs of a recurring job, ○
 // idle, and ✕ for a process that exited with a code; ◌ asleep, nothing
 // running until it is opened.
 func sessionGlyph(s proto.Session) (string, color.Color) {
@@ -1238,15 +1238,15 @@ func sessionGlyph(s proto.Session) (string, color.Color) {
 	case s.Status == "blocked":
 		return "× ", pal.errc
 	case s.Shell:
-		return "◐ ", pal.accent
+		return "⠋ ", pal.accent
 	case s.Status == "running":
-		return "◐ ", pal.warn
+		return "⠋ ", pal.warn
 	case s.Status == "exited":
 		return "✕ ", pal.ignored
 	case limited(s):
 		return "⊘ ", pal.warn
 	case watching(s):
-		return "↻ ", pal.accent
+		return "∞ ", pal.accent
 	case s.Attention:
 		return "✓ ", pal.attention
 	}
@@ -1254,22 +1254,26 @@ func sessionGlyph(s proto.Session) (string, color.Color) {
 	return "○ ", pal.ok
 }
 
-// spinStep is how long a working session's ◐ holds each quarter turn: a
-// turn a second, every spinner on screen in step.
-const spinStep = 250 * time.Millisecond
+// spinFrames are a working session's braille spinner: unlike ◐, JetBrains
+// Mono has every frame, so no terminal draws it from a fallback font of its own.
+var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-// spinGlyph is glyph g at moment t: ◐ turned a quarter per spinStep, any
+// spinStep is how long a working session's ⠋ holds each frame: a turn a
+// second, every spinner on screen in step.
+const spinStep = 100 * time.Millisecond
+
+// spinGlyph is glyph g at moment t: ⠋ turned a frame per spinStep, any
 // other glyph as it is.
 func spinGlyph(g string, t time.Time) string {
-	rest, ok := strings.CutPrefix(g, "◐")
+	rest, ok := strings.CutPrefix(g, spinFrames[0])
 	if !ok {
 		return g
 	}
 
-	return []string{"◐", "◓", "◑", "◒"}[t.UnixMilli()/spinStep.Milliseconds()%4] + rest
+	return spinFrames[t.UnixMilli()/spinStep.Milliseconds()%int64(len(spinFrames))] + rest
 }
 
-// spin is glyph g of sessions ss as drawn now: ◐ turns while one of them
+// spin is glyph g of sessions ss as drawn now: ⠋ turns while one of them
 // works, with animations on.
 func (m *Model) spin(g string, ss ...proto.Session) string {
 	if !m.fx.on || !slices.ContainsFunc(ss, works) {
@@ -1283,7 +1287,7 @@ func (m *Model) spin(g string, ss ...proto.Session) string {
 // which has no screen to read, only while a program other than the shell is
 // in front; a prompt's echo or redraw reads as running for a moment too.
 func works(s proto.Session) bool {
-	if g, _ := sessionGlyph(s); g != "◐ " {
+	if g, _ := sessionGlyph(s); g != "⠋ " {
 		return false
 	}
 
@@ -1292,11 +1296,11 @@ func works(s proto.Session) bool {
 	return !plain || s.Program != "" && !slices.Contains(shells, s.Program)
 }
 
-// spinning reports a session whose ◐ turns.
+// spinning reports a session whose ⠋ turns.
 func (m *Model) spinning() bool { return m.fx.on && slices.ContainsFunc(m.mainSessions(), works) }
 
 // spinLater sends the next spinMsg while a session works, one at a time, on
-// the clock's spinStep boundaries, so no quarter turn is skipped.
+// the clock's spinStep boundaries, so no frame is skipped.
 func (m *Model) spinLater() tea.Cmd {
 	if m.spinWake || !m.spinning() {
 		return nil
@@ -1653,9 +1657,9 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				}
 			}
 
-			mark := "↳ "
+			mark := "↪ "
 			if r.job {
-				mark = "↻ "
+				mark = "∞ "
 			}
 
 			return markedRow(rule, rw, bg, []seg{sg("   "+guide+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)})

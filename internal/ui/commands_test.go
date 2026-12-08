@@ -414,8 +414,8 @@ func TestAgentNavigator(t *testing.T) {
 	_, cmd := m.Update(keyMsg("alt+t")) // ⌃t stays free for VS Code's Go to Symbol in Workspace
 	m.Update(cmd())                     // once the files are listed
 
-	head := "◐ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
-	if got := labels(m); !slices.Equal(got, []string{head, "    ○ shell", "    ◐ claude · fix"}) {
+	head := "⠋ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
+	if got := labels(m); !slices.Equal(got, []string{head, "    ○ shell", "    ⠋ claude · fix"}) {
 		t.Fatalf("navigator %q", got)
 	}
 
@@ -427,12 +427,12 @@ func TestAgentNavigator(t *testing.T) {
 
 	press(m, "backspace", "backspace", "backspace", "backspace", "s", "h", "e", "l", "l")
 
-	if got := labels(m); !slices.Equal(got, []string{head, "    ◐ claude · fix"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ⠋ claude · fix"}) {
 		t.Fatalf("@shell %q", got)
 	}
 
 	if _, c := sessionGlyph(m.sessions[len(m.sessions)-1]); c != pal.accent {
-		t.Fatalf("a shell's ◐ is %v, want the accent's blue", c)
+		t.Fatalf("a shell's ⠋ is %v, want the accent's blue", c)
 	}
 
 	press(m, "backspace", "backspace", "backspace", "backspace", "backspace", "i", "d", "l", "e")
@@ -4816,7 +4816,7 @@ func TestSpacesSchedules(t *testing.T) {
 	}
 
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
-	if l := strings.TrimSpace(ansi.Strip(lines[i+2])); l != "↻ */5 * * * * · Check the build" {
+	if l := strings.TrimSpace(ansi.Strip(lines[i+2])); l != "∞ */5 * * * * · Check the build" {
 		t.Fatalf("the job's row: %q", l)
 	}
 
@@ -4825,7 +4825,7 @@ func TestSpacesSchedules(t *testing.T) {
 	m.Update(sessionsMsg{s1})
 
 	lines = m.ag.lines(m, 40, m.bodyH(viewAgents))
-	if l := ansi.Strip(lines[i]); sessionState(s1) != "watch" || !strings.Contains(l, "↻ ") || !strings.HasSuffix(strings.TrimRight(l, " "), " watch") {
+	if l := ansi.Strip(lines[i]); sessionState(s1) != "watch" || !strings.Contains(l, "∞ ") || !strings.HasSuffix(strings.TrimRight(l, " "), " watch") {
 		t.Fatalf("the watching session's row: %q", l)
 	}
 
@@ -4850,7 +4850,7 @@ func TestSpacesSchedules(t *testing.T) {
 	}
 
 	idle := proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "idle"}
-	if g, _ := groupGlyph([]proto.Session{idle, s1}); g != "↻ " {
+	if g, _ := groupGlyph([]proto.Session{idle, s1}); g != "∞ " {
 		t.Fatalf("its project's symbol beside an idle one: %q", g)
 	}
 
@@ -4882,7 +4882,7 @@ func TestSpacesSubagents(t *testing.T) {
 		t.Fatalf("s1 stays on the guide past its subagent: %q", l)
 	}
 
-	if l := strings.TrimRight(ansi.Strip(lines[i+1]), " "); l != "   │  ↳ Explore · Trace session tabs" {
+	if l := strings.TrimRight(ansi.Strip(lines[i+1]), " "); l != "   │  ↪ Explore · Trace session tabs" {
 		t.Fatalf("the subagent's row: %q", l)
 	}
 

@@ -165,15 +165,15 @@ Sessions belong to worktrees, worktrees to projects. Switching a session
 re-roots Explorer and Source Control to its worktree.
 
 ```text
-▾ ◐ Pinned            1   a pane over the tree (pinPane): its strip, folds, stays on top
-▾ ◐ repo  ⌂ main       1   a pinned session's project heading (pinnedGroup), folds as pin:…, holds the checkout as the tree's
- ⊙ └─ ◐ claude · fix   running   pinned sessions in the order pinned, copies: each stays in the tree too
+▾ ⠋ Pinned            1   a pane over the tree (pinPane): its strip, folds, stays on top
+▾ ⠋ repo  ⌂ main       1   a pinned session's project heading (pinnedGroup), folds as pin:…, holds the checkout as the tree's
+ ⊙ └─ ⠋ claude · fix   running   pinned sessions in the order pinned, copies: each stays in the tree too
 ━━━━━━━━━━━━━━━━━━━━━━━━━━  its border, heavy in tab_border
-▾ ◐ repo +⎇ New Worktree  project: most demanding session's glyph (· none), button (hover)
+▾ ⠋ repo +⎇ New Worktree  project: most demanding session's glyph (· none), button (hover)
    ⌂ main + New Session  ↺ Resume ▥ 2  the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit before the count is left out), session count
- ⊙ ├─ ◐ claude · fix   running ⇆ ✕     ⊙ pinned, ⇆ Move to Profile where it can move, ✕ kills it (hover)
-   │  ↳ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↳ grok · review the diff`, `Subagent.Agent`) names no profile
-   │  ↻ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
+ ⊙ ├─ ⠋ claude · fix   running ⇆ ✕     ⊙ pinned, ⇆ Move to Profile where it can move, ✕ kills it (hover)
+   │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
+   │  ∞ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
    └─ ○ shell            3h   idle since (shortAgo); a shell says shell, other states their word
    └─ ○ work pr-737      2m   the profile it runs in off its agent's default (profileOf) in its color by its place in Usage, no fill (profileChip, profileColor), in a column before the name as wide as the longest profile among the sessions listed together, the default's name dimmed on an agent session beside them, none where they all run on the default (profileWidths); first letters with profile_initial or where the whole would leave a name under 12 cells
    ⑂ feat/x       1 ✕   linked worktree (dimmed), ✕ deletes it (hover)
@@ -190,7 +190,7 @@ re-roots Explorer and Source Control to its worktree.
      dotfiles  + ⎇       no session (bare): dimmed, no glyph, no fold, buttons as a heading holding its checkout
 ▾ ◌ super.dental  ⌂ main  asleep and opened in place (opened): its sessions under it, still A–Z
    └─ ◌ wails-v3     asleep
-▸ ◐ templates         1   folded by hand, here though a session works
+▸ ⠋ templates         1   folded by hand, here though a session works
 ```
 
 - A project heading holds its own checkout when that is its only worktree
@@ -248,8 +248,8 @@ A `Mode` (a permission mode not its profile's) goes before the status,
 dimmed; `bypass` is left out.
 
 - Rows roll up the most demanding glyph of what they hold (`groupGlyph`).
-- A working `◐` turns a quarter every `spinStep` (250 ms), in Sessions and on
-  tabs, every one in step (`spinGlyph`); `spinMsg` ticks only while one
+- A working `⠋` steps a braille frame every `spinStep` (100 ms), in Sessions
+  and on tabs, every one in step (`spinGlyph`); `spinMsg` ticks only while one
   works, and `animations = false` stops it. A plain shell, with no screen to
   read, turns only with a program other than itself in front (`works`): its
   prompt's echo reads as running for a moment. A server printing in one

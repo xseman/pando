@@ -63,7 +63,7 @@ func TestMorphCells(t *testing.T) {
 	}
 }
 
-// TestSpinner turns a working session's ◐ a quarter per spinStep, every
+// TestSpinner turns a working session's ⠋ a frame per spinStep, every
 // spinner in step, while animations are on; the ticker runs only while one
 // works, which a plain shell does only with a program other than itself in
 // front.
@@ -71,11 +71,11 @@ func TestSpinner(t *testing.T) {
 	t0 := time.UnixMilli(0)
 
 	var got []string
-	for i := range 5 {
-		got = append(got, spinGlyph("◐ ", t0.Add(time.Duration(i)*spinStep)))
+	for i := range 11 {
+		got = append(got, spinGlyph("⠋ ", t0.Add(time.Duration(i)*spinStep)))
 	}
 
-	if want := []string{"◐ ", "◓ ", "◑ ", "◒ ", "◐ "}; !slices.Equal(got, want) || spinGlyph("○ ", t0) != "○ " {
+	if want := []string{"⠋ ", "⠙ ", "⠹ ", "⠸ ", "⠼ ", "⠴ ", "⠦ ", "⠧ ", "⠇ ", "⠏ ", "⠋ "}; !slices.Equal(got, want) || spinGlyph("○ ", t0) != "○ " {
 		t.Fatalf("turns %v, want %v", got, want)
 	}
 
@@ -116,8 +116,8 @@ func TestSpinner(t *testing.T) {
 	m.Update(sessionsMsg(running))
 	m.Update(spinMsg{})
 
-	if m.spinning() || m.spinWake || m.spin("◐ ", running[0]) != "◐ " {
-		t.Fatal("animations off, ◐ stands still")
+	if m.spinning() || m.spinWake || m.spin("⠋ ", running[0]) != "⠋ " {
+		t.Fatal("animations off, ⠋ stands still")
 	}
 }
 

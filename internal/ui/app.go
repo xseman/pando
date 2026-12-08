@@ -347,7 +347,7 @@ type (
 	sessionsMsg   []proto.Session
 	tickMsg       struct{}
 	blinkMsg      struct{}
-	spinMsg       struct{} // turns every working session's ◐
+	spinMsg       struct{} // turns every working session's ⠋
 	flashMsg      struct {
 		text string
 		err  bool
