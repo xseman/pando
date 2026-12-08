@@ -45,94 +45,189 @@ colony with thousands of trunks on one root: many sessions, one daemon.
 
 Every GIF below is pando itself, recorded by `make demo`.
 
-## Agents in worktrees
-
-Projects → worktrees → sessions, one agent per branch. Sessions shows each
-one's state as it changes: working, waiting for a yes, done. Subagents and
-recurring jobs list under their session; an unused one sleeps until opened.
-[More](docs/usage.md#sessions)
-
-<p align="center"><img src="docs/demo/tui.gif" alt="three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×, pulsing), and the finished one's diff is reviewed and committed without leaving pando" width="820"></p>
-
-## Pick up where you left off
-
-`q` closes the TUI and leaves every agent running. Stop the daemon, start pando
-again: every session comes back and its agent continues the same conversation.
-[More](docs/usage.md#resume)
-
-<p align="center"><img src="docs/demo/resume.gif" alt="a claude conversation, pando closed and its daemon stopped; the next pando brings the session back and claude continues the same conversation" width="820"></p>
-
-## Review and commit in place
-
-VS Code's Source Control beside the session: diffs inline or side by side with
-word-level highlights, line-level staging, AI commit messages, GitLens-style
-history, merge conflicts with VS Code's accept actions.
-[More](docs/usage.md#review-and-commit)
-
-<p align="center"><img src="docs/demo/diff.gif" alt="a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message" width="820"></p>
-
-## GitHub without the browser
-
-Pull requests with their checks, issues and notifications through `gh`. A pull
-request opens as its rendered description or a diff, or checks out in a
-worktree of its own. [More](docs/usage.md#github)
-
-<p align="center"><img src="docs/demo/github.gif" alt="pull requests with their checks, one opened as its rendered description and as a diff, then checked out in a worktree of its own" width="820"></p>
-
-## An editor, not a pager
-
-Find & replace, format on save, folding, git blame, drafts that survive a
-restart, and any language server you configure. [More](docs/usage.md#editor)
+## Features
 
 <table>
-    <tr>
-        <td><strong>Language servers</strong><br><img src="docs/demo/lsp.gif" alt="the references peek, a code action, rename and completion, answered by gopls"></td>
-        <td><strong>Untitled buffers</strong><br><img src="docs/demo/edit.gif" alt="a sloppy Go file typed into an untitled buffer, saved with path completion, and tidied by gofmt on the way to disk"></td>
-    </tr>
-    <tr>
-        <td><strong>Vim mode · <code>vim_mode = true</code></strong><br><img src="docs/demo/vim.gif" alt="a method yanked in V-LINE, put above itself, and changed into another one in INSERT"></td>
-        <td><strong>Markdown</strong><br><img src="docs/demo/markdown.gif" alt="a README as source, rendered in place, then both side by side scrolling together"></td>
-    </tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Agents in worktrees
+
+Projects → worktrees → sessions, one agent per branch. Sessions shows each one's state as it changes: working, waiting for a yes, done. Subagents and recurring jobs list under their session; an unused one sleeps until opened.
+
+[Docs →](docs/usage.md#sessions)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/tui.gif" alt="three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×, pulsing), and the finished one's diff is reviewed and committed without leaving pando" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Pick up where you left off
+
+`q` closes the TUI and leaves every agent running. Stop the daemon, start pando again: every session comes back and its agent continues the same conversation.
+
+[Docs →](docs/usage.md#resume)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/resume.gif" alt="a claude conversation, pando closed and its daemon stopped; the next pando brings the session back and claude continues the same conversation" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Review and commit in place
+
+VS Code's Source Control beside the session: diffs inline or side by side with word-level highlights, line-level staging, AI commit messages, GitLens-style history, merge conflicts with VS Code's accept actions.
+
+[Docs →](docs/usage.md#review-and-commit)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/diff.gif" alt="a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### GitHub without the browser
+
+Pull requests with their checks, issues and notifications through `gh`. A pull request opens as its rendered description or a diff, or checks out in a worktree of its own.
+
+[Docs →](docs/usage.md#github)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/github.gif" alt="pull requests with their checks, one opened as its rendered description and as a diff, then checked out in a worktree of its own" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Language servers
+
+An editor, not a pager: references, code actions, rename and completion from any language server you configure.
+
+[Docs →](docs/usage.md#editor)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/lsp.gif" alt="the references peek, a code action, rename and completion, answered by gopls" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Untitled buffers
+
+Find &amp; replace, format on save, folding, git blame, and drafts that survive a restart.
+
+[Docs →](docs/usage.md#editor)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/edit.gif" alt="a sloppy Go file typed into an untitled buffer, saved with path completion, and tidied by gofmt on the way to disk" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Vim mode
+
+`vim_mode = true` turns the editor modal: NORMAL, INSERT, VISUAL and V-LINE, with yanks, puts and changes.
+
+[Docs →](docs/usage.md#editor)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/vim.gif" alt="a method yanked in V-LINE, put above itself, and changed into another one in INSERT" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Markdown
+
+A README as source, rendered in place, or both side by side scrolling together.
+
+[Docs →](docs/usage.md#editor)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/markdown.gif" alt="a README as source, rendered in place, then both side by side scrolling together" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Tables in a grid
+
+SQLite, Postgres, MariaDB and MySQL: filter, sort, edit, then submit the pending SQL in one transaction.
+
+[Docs →](docs/usage.md#databases)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/databases.gif" alt="a SQLite table sorted, filtered and edited in a grid, the pending SQL submitted in one transaction, then sqlite3 in the terminal and the form that adds a server" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Never hit a limit blind
+
+Plan limits of every claude and codex sign-in, a meter per limit window. Near a limit pando offers the profile with the most room.
+
+[Docs →](docs/usage.md#usage)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/usage.gif" alt="the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, each window sorted by use, then the profile picker with each one's room" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Editor groups
+
+Laid out like VS Code: editor groups, a bottom panel, draggable views, VS Code's themes and remappable keys.
+
+[Docs →](docs/usage.md#the-screen)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/groups.gif" alt="store.go split off into an editor group on the right, maximized and restored, then a shell session moved into a group under it, beside main.go" width="100%">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Quick open
+
+`ctrl+p` finds changed files, files and lines for a word, the Sessions tree and every command.
+
+[Docs →](docs/usage.md#the-screen)
+
+</td>
+<td width="50%">
+    <img src="docs/demo/quickopen.gif" alt="quick open listing changed files, then files and lines for a word, the lines under their files on the Text tab, the Sessions tree and the commands" width="100%">
+</td>
+</tr>
 </table>
 
-## Tables in a grid
+**Also in the box:**
 
-SQLite, Postgres, MariaDB and MySQL: filter, sort, edit, then submit the
-pending SQL in one transaction. [More](docs/usage.md#databases)
-
-<p align="center"><img src="docs/demo/databases.gif" alt="a SQLite table sorted, filtered and edited in a grid, the pending SQL submitted in one transaction, then sqlite3 in the terminal and the form that adds a server" width="820"></p>
-
-## Never hit a limit blind
-
-Plan limits of every claude and codex sign-in, a meter per limit window. Near a
-limit pando offers the profile with the most room. [More](docs/usage.md#usage)
-
-<p align="center"><img src="docs/demo/usage.gif" alt="the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, each window sorted by use, then the profile picker with each one's room" width="820"></p>
-
-## Laid out like VS Code
-
-Editor groups, a bottom panel, draggable views, VS Code's themes and
-remappable keys. [More](docs/usage.md#the-screen)
-
-<table>
-    <tr>
-        <td><strong>Editor groups</strong><br><img src="docs/demo/groups.gif" alt="store.go split off into an editor group on the right, maximized and restored, then a shell session moved into a group under it, beside main.go"></td>
-        <td><strong>Quick open · <code>ctrl+p</code></strong><br><img src="docs/demo/quickopen.gif" alt="quick open listing changed files, then files and lines for a word, the lines under their files on the Text tab, the Sessions tree and the commands"></td>
-    </tr>
-</table>
-
-## Everything else
-
-|                    |                                                                                     |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| **Explorer**       | the worktree's files with git decorations                                           |
-| **Search**         | workspace search & replace through `rg`                                             |
-| **Revisions**      | a file's history stepped through as diffs                                           |
-| **Customizations** | an agent's skills, instructions, hooks, MCP servers and plugins in this worktree    |
-| **Saved prompts**  | `alt+i` picks one from `~/.config/pando/prompts/`                                   |
-| **CLI and API**    | JSON over a unix socket; `pando skill` prints the guide an agent reads first        |
-| **Instances**      | `pando --instance work` runs a separate pando                                       |
-| **Self-update**    | verified against the release's checksums, on Linux and macOS                        |
+- **Explorer**: the worktree's files with git decorations.
+- **Search**: workspace search &amp; replace through `rg`.
+- **Revisions**: a file's history stepped through as diffs.
+- **Customizations**: an agent's skills, instructions, hooks, MCP servers and plugins in this worktree.
+- **Saved prompts**: `alt+i` picks one from `~/.config/pando/prompts/`.
+- **CLI and API**: JSON over a unix socket; `pando skill` prints the guide an agent reads first.
+- **Instances**: `pando --instance work` runs a separate pando.
+- **Self-update**: verified against the release's checksums, on Linux and macOS.
 
 ## How it works
 
