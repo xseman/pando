@@ -1320,13 +1320,20 @@ func (m *Model) editorStrip(w int) string {
 			}
 		}
 
-		if t.active && m.focus != offMain { // the group with the keyboard: its tab on a plate, as Sessions' on-screen name
+		plated := t.active && m.focus != offMain
+		if plated { // the group with the keyboard: its tab on a plate, as Sessions' on-screen name
 			chip[0].st = chip[0].st.Foreground(pal.buttonFg).Background(pal.buttonBg)
 		}
 
 		if t.icon.s != "" { // the icon keeps its color on the chip's background
 			rest := strings.TrimPrefix(chip[0].s, " "+t.icon.s)
-			icon := sgOwn(t.icon.s, t.icon.st.Background(chip[0].st.GetBackground()))
+
+			ist := t.icon.st
+			if plated && t.i < 0 { // a session's glyph: its colors are for the page, the plate's text is white
+				ist = ist.Foreground(pal.buttonFg)
+			}
+
+			icon := sgOwn(t.icon.s, ist.Background(chip[0].st.GetBackground()))
 			chip = append([]seg{sgOwn(" ", chip[0].st), icon, sgOwn(rest, chip[0].st)}, chip[1:]...)
 		}
 

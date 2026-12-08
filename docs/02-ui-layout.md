@@ -408,7 +408,7 @@ group has one strip, the files' tabs then the sessions'.
 - A session's tab in the editor strip shows its glyph in Sessions' color and
   sits on a much softer shade of it (`tint`), so it reads apart from the
   files'; a session_highlight tint, `hover_bg` or the active tab's plate
-  takes its place.
+  takes its place. On the plate the glyph turns `button_fg`.
 - Press picks a tab up (`grabTab`, `dragStrip`), an accent `│` marks the slot
   (`stripSlot`), release moves it. While held, the tab rides a row under the
   pointer, as VS Code's drag image (`dragGhost`, `sel_bg`, an accent `▎`); off its own strip it goes to a group

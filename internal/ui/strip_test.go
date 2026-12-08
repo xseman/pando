@@ -403,8 +403,8 @@ func TestEditorRule(t *testing.T) {
 }
 
 // TestSessionTabTint sets a session's tab apart from the files' tabs beside
-// it: its glyph in Spaces' color, on a much softer shade of it; active, on the
-// plate.
+// it: its glyph in Spaces' color, on a much softer shade of it; active, white
+// on the plate.
 func TestSessionTabTint(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -418,8 +418,8 @@ func TestSessionTabTint(t *testing.T) {
 		t.Fatalf("glyph %q in %v on %v", g, c, tint)
 	}
 
-	if strip := m.editorStrip(m.mainW()); !strings.Contains(strip, bgParams(pal.buttonBg)) || !strings.Contains(strip, fgParams(c)) {
-		t.Fatalf("the active session's tab is not on the plate: %q", strip)
+	if strip := m.editorStrip(m.mainW()); !strings.Contains(strip, bgParams(pal.buttonBg)) || strings.Contains(strip, fgParams(c)) {
+		t.Fatalf("the active session's tab is not on the plate, its glyph white: %q", strip)
 	}
 
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false)) // the file in front, the session's tab beside it
