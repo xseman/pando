@@ -261,9 +261,9 @@ func TestEditorMiddleClickAndSuperArrows(t *testing.T) {
 	}
 }
 
-// TestTabChips frames every tab of a strip as VS Code does: the active one
-// bold, the others dim, neither on a fill, each with
-// tab.border's hairline after it. The hairline is a gap no click lands on.
+// TestTabChips frames every tab of a strip as herdr does: the active one bold
+// on a plate in button_bg while its group has the keyboard, the others dim on
+// no fill, a blank after each. The blank is a gap no click lands on.
 func TestTabChips(t *testing.T) {
 	m := testModelSized(t, 100, 24)
 	m.focus = onMain
@@ -273,24 +273,24 @@ func TestTabChips(t *testing.T) {
 	}
 
 	strip := m.editorStrip(m.mainW())
-	if strings.Contains(strip, bgParams(pal.hoverBg)) || !strings.Contains(strip, "\x1b[1m") || strings.Count(ansi.Strip(strip), "▏") != 2 {
+	if strings.Contains(strip, bgParams(pal.hoverBg)) || !strings.Contains(strip, bgParams(pal.buttonBg)) || strings.Contains(ansi.Strip(strip), "▏") {
 		t.Fatalf("strip = %q", strip)
 	}
 
 	tabs := m.editorTabs(m.mainW())
 	if len(tabs) != 2 || tabs[1].x != tabs[0].x+tabs[0].w+tabGap {
-		t.Fatalf("tabs sit a hairline apart: %+v", tabs)
+		t.Fatalf("tabs sit a blank apart: %+v", tabs)
 	}
 
 	gap := m.mainX() + tabs[0].x + tabs[0].w
-	if got := ansi.Strip(strip); []rune(got)[tabs[0].x+tabs[0].w] != '▏' {
-		t.Fatalf("the hairline is not in the gap: %q", got)
+	if got := ansi.Strip(strip); []rune(got)[tabs[0].x+tabs[0].w] != ' ' {
+		t.Fatalf("the gap is not blank: %q", got)
 	}
 
 	click(m, gap, 0, tea.MouseLeft)
 
 	if m.edIdx != 1 {
-		t.Fatalf("a click on the hairline switched to %d", m.edIdx)
+		t.Fatalf("a click on the gap switched to %d", m.edIdx)
 	}
 
 	click(m, m.mainX()+tabs[0].x+1, 0, tea.MouseLeft)
@@ -311,6 +311,14 @@ func TestTabChips(t *testing.T) {
 	if s := m.editorStrip(m.mainW()); strings.Contains(s, bgParams(pal.hoverBg)) {
 		t.Fatalf("the tint stays once the mouse leaves: %q", s)
 	}
+
+	m.focus = offMain // drawn as a group without the keyboard: its active tab off the plate, bold
+
+	if s := m.editorStrip(m.mainW()); strings.Contains(s, bgParams(pal.buttonBg)) || !strings.Contains(s, "\x1b[1m") {
+		t.Fatalf("an unfocused group's active tab: %q", s)
+	}
+
+	m.focus = onMain
 
 	// Session tabs, and the Terminal's, are framed the same way.
 	ss2 := []proto.Session{

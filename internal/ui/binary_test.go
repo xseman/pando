@@ -76,13 +76,15 @@ func TestBinaryCard(t *testing.T) {
 		}
 	}
 
-	if strings.Contains(m.View().Content, bgParams(pal.buttonBg)) {
+	row := func() string { return strings.Split(m.View().Content, "\n")[by] } // the active tab's plate is in button_bg too
+
+	if strings.Contains(row(), bgParams(pal.buttonBg)) {
 		t.Fatal("the button is lit with the mouse away")
 	}
 
 	m.Update(tea.MouseMotionMsg{X: bx, Y: by}) // the pointer over it lights it
 
-	if !strings.Contains(m.View().Content, bgParams(pal.buttonBg)) {
+	if !strings.Contains(row(), bgParams(pal.buttonBg)) {
 		t.Fatal("the button under the mouse is not lit")
 	}
 

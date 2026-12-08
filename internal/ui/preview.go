@@ -1298,7 +1298,7 @@ func (m *Model) editorStrip(w int) string {
 		var chip []seg
 
 		switch {
-		case t.i < 0: // on its glyph's tint, apart from the files', the active one too
+		case t.i < 0: // on its glyph's tint, apart from the files', the active one too off its plate
 			chip = tabSegs([]sessTab{{id: t.id, label: t.label, active: t.active, bg: t.bg}}, m.overTab, m.overX)
 			if t.active && t.bg != nil {
 				chip[0].st = chip[0].st.Background(t.bg)
@@ -1318,6 +1318,10 @@ func (m *Model) editorStrip(w int) string {
 			if m.editors[t.i].transient {
 				chip[0].st = chip[0].st.Italic(true).Bold(false)
 			}
+		}
+
+		if t.active && m.focus != offMain { // the group with the keyboard: its tab on a plate, as Sessions' on-screen name
+			chip[0].st = chip[0].st.Foreground(pal.buttonFg).Background(pal.buttonBg)
 		}
 
 		if t.icon.s != "" { // the icon keeps its color on the chip's background
@@ -1437,12 +1441,15 @@ func (m *Model) actSegs(acts []rowAction, x0, y int) (segs []seg, bw int) {
 	return segs, bw
 }
 
-// editorRule is the line under the editor strip.
+// editorRule is the line under the editor strip, marked under the tab the
+// mouse is on; the active tab has its plate (editorStrip).
 func (m *Model) editorRule(w int) string {
 	var marks []ruleMark
 
-	for _, t := range m.editorTabs(w) { // a group without the keyboard leaves its active tab unlit
-		marks = append(marks, ruleMark{t.x, t.w, t.active && m.focus != offMain, m.tabID(t) == m.overTab})
+	for _, t := range m.editorTabs(w) {
+		if m.tabID(t) == m.overTab {
+			marks = append(marks, ruleMark{x: t.x, w: t.w, hot: true})
+		}
 	}
 
 	if st, _, ok := m.ownFrame(); ok { // the top of the group's frame

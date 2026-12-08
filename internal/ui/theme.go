@@ -320,8 +320,8 @@ func editorMark(active, over, dirty bool) string {
 
 // tabChip draws one tab of a strip: the active one bold, any other dim, both
 // without a fill, so the strips agree with the editor's; a tab with a bg (the
-// one under the mouse, a session's highlight) is dim on it. The border's
-// hairline follows.
+// one under the mouse, a session's highlight) is dim on it. A blank follows,
+// as herdr's tabs have.
 func tabChip(label string, active bool, bg color.Color) []seg {
 	st := dim
 
@@ -336,7 +336,7 @@ func tabChip(label string, active bool, bg color.Color) []seg {
 		st = dim.Background(bg)
 	}
 
-	return []seg{sgOwn(label, st), sg("▏", fg(pal.tabBorder))}
+	return []seg{sgOwn(label, st), sg(" ", plain)}
 }
 
 // closeHot raises the tabCloseW cells that end a chip's label, as a button

@@ -160,8 +160,8 @@ take a message (`previewMsg`, `onScreen`, drafts).
   or `ctrl+d` (`idleGroup`, `closeGroup`), its neighbour taking the keyboard.
 - `ctrl+1`…`ctrl+9` focus group N, `ctrl+]` walks the groups, a click focuses
   the one under it; the wheel scrolls a group without moving the focus. A
-  group without the keyboard draws its active tab and cursor unlit
-  (`offMain`). In a split the focused group's content is framed heavy in
+  group without the keyboard draws its active tab off the plate and its
+  cursor unlit (`offMain`). In a split the focused group's content is framed heavy in
   `sash_hover`, its strip above the frame: the rule under the strip on top, the
   divider, the panel's border or the status rule below, the dividers and
   column edges beside it, with corners (`frames`, `paneLines`, `editorRule`,
@@ -396,16 +396,19 @@ Editors, session tabs and Terminal shells share `strip.go`. The editor
 group has one strip, the files' tabs then the sessions'.
 
 - `tabChip`: active bold, others dim, neither on a fill (`hover_bg` under
-  the mouse, `overTab`), each followed by a `▏` in `tab_border`
-  (`tabGap`). Room for `✕` is always kept (`tabClose`), so activating moves
+  the mouse, `overTab`), each followed by a blank (`tabGap`). The editor
+  strip's active tab sits on a plate in `button_bg`, as herdr's and as
+  Sessions' on-screen name, while its group has the keyboard; the rule under
+  the strip marks only the tab under the mouse (`editorRule`). Room for `✕`
+  is always kept (`tabClose`), so activating moves
   nothing. The active tab shows its `✕`, any other only under the mouse
   (unsaved, its `●` turns into it), in any group; a click on it closes that
   tab. It raises like a button while the mouse is on it (`overX`,
   `closeHot`).
 - A session's tab in the editor strip shows its glyph in Sessions' color and
-  sits on a much softer shade of it (`tint`), active or not, so it reads
-  apart from the files'; a session_highlight tint or `hover_bg` takes its
-  place.
+  sits on a much softer shade of it (`tint`), so it reads apart from the
+  files'; a session_highlight tint, `hover_bg` or the active tab's plate
+  takes its place.
 - Press picks a tab up (`grabTab`, `dragStrip`), an accent `│` marks the slot
   (`stripSlot`), release moves it. While held, the tab rides a row under the
   pointer, as VS Code's drag image (`dragGhost`, `sel_bg`, an accent `▎`); off its own strip it goes to a group

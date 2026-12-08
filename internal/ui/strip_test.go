@@ -383,7 +383,8 @@ func TestCloseOnHover(t *testing.T) {
 	}
 }
 
-// TestEditorRule draws a rule under the editor strip, lit under the active tab.
+// TestEditorRule draws a rule under the editor strip, unlit under the active
+// tab: its plate marks it.
 func TestEditorRule(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -396,14 +397,14 @@ func TestEditorRule(t *testing.T) {
 		t.Fatalf("the rule spans the strip: %q", got)
 	}
 
-	if !strings.Contains(rule, "\x1b[") {
-		t.Fatalf("the active tab's mark is colored: %q", rule)
+	if strings.Contains(rule, fgParams(pal.headerAccent)) {
+		t.Fatalf("the rule is lit under the active tab: %q", rule)
 	}
 }
 
 // TestSessionTabTint sets a session's tab apart from the files' tabs beside
-// it: its glyph in Spaces' color, on a much softer shade of it, the active
-// tab too.
+// it: its glyph in Spaces' color, on a much softer shade of it; active, on the
+// plate.
 func TestSessionTabTint(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -417,8 +418,13 @@ func TestSessionTabTint(t *testing.T) {
 		t.Fatalf("glyph %q in %v on %v", g, c, tint)
 	}
 
-	strip := m.editorStrip(m.mainW())
-	if strings.Count(strip, bgParams(tint)) < 2 || !strings.Contains(strip, fgParams(c)) {
+	if strip := m.editorStrip(m.mainW()); !strings.Contains(strip, bgParams(pal.buttonBg)) || !strings.Contains(strip, fgParams(c)) {
+		t.Fatalf("the active session's tab is not on the plate: %q", strip)
+	}
+
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false)) // the file in front, the session's tab beside it
+
+	if strip := m.editorStrip(m.mainW()); strings.Count(strip, bgParams(tint)) < 2 || !strings.Contains(strip, fgParams(c)) {
 		t.Fatalf("the session's tab is not on its glyph's tint: %q", strip)
 	}
 }
