@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.16.0](https://github.com/xseman/pando/compare/v0.15.0...v0.16.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** draw the editor tabs as VS Code's ([f104782](https://github.com/xseman/pando/commit/f104782e64b91e8d401cd365182a4511c36662c1))
+* **ui:** draw the light theme's chrome in ink ([243ad47](https://github.com/xseman/pando/commit/243ad472e34fac199bd4981073dfb46a5bd68183))
+* **ui:** draw the rule under the editor strip heavy ([5ffd13b](https://github.com/xseman/pando/commit/5ffd13b5f1193d3c084151a82cca868dcac9467d))
+* **ui:** draw the side activity bar as VS Code's ([7b4d325](https://github.com/xseman/pando/commit/7b4d325ff1893b6c3013342aad64ecec17fcb1fc))
+* **ui:** group Usage by account, windows together ([ad689fd](https://github.com/xseman/pando/commit/ad689fd95608c5befecc9b93bad094084d3df30b))
+* **ui:** leave a blank between two accounts in Usage ([95ac386](https://github.com/xseman/pando/commit/95ac386347fae06dce4876ceb1e11721e96f652b))
+* **ui:** move a session to another profile from its row ([9c4ac59](https://github.com/xseman/pando/commit/9c4ac596a698b27c9147283a7001f8c809f9866b))
+* **ui:** put the active editor tab on a plate ([32c9f86](https://github.com/xseman/pando/commit/32c9f86e412dea9b87e9555b19fb4a49aca90f0f))
+* **ui:** rule off the accounts in Usage with a dashed line ([9cf08f5](https://github.com/xseman/pando/commit/9cf08f5ecb316e5883d80c4e5bc1f603d9a00446))
+
+
+### Bug Fixes
+
+* **daemon:** keep a woken session's name until its agent is back ([f280b7c](https://github.com/xseman/pando/commit/f280b7c873dc3beaa76e35ca499b38bb6e94b833))
+* **daemon:** name a seen config by its directory when a profile has its name ([3513e83](https://github.com/xseman/pando/commit/3513e835cfcd1bb81cfde0f75ded896014b1d626))
+* **daemon:** read a moved conversation's transcript in its new profile ([b0540b3](https://github.com/xseman/pando/commit/b0540b305d1d361504b8dd3de988d0fe9416dfa2))
+* **daemon:** tell the job claude agents shows from its title ([a3a5d9a](https://github.com/xseman/pando/commit/a3a5d9a0754fe54c9af87ffc11523f46ca603d3e))
+* **demo:** walk past the default's 7d row to work in usage.tape ([44341ce](https://github.com/xseman/pando/commit/44341ceffae3dc3cddac70c335d5fd4251b1eb4c))
+* **ui:** carry a tab's tint up to the active tab's hairline ([b00ad93](https://github.com/xseman/pando/commit/b00ad93218f221a08a3e17bf2998f1dbda356107))
+* **ui:** darken the light theme's hairlines a shade ([1d2a81b](https://github.com/xseman/pando/commit/1d2a81b289d7d3a68c01a87ae5ad8addf6785553))
+* **ui:** draw a session's glyph white on the tab plate ([65ecfbb](https://github.com/xseman/pando/commit/65ecfbb18dde01e8e4c99759515e90a196175bb2))
+* **ui:** rule off Usage accounts a cell in from either side ([d55fc33](https://github.com/xseman/pando/commit/d55fc3361742e647ea59532fe29e2010c7b0f3b0))
+
+
+### Documentation
+
+* **demo:** re-record the GIFs for the light theme ([e99782c](https://github.com/xseman/pando/commit/e99782cc39da4ea8283417550476febdcb2692b8))
+* **readme:** features in a two-column table, laid out like orca ([aa933c9](https://github.com/xseman/pando/commit/aa933c9d9f0f77710bef56ad4f38b59f1eda3b9c))
+
 ## [0.15.0](https://github.com/xseman/pando/compare/v0.14.0...v0.15.0) (2026-12-02)
 
 
