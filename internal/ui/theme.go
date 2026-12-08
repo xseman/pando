@@ -87,21 +87,22 @@ var (
 	}
 	// simpleLight is Simple Light (github.com/xseman/simple-light), the
 	// author's VS Code and Zed theme on Light Modern: black text, few
-	// colors, blue for what is focused. Zed's values where its theme names
-	// one (the scrollbar), VS Code's for the rest; diffs and the cursor's
-	// line keep pando's own.
+	// colors. Ink marks focus, a soft blue the selected row, and color is
+	// left to states; idle is grey. Zed's values where its theme names one
+	// (the scrollbar), VS Code's for the rest; diffs and the cursor's line
+	// keep pando's own.
 	simpleLight = palette{
 		light: true,
 		// Git states as ttt's default-light colors them: modified amber, added green, deleted red.
 		modified: hex("#9e6a03"), untracked: hex("#1b7a2a"), added: hex("#1b7a2a"), renamed: hex("#1b7a2a"),
-		deleted: hex("#c72a2a"), conflict: hex("#c586c0"), ignored: hex("#888888"),
-		selBg: hex("#e8e8e8"), selUnfocusedBg: hex("#f0f0f0"), hoverBg: hex("#f2f2f2"), selFg: hex("#000000"),
-		accent: hex("#005fb8"), headerAccent: hex("#005fb8"),
+		deleted: hex("#c72a2a"), conflict: hex("#c586c0"), ignored: hex("#a3a3a3"),
+		selBg: hex("#d3e4f8"), selUnfocusedBg: hex("#f1f1f1"), hoverBg: hex("#f5f5f5"), selFg: hex("#000000"),
+		accent: hex("#1a1a1a"), headerAccent: hex("#1a1a1a"),
 		// The solid button with RGB white text; ANSI white is grey on light profiles.
-		buttonBg: hex("#005fb8"), buttonFg: hex("#ffffff"), buttonHoverBg: hex("#0258a8"), buttonSep: hex("#669fd4"),
+		buttonBg: hex("#1a1a1a"), buttonFg: hex("#ffffff"), buttonHoverBg: hex("#333333"), buttonSep: hex("#707070"),
 		mutedButtonBg: hex("#e5e5e5"), mutedButtonFg: hex("#3b3b3b"),
 		inputBorder: hex("#c4c4c4"), inputBg: hex("#ffffff"), sectionBg: hex("#f8f8f8"), badgeBg: hex("#cccccc"), badgeFg: hex("#3b3b3b"),
-		keycapBg: hex("#eaeaea"), keycapFg: hex("#3b3b3b"), twistieHoverBg: hex("#d4d4d4"),
+		keycapBg: hex("#eaeaea"), keycapFg: hex("#3b3b3b"), twistieHoverBg: hex("#c3d8f2"),
 		// Matches in yellow, the one selected deeper. The word under the cursor
 		// keeps pando's blue: Simple Light's #d6ebff turns cyan in 256 colors.
 		textSelBg: hex("#bed6ed"), matchBg: hex("#ffdd00"), wordHiBg: hex("#d9e9f7"),
@@ -111,15 +112,15 @@ var (
 		diffDelMark: hex("#ad0707"), diffAddMark: hex("#587c0c"), diffModMark: hex("#2090d3"), // VS Code light's modified gutter: yellow fades on white
 		mergeCurrentHeadBg: hex("#a0e4d7"), mergeCurrentBg: hex("#d9f4ef"), mergeIncomingHeadBg: hex("#a0d3ff"), mergeIncomingBg: hex("#d9edff"),
 		mergeCommonHeadBg: hex("#c0c0c0"), mergeCommonBg: hex("#e6e6e6"),
-		ok: hex("#1f883d"), warn: hex("#9a5a00"), errc: hex("#c5000b"), attention: hex("#862f95"),
+		ok: hex("#8c8c8c"), warn: hex("#9a5a00"), errc: hex("#c5000b"), attention: hex("#862f95"),
 		blockedBg: hex("#edd4d4"), limitBg: hex("#f0e2c8"), doneBg: hex("#e2d9e8"),
 		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
 		// Zed's slider over no track: a rule down it, its border.
-		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#e5e5e5"),
-		tabBorder: hex("#d0d0d6"), panelBorder: hex("#c4c4c4"),
-		sashHover: hex("#5c9fe0"), whitespace: hex("#d3d3d3"), indentGuide: hex("#919191"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
-		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#616161"),
-		barBg: hex("#f8f8f8"),
+		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#efefef"),
+		tabBorder: hex("#e4e4e4"), panelBorder: hex("#dddddd"),
+		sashHover: hex("#8a8a8a"), whitespace: hex("#d3d3d3"), indentGuide: hex("#919191"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
+		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"),
+		barBg: hex("#ffffff"),
 	}
 	// terminalPal inherits the terminal profile's ANSI colors. Diff tints stay
 	// RGB: an ANSI background would collide with remapped syntax colors.
