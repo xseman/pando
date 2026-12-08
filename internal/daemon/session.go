@@ -53,6 +53,7 @@ type session struct {
 	exited     bool
 	killed     bool   // kill was called: its exit is no failure to fall back from
 	asleep     bool   // put to sleep, or going to: the ticker leaves it be (sleepSession)
+	waking     bool   // woken, its agent not back in front yet: it keeps the name it slept under (wakeSession)
 	want       [2]int // a dormant session's size, cols and rows: its screen holds only the notice
 	exitCode   int
 	attention  bool
@@ -548,9 +549,14 @@ func (s *session) info() proto.Session {
 		mode = ""
 	}
 
+	program := s.program
+	if s.waking {
+		program = s.spec.Program
+	}
+
 	return proto.Session{
 		SessionSpec: s.spec, Status: status, ExitCode: s.exitCode, Attention: s.attention, Shell: status == "running" && s.onShell(),
-		Title: s.shownTitle(), Program: s.program, Updated: updated, Subagents: subagents, Schedules: schedules,
+		Title: s.shownTitle(), Program: program, Updated: updated, Subagents: subagents, Schedules: schedules,
 		Model: s.model, Effort: s.effort, HitLimit: hitLimit, Mode: mode,
 	}
 }
@@ -593,12 +599,12 @@ func (s *session) setSubagents(pid int, prog string, cmds []int, now time.Time) 
 }
 
 // shownTitle is the title clients show: the one kept when it went to sleep,
-// whatever its program clears on its way out; a background job's name while
-// the foreground only attaches to it; the terminal's title otherwise. s.mu is
-// held.
+// whatever its program clears on its way out, and until its agent is back in
+// front after a wake; a background job's name while the foreground only
+// attaches to it; the terminal's title otherwise. s.mu is held.
 func (s *session) shownTitle() string {
 	switch {
-	case s.asleep:
+	case s.asleep, s.waking:
 		return s.spec.Title
 	case s.attached:
 		return s.jobName

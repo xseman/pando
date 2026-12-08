@@ -1938,6 +1938,10 @@ func (d *Daemon) add(s *session) {
 		d.order = append(d.order, id)
 	}
 
+	s.mu.Lock()
+	s.waking = d.moving[id] // a wake's: from its first listing on, it keeps the name it slept under
+	s.mu.Unlock()
+
 	d.sessions[id] = s
 }
 

@@ -330,6 +330,74 @@ func TestSleepKeepsName(t *testing.T) {
 	}
 }
 
+// TestWakeKeepsName: a woken session keeps the title and program it slept
+// under while its shell is in front, on the way back to its agent: a client
+// does not see it named by the shell and then by the agent again.
+func TestWakeKeepsName(t *testing.T) {
+	needProc(t)
+
+	d := start(t)()
+	defer d.Close()
+
+	ws := t.TempDir()
+	jobAgent(t, d, ws)
+	mustWrite(t, filepath.Join(ws, "myagent"), "#!/bin/sh\nprintf '\\033]0;the task\\007'\necho MYAGENT \"$@\"\nsleep 300\n")
+
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}}, &s)
+	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "./myagent\r"}, nil)
+
+	sess := d.sessions[s.ID]
+
+	var pid int
+
+	waitFor(t, "the agent to hold the terminal", func() bool {
+		var prog string
+
+		pid, prog = sess.foreground()
+
+		return prog == "myagent"
+	})
+
+	fakeClaude(t, pid, "conv-one")
+	mustWrite(t, filepath.Join(claudeDir(), "projects", "-ws", "conv-one.jsonl"), "{}\n")
+	waitFor(t, "the conversation to be recognised", func() bool { return remembered(d, sess).Conversation != nil })
+	waitFor(t, "the title", func() bool {
+		call(t, "session.get", map[string]any{"id": s.ID}, &s)
+		return s.Title == "the task"
+	})
+	call(t, "session.sleep", map[string]any{"id": s.ID}, nil)
+
+	woke := make(chan error, 1)
+	id := s.ID // the loop below decodes into s while this runs
+
+	go func() { woke <- proto.Call("session.wake", map[string]any{"id": id}, nil) }()
+
+	for going := true; going; {
+		select {
+		case err := <-woke:
+			if err != nil {
+				t.Fatalf("session.wake: %v", err)
+			}
+
+			going = false
+
+		default:
+		}
+
+		s = proto.Session{} // a field left out of the answer is not the last one's
+		call(t, "session.get", map[string]any{"id": id}, &s)
+
+		if s.Title != "the task" || s.Program != "myagent" {
+			t.Fatalf("waking: %+v", s)
+		}
+	}
+
+	if s.Status == "asleep" {
+		t.Fatalf("woken: %+v", s)
+	}
+}
+
 // TestDormantConversationTitle: a session that went to sleep before the spec
 // kept its title takes it from its conversation; one that kept none stays so.
 func TestDormantConversationTitle(t *testing.T) {

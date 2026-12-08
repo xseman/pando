@@ -363,7 +363,8 @@ session, put off until `session.wake` (`sleep.go`).
         then the shells it is the parent of
  wake:  respawn (the restart's path: resume, ResumeExec, shells)
         add replaces it under its id, in its place ─▶ save, then its shells
-        waits up to 20 s for the agent in front, idle or blocked (no /proc: none)
+        waits up to 20 s for the agent in front, idle or blocked (no /proc: none);
+        until then it reports the title and program it slept under, not its shell's
  restart: spec.Asleep ─▶ dormant: a screen, no process, until woken; the
         spec's title and program, else its conversation's title; the
         screen 3 rows (dormantRows) until a client shows it at its size,

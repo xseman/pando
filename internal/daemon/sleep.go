@@ -327,11 +327,30 @@ func (d *Daemon) wakeSession(id string) (proto.Session, error) {
 	// and what is typed before is lost.
 	if want := agentOf(spec, resumed); want != "" && procfs() {
 		for deadline := time.Now().Add(wakeWait); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-			if i := ns.info(); i.Status == "exited" || i.Program == want && (i.Status == "idle" || i.Status == "blocked") {
+			ns.mu.Lock()
+			front := ns.program // info says the one it slept under meanwhile
+			ns.mu.Unlock()
+
+			if i := ns.info(); i.Status == "exited" || front == want && (i.Status == "idle" || i.Status == "blocked") {
 				break
 			}
 		}
 	}
+
+	// Its shell was in front first: named by it, the session would have
+	// changed its name twice. With moving, under one lock: a shell that takes
+	// its place from here on (fallBack) is not a wake's.
+	d.mu.Lock()
+	delete(d.moving, id)
+
+	if cur := d.sessions[id]; cur != nil { // ns, or the shell that took its place
+		cur.mu.Lock()
+		cur.waking = false
+		cur.mu.Unlock()
+	}
+	d.mu.Unlock()
+
+	d.broadcast(proto.Event{Kind: "sessions"}) // its own title and program, where they differ
 
 	return ns.info(), err
 }
