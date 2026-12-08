@@ -399,7 +399,8 @@ group has one strip, the files' tabs then the sessions'.
   the mouse, `overTab`), each followed by a blank (`tabGap`). The editor
   strip's active tab sits on a plate in `button_bg`, as herdr's and as
   Sessions' on-screen name, while its group has the keyboard; the rule under
-  the strip marks only the tab under the mouse (`editorRule`). Room for `✕`
+  the strip is heavy, to weigh as much as the frame's line over it, and marks
+  only the tab under the mouse (`editorRule`). Room for `✕`
   is always kept (`tabClose`), so activating moves
   nothing. The active tab shows its `✕`, any other only under the mouse
   (unsaved, its `●` turns into it), in any group; a click on it closes that

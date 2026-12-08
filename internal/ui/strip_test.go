@@ -393,8 +393,8 @@ func TestEditorRule(t *testing.T) {
 	checkWidths(t, m)
 
 	rule := m.editorRule(m.mainW())
-	if got, want := ansi.Strip(rule), strings.Repeat("─", m.mainW()); got != want {
-		t.Fatalf("the rule spans the strip: %q", got)
+	if got, want := ansi.Strip(rule), strings.Repeat("━", m.mainW()); got != want {
+		t.Fatalf("the rule spans the strip, heavy: %q", got)
 	}
 
 	if strings.Contains(rule, fgParams(pal.headerAccent)) {

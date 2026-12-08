@@ -1463,7 +1463,7 @@ func (m *Model) editorRule(w int) string {
 		return markedRule(w, marks, "━", st)
 	}
 
-	return ruleRow(w, marks)
+	return ruleRow(w, marks, fg(pal.rulerBorder)) // heavy, as much weight under the plate as the frame's line over it
 }
 
 // tabID is tab t's id: its editor's, or its session's.
