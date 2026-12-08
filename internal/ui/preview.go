@@ -1296,7 +1296,9 @@ func (m *Model) editorStrip(w int) string {
 	// VS Code's tabs: the strip on the bar's band, the active tab the page's
 	// color between hairlines, open to the page under it (editorRule); with no
 	// band, the active tab sits on a plate.
-	band, gap := pal.barBg, -1
+	band, gap, hair := pal.barBg, -1, -1
+
+	var prevBg color.Color
 
 	tabs := m.editorTabs(w)
 	for _, t := range tabs {
@@ -1342,16 +1344,22 @@ func (m *Model) editorStrip(w int) string {
 			chip = append([]seg{sgOwn(" ", chip[0].st), icon, sgOwn(rest, chip[0].st)}, chip[1:]...)
 		}
 
+		if hair >= 0 { // the tab after the active one runs up to its hairline
+			segs[hair] = hairline("▏", chip[0].st.GetBackground())
+		}
+
+		hair = -1
+
 		if t.active && band != nil { // the hairlines either side, in the blanks between tabs
-			if gap >= 0 {
-				segs[gap] = sg("▕", fg(pal.tabBorder))
+			if gap >= 0 { // the tab before runs up to it
+				segs[gap] = hairline("▕", prevBg)
 			}
 
-			chip[len(chip)-1] = sg("▏", fg(pal.tabBorder))
+			chip[len(chip)-1], hair = hairline("▏", nil), len(segs)+len(chip)-1
 		}
 
 		segs = append(segs, chip...)
-		gap = len(segs) - 1
+		gap, prevBg = len(segs)-1, chip[0].st.GetBackground()
 	}
 
 	plus, _ := m.actSegs(tabPlus(tabs), m.mainX(), m.mainY())
@@ -1375,6 +1383,16 @@ func (m *Model) editorStrip(w int) string {
 	}
 
 	return m.stripMark(row(w, band, segs, right...), stripEditor, 0)
+}
+
+// hairline is the active tab's edge in the blank beside it, on the
+// neighbouring tab's background bg so its tint reaches the line.
+func hairline(s string, bg color.Color) seg {
+	if bg == nil {
+		return sg(s, fg(pal.tabBorder))
+	}
+
+	return sgOwn(s, fg(pal.tabBorder).Background(bg))
 }
 
 // edTabsEnd is the column after the strip's last tab.

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -420,6 +421,33 @@ func TestTabChips(t *testing.T) {
 	if !strings.Contains(labels[0], "◐") || strings.Contains(labels[1], "◐") || strings.Contains(labels[2], "◐") ||
 		!strings.Contains(labels[3], "◐") || !strings.Contains(labels[4], "○") {
 		t.Fatalf("agents' tabs show their state, shells' none: %q", labels)
+	}
+}
+
+// TestTabHairlineTint keeps a hovered tab's tint up to the active tab's
+// hairline on either side, with no sliver of the band between them.
+func TestTabHairlineTint(t *testing.T) {
+	m := testModelSized(t, 100, 24)
+	m.focus = onMain
+
+	for _, f := range []string{"a.txt", "b.txt", "c.txt"} {
+		mustWrite(t, filepath.Join(m.ws, f), f)
+		fire(m, m.openFile(filepath.Join(m.ws, f), false))
+	}
+
+	m.edIdx = 1
+	tabs := m.editorTabs(m.mainW())
+	hover := bgParams(cmp.Or(pal.barActiveBg, pal.hoverBg))
+
+	for _, c := range []struct {
+		tab  int
+		line string
+	}{{0, "▕"}, {2, "▏"}} {
+		m.Update(tea.MouseMotionMsg{X: m.mainX() + tabs[c.tab].x + 1, Y: 0})
+
+		if s := m.editorStrip(m.mainW()); !strings.Contains(s, hover+"m"+c.line) {
+			t.Fatalf("tab %d: the hairline %s is not on its tint: %q", c.tab, c.line, s)
+		}
 	}
 }
 
