@@ -1,7 +1,7 @@
 # Usage: the plan limits of every sign-in, claude's default and a work
 # profile and codex's, each window with how much is used and when it resets.
 # The default is near its weekly limit, so the status bar offers work; ⏎ on
-# work makes it the profile new sessions start with, s sorts each window by
+# work makes it the profile new sessions start with, s sorts the accounts by
 # use, and the profile picker says how much room each one has left.
 # The limits are made up (usage/usage.sh): no account of the recording
 # machine's is asked, and nothing reaches the network.
@@ -35,18 +35,22 @@ Sleep 500ms
 Show
 Sleep 1800ms
 
-# 9: the Usage tab, after Sessions. A section per window, a meter per account
-# in it, ┃ on one a model's own allowance; the default has used 96% of its week.
+# 9: the Usage tab, after Sessions. Each account's windows together, a meter
+# per window, ┃ on one a model's own allowance; the default has used 96% of
+# its week.
 Type "9"
 Sleep 3s
 
-# ⏎ on work: new claude sessions start with it, and the status bar says so.
+# ⏎ on work, past the default's 7d row: new claude sessions start with it,
+# and the status bar says so.
+Down
+Sleep 500ms
 Down
 Sleep 800ms
 Enter
 Sleep 2500ms
 
-# s: each window's accounts by their use, the fullest first.
+# s: the accounts by their fullest limit, the fullest first.
 Type "s"
 Sleep 2500ms
 
