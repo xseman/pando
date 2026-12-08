@@ -2042,6 +2042,57 @@ func TestSideBarClicks(t *testing.T) {
 	}
 }
 
+// TestBarOutsideFrame draws a framed side's activity bar as VS Code's beside
+// its side bar's card: the frame's edge inside the bar, the bar running past
+// the frame's top, the open view's icon on a tile, and a click on the cell the
+// frame's edge left opening the view of that row.
+func TestBarOutsideFrame(t *testing.T) {
+	m := gitModel(t)
+
+	defer applyLook("vscode", true, "ascii", nil)
+
+	m.setSettings(map[string]any{"activity_bar": "side"})
+	m.dark = false
+	m.look()
+	m.st.Settings.Borders = true
+	m.resize()
+
+	i := m.colOf(viewGit)
+	bw := m.barW(i)
+
+	out := strings.Split(checkWidths(t, m), "\n")
+	if top, row := ansi.Strip(out[0]), []rune(ansi.Strip(out[1])); bw == 0 || !m.barOut(i) ||
+		!strings.HasPrefix(top, strings.Repeat(" ", bw)+"┌") || row[bw] != '│' {
+		t.Fatalf("bar %d outside the frame:\n%s", bw, strings.Join(out[:3], "\n"))
+	}
+
+	if v := m.View().Content; !strings.Contains(v, bgParams(pal.barActiveBg)) || !strings.Contains(ansi.Strip(v), "▄") {
+		t.Fatalf("the open view's icon is not on a tile:\n%s", v)
+	}
+
+	active, _ := m.viewOn(i)
+	k := slices.IndexFunc(m.vertTabs(i), func(t tab) bool { return t.v != active })
+	other := m.vertTabs(i)[k]
+
+	click(m, 0, other.x+vertH/2+m.bord(), tea.MouseLeft)
+
+	if v, _ := m.viewOn(i); v != other.v {
+		t.Fatalf("a click on the bar's outer cell shows %v, want %v", v, other.v)
+	}
+
+	// Folded, the side keeps its bar where it was, frameless, main's frame
+	// edge in place of the side bar's.
+	click(m, 0, other.x+vertH/2+m.bord(), tea.MouseLeft)
+
+	folded := strings.Split(checkWidths(t, m), "\n")
+	cell := func(s string, x int) rune { return []rune(ansi.Strip(s))[x] }
+	g := func(s string) int { return strings.Index(ansi.Strip(s), icGit.short()) }
+
+	if !m.railed(i) || cell(folded[0], bw) != '┌' || cell(folded[4], bw) != '│' || g(folded[4]) != g(out[4]) {
+		t.Fatalf("the folded side moves its bar:\n%s", strings.Join(folded[:5], "\n"))
+	}
+}
+
 // TestCommitButtonBusy keeps the Commit button as it is while other work
 // runs in its repository, staging or a message being written; its own work
 // shimmers in its place.

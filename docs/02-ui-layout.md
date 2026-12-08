@@ -111,10 +111,24 @@ side: vertBar, actW wide on bar_bg, one vertH (2) row block per chip, its
  left column            right column
  ▎ icon ▕ view …        … view ▏ icon ▐
  └ mark └ border        border ┘      └ mark
+
+framed (barOut): VS Code 2026's, the bar beside the side bar's card
+
+ ▄▄▄▄▄┌─ Explorer ──     the bar takes the frame's outer edge cell and runs
+   ▣  │ rows…            past its top and bottom; the frame's inner edge is
+ ▀▀▀▀▀│                  its border; the open view on a bar_active_bg tile
 ```
 
-- The border is `overview_ruler_border`. On a side bar a waiting view's icon
-  takes the attention color (no room for a count).
+- The border is `overview_ruler_border`. With `panel_borders` the outermost
+  column's bar sits outside its frame (`barOut`): a cell wider, centered
+  between the screen's edge and the frame's, the cell a click too. Folded,
+  the side's rail stays in its place, frameless (`railOut`, `layout`), main's
+  frame edge where the side bar's was.
+- With `bar_active_bg` (the light theme) the open view's icon sits on a tile
+  from the middle of the row over it to the middle of the one under (`▄`,
+  `▀`), in place of the mark; the icon under the mouse turns ink.
+- On a side bar a waiting view's icon takes the attention color (no room for
+  a count).
 - No side strip (`barW` 0) for a one-tab column, a railed one, or one
   narrower than `actW` + 20.
 - A hidden side keeps a **rail** (`railW`): its icons down the outer edge,

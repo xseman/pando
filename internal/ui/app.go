@@ -1165,6 +1165,10 @@ func (m *Model) layout() (cs []rect, c rect) {
 		if cs[i].w > 0 {
 			cs[i].x, x = x, x+cs[i].w+gap
 		}
+
+		if m.railOut(i) { // frameless, only main's edge after it
+			cs[i].x, x = cs[i].x-b, x-2*b
+		}
 	}
 
 	c.x = x
@@ -1174,6 +1178,10 @@ func (m *Model) layout() (cs []rect, c rect) {
 		if cs[i].w > 0 {
 			cs[i].x = xr - cs[i].w
 			xr = cs[i].x - gap
+		}
+
+		if m.railOut(i) {
+			cs[i].x, xr = cs[i].x+b, xr+2*b
 		}
 	}
 
@@ -1310,6 +1318,30 @@ func (m *Model) barW(i int) int {
 
 	return actW()
 }
+
+// barOut reports column i's activity bar drawn outside its frame, as VS
+// Code's sits beside its side bar's card: panels framed, and no column
+// further out on its side, whose edge the bar would take. The bar is then a
+// cell wider, over the frame's outer edge, and the frame's inner edge is its
+// border.
+func (m *Model) barOut(i int) bool {
+	if m.bord() == 0 || m.barW(i) == 0 {
+		return false
+	}
+
+	for j := range m.cols() {
+		if out := ifElse(m.side(i) == 0, j < i, j > i); out && m.side(j) == m.side(i) && m.colRect(j).w > 0 {
+			return false
+		}
+	}
+
+	return true
+}
+
+// railOut reports column i's rail drawn where the side's bar sits outside its
+// frame (barOut): the rail frameless, over the cells its edges took, so the
+// icons stay put as the side folds.
+func (m *Model) railOut(i int) bool { return m.bord() == 1 && m.sideBar() && m.railed(i) }
 
 // bodyH is view v's list height.
 func (m *Model) bodyH(v view) int { return max(m.panelH()-m.bodyTop(v), 1) }
@@ -3600,11 +3632,18 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	gap := 1 + m.bord()
 
 	for i, r := range cs {
+		lo, hi := r.x, r.x+r.w // a bar outside the frame takes its edge's cell
+		if m.barOut(i) {
+			lo, hi = lo-b2i(m.side(i) == 0), hi+b2i(m.side(i) == 1)
+		}
+
+		g := gap - b2i(m.railOut(i)) // a frameless rail has no edge of its own
+
 		switch {
 		case r.w == 0:
-		case mo.X >= r.x && mo.X < r.x+r.w:
+		case mo.X >= lo && mo.X < hi:
 			return m.sideMouse(i, r, msg)
-		case m.side(i) == 0 && mo.X >= r.x+r.w && mo.X < r.x+r.w+gap, m.side(i) == 1 && mo.X >= r.x-gap && mo.X < r.x:
+		case m.side(i) == 0 && mo.X >= r.x+r.w && mo.X < r.x+r.w+g, m.side(i) == 1 && mo.X >= r.x-g && mo.X < r.x:
 			// The divider on a column's main side resizes that column.
 			if click && mo.Button == tea.MouseLeft && !m.railed(i) {
 				m.drag = &drag{kind: dragDivider, col: i}
@@ -4448,7 +4487,7 @@ func (m *Model) sidebar(s, w int) []string {
 	}
 
 	if bw := m.barW(s); bw > 0 {
-		icons, body := m.vertBar(s, bw), m.sidebarBody(s, w-bw)
+		icons, body := m.vertBar(s, bw+b2i(m.barOut(s))), m.sidebarBody(s, w-bw)
 		for i := range body {
 			if m.side(s) == 0 {
 				body[i] = icons[i] + body[i]
@@ -4654,11 +4693,11 @@ func markColor(active, hovered bool) color.Color {
 func (m *Model) vertBar(s, w int) []string {
 	active, open := m.viewOn(s)
 	open = open && !m.railed(s) // a hidden side shows no view: none of its chips is marked
-	rc := m.colRect(s)
+	rc, out := m.colRect(s), m.barOut(s)
 
-	x0 := rc.x
+	x0 := rc.x - b2i(out)
 	if m.side(s) == 1 {
-		x0 = rc.x + rc.w - w
+		x0 = rc.x + rc.w - w + b2i(out)
 	}
 	// Under the mouse a chip lights up, as the top bar's does; the whole
 	// block counts, not just the icon's row.
@@ -4670,20 +4709,32 @@ func (m *Model) vertBar(s, w int) []string {
 	// button high: a heavy line from the middle of the row over the icon to
 	// the middle of the one under it, the block elements' halves too thick
 	// for it.
-	marks, at, inner, border := [3]string{"╻", "┃", "╹"}, 0, w-1, "▕"
+	marks, at, inner, border, borderSt := [3]string{"╻", "┃", "╹"}, 0, w-1, "▕", fg(pal.rulerBorder)
 	if m.side(s) == 1 {
 		at, inner, border = w-1, 0, "▏"
+	}
+
+	if out { // the bar outside the frame: its inner edge is the frame's
+		border, borderSt = "│", m.frameStyle(s)
 	}
 
 	if m.railed(s) {
 		inner = -1
 	}
+	// VS Code 2026's tile under the open view's icon, from the middle of the
+	// row over it to the middle of the one under, in place of the mark.
+	tile := pal.barActiveBg
 
 	// line is one row of the strip: the mark on the outer edge, the border on
-	// the inner one, the icon centered.
-	line := func(icon string, st lipgloss.Style, edge string, mark color.Color) string {
+	// the inner one, the icon centered; on a tile's rows, the tile, or the half
+	// of it ("▄", "▀") a row over or under the icon holds.
+	line := func(icon string, st lipgloss.Style, edge string, mark, fill color.Color, half string) string {
 		iw := ansi.StringWidth(icon)
+
 		l := (w - iw) / 2
+		if out { // centered between the screen's edge and the frame's
+			l = b2i(m.side(s) == 1) + (w-1-iw)/2
+		}
 
 		var segs []seg
 
@@ -4692,9 +4743,15 @@ func (m *Model) vertBar(s, w int) []string {
 			case mark != nil && i == at:
 				segs, i = append(segs, sg(edge, fg(mark))), i+1
 			case i == inner:
-				segs, i = append(segs, sg(border, fg(pal.rulerBorder))), i+1
+				segs, i = append(segs, sgOwn(border, borderSt.Background(pal.barBg))), i+1
+			case fill != nil && half != "":
+				segs, i = append(segs, sg(half, fg(fill))), i+1
+			case icon != "" && i == l && fill != nil:
+				segs, i = append(segs, sgOwn(icon, st.Background(fill))), i+iw
 			case icon != "" && i == l:
 				segs, i = append(segs, sg(icon, st)), i+iw
+			case fill != nil:
+				segs, i = append(segs, sgOwn(" ", lipgloss.NewStyle().Background(fill))), i+1
 			default:
 				segs, i = append(segs, sg(" ", plain)), i+1
 			}
@@ -4707,14 +4764,14 @@ func (m *Model) vertBar(s, w int) []string {
 	// active chip's mark and the one under the mouse meet in a row, the
 	// active one's part shows.
 	type cell struct {
-		icon, edge string
-		st         lipgloss.Style
-		mark       color.Color
+		icon, edge, half string
+		st               lipgloss.Style
+		mark, fill       color.Color
 	}
 
 	rows := make([]cell, m.panelH())
 	// chipAt draws one chip, the block from row y: its icon on row vertH/2,
-	// the mark around it.
+	// the mark around it, or the open one's tile.
 	chipAt := func(y int, g glyph, st lipgloss.Style, mark color.Color, on bool) {
 		if y += vertH / 2; y >= len(rows) {
 			return
@@ -4722,7 +4779,17 @@ func (m *Model) vertBar(s, w int) []string {
 
 		rows[y].icon, rows[y].st = g.short(), st
 
-		if mark == nil {
+		if on && tile != nil {
+			for k, half := range [3]string{"▄", "", "▀"} {
+				if r := y - 1 + k; r >= 0 && r < len(rows) {
+					rows[r].fill, rows[r].half = tile, half
+				}
+			}
+
+			return
+		}
+
+		if mark == nil || tile != nil {
 			return
 		}
 
@@ -4748,7 +4815,7 @@ func (m *Model) vertBar(s, w int) []string {
 		case on:
 			st = fg(pal.headerAccent).Bold(true)
 		case hot(t.x):
-			st = fg(pal.sashHover)
+			st = fg(ifElse(tile != nil, pal.headerAccent, pal.sashHover))
 		}
 
 		if t.badge != "" && !on {
@@ -4764,24 +4831,24 @@ func (m *Model) vertBar(s, w int) []string {
 
 	st := dim
 	if hot(gearRow) {
-		st, m.tip = fg(pal.sashHover), settingsTip
+		st, m.tip = fg(ifElse(tile != nil, pal.headerAccent, pal.sashHover)), settingsTip
 	}
 
 	chipAt(gearRow, icGear, st, markColor(false, hot(gearRow)), false)
 
-	out := make([]string, len(rows))
-	base := line("", plain, "", nil)
+	lines := make([]string, len(rows))
+	base := line("", plain, "", nil, nil, "")
 
 	for y, c := range rows {
-		if c.icon == "" && c.mark == nil {
-			out[y] = base
+		if c.icon == "" && c.mark == nil && c.fill == nil {
+			lines[y] = base
 			continue
 		}
 
-		out[y] = line(c.icon, c.st, c.edge, c.mark)
+		lines[y] = line(c.icon, c.st, c.edge, c.mark, c.fill, c.half)
 	}
 
-	return out
+	return lines
 }
 
 // vertTabs are the same chips as tabs, in a block each down the edge: x is
@@ -5080,6 +5147,18 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 			ls[j] = m.divider(owner(j))
 		}
 
+		switch {
+		case p.focus == onMain:
+		case m.railOut(p.focus): // frameless
+			ls[j], rs[j] = "", ""
+		case m.barOut(p.focus): // the bar draws the outer edge's cell
+			if m.side(p.focus) == 0 {
+				ls[j] = ""
+			} else {
+				rs[j] = ""
+			}
+		}
+
 		ls[j], rs[j] = soften(ls[j]), soften(rs[j])
 	}
 
@@ -5185,23 +5264,49 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 	var tb, bb strings.Builder
 
 	for _, p := range ps {
+		if p.focus != onMain && m.railOut(p.focus) { // the rail runs on, frameless
+			rail := renderText(lipgloss.NewStyle().Background(pal.barBg), strings.Repeat(" ", p.rc.w))
+			tb.WriteString(rail)
+			bb.WriteString(rail)
+
+			continue
+		}
+		// A bar outside the frame runs past its top and bottom edges, the
+		// frame narrower by it.
+		bw, side := 0, 0
+		if p.focus != onMain && m.barOut(p.focus) {
+			bw, side = m.barW(p.focus), m.side(p.focus)
+		}
+
 		t := ""
 		if p.title != "" {
-			t = ansi.Truncate(" "+p.title+" ", max(p.rc.w-2, 0), "…")
+			t = ansi.Truncate(" "+p.title+" ", max(p.rc.w-2-bw, 0), "…")
 		}
 
 		// The title keeps the text's shade, the lines go soft.
-		tb.WriteString(renderText(edge(p), "┌─") + renderText(ifElse(m.focus == p.lit, edge(p).Bold(true), dim), t) +
-			renderText(edge(p), strings.Repeat("─", max(p.rc.w-1-ansi.StringWidth(t), 0))+"┐"))
+		top := renderText(edge(p), "┌─") + renderText(ifElse(m.focus == p.lit, edge(p).Bold(true), dim), t) +
+			renderText(edge(p), strings.Repeat("─", max(p.rc.w-1-bw-ansi.StringWidth(t), 0))+"┐")
 
 		st := edge(p)
 		if p.focus == onMain && m.termRows() > 0 { // the panel's frame ends the row
 			st = m.frameStyle(onPanel)
 		}
 
-		bb.WriteString(frameRun(fs, p.rc.x-1, m.panelH(), 1, "└", st) +
-			frameRun(fs, p.rc.x, m.panelH(), p.rc.w, "─", st) +
-			frameRun(fs, p.rc.x+p.rc.w, m.panelH(), 1, "┘", st))
+		x0, n := p.rc.x-1+ifElse(side == 0, bw, 0), p.rc.w-bw
+		bot := frameRun(fs, x0, m.panelH(), 1, "└", st) +
+			frameRun(fs, x0+1, m.panelH(), n, "─", st) +
+			frameRun(fs, x0+1+n, m.panelH(), 1, "┘", st)
+
+		if bw == 0 {
+			tb.WriteString(top)
+			bb.WriteString(bot)
+
+			continue
+		}
+
+		bar := renderText(lipgloss.NewStyle().Background(pal.barBg), strings.Repeat(" ", bw))
+		tb.WriteString(ifElse(side == 0, bar+top, top+bar))
+		bb.WriteString(ifElse(side == 0, bar+bot, bot+bar))
 	}
 
 	return lines, soften(tb.String()), soften(bb.String())

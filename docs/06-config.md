@@ -225,7 +225,7 @@ Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 - merge: `merge_current_head_bg` `merge_current_bg` `merge_incoming_head_bg` `merge_incoming_bg` `merge_common_head_bg` `merge_common_bg`
 - status: `ok` `warn` `error` `attention`
 - sessions: `blocked_bg` `limit_bg` `done_bg` `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`
-- chrome: `bar_bg` (the side activity bar, the editor strip's band and the status bar) `bar_active_bg` (a tab under the mouse on the band) `tab_border` `panel_border` `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track` `overview_ruler_border`
+- chrome: `bar_bg` (the side activity bar, the editor strip's band and the status bar) `bar_active_bg` (the open view's tile, a tab under the mouse on the band) `tab_border` `panel_border` `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track` `overview_ruler_border`
 - Markdown: `md_code` `md_code_bg`
 
 ## state.json

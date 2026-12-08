@@ -51,7 +51,7 @@ type palette struct {
 	mdCode, mdCodeBg                                                                                           color.Color // code in rendered Markdown: inline code's text, glow's salmon, and the background of it and of code blocks
 	lineNumber, lineNumberActive                                                                               color.Color // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
 	barBg                                                                                                      color.Color // VS Code's activityBar.background and statusBar.background: the activity bar down a side, a rail and the status bar; the editor strip's band, editorGroupHeader.tabsBackground; nil keeps the terminal's
-	barActiveBg                                                                                                color.Color // VS Code 2026's tab under the mouse on the editor strip's band; nil takes hover_bg
+	barActiveBg                                                                                                color.Color // VS Code 2026's activity bar tile under the open view's icon, and a tab under the mouse on the band; nil marks the edge instead, and takes hover_bg
 	descFg                                                                                                     color.Color // VS Code's descriptionForeground: a picker's dates, details and group labels, where Faint is not drawn by every terminal
 }
 
