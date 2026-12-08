@@ -261,9 +261,11 @@ func TestEditorMiddleClickAndSuperArrows(t *testing.T) {
 	}
 }
 
-// TestTabChips frames every tab of a strip as herdr does: the active one bold
-// on a plate in button_bg while its group has the keyboard, the others dim on
-// no fill, a blank after each. The blank is a gap no click lands on.
+// TestTabChips frames every tab of a strip as VS Code does: the strip on the
+// bar's band, the active tab bold in the page's color between hairlines, the
+// others dim on the band, a blank after each. The blank is a gap no click
+// lands on. With no band, the active tab sits on a plate in button_bg while
+// its group has the keyboard, as herdr's.
 func TestTabChips(t *testing.T) {
 	m := testModelSized(t, 100, 24)
 	m.focus = onMain
@@ -273,7 +275,8 @@ func TestTabChips(t *testing.T) {
 	}
 
 	strip := m.editorStrip(m.mainW())
-	if strings.Contains(strip, bgParams(pal.hoverBg)) || !strings.Contains(strip, bgParams(pal.buttonBg)) || strings.Contains(ansi.Strip(strip), "▏") {
+	if strings.Contains(strip, bgParams(pal.hoverBg)) || strings.Contains(strip, bgParams(pal.buttonBg)) || !strings.Contains(strip, bgParams(pal.barBg)) ||
+		!strings.Contains(ansi.Strip(strip), "▕ .env ✕ ▏") {
 		t.Fatalf("strip = %q", strip)
 	}
 
@@ -283,8 +286,8 @@ func TestTabChips(t *testing.T) {
 	}
 
 	gap := m.mainX() + tabs[0].x + tabs[0].w
-	if got := ansi.Strip(strip); []rune(got)[tabs[0].x+tabs[0].w] != ' ' {
-		t.Fatalf("the gap is not blank: %q", got)
+	if got := ansi.Strip(strip); []rune(got)[tabs[0].x+tabs[0].w] != '▕' {
+		t.Fatalf("the gap is not the active tab's hairline: %q", got)
 	}
 
 	click(m, gap, 0, tea.MouseLeft)
@@ -302,8 +305,8 @@ func TestTabChips(t *testing.T) {
 	// The mouse over a tab tints it in hover_bg, and only while it is there.
 	m.Update(tea.MouseMotionMsg{X: m.mainX() + tabs[1].x + 1, Y: 0})
 
-	if s := m.editorStrip(m.mainW()); !strings.Contains(s, bgParams(pal.hoverBg)) {
-		t.Fatalf("a hovered tab is not tinted: %q", s)
+	if s := m.editorStrip(m.mainW()); !strings.Contains(s, bgParams(pal.hoverBg)) || m.tip != m.editors[1].path {
+		t.Fatalf("a hovered tab is not tinted, its tip %q its path: %q", m.tip, s)
 	}
 
 	m.Update(tea.MouseMotionMsg{X: m.mainX() + tabs[1].x + 1, Y: 5})
@@ -312,11 +315,21 @@ func TestTabChips(t *testing.T) {
 		t.Fatalf("the tint stays once the mouse leaves: %q", s)
 	}
 
+	pal.barBg = nil // no band: the plate
+
+	defer applyLook("vscode", true, "ascii", nil)
+
+	if s := m.editorStrip(m.mainW()); !strings.Contains(s, bgParams(pal.buttonBg)) || strings.Contains(ansi.Strip(s), "▏") {
+		t.Fatalf("with no band the active tab is not on the plate: %q", s)
+	}
+
 	m.focus = offMain // drawn as a group without the keyboard: its active tab off the plate, bold
 
 	if s := m.editorStrip(m.mainW()); strings.Contains(s, bgParams(pal.buttonBg)) || !strings.Contains(s, "\x1b[1m") {
 		t.Fatalf("an unfocused group's active tab: %q", s)
 	}
+
+	pal.barBg = vscodeDark.barBg
 
 	m.focus = onMain
 

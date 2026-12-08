@@ -397,19 +397,22 @@ group has one strip, the files' tabs then the sessions'.
 
 - `tabChip`: active bold, others dim, neither on a fill (`hover_bg` under
   the mouse, `overTab`), each followed by a blank (`tabGap`). The editor
-  strip's active tab sits on a plate in `button_bg`, as herdr's and as
-  Sessions' on-screen name, while its group has the keyboard; the rule under
-  the strip is heavy, to weigh as much as the frame's line over it, and marks
-  only the tab under the mouse (`editorRule`). Room for `✕`
-  is always kept (`tabClose`), so activating moves
-  nothing. The active tab shows its `✕`, any other only under the mouse
-  (unsaved, its `●` turns into it), in any group; a click on it closes that
-  tab. It raises like a button while the mouse is on it (`overX`,
-  `closeHot`).
+  strip is VS Code's: on `bar_bg`'s band, the active tab in the page's color
+  between `tab_border` hairlines (`▕`, `▏` in the blanks), the rule under it
+  the band's edge (`▔`) with a gap under the active tab, so it opens to the
+  page (`editorRule`); a tab under the mouse takes `bar_active_bg`, a file's
+  tip its path from home. With no band (the `terminal` theme) the active tab
+  sits on a plate in `button_bg`, as herdr's, while its group has the
+  keyboard, and the rule is heavy, marked under the tab the mouse is on.
+  Room for `✕` is always kept (`tabClose`), so activating moves nothing. The
+  active tab shows its `✕`, any other only under the mouse (unsaved, its `●`
+  turns into it), in any group; a click on it closes that tab. It raises like
+  a button while the mouse is on it (`overX`, `closeHot`).
 - A session's tab in the editor strip shows its glyph in Sessions' color and
   sits on a much softer shade of it (`tint`), so it reads apart from the
   files'; a session_highlight tint, `hover_bg` or the active tab's plate
-  takes its place. On the plate the glyph turns `button_fg`.
+  takes its place; the active one is the page's color. On the plate the glyph
+  turns `button_fg`.
 - Press picks a tab up (`grabTab`, `dragStrip`), an accent `│` marks the slot
   (`stripSlot`), release moves it. While held, the tab rides a row under the
   pointer, as VS Code's drag image (`dragGhost`, `sel_bg`, an accent `▎`); off its own strip it goes to a group

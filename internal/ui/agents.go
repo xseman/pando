@@ -4658,7 +4658,7 @@ func tabSegs(tabs []sessTab, over, overX string) []seg {
 
 		bg := t.bg
 		if t.id == over {
-			bg = pal.hoverBg
+			bg = cmp.Or(pal.barActiveBg, pal.hoverBg)
 		}
 
 		chip := tabChip(t.label, t.active, bg)

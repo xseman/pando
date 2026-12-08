@@ -392,8 +392,18 @@ func TestEditorRule(t *testing.T) {
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
 	checkWidths(t, m)
 
+	tab := m.editorTabs(m.mainW())[0]
+
 	rule := m.editorRule(m.mainW())
-	if got, want := ansi.Strip(rule), strings.Repeat("━", m.mainW()); got != want {
+	if got, want := ansi.Strip(rule), strings.Repeat(" ", tab.w)+strings.Repeat("▔", m.mainW()-tab.w); tab.x != 0 || got != want {
+		t.Fatalf("the band's edge, open under the active tab: %q", got)
+	}
+
+	pal.barBg = nil // no band: a heavy rule
+
+	defer applyLook("vscode", true, "ascii", nil)
+
+	if got, want := ansi.Strip(m.editorRule(m.mainW())), strings.Repeat("━", m.mainW()); got != want {
 		t.Fatalf("the rule spans the strip, heavy: %q", got)
 	}
 
@@ -403,8 +413,8 @@ func TestEditorRule(t *testing.T) {
 }
 
 // TestSessionTabTint sets a session's tab apart from the files' tabs beside
-// it: its glyph in Spaces' color, on a much softer shade of it; active, white
-// on the plate.
+// it: its glyph in Spaces' color, on a much softer shade of it; active, on
+// the page's color, or white on the plate with no band.
 func TestSessionTabTint(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -418,9 +428,19 @@ func TestSessionTabTint(t *testing.T) {
 		t.Fatalf("glyph %q in %v on %v", g, c, tint)
 	}
 
-	if strip := m.editorStrip(m.mainW()); !strings.Contains(strip, bgParams(pal.buttonBg)) || strings.Contains(strip, fgParams(c)) {
-		t.Fatalf("the active session's tab is not on the plate, its glyph white: %q", strip)
+	if strip := m.editorStrip(m.mainW()); strings.Contains(strip, bgParams(pal.buttonBg)) || strings.Contains(strip, bgParams(tint)) || !strings.Contains(strip, fgParams(c)) {
+		t.Fatalf("the active session's tab is not on the page's color: %q", strip)
 	}
+
+	pal.barBg = nil // no band: the plate, the glyph white on it
+
+	defer applyLook("vscode", true, "ascii", nil)
+
+	if strip := m.editorStrip(m.mainW()); !strings.Contains(strip, bgParams(pal.buttonBg)) {
+		t.Fatalf("the active session's tab is not on the plate: %q", strip)
+	}
+
+	pal.barBg = vscodeDark.barBg
 
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false)) // the file in front, the session's tab beside it
 

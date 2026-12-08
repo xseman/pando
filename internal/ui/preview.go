@@ -1293,21 +1293,26 @@ func (m *Model) closeSessTab(id string) tea.Cmd {
 func (m *Model) editorStrip(w int) string {
 	var segs []seg
 
+	// VS Code's tabs: the strip on the bar's band, the active tab the page's
+	// color between hairlines, open to the page under it (editorRule); with no
+	// band, the active tab sits on a plate.
+	band, gap := pal.barBg, -1
+
 	tabs := m.editorTabs(w)
 	for _, t := range tabs {
 		var chip []seg
 
 		switch {
 		case t.i < 0: // on its glyph's tint, apart from the files', the active one too off its plate
-			chip = tabSegs([]sessTab{{id: t.id, label: t.label, active: t.active, bg: t.bg}}, m.overTab, m.overX)
-			if t.active && t.bg != nil {
+			chip = tabSegs([]sessTab{{id: t.id, label: t.label, active: t.active, bg: cmp.Or(t.bg, band)}}, m.overTab, m.overX)
+			if t.active && t.bg != nil && band == nil {
 				chip[0].st = chip[0].st.Background(t.bg)
 			}
 
 		default:
-			var bg color.Color
+			bg := band
 			if m.editors[t.i].id() == m.overTab {
-				bg = pal.hoverBg
+				bg, m.tip = cmp.Or(pal.barActiveBg, pal.hoverBg), tabTip(m.editors[t.i].path)
 			}
 
 			chip = tabChip(t.label, t.active, bg)
@@ -1320,7 +1325,7 @@ func (m *Model) editorStrip(w int) string {
 			}
 		}
 
-		plated := t.active && m.focus != offMain
+		plated := t.active && m.focus != offMain && band == nil
 		if plated { // the group with the keyboard: its tab on a plate, as Sessions' on-screen name
 			chip[0].st = chip[0].st.Foreground(pal.buttonFg).Background(pal.buttonBg)
 		}
@@ -1337,7 +1342,16 @@ func (m *Model) editorStrip(w int) string {
 			chip = append([]seg{sgOwn(" ", chip[0].st), icon, sgOwn(rest, chip[0].st)}, chip[1:]...)
 		}
 
+		if t.active && band != nil { // the hairlines either side, in the blanks between tabs
+			if gap >= 0 {
+				segs[gap] = sg("▕", fg(pal.tabBorder))
+			}
+
+			chip[len(chip)-1] = sg("▏", fg(pal.tabBorder))
+		}
+
 		segs = append(segs, chip...)
+		gap = len(segs) - 1
 	}
 
 	plus, _ := m.actSegs(tabPlus(tabs), m.mainX(), m.mainY())
@@ -1360,7 +1374,7 @@ func (m *Model) editorStrip(w int) string {
 		right, _ = m.pv.buttonSegs(m, w)
 	}
 
-	return m.stripMark(row(w, nil, segs, right...), stripEditor, 0)
+	return m.stripMark(row(w, band, segs, right...), stripEditor, 0)
 }
 
 // edTabsEnd is the column after the strip's last tab.
@@ -1448,12 +1462,15 @@ func (m *Model) actSegs(acts []rowAction, x0, y int) (segs []seg, bw int) {
 	return segs, bw
 }
 
-// editorRule is the line under the editor strip, marked under the tab the
-// mouse is on; the active tab has its plate (editorStrip).
+// editorRule is the line under the editor strip: the band's edge, open under
+// the active tab; with no band, a heavy rule marked under the tab the mouse is
+// on, the active tab on its plate (editorStrip).
 func (m *Model) editorRule(w int) string {
+	tabs := m.editorTabs(w)
+
 	var marks []ruleMark
 
-	for _, t := range m.editorTabs(w) {
+	for _, t := range tabs {
 		if m.tabID(t) == m.overTab {
 			marks = append(marks, ruleMark{x: t.x, w: t.w, hot: true})
 		}
@@ -1463,7 +1480,27 @@ func (m *Model) editorRule(w int) string {
 		return markedRule(w, marks, "━", st)
 	}
 
+	if pal.barBg != nil {
+		edge, x, n := fg(pal.tabBorder), w, 0
+		if i := slices.IndexFunc(tabs, func(t edTab) bool { return t.active }); i >= 0 {
+			x, n = tabs[i].x, tabs[i].w
+		}
+
+		return row(w, nil, []seg{sg(strings.Repeat("▔", x), edge), sg(strings.Repeat(" ", n), plain), sg(strings.Repeat("▔", max(w-x-n, 0)), edge)})
+	}
+
 	return ruleRow(w, marks, fg(pal.rulerBorder)) // heavy, as much weight under the plate as the frame's line over it
+}
+
+// tabTip is a file tab's tip: its path, from home as VS Code's names it.
+func tabTip(path string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if rest, ok := strings.CutPrefix(path, home+"/"); ok {
+			return "~/" + rest
+		}
+	}
+
+	return path
 }
 
 // tabID is tab t's id: its editor's, or its session's.

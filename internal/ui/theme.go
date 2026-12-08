@@ -50,7 +50,8 @@ type palette struct {
 	indentGuide                                                                                                color.Color // VS Code's tree.indentGuidesStroke: the Explorer's active indent guide, the one around the selection, and the editor's around the cursor
 	mdCode, mdCodeBg                                                                                           color.Color // code in rendered Markdown: inline code's text, glow's salmon, and the background of it and of code blocks
 	lineNumber, lineNumberActive                                                                               color.Color // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
-	barBg                                                                                                      color.Color // VS Code's activityBar.background and statusBar.background: the activity bar down a side, a rail and the status bar; nil keeps the terminal's
+	barBg                                                                                                      color.Color // VS Code's activityBar.background and statusBar.background: the activity bar down a side, a rail and the status bar; the editor strip's band, editorGroupHeader.tabsBackground; nil keeps the terminal's
+	barActiveBg                                                                                                color.Color // VS Code 2026's tab under the mouse on the editor strip's band; nil takes hover_bg
 	descFg                                                                                                     color.Color // VS Code's descriptionForeground: a picker's dates, details and group labels, where Faint is not drawn by every terminal
 }
 
@@ -120,7 +121,7 @@ var (
 		tabBorder: hex("#e4e4e4"), panelBorder: hex("#dddddd"),
 		sashHover: hex("#8a8a8a"), whitespace: hex("#d3d3d3"), indentGuide: hex("#919191"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"),
-		barBg: hex("#ffffff"),
+		barBg: hex("#f8f8f8"), barActiveBg: hex("#ececec"),
 	}
 	// terminalPal inherits the terminal profile's ANSI colors. Diff tints stay
 	// RGB: an ANSI background would collide with remapped syntax colors.
@@ -205,7 +206,7 @@ func (p *palette) colorKeys() map[string]*color.Color {
 		"blocked_bg": &p.blockedBg, "limit_bg": &p.limitBg, "done_bg": &p.doneBg, "blocked_soft_bg": &p.blockedSoftBg, "limit_soft_bg": &p.limitSoftBg, "done_soft_bg": &p.doneSoftBg,
 		"scrollbar_slider": &p.sliderBg, "scrollbar_slider_hover": &p.sliderHoverBg, "scrollbar_slider_active": &p.sliderActiveBg, "overview_ruler_border": &p.rulerBorder, "scrollbar_track": &p.trackBg,
 		"tab_border": &p.tabBorder, "panel_border": &p.panelBorder, "sash_hover": &p.sashHover, "whitespace": &p.whitespace, "indent_guide": &p.indentGuide,
-		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg, "bar_bg": &p.barBg,
+		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg, "bar_bg": &p.barBg, "bar_active_bg": &p.barActiveBg,
 		"line_number": &p.lineNumber, "line_number_active": &p.lineNumberActive, "description": &p.descFg,
 	}
 }
