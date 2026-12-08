@@ -2532,22 +2532,21 @@ func TestVerticalActivityBar(t *testing.T) {
 	out := strings.Split(checkWidths(t, m), "\n")
 	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
 	// The chips are the top bar's, stacked: one vertH-row block per view, its
-	// icon on its second row, the active one marked on the strip's outer
-	// edge from the middle of the row over its icon to the middle of the one
-	// under it, all of it on bar_bg.
-	mid := vertH / 2
-	for y, edge := range []string{"╻", "┃", "╹"} {
-		if y += mid - 1; !strings.HasPrefix(out[y], edge) || !strings.Contains(raw[y], fgParams(pal.headerAccent)) || !strings.Contains(raw[y], bgParams(pal.barBg)) {
+	// icon on its first row, the first one's at the top, the active one marked
+	// on the strip's outer edge down to the middle of the row under its icon,
+	// all of it on bar_bg.
+	for y, edge := range []string{"┃", "╹"} {
+		if !strings.HasPrefix(out[y], edge) || !strings.Contains(raw[y], fgParams(pal.headerAccent)) || !strings.Contains(raw[y], bgParams(pal.barBg)) {
 			t.Fatalf("row %d of the active chip is not marked %s on the outer edge:\n%s", y, edge, out[y])
 		}
 	}
 
-	if got := strings.TrimSpace(ansi.Cut(out[vertH/2], 1, actW()-1)); got != strings.TrimSpace(m.vertTabs(0)[0].label) {
+	if got := strings.TrimSpace(ansi.Cut(out[0], 1, actW()-1)); got != strings.TrimSpace(m.vertTabs(0)[0].label) {
 		t.Fatalf("its icon sits beside the border: %q", got)
 	}
 
 	for y := range vertH {
-		if strip := ansi.Cut(out[y], 1, actW()-1); y != vertH/2 && strings.TrimSpace(strip) != "" {
+		if strip := ansi.Cut(out[y], 1, actW()-1); y != 0 && strings.TrimSpace(strip) != "" {
 			t.Fatalf("row %d: the rest of the block is air: %q", y, strip)
 		}
 	}

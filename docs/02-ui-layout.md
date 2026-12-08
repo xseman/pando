@@ -105,7 +105,7 @@ top: activityBar, actH = 2 rows
          └ mark: the accent         the open view's stretch in the accent
 
 side: vertBar, actW wide on bar_bg, one vertH (2) row block per chip, its
-      icon on the second row, the mark around it from the middle of the row
+      icon on the first row, the mark around it from the middle of the row
       over to the middle of the one under (╻ ┃ ╹); ⚙ at the bottom
 
  left column            right column

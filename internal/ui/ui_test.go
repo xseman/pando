@@ -431,7 +431,7 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 	out := strings.Split(checkWidths(t, m), "\n")
 	chip := func(y int) string { return strings.Trim(ansi.Cut(out[y], 0, actW()), " ╻┃╹") } // the pointer's mark aside
 
-	if mid := vertH / 2; chip(mid) != icFiles.short() || chip(vertH+mid) != icGit.short() || chip(m.panelH()-vertH+mid) != icGear.short() {
+	if chip(0) != icFiles.short() || chip(vertH) != icGit.short() || chip(m.panelH()-1) != icGear.short() {
 		t.Fatalf("the activity bar:\n%s", strings.Join(out, "\n"))
 	}
 
@@ -2074,7 +2074,7 @@ func TestBarOutsideFrame(t *testing.T) {
 	k := slices.IndexFunc(m.vertTabs(i), func(t tab) bool { return t.v != active })
 	other := m.vertTabs(i)[k]
 
-	click(m, 0, other.x+vertH/2+m.bord(), tea.MouseLeft)
+	click(m, 0, other.x+m.bord(), tea.MouseLeft)
 
 	if v, _ := m.viewOn(i); v != other.v {
 		t.Fatalf("a click on the bar's outer cell shows %v, want %v", v, other.v)
@@ -2082,7 +2082,7 @@ func TestBarOutsideFrame(t *testing.T) {
 
 	// Folded, the side keeps its bar where it was, frameless, main's frame
 	// edge in place of the side bar's.
-	click(m, 0, other.x+vertH/2+m.bord(), tea.MouseLeft)
+	click(m, 0, other.x+m.bord(), tea.MouseLeft)
 
 	folded := strings.Split(checkWidths(t, m), "\n")
 	cell := func(s string, x int) rune { return []rune(ansi.Strip(s))[x] }

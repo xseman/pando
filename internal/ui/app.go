@@ -4770,10 +4770,10 @@ func (m *Model) vertBar(s, w int) []string {
 	}
 
 	rows := make([]cell, m.panelH())
-	// chipAt draws one chip, the block from row y: its icon on row vertH/2,
-	// the mark around it, or the open one's tile.
+	// chipAt draws one chip's icon on row y, the mark around it, or the open
+	// one's tile.
 	chipAt := func(y int, g glyph, st lipgloss.Style, mark color.Color, on bool) {
-		if y += vertH / 2; y >= len(rows) {
+		if y >= len(rows) {
 			return
 		}
 
@@ -4834,7 +4834,7 @@ func (m *Model) vertBar(s, w int) []string {
 		st, m.tip = fg(ifElse(tile != nil, pal.headerAccent, pal.sashHover)), settingsTip
 	}
 
-	chipAt(gearRow, icGear, st, markColor(false, hot(gearRow)), false)
+	chipAt(len(rows)-1, icGear, st, markColor(false, hot(gearRow)), false)
 
 	lines := make([]string, len(rows))
 	base := line("", plain, "", nil, nil, "")
@@ -5305,7 +5305,14 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 		}
 
 		bar := renderText(lipgloss.NewStyle().Background(pal.barBg), strings.Repeat(" ", bw))
-		tb.WriteString(ifElse(side == 0, bar+top, top+bar))
+
+		barTop := bar
+		if v, open := m.viewOn(p.focus); open && pal.barActiveBg != nil && m.vertTabs(p.focus)[0].v == v {
+			// the first icon's tile starts on the frame's top row
+			barTop = renderText(fg(pal.barActiveBg).Background(pal.barBg), strings.Repeat("▄", bw))
+		}
+
+		tb.WriteString(ifElse(side == 0, barTop+top, top+barTop))
 		bb.WriteString(ifElse(side == 0, bar+bot, bot+bar))
 	}
 
