@@ -471,7 +471,10 @@ The tab's keys sit in the bottom edge (`qoHints`).
   (`changed`, its letter at the right, the recent and deleted ones left
   out), the sessions waiting on you (`alarms`) and the first 8 other files,
   `+ N more` going to Files for the rest (`browseAll`). A query
-  lists files first, so a name and `⏎` open the file as before; a capped
+  orders files, commands and sessions by how well their best row holds its
+  words (`wordsScore`: fuzzy's score of each word, the shorter row on a
+  tie), so a session's whole name lifts the sessions over files that hold
+  its letters strewn, and `⏎` runs the best; text stays last. A capped
   group ends in `+ N more`, which goes to its tab. All's commands hold every
   word of the query (`actionsFor`): the letters alone would match most.
 - `:` line, `@` symbol and `path:12:5` work in All and Files only; `>` goes

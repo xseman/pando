@@ -1302,6 +1302,24 @@ func matchItem(q string, it *item) int {
 	return fuzzy(strings.Join(rest, " "), it.search)
 }
 
+// wordsScore is fuzzy's score of each word of q in s summed, -1 where one
+// is missing: what ranks All's groups against each other, a session found
+// by its whole name before files that hold its letters strewn.
+func wordsScore(q, s string) int {
+	sum := 0
+
+	for _, w := range strings.Fields(q) {
+		sc := fuzzy(w, s)
+		if sc < 0 {
+			return -1
+		}
+
+		sum += sc
+	}
+
+	return sum
+}
+
 // recentGroup is the heading of the files quick open lists first.
 const recentGroup = "recently opened"
 
@@ -1345,9 +1363,8 @@ type modal struct {
 	foot  bool   // the selected item's detail in a last row under a rule, not under the item: the list stays put
 	fit   bool   // a filtered list as tall as its items however few, not 8 rows: a short list that is all there is
 	hints string // keys in the bottom edge, the last dropped where they do not fit
-	// caps are the most rows a group shows under a query, in the order the
-	// items list the groups; the rest wait behind a "+ N more" row that goes
-	// to the tab named like the group.
+	// caps are the most rows a group shows under a query; the rest wait
+	// behind a "+ N more" row that goes to the tab named like the group.
 	caps    map[string]int
 	dialog  bool   // a question: the title as its message, the items as a row of buttons
 	hover   int    // a dialog's button under the pointer, -1 for none
@@ -1976,17 +1993,21 @@ func (md *modal) refilter() {
 		slices.SortFunc(hits, byScore)
 	case q != "":
 		// A query ranks within each group and orders the groups by their best
-		// match, or as the items list them where groups are capped.
+		// match; where groups are capped, by how well it holds the query's
+		// words, as the ranked always rows are.
 		order := make([]int, len(groups))
 		for k := range order {
 			order[k] = k
+
+			if md.caps != nil {
+				it := &md.items[groups[k].bestAt]
+				groups[k].best = wordsScore(md.pattern, cmp.Or(it.search, it.label))
+			}
 		}
 
-		if md.caps == nil {
-			slices.SortFunc(order, func(a, b int) int {
-				return cmp.Or(cmp.Compare(groups[b].best, groups[a].best), cmp.Compare(groups[a].bestAt, groups[b].bestAt))
-			})
-		}
+		slices.SortFunc(order, func(a, b int) int {
+			return cmp.Or(cmp.Compare(groups[b].best, groups[a].best), cmp.Compare(groups[a].bestAt, groups[b].bestAt))
+		})
 
 		for r, k := range order {
 			groups[k].rank = r
@@ -2008,25 +2029,50 @@ func (md *modal) refilter() {
 		})
 	}
 
-	var always []item
+	// Where groups are capped, the always rows filed under a group (All's
+	// sessions) go before the first group found that holds the query's
+	// words worse than their best row; the rest close the list.
+	var always, ranked []item
+
+	lift := -1
 
 	for i := range md.items {
-		if md.items[i].always {
-			always = append(always, md.items[i])
+		it := &md.items[i]
+
+		switch {
+		case !it.always:
+		case q != "" && md.caps != nil && it.group != "":
+			ranked = append(ranked, *it)
+			if it.segs != nil { // a row of the tree, not its heading or "+ N more"
+				lift = max(lift, wordsScore(md.pattern, it.label))
+			}
+
+		default:
+			always = append(always, *it)
 		}
 	}
 
-	// A query's matches come first: what ⏎ runs is the best of them.
-	last := q != "" && len(hits) > 0
+	put := func(rows []item) { // a block, a blank row over it
+		if len(md.disp) > 0 && len(rows) > 0 {
+			md.disp = append(md.disp, item{})
+		}
 
-	rows := len(always) + 2*len(groups) + 2 // what the list takes: the rows shown of each group, its heading and gap
+		md.disp = append(md.disp, rows...)
+	}
+
+	// A query's matches come first: what ⏎ runs is the best of them.
+	last, lifted := q != "" && len(hits) > 0, false
+
+	rows := len(always) + len(ranked) + 2*len(groups) + 3 // what the list takes: the rows shown of each group, its heading and gap
 	for _, g := range groups {
 		rows += ifElse(q != "" && g.cap > 0, min(g.count, g.cap+1), g.count)
 	}
 
 	md.disp = slices.Grow(md.disp[:0], rows)
+
 	if !last {
-		md.disp = append(md.disp, always...)
+		put(ranked)
+		put(always)
 	}
 
 	switch {
@@ -2087,6 +2133,13 @@ func (md *modal) refilter() {
 		for _, h := range hits {
 			g := &groups[h.g]
 			if h.g != group {
+				if len(ranked) > 0 && lift > g.best {
+					lifted = len(md.disp) == 0
+
+					put(ranked)
+					ranked = nil
+				}
+
 				shown, group = 0, h.g
 
 				if g.name != "" {
@@ -2123,9 +2176,9 @@ func (md *modal) refilter() {
 		}
 	}
 
-	if last && len(always) > 0 {
-		md.disp = append(md.disp, item{})
-		md.disp = append(md.disp, always...)
+	if last {
+		put(ranked)
+		put(always)
 	}
 
 	if q != "" && len(md.disp) == 0 {
@@ -2141,7 +2194,7 @@ func (md *modal) refilter() {
 		md.l.sel = 0 // informational menus still scroll from the top
 	}
 
-	if i := slices.IndexFunc(md.disp, func(it item) bool { return it.lead }); i >= 0 && !last { // a match ranked above it stays the one ⏎ runs
+	if i := slices.IndexFunc(md.disp, func(it item) bool { return it.lead }); i >= 0 && (!last || lifted) { // a match ranked above it stays the one ⏎ runs
 		md.focus(i)
 		md.reveal = true
 	}

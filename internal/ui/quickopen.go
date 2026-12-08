@@ -340,7 +340,7 @@ func (q *quickOpenState) fill(m *Model) {
 		text := q.textItems(m, quickTextAll)
 		md.items = q.files // the rest goes into the room it was made with
 		md.items = append(md.items, q.actionsFor(md.input.Value())...)
-		md.items = append(md.items, q.allSessions(m, text != nil)...)
+		md.items = append(md.items, q.allSessions(m)...)
 		md.items = append(md.items, text...)
 
 	case qoFiles:
@@ -612,10 +612,10 @@ func (q *quickOpenState) toSearch(m *Model) tea.Cmd {
 
 // allSessions are All's part of the Sessions tree for the query: the first
 // quickSessionsAll sessions found under their projects, a project with none
-// counting as one, and a "+ N more" row
-// that goes to the Sessions tab; a blank after them when text follows. The
-// first session is selected when no file is found.
-func (q *quickOpenState) allSessions(m *Model, text bool) []item {
+// counting as one, and a "+ N more" row that goes to the Sessions tab. Filed
+// under "sessions", they rank with the files and commands found; the first
+// session is selected when they come first.
+func (q *quickOpenState) allSessions(m *Model) []item {
 	v, _, _ := strings.Cut(q.md.input.Value(), ":")
 	if strings.TrimSpace(v) == "" {
 		return nil // browsing lists the sessions waiting on you
@@ -654,8 +654,8 @@ func (q *quickOpenState) allSessions(m *Model, text bool) []item {
 		out = append(out, more)
 	}
 
-	if text {
-		out = append(out, item{always: true})
+	for i := range out {
+		out[i].group = "sessions"
 	}
 
 	return out

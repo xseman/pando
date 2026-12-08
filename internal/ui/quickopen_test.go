@@ -532,6 +532,33 @@ func TestQuickOpenAllSessions(t *testing.T) {
 	}
 }
 
+// All ranks its groups by how well their best row holds the query's words:
+// a session by its whole name before files with its letters strewn, a file
+// as well matched and shorter before the session.
+func TestQuickOpenAllRanksGroups(t *testing.T) {
+	m := testModelSized(t, 120, 40)
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "d", Workspace: m.ws, Agent: "claude", Name: "deploy"}, Status: "idle"})
+
+	m.quickOpen(indexMsg{ws: m.ws, files: []string{"d/e/p/l/o/y.go"}}, qoAll)
+	typeText(m, "deploy")
+
+	got := labels(m)
+	if want := []string{"sessions", "○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ deploy", "", "files", "d/e/p/l/o/y.go"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+		t.Fatalf("the session named so before the file: %q", got)
+	}
+
+	if m.modal.l.sel != 2 {
+		t.Fatalf("⏎ goes to the session: sel %d", m.modal.l.sel)
+	}
+
+	m.quickOpen(indexMsg{ws: m.ws, files: []string{"d/e/p/l/o/y.go", "deploy"}}, qoAll)
+	typeText(m, "deploy")
+
+	if got := labels(m); len(got) < 4 || !slices.Equal(got[:4], []string{"files", "deploy", "d/e/p/l/o/y.go", ""}) || got[4] != "sessions" || m.modal.l.sel != 1 {
+		t.Fatalf("the file named so before the session: %q, sel %d", got, m.modal.l.sel)
+	}
+}
+
 // FuzzWordRuns checks that what a row lights up is whole characters of the
 // label, in order, apart, and each one a word of the query as hits finds it.
 func FuzzWordRuns(f *testing.F) {
