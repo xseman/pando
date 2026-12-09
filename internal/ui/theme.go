@@ -102,7 +102,7 @@ var (
 		// The solid button with RGB white text; ANSI white is grey on light profiles.
 		buttonBg: hex("#1a1a1a"), buttonFg: hex("#ffffff"), buttonHoverBg: hex("#333333"), buttonSep: hex("#707070"),
 		mutedButtonBg: hex("#e5e5e5"), mutedButtonFg: hex("#3b3b3b"),
-		inputBorder: hex("#c4c4c4"), inputBg: hex("#ffffff"), sectionBg: hex("#f8f8f8"), badgeBg: hex("#cccccc"), badgeFg: hex("#3b3b3b"),
+		inputBorder: hex("#b8b8b8"), inputBg: hex("#ffffff"), sectionBg: hex("#f8f8f8"), badgeBg: hex("#cccccc"), badgeFg: hex("#3b3b3b"),
 		keycapBg: hex("#eaeaea"), keycapFg: hex("#3b3b3b"), twistieHoverBg: hex("#c3d8f2"),
 		// Matches in yellow, the one selected deeper. The word under the cursor
 		// keeps pando's blue: Simple Light's #d6ebff turns cyan in 256 colors.
@@ -117,8 +117,8 @@ var (
 		blockedBg: hex("#edd4d4"), limitBg: hex("#f0e2c8"), doneBg: hex("#e2d9e8"),
 		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
 		// Zed's slider over no track: a rule down it, its border.
-		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#e4e4e4"),
-		tabBorder: hex("#e4e4e4"), panelBorder: hex("#dddddd"),
+		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#d8d8d8"),
+		tabBorder: hex("#d8d8d8"), panelBorder: hex("#d0d0d0"),
 		sashHover: hex("#8a8a8a"), whitespace: hex("#d3d3d3"), indentGuide: hex("#919191"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"),
 		barBg: hex("#f8f8f8"), barActiveBg: hex("#ececec"),
