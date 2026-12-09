@@ -395,7 +395,7 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 
 	iw = max(min(iw, 60, m.mainW()-2), 20)
 	rows := min(len(items), compRows)
-	hi := lipgloss.NewStyle().Foreground(pal.headerAccent).Bold(true)
+	hi := lipgloss.NewStyle().Foreground(pal.highlightFg).Bold(true)
 	side := dim.Render("│")
 	box = append(box, dim.Render("╭"+strings.Repeat("─", iw)+"╮"))
 

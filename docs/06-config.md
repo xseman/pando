@@ -216,7 +216,7 @@ editor strip's band and the status bar share VS Code 2026's `#f8f8f8`.
 Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 
 - git: `modified` `untracked` `added` `renamed` `deleted` `conflict` `ignored`
-- lists: `sel_bg` `sel_unfocused_bg` `sel_fg` `hover_bg` `section_bg` `description` `indent_guide`
+- lists: `sel_bg` `sel_unfocused_bg` `sel_fg` `hover_bg` `section_bg` `description` `indent_guide` `list_highlight` (the letters a query matched)
 - accent: `accent` `header_accent` `sash_hover`
 - buttons: `button_bg` `button_fg` `button_hover_bg` `button_sep` `muted_button_bg` `muted_button_fg`
 - inputs: `input_border` `input_bg` `badge_bg` `badge_fg` `keycap_bg` `keycap_fg` `twistie_hover_bg`

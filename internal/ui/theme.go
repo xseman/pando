@@ -52,6 +52,7 @@ type palette struct {
 	lineNumber, lineNumberActive                                                                               color.Color // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
 	barBg                                                                                                      color.Color // VS Code's activityBar.background and statusBar.background: the activity bar down a side, a rail and the status bar; the editor strip's band, editorGroupHeader.tabsBackground; nil keeps the terminal's
 	barActiveBg                                                                                                color.Color // VS Code 2026's activity bar tile under the open view's icon, and a tab under the mouse on the band; nil marks the edge instead, and takes hover_bg
+	highlightFg                                                                                                color.Color // VS Code's list.highlightForeground: the letters a query matched in a picker, a completion or a hover's label
 	descFg                                                                                                     color.Color // VS Code's descriptionForeground: a picker's dates, details and group labels, where Faint is not drawn by every terminal
 }
 
@@ -83,7 +84,7 @@ var (
 		sliderBg: hex("#606162"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"), rulerBorder: hex("#2a2b2c"), trackBg: hex("#2a2b2c"),
 		tabBorder: hex("#3c3d40"), panelBorder: hex("#5f5f5f"),
 		sashHover: hex("#2c7092"), whitespace: hex("#3e3f40"), indentGuide: hex("#585858"), mdCode: hex("#ff7b72"), mdCodeBg: hex("#242526"),
-		lineNumber: hex("#6e7681"), lineNumberActive: hex("#cccccc"), descFg: hex("#9d9d9d"),
+		lineNumber: hex("#6e7681"), lineNumberActive: hex("#cccccc"), descFg: hex("#9d9d9d"), highlightFg: hex("#6cb8dc"),
 		barBg: hex("#191a1b"),
 	}
 	// simpleLight is Simple Light (github.com/xseman/simple-light), the
@@ -120,14 +121,14 @@ var (
 		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#d8d8d8"),
 		tabBorder: hex("#d8d8d8"), panelBorder: hex("#d0d0d0"),
 		sashHover: hex("#8a8a8a"), whitespace: hex("#d3d3d3"), indentGuide: hex("#919191"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
-		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"),
+		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"), highlightFg: hex("#0066bf"),
 		barBg: hex("#f8f8f8"), barActiveBg: hex("#ececec"),
 	}
 	// terminalPal inherits the terminal profile's ANSI colors. Diff tints stay
 	// RGB: an ANSI background would collide with remapped syntax colors.
 	terminalPal = palette{
 		modified: ansi16(3), untracked: ansi16(2), added: ansi16(10), renamed: ansi16(2),
-		deleted: ansi16(1), conflict: ansi16(9), ignored: ansi16(8), descFg: ansi16(8),
+		deleted: ansi16(1), conflict: ansi16(9), ignored: ansi16(8), descFg: ansi16(8), highlightFg: ansi16(12),
 		selBg: ansi16(8), selUnfocusedBg: ansi16(0), hoverBg: ansi16(0), selFg: ansi16(15),
 		accent: ansi16(4), headerAccent: ansi16(12),
 		buttonBg: ansi16(4), buttonFg: ansi16(15), buttonHoverBg: ansi16(12), buttonSep: ansi16(12),
@@ -207,7 +208,7 @@ func (p *palette) colorKeys() map[string]*color.Color {
 		"scrollbar_slider": &p.sliderBg, "scrollbar_slider_hover": &p.sliderHoverBg, "scrollbar_slider_active": &p.sliderActiveBg, "overview_ruler_border": &p.rulerBorder, "scrollbar_track": &p.trackBg,
 		"tab_border": &p.tabBorder, "panel_border": &p.panelBorder, "sash_hover": &p.sashHover, "whitespace": &p.whitespace, "indent_guide": &p.indentGuide,
 		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg, "bar_bg": &p.barBg, "bar_active_bg": &p.barActiveBg,
-		"line_number": &p.lineNumber, "line_number_active": &p.lineNumberActive, "description": &p.descFg,
+		"line_number": &p.lineNumber, "line_number_active": &p.lineNumberActive, "description": &p.descFg, "list_highlight": &p.highlightFg,
 	}
 }
 

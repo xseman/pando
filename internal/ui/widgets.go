@@ -2825,9 +2825,9 @@ func (md *modal) roleSides(lit, runs bool) *roles {
 		st lipgloss.Style
 	}{
 		{&r.st, st},
-		{&r.hi, st.Foreground(pal.headerAccent).Bold(true)},
+		{&r.hi, st.Foreground(pal.highlightFg).Bold(true)},
 		{&r.note, note},
-		{&r.noteHi, note.Foreground(pal.headerAccent).Bold(true)},
+		{&r.noteHi, note.Foreground(pal.highlightFg).Bold(true)},
 		{&r.gap, plain},
 	} {
 		if bg != nil {
@@ -3558,7 +3558,7 @@ func fuzzyHits(pattern, s string) []int {
 // fuzzy match, in the accent: VS Code's list.highlightForeground. A row grows
 // one slice.
 func appendMarked(out []seg, label string, at []int, st lipgloss.Style) []seg {
-	hi := st.Foreground(pal.headerAccent).Bold(true)
+	hi := st.Foreground(pal.highlightFg).Bold(true)
 	last := 0
 
 	for k := 0; k < len(at); {

@@ -1925,7 +1925,7 @@ func TestPickerMatches(t *testing.T) {
 	m.modal = newPicker("Pick", []item{{label: "README.md", run: func(*Model) tea.Cmd { return nil }}})
 	press(m, "r", "d", "m")
 
-	if box, _, _ := m.modal.view(m); !strings.Contains(box, fgParams(pal.headerAccent)) {
+	if box, _, _ := m.modal.view(m); !strings.Contains(box, fgParams(pal.highlightFg)) {
 		t.Fatalf("no mark on the match: %q", box)
 	}
 

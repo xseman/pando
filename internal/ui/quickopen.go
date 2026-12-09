@@ -1089,7 +1089,7 @@ func markRuns(label string, runs [][2]int, st lipgloss.Style) []seg {
 
 // appendRuns is markRuns' segments after out's: a row grows one slice.
 func appendRuns(out []seg, label string, runs [][2]int, st lipgloss.Style) []seg {
-	hi := st.Foreground(pal.headerAccent).Bold(true)
+	hi := st.Foreground(pal.highlightFg).Bold(true)
 	last := 0
 
 	for _, r := range runs {
