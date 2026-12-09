@@ -1070,7 +1070,7 @@ func matchSegs(ln searchLine, w int, base lipgloss.Style, repl func(a, b int) st
 // items are the Search commands for the command palette.
 func (s *searchView) items(_ *Model) []item {
 	return []item{
-		{label: "Focus Query", hint: "4", run: func(m *Model) tea.Cmd { return tea.Batch(m.showView(viewSearch), s.focus()) }},
+		{label: "Focus Query", hint: showKeys[viewSearch], run: func(m *Model) tea.Cmd { return tea.Batch(m.showView(viewSearch), s.focus()) }},
 		{label: "Toggle Match Case", hint: "alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
 		{label: "Toggle Whole Word", hint: "alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
 		{label: "Toggle Regular Expression", hint: "alt+r", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+r") }},

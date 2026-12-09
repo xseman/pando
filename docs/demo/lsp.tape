@@ -103,9 +103,13 @@ Sleep 1200ms
 Enter
 Sleep 1500ms
 
-# Source Control (2): the rename changed main.go, the code action added
+# Source Control: the rename changed main.go, the code action added
 # store_test.go; the rest was changed before the GIF starts.
 Ctrl+]
 Sleep 400ms
-Type "2"
+Ctrl+p
+Sleep 300ms
+Type ">show source control"
+Sleep 300ms
+Enter
 Sleep 3s

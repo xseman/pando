@@ -24,21 +24,33 @@ Wait+Screen@30s /\^.p/
 Sleep 300ms
 # The Usage tab asks the daemon for the limits it measured; back on Sessions
 # once the status bar offers work.
-Type "7"
+Ctrl+p
+Sleep 300ms
+Type ">show usage"
+Sleep 300ms
+Enter
 Sleep 500ms
 Type "r"
 Wait+Screen@10s /use work/
 # The notice saying so goes before the recording starts: the status bar cuts it.
 Wait+Screen@15s / 0 {4,}pando-demo/
-Type "3"
+Ctrl+p
+Sleep 300ms
+Type ">show sessions"
+Sleep 300ms
+Enter
 Sleep 500ms
 Show
 Sleep 1800ms
 
-# 7: the Usage tab, after Sessions. Each account's windows together, a meter
+# The Usage tab, after Sessions. Each account's windows together, a meter
 # per window, ┃ on one a model's own allowance; the default has used 96% of
 # its week.
-Type "7"
+Ctrl+p
+Sleep 300ms
+Type ">show usage"
+Sleep 300ms
+Enter
 Sleep 3s
 
 # ⏎ on work, past the default's 7d row: new claude sessions start with it,
@@ -55,7 +67,11 @@ Type "s"
 Sleep 2500ms
 
 # A new claude session asks which profile, each with what it has left.
-Type "3"
+Ctrl+p
+Sleep 300ms
+Type ">show sessions"
+Sleep 300ms
+Enter
 Sleep 1200ms
 Type "n"
 Sleep 800ms

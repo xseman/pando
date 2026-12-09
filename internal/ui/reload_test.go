@@ -139,7 +139,7 @@ func TestFetchSizeZero(t *testing.T) {
 func TestDrawersTickOnChange(t *testing.T) {
 	m := testModel(t)
 	mustGit(t, m.ws, "init", "-q")
-	press(m, "2")
+	press(m, "ctrl+shift+g")
 
 	m.st.Settings.GitPanes = map[string]proto.Pane{"Graph": {Open: true, H: 4}}
 	fire(m, m.refreshGit())

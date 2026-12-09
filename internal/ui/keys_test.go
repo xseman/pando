@@ -35,7 +35,7 @@ func TestKeyContexts(t *testing.T) {
 		t.Fatalf("a session on screen is a terminal: %b", c)
 	}
 	// ⌃←/⌃→ move the shell's cursor by words; they used to walk editor history.
-	for _, key := range []string{"ctrl+left", "ctrl+right", "ctrl+s", "ctrl+enter", "ctrl+j", "5", "f1", "alt+,"} {
+	for _, key := range []string{"ctrl+left", "ctrl+right", "ctrl+s", "ctrl+enter", "ctrl+j", "f1", "alt+,"} {
 		if _, ok := m.bindingFor(ctxTerminal, key); ok {
 			t.Errorf("%s is pando's in a terminal, not the shell's", key)
 		}
@@ -61,26 +61,18 @@ func TestKeyContexts(t *testing.T) {
 		}
 	}
 
-	// An editable file types what it can type: 5 is a digit, not the panel.
+	// An editable file is text; in a list Go Back is on VS Code's keys.
 	ed, _ := editorModel(t, "a.go", "package x\n")
 	if c := ed.keyContext(); c != ctxText {
 		t.Fatalf("an editable file is text: %b", c)
 	}
 
-	open = ed.termOpen()
-	press(ed, "5")
-
-	if ed.termOpen() != open || string(ed.pv.plain[0]) != "5package x" {
-		t.Fatalf("5 in a file: terminal toggled %v, line %q", ed.termOpen() != open, string(ed.pv.plain[0]))
-	}
-
-	// In a list 5 is still the panel, and Go Back is on VS Code's keys.
 	ed.focus = 0
 	if c := ed.keyContext(); c != ctxList {
 		t.Fatalf("a sidebar is a list: %b", c)
 	}
 
-	for _, key := range []string{"5", "ctrl+alt+-", "alt+,", "ctrl+p"} {
+	for _, key := range []string{"ctrl+alt+-", "alt+,", "ctrl+p"} {
 		if _, ok := ed.bindingFor(ctxList, key); !ok {
 			t.Errorf("%s is not bound in a list", key)
 		}

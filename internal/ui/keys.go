@@ -151,8 +151,6 @@ var keybindings = []keybinding{
 	}},
 	{keys: []string{"ctrl+shift+o"}, when: ctxNotTerm, cond: (*Model).showsPreview, run: func(m *Model, _ string) tea.Cmd { return m.gotoSymbol("@") }},
 
-	// pando's panels, where these are not text: a text box keeps them.
-	{keys: []string{"5"}, when: ctxList | ctxEditor, run: func(m *Model, _ string) tea.Cmd { return m.toggleTerminal() }},
 	{keys: []string{"ctrl+g"}, when: ctxPanels, cond: (*Model).showsPreview, run: func(m *Model, _ string) tea.Cmd { return m.gotoLineQuery(":") }},
 	// VS Code's Go to Next and Previous Problem in the shown file or diff, and
 	// its Problems list.

@@ -38,7 +38,7 @@ func addProject(t *testing.T, m *Model, branch string, ids ...string) string {
 func TestSpacesMergedCheckout(t *testing.T) {
 	m := testModel(t)
 	other := addProject(t, m, "dev", "s2")
-	press(m, "3")
+	showView(m, viewAgents)
 
 	rows := m.ag.rows(m)
 	if slices.ContainsFunc(rows, func(r agRow) bool { return r.kind == agWorkspace }) || !rows[0].merged() || rows[1].s.ID != "s1" {
@@ -130,7 +130,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 func TestSpacesFoldedCount(t *testing.T) {
 	m := testModel(t)
 	other := addProject(t, m, "dev", "s2", "s3")
-	press(m, "3")
+	showView(m, viewAgents)
 
 	m.ag.collapsed[other] = true
 	if out := checkWidths(t, m); !strings.Contains(out, "▸ ○ "+filepath.Base(other)) || !strings.Contains(out, " 2 ") {
@@ -187,7 +187,7 @@ func TestSpacesIdleAge(t *testing.T) {
 	m.sessions = append(m.sessions,
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked", Updated: time.Now()},
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s3", Workspace: m.ws, Agent: "claude"}, Status: "idle"})
-	press(m, "3")
+	showView(m, viewAgents)
 
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
 	for i, want := range map[int]string{1: " 3h ", 2: "  input  ", 3: " idle "} {
@@ -205,7 +205,7 @@ func TestSpacesIdleAge(t *testing.T) {
 func TestSpacesNoSessions(t *testing.T) {
 	m := testModel(t)
 	b1, b2 := addProject(t, m, "main"), addProject(t, m, "main")
-	press(m, "3")
+	showView(m, viewAgents)
 
 	var shape []string
 
@@ -313,7 +313,7 @@ func TestSpacesSticky(t *testing.T) {
 
 	other := addProject(t, m, "main", "o1", "o2", "o3", "o4")
 	addProject(t, m, "main", "p1", "p2", "p3", "p4") // taller than the view
-	press(m, "3")
+	showView(m, viewAgents)
 	checkWidths(t, m)
 
 	h := m.bodyH(viewAgents)
@@ -365,7 +365,8 @@ func TestSpacesGroupByState(t *testing.T) {
 	m.sessions = append(m.sessions,
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked", Updated: now},
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s3", Workspace: m.ws, Agent: "claude"}, Status: "idle", Attention: true, Updated: now})
-	press(m, "3", "o")
+	showView(m, viewAgents)
+	press(m, "o")
 
 	i := slices.IndexFunc(m.modal.disp, func(it item) bool { return strings.TrimSpace(it.label) == "Group by State" })
 	if i < 0 {
@@ -425,7 +426,8 @@ func TestSpacesGroupByProject(t *testing.T) {
 	m.sessions = append(m.sessions,
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: feat, Agent: "claude"}, Status: "idle", Attention: true},
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s3", Workspace: feat, Agent: "claude"}, Status: "running"})
-	press(m, "3", "o")
+	showView(m, viewAgents)
+	press(m, "o")
 
 	i := slices.IndexFunc(m.modal.disp, func(it item) bool { return strings.TrimSpace(it.label) == "Group by Project" })
 	if i < 0 {
@@ -499,7 +501,7 @@ func TestSpacesGroupByProject(t *testing.T) {
 func TestSpacesUnfoldRunning(t *testing.T) {
 	m := testModel(t)
 	other := addProject(t, m, "dev", "s2", "s3")
-	press(m, "3")
+	showView(m, viewAgents)
 	m.ag.fold(other, true)
 
 	set := func(id, status string) {
@@ -560,7 +562,7 @@ func TestSessionsTailRecentFirst(t *testing.T) {
 	}
 
 	ps = append(ps, addProject(t, m, "main")) // no session: never recent
-	press(m, "3")
+	showView(m, viewAgents)
 
 	shape := func() []string {
 		rows := m.ag.rows(m)
@@ -621,7 +623,7 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 	m.sessions = append(m.sessions,
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "p1", Workspace: p, Agent: "claude"}, Status: "asleep"},
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "q1", Workspace: q, Agent: "claude"}, Status: "asleep"})
-	press(m, "3")
+	showView(m, viewAgents)
 
 	clickRow := func(pred func(agRow) bool, dx int) {
 		t.Helper()
@@ -655,7 +657,7 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 func TestSessionsSelectionSinks(t *testing.T) {
 	m := testModelSized(t, 100, 30)
 	p := addProject(t, m, "main", "a1")
-	press(m, "3")
+	showView(m, viewAgents)
 
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "a1" })
 	next := slices.Clone(m.sessions)
@@ -676,7 +678,8 @@ func TestSessionsSinkScrolls(t *testing.T) {
 		addProject(t, m, "main", fmt.Sprintf("x%d", i))
 	}
 
-	press(m, "3", "end") // the last project's session, scrolled to
+	showView(m, viewAgents) // the last project's session, scrolled to
+	press(m, "end")
 	checkWidths(t, m)
 
 	next := slices.Clone(m.sessions)
@@ -766,7 +769,7 @@ func TestSessionsFilter(t *testing.T) {
 		typeText(m, q)
 	}
 
-	press(m, "3")
+	showView(m, viewAgents)
 	search("ssd")
 
 	if got := found(); !m.filters[viewAgents].on || !slices.Equal(got, []string{"ssd.stengl.sk", "pr", "map"}) {
@@ -841,7 +844,7 @@ func TestSpacesPinProject(t *testing.T) {
 	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: other, Branch: "feat"})
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "o2", Workspace: feat, Agent: "shell", Name: "beta"}, Status: "idle"})
 	m.Update(sessionsMsg(m.sessions))
-	press(m, "3")
+	showView(m, viewAgents)
 
 	shape := func() (out []string) {
 		for _, r := range m.ag.rows(m) {
@@ -966,7 +969,7 @@ func TestSpacesPinProject(t *testing.T) {
 func TestSpacesPinProjectButton(t *testing.T) {
 	m := testModel(t)
 	other := addProject(t, m, "main", "o1")
-	press(m, "3")
+	showView(m, viewAgents)
 
 	w, name := m.bodyW(viewAgents), filepath.Base(other)
 	headings := func() (out []string) {
@@ -1016,7 +1019,7 @@ func TestSessionsPickedTopExpires(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 	p := addProject(t, m, "main")
 	addProject(t, m, "main")
-	press(m, "3")
+	showView(m, viewAgents)
 
 	onTop := func() bool {
 		rows := m.ag.rows(m)
@@ -1062,7 +1065,7 @@ func TestSpacesPinGroupsWorktrees(t *testing.T) {
 	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: project, Branch: "feat"})
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: feat, Agent: "shell"}, Status: "idle"})
 	m.Update(sessionsMsg(m.sessions))
-	press(m, "3")
+	showView(m, viewAgents)
 
 	shape := func() (out []string) {
 		for _, r := range m.ag.rows(m) {
@@ -1120,7 +1123,7 @@ func TestSessionsPinHoldsOpen(t *testing.T) {
 		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: fmt.Sprint("s", i), Workspace: p, Agent: "claude"}, Status: "asleep", Updated: time.Now().Add(time.Duration(i) * time.Minute)})
 	}
 
-	press(m, "3")
+	showView(m, viewAgents)
 
 	// tree splits the projects under Sessions' tree by the caption: on top, below it.
 	tree := func() (top, below []string) {
@@ -1177,7 +1180,7 @@ func TestSessionsLastClosedStaysOnTop(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 	p := addProject(t, m, "main", "s2")
 	addProject(t, m, "main")
-	press(m, "3")
+	showView(m, viewAgents)
 
 	onTop := func() bool {
 		rows := m.ag.rows(m)

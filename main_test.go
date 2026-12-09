@@ -147,8 +147,8 @@ func TestE2E(t *testing.T) {
 	}
 
 	wait("README.md")
-	wait("M") // git decoration arrives asynchronously
-	send("2")
+	wait("M")           // git decoration arrives asynchronously
+	send("\x1b[103;6u") // ⌃⇧g, as the kitty keyboard protocol sends it
 	wait("Changes")
 	send("j") // the Changes header; keys skip the message box and buttons
 	send("j")
@@ -163,7 +163,9 @@ func TestE2E(t *testing.T) {
 		t.Fatalf("commit missing: %s", out)
 	}
 
-	send("3")
+	send("\x10>show sessions") // ⌃p: the palette's Show Sessions
+	wait("Show Sessions")
+	send("\r")
 	send("n") // a new session asks which harness: sh, as e2e
 	wait("e2e")
 	send("e2e\r")

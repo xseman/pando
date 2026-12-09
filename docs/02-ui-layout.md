@@ -245,7 +245,7 @@ not, on the tab it showed, a restart too (`terminals`' `open`, `max`,
 
 | Tab        | Body                                                   | Opened by                      |
 | ---------- | ------------------------------------------------------ | ------------------------------ |
-| Terminal   | the shell shown, the others behind the select          | ``ctrl+` ``, `ctrl+j`, `5`     |
+| Terminal   | the shell shown, the others behind the select          | ``ctrl+` ``, `ctrl+j`          |
 | Problems   | every file's problems (`m.probs`, a `peek`)            | `ctrl+shift+m`, the status bar |
 | Output     | servers' stderr and logs, every error flashed (`out`)  | `ctrl+shift+u`                 |
 

@@ -61,10 +61,10 @@ func TestSearchEngines(t *testing.T) {
 
 func TestSearchView(t *testing.T) {
 	m := testModel(t)
-	press(m, "4")
+	press(m, "ctrl+shift+f")
 
 	if v, _ := m.viewOn(m.colOf(viewSearch)); v != viewSearch || !m.sr.query.Focused() {
-		t.Fatal("4 opens Search with the caret in the query")
+		t.Fatal("⌃⇧f opens Search with the caret in the query")
 	}
 
 	press(m, "p", "a", "c", "k")
@@ -111,7 +111,7 @@ func TestSearchReplace(t *testing.T) {
 	m := testModel(t)
 	path := filepath.Join(m.ws, "a.txt")
 	mustWrite(t, path, "foo bar\nfoo foo\n")
-	press(m, "4")
+	press(m, "ctrl+shift+f")
 	press(m, "f", "o", "o")
 	searchNow(m)
 	press(m, "ctrl+h")
@@ -207,7 +207,7 @@ func TestSearchTreeAndExclude(t *testing.T) {
 		}
 	}
 
-	press(m, "4")
+	press(m, "ctrl+shift+f")
 
 	if out := checkWidths(t, m); !strings.Contains(out, "deep") {
 		t.Fatalf("tree view:\n%s", out)
@@ -240,7 +240,7 @@ func TestSearchPage(t *testing.T) {
 // Search's has the keyboard, as its button's tip says.
 func TestSearchPreserveCaseKey(t *testing.T) {
 	m := testModel(t)
-	press(m, "4", "ctrl+h", "alt+p")
+	press(m, "ctrl+shift+f", "ctrl+h", "alt+p")
 
 	if !m.sr.editing() || !m.sr.preserveCase {
 		t.Fatalf("alt+p in the query box: editing %v, preserve case %v", m.sr.editing(), m.sr.preserveCase)
@@ -293,7 +293,7 @@ func TestSearchBatches(t *testing.T) {
 // search busy; the last one ends it.
 func TestSearchKeepsSelection(t *testing.T) {
 	m := testModel(t)
-	press(m, "4", "x")
+	press(m, "ctrl+shift+f", "x")
 
 	gen, ch := m.sr.gen, make(chan searchMsg, 1)
 	b := searchFile{path: "b.go", count: 1, lines: []searchLine{{line: 7, text: "x"}}}
@@ -322,7 +322,7 @@ func TestSearchKeepsSelection(t *testing.T) {
 // summary's button turns the list into a tree; a match shows its line.
 func TestSearchHeader(t *testing.T) {
 	m := testModel(t)
-	press(m, "4", "p", "a", "c", "k")
+	press(m, "ctrl+shift+f", "p", "a", "c", "k")
 	searchNow(m)
 
 	rc, top := m.colRect(m.colOf(viewSearch)), m.bodyTop(viewSearch)

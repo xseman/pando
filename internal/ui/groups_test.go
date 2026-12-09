@@ -780,7 +780,7 @@ func TestSplitSessions(t *testing.T) {
 	}
 
 	m.Update(sessionsMsg(ss))
-	press(m, "3")
+	showView(m, viewAgents)
 
 	rows := m.ag.rows(m)
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.shows(m.ws) })
@@ -846,7 +846,7 @@ func TestDragSessionFromSpaces(t *testing.T) {
 	m := groupsModel(t)
 	other := addProject(t, m, "dev", "s9")
 	m.focus = m.colOf(viewFiles)
-	press(m, "3") // Spaces in Explorer's place
+	showView(m, viewAgents) // Spaces in Explorer's place
 
 	x, top := m.colRect(m.colOf(viewAgents)).x+4, m.bodyTop(viewAgents)
 	a := m.area()
@@ -916,7 +916,7 @@ func TestDragSessionOntoSession(t *testing.T) {
 	fire(m, m.switchSession("s2"))
 	fire(m, m.switchSession("s1"))
 	m.focus = m.colOf(viewFiles)
-	press(m, "3") // Spaces in Explorer's place
+	showView(m, viewAgents) // Spaces in Explorer's place
 
 	x, top, a := m.colRect(m.colOf(viewAgents)).x+4, m.bodyTop(viewAgents), m.area()
 	o := slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "s2" })

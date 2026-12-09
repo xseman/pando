@@ -352,7 +352,7 @@ func custUnfold(m *Model, sec int) {
 func TestCustomizationsView(t *testing.T) {
 	m, home := custModel(t)
 
-	pressInto(m, "6")
+	runInto(m, showView(m, viewCustom))
 
 	out := checkWidths(t, m)
 	for _, want := range []string{"Sessions  Customizations", "claude ▾", "Skills", "Instructions", "MCP Servers", "Plugins"} {
@@ -536,14 +536,14 @@ func TestCustomizationsTab(t *testing.T) {
 
 	press(m, "esc")
 
-	// Another column's view leaves the tab as it is; 3 and the first tab go back.
-	press(m, "1")
+	// Another column's view leaves the tab as it is; Show Sessions and the first tab go back.
+	press(m, "ctrl+shift+e")
 
 	if !m.shown(viewCustom) {
 		t.Fatal("showing Explorer closed the tab")
 	}
 
-	press(m, "3")
+	showView(m, viewAgents)
 
 	if m.shown(viewCustom) || !m.shown(viewAgents) {
 		t.Fatal("3 does not bring Sessions back")
@@ -572,7 +572,7 @@ func TestCustomizationsTab(t *testing.T) {
 	}
 
 	// Nor does the mouse: the actions the tabs leave room for show, in order.
-	press(m, "3")
+	showView(m, viewAgents)
 
 	iconsNerd = true
 	defer func() { iconsNerd = false }()
@@ -605,7 +605,7 @@ func TestCustomizationsRows(t *testing.T) {
 	m, home := custModel(t)
 	mustWrite(t, filepath.Join(home, ".claude", "skills", "a-longer-skill", "SKILL.md"), "---\ndescription: Long one\n---\n")
 
-	pressInto(m, "6")
+	runInto(m, showView(m, viewCustom))
 	custUnfold(m, custHooks)
 	custUnfold(m, custRules)
 
@@ -675,7 +675,7 @@ func dbDoClick(m *Model, x, y int) {
 // installed: 6 does nothing, the header and the palette do not list it.
 func TestCustomizationsAbsent(t *testing.T) {
 	m := testModel(t)
-	press(m, "6")
+	showView(m, viewCustom)
 
 	if m.shown(viewCustom) || strings.Contains(checkWidths(t, m), "Sessions  Customizations") {
 		t.Fatal("shown without an agent")
@@ -693,10 +693,4 @@ func runInto(m *Model, cmd tea.Cmd) {
 			m.Update(msg)
 		}
 	}
-}
-
-// pressInto presses k and runs its command.
-func pressInto(m *Model, k string) {
-	_, cmd := m.Update(keyMsg(k))
-	runInto(m, cmd)
 }

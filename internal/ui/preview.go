@@ -5199,8 +5199,6 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return m.ag.newWorktree(m, nil)
 		case "a":
 			return m.addProjectPrompt()
-		case "3":
-			return m.showView(viewAgents)
 		}
 
 		return nil

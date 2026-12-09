@@ -580,14 +580,6 @@ func TestWelcomeKeys(t *testing.T) {
 	if m.modal == nil || m.modal.form == nil {
 		t.Fatal("a on the empty main area opens the folder picker")
 	}
-
-	m = testModelSized(t, 100, 24)
-	m.sess, m.focus = "", onMain
-	press(m, "3")
-
-	if v, _ := m.viewOn(m.focus); m.focus == onMain || v != viewAgents {
-		t.Fatalf("3 on the empty main area focuses Spaces, focus %d", m.focus)
-	}
 }
 
 // TestWelcomeSaysWhereKeysWork: from a list, whose n is its own, alt+s still

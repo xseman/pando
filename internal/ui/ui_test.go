@@ -214,6 +214,19 @@ func press(m *Model, keys ...string) {
 	}
 }
 
+// showView shows view v as the palette's Show item does; with no such item it
+// does nothing.
+func showView(m *Model, v view) tea.Cmd {
+	items := m.viewItems()
+
+	i := slices.IndexFunc(items, func(it item) bool { return it.label == "Show "+viewTitles[v] })
+	if i < 0 {
+		return nil
+	}
+
+	return items[i].run(m)
+}
+
 // TestMouseReportSpilledByTmux feeds what tmux 3.7 with extended keys sends
 // for an esc a mouse motion lands right behind: it closes, the report types nothing.
 func TestMouseReportSpilledByTmux(t *testing.T) {
@@ -444,7 +457,7 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 
 func TestViewsModalsAndFocus(t *testing.T) {
 	m := testModel(t)
-	press(m, "3")
+	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
 	if v, _ := m.viewOn(0); v != viewAgents || !strings.Contains(out, "shell") || !strings.Contains(out, "main") {
@@ -708,7 +721,7 @@ func gitModel(t *testing.T) *Model {
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Changes: []git.Entry{
 		{Path: "a/b.go", Letter: 'M'}, {Path: "a/c.go", Letter: 'U'}, {Path: "x/y/z.go", Letter: 'M'}, {Path: "d.go", Letter: 'D'},
 	}}}})
-	press(m, "2")
+	press(m, "ctrl+shift+g")
 
 	return m
 }
@@ -732,7 +745,7 @@ func TestGitSelectionFollows(t *testing.T) {
 	}
 
 	status(git.Status{Staged: []git.Entry{{Path: "store.go", Letter: 'M'}}, Changes: []git.Entry{{Path: "b.go", Letter: 'M'}}})
-	press(m, "2")
+	press(m, "ctrl+shift+g")
 	m.scm.sel = slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.entry.Path == "store.go" })
 
 	status(git.Status{Staged: []git.Entry{{Path: "a.go", Letter: 'A'}, {Path: "store.go", Letter: 'M'}}, Changes: []git.Entry{{Path: "b.go", Letter: 'M'}}})
@@ -1509,7 +1522,8 @@ func TestFilesAndAgentsFilter(t *testing.T) {
 	press(m, "ctrl+f", "esc")
 
 	m.sessions[0].Name = "shipit" // found by its name, not its agent
-	press(m, "3", "ctrl+f", "s", "h")
+	showView(m, viewAgents)
+	press(m, "ctrl+f", "s", "h")
 
 	var kinds []int
 	for _, r := range m.ag.rows(m) {
@@ -2579,7 +2593,7 @@ func TestGitSticky(t *testing.T) {
 	}
 
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Staged: staged, Changes: changes}}})
-	press(m, "2")
+	press(m, "ctrl+shift+g")
 	// Rows: 0-4 gap, message, gap, Commit, gap; 5 Staged Changes, 6-20 staged
 	// files; 21 Changes, 22-61 changes.
 	if m.scm.rows[5].kind != rowSection || m.scm.rows[21].title != "Changes" {
@@ -2711,7 +2725,7 @@ func TestMergeChanges(t *testing.T) {
 		Changes:   []git.Entry{{Path: "c.go", Letter: 'M'}},
 	}
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: st}})
-	press(m, "2")
+	press(m, "ctrl+shift+g")
 
 	if got := rowTexts(&m.scm); !slices.Equal(got, []string{"Merge Changes:3", "a.go", "ok.go", "gone.go", "Staged Changes:1", "s.go", "Changes:1", "c.go"}) {
 		t.Fatalf("rows = %q", got)

@@ -26,7 +26,11 @@ Type `pando session send barista 'The secret word is cortado. Answer in one shor
 # open on the hidden setup.
 Type "clear; pando" Enter
 Wait+Screen@120s /\^.p/
-Type "3"
+Ctrl+p
+Sleep 300ms
+Type ">show sessions"
+Sleep 300ms
+Enter
 Wait+Screen@30s /cortado/
 Sleep 500ms
 Show
@@ -45,13 +49,17 @@ Sleep 1200ms
 
 # The next pando starts a daemon, which brings the session back: its shell,
 # and claude resumed on the same conversation by the command it typed there.
-# The start is cut to Sessions (3), beside the session.
+# The start is cut to Sessions, beside the session.
 Type "pando"
 Sleep 400ms
 Hide
 Enter
 Wait+Screen@30s /\^.p/
-Type "3"
+Ctrl+p
+Sleep 300ms
+Type ">show sessions"
+Sleep 300ms
+Enter
 Sleep 400ms
 Show
 Wait+Screen@60s /cortado/

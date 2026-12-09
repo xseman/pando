@@ -18,7 +18,7 @@ The user guide. Settings: [06-config.md](06-config.md); keys:
 
 ## Projects, worktrees, sessions
 
-Sessions (`3`) is a tree: projects you added, their worktrees, and the
+Sessions is a tree: projects you added, their worktrees, and the
 sessions in each worktree.
 
 ```text
@@ -265,7 +265,7 @@ its background job and its `claude attach` together.
 
 ## Review and commit
 
-Source Control (`2`) follows VS Code: Merge / Staged / Changes / Untracked,
+Source Control (`ctrl+shift+g`) follows VS Code: Merge / Staged / Changes / Untracked,
 a message box, and drawers for the graph, commits, file history, branches,
 worktrees, remotes, stashes and tags. A commit in a drawer shows its whole
 message when the mouse rests on it; right click copies it. The header's
@@ -313,7 +313,7 @@ merge, rebase or cherry-pick.
 
 ## Customizations
 
-A tab beside Sessions, in its header (`6`), when `claude`, `codex`, `grok` or
+A tab beside Sessions, in its header, when `claude`, `codex`, `grok` or
 `agy` is installed: what that agent loads in this worktree, its Skills and Instructions, and for `claude`
 its Agents, Hooks, MCP Servers and Plugins too. A section says `user` or
 `workspace` when all its entries are in one, and splits under both otherwise.
@@ -330,7 +330,7 @@ show a warning.
 
 ## Usage
 
-A tab beside Sessions (`7`) while `usage` is on and `claude`, `codex`, `agy`,
+A tab beside Sessions while `usage` is on and `claude`, `codex`, `agy`,
 `copilot` or `grok` is installed: a row per limit window of each sign-in, its
 windows together, shortest first (claude's `5h` over `7d`), the agent's mark
 (`✳` claude, `◎` codex, `✦` agy, `⬡` copilot, `◆` grok) before its name, a

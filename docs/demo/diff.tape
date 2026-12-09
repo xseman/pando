@@ -17,7 +17,11 @@ Type "clear" Enter
 Type "pando" Enter
 Wait+Screen@30s /\^.p/
 Sleep 300ms
-Type "2"
+Ctrl+p
+Sleep 300ms
+Type ">show source control"
+Sleep 300ms
+Enter
 Sleep 800ms
 Down Down Down
 Sleep 300ms

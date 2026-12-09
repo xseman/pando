@@ -398,7 +398,7 @@ hover before its `✕`, lists them by name in a dropdown under the pointer
 
 ## Terminal
 
-- ``ctrl+` `` or `5` toggles the panel ([keys](09-keys.md#terminals));
+- ``ctrl+` `` toggles the panel ([keys](09-keys.md#terminals));
   `terminal_position` makes it a tab of a sidebar, its tabs with it; drag any
   of them there, and back under the editor, where nothing else goes.
 - It holds the worktree's `terminal` agent sessions (`termOwned`), hidden from

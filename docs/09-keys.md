@@ -36,7 +36,7 @@ T: also in a terminal; the rest are the shell's there.
 | `F10`                                                  | Manage menu (⚙): palette, settings, keys, categories    |
 | `ctrl+shift+e` `ctrl+shift+g` `ctrl+shift+f` T         | Explorer, Source Control, Search                        |
 | `ctrl+shift+h` T                                       | Search with replace                                     |
-| ``ctrl+` `` T, `ctrl+j`, `5` (list, diff)              | toggle the bottom panel                                 |
+| ``ctrl+` `` T, `ctrl+j`                                | toggle the bottom panel                                 |
 | `ctrl+shift+u`                                         | the panel's Output                                      |
 | ``ctrl+shift+` `` T                                    | new shell in the panel                                  |
 | `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                             |
@@ -62,7 +62,7 @@ T: also in a terminal; the rest are the shell's there.
 | `ctrl+shift+-` `alt+.` `super+→`                       | forward                                                 |
 
 The empty editor area (the welcome text) focused: `n` new session, `w` new
-worktree, `a` add project, `3` Sessions, `ctrl+n` new file; in a split `ctrl+w`
+worktree, `a` add project, `ctrl+n` new file; in a split `ctrl+w`
 `ctrl+d` close that group.
 
 ## Sidebar lists
@@ -73,7 +73,6 @@ worktree, `a` add project, `3` Sessions, `ctrl+n` new file; in a split `ctrl+w`
 - `m`, right click: context menu
 - `ctrl+f`: filter (`⏎` keeps it, `esc` clears); in Sessions `/` too, and
   `⏎` opens the row found
-- `1` `2` `3` `4` `6` `7`: Explorer, Source Control, Sessions, Search, Customizations, Usage
 - `tab`: focus main
 - `b`, `<` `>`: hide this column, narrow or widen it
 - `,`, `?`: settings, help

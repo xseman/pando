@@ -225,15 +225,14 @@ pando ~/code/app   # add a project and open it; plain `pando` reopens the last
 pando main.go:42:5 # the project holding main.go, the file open at line 42
 ```
 
-| Key      | Does                                                           |
-| -------- | -------------------------------------------------------------- |
-| `3`      | Sessions: your projects, worktrees and sessions                |
-| `w`      | a new worktree for the selected project                        |
-| `n`      | a new session in the worktree: an installed agent or a shell   |
-| `ctrl+]` | move focus out of the session; inside it every key goes to it  |
-| `2`      | Source Control for the session's worktree: review and commit   |
-| `?`      | every key of every view                                        |
-| `q`      | close pando, asking first; the sessions keep running           |
+| Key            | Does                                                          |
+| -------------- | ------------------------------------------------------------- |
+| `w`            | a new worktree for the selected project                       |
+| `n`            | a new session in the worktree: an installed agent or a shell  |
+| `ctrl+]`       | move focus out of the session; inside it every key goes to it |
+| `ctrl+shift+g` | Source Control for the session's worktree: review and commit  |
+| `?`            | every key of every view                                       |
+| `q`            | close pando, asking first; the sessions keep running          |
 
 `pando` again brings the TUI back where it was. `pando stop` stops the daemon
 and every session in it; the next `pando` starts them again.

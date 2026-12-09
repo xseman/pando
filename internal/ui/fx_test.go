@@ -149,7 +149,7 @@ func fxModel(t *testing.T) *Model {
 	m := testModel(t)
 	m.st.Settings.Anim = true
 	m.Update(nil) // the first look primes what the effects compare against
-	press(m, "3")
+	showView(m, viewAgents)
 
 	return m
 }
@@ -414,7 +414,7 @@ func TestShimmerWhileBusy(t *testing.T) {
 // TestAnimationsOff is animations = false: nothing starts, nothing ticks.
 func TestAnimationsOff(t *testing.T) {
 	m := testModel(t)
-	press(m, "3")
+	showView(m, viewAgents)
 	m.Update(nil)
 
 	if _, cmd := m.Update(withName(m, "s1", "renamed")); cmd != nil && m.fx.ticking {

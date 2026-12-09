@@ -205,10 +205,10 @@ func TestUsageTabs(t *testing.T) {
 		t.Fatalf("narrow tabs %q", got)
 	}
 
-	press(m, "7")
+	showView(m, viewUsage)
 
 	if !m.shown(viewUsage) || m.shown(viewAgents) {
-		t.Fatal("7 does not show it")
+		t.Fatal("Show Usage does not show it")
 	}
 
 	// Gone and back, the tab does not take the column again by itself.
@@ -224,7 +224,7 @@ func TestUsageTabs(t *testing.T) {
 		t.Fatal("the tab came back in front on its own")
 	}
 
-	press(m, "7")
+	showView(m, viewUsage)
 
 	m.st.Settings.Usage = false
 
@@ -562,7 +562,7 @@ func TestHeadTabHover(t *testing.T) {
 // with a model's ┃ its name, and on the active account's row nothing.
 func TestUsageUseTip(t *testing.T) {
 	m := usageModel(t)
-	press(m, "7")
+	showView(m, viewUsage)
 
 	s := m.colOf(viewUsage)
 	rc := m.colRect(s)

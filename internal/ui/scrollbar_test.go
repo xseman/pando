@@ -359,7 +359,7 @@ func TestSourceControlScrollbar(t *testing.T) {
 	}
 
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Changes: changes}}})
-	press(m, "2")
+	press(m, "ctrl+shift+g")
 	checkWidths(t, m)
 
 	i := m.colOf(viewGit)
@@ -436,7 +436,7 @@ func TestExplorerScrollbar(t *testing.T) {
 	}
 
 	m.ex.setRoot(m, m.ws)
-	press(m, "1")
+	press(m, "ctrl+shift+e")
 
 	i := m.colOf(viewFiles)
 	x := m.colRect(i).x + m.colRect(i).w - 1

@@ -27,7 +27,11 @@ Type `(sleep 5; pando session send $a 'add a Count method to Store' --enter; sle
 Type "clear; pando" Enter
 Wait+Screen@30s /\^.p/
 Sleep 300ms
-Type "3"
+Ctrl+p
+Sleep 300ms
+Type ">show sessions"
+Sleep 300ms
+Enter
 Sleep 500ms
 Show
 
@@ -51,11 +55,15 @@ Sleep 400ms
 Enter
 Sleep 2500ms
 
-# ctrl+] goes back to the tree; Source Control (2) follows the session to its
+# ctrl+] goes back to the tree; Source Control follows the session to its
 # worktree, and o opens the change it made in front of the session.
 Ctrl+]
 Sleep 300ms
-Type "2"
+Ctrl+p
+Sleep 300ms
+Type ">show source control"
+Sleep 300ms
+Enter
 Sleep 1000ms
 Down 3
 Sleep 400ms

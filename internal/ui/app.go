@@ -48,9 +48,9 @@ func headed(v view) bool { return v == viewCustom || v == viewUsage }
 var (
 	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "Customizations", "Usage"}
 	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "customizations", "usage"} // values of settings.left and settings.right
-	// showKeys show each view from anywhere where there is such a key, else
-	// from a sidebar: the Terminal's toggles the panel.
-	showKeys = []string{"^⇧e", "^⇧g", "3", "^⇧f", "^`", "6", "7"}
+	// showKeys show each view from anywhere; one with none shows from its
+	// activity bar chip or the palette. The Terminal's toggles the panel.
+	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`", "", ""}
 )
 
 // onMain is the focus of the main area, onPanel the terminal panel under it;
@@ -3177,28 +3177,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
 		}
 
-	case "1", "2", "3", "4":
-		cmd := m.showView(view(s[0] - '1'))
-		if s == "4" {
-			return tea.Batch(cmd, m.sr.focus())
-		}
-
-		return cmd
-
-	case "6": // 5 is the terminal's; the view numbers skip it
-		if !m.hasCustom {
-			return nil
-		}
-
-		return m.showView(viewCustom)
-
-	case "7":
-		if !m.hasUsage() {
-			return nil
-		}
-
-		return m.showView(viewUsage)
-
 	case "ctrl+f":
 		if v == viewSearch {
 			return m.sr.focus()
@@ -5655,7 +5633,6 @@ func welcome(w, h int, sess, files, focused bool) []string {
 		"n      new session",
 		"w      new worktree",
 		"a      add project",
-		"3      Sessions panel",
 		"^n     new file, or double click",
 	}
 	out := make([]string, max(h, 0))
