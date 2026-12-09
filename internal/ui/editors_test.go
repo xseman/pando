@@ -262,6 +262,21 @@ func TestEditorMiddleClickAndSuperArrows(t *testing.T) {
 	}
 }
 
+// TestTabTop: under the frame the strip's band runs up over its top edge, as
+// VS Code's tab bar, so the active tab shows its top cut out of the band.
+func TestTabTop(t *testing.T) {
+	m := testModelSized(t, 100, 24)
+	m.setSettings(map[string]any{"panel_borders": true})
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+
+	top := strings.Split(m.View().Content, "\n")[0]
+	cols := strings.Split(top, "┌") // the sidebar's, then the main column's
+
+	if len(cols) != 3 || strings.Contains(cols[1], bgParams(pal.barBg)) || !strings.Contains(cols[2], bgParams(pal.barBg)) {
+		t.Fatalf("top edge %q, want the band over the main column only", top)
+	}
+}
+
 // TestTabChips frames every tab of a strip as VS Code does: the strip on the
 // bar's band, the active tab bold in the page's color between hairlines, the
 // others dim on the band, a blank after each. The blank is a gap no click

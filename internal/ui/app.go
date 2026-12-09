@@ -5280,8 +5280,13 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 		}
 
 		// The title keeps the text's shade, the lines go soft.
-		top := renderText(edge(p), "┌─") + renderText(ifElse(m.focus == p.lit, edge(p).Bold(true), dim), t) +
-			renderText(edge(p), strings.Repeat("─", max(p.rc.w-1-bw-ansi.StringWidth(t), 0))+"┐")
+		line, title := edge(p), ifElse(m.focus == p.lit, edge(p).Bold(true), dim)
+		if p.focus == onMain && m.tabBox() { // the strip's band runs up over it: the active tab is cut out of it, its top showing
+			line, title = line.Background(pal.barBg), title.Background(pal.barBg)
+		}
+
+		top := renderText(edge(p), "┌") + renderText(line, "─") + renderText(title, t) +
+			renderText(line, strings.Repeat("─", max(p.rc.w-1-bw-ansi.StringWidth(t), 0))) + renderText(edge(p), "┐")
 
 		st := edge(p)
 		if p.focus == onMain && m.termRows() > 0 { // the panel's frame ends the row
@@ -5313,6 +5318,12 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 	}
 
 	return lines, soften(tb.String()), soften(bb.String())
+}
+
+// tabBox reports the editor strip right under the main column's frame, on
+// a band that its top edge takes too (baseFrame), as VS Code's tab bar.
+func (m *Model) tabBox() bool {
+	return m.bord() == 1 && !m.tiled() && pal.barBg != nil && m.stripH() > 0
 }
 
 // frameStyle is the edge of the frame focus lights.
