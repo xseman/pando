@@ -21,7 +21,6 @@ import (
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textarea"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -247,6 +246,8 @@ type Model struct {
 	us        usageView
 	usage     proto.Usage // the agents' limits as the daemon last asked
 	headTab   view        // the tab of its header Sessions' column draws in its place, 0 (never one) for Sessions
+	boxDrag   *boxDrag    // a drag selecting in a text box
+	pointer   tea.Mouse   // the mouse event being handled
 	mouseX    int         // last mouse position (content rows) for hover
 	mouseY    int
 	overBar   barPoint  // the scrollbar cell under the mouse: its slider hovers
@@ -3034,9 +3035,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 
 	if m.modal != nil && m.modal.hasInput() {
-		var cmd tea.Cmd
-
-		m.modal.input, cmd = m.modal.input.Update(msg)
+		cmd := m.modal.input.Update(msg)
 		cmds = append(cmds, cmd)
 	}
 
@@ -3047,20 +3046,16 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, cmd)
 	}
 
-	for _, in := range []*textinput.Model{&m.sr.query, &m.sr.include} {
+	for _, in := range []*textBox{&m.sr.query, &m.sr.include} {
 		if in.Focused() {
-			var cmd tea.Cmd
-
-			*in, cmd = in.Update(msg)
+			cmd := in.Update(msg)
 			cmds = append(cmds, cmd)
 		}
 	}
 
 	for i := range m.filters {
 		if m.filters[i].editing {
-			var cmd tea.Cmd
-
-			m.filters[i].input, cmd = m.filters[i].input.Update(msg)
+			cmd := m.filters[i].input.Update(msg)
 			cmds = append(cmds, cmd)
 		}
 	}
@@ -3078,12 +3073,11 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		cmd = m.modal.form.paste(msg)
 	case m.modal != nil && m.modal.hasInput():
 		md, before := m.modal, m.modal.input.Value()
-		md.deleteSelection()
-		md.input, cmd = md.input.Update(msg)
+		cmd = md.input.Update(msg)
 		cmd = tea.Batch(cmd, md.typed(m, before)) // as typed: quick open searches a pasted query
 
 	case t != nil && t.find.editing: // the terminal's find, not its shell, nor a file's find left open
-		t.find.input, cmd = t.find.input.Update(msg)
+		cmd = t.find.input.Update(msg)
 		cmd = tea.Batch(cmd, t.search(m, id, 2))
 
 	case m.pv.composing && m.focus == onMain:
@@ -3092,12 +3086,12 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 	case m.pv.tableBox() && m.focus == onMain:
 		in := m.pv.tbl.input()
-		*in, cmd = in.Update(msg)
+		cmd = in.Update(msg)
 
 	case m.pv.find.editing && m.pv.repl.Focused():
-		m.pv.repl, cmd = m.pv.repl.Update(msg)
+		cmd = m.pv.repl.Update(msg)
 	case m.pv.find.editing:
-		m.pv.find.input, cmd = m.pv.find.input.Update(msg)
+		cmd = m.pv.find.input.Update(msg)
 		m.pv.refind(m)
 
 	case m.focus == onMain && m.showsPreview() && m.pv.editable():
@@ -3118,7 +3112,7 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 			in = &m.sr.include
 		}
 
-		*in, cmd = in.Update(msg)
+		cmd = in.Update(msg)
 		cmd = tea.Batch(cmd, m.sr.restart(m))
 
 	case m.focus == onMain && m.showsSession():
@@ -3134,7 +3128,7 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 		switch {
 		case ok && m.filters[v].editing:
-			m.filters[v].input, cmd = m.filters[v].input.Update(msg)
+			cmd = m.filters[v].input.Update(msg)
 			m.refilter(v)
 
 		case ok && v == viewFiles: // a terminal that turns ^v into a paste
@@ -3517,9 +3511,7 @@ func (m *Model) filterKey(v view, k tea.KeyPressMsg) tea.Cmd {
 
 	before := f.input.Value()
 
-	var cmd tea.Cmd
-
-	f.input, cmd = f.input.Update(k)
+	cmd := f.input.Update(k)
 	if f.input.Value() != before {
 		m.refilter(v)
 	}
@@ -3577,6 +3569,11 @@ func shiftMouse(msg tea.MouseMsg, dy int) tea.MouseMsg {
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	msg = shiftMouse(msg, -m.bord())
 	mo := msg.Mouse()
+
+	m.pointer = mo
+	if m.dragBox(msg) {
+		return nil
+	}
 
 	// A modal owns the pointer: what lies under it keeps the hover it had,
 	// the row a right click opened a menu on, as VS Code's context menu does.
@@ -3942,7 +3939,10 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 		if y < 3 { // the box and its frame
 			if click {
 				m.filters[v].editing = true
-				return m.filters[v].input.Focus()
+				cmd := m.filters[v].input.Focus()
+				m.clickBox(&m.filters[v].input, x-framedBoxText)
+
+				return cmd
 			}
 
 			return nil

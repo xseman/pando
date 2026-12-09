@@ -14,7 +14,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -61,7 +60,7 @@ type table struct {
 	total        int
 	exact, more  bool // total was counted, not the server's estimate; rows follow the page
 	offset       int  // the first row's, of the rows the boxes keep
-	where, order textinput.Model
+	where, order textBox
 	applied      [2]string // the boxes as the page was read: esc puts them back
 	box          int       // the box with the keyboard: 0 none, 1 WHERE, 2 ORDER BY
 	l            list      // the cursor's row and the rows in view
@@ -104,7 +103,7 @@ type tableDoneMsg struct {
 }
 
 func newTable(id string, d db.DB, schema, name string) *table {
-	tb := &table{id: id, db: d, schema: schema, name: name, where: textinput.New(), order: textinput.New(), anchor: -1}
+	tb := &table{id: id, db: d, schema: schema, name: name, where: newTextBox(), order: newTextBox(), anchor: -1}
 	tb.where.Prompt, tb.where.Placeholder = "WHERE ", "e.g. id > 10"
 	tb.order.Prompt, tb.order.Placeholder = "ORDER BY ", "e.g. id desc"
 
@@ -708,7 +707,7 @@ func unsent(e preview) bool {
 	return e.tbl != nil && len(e.tbl.edits) > 0 || e.cell != nil && e.dirty()
 }
 
-func (tb *table) input() *textinput.Model {
+func (tb *table) input() *textBox {
 	if tb.box == 2 {
 		return &tb.order
 	}
@@ -751,9 +750,7 @@ func (tb *table) boxKey(k tea.KeyPressMsg) tea.Cmd {
 
 	in := tb.input()
 
-	var cmd tea.Cmd
-
-	*in, cmd = in.Update(k)
+	cmd := in.Update(k)
 
 	return cmd
 }
@@ -1549,7 +1546,12 @@ func (tb *table) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return nil
 
 	case y >= 0 && y < 3: // the boxes
-		return tb.focusBox(ifElse(x < w/2, 1, 2))
+		box := ifElse(x < w/2, 1, 2)
+		cmd := tb.focusBox(box)
+		m.clickBox(tb.input(), x-(box-1)*(w/2)-framedBoxText)
+
+		return cmd
+
 	case y == top-2 && mo.Button == tea.MouseLeft: // the header: sort
 		if c := lay.colAt(x); c >= 0 {
 			return tb.sort(c)

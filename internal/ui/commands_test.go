@@ -282,7 +282,7 @@ func TestRenameDeleteBranch(t *testing.T) {
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main"}}})
 	fireCommand(t, m, "git.renameBranch")
 
-	if m.modal == nil || m.modal.title != "Rename branch main" || m.modal.input.Value() != "main" || !m.modal.selected {
+	if m.modal == nil || m.modal.title != "Rename branch main" || m.modal.input.Value() != "main" || !m.modal.input.selected {
 		t.Fatalf("rename prompt %+v", m.modal)
 	}
 

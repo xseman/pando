@@ -83,7 +83,7 @@ func (r srRow) level() int {
 // regex toggles, an optional replace box, files-to-include and files-to-exclude
 // globs, and matches grouped by file. It searches while typing.
 type searchView struct {
-	query, replace, include, exclude textinput.Model
+	query, replace, include, exclude textBox
 	showReplace, showDetails         bool
 	preserveCase                     bool
 	tree                             bool
@@ -101,9 +101,9 @@ type searchView struct {
 }
 
 func (s *searchView) init() {
-	s.query, s.replace, s.include = textinput.New(), textinput.New(), textinput.New()
+	s.query, s.replace, s.include = newTextBox(), newTextBox(), newTextBox()
 	s.query.Prompt, s.replace.Prompt, s.include.Prompt = "", "", ""
-	s.exclude = textinput.New()
+	s.exclude = newTextBox()
 	s.exclude.Prompt = ""
 	s.query.Placeholder, s.replace.Placeholder = "Search", "Replace"
 	s.include.Placeholder, s.exclude.Placeholder = "e.g. *.ts, src/**", "e.g. **/dist"
@@ -111,8 +111,8 @@ func (s *searchView) init() {
 }
 
 // boxes are the text inputs in the order tab visits them.
-func (s *searchView) boxes() []*textinput.Model {
-	out := []*textinput.Model{&s.query}
+func (s *searchView) boxes() []*textBox {
+	out := []*textBox{&s.query}
 	if s.showReplace {
 		out = append(out, &s.replace)
 	}
@@ -129,7 +129,7 @@ func (s *searchView) editing() bool {
 }
 
 func (s *searchView) blur() {
-	for _, in := range []*textinput.Model{&s.query, &s.replace, &s.include, &s.exclude} {
+	for _, in := range []*textBox{&s.query, &s.replace, &s.include, &s.exclude} {
 		in.Blur()
 	}
 }
@@ -290,7 +290,7 @@ func (s *searchView) toggle(m *Model, key string) tea.Cmd {
 // toggles are an input box's buttons, right-aligned before its edge: match
 // case, whole word and regex on the query, preserve case and replace all on
 // the replacement.
-func (s *searchView) toggles(w int, box *textinput.Model) []rowAction {
+func (s *searchView) toggles(w int, box *textBox) []rowAction {
 	acts := []rowAction{
 		{g: icCase, tip: "Match Case  alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
 		{g: icWord, tip: "Match Whole Word  alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
@@ -724,7 +724,30 @@ func (s *searchView) lines(m *Model, w, h int) []string {
 // inputRow is a one-row prompt: the query's chevron opening the
 // replacement, or a label, then ❱ (the accent while it has the keyboard),
 // the text, and the box's toggles.
-func (s *searchView) inputRow(m *Model, in *textinput.Model, w int, label string) string {
+// lead is what stands before a box's ❱: the chevron that opens and closes
+// the replacement, blanks, or a label.
+func (s *searchView) lead(in *textBox, label string) string {
+	switch {
+	case in == &s.query:
+		return " " + chevron(s.showReplace)
+	case label != "":
+		return "   " + label + " "
+	}
+
+	return "   "
+}
+
+// clickBox gives a box the keyboard and the click at cell x of its row.
+func (s *searchView) clickBox(m *Model, in *textBox, label string, x int) tea.Cmd {
+	s.blur()
+
+	cmd := in.Focus()
+	m.clickBox(in, x-ansi.StringWidth(s.lead(in, label))-2) // past the lead and "❱ "
+
+	return cmd
+}
+
+func (s *searchView) inputRow(m *Model, in *textBox, w int, label string) string {
 	var acts []rowAction
 
 	tw := 0
@@ -740,14 +763,7 @@ func (s *searchView) inputRow(m *Model, in *textinput.Model, w int, label string
 		}
 	}
 
-	lead := "   "
-
-	switch {
-	case in == &s.query: // the chevron opens and closes the replacement
-		lead = " " + chevron(s.showReplace)
-	case label != "":
-		lead = "   " + label + " "
-	}
+	lead := s.lead(in, label)
 
 	prompt := dim
 	if in.Focused() {
@@ -1164,9 +1180,7 @@ func (s *searchView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	before := in.Value()
 
-	var cmd tea.Cmd
-
-	*in, cmd = in.Update(k)
+	cmd := in.Update(k)
 	if in.Value() != before && in != &s.replace {
 		return tea.Batch(cmd, s.restart(m))
 	}
@@ -1311,18 +1325,14 @@ func (s *searchView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			return a.run(m)
 		}
 
-		s.blur()
-
-		return s.query.Focus()
+		return s.clickBox(m, &s.query, "", x)
 
 	case y == 1 && s.showReplace:
 		if a, ok := hit(s.toggles(w, &s.replace), x); ok {
 			return a.run(m)
 		}
 
-		s.blur()
-
-		return s.replace.Focus()
+		return s.clickBox(m, &s.replace, "", x)
 
 	case y == ry: // the rule: its ▾ shows the files to include and exclude
 		if x >= w-3 {
@@ -1336,12 +1346,9 @@ func (s *searchView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return nil
 
 	case s.showDetails && y == ry+1:
-		s.blur()
-		return s.include.Focus()
-
+		return s.clickBox(m, &s.include, "include", x)
 	case s.showDetails && y == ry+2:
-		s.blur()
-		return s.exclude.Focus()
+		return s.clickBox(m, &s.exclude, "exclude", x)
 
 	case y == hh-2: // the summary: list or tree
 		if x >= w-4 {

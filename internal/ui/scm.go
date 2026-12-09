@@ -2678,7 +2678,7 @@ func (s *scmView) renameBranch(m *Model) tea.Cmd {
 			return scmMsg{text: "renamed " + cur + " to " + name, err: git.RenameBranch(root, name)}
 		})
 	})
-	m.modal.selected = true // typing replaces the name
+	m.modal.input.selected = true // typing replaces the name
 
 	return nil
 }

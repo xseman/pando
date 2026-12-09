@@ -516,7 +516,7 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 				stem = name
 			}
 
-			m.modal.selected = true
+			m.modal.input.selected = true
 			m.modal.input.SetCursor(len([]rune(stem)))
 
 			return nil

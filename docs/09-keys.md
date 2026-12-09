@@ -200,12 +200,14 @@ in every mode.
 - Palette, quick open, menus: `↑` `↓` (`ctrl+p` `ctrl+n`, `tab` `shift+tab`)
   move, `home` `end` first, last row, `pgup` `pgdn` a page, `⏎` runs, `esc` `ctrl+c` close; without a query box `j` `k` move and
   `q` closes. In a path prompt `tab` or `→` takes the suggestion.
-- A query box and a prompt take a file's keys: `shift`+`←` `→` `home` `end`
-  select, `ctrl+←` `ctrl+→` go by the editor's words (`shift` selects),
-  `ctrl+a` selects all, `ctrl+c` copies the selection (closes without one),
-  `ctrl+x` cuts, `ctrl+v` pastes; a key or a paste replaces the selection.
-  A list keeps `home` `end` for its rows. Rename in the Explorer opens with
-  the name selected up to its extension.
+- Every one-line text box (a picker's query, a prompt, a list's filter,
+  Search, find, a table's WHERE and ORDER BY, a form's) takes a file's keys:
+  `shift`+`←` `→` `home` `end` select, `ctrl+←` `ctrl+→` go by the editor's
+  words (`shift` selects), `ctrl+a` selects all, `ctrl+c` copies the
+  selection, `ctrl+x` cuts, `ctrl+v` pastes; a key or a paste replaces the
+  selection. In a picker or a prompt `ctrl+c` closes with nothing selected,
+  and a list keeps `home` `end` for its rows. Rename in the Explorer opens
+  with the name selected up to its extension.
 - Quick open: `tab` `shift+tab` go to the next, previous tab instead,
   `ctrl+t` shows a file by its path, its name or in a tree (Files), `>`
   goes to Actions, `alt+⏎` hands the query to Search.
@@ -234,7 +236,7 @@ in every mode.
   editor area: untitled file; on the editor strip past its tabs: the welcome
   screen, its keys to a new session or file, the tabs staying open.
 - In a file: drag selects, double click a word, triple click a line. In a
-  query box or a prompt too, the triple click everything.
+  one-line text box too, the triple click everything.
 - A file's or session's tab dragged over an editor group: its edge splits the
   group there, its middle or strip moves the tab in. A divider between groups
   drags, a double click evens the two beside it; a click focuses the group,

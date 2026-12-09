@@ -64,7 +64,7 @@ type connForm struct {
 	old     string // the name it edits, "" for a new one
 	written string // a password written into its URL by hand: it stays there while the box holds it
 	kind    int    // in connKinds
-	in      [cfBoxes]textinput.Model
+	in      [cfBoxes]textBox
 	at      int  // the row with the keyboard, in rows()
 	keep    bool // the password goes in the keyring, Save: Forever; else it is kept for the run
 	test    string
@@ -407,9 +407,7 @@ func (f *connForm) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
-	var cmd tea.Cmd
-
-	f.in[row], cmd = f.in[row].Update(k)
+	cmd := f.in[row].Update(k)
 
 	return cmd
 }
@@ -417,7 +415,7 @@ func (f *connForm) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 // click is a click at cell cx past the frame of row k: the row takes the
 // keyboard, and on Type a click on ‹ turns it back, elsewhere on the value
 // on; on Save one flips it, as ← and → do.
-func (f *connForm) click(_ *Model, k, cx int) tea.Cmd {
+func (f *connForm) click(m *Model, k, cx int) tea.Cmd {
 	const value = 11 // " ", the label padded to 9, " "
 
 	if k >= len(f.rows()) { // the URL, the rule or the test's line
@@ -428,6 +426,8 @@ func (f *connForm) click(_ *Model, k, cx int) tea.Cmd {
 
 	switch row := f.rows()[k]; {
 	case cx < value:
+	case row >= 0:
+		m.clickBox(&f.in[row], cx-value)
 	case row == cfKind:
 		f.cycle(ifElse(cx < value+2, -1, 1)) // "‹ " is the value's first two cells
 	case row == cfSave:
@@ -440,9 +440,7 @@ func (f *connForm) click(_ *Model, k, cx int) tea.Cmd {
 // paste types a pasted text into the box with the keyboard.
 func (f *connForm) paste(msg tea.PasteMsg) tea.Cmd {
 	if row := f.rows()[f.at]; row >= 0 {
-		var cmd tea.Cmd
-
-		f.in[row], cmd = f.in[row].Update(msg)
+		cmd := f.in[row].Update(msg)
 
 		return cmd
 	}

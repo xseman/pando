@@ -21,7 +21,6 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
@@ -223,16 +222,16 @@ type preview struct {
 	find                          filter  // ⌃f box over the file; hits are selected one at a time
 	hits                          []findHit
 	hit                           int
-	findFrom                      pos             // where the search started, so typing keeps matching forward
-	findCase, findWord, findRegex bool            // the find widget's toggles
-	repl                          textinput.Model // the replace box under the query, shown while replOn
-	replOn                        bool            // ⌃h or the chevron opened the replace box
-	findPreserve                  bool            // replace keeps each match's case, VS Code's AB toggle
-	rangeHi                       int             // 1-based line Go to Line shows before it goes there, 0 for none
-	typed                         bool            // the last thing to move the cursor was an edit: no occurrence highlight
-	smart                         *smartSel       // expand/shrink selection chain; nil until the first press
-	conf                          []conflict      // <<<<<<< blocks in the text, VS Code's merge-conflict decorations
-	vim                           vimState        // vim_mode: the mode this editor is in and the keys still pending
+	findFrom                      pos        // where the search started, so typing keeps matching forward
+	findCase, findWord, findRegex bool       // the find widget's toggles
+	repl                          textBox    // the replace box under the query, shown while replOn
+	replOn                        bool       // ⌃h or the chevron opened the replace box
+	findPreserve                  bool       // replace keeps each match's case, VS Code's AB toggle
+	rangeHi                       int        // 1-based line Go to Line shows before it goes there, 0 for none
+	typed                         bool       // the last thing to move the cursor was an edit: no occurrence highlight
+	smart                         *smartSel  // expand/shrink selection chain; nil until the first press
+	conf                          []conflict // <<<<<<< blocks in the text, VS Code's merge-conflict decorations
+	vim                           vimState   // vim_mode: the mode this editor is in and the keys still pending
 }
 
 type previewMsg struct {
@@ -4329,7 +4328,7 @@ func (p *preview) startFind(m *Model) tea.Cmd {
 
 	if p.find.input.Placeholder == "" {
 		p.find = newFind()
-		p.repl = textinput.New()
+		p.repl = newTextBox()
 		p.repl.Prompt, p.repl.Placeholder = "", "Replace"
 	}
 
@@ -4809,7 +4808,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 
 // findLook is what one find widget shows on its query row.
 type findLook struct {
-	input   *textinput.Model
+	input   *textBox
 	editing bool
 	lead    string  // what stands before the query: the replace chevron, or blanks
 	on      [3]bool // match case, whole word, regular expression
@@ -4826,8 +4825,12 @@ func findEdge(editing bool) lipgloss.Style {
 	return dim
 }
 
+// findBoxText is the cell of a find widget its text boxes start at: past the
+// frame's side, a blank and the two cells of the chevron.
+const findBoxText = 4
+
 // findInput draws a find widget's text box field cells wide.
-func findInput(m *Model, t *textinput.Model, field int) string {
+func findInput(m *Model, t *textBox, field int) string {
 	t.SetStyles(inputStyles(m.dark))
 	t.SetWidth(max(field, 1))
 
@@ -4917,18 +4920,14 @@ func (p *preview) findKey(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 
 	if p.repl.Focused() {
-		var cmd tea.Cmd
-
-		p.repl, cmd = p.repl.Update(k)
+		cmd := p.repl.Update(k)
 
 		return cmd, true
 	}
 
 	before := p.find.input.Value()
 
-	var cmd tea.Cmd
-
-	p.find.input, cmd = p.find.input.Update(k)
+	cmd := p.find.input.Update(k)
 	if p.find.input.Value() != before {
 		p.refind(m)
 	}
@@ -5736,13 +5735,17 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			}
 
 			p.find.editing = true
+			cmd := p.focusReplace(true)
+			m.clickBox(&p.repl, x-x0-findBoxText)
 
-			return p.focusReplace(true)
+			return cmd
 		}
 
 		p.find.editing = true
+		cmd := p.focusReplace(false)
+		m.clickBox(&p.find.input, x-x0-findBoxText)
 
-		return p.focusReplace(false)
+		return cmd
 	}
 
 	if click && y == -1 && m.headH() > 0 && mo.Button == tea.MouseLeft {

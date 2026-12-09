@@ -508,11 +508,14 @@ right end. Under a query `caps` cut a group short with a `+ N more` row
 that goes to the tab named like the group (`modal.more`). A box with tabs
 keeps one width, not its items'.
 
-The input (`modal.input`, a bubbles `textinput`) selects as a file does:
-`selected` from `anchor` to the caret, keys in `editKey`, clicks in
-`clickInput`. The input does not say how far it has scrolled, so the
-selection's cells (`paintSelection`) and a click's rune (`runeAt`) are
-counted from the caret's cell.
+Its input, as every one-line text box, is a `textBox` (`textbox.go`):
+bubbles' `textinput` that selects as a file does, `selected` from `anchor`
+to the caret, through its own `Update` (`editKey`) and `View`. A click goes
+to `Model.clickBox` with the cell of the box's view it landed on, and the
+drag after it selects (`dragBox`). The input does not say how far it has
+scrolled, so the selection's cells and a click's rune (`runeAt`) are
+counted from the caret's cell. The commit message and a comment are
+bubbles' `textarea`, which selects by itself.
 
 A picker marks the characters its query matched in each label in the
 accent, VS Code's `list.highlightForeground` (`fuzzyHits`, `marked`), and

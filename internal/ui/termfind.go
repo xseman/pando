@@ -380,8 +380,10 @@ func (t *term) findMouse(m *Model, id string, msg tea.MouseMsg, x, y, w int) (te
 	}
 
 	t.find.editing = true
+	cmd := t.find.input.Focus()
+	m.clickBox(&t.find.input, x-x0-findBoxText)
 
-	return t.find.input.Focus(), true
+	return cmd, true
 }
 
 // toggleFind flips match case, whole word or regular expression and searches again.
@@ -417,9 +419,7 @@ func (t *term) findKey(m *Model, id string, k tea.KeyPressMsg) tea.Cmd {
 
 	before := t.find.input.Value()
 
-	var cmd tea.Cmd
-
-	t.find.input, cmd = t.find.input.Update(k)
+	cmd := t.find.input.Update(k)
 	if t.find.input.Value() != before {
 		return tea.Batch(cmd, t.search(m, id, 2))
 	}

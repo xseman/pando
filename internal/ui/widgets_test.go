@@ -664,7 +664,7 @@ func TestPromptEditsAsAFile(t *testing.T) {
 		return m.modal
 	}
 	selected := func(md *modal) string {
-		a, b, _ := md.selection()
+		a, b, _ := md.input.selection()
 		return string([]rune(md.input.Value())[a:b])
 	}
 
@@ -686,8 +686,8 @@ func TestPromptEditsAsAFile(t *testing.T) {
 
 	checkWidths(t, m)
 
-	if want := lipgloss.NewStyle().Background(pal.textSelBg).Render("go"); !strings.Contains(md.caretRow, want) {
-		t.Fatalf("the selection is not painted: %q", md.caretRow)
+	if want := lipgloss.NewStyle().Background(pal.textSelBg).Render("go"); !strings.Contains(md.caret[1], want) {
+		t.Fatalf("the selection is not painted: %q", md.caret[1])
 	}
 
 	press(m, "ctrl+c")

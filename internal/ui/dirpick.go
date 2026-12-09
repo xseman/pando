@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -106,7 +105,7 @@ func places(home string, projects []string) []dirPlace {
 // slash, goes in; on a path ending in a slash or the primary button it picks.
 type dirForm struct {
 	title, ok string
-	in        textinput.Model
+	in        textBox
 	places    []dirPlace
 	dirs      []string // the folders of the path's directory that match, ".." first
 	at        int      // the part with the keyboard: dirPath, dirPlaces, dirList or dirButtons
@@ -348,7 +347,7 @@ func (f *dirForm) buttonX() int {
 
 func (f *dirForm) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	switch s := k.String(); {
-	case s == "esc" || s == "ctrl+c":
+	case s == "esc" || s == "ctrl+c" && (f.at != dirPath || f.in.selectedText() == ""): // ⌃c copies a selection
 		m.modal = nil
 		return nil
 
@@ -378,9 +377,7 @@ func (f *dirForm) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		before := f.in.Value()
 
-		var cmd tea.Cmd
-
-		f.in, cmd = f.in.Update(k)
+		cmd := f.in.Update(k)
 		if f.in.Value() != before {
 			f.list()
 		}
@@ -458,7 +455,10 @@ func (f *dirForm) click(m *Model, r, cx int) tea.Cmd {
 	switch k := r - 2; {
 	case r == 1:
 		f.at = dirPath
-		return f.in.Focus()
+		cmd := f.in.Focus()
+		m.clickBox(&f.in, cx-1) // past the blank before the path
+
+		return cmd
 
 	case k >= 0 && k < dirListH && cx < dirPlacesW:
 		f.at, f.place = dirPlaces, min(f.ptop+k, max(len(f.places)-1, 0))
@@ -510,9 +510,7 @@ func (f *dirForm) paste(msg tea.PasteMsg) tea.Cmd {
 		return nil
 	}
 
-	var cmd tea.Cmd
-
-	f.in, cmd = f.in.Update(msg)
+	cmd := f.in.Update(msg)
 	f.list()
 
 	return cmd
