@@ -5315,18 +5315,25 @@ func runeClass(r rune) int {
 // click selects it: a word, a run of punctuation or of blanks. At a line's
 // end it is the run before; an empty line has none.
 func (p *preview) wordAt(c pos) (a, b pos) {
-	l := p.plain[c.line]
+	j, k := wordSpan(p.plain[c.line], c.col)
 
-	i := min(c.col, len(l))
+	return pos{c.line, j}, pos{c.line, k}
+}
+
+// wordSpan is wordAt in one line: the run under rune i of l, from j up to k.
+func wordSpan(l []rune, i int) (j, k int) {
+	i = min(i, len(l))
 	if i == len(l) {
 		if i == 0 {
-			return c, c
+			return 0, 0
 		}
 
 		i--
 	}
 
-	cls, j, k := runeClass(l[i]), i, i+1
+	cls := runeClass(l[i])
+
+	j, k = i, i+1
 	for j > 0 && runeClass(l[j-1]) == cls {
 		j--
 	}
@@ -5335,7 +5342,7 @@ func (p *preview) wordAt(c pos) (a, b pos) {
 		k++
 	}
 
-	return pos{c.line, j}, pos{c.line, k}
+	return j, k
 }
 
 // wordLeft is the start of the word before c, past the blanks between; at a
@@ -5349,7 +5356,11 @@ func (p *preview) wordLeft(c pos) pos {
 		return c
 	}
 
-	l, i := p.plain[c.line], c.col
+	return pos{c.line, wordBefore(p.plain[c.line], c.col)}
+}
+
+// wordBefore is wordLeft in one line: where the word before rune i of l starts.
+func wordBefore(l []rune, i int) int {
 	for i > 0 && runeClass(l[i-1]) == 0 {
 		i--
 	}
@@ -5361,14 +5372,13 @@ func (p *preview) wordLeft(c pos) pos {
 		}
 	}
 
-	return pos{c.line, i}
+	return i
 }
 
 // wordRight is the end of the word after c, past the blanks before it; at a
 // line's end it is the start of the line below.
 func (p *preview) wordRight(c pos) pos {
-	n := p.lineLen(c.line)
-	if c.col >= n {
+	if c.col >= p.lineLen(c.line) {
 		if c.line < p.lastLine() {
 			return pos{c.line + 1, 0}
 		}
@@ -5376,7 +5386,12 @@ func (p *preview) wordRight(c pos) pos {
 		return c
 	}
 
-	l, i := p.plain[c.line], c.col
+	return pos{c.line, wordAfter(p.plain[c.line], c.col)}
+}
+
+// wordAfter is wordRight in one line: where the word after rune i of l ends.
+func wordAfter(l []rune, i int) int {
+	n := len(l)
 	for i < n && runeClass(l[i]) == 0 {
 		i++
 	}
@@ -5388,7 +5403,7 @@ func (p *preview) wordRight(c pos) pos {
 		}
 	}
 
-	return pos{c.line, i}
+	return i
 }
 
 // closeAndRefocus is esc and q in an editor: unsaved text goes through the

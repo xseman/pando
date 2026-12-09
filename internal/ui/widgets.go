@@ -1336,7 +1336,9 @@ type modal struct {
 	lineQuery bool // a trailing ":12:5" is a position, not part of the match
 	submit    func(m *Model, value string) tea.Cmd
 	raw       bool // submit gets the value as typed, spaces kept: a table cell's
-	selected  bool // its value is selected, as VS Code's input box: a key or a paste replaces it, a move keeps it
+	selected  bool // its value is selected from anchor to the caret, as in a file: a key or a paste replaces it, a move drops it
+	anchor    int  // the rune the selection started at
+	drag      bool // the pointer went down in the input: its motion selects
 	keep      bool
 	tree      bool // group picker results under their directory
 	// prefix starts every query of a picker that lists one kind of thing, "@"
@@ -1384,7 +1386,8 @@ type modal struct {
 	gen       int                     // counts the lists refilter and focus made: what drawn hangs on with the rest of boxKey
 	drawn     drawnBox                // a list box as last drawn
 	rowsDrawn memo[boxRowKey, string] // its item rows, this draw's and the last's: a move redraws two
-	caret     [2]string               // the input line as drawn and with the terminal's caret
+	caret     inputLine               // the input line as last drawn
+	caretRow  string                  // and its row, the selection painted, with the terminal's caret
 	roles     map[roleKey]*roles      // the escapes its rows' styles are drawn with
 	icons     map[iconKey]part        // and its files' icons
 	tabsDrawn struct {                // the tabs as drawn
@@ -1429,6 +1432,13 @@ type formBox interface {
 	key(m *Model, k tea.KeyPressMsg) tea.Cmd
 	click(m *Model, r, cx int) tea.Cmd // row r inside the frame, any of them; cell cx past it
 	paste(msg tea.PasteMsg) tea.Cmd
+}
+
+// inputLine is what a modal's input row is drawn from: its view, its
+// selection and the look.
+type inputLine struct {
+	view       string
+	a, b, look int
 }
 
 // inputStyles paints a text input on the input box background.
@@ -2555,6 +2565,7 @@ type boxKey struct {
 	gen, sel, top, pos, x, y, w, rows, tab, view, look int
 	in, title, note, hints                             string
 	selected, views, treeable                          bool
+	anchor                                             int
 }
 
 // drawnBox is a box's rows as drawn, its caret taken out and where it was.
@@ -2575,6 +2586,7 @@ func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
 		return boxKey{
 			md.gen, md.l.sel, md.l.top, md.input.Position(), x, y, w, rows, md.tab, md.fileView, lookGen,
 			md.input.Value(), md.title, md.note, md.hints, md.selected, md.views, md.treeable,
+			md.anchor,
 		}
 	}
 
@@ -2667,18 +2679,12 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 	if md.hasInput() {
 		md.input.SetWidth(iw - 3)
 
-		in := md.input
-		if md.selected { // as the editor's selection
-			st := in.Styles()
-			st.Focused.Text = st.Focused.Text.Background(pal.textSelBg)
-			in.SetStyles(st)
+		a, b, _ := md.selection()
+		if line := (inputLine{md.input.View(), a, b, lookGen}); md.caret != line { // the caret found once while the line stays
+			md.caret, md.caretRow = line, md.paintSelection(realCaret(line.view))
 		}
 
-		if v := in.View(); md.caret[0] != v { // the caret found once while the line stays
-			md.caret = [2]string{v, realCaret(v)}
-		}
-
-		lines = append(lines, side+fit(md.caret[1], iw)+side)
+		lines = append(lines, side+fit(md.caretRow, iw)+side)
 	}
 
 	md.rowsDrawn.frame()
@@ -3137,6 +3143,7 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			}
 
 			if sug := md.input.CurrentSuggestion(); sug != "" && sug != md.input.Value() {
+				md.selected = false
 				md.input.SetValue(sug)
 				md.input.CursorEnd()
 				md.input.SetSuggestions(nil) // the next waits for typing or tab too
@@ -3172,7 +3179,14 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	switch k.String() {
-	case "esc", "ctrl+c":
+	case "ctrl+c": // copies a selection, as in a file; closes without one
+		if text := md.selectedText(); text != "" {
+			return setClipboard(text, "")
+		}
+
+		fallthrough
+
+	case "esc":
 		md.dismiss(m)
 		return nil
 
@@ -3223,24 +3237,240 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	before, at := md.input.Value(), md.input.Position()
+	if cmd, ok := md.editKey(k); ok {
+		return tea.Batch(cmd, md.typed(m, before))
+	}
+
 	var cmd tea.Cmd
 
-	before := md.input.Value()
-	if md.selected {
+	md.input, cmd = md.input.Update(k)
+	if md.input.Value() != before || md.input.Position() != at { // a key of the input's own drops the selection
 		md.selected = false
+	}
 
-		switch s := k.String(); {
-		case k.Text != "":
-			md.input.SetValue("")
-		case s == "backspace" || s == "delete":
-			md.input.SetValue("")
-			return md.typed(m, before)
+	return tea.Batch(cmd, md.typed(m, before))
+}
+
+// selection is the runes of the input that are selected, a up to b.
+func (md *modal) selection() (a, b int, ok bool) {
+	if !md.selected {
+		return 0, 0, false
+	}
+
+	// The anchor is kept in the value: a picker's tab sets a shorter one under it.
+	a, b = min(md.anchor, len([]rune(md.input.Value()))), md.input.Position()
+	if a > b {
+		a, b = b, a
+	}
+
+	return a, b, a < b
+}
+
+// selectedText is the selection to copy: none of a password's.
+func (md *modal) selectedText() string {
+	a, b, ok := md.selection()
+	if !ok || md.input.EchoMode != textinput.EchoNormal {
+		return ""
+	}
+
+	value := []rune(md.input.Value())
+
+	return string(value[a:b])
+}
+
+// deleteSelection takes the selected runes out and leaves the caret where
+// they were.
+func (md *modal) deleteSelection() {
+	a, b, ok := md.selection()
+	md.selected = false
+
+	if !ok {
+		return
+	}
+
+	value := []rune(md.input.Value())
+	md.input.SetValue(string(value[:a]) + string(value[b:]))
+	md.input.SetCursor(a)
+}
+
+// editKey is a file's keys in the input: shift with a move selects, ctrl goes
+// by the editor's words, ⌃a selects all, ⌃x cuts, ⌃v pastes, and a key typed
+// over a selection replaces it. ok is false for a key the input handles
+// itself.
+func (md *modal) editKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	value, at := []rune(md.input.Value()), md.input.Position()
+	a, b, selected := md.selection()
+
+	switch k.String() {
+	case "ctrl+a":
+		md.anchor, md.selected = 0, true
+		md.input.CursorEnd()
+
+		return nil, true
+
+	case "ctrl+v": // the input's own would read the clipboard with a tool of its own
+		return pasteClipboard, true
+
+	case "ctrl+x":
+		text := md.selectedText()
+		if text == "" {
+			return nil, true
+		}
+
+		md.deleteSelection()
+
+		return setClipboard(text, ""), true
+
+	case "left":
+		if selected {
+			md.moveTo(a)
+			return nil, true
+		}
+
+	case "right":
+		if selected {
+			md.moveTo(b)
+			return nil, true
+		}
+
+	case "backspace", "delete":
+		if selected {
+			md.deleteSelection()
+			return nil, true
 		}
 	}
 
-	md.input, cmd = md.input.Update(k)
+	if selected && k.Text != "" { // typed over: the input puts it where the selection was
+		md.deleteSelection()
+		return nil, false
+	}
 
-	return tea.Batch(cmd, md.typed(m, before))
+	to, ctrl := -1, k.Mod&tea.ModCtrl != 0
+
+	switch k.Code {
+	case tea.KeyLeft:
+		to = ifElse(ctrl, wordBefore(value, at), max(at-1, 0))
+	case tea.KeyRight:
+		to = ifElse(ctrl, wordAfter(value, at), min(at+1, len(value)))
+	case tea.KeyHome:
+		to = 0
+	case tea.KeyEnd:
+		to = len(value)
+	}
+
+	switch {
+	case to < 0 || k.Mod&^(tea.ModShift|tea.ModCtrl) != 0: // not a move, or alt's, the input's own
+		return nil, false
+	case k.Mod&tea.ModShift == 0:
+		md.moveTo(to)
+		return nil, true
+
+	case !md.selected:
+		md.anchor, md.selected = at, true
+	}
+
+	md.input.SetCursor(to)
+
+	return nil, true
+}
+
+// moveTo puts the caret at rune i and drops the selection.
+func (md *modal) moveTo(i int) {
+	md.selected = false
+	md.input.SetCursor(i)
+}
+
+// cells is how wide the input draws its runes a up to b.
+func (md *modal) cells(a, b int) int {
+	if md.input.EchoMode != textinput.EchoNormal {
+		return b - a
+	}
+
+	value := []rune(md.input.Value())
+
+	return ansi.StringWidth(string(value[a:b]))
+}
+
+// paintSelection paints the selection on row, the input's with its caretMark,
+// in the editor's selection color. The caret stands at one end of the
+// selection, so its cells are counted from the mark: the input does not say
+// how far it has scrolled.
+func (md *modal) paintSelection(row string) string {
+	a, b, ok := md.selection()
+
+	mark := strings.Index(row, caretMark)
+	if !ok || mark < 0 {
+		return row
+	}
+
+	at, cx := md.input.Position(), ansi.StringWidth(row[:mark])
+	plain := strings.Replace(row, caretMark, "", 1)
+	w := ansi.StringWidth(plain)
+	x0 := max(cx-md.cells(a, at), ansi.StringWidth(md.input.Prompt))
+	x1 := min(cx+md.cells(at, b), w)
+
+	text := ansi.Strip(ansi.Cut(plain, x0, x1))
+	painted := lipgloss.NewStyle().Background(pal.textSelBg).Render(text)
+
+	left, right := ansi.Cut(plain, 0, x0)+ansi.ResetStyle, ansi.Cut(plain, x1, w) // the reset ends what the cut carries over
+	if at == a {
+		return left + caretMark + painted + right
+	}
+
+	return left + painted + caretMark + right
+}
+
+// runeAt is the rune of the input drawn at cell bx of the box, counted from
+// the caret's cell as paintSelection counts: the caret as drawn, which a
+// click since may have moved.
+func (md *modal) runeAt(bx int) int {
+	n := len([]rune(md.input.Value()))
+	at := min(md.drawn.key.pos, n)
+
+	i := at
+	if bx < md.drawn.cx {
+		for i > 0 && md.drawn.cx-md.cells(i, at) > bx {
+			i--
+		}
+
+		return i
+	}
+
+	for i < n && md.drawn.cx+md.cells(at, i+1) <= bx {
+		i++
+	}
+
+	return i
+}
+
+// clickInput is a click on the input at cell bx of the box, as one in a file:
+// it puts the caret, with shift it selects to there, a double click selects
+// the word and a triple one everything.
+func (md *modal) clickInput(m *Model, mo tea.Mouse, bx int) {
+	value, at := []rune(md.input.Value()), md.runeAt(bx)
+
+	n := m.clicks.count(mo.X, mo.Y)
+	md.drag = n == 1
+
+	switch {
+	case mo.Mod&tea.ModShift != 0:
+		if !md.selected {
+			md.anchor, md.selected = md.input.Position(), true
+		}
+
+	case n == 2:
+		md.anchor, at = wordSpan(value, at)
+		md.selected = true
+
+	case n == 3:
+		md.anchor, md.selected, at = 0, true, len(value)
+
+	default: // a drag selects from here
+		md.anchor, md.selected = at, true
+	}
+
+	md.input.SetCursor(at)
 }
 
 // typed follows the query a key or a paste changed from before: the
@@ -3390,7 +3620,15 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 	}
 
 	switch msg.(type) {
+	case tea.MouseReleaseMsg:
+		md.drag = false
+
 	case tea.MouseMotionMsg: // the row under the mouse is the selection, like a GUI menu
+		if md.drag && mo.Button == tea.MouseLeft { // a drag from the input selects, as in a file
+			md.input.SetCursor(md.runeAt(mo.X - x))
+			return nil
+		}
+
 		if i := md.rowAt(mo.Y-top, rows); inside && i >= 0 && md.disp[i].run != nil && i != md.l.sel {
 			md.focus(i)
 			md.moved(m)
@@ -3414,6 +3652,11 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 					return md.setTab(m, i)
 				}
 			}
+		}
+
+		if md.hasInput() && mo.Y == y+1 && mo.Button == tea.MouseLeft {
+			md.clickInput(m, mo, mo.X-x)
+			return nil
 		}
 
 		if i := md.rowAt(mo.Y-top, rows); i >= 0 {

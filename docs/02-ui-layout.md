@@ -508,6 +508,12 @@ right end. Under a query `caps` cut a group short with a `+ N more` row
 that goes to the tab named like the group (`modal.more`). A box with tabs
 keeps one width, not its items'.
 
+The input (`modal.input`, a bubbles `textinput`) selects as a file does:
+`selected` from `anchor` to the caret, keys in `editKey`, clicks in
+`clickInput`. The input does not say how far it has scrolled, so the
+selection's cells (`paintSelection`) and a click's rune (`runeAt`) are
+counted from the caret's cell.
+
 A picker marks the characters its query matched in each label in the
 accent, VS Code's `list.highlightForeground` (`fuzzyHits`, `marked`), and
 says _No matching results_ when nothing is left.

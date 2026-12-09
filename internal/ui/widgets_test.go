@@ -651,3 +651,108 @@ func (md *modal) view(m *Model) (string, int, int) {
 
 	return strings.Join(lines, "\n"), x, y
 }
+
+// TestPromptEditsAsAFile gives a prompt's input a file's keys and mouse:
+// shift and a drag select, ctrl goes by the editor's words, a key or a paste
+// replaces the selection and ctrl+c copies it rather than close the prompt.
+func TestPromptEditsAsAFile(t *testing.T) {
+	m := testModel(t)
+	prompt := func() *modal {
+		m.modal = newPrompt("Rename", "foo-bar.go", func(*Model, string) tea.Cmd { return nil })
+		checkWidths(t, m) // drawn: a click counts cells from the caret's
+
+		return m.modal
+	}
+	selected := func(md *modal) string {
+		a, b, _ := md.selection()
+		return string([]rune(md.input.Value())[a:b])
+	}
+
+	md := prompt()
+
+	press(m, "ctrl+left", "ctrl+left")
+
+	if at := md.input.Position(); at != 7 {
+		t.Fatalf("two words back from the end of foo-bar.go: caret at %d, want 7", at)
+	}
+
+	md = prompt()
+
+	press(m, "shift+left", "shift+left")
+
+	if got := selected(md); got != "go" {
+		t.Fatalf("shift+left twice selects %q, want go", got)
+	}
+
+	checkWidths(t, m)
+
+	if want := lipgloss.NewStyle().Background(pal.textSelBg).Render("go"); !strings.Contains(md.caretRow, want) {
+		t.Fatalf("the selection is not painted: %q", md.caretRow)
+	}
+
+	press(m, "ctrl+c")
+
+	if m.modal != md {
+		t.Fatal("ctrl+c with a selection closed the prompt")
+	}
+
+	m.Update(tea.PasteMsg{Content: "rs"})
+
+	if got := md.input.Value(); got != "foo-bar.rs" {
+		t.Fatalf("a paste over the selection: %q", got)
+	}
+
+	press(m, "ctrl+shift+left", "x")
+
+	if got := md.input.Value(); got != "foo-bar.x" {
+		t.Fatalf("a key typed over a selected word: %q", got)
+	}
+
+	press(m, "ctrl+a", "left")
+
+	if at, got := md.input.Position(), selected(md); at != 0 || got != "" {
+		t.Fatalf("left on a selection goes to its start: caret %d, selected %q", at, got)
+	}
+
+	press(m, "shift+end", "backspace")
+
+	if got := md.input.Value(); got != "" {
+		t.Fatalf("backspace on everything selected leaves %q", got)
+	}
+
+	press(m, "ctrl+c")
+
+	if m.modal != nil {
+		t.Fatal("ctrl+c with nothing selected keeps the prompt")
+	}
+
+	md = prompt()
+	x, y, _, _, _ := md.rect(m)
+	first := x + 1 + ansi.StringWidth(md.input.Prompt) // the cell of the value's first rune
+	click(m, first+4, y+1, tea.MouseLeft)
+
+	if at := md.input.Position(); at != 4 {
+		t.Fatalf("a click on the fifth cell: caret at %d", at)
+	}
+
+	m.Update(tea.MouseClickMsg{X: first + 4, Y: y + 1, Button: tea.MouseLeft})
+
+	if got := selected(md); got != "bar" {
+		t.Fatalf("a double click selects %q, want bar", got)
+	}
+
+	m.Update(tea.MouseClickMsg{X: first + 1, Y: y + 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: first + 3, Y: y + 1, Button: tea.MouseLeft})
+
+	if got := selected(md); got != "oo" {
+		t.Fatalf("a drag selects %q, want oo", got)
+	}
+
+	press(m, "end", "shift+left")
+	md.input.SetValue("a") // as a picker's tab sets its query, the anchor past its end
+	checkWidths(t, m)
+
+	if got := selected(md); got != "" {
+		t.Fatalf("a value set shorter than the anchor keeps %q selected", got)
+	}
+}

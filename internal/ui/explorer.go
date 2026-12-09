@@ -508,6 +508,17 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 				return m.refreshGit()
 			})
 
+			// VS Code's rename selects the name up to its extension, a dotfile's whole.
+			name := filepath.Base(path)
+
+			stem := strings.TrimSuffix(name, filepath.Ext(name))
+			if stem == "" {
+				stem = name
+			}
+
+			m.modal.selected = true
+			m.modal.input.SetCursor(len([]rune(stem)))
+
 			return nil
 		}
 
