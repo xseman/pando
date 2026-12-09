@@ -468,31 +468,3 @@ func TestPanelDrags(t *testing.T) {
 		t.Fatalf("dropped at the edge: %s %v", m.termPos(), vs)
 	}
 }
-
-// TestPanelBesideSideBar: past a side activity bar the panel starts after the
-// bar, its strip and its screen one with what is drawn.
-func TestPanelBesideSideBar(t *testing.T) {
-	m := framedPanel(t, false)
-	m.setSettings(map[string]any{"activity_bar": "side"})
-	m.moveTerminal("left")
-	checkWidths(t, m)
-
-	i := m.colOf(viewTerm)
-	rc := m.colRect(i)
-
-	if bw := m.barW(i); bw == 0 || m.panelRect() != (rect{rc.x + bw, rc.w - bw}) || m.termW() != rc.w-bw {
-		t.Fatalf("panel %+v in column %+v", m.panelRect(), rc)
-	}
-
-	if w, _ := m.termBody(); w != rc.w-m.barW(i) {
-		t.Fatalf("screen %d wide in %+v", w, rc)
-	}
-
-	x := m.panelRect().x + m.panelChips(panelTabX, m.termW())[ptOutput].x
-	m.Update(tea.MouseClickMsg{X: x, Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: x, Y: 0, Button: tea.MouseLeft})
-
-	if m.ptab != ptOutput {
-		t.Fatalf("the tab under the click: %d", m.ptab)
-	}
-}

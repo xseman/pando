@@ -492,8 +492,8 @@ func TestCustomizationsTab(t *testing.T) {
 	m.resize()
 
 	s := m.colOf(viewAgents)
-	if s < 0 || s != m.colOf(viewCustom) || m.barW(s) != 0 || m.barH(s) != 0 || len(m.colViews(s)) != 1 {
-		t.Fatalf("column %d, bar %d×%d, views %v", s, m.barW(s), m.barH(s), m.colViews(s))
+	if s < 0 || s != m.colOf(viewCustom) || m.barH(s) != 0 || len(m.colViews(s)) != 1 {
+		t.Fatalf("column %d, bar %d, views %v", s, m.barH(s), m.colViews(s))
 	}
 
 	for _, c := range m.cols() {

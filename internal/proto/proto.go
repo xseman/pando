@@ -61,7 +61,6 @@ type Settings struct {
 	DiffView  string          `json:"diff_view" toml:"diff_view"`                   // "inline" | "split"
 	DiffFull  bool            `json:"diff_full" toml:"diff_full"`                   // a file's diff shows the whole file, not only the changes and three lines around them
 	Borders   bool            `json:"panel_borders" toml:"panel_borders"`           // frame each panel with a titled border
-	ActBar    string          `json:"activity_bar" toml:"activity_bar"`             // "top" (a row of chips) | "side" (icons down the outer edge)
 	TermPos   string          `json:"terminal_position" toml:"terminal_position"`   // "bottom" (a panel under the editor) | "left" | "right"
 	TermH     int             `json:"terminal_height" toml:"terminal_height"`       // rows of the bottom panel
 	TermOpen  bool            `json:"terminal_open" toml:"terminal_open"`           // the panel's state for a workspace without one in State.Terminals: the last one set

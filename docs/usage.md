@@ -106,8 +106,10 @@ checkout.
 
 - `ctrl+]` cycles focus, through each editor group too; inside a session every
   other key goes to its program.
-- `1`–`4` open Explorer, Source Control, Sessions and Search.
-- ``ctrl+` ``, `ctrl+j` or `5` toggles the bottom panel; `ctrl+shift+↑`
+- `ctrl+shift+e`, `ctrl+shift+g` and `ctrl+shift+f` open Explorer, Source
+  Control and Search; Sessions, Customizations and Usage open from the
+  activity bar or the palette.
+- ``ctrl+` `` or `ctrl+j` toggles the bottom panel; `ctrl+shift+↑`
   maximizes it. Its tabs: Terminal (`+` a new shell, the select beside it picks
   one or kills it),
   Problems (`ctrl+shift+m`) and Output
@@ -129,7 +131,8 @@ checkout.
   closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its groups, a restart
   too.
 - Drag a view's tab to move it, a divider to resize. A second click on the
-  open view's icon hides its sidebar; `ctrl+b` hides both.
+  open view's icon hides its sidebar; `ctrl+b` hides both. ◧ or ◨ at the end
+  of the editor's tabs brings a hidden one back.
 - Drag any tab of the bottom panel to a sidebar's tabs and the whole panel moves
   there, or to the sidebar's outer half for a column of its own; its tab dragged
   to the bottom of the editor brings it back. Nothing else goes there. Closed

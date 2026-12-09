@@ -1002,7 +1002,8 @@ type tabsMemo struct {
 // layTabs is editorTabs worked out.
 func (m *Model) layTabs(w int) []edTab {
 	sessOn := m.showsSession()
-	w -= ifElse(sessOn, m.sessBtnW(), m.stripBtnW()) + tabPlusW
+	lead := m.stripLead()
+	w -= ifElse(sessOn, m.sessBtnW(), m.stripBtnW()) + tabPlusW + lead
 
 	strip := m.stripSessions()
 	items := make([]edTab, 0, len(m.editors)+len(strip)) // an edTab is 768 bytes: no regrowing
@@ -1108,9 +1109,9 @@ func (m *Model) layTabs(w int) []edTab {
 
 	out := items[:0] // in place: each tab moves left, never right
 
-	x := 0
+	x := lead
 	for k := start; k < len(items); k++ {
-		if t := &items[k]; x+t.w+tabGap > w { // a wide tab goes alone: the ones after it may fit
+		if t := &items[k]; x+t.w+tabGap > w+lead { // a wide tab goes alone: the ones after it may fit
 			continue
 		}
 
@@ -1190,7 +1191,7 @@ func (m *Model) closeSessTab(id string) tea.Cmd {
 }
 
 func (m *Model) editorStrip(w int) string {
-	var segs []seg
+	segs, _ := m.actSegs(m.sideToggle(0), m.mainX(), m.mainY())
 
 	// VS Code's tabs: the strip on the bar's band, the active tab the page's
 	// color between hairlines, open to the page under it (editorRule); with no
@@ -1261,14 +1262,14 @@ func (m *Model) editorStrip(w int) string {
 		gap, prevBg = len(segs)-1, chip[0].st.GetBackground()
 	}
 
-	plus, _ := m.actSegs(tabPlus(tabs), m.mainX(), m.mainY())
+	plus, _ := m.actSegs(m.tabPlus(tabs), m.mainX(), m.mainY())
 	segs = append(segs, plus...)
 
 	var right []seg
 
 	switch {
 	case m.showsSession():
-		if hint, st := m.sessionHint(); hint != "" && ansi.StringWidth(hint) <= w-m.sessBtnW()-edTabsEnd(tabs)-tabPlusW {
+		if hint, st := m.sessionHint(); hint != "" && ansi.StringWidth(hint) <= w-m.sessBtnW()-m.edTabsEnd(tabs)-tabPlusW {
 			right = append(right, sg(hint, st))
 		}
 
@@ -1279,6 +1280,10 @@ func (m *Model) editorStrip(w int) string {
 
 	case m.buttonsUp():
 		right, _ = m.pv.buttonSegs(m, w)
+	default:
+		toggle := m.sideToggle(1)
+		layoutRight(toggle, w, 2)
+		right, _ = m.actSegs(toggle, m.mainX(), m.mainY())
 	}
 
 	return m.stripMark(row(w, band, segs, right...), stripEditor, 0)
@@ -1294,10 +1299,11 @@ func hairline(s string, bg color.Color) seg {
 	return sgOwn(s, fg(pal.tabBorder).Background(bg))
 }
 
-// edTabsEnd is the column after the strip's last tab.
-func edTabsEnd(tabs []edTab) int {
+// edTabsEnd is the column after the strip's last tab, or after the left
+// side's toggle with none.
+func (m *Model) edTabsEnd(tabs []edTab) int {
 	if len(tabs) == 0 {
-		return 0
+		return m.stripLead()
 	}
 
 	t := tabs[len(tabs)-1]
@@ -1309,8 +1315,8 @@ func edTabsEnd(tabs []edTab) int {
 const tabPlusW = 3
 
 // tabPlus is the strip's +, right after its last tab.
-func tabPlus(tabs []edTab) []rowAction {
-	return []rowAction{{g: icAdd, tip: "Open in a New Tab…  alt+n", x: edTabsEnd(tabs), w: tabPlusW, run: (*Model).newTabMenu}}
+func (m *Model) tabPlus(tabs []edTab) []rowAction {
+	return []rowAction{{g: icAdd, tip: "Open in a New Tab…  alt+n", x: m.edTabsEnd(tabs), w: tabPlusW, run: (*Model).newTabMenu}}
 }
 
 // newTabMenu is the + beside the tabs, under it for a click and for a key: a
@@ -1325,7 +1331,7 @@ func (m *Model) newTabMenu() tea.Cmd {
 		}})
 	}
 
-	x := m.mainX() + tabPlus(m.editorTabs(m.mainW()))[0].x
+	x := m.mainX() + m.tabPlus(m.editorTabs(m.mainW()))[0].x
 	m.modal = newMenu("", x, m.mainY()+1, append(items,
 		item{label: "New Session…", hint: "alt+s", run: func(m *Model) tea.Cmd { return m.harnessPicker(m.ws) }},
 		item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(m.ws) }})...)
@@ -1446,10 +1452,22 @@ func (m *Model) stripMouse(x int, mo tea.Mouse) tea.Cmd {
 		if a, ok := hit(m.pv.buttons(m, m.mainW()), x); ok && button == tea.MouseLeft {
 			return a.run(m)
 		}
+
+	default:
+		toggle := m.sideToggle(1)
+		layoutRight(toggle, m.mainW(), 2)
+
+		if a, ok := hit(toggle, x); ok && button == tea.MouseLeft {
+			return a.run(m)
+		}
+	}
+
+	if a, ok := hit(m.sideToggle(0), x); ok && button == tea.MouseLeft {
+		return a.run(m)
 	}
 
 	tabs := m.editorTabs(m.mainW())
-	if a, ok := hit(tabPlus(tabs), x); ok && button == tea.MouseLeft {
+	if a, ok := hit(m.tabPlus(tabs), x); ok && button == tea.MouseLeft {
 		return a.run(m)
 	}
 
@@ -3580,7 +3598,7 @@ func (p *preview) sideBody(m *Model, w, h int) []string {
 // buttons are the preview header's actions, right-aligned: Markdown
 // rendering, the diff's context and layout, and the file's revisions.
 func (p *preview) buttons(m *Model, w int) []rowAction {
-	acts := m.maxAct() // first, so the others keep their places
+	acts := append(m.sideToggle(1), m.maxAct()...) // first, so the others keep their places
 
 	add := func(g glyph, tip string, k tea.KeyPressMsg) {
 		acts = append(acts, rowAction{g: g, tip: tip + "  " + k.Text, run: func(m *Model) tea.Cmd { return m.pv.key(m, k) }})
@@ -5176,7 +5194,7 @@ func (p *preview) closeNow(m *Model) tea.Cmd {
 
 	if m.sess == "" {
 		for i := range m.cols() {
-			if m.colRect(i).w > 0 && !m.railed(i) {
+			if m.colRect(i).w > 0 {
 				m.focus = i
 				break
 			}

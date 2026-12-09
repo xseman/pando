@@ -412,6 +412,8 @@ var (
 	icTwistyD    = glyph{"chevron-down (twistie)", "\ueab4", "▾", ""}  // an open one's
 	icClose      = glyph{"close", "", "✕", ""}
 	icMax        = glyph{"screen-full", "\ueb4c", "□", ""}
+	icSideL      = glyph{"layout-sidebar-left", "\uebf3", "◧", ""}  // shows the left sidebar folded away
+	icSideR      = glyph{"layout-sidebar-right", "\uebf4", "◨", ""} // shows the right one
 	icRestore    = glyph{"screen-normal", "\ueb4d", "❐", ""}
 	icBranch     = glyph{"git-branch (dev)", "\ue725", "⎇", "⎇"}
 	icPublish    = glyph{"cloud-upload", "\ueac3", "☁", ""}
@@ -454,7 +456,7 @@ var (
 	icUsage      = glyph{"pulse", "\ueb31", "Usage", "📊"}
 	allGlyphs    = []glyph{
 		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
-		icAdd, icRemove, icDiscard, icWorktree, icSparkle, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
+		icAdd, icRemove, icDiscard, icWorktree, icSparkle, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icOptions, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
 		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icWrap, icBell, icBellDot, icCustom, icUsage,

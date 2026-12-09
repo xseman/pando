@@ -74,13 +74,6 @@ func settingsTable() []setting {
 			get: func(m *Model) string { return m.st.Settings.Icons },
 			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"icons": v}) },
 		},
-		{
-			section: "Appearance", group: "Window", label: "Activity bar", opts: []string{"side", "top"},
-			get: func(m *Model) string { return ifElse(m.sideBar(), "side", "top") },
-			set: func(m *Model, v string) tea.Cmd {
-				return tea.Batch(m.setSettings(map[string]any{"activity_bar": v}), m.fetchScreen())
-			},
-		},
 		checkbox("Appearance", "Window", "Panel borders", "panel_borders", func(m *Model) bool { return m.st.Settings.Borders }, screen),
 		checkbox("Appearance", "Window", "Tooltips", "tooltips", func(m *Model) bool { return m.st.Settings.Tips }),
 

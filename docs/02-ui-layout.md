@@ -46,8 +46,7 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
   edges with `borders`).
 - Status bar: VS Code's, on `bar_bg` in `description`'s grey, under a rule
   (`ruled`, `statusRule`: an underlined row in `panel_border`, the
-  border right on the bar, a side activity bar's tint and edge running down to it; with
-  `borders` the frame's edge is it). Left, the
+  border right on the bar; with `borders` the frame's edge is it). Left, the
   workspace: the branch opens the branch picker, sync (behind↓ ahead↑)
   syncs, or publishes a branch without an upstream, the problems (with
   `lsp_diagnostics`, zero too) list them. Right, the results open Search,
@@ -89,51 +88,29 @@ One terminal cursor, styled by the terminal unless an app asks otherwise:
 
 ## Activity bar
 
-`activity_bar = "side"` (the default) or `"top"`; both draw one chip per view (`barPad`,
-icon, `barPad`). The mark (`markColor`) is `header_accent` for the open view,
-`sash_hover`, a tint of the accent, for the icon and the mark under the mouse.
-Where the chips would run into ⚙ the top bar tightens them (`tabs`): one cell
-of air (word labels to their initials), no gap between chips, then the icon
-alone, so every view keeps its chip down to the 20-cell column (emoji, two
-cells each, need a wider one).
+Each column with more than one view has an activity bar over it: one chip
+per view (`barPad`, icon, `barPad`). The mark (`markColor`) is
+`header_accent` for the open view, `sash_hover`, a tint of the accent, for the
+icon and the mark under the mouse. Where the chips would run into ⚙ the bar
+tightens them (`tabs`): one cell of air (word labels to their initials), no
+gap between chips, then the icon alone, so every view keeps its chip down to
+the 20-cell column (emoji, two cells each, need a wider one).
 
 ```text
-top: activityBar, actH = 2 rows
+activityBar, actH = 2 rows
 
   files    git    spaces       ⚙        icons row
 ──────────────────────────────────      mark row: ─ mid-row, air either side;
          └ mark: the accent         the open view's stretch in the accent
-
-side: vertBar, actW wide on bar_bg, one vertH (2) row block per chip, its
-      icon on the first row, the mark around it from the middle of the row
-      over to the middle of the one under (╻ ┃ ╹); ⚙ at the bottom
-
- left column            right column
- ▎ icon ▕ view …        … view ▏ icon ▐
- └ mark └ border        border ┘      └ mark
-
-framed (barOut): VS Code 2026's, the bar beside the side bar's card
-
- ▄▄▄▄▄┌─ Explorer ──     the bar takes the frame's outer edge cell and runs
-   ▣  │ rows…            past its top and bottom; the frame's inner edge is
- ▀▀▀▀▀│                  its border; the open view on a bar_active_bg tile
 ```
 
-- The border is `overview_ruler_border`. With `panel_borders` the outermost
-  column's bar sits outside its frame (`barOut`): a cell wider, centered
-  between the screen's edge and the frame's, the cell a click too. Folded,
-  the side's rail stays in its place, frameless (`railOut`, `layout`), main's
-  frame edge where the side bar's was.
-- With `bar_active_bg` (the light theme) the open view's icon sits on a tile
-  from the middle of the row over it to the middle of the one under (`▄`,
-  `▀`), in place of the mark; the icon under the mouse turns ink.
-- On a side bar a waiting view's icon takes the attention color (no room for
-  a count).
-- No side strip (`barW` 0) for a one-tab column, a railed one, or one
-  narrower than `actW` + 20.
-- A hidden side keeps a **rail** (`railW`): its icons down the outer edge,
-  none marked, no border. Hide with `b`, `ctrl+b`, _Hide Sidebar_, or a second
-  click on the open view's icon (on release, `drag.hide`, so it still drags).
+- A one-tab column has no bar (`barH` 0).
+- A hidden side takes no room. VS Code's layout control brings it back
+  (`sideToggle`), only while that side is hidden: ◧ at the editor strip's
+  left end, before the tabs (`stripLead`), ◨ first among its buttons on the
+  right (_Show Sidebar_, `showSide`). A waiting session still shows in the status bar's bell. Hide
+  with `b`, `ctrl+b`, _Hide Sidebar_, or a second click on the open view's
+  chip (on release, `drag.hide`, so it still drags).
 
 ## Editor groups
 
@@ -213,7 +190,7 @@ pixels higher, stepping down to its corners. `panelStripY` is the strip's row. I
 what it is.
 
 `left` or `right` makes it `viewTerm`, one tab of that side's sidebar, its tabs
-inside it (`panelRect`, past a side activity bar). A `terminal` listed alone in
+inside it (`panelRect`). A `terminal` listed alone in
 a column keeps a column of its own, and with no column it gets one.
 
 - Any tab of its strip (`pressPanelTab`), or `viewTerm`'s chip, drags the whole
@@ -267,14 +244,14 @@ Nothing is saved; a wider screen undoes it.
 ```text
 editor < minEditor (40)?
   1. columns ─────────▶ narrow to 20, outermost first
-  2. other side ──────▶ folds into its rail (folds)
+  2. other side ──────▶ folds away (folds)
   3. Sessions ────────▶ narrows to 20
 editor < 20?
   4. editor ──────────▶ gives up all but 20 cells
   5. columns ─────────▶ drop, outermost first, Sessions last
 ```
 
-A side opened from its rail stays open until the next resize (`unfold`). A
+A side opened from its toggle stays open until the next resize (`unfold`). A
 dragged divider stops at `minEditor`. Groups that no longer fit draw the
 focused one alone ([Editor groups](#editor-groups)).
 

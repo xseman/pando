@@ -5,8 +5,7 @@ Set FontFamily "JetBrainsMono Nerd Font Mono"
 Set FontSize 20
 # vhs subtracts padding and margin from these, so they carry both: the terminal
 # itself stays 1248x774, the size the tapes count columns against, panel borders
-# included (side by side wants a 90 column main area, beside a hidden sidebar's
-# icons).
+# included (side by side wants a 90 column main area).
 Set Width 1344
 Set Height 870
 Set Padding 20

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -45,7 +46,7 @@ func defaultConfig() config {
 		Settings: proto.Settings{
 			Hidden: true, Icons: "ascii", Width: 40, WidthR: 32, GitDeco: true, GitTree: true, Crumbs: true, Reveal: true,
 			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, MsgAgent: "auto", MsgStyle: "conventional", QuickView: "name",
-			ActBar: "side", TermPos: "bottom", TermH: 12, SessHi: "tint",
+			TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
 			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60,
 			Usage: true, Switch: "notify", SwitchAt: 95, USort: "profiles",
@@ -83,11 +84,11 @@ func loadConfig(path string) (config, error) {
 	}
 
 	for _, k := range md.Undecoded() {
-		// session_position went with the session's column, vim_mode and
-		// [databases] with their features: a config from before still has
-		// them. left and right decode themselves (Columns), so toml counts
-		// their keys as undecoded.
-		if k.String() != "session_position" && k.String() != "vim_mode" && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
+		// session_position went with the session's column, vim_mode,
+		// activity_bar and [databases] with their features: a config from
+		// before still has them. left and right decode themselves (Columns),
+		// so toml counts their keys as undecoded.
+		if !slices.Contains([]string{"session_position", "vim_mode", "activity_bar"}, k.String()) && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
 			fmt.Fprintf(os.Stderr, "%s: unknown key %s\n", path, k)
 		}
 	}
@@ -213,7 +214,6 @@ func (c *config) encode() []byte {
 	kv("Frame each panel with a titled border.", "panel_borders", s.Borders)
 	kv("Default widths of left and right sidebar columns without their own width.", "width", s.Width)
 	kv("", "width_right", s.WidthR)
-	kv("Activity bar: \"top\" (icons above the view) or \"side\" (down the sidebar's outer edge).", "activity_bar", s.ActBar)
 	kv("Format a file with its [format] tool when it is saved.", "format_on_save", s.FmtSave)
 	kv("Start a file's [lsp] server when it opens, and show the errors and warnings it reports\n"+
 		"in editors, diffs, the status bar, Explorer and Source Control.", "lsp_diagnostics", s.Diags)

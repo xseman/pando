@@ -495,40 +495,12 @@ func segsText(ss []seg) string {
 	return b.String()
 }
 
-// TestUsageTabsBesideBar is the header beside a side activity bar: it is
-// drawn narrower than its column, and a click lands on the tab drawn there.
-func TestUsageTabsBesideBar(t *testing.T) {
-	m := usageModel(t)
-	m.hasCustom = true
-	m.st.Settings.ActBar = "side"
-	m.st.Settings.Right = proto.Columns{{Views: []string{"agents", "search"}, Width: 30}}
-	m.resize()
-
-	s := m.colOf(viewAgents)
-	rc, bw := m.colRect(s), m.barW(s)
-
-	if bw == 0 || m.side(s) != 1 {
-		t.Fatalf("column %d: bar %d, side %d", s, bw, m.side(s))
-	}
-
-	top := bodyY(t, m, "  Usage")
-
-	for _, tb := range m.headTabs(viewAgents, rc.w-bw) {
-		click(m, rc.x+tb.x, top, tea.MouseLeft) // its first cell: the tabs of a wider header start further right
-
-		if !m.shown(tb.v) {
-			t.Fatalf("a click on %q at %d shows another tab", tb.label, tb.x)
-		}
-	}
-}
-
 // TestHeadTabHover is the mouse over the header's tabs: the rule under the
 // one it is on is tinted, at that tab's cells, and the shown one stays as it
 // is.
 func TestHeadTabHover(t *testing.T) {
 	m := usageModel(t)
 	m.hasCustom = true
-	m.st.Settings.ActBar = "side"
 	m.st.Settings.Right = proto.Columns{{Views: []string{"agents", "search"}, Width: 30}}
 	m.resize()
 
@@ -536,7 +508,7 @@ func TestHeadTabHover(t *testing.T) {
 	rc := m.colRect(s)
 	top := bodyY(t, m, "  Usage")
 
-	for _, tb := range m.headTabs(viewAgents, rc.w-m.barW(s)) {
+	for _, tb := range m.headTabs(viewAgents, rc.w) {
 		m.Update(tea.MouseMotionMsg{X: rc.x + tb.x, Y: top})
 
 		rule := strings.Split(m.View().Content, "\n")[top+1]
@@ -566,8 +538,8 @@ func TestUsageUseTip(t *testing.T) {
 
 	s := m.colOf(viewUsage)
 	rc := m.colRect(s)
-	x0 := rc.x + ifElse(m.side(s) == 0, 0, m.barW(s))
-	right := rc.x + rc.w - 1 - ifElse(m.side(s) == 0, 0, m.barW(s))
+	x0 := rc.x
+	right := rc.x + rc.w - 1
 	tip := func(x, y int) string {
 		m.Update(tea.MouseMotionMsg{X: x, Y: y})
 		m.View()

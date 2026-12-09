@@ -314,7 +314,6 @@ func fullSettings() Settings {
 		Theme:     "vscode-dark",
 		DiffView:  "split",
 		Borders:   true,
-		ActBar:    "side",
 		TermPos:   "bottom",
 		TermH:     12,
 		TermOpen:  true,

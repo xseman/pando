@@ -433,26 +433,14 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 	checkWidths(t, m)
 
 	m.modal = nil
-	// A second click on the open view's icon hides the sidebar: VS Code's
-	// activity bar stays, the icons stacked down the edge, none marked.
+	// A second click on the open view's icon hides the sidebar whole.
 	click(m, tabAt(m, viewFiles), 0, tea.MouseLeft)
 
-	if l = m.colRect(0); !m.railed(0) || l.w != actW() {
+	if l = m.colRect(0); l.w != 0 {
 		t.Fatalf("the open view's icon hides the sidebar: w=%d", l.w)
 	}
 
-	out := strings.Split(checkWidths(t, m), "\n")
-	chip := func(y int) string { return strings.Trim(ansi.Cut(out[y], 0, actW()), " ╻┃╹") } // the pointer's mark aside
-
-	if chip(0) != icFiles.short() || chip(vertH) != icGit.short() || chip(m.panelH()-1) != icGear.short() {
-		t.Fatalf("the activity bar:\n%s", strings.Join(out, "\n"))
-	}
-
-	click(m, 1, vertH, tea.MouseLeft) // the Git icon opens the sidebar on Git
-
-	if v, _ := m.viewOn(0); m.railed(0) || v != viewGit || m.focus != 0 {
-		t.Fatalf("activity bar click: railed=%v view=%d focus=%d", m.railed(0), v, m.focus)
-	}
+	checkWidths(t, m)
 }
 
 func TestViewsModalsAndFocus(t *testing.T) {
@@ -535,8 +523,8 @@ func TestViewsModalsAndFocus(t *testing.T) {
 	<-m.inputs
 	press(m, "ctrl+]", "b") // main → (no right sidebar) → left, then hide it
 
-	if l := m.colRect(0); l.w != railW() || m.focus != onMain {
-		t.Fatalf("b folds the sidebar to a rail and focuses main: left=%d focus=%d", l.w, m.focus)
+	if l := m.colRect(0); l.w != 0 || m.focus != onMain {
+		t.Fatalf("b hides the sidebar and focuses main: left=%d focus=%d", l.w, m.focus)
 	}
 
 	checkWidths(t, m)
@@ -648,23 +636,23 @@ func TestNarrowScreen(t *testing.T) {
 	spaces := func() int { return m.colRect(m.colOf(viewAgents)).w }
 	saved := fmt.Sprint(m.st.Settings.Left, m.st.Settings.Right)
 
-	for _, c := range []struct{ w, spaces, main int }{{120, 63, 120 - railW() - 2 - 63}, {80, 80 - railW() - 2 - minEditor, minEditor}, {50, 20, 50 - railW() - 2 - 20}} {
+	for _, c := range []struct{ w, spaces, main int }{{120, 63, 120 - 1 - 63}, {80, 80 - 1 - minEditor, minEditor}, {50, 20, 50 - 1 - 20}} {
 		m.Update(tea.WindowSizeMsg{Width: c.w, Height: 30})
 
-		if _, main := m.layout(); !m.railed(0) || spaces() != c.spaces || main.w != c.main {
-			t.Fatalf("%d wide, the left side folds, then Spaces narrows: railed %v, Spaces %d, editor %d",
-				c.w, m.railed(0), spaces(), main.w)
+		if _, main := m.layout(); m.colRect(0).w != 0 || spaces() != c.spaces || main.w != c.main {
+			t.Fatalf("%d wide, the left side folds, then Spaces narrows: left %d, Spaces %d, editor %d",
+				c.w, m.colRect(0).w, spaces(), main.w)
 		}
 
 		checkWidths(t, m)
 	}
 
-	// Its rail opens it again: it and Spaces narrow so the editor keeps minEditor.
+	// Its toggle opens it again: it and Spaces narrow so the editor keeps minEditor.
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m.showView(viewFiles)
 
-	if _, main := m.layout(); m.railed(0) || m.colRect(0).w != 20 || main.w != minEditor || spaces() != 120-20-minEditor-2 {
-		t.Fatalf("opened by hand: railed %v, left %d, editor %d, Spaces %d", m.railed(0), m.colRect(0).w, main.w, spaces())
+	if _, main := m.layout(); m.colRect(0).w != 20 || main.w != minEditor || spaces() != 120-20-minEditor-2 {
+		t.Fatalf("opened by hand: left %d, editor %d, Spaces %d", m.colRect(0).w, main.w, spaces())
 	}
 
 	checkWidths(t, m)
@@ -2036,77 +2024,6 @@ func TestStatusAndDialogHover(t *testing.T) {
 	}
 }
 
-// TestSideBarClicks clicks a Source Control button beside a vertical
-// activity bar: what is drawn under the pointer runs, the + staging rather
-// than the ↶ beside it asking to discard.
-func TestSideBarClicks(t *testing.T) {
-	m := gitModel(t)
-	m.setSettings(map[string]any{"activity_bar": "side"})
-
-	i := m.colOf(viewGit)
-	ch := scmRowAt(m, rowSection, "Changes", "")
-	plus := m.scm.actions(m.scm.rows[ch], m.bodyW(viewGit))[1]
-	x, y := m.colRect(i).x+m.barW(i)+plus.x+1, m.bodyTop(viewGit)+ch
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
-	click(m, x, y, tea.MouseLeft)
-
-	if m.barW(i) == 0 || m.modal != nil || m.scm.busy != "staging" {
-		t.Fatalf("bar %d: the + under the pointer stages: busy %q, a modal %v", m.barW(i), m.scm.busy, m.modal != nil)
-	}
-}
-
-// TestBarOutsideFrame draws a framed side's activity bar as VS Code's beside
-// its side bar's card: the frame's edge inside the bar, the bar running past
-// the frame's top, the open view's icon on a tile, and a click on the cell the
-// frame's edge left opening the view of that row.
-func TestBarOutsideFrame(t *testing.T) {
-	m := gitModel(t)
-
-	defer applyLook("vscode", true, "ascii", nil)
-
-	m.setSettings(map[string]any{"activity_bar": "side"})
-	m.dark = false
-	m.look()
-	m.st.Settings.Borders = true
-	m.resize()
-
-	i := m.colOf(viewGit)
-	bw := m.barW(i)
-
-	out := strings.Split(checkWidths(t, m), "\n")
-	if top, row := ansi.Strip(out[0]), []rune(ansi.Strip(out[1])); bw == 0 || !m.barOut(i) ||
-		!strings.HasPrefix(top, strings.Repeat(" ", bw)+"┌") || row[bw] != '│' {
-		t.Fatalf("bar %d outside the frame:\n%s", bw, strings.Join(out[:3], "\n"))
-	}
-
-	if v := m.View().Content; !strings.Contains(v, bgParams(pal.barActiveBg)) || !strings.Contains(ansi.Strip(v), "▄") {
-		t.Fatalf("the open view's icon is not on a tile:\n%s", v)
-	}
-
-	active, _ := m.viewOn(i)
-	k := slices.IndexFunc(m.vertTabs(i), func(t tab) bool { return t.v != active })
-	other := m.vertTabs(i)[k]
-
-	click(m, 0, other.x+m.bord(), tea.MouseLeft)
-
-	if v, _ := m.viewOn(i); v != other.v {
-		t.Fatalf("a click on the bar's outer cell shows %v, want %v", v, other.v)
-	}
-
-	// Folded, the side keeps its bar where it was, frameless, main's frame
-	// edge in place of the side bar's.
-	click(m, 0, other.x+m.bord(), tea.MouseLeft)
-
-	folded := strings.Split(checkWidths(t, m), "\n")
-	cell := func(s string, x int) rune { return []rune(ansi.Strip(s))[x] }
-	g := func(s string) int { return strings.Index(ansi.Strip(s), icGit.short()) }
-
-	if !m.railed(i) || cell(folded[0], bw) != '┌' || cell(folded[4], bw) != '│' || g(folded[4]) != g(out[4]) {
-		t.Fatalf("the folded side moves its bar:\n%s", strings.Join(folded[:5], "\n"))
-	}
-}
-
 // TestCommitButtonBusy keeps the Commit button as it is while other work
 // runs in its repository, staging or a message being written; its own work
 // shimmers in its place.
@@ -2155,7 +2072,7 @@ func TestTips(t *testing.T) {
 
 	top, rc := m.bodyTop(viewGit), m.colRect(0)
 	ch := scmRowAt(m, rowSection, "Changes", "")
-	x := rc.x + m.barW(0) + m.scm.actions(m.scm.rows[ch], rc.w)[0].x
+	x := rc.x + m.scm.actions(m.scm.rows[ch], rc.w)[0].x
 
 	m.Update(tea.MouseMotionMsg{X: x, Y: top + ch})
 
@@ -2213,7 +2130,7 @@ func TestTips(t *testing.T) {
 		t.Fatal("a key puts the tip away")
 	}
 
-	m.Update(tea.MouseMotionMsg{X: rc.x + m.barW(0) + m.scm.actions(m.scm.rows[ch], rc.w)[1].x, Y: top + ch})
+	m.Update(tea.MouseMotionMsg{X: rc.x + m.scm.actions(m.scm.rows[ch], rc.w)[1].x, Y: top + ch})
 
 	if out := checkWidths(t, m); !tip("Stage All Changes") {
 		t.Fatalf("the next tip waits:\n%s", out)
@@ -2222,7 +2139,7 @@ func TestTips(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: m.barH(0)})
 
 	commit := m.headerActions(0, viewGit, rc.w)[1]
-	rest(rc.x+m.barW(0)+commit.x+1, m.barH(0))
+	rest(rc.x+commit.x+1, m.barH(0))
 
 	if out := checkWidths(t, m); !tip("Commit  C") {
 		t.Fatalf("no tip on the header's Commit:\n%s", out)
@@ -2567,10 +2484,10 @@ func TestColumns(t *testing.T) {
 	if got := layout(); got != "[{[agents git] 24} {[files search] 0}] []" {
 		t.Fatalf("merge: %s", got)
 	}
-	// Hiding the side folds all its columns into one rail.
+	// Hiding the side folds all its columns away.
 	press(m, "b")
 
-	if cs, _ := m.layout(); cs[0].w != railW() || cs[1].w != 0 {
+	if cs, _ := m.layout(); cs[0].w != 0 || cs[1].w != 0 {
 		t.Fatalf("rail: %+v", cs)
 	}
 

@@ -1416,7 +1416,7 @@ func TestSpacesNewSession(t *testing.T) {
 	cs, _ := m.layout()
 	i := m.colOf(viewAgents)
 	acts := m.ag.actions(m, rows[0], m.bodyW(viewAgents))
-	x, y := cs[i].x+m.barW(i)+acts[0].x+1, m.bodyTop(viewAgents)
+	x, y := cs[i].x+acts[0].x+1, m.bodyTop(viewAgents)
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if line := ansi.Strip(m.ag.lines(m, 40, len(rows))[0]); !strings.Contains(line, filepath.Base(root)+" +⎇ New Worktree") {
@@ -1643,7 +1643,7 @@ func TestSpacesHeaderSearch(t *testing.T) {
 		t.Fatal("Spaces' header has a search button")
 	}
 
-	click(m, rc.x+m.barW(s)*b2i(m.side(s) == 0)+acts[i].x, m.barH(s), tea.MouseLeft)
+	click(m, rc.x+acts[i].x, m.barH(s), tea.MouseLeft)
 
 	if f := m.filters[viewAgents]; !f.on || !f.editing || m.focus != s {
 		t.Fatalf("the click opens the filter and focuses Spaces: on=%v editing=%v focus=%d", f.on, f.editing, m.focus)
@@ -1908,7 +1908,7 @@ func TestFoldDrawers(t *testing.T) {
 	m.scm.build(m)
 
 	s := m.colOf(viewGit)
-	x0 := m.colRect(s).x + m.barW(s)*b2i(m.side(s) == 0)
+	x0 := m.colRect(s).x
 	line := func(y int) string { return ansi.Strip(strings.Split(m.View().Content, "\n")[y]) }
 	raw := func(y int) string { return strings.Split(m.View().Content, "\n")[y] }
 	strip := func() int {
@@ -2521,104 +2521,27 @@ func TestTerminalPanel(t *testing.T) {
 	}
 }
 
-func TestVerticalActivityBar(t *testing.T) {
+// TestSidebarToggle hides a sidebar whole: it takes no room, and its layout
+// button at the editor strip's left end, before the tabs and their +, brings
+// it back.
+func TestSidebarToggle(t *testing.T) {
 	m := testModelSized(t, 120, 30)
+	press(m, "ctrl+b")
 
-	pal.barActiveBg = nil // no tile: the edge mark
-
-	t.Cleanup(func() { pal.barActiveBg = vscodeDark.barActiveBg })
-
-	m.st.Settings.ActBar = "side"
-	if m.barH(0) != 0 || m.barW(0) != actW() {
-		t.Fatalf("side bar: barH=%d barW=%d", m.barH(0), m.barW(0))
+	if m.colRect(0).w != 0 || len(m.sideToggle(0)) == 0 || m.tabPlus(m.editorTabs(m.mainW()))[0].x != m.stripLead() {
+		t.Fatalf("hidden, the side takes no room: w %d, toggle %+v", m.colRect(0).w, m.sideToggle(0))
 	}
 
 	out := strings.Split(checkWidths(t, m), "\n")
-	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
-	// The chips are the top bar's, stacked: one vertH-row block per view, its
-	// icon on its first row, the first one's at the top, the active one marked
-	// on the strip's outer edge down to the middle of the row under its icon,
-	// all of it on bar_bg.
-	for y, edge := range []string{"┃", "╹"} {
-		if !strings.HasPrefix(out[y], edge) || !strings.Contains(raw[y], fgParams(pal.headerAccent)) || !strings.Contains(raw[y], bgParams(pal.barBg)) {
-			t.Fatalf("row %d of the active chip is not marked %s on the outer edge:\n%s", y, edge, out[y])
-		}
+	if y := m.mainY(); !strings.HasPrefix(strings.TrimLeft(ansi.Cut(out[y], m.mainX(), m.w), " "), icSideL.s()) {
+		t.Fatalf("the strip starts with the left toggle: %q", out[y])
 	}
 
-	if got := strings.TrimSpace(ansi.Cut(out[0], 1, actW()-1)); got != strings.TrimSpace(m.vertTabs(0)[0].label) {
-		t.Fatalf("its icon sits beside the border: %q", got)
-	}
+	click(m, m.mainX()+1, m.mainY(), tea.MouseLeft)
 
-	for y := range vertH {
-		if strip := ansi.Cut(out[y], 1, actW()-1); y != 0 && strings.TrimSpace(strip) != "" {
-			t.Fatalf("row %d: the rest of the block is air: %q", y, strip)
-		}
+	if m.colRect(0).w == 0 || m.focus != 0 || len(m.sideToggle(0)) > 0 {
+		t.Fatalf("its toggle shows the side and goes: w %d, focus %d", m.colRect(0).w, m.focus)
 	}
-	// A rule down the inner edge parts the strip from the view, all the way down.
-	for _, y := range []int{0, vertH - 1, m.panelH() - 1} {
-		if sep := ansi.Cut(out[y], actW()-1, actW()); sep != "▕" {
-			t.Fatalf("row %d: the strip's inner edge is %q, want a rule", y, sep)
-		}
-	}
-
-	if tabs := m.vertTabs(0); len(tabs) != 4 || tabs[1].x != vertH || tabs[1].v != viewGit {
-		t.Fatalf("vertical tabs = %+v", tabs)
-	}
-
-	click(m, 1, vertH, tea.MouseLeft)
-
-	if v, _ := m.viewOn(0); v != viewGit {
-		t.Fatalf("clicking an icon shows its view, got %v", v)
-	}
-	// The view body starts after the icons, so a click there still hits rows.
-	click(m, actW()+2, m.bodyTop(viewGit), tea.MouseLeft)
-	checkWidths(t, m)
-	// The mouse over a chip lights that chip only: the row beside it in the
-	// body keeps its own background.
-	m.mouseAt, m.mouseX, m.mouseY = time.Now(), m.colRect(0).x+1, m.bodyTop(viewGit)+2
-	if got := m.hoverRow(viewGit); got != -1 {
-		t.Fatalf("hover over the strip leaks into the body: row %d", got)
-	}
-
-	m.mouseX = m.colRect(0).x + actW() + 2
-	if got := m.hoverRow(viewGit); got != 2 {
-		t.Fatalf("hover over the body: row %d", got)
-	}
-	// Header buttons are laid out over the body and hit-tested there too:
-	// hovering the last one marks it hot.
-	rc := m.colRect(0)
-	m.mouseAt, m.mouseY = time.Now(), m.barH(0)
-	acts := m.headerActions(0, viewGit, rc.w)
-	last := acts[len(acts)-1]
-
-	m.mouseX = rc.x + actW() + last.x + 1
-	if acts = m.headerActions(0, viewGit, rc.w); !acts[len(acts)-1].hot {
-		t.Fatalf("the last button is hot under the mouse: %+v", acts)
-	}
-	// A second click on the open view's icon hides the sidebar, VS Code's
-	// activity bar; the strip stays, and its icon opens it again.
-	click(m, 1, vertH, tea.MouseLeft)
-
-	if !m.hidden[0] || m.colRect(0).w != actW() {
-		t.Fatalf("clicking the open view's icon hides the sidebar: hidden %v, w %d", m.hidden[0], m.colRect(0).w)
-	}
-
-	click(m, 1, vertH, tea.MouseLeft)
-
-	if v, _ := m.viewOn(0); m.hidden[0] || v != viewGit {
-		t.Fatalf("its icon opens it again: hidden %v, view %v", m.hidden[0], v)
-	}
-	// A right sidebar keeps its icons on the right edge.
-	m.moveView(viewSearch, 1)
-	i := m.colOf(viewSearch)
-	rc = m.colRect(i)
-	click(m, rc.x+rc.w-2, 0, tea.MouseLeft)
-
-	if v, _ := m.viewOn(i); v != viewSearch {
-		t.Fatalf("right sidebar icons sit on its right edge, got %v", v)
-	}
-
-	checkWidths(t, m)
 }
 
 func TestDropIntoOwnColumn(t *testing.T) {
@@ -2715,52 +2638,6 @@ func TestDragTabReorders(t *testing.T) {
 	}
 
 	m.drag = nil
-}
-
-// TestDragChipDownSideBar reorders icons of the vertical activity bar: one
-// row of motion is a drag there, and the chip takes the block it is let go
-// on.
-func TestDragChipDownSideBar(t *testing.T) {
-	m := testModelSized(t, 140, 30)
-	m.st.Settings.ActBar = "side"
-	rc := m.colRect(0)
-	views := slices.Clone(m.colViews(0))
-	m.Update(tea.MouseClickMsg{X: rc.x + 1, Y: 0, Button: tea.MouseLeft})
-
-	if m.drag == nil || !m.drag.fine {
-		t.Fatalf("drag = %+v", m.drag)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: vertH, Button: tea.MouseLeft})
-
-	d := m.drag.drop
-	if d == nil || d.col != 0 || d.at != 1 || d.rc.w != actW() || d.h != vertH {
-		t.Fatalf("drop = %+v", d)
-	}
-
-	out := strings.Split(checkWidths(t, m), "\n")
-	if !strings.HasPrefix(out[vertH], "┌") || !strings.HasPrefix(out[2*vertH-1], "└") {
-		t.Fatalf("a box around the target block:\n%s\n%s", out[vertH], out[2*vertH-1])
-	}
-
-	m.Update(tea.MouseReleaseMsg{X: rc.x + 1, Y: vertH, Button: tea.MouseLeft})
-
-	if got := m.colViews(0); got[0] != views[1] || got[1] != views[0] {
-		t.Fatalf("order = %v, from %v", got, views)
-	}
-	// From another column, dragged by its title, the chip joins at the row
-	// under the mouse.
-	m.moveView(viewSearch, 1)
-	i := m.colOf(viewSearch)
-	m.Update(tea.MouseClickMsg{X: m.colRect(i).x + 1, Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: rc.x + 1, Y: 0, Button: tea.MouseLeft})
-
-	if got := m.colViews(0); got[0] != viewSearch {
-		t.Fatalf("order = %v", got)
-	}
-
-	checkWidths(t, m)
 }
 
 // A project found in the navigator selects its first session, and ⏎ shows
@@ -3736,7 +3613,7 @@ func TestSessionNameTips(t *testing.T) {
 	showView(m, viewAgents)
 
 	i := m.colOf(viewAgents)
-	x, y := m.colRect(i).x+m.barW(i)+8, m.bodyTop(viewAgents)+1 // s1's row, under its project holding its checkout
+	x, y := m.colRect(i).x+8, m.bodyTop(viewAgents)+1 // s1's row, under its project holding its checkout
 	rest(x, y)
 
 	if out := checkWidths(t, m); !tip(long) {

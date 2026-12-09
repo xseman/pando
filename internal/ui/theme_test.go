@@ -87,8 +87,8 @@ func TestEmojiIcons(t *testing.T) {
 	checkWidths(t, m)
 	m.hidden = [2]bool{true, true}
 
-	if out := checkWidths(t, m); !strings.Contains(out, icFiles.emoji) {
-		t.Fatal("a hidden side keeps its emoji chips")
+	if out := checkWidths(t, m); !strings.Contains(out, icSideL.s()) {
+		t.Fatal("a hidden side leaves its toggle in the strip")
 	}
 
 	applyLook("vscode", true, "ascii", nil)

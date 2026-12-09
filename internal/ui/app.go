@@ -80,20 +80,6 @@ const (
 // carrying the active border under them.
 const actH = 2
 
-// vertH is the height of a chip down a side activity bar: VS Code's 48 px
-// button, a little over twice its list row; the icon on the second row, the
-// first air over it.
-const vertH = 2
-
-// actW is the width of the vertical activity bar: one chip, the same the top
-// bar draws, so both bars hold the same button.
-func actW() int { return 2*len(barPad()) + ansi.StringWidth(icFiles.short()) }
-
-// railW is the width a hidden side keeps: VS Code's activity bar, the
-// side's view icons stacked down it as the side bar draws them, a click on
-// one opening that view again.
-func railW() int { return actW() }
-
 // drag is a mouse gesture from a click until its release.
 type drag struct {
 	kind    int
@@ -115,7 +101,6 @@ type drag struct {
 	side    int
 	y0, h0  int
 	moved   bool
-	fine    bool        // dragTab: one row of motion is a drag (vertical bar chips sit a row apart)
 	hide    bool        // dragTab: pressed on the open view's own chip, so let go where it was it hides its side
 	bar     *scrollDrag // dragScroll: the scrollbar and where its slider was picked up
 	chip    string      // dragStrip, dragOpen, dragRow's session: the tab the pointer carries (dragGhost), "" until it moves
@@ -884,36 +869,29 @@ func (m *Model) allCols() []col {
 }
 
 // wants are the widths columns cs ask for: their own or their side's
-// default, at least 20; a folded side's first column its rail, the others on
-// that side nothing.
+// default, at least 20; a folded side's columns nothing.
 func (m *Model) wants(cs []col, fold [2]bool) []int {
 	ws := make([]int, len(cs))
 	if m.w < 40 {
 		return ws
 	}
 
-	var railed [2]bool
-
 	for i, k := range cs {
 		side := b2i(k.right)
-		switch {
-		case fold[side]:
-			if !railed[side] {
-				ws[i], railed[side] = railW(), true
-			}
-
-		default:
-			w := k.width
-			if w <= 0 {
-				w = []int{m.st.Settings.Width, m.st.Settings.WidthR}[side]
-			}
-
-			if w <= 0 {
-				w = 32
-			}
-
-			ws[i] = max(w, 20)
+		if fold[side] {
+			continue
 		}
+
+		w := k.width
+		if w <= 0 {
+			w = []int{m.st.Settings.Width, m.st.Settings.WidthR}[side]
+		}
+
+		if w <= 0 {
+			w = 32
+		}
+
+		ws[i] = max(w, 20)
 	}
 
 	return ws
@@ -934,10 +912,10 @@ func (m *Model) overBy(ws []int, mainMin int) int {
 	return n
 }
 
-// folds are the sides folded into a rail: hidden by hand, or squeezed. The
+// folds are the sides folded away: hidden by hand, or squeezed. The
 // side without Sessions is squeezed when, its columns and the others at 20
 // cells, it would still leave the editor under minEditor: it folds before
-// Sessions gives up a cell, and its rail opens it again (unfold), Sessions and
+// Sessions gives up a cell, and its toggle opens it again (unfold), Sessions and
 // the editor then making room.
 func (m *Model) folds(cs []col) [2]bool {
 	f := m.hidden
@@ -996,19 +974,6 @@ func (m *Model) side(i int) int {
 	return b2i(i >= 0 && i < len(cs) && cs[i].right)
 }
 
-// railViews are the tabs of every column on column i's side, listed on its rail.
-func (m *Model) railViews(i int) []view {
-	var out []view
-
-	for _, c := range m.cols() {
-		if b2i(c.right) == m.side(i) {
-			out = append(out, c.views...)
-		}
-	}
-
-	return out
-}
-
 // viewOn is the tab column i shows, its most recently shown one, the shut
 // Terminal keeping its tab but showing nothing; false when there is no such
 // column.
@@ -1046,21 +1011,43 @@ func (m *Model) shown(v view) bool {
 	i := m.colOf(v)
 	a, ok := m.bodyOn(i)
 
-	return ok && a == v && m.colRect(i).w > 0 && !m.railed(i)
+	return ok && a == v && m.colRect(i).w > 0
 }
 
-// railed reports a column on a hidden side; the side folds into one narrow
-// rail listing its tabs.
-func (m *Model) railed(i int) bool {
-	cs := m.cols()
-	return i >= 0 && i < len(cs) && m.folds(cs)[b2i(cs[i].right)] && m.w >= 40
-}
-
-func (m *Model) anyRailed() bool {
+// anyFolded reports a side with columns folded away.
+func (m *Model) anyFolded() bool {
 	cs := m.cols()
 	f := m.folds(cs)
 
 	return m.w >= 40 && slices.ContainsFunc(cs, func(c col) bool { return f[b2i(c.right)] })
+}
+
+// sideToggle is the button that brings side back while it is folded away,
+// VS Code's layout control: at the editor strip's left end for the left side,
+// among its buttons on the right for the right one.
+func (m *Model) sideToggle(side int) []rowAction {
+	cs := m.cols()
+	if m.w < 40 || !m.folds(cs)[side] || !slices.ContainsFunc(cs, func(c col) bool { return b2i(c.right) == side }) {
+		return nil
+	}
+
+	g := []glyph{icSideL, icSideR}[side]
+
+	return []rowAction{{g: g, w: 2 + ansi.StringWidth(g.s()), tip: "Show Sidebar  ^b", run: func(m *Model) tea.Cmd { return m.showSide(side) }}}
+}
+
+// stripLead is the width of the left side's toggle before the editor tabs.
+func (m *Model) stripLead() int { return len(m.sideToggle(0)) * (2 + ansi.StringWidth(icSideL.s())) }
+
+// showSide unfolds side and focuses its first column; opened by hand, it
+// stays open where it would be squeezed.
+func (m *Model) showSide(side int) tea.Cmd {
+	m.hidden[side], m.unfold[side] = false, true
+	if i := slices.IndexFunc(m.cols(), func(c col) bool { return b2i(c.right) == side }); i >= 0 {
+		m.focus = i
+	}
+
+	return m.fetchScreen()
 }
 
 func (m *Model) focused(v view) bool { return m.focus == m.colOf(v) && m.shown(v) }
@@ -1105,13 +1092,13 @@ func (m *Model) layout() (cs []rect, c rect) {
 	}
 
 	for _, i := range order {
-		if d := m.overBy(ws, minEditor); d > 0 && ws[i] > railW() {
+		if d := m.overBy(ws, minEditor); d > 0 && ws[i] > 0 {
 			ws[i] = max(ws[i]-d, 20)
 		}
 	}
 
 	for _, i := range order {
-		if m.overBy(ws, 20) > 0 && ws[i] > railW() {
+		if m.overBy(ws, 20) > 0 && ws[i] > 0 {
 			ws[i] = 0
 		}
 	}
@@ -1127,10 +1114,6 @@ func (m *Model) layout() (cs []rect, c rect) {
 		if cs[i].w > 0 {
 			cs[i].x, x = x, x+cs[i].w+gap
 		}
-
-		if m.railOut(i) { // frameless, only main's edge after it
-			cs[i].x, x = cs[i].x-b, x-2*b
-		}
 	}
 
 	c.x = x
@@ -1140,10 +1123,6 @@ func (m *Model) layout() (cs []rect, c rect) {
 		if cs[i].w > 0 {
 			cs[i].x = xr - cs[i].w
 			xr = cs[i].x - gap
-		}
-
-		if m.railOut(i) {
-			cs[i].x, xr = cs[i].x+b, xr+2*b
 		}
 	}
 
@@ -1260,50 +1239,7 @@ func (m *Model) bodyTop(v view) int {
 func (m *Model) headRows(v view) int { return b2i(v != viewTerm) + b2i(m.tabbed(v)) }
 
 // barH is column i's activity bar height; a column with a single tab has none.
-func (m *Model) barH(i int) int {
-	if m.sideBar() {
-		return 0 // the icons run down the edge instead of across the top
-	}
-
-	return actH * b2i(len(m.colViews(i)) > 1)
-}
-
-// sideBar reports the vertical activity bar: view icons down each sidebar's
-// outer edge, VS Code's own arrangement.
-func (m *Model) sideBar() bool { return m.st.Settings.ActBar == "side" }
-
-// barW is the width the vertical activity bar takes from column i.
-func (m *Model) barW(i int) int {
-	if !m.sideBar() || len(m.colViews(i)) < 2 || m.railed(i) || m.colRect(i).w < actW()+20 {
-		return 0
-	}
-
-	return actW()
-}
-
-// barOut reports column i's activity bar drawn outside its frame, as VS
-// Code's sits beside its side bar's card: panels framed, and no column
-// further out on its side, whose edge the bar would take. The bar is then a
-// cell wider, over the frame's outer edge, and the frame's inner edge is its
-// border.
-func (m *Model) barOut(i int) bool {
-	if m.bord() == 0 || m.barW(i) == 0 {
-		return false
-	}
-
-	for j := range m.cols() {
-		if out := ifElse(m.side(i) == 0, j < i, j > i); out && m.side(j) == m.side(i) && m.colRect(j).w > 0 {
-			return false
-		}
-	}
-
-	return true
-}
-
-// railOut reports column i's rail drawn where the side's bar sits outside its
-// frame (barOut): the rail frameless, over the cells its edges took, so the
-// icons stay put as the side folds.
-func (m *Model) railOut(i int) bool { return m.bord() == 1 && m.sideBar() && m.railed(i) }
+func (m *Model) barH(i int) int { return actH * b2i(len(m.colViews(i)) > 1) }
 
 // bodyH is view v's list height.
 func (m *Model) bodyH(v view) int { return max(m.panelH()-m.bodyTop(v), 1) }
@@ -1317,25 +1253,14 @@ func (m *Model) query(v view) string {
 	return strings.TrimSpace(m.filters[v].input.Value())
 }
 
-// hoverRow is the list row of view v under the mouse, -1 when elsewhere. A
-// vertical activity bar is not the body: the mouse over a chip lights that
-// chip, never the row beside it.
+// hoverRow is the list row of view v under the mouse, -1 when elsewhere.
 func (m *Model) hoverRow(v view) int {
 	if !m.shown(v) {
 		return -1
 	}
 
-	i := m.colOf(v)
-	rc, bw := m.colRect(i), m.barW(i)
-
-	x0, x1 := rc.x, rc.x+rc.w
-	if m.side(i) == 1 {
-		x1 -= bw
-	} else {
-		x0 += bw
-	}
-
-	if m.mouseX < x0 || m.mouseX >= x1 {
+	rc := m.colRect(m.colOf(v))
+	if m.mouseX < rc.x || m.mouseX >= rc.x+rc.w {
 		return -1
 	}
 
@@ -1344,7 +1269,7 @@ func (m *Model) hoverRow(v view) int {
 		return -1
 	}
 
-	if _, ok := m.listBar(v, y); ok && m.mouseX == x1-1 { // the scrollbar is not the row
+	if _, ok := m.listBar(v, y); ok && m.mouseX == rc.x+rc.w-1 { // the scrollbar is not the row
 		return -1
 	}
 
@@ -1416,7 +1341,7 @@ func (m *Model) fixFocus() {
 		m.focus = onMain
 	}
 
-	if m.focus >= 0 && (m.colRect(m.focus).w == 0 || m.railed(m.focus)) {
+	if m.focus >= 0 && m.colRect(m.focus).w == 0 {
 		m.focus = onMain
 	}
 }
@@ -1465,7 +1390,7 @@ func (m *Model) cycleFocus() {
 		was, wasOpen := m.hidden[side], m.unfold[side]
 
 		m.hidden[side], m.unfold[side] = false, true
-		if m.colRect(f).w > 0 && !m.railed(f) {
+		if m.colRect(f).w > 0 {
 			m.focus = f
 			return
 		}
@@ -1669,11 +1594,11 @@ func (m *Model) dropAt(v view, x, y int) dropTarget {
 
 	own := dropTarget{rc: edge, side: side, col: -1, own: true, label: "New Column"}
 
-	if j := slices.IndexFunc(cs, func(r rect) bool { return r.w > railW() && x >= r.x && x < r.x+r.w }); j >= 0 {
+	if j := slices.IndexFunc(cs, func(r rect) bool { return r.w > 0 && x >= r.x && x < r.x+r.w }); j >= 0 {
 		i = j
 	}
 
-	if i < 0 || i >= len(cs) || cs[i].w <= railW() {
+	if i < 0 || i >= len(cs) || cs[i].w == 0 {
 		return own
 	}
 
@@ -1684,11 +1609,11 @@ func (m *Model) dropAt(v view, x, y int) dropTarget {
 		inner = x < rc.x+rc.w/2
 	}
 
-	if !inner && !m.onBar(i, x, y) {
+	if !inner && !m.onBar(i, y) {
 		return own
 	}
 
-	return m.slotAt(v, i, x, y)
+	return m.slotAt(v, i, x)
 }
 
 // underDrop is the drop under the editor at x, y: the panel's own rows while
@@ -1701,43 +1626,17 @@ func (m *Model) underDrop(x, y int) (dropTarget, bool) {
 		x >= c.x && x < c.x+c.w && y >= m.panelH()-h && y < m.panelH()
 }
 
-// onBar reports x, y over column i's activity bar: the top rows, or the strip
-// down its outer edge.
-func (m *Model) onBar(i, x, y int) bool {
-	rc := m.colRect(i)
-	if bw := m.barW(i); bw > 0 {
-		if m.side(i) == 1 {
-			return x >= rc.x+rc.w-bw
-		}
-
-		return x < rc.x+bw
-	}
-
-	return y < m.barH(i)
-}
+// onBar reports y over column i's activity bar, its top rows.
+func (m *Model) onBar(i, y int) bool { return y < m.barH(i) }
 
 // slotAt is the place in column i's activity bar tab v takes when dropped at
-// x, y: the gap between the chips on either side of the mouse across a top
-// bar, the chip under the mouse down a side bar. The rectangle marks that spot.
-func (m *Model) slotAt(v view, i, x, y int) dropTarget {
+// x: the gap between the chips on either side of the mouse. The rectangle
+// marks that spot.
+func (m *Model) slotAt(v view, i, x int) dropTarget {
 	rc, side := m.colRect(i), m.side(i)
 	views := m.colViews(i)
 	idx := slices.Index(views, v) // -1 from another column
 	t := dropTarget{side: side, col: i}
-
-	if m.sideBar() {
-		k := max(min(y/vertH, len(views)-b2i(idx >= 0)), 0)
-		t.at = k
-
-		t.rc = rect{x: rc.x, w: actW()}
-		if side == 1 {
-			t.rc.x = rc.x + rc.w - actW()
-		}
-
-		t.y, t.h = max(min(k*vertH, m.panelH()-vertH), 0), vertH
-
-		return t
-	}
 
 	tabs := m.tabs(i)
 
@@ -1763,8 +1662,7 @@ func (m *Model) slotAt(v view, i, x, y int) dropTarget {
 // dragTabTo follows a dragged tab and docks it where it is let go. A click
 // that never moved is just a click.
 func (m *Model) dragTabTo(d *drag, x, y int, release bool) tea.Cmd {
-	dy := 2 - b2i(d.fine)
-	if max(x-d.x0, d.x0-x) >= 2 || max(y-d.y0, d.y0-y) >= dy {
+	if max(x-d.x0, d.x0-x) >= 2 || max(y-d.y0, d.y0-y) >= 2 {
 		d.moved = true
 	}
 
@@ -1993,7 +1891,7 @@ func (m *Model) toggleSidebars() tea.Cmd {
 // focusSidebar puts the focus on the first sidebar that is open.
 func (m *Model) focusSidebar() tea.Cmd {
 	for i := range m.cols() {
-		if m.colRect(i).w > 0 && !m.railed(i) {
+		if m.colRect(i).w > 0 {
 			m.focus = i
 			return m.fetchScreen()
 		}
@@ -2107,21 +2005,16 @@ type titleAction struct {
 // a few seconds after mouse activity over the sidebar, like herdr-sidebar.
 const actionsLinger = 3 * time.Second
 
-// headerActions lays the buttons out over the view's body width — the column
-// minus a vertical activity bar — and hit-tests the mouse in the same space.
+// headerActions lays the buttons out over the view's body width and
+// hit-tests the mouse in the same space.
 func (m *Model) headerActions(s int, v view, w int) []titleAction {
 	rc := m.colRect(s)
 	if time.Since(m.mouseAt) > actionsLinger || m.mouseX < rc.x || m.mouseX >= rc.x+rc.w {
 		return nil
 	}
 
-	bw := m.barW(s)
-	w = min(w, rc.w-bw)
-
+	w = min(w, rc.w)
 	mx := m.mouseX - rc.x
-	if m.side(s) == 0 {
-		mx -= bw // a left column's bar sits before the body
-	}
 
 	var acts []titleAction
 
@@ -2169,7 +2062,7 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icOptions, "View Options…  o", func(m *Model) tea.Cmd { return m.ag.viewMenu(m, m.mouseX, m.mouseY+1) })
 	}
 
-	if m.barH(s) == 0 && bw == 0 { // no activity bar to hold the gear
+	if m.barH(s) == 0 { // no activity bar to hold the gear
 		add(icGear, settingsTip, func(m *Model) tea.Cmd { return m.manageMenu(m.mouseX, m.mouseY+1) })
 	}
 
@@ -3434,20 +3327,13 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	gap := 1 + m.bord()
 
 	for i, r := range cs {
-		lo, hi := r.x, r.x+r.w // a bar outside the frame takes its edge's cell
-		if m.barOut(i) {
-			lo, hi = lo-b2i(m.side(i) == 0), hi+b2i(m.side(i) == 1)
-		}
-
-		g := gap - b2i(m.railOut(i)) // a frameless rail has no edge of its own
-
 		switch {
 		case r.w == 0:
-		case mo.X >= lo && mo.X < hi:
+		case mo.X >= r.x && mo.X < r.x+r.w:
 			return m.sideMouse(i, r, msg)
-		case m.side(i) == 0 && mo.X >= r.x+r.w && mo.X < r.x+r.w+g, m.side(i) == 1 && mo.X >= r.x-g && mo.X < r.x:
+		case m.side(i) == 0 && mo.X >= r.x+r.w && mo.X < r.x+r.w+gap, m.side(i) == 1 && mo.X >= r.x-gap && mo.X < r.x:
 			// The divider on a column's main side resizes that column.
-			if click && mo.Button == tea.MouseLeft && !m.railed(i) {
+			if click && mo.Button == tea.MouseLeft {
 				m.drag = &drag{kind: dragDivider, col: i}
 			}
 
@@ -3597,7 +3483,7 @@ func (m *Model) titleMouse(mo tea.Mouse) tea.Cmd {
 	}
 
 	for i, r := range cs {
-		if r.w == 0 || mo.X < r.x || mo.X >= r.x+r.w || m.railed(i) {
+		if r.w == 0 || mo.X < r.x || mo.X >= r.x+r.w {
 			continue
 		}
 
@@ -3614,40 +3500,6 @@ func (m *Model) titleMouse(mo tea.Mouse) tea.Cmd {
 	return nil
 }
 
-// vertBarMouse maps a click in the vertical activity bar of column s to one of
-// its tab icons, or to the gear at the bottom. y counts rows from the top.
-func (m *Model) vertBarMouse(s int, mo tea.Mouse, y int, click bool) tea.Cmd {
-	if !click {
-		return nil
-	}
-
-	for _, t := range m.vertTabs(s) {
-		if y < t.x || y >= t.x+vertH { // the icon's row and the air around it
-			continue
-		}
-
-		if mo.Button == tea.MouseRight {
-			return m.tabMenu(t.v, mo.X, mo.Y)
-		}
-
-		if mo.Button == tea.MouseLeft {
-			m.drag = &drag{kind: dragTab, v: t.v, x0: mo.X, y0: mo.Y, fine: true}
-			if v, _ := m.viewOn(s); v == t.v && !m.railed(s) {
-				m.drag.hide = true
-				return nil
-			}
-		}
-
-		return m.showView(t.v)
-	}
-
-	if y >= m.panelH()-vertH && mo.Button == tea.MouseLeft {
-		return m.manageMenu(mo.X, mo.Y)
-	}
-
-	return nil
-}
-
 func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 	mo := msg.Mouse()
 	_, click := msg.(tea.MouseClickMsg)
@@ -3657,27 +3509,11 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	if m.railed(s) {
-		return m.vertBarMouse(s, mo, mo.Y, click)
-	}
-
 	if click {
 		m.focus = s
 	}
 
 	x, y, bar := mo.X-rc.x, mo.Y, m.barH(s)
-	if bw := m.barW(s); bw > 0 {
-		inBar := x < bw
-		if m.side(s) == 1 {
-			inBar = x >= rc.w-bw
-		} else {
-			x -= bw
-		}
-
-		if inBar {
-			return m.vertBarMouse(s, mo, y, click)
-		}
-	}
 
 	switch {
 	case y < bar:
@@ -3720,7 +3556,7 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 
-		for _, t := range m.headTabs(v, rc.w-m.barW(s)) {
+		for _, t := range m.headTabs(v, rc.w) {
 			if x >= t.x && x < t.x+t.w {
 				return m.showView(t.v)
 			}
@@ -3764,7 +3600,7 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 		m.scm.input.Blur()
 	}
 
-	if b, ok := m.listBar(v, y); ok && x == rc.w-m.barW(s)-1 { // the wheel over it scrolls the list, below
+	if b, ok := m.listBar(v, y); ok && x == rc.w-1 { // the wheel over it scrolls the list, below
 		m.overBar = barPoint{b.id, b.row}
 
 		switch {
@@ -4128,7 +3964,7 @@ func (m *Model) sashUnder(x, y int) sash {
 
 	for i, r := range cs {
 		switch {
-		case r.w == 0 || m.railed(i):
+		case r.w == 0:
 		case m.side(i) == 0 && x >= r.x+r.w && x < r.x+r.w+gap, m.side(i) == 1 && x >= r.x-gap && x < r.x:
 			return colSash(i)
 		}
@@ -4214,10 +4050,6 @@ func (m *Model) sashRule(s sash, w int, segs ...[]seg) []seg {
 }
 
 func (m *Model) sideTitle(s int) string {
-	if m.railed(s) { // a hidden side shows no view to name
-		return ""
-	}
-
 	v, _ := m.bodyOn(s)
 	if v == viewTerm { // its tabs say it
 		return ""
@@ -4266,23 +4098,6 @@ func (m *Model) wsTitle(path string) string {
 }
 
 func (m *Model) sidebar(s, w int) []string {
-	if m.railed(s) {
-		return m.vertBar(s, w)
-	}
-
-	if bw := m.barW(s); bw > 0 {
-		icons, body := m.vertBar(s, bw+b2i(m.barOut(s))), m.sidebarBody(s, w-bw)
-		for i := range body {
-			if m.side(s) == 0 {
-				body[i] = icons[i] + body[i]
-			} else {
-				body[i] += icons[i]
-			}
-		}
-
-		return body
-	}
-
 	return m.sidebarBody(s, w)
 }
 
@@ -4458,201 +4273,6 @@ func markColor(active, hovered bool) color.Color {
 	return nil
 }
 
-// vertBar is the activity bar down a sidebar's outer edge: the top bar's
-// chips stacked, one `vertH`-row block each, on VS Code's
-// activityBar.background (`bar_bg`). The active one takes the accent color
-// and VS Code's activityBar.activeBorder on the strip's outer edge, the
-// button high and centered on its icon, where the top bar underlines
-// instead; the one
-// under the mouse takes a tint of the accent, icon and mark. A view waiting on
-// its agent has no room for a count here, so its icon takes the attention
-// color instead.
-// VS Code's activityBar.border runs down the inner edge, an eighth of a cell
-// on the side facing the view as the CSS border is, so the icon sits midway
-// between it and the mark; a rail has none, the column divider is its edge.
-func (m *Model) vertBar(s, w int) []string {
-	active, open := m.viewOn(s)
-	open = open && !m.railed(s) // a hidden side shows no view: none of its chips is marked
-	rc, out := m.colRect(s), m.barOut(s)
-
-	x0 := rc.x - b2i(out)
-	if m.side(s) == 1 {
-		x0 = rc.x + rc.w - w + b2i(out)
-	}
-	// Under the mouse a chip lights up, as the top bar's does; the whole
-	// block counts, not just the icon's row.
-	hot := func(y int) bool {
-		return time.Since(m.mouseAt) < actionsLinger && m.mouseX >= x0 && m.mouseX < x0+w &&
-			m.mouseY >= y && m.mouseY < y+vertH
-	}
-	// The active border runs down the strip's outer edge, VS Code's the
-	// button high: a heavy line from the middle of the row over the icon to
-	// the middle of the one under it, the block elements' halves too thick
-	// for it.
-	marks, at, inner, border, borderSt := [3]string{"╻", "┃", "╹"}, 0, w-1, "▕", fg(pal.rulerBorder)
-	if m.side(s) == 1 {
-		at, inner, border = w-1, 0, "▏"
-	}
-
-	if out { // the bar outside the frame: its inner edge is the frame's
-		border, borderSt = "│", m.frameStyle(s)
-	}
-
-	if m.railed(s) {
-		inner = -1
-	}
-	// VS Code 2026's tile under the open view's icon, from the middle of the
-	// row over it to the middle of the one under, in place of the mark.
-	tile := pal.barActiveBg
-
-	// line is one row of the strip: the mark on the outer edge, the border on
-	// the inner one, the icon centered; on a tile's rows, the tile, or the half
-	// of it ("▄", "▀") a row over or under the icon holds.
-	line := func(icon string, st lipgloss.Style, edge string, mark, fill color.Color, half string) string {
-		iw := ansi.StringWidth(icon)
-
-		l := (w - iw) / 2
-		if out { // centered between the screen's edge and the frame's
-			l = b2i(m.side(s) == 1) + (w-1-iw)/2
-		}
-
-		var segs []seg
-
-		for i := 0; i < w; {
-			switch {
-			case mark != nil && i == at:
-				segs, i = append(segs, sg(edge, fg(mark))), i+1
-			case i == inner:
-				segs, i = append(segs, sgOwn(border, borderSt.Background(pal.barBg))), i+1
-			case fill != nil && half != "":
-				segs, i = append(segs, sg(half, fg(fill))), i+1
-			case icon != "" && i == l && fill != nil:
-				segs, i = append(segs, sgOwn(icon, st.Background(fill))), i+iw
-			case icon != "" && i == l:
-				segs, i = append(segs, sg(icon, st)), i+iw
-			case fill != nil:
-				segs, i = append(segs, sgOwn(" ", lipgloss.NewStyle().Background(fill))), i+1
-			default:
-				segs, i = append(segs, sg(" ", plain)), i+1
-			}
-		}
-
-		return row(w, pal.barBg, segs)
-	}
-
-	// cells are the strip's rows: an icon, a part of a mark. Where the
-	// active chip's mark and the one under the mouse meet in a row, the
-	// active one's part shows.
-	type cell struct {
-		icon, edge, half string
-		st               lipgloss.Style
-		mark, fill       color.Color
-	}
-
-	rows := make([]cell, m.panelH())
-	// chipAt draws one chip's icon on row y, the mark around it, or the open
-	// one's tile.
-	chipAt := func(y int, g glyph, st lipgloss.Style, mark color.Color, on bool) {
-		if y >= len(rows) {
-			return
-		}
-
-		rows[y].icon, rows[y].st = g.short(), st
-
-		if on && tile != nil {
-			for k, half := range [3]string{"▄", "", "▀"} {
-				if r := y - 1 + k; r >= 0 && r < len(rows) {
-					rows[r].fill, rows[r].half = tile, half
-				}
-			}
-
-			return
-		}
-
-		if mark == nil || tile != nil {
-			return
-		}
-
-		for k, edge := range marks {
-			r := y - 1 + k
-			if r < 0 || r >= len(rows) || rows[r].mark != nil && !on {
-				continue
-			}
-
-			rows[r].edge, rows[r].mark = edge, mark
-		}
-	}
-
-	gearRow := len(rows) - vertH
-	for _, t := range m.vertTabs(s) {
-		if t.x+vertH > gearRow { // a short panel: the rest would run into the gear
-			break
-		}
-
-		st, on := dim, open && t.v == active
-
-		switch {
-		case on:
-			st = fg(pal.headerAccent).Bold(true)
-		case hot(t.x):
-			st = fg(ifElse(tile != nil, pal.headerAccent, pal.sashHover))
-		}
-
-		if t.badge != "" && !on {
-			st = st.Foreground(pal.attention).Bold(true)
-		}
-
-		if hot(t.x) {
-			m.tip = viewTip(t.v)
-		}
-
-		chipAt(t.x, viewIcon(t.v), st, markColor(on, hot(t.x)), on)
-	}
-
-	st := dim
-	if hot(gearRow) {
-		st, m.tip = fg(ifElse(tile != nil, pal.headerAccent, pal.sashHover)), settingsTip
-	}
-
-	chipAt(len(rows)-1, icGear, st, markColor(false, hot(gearRow)), false)
-
-	lines := make([]string, len(rows))
-	base := line("", plain, "", nil, nil, "")
-
-	for y, c := range rows {
-		if c.icon == "" && c.mark == nil && c.fill == nil {
-			lines[y] = base
-			continue
-		}
-
-		lines[y] = line(c.icon, c.st, c.edge, c.mark, c.fill, c.half)
-	}
-
-	return lines
-}
-
-// vertTabs are the same chips as tabs, in a block each down the edge: x is
-// the block's first row, the icon on the middle one.
-func (m *Model) vertTabs(s int) []tab {
-	views := m.colViews(s)
-	if m.railed(s) {
-		views = m.railViews(s)
-	}
-
-	var out []tab
-
-	for k, v := range views {
-		t := tab{v: v, x: k * vertH, w: actW(), chipW: actW(), label: center(viewIcon(v).short(), actW())}
-		if c := m.attentionCount(); v == viewAgents && c > 0 {
-			t.badge = "•"
-		}
-
-		out = append(out, t)
-	}
-
-	return out
-}
-
 func (m *Model) viewHeader(s int, v view, w int) string {
 	title := []string{strings.ToUpper(filepath.Base(m.ws)), "SOURCE CONTROL", "SESSIONS", "SEARCH", "TERMINAL", "CUSTOMIZATIONS", "USAGE"}[v]
 
@@ -4752,9 +4372,6 @@ func (m *Model) hotTab(s int, tabs []tab) int {
 	}
 
 	mx := m.mouseX - rc.x
-	if m.side(s) == 0 {
-		mx -= m.barW(s) // a left column's bar sits before the body
-	}
 
 	return slices.IndexFunc(tabs, func(t tab) bool { return mx >= t.x && mx < t.x+t.w })
 }
@@ -4927,18 +4544,6 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 			ls[j] = m.divider(owner(j))
 		}
 
-		switch {
-		case p.focus == onMain:
-		case m.railOut(p.focus): // frameless
-			ls[j], rs[j] = "", ""
-		case m.barOut(p.focus): // the bar draws the outer edge's cell
-			if m.side(p.focus) == 0 {
-				ls[j] = ""
-			} else {
-				rs[j] = ""
-			}
-		}
-
 		ls[j], rs[j] = soften(ls[j]), soften(rs[j])
 	}
 
@@ -5032,7 +4637,7 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 	}
 
 	if m.ruled() == 1 {
-		lines[len(lines)-2] = soften(m.statusRule(cs, fs))
+		lines[len(lines)-2] = soften(m.statusRule(fs))
 	}
 
 	lines[len(lines)-1] = soften(status)
@@ -5044,23 +4649,9 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 	var tb, bb strings.Builder
 
 	for _, p := range ps {
-		if p.focus != onMain && m.railOut(p.focus) { // the rail runs on, frameless
-			rail := renderText(lipgloss.NewStyle().Background(pal.barBg), strings.Repeat(" ", p.rc.w))
-			tb.WriteString(rail)
-			bb.WriteString(rail)
-
-			continue
-		}
-		// A bar outside the frame runs past its top and bottom edges, the
-		// frame narrower by it.
-		bw, side := 0, 0
-		if p.focus != onMain && m.barOut(p.focus) {
-			bw, side = m.barW(p.focus), m.side(p.focus)
-		}
-
 		t := ""
 		if p.title != "" {
-			t = ansi.Truncate(" "+p.title+" ", max(p.rc.w-2-bw, 0), "…")
+			t = ansi.Truncate(" "+p.title+" ", max(p.rc.w-2, 0), "…")
 		}
 
 		// The title keeps the text's shade, the lines go soft.
@@ -5070,35 +4661,20 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 		}
 
 		top := renderText(edge(p), "┌") + renderText(line, "─") + renderText(title, t) +
-			renderText(line, strings.Repeat("─", max(p.rc.w-1-bw-ansi.StringWidth(t), 0))) + renderText(edge(p), "┐")
+			renderText(line, strings.Repeat("─", max(p.rc.w-1-ansi.StringWidth(t), 0))) + renderText(edge(p), "┐")
 
 		st := edge(p)
 		if p.focus == onMain && m.termRows() > 0 { // the panel's frame ends the row
 			st = m.frameStyle(onPanel)
 		}
 
-		x0, n := p.rc.x-1+ifElse(side == 0, bw, 0), p.rc.w-bw
+		x0, n := p.rc.x-1, p.rc.w
 		bot := frameRun(fs, x0, m.panelH(), 1, "└", st) +
 			frameRun(fs, x0+1, m.panelH(), n, "─", st) +
 			frameRun(fs, x0+1+n, m.panelH(), 1, "┘", st)
 
-		if bw == 0 {
-			tb.WriteString(top)
-			bb.WriteString(bot)
-
-			continue
-		}
-
-		bar := renderText(lipgloss.NewStyle().Background(pal.barBg), strings.Repeat(" ", bw))
-
-		barTop := bar
-		if v, open := m.viewOn(p.focus); open && pal.barActiveBg != nil && m.vertTabs(p.focus)[0].v == v {
-			// the first icon's tile starts on the frame's top row
-			barTop = renderText(fg(pal.barActiveBg).Background(pal.barBg), strings.Repeat("▄", bw))
-		}
-
-		tb.WriteString(ifElse(side == 0, barTop+top, top+barTop))
-		bb.WriteString(ifElse(side == 0, bar+bot, bot+bar))
+		tb.WriteString(top)
+		bb.WriteString(bot)
 	}
 
 	return lines, soften(tb.String()), soften(bb.String())
@@ -5312,29 +4888,8 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 }
 
 // statusRule is the row over the status bar, VS Code's statusBar.border: a
-// thin underline in panel_border, right on top of the bar, on the activity
-// bar's tint under a side strip, its inner border too, so the strip runs
-// down to it.
-func (m *Model) statusRule(cs []rect, fs []groupFrame) string {
-	tint := make([]bool, m.w)
-	edge := map[int]string{}
-
-	for i, rc := range cs {
-		bw := ifElse(m.railed(i), rc.w, m.barW(i))
-		if rc.w == 0 || bw == 0 {
-			continue
-		}
-
-		x0 := ifElse(m.side(i) == 1, rc.x+rc.w-bw, rc.x)
-		for x := max(x0, 0); x < min(x0+bw, m.w); x++ {
-			tint[x] = true
-		}
-
-		if !m.railed(i) {
-			edge[ifElse(m.side(i) == 1, x0, x0+bw-1)] = ifElse(m.side(i) == 1, "▏", "▕")
-		}
-	}
-
+// thin underline in panel_border, right on top of the bar.
+func (m *Model) statusRule(fs []groupFrame) string {
 	var b strings.Builder
 
 	y := m.panelH()
@@ -5351,25 +4906,15 @@ func (m *Model) statusRule(cs []rect, fs []groupFrame) string {
 			continue
 		}
 
-		j, text := x+1, edge[x]
-		for text == "" && j < m.w && tint[j] == tint[x] && edge[j] == "" && frameAt(fs, j, y) < 0 {
+		j := x + 1
+		for j < m.w && frameAt(fs, j, y) < 0 {
 			j++
 		}
 
 		st := lipgloss.NewStyle().Underline(true).UnderlineColor(pal.panelBorder) // thinner than a ▁
-		if text != "" {
-			st = st.Foreground(pal.rulerBorder)
-		} else {
-			text = strings.Repeat(" ", j-x)
-		}
-
-		if tint[x] && pal.barBg != nil {
-			st = st.Background(pal.barBg)
-		}
-
 		// Render underlines a cell at a time: style the run once.
 		pre, suf, _ := strings.Cut(st.Render("\x00"), "\x00")
-		b.WriteString(pre + text + suf)
+		b.WriteString(pre + strings.Repeat(" ", j-x) + suf)
 
 		x = j
 	}

@@ -641,7 +641,7 @@ func TestWelcomePlus(t *testing.T) {
 		t.Fatal("the empty main area has no strip")
 	}
 
-	click(m, m.mainX()+tabPlus(m.editorTabs(m.mainW()))[0].x+1, m.mainY(), tea.MouseLeft)
+	click(m, m.mainX()+m.tabPlus(m.editorTabs(m.mainW()))[0].x+1, m.mainY(), tea.MouseLeft)
 
 	if m.modal == nil {
 		t.Fatal("the + opens no menu")

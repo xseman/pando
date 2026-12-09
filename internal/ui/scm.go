@@ -778,26 +778,11 @@ func (s *scmView) actions(r scmRow, w int) []rowAction {
 	return acts
 }
 
-// bodyW is how wide view v's rows are drawn: its column without a vertical
-// activity bar, which clicks must lay their buttons out on too.
-func (m *Model) bodyW(v view) int {
-	i := m.colOf(v)
+// bodyW is how wide view v's rows are drawn: its column's width.
+func (m *Model) bodyW(v view) int { return m.colRect(m.colOf(v)).w }
 
-	return m.colRect(i).w - m.barW(i)
-}
-
-// mouseCol is the mouse's column in view v's rows, as clicks count it: a
-// vertical activity bar on the left comes off.
-func (m *Model) mouseCol(v view) int {
-	i := m.colOf(v)
-
-	mx := m.mouseX - m.colRect(i).x
-	if m.side(i) == 0 {
-		mx -= m.barW(i)
-	}
-
-	return mx
-}
+// mouseCol is the mouse's column in view v's rows, as clicks count it.
+func (m *Model) mouseCol(v view) int { return m.mouseX - m.colRect(m.colOf(v)).x }
 
 // actionSegs draws row r's hover buttons, the one under the mouse raised and
 // its tip noted.

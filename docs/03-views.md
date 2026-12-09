@@ -20,15 +20,18 @@ key(m, k), mouse(m, msg, y) ──▶ the same rows (l.at(y) for a click)
 items(m) ──▶ context menu + command palette
 ```
 
-| View           | Key | File           | Rows                                                                         |
-| -------------- | --- | -------------- | ---------------------------------------------------------------------------- |
-| Explorer       | `1` | `explorer.go`  | directory tree, git decorations, problems (`probDecoFor`)                    |
-| Source Control | `2` | `scm.go`       | message box, action button, sections, drawers                                |
-| Sessions       | `3` | `agents.go`    | project → worktree → session tree                                            |
-| Search         | `4` | `search.go`    | query boxes, matches by file                                                 |
-| Terminal       | `5` | `agents.go`    | shells under the editor or in a sidebar                                      |
-| Customizations | `6` | `custom.go`    | a tab of Sessions: what one agent loads in the worktree; needs a known agent |
-| Usage          | `7` | `usage.go`     | a tab of Sessions: the agents' plan limits by sign-in; needs `usage` on      |
+| View           | Key            | File          | Rows                                                                         |
+| -------------- | -------------- | ------------- | ---------------------------------------------------------------------------- |
+| Explorer       | `ctrl+shift+e` | `explorer.go` | directory tree, git decorations, problems (`probDecoFor`)                    |
+| Source Control | `ctrl+shift+g` | `scm.go`      | message box, action button, sections, drawers                                |
+| Sessions       |                | `agents.go`   | project → worktree → session tree                                            |
+| Search         | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                                                 |
+| Terminal       | ``ctrl+` ``    | `agents.go`   | shells under the editor or in a sidebar                                      |
+| Customizations |                | `custom.go`   | a tab of Sessions: what one agent loads in the worktree; needs a known agent |
+| Usage          |                | `usage.go`    | a tab of Sessions: the agents' plan limits by sign-in; needs `usage` on      |
+
+A view with no key shows from its activity bar chip, its tab or the palette's
+Show item.
 
 `ctrl+f` filters a list (`startFilter`) from a framed box under the header;
 Sessions' header has a search button for it.

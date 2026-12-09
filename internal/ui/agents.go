@@ -4360,7 +4360,7 @@ func (m *Model) renameSession(id string) tea.Cmd {
 // always as the editor's are: maximize or restore the group while there are others,
 // and close.
 func (m *Model) sessionButtons() []rowAction {
-	acts := append(m.maxAct(), rowAction{g: icClose, tip: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.hideSession() }})
+	acts := append(append(m.sideToggle(1), m.maxAct()...), rowAction{g: icClose, tip: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.hideSession() }})
 	layoutRight(acts, m.mainW(), 2)
 
 	return acts
@@ -4410,7 +4410,7 @@ func (m *Model) sessionHint() (string, lipgloss.Style) {
 		return "", plain
 	case m.focus != onMain:
 		return " ^] focus ", dim
-	case m.anyRailed():
+	case m.anyFolded():
 		return " ^] sidebar ", dim
 	}
 
@@ -4958,13 +4958,8 @@ func (m *Model) termLines(w, h int) []string {
 	return append([]string{m.panelStrip(w, panelTabX, x, y), m.panelRule(w, panelTabX, x, y)}, m.panelBody(w, h-termStripH)...)
 }
 
-// panelRect is the room the panel has in its column, past a side activity bar.
-func (m *Model) panelRect() rect {
-	i := m.colOf(viewTerm)
-	rc, bw := m.colRect(i), m.barW(i)
-
-	return rect{x: rc.x + bw*(1-m.side(i)), w: rc.w - bw}
-}
+// panelRect is the room the panel has in its column.
+func (m *Model) panelRect() rect { return m.colRect(m.colOf(viewTerm)) }
 
 // panelTabX is where the panel's tabs start in its strip.
 const panelTabX = 1

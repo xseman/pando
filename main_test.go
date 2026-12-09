@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/vt"
 	"github.com/creack/pty"
@@ -163,9 +164,23 @@ func TestE2E(t *testing.T) {
 		t.Fatalf("commit missing: %s", out)
 	}
 
-	send("\x10>show sessions") // ⌃p: the palette's Show Sessions
-	wait("Show Sessions")
-	send("\r")
+	// The Sessions chip on the left column's activity bar, its top row: the
+	// SGR column and row of its label's first cell, both counted from 1.
+	chip := func() string {
+		t.Helper()
+
+		top, _, _ := strings.Cut(screen(), "\n")
+
+		i := strings.Index(top, "Sessions")
+		if i < 0 {
+			t.Fatalf("no activity bar:\n%s", screen())
+		}
+
+		return strconv.Itoa(utf8.RuneCountInString(top[:i])+1) + ";1"
+	}
+
+	at := chip()
+	send("\x1b[<0;" + at + "M\x1b[<0;" + at + "m")
 	send("n") // a new session asks which harness: sh, as e2e
 	wait("e2e")
 	send("e2e\r")
@@ -173,24 +188,9 @@ func TestE2E(t *testing.T) {
 	send("echo E2E_$((40+2)) Upper\r")
 	wait("E2E_42 Upper")
 
-	// Right click the Spaces chip, the activity bar's third down the left
-	// edge, and move it right: the rows whose strip, the first cells before
-	// its rule, holds an icon besides the open chip's mark or its tile's
-	// halves.
-	var icons []int
-
-	for y, l := range strings.Split(screen(), "\n") {
-		if strip, _, ok := strings.Cut(l, "▕"); ok && strings.Trim(strip, " ╻┃╹▄▀") != "" && len(strip) < 8 {
-			icons = append(icons, y)
-		}
-	}
-
-	if len(icons) < 3 {
-		t.Fatalf("no activity bar:\n%s", screen())
-	}
-
-	y := strconv.Itoa(icons[2] + 1) // SGR rows and columns count from 1
-	send("\x1b[<2;2;" + y + "M\x1b[<2;2;" + y + "m")
+	// Right click the Sessions chip and move it right.
+	at = chip()
+	send("\x1b[<2;" + at + "M\x1b[<2;" + at + "m")
 	wait("Move to Right Sidebar")
 	send("\r")
 

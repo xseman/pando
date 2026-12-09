@@ -551,7 +551,7 @@ func TestTabPlus(t *testing.T) {
 
 	clickPlus := func() {
 		m.modal = nil
-		click(m, m.mainX()+tabPlus(m.editorTabs(m.mainW()))[0].x+1, m.mainY(), tea.MouseLeft)
+		click(m, m.mainX()+m.tabPlus(m.editorTabs(m.mainW()))[0].x+1, m.mainY(), tea.MouseLeft)
 	}
 	pick := func(label string) tea.Cmd {
 		clickPlus()
@@ -601,7 +601,7 @@ func TestTabPlus(t *testing.T) {
 	m.modal = nil
 	press(m, "alt+n")
 
-	if m.modal == nil || m.modal.x != m.mainX()+tabPlus(m.editorTabs(m.mainW()))[0].x {
+	if m.modal == nil || m.modal.x != m.mainX()+m.tabPlus(m.editorTabs(m.mainW()))[0].x {
 		t.Fatalf("alt+n opens no menu under the +: %+v", m.modal)
 	}
 

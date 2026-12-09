@@ -68,7 +68,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	m.modal = nil
 	o := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
 	i := m.colOf(viewAgents)
-	x := m.colRect(i).x + m.barW(i) + ansi.StringWidth(" ▾ ○ "+filepath.Base(other)+"  ")
+	x := m.colRect(i).x + ansi.StringWidth(" ▾ ○ "+filepath.Base(other)+"  ")
 	click(m, x+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
 
 	if m.ws != other || m.ag.collapsed[other] {
@@ -88,7 +88,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 		t.Fatalf("a click on the name switches to its checkout, as enter, folding nothing: ws %q", m.ws)
 	}
 
-	click(m, m.colRect(i).x+m.barW(i)+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
+	click(m, m.colRect(i).x+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
 
 	if !m.ag.collapsed[other] || slices.ContainsFunc(m.ag.rows(m), func(r agRow) bool { return r.project == other && r.merged() }) {
 		t.Fatal("a click on the chevron folds it, the branch with it")
@@ -101,7 +101,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 		t.Fatalf("a linked worktree gives the checkout its row back: %+v", rows[:2])
 	}
 
-	head := m.colRect(i).x + m.barW(i) + 5
+	head := m.colRect(i).x + 5
 	click(m, head, m.bodyTop(viewAgents), tea.MouseLeft)
 
 	if m.ag.collapsed[m.wss[0].Project] || m.ws != m.wss[0].Path {
@@ -138,7 +138,7 @@ func TestSpacesFoldedCount(t *testing.T) {
 	}
 
 	y := m.bodyTop(viewAgents) + slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.project == other })
-	x := m.colRect(m.colOf(viewAgents)).x + m.barW(m.colOf(viewAgents))
+	x := m.colRect(m.colOf(viewAgents)).x
 	row := func() string { return strings.Split(m.View().Content, "\n")[y] }
 
 	m.Update(tea.MouseMotionMsg{X: x + 5, Y: y})
@@ -634,7 +634,7 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 		}
 
 		col := m.colOf(viewAgents)
-		click(m, m.colRect(col).x+m.barW(col)+dx, m.bodyTop(viewAgents)+i-m.ag.l.top, tea.MouseLeft)
+		click(m, m.colRect(col).x+dx, m.bodyTop(viewAgents)+i-m.ag.l.top, tea.MouseLeft)
 	}
 
 	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == p }, 8) // its name, not the chevron
@@ -836,12 +836,7 @@ func TestSessionsFilter(t *testing.T) {
 // on top and open, with no Pinned section over it, and p again unpins it.
 func TestSpacesPinProject(t *testing.T) {
 	m := testModel(t)
-	m.sessions[0].Name = "gamma"
 	other := addProject(t, m, "main", "o1")
-	feat := t.TempDir()
-	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: other, Branch: "feat"})
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "o2", Workspace: feat, Agent: "shell", Name: "beta"}, Status: "idle"})
-	m.Update(sessionsMsg(m.sessions))
 	showView(m, viewAgents)
 
 	labels := func() (out []string) {
