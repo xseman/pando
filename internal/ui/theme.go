@@ -65,27 +65,27 @@ var (
 	// backgrounds.
 	vscodeDark = palette{
 		modified: hex("#e5ba7d"), untracked: hex("#73c991"), added: hex("#73c991"), renamed: hex("#73c991"),
-		deleted: hex("#f48771"), conflict: hex("#f48771"), ignored: hex("#8c8c8c"),
-		selBg: hex("#383839"), selUnfocusedBg: hex("#2c2d2e"), hoverBg: hex("#2b2c2d"),
+		deleted: hex("#f48771"), conflict: hex("#f48771"), ignored: hex("#666666"), // sleepers and ignored files recede, as Simple Light's
+		selBg: hex("#2c4259"), selUnfocusedBg: hex("#2c2d2e"), hoverBg: hex("#2b2c2d"),
 		accent: hex("#3994bc"), headerAccent: hex("#48a0c7"),
 		buttonBg: hex("#297aa0"), buttonFg: hex("#ffffff"), buttonHoverBg: hex("#3a8db5"), buttonSep: hex("#5aa9c9"),
-		mutedButtonBg: hex("#2c2d2e"), mutedButtonFg: hex("#8c8c8c"), // grey: nothing to do, or not the active repository
-		inputBorder: hex("#333536"), inputBg: hex("#242526"), sectionBg: hex("#202122"), badgeBg: hex("#307e9f"), badgeFg: hex("#ffffff"),
-		keycapBg: hex("#313233"), keycapFg: hex("#bfbfbf"), twistieHoverBg: hex("#464748"),
-		textSelBg: hex("#245c73"), matchBg: hex("#1e4352"), wordHiBg: hex("#192d37"),
+		mutedButtonBg: hex("#2c2d2e"), mutedButtonFg: hex("#a6a6a6"), // grey: nothing to do, or not the active repository
+		inputBorder: hex("#55575a"), inputBg: hex("#242526"), sectionBg: hex("#202122"), badgeBg: hex("#3c3d40"), badgeFg: hex("#cccccc"),
+		keycapBg: hex("#313233"), keycapFg: hex("#bfbfbf"), twistieHoverBg: hex("#3a536d"), // the selected row a soft blue, as Simple Light's
+		textSelBg: hex("#21536a"), matchBg: hex("#1e4352"), wordHiBg: hex("#192d37"),
 		rangeHiBg: hex("#242526"), findMatchBg: hex("#1d3d4b"), findHitBg: hex("#255f77"), lineHiBg: hex("#1f2021"),
 		diffDelBg: hex("#401d1d"), diffDelWordBg: hex("#562f2d"), diffAddBg: hex("#1b2d1d"), diffAddWordBg: hex("#274129"),
 		diffDelMark: hex("#f28772"), diffAddMark: hex("#72c892"), diffModMark: hex("#e2c08d"),
 		mergeCurrentHeadBg: hex("#2f7366"), mergeCurrentBg: hex("#25403b"), mergeIncomingHeadBg: hex("#2f628f"), mergeIncomingBg: hex("#25394b"),
 		mergeCommonHeadBg: hex("#383838"), mergeCommonBg: hex("#282828"),
-		ok: hex("#72c892"), warn: hex("#cca700"), errc: hex("#f48771"), attention: hex("#ad80d7"),
+		ok: hex("#7a7a7a"), warn: hex("#cca700"), errc: hex("#f48771"), attention: hex("#ad80d7"),
 		blockedBg: hex("#4f342e"), limitBg: hex("#4a3f1e"), doneBg: hex("#3d3248"),
 		blockedSoftBg: hex("#35272a"), limitSoftBg: hex("#332b1a"), doneSoftBg: hex("#2b2733"),
-		sliderBg: hex("#606162"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"), rulerBorder: hex("#2a2b2c"), trackBg: hex("#2a2b2c"),
-		tabBorder: hex("#3c3d40"), panelBorder: hex("#5f5f5f"),
+		sliderBg: hex("#57585a"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"), rulerBorder: hex("#2a2b2c"), trackBg: hex("#2a2b2c"),
+		tabBorder: hex("#3c3d40"), panelBorder: hex("#3c3d40"),
 		sashHover: hex("#2c7092"), whitespace: hex("#3e3f40"), indentGuide: hex("#585858"), mdCode: hex("#ff7b72"), mdCodeBg: hex("#242526"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#cccccc"), descFg: hex("#9d9d9d"), highlightFg: hex("#6cb8dc"),
-		barBg: hex("#191a1b"),
+		barBg: hex("#191a1b"), barActiveBg: hex("#2b2c2d"),
 	}
 	// simpleLight is Simple Light (github.com/xseman/simple-light), the
 	// author's VS Code and Zed theme on Light Modern: black text, few

@@ -2524,6 +2524,10 @@ func TestTerminalPanel(t *testing.T) {
 func TestVerticalActivityBar(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 
+	pal.barActiveBg = nil // no tile: the edge mark
+
+	t.Cleanup(func() { pal.barActiveBg = vscodeDark.barActiveBg })
+
 	m.st.Settings.ActBar = "side"
 	if m.barH(0) != 0 || m.barW(0) != actW() {
 		t.Fatalf("side bar: barH=%d barW=%d", m.barH(0), m.barW(0))
