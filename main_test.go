@@ -173,11 +173,12 @@ func TestE2E(t *testing.T) {
 
 	// Right click the Spaces chip, the activity bar's third down the left
 	// edge, and move it right: the rows whose strip, the first cells before
-	// its rule, holds an icon besides the open chip's mark.
+	// its rule, holds an icon besides the open chip's mark or its tile's
+	// halves.
 	var icons []int
 
 	for y, l := range strings.Split(screen(), "\n") {
-		if strip, _, ok := strings.Cut(l, "▕"); ok && strings.Trim(strip, " ╻┃╹") != "" && len(strip) < 8 {
+		if strip, _, ok := strings.Cut(l, "▕"); ok && strings.Trim(strip, " ╻┃╹▄▀") != "" && len(strip) < 8 {
 			icons = append(icons, y)
 		}
 	}
