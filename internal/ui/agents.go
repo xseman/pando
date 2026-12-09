@@ -1689,7 +1689,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		case onPin:
 			gutter, m.tip = sgOwn(pin.label(), rowButtonHot()), pin.tip
 		case pin.on:
-			gutter = sg(pin.label(), fg(pal.headerAccent))
+			gutter = sg(pin.label(), plain)
 		case y == hover:
 			gutter = sg(pin.label(), dim)
 		}
@@ -2901,17 +2901,17 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 }
 
 // wsSegs are worktree w's glyph and name on a row whose text is base: the
-// project's own checkout, which only closes, in the accent and plain text; a
-// linked worktree, which can be deleted, dimmed; the one in view in the
-// header's accent.
+// project's own checkout, which only closes, in plain text; a linked
+// worktree, which can be deleted, dimmed; the one in view bold. Color is
+// left to states.
 func (m *Model) wsSegs(w proto.Workspace, base lipgloss.Style) []seg {
 	glyphSt, nameSt := dim, dim
 	if w.Main {
-		glyphSt, nameSt = fg(pal.accent), base
+		glyphSt, nameSt = base, base
 	}
 
 	if w.Path == m.ws {
-		nameSt = base.Foreground(pal.headerAccent).Bold(true)
+		nameSt = base.Bold(true)
 	}
 
 	return append([]seg{sg(wtGlyph(w).s()+" ", glyphSt)}, m.fx.segs("ws:"+w.Path, wsName(w), nameSt)...)
