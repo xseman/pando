@@ -74,7 +74,7 @@ var (
 		keycapBg: hex("#313233"), keycapFg: hex("#bfbfbf"), twistieHoverBg: hex("#3a536d"), // the selected row a soft blue, as Simple Light's
 		textSelBg: hex("#21536a"), matchBg: hex("#1e4352"), wordHiBg: hex("#192d37"),
 		rangeHiBg: hex("#242526"), findMatchBg: hex("#1d3d4b"), findHitBg: hex("#255f77"), lineHiBg: hex("#1f2021"),
-		diffDelBg: hex("#401d1d"), diffDelWordBg: hex("#562f2d"), diffAddBg: hex("#1b2d1d"), diffAddWordBg: hex("#274129"),
+		diffDelBg: hex("#352021"), diffDelWordBg: hex("#5a3232"), diffAddBg: hex("#1b2d1d"), diffAddWordBg: hex("#274129"),
 		diffDelMark: hex("#f28772"), diffAddMark: hex("#72c892"), diffModMark: hex("#e2c08d"),
 		mergeCurrentHeadBg: hex("#2f7366"), mergeCurrentBg: hex("#25403b"), mergeIncomingHeadBg: hex("#2f628f"), mergeIncomingBg: hex("#25394b"),
 		mergeCommonHeadBg: hex("#383838"), mergeCommonBg: hex("#282828"),

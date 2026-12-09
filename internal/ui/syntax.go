@@ -1,21 +1,20 @@
 package ui
 
 import (
+	"maps"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
 )
 
-// simpleLightCode is Simple Light's code colors as a chroma style, its Zed
-// theme's: variables blue, strings green, numbers brown, comments grey,
+// simpleLightEntries are Simple Light's code colors, its Zed theme's: variables blue, strings green, numbers brown, comments grey,
 // keywords bold, the rest the text's own. No background and no text color:
 // the terminal's show through. noinherit keeps a name that is no variable
 // (a function, a type, a key) off Name's blue.
-var simpleLightCode = chroma.MustNewStyle("simple-light", chroma.StyleEntries{
+var simpleLightEntries = chroma.StyleEntries{
 	chroma.Comment:               "#969696",
 	chroma.CommentPreproc:        "noinherit",
 	chroma.Keyword:               "bold",
@@ -45,12 +44,36 @@ var simpleLightCode = chroma.MustNewStyle("simple-light", chroma.StyleEntries{
 	chroma.GenericInserted:       "#007744",
 	chroma.GenericDeleted:        "#c5000b",
 	chroma.Error:                 "#c5000b",
-})
+}
+
+// simpleLightCode is simpleLightEntries as a chroma style.
+var simpleLightCode = chroma.MustNewStyle("simple-light", simpleLightEntries)
+
+// simpleDarkCode is simpleLightCode for a dark terminal: the same tokens
+// colored, in shades that read on it, so code stays as calm as on light.
+var simpleDarkCode = chroma.MustNewStyle("simple-dark", func() chroma.StyleEntries {
+	e := maps.Clone(simpleLightEntries)
+	maps.Copy(e, chroma.StyleEntries{
+		chroma.Comment:           "#6e6e6e",
+		chroma.Name:              "#7fb2e5",
+		chroma.LiteralString:     "#7fba8a",
+		chroma.LiteralNumber:     "#cfa35a",
+		chroma.GenericHeading:    "bold #f29a92",
+		chroma.GenericSubheading: "bold #f29a92",
+		chroma.GenericStrong:     "bold #9ccc7a",
+		chroma.GenericEmph:       "italic #9ccc7a",
+		chroma.GenericInserted:   "#7fba8a",
+		chroma.GenericDeleted:    "#f29a92",
+		chroma.Error:             "#f29a92",
+	})
+
+	return e
+}())
 
 // syntaxStyle is the code colors for a dark or a light terminal.
 func syntaxStyle(dark bool) *chroma.Style {
 	if dark {
-		return styles.Get("github-dark")
+		return simpleDarkCode
 	}
 
 	return simpleLightCode

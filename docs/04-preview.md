@@ -59,10 +59,10 @@ found by line in `rowsWas`; `lookGen` counts looks, so a theme draws anew.
 `TestFrameMemos` checks random edits, selections, folds, finds, problems
 and mouse against frames drawn with nothing kept.
 
-Code colors follow the terminal's background (`syntaxStyle`): github-dark
-on a dark one, Simple Light's (`simpleLightCode`) on a light one: variables
-blue, strings green, numbers brown, comments grey, keywords bold, the rest
-the text's own. `refine` retypes chroma's tokens first, as VS Code's
+Code colors follow the terminal's background (`syntaxStyle`): Simple
+Light's (`simpleLightCode`) on a light one, the same rules in shades for a
+dark one (`simpleDarkCode`): variables blue, strings green, numbers brown,
+comments grey, keywords bold, the rest the text's own. `refine` retypes chroma's tokens first, as VS Code's
 grammars tell them apart: a control keyword (`return`, `if`, `import`, …)
 is `KeywordPseudo`; in JavaScript and TypeScript, whose lexers call every name
 `NameOther`, a name before `(` is a function, a capitalized one a class, an

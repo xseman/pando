@@ -37,8 +37,8 @@ func colorOf(t *testing.T, styled []string, word string) string {
 
 // A light terminal's code takes Simple Light's colors: variables blue,
 // strings green, numbers brown, comments grey, keywords bold; a function,
-// a type, a class and a constant the text's own. A dark one keeps
-// github-dark.
+// a type, a class and a constant the text's own. A dark one takes the same
+// rules in its own shades.
 func TestSimpleLightColors(t *testing.T) {
 	js := "import { LitElement } from \"lit\";\n// a comment\nclass AppModal extends LitElement {\n  createRenderRoot() {\n    return this.MAX_SIZE + 42;\n  }\n}\n"
 	goSrc := "package a\n\nfunc A(x int) int {\n\tfmt.Println(\"x\")\n\treturn x + 1\n}\n"
@@ -73,8 +73,12 @@ func TestSimpleLightColors(t *testing.T) {
 	}
 
 	styled, _, _, _ := render(pvFile, "a.go", goSrc, true)
-	if got := colorOf(t, styled, "func"); !strings.Contains(got, fgParams(hex("#ff7b72"))) {
-		t.Errorf("a dark terminal's keyword: %q, want github-dark's", got)
+	if got := colorOf(t, styled, "func"); strings.Contains(got, "38;2") {
+		t.Errorf("a dark terminal's keyword: %q, want it bold in the text's own color", got)
+	}
+
+	if got := colorOf(t, styled, "x"); !strings.Contains(got, fgParams(hex("#7fb2e5"))) {
+		t.Errorf("a dark terminal's variable: %q, want simpleDarkCode's blue", got)
 	}
 }
 
@@ -93,6 +97,24 @@ func TestSimpleLightContrast(t *testing.T) {
 
 		c := hex(e.Colour.String())
 		for bg, least := range map[color.Color]float64{hex("#ffffff"): 4, pal.findHitBg: 3, pal.findMatchBg: 3, pal.matchBg: 3} {
+			if r := contrast(c, bg); r < least {
+				t.Errorf("%v %s on %v: %.2f, want %.1f", tt, e.Colour, bg, r, least)
+			}
+		}
+	}
+}
+
+// Every Simple Dark code color reads on the dark editor at 4:1 and at 3:1
+// on the dark theme's find highlights and diff lines, but comments.
+func TestSimpleDarkContrast(t *testing.T) {
+	for _, tt := range simpleDarkCode.Types() {
+		e := simpleDarkCode.Get(tt)
+		if !e.Colour.IsSet() || tt.InCategory(chroma.Comment) {
+			continue
+		}
+
+		c := hex(e.Colour.String())
+		for bg, least := range map[color.Color]float64{hex("#121314"): 4, vscodeDark.findHitBg: 3, vscodeDark.findMatchBg: 3, vscodeDark.matchBg: 3, vscodeDark.diffAddBg: 4, vscodeDark.diffDelBg: 4} {
 			if r := contrast(c, bg); r < least {
 				t.Errorf("%v %s on %v: %.2f, want %.1f", tt, e.Colour, bg, r, least)
 			}
