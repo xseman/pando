@@ -238,8 +238,8 @@ tick, on leaving the workspace and on quitting.
 | `editors`        | per workspace, the editor groups; `null`, nothing open, gone    |
 | `terminals`      | per workspace, panel `open`, `tab`, `max`, `panel`; `null`/gone |
 | `last_workspace` | reopened when pando starts outside a repository                 |
-| `spaces_folded`  | folded Sessions headings, paths, `time:…`, `pin:…`; sent whole  |
-| `spaces_pinned`  | pinned session ids and project paths, in order; sent whole      |
+| `spaces_folded`  | folded Sessions headings, paths, `time:…`; sent whole           |
+| `spaces_pinned`  | pinned project paths, in order; sent whole                      |
 | `seen_env`       | per program, the configs seen or found; never, edit it out      |
 | `active_profile` | per agent, what a session with no `env` starts with; `[]`       |
 | `profile_order`  | per agent, its accounts' `env` in Usage order; sent whole, `[]` |

@@ -374,12 +374,12 @@ func TestProfileRoom(t *testing.T) {
 	w := m.bodyW(viewAgents)
 
 	acts := m.ag.actions(m, rows[sess], w)
-	if len(acts) != 3 || acts[1].g != icProfile || acts[2].g != icClose || acts[1].x+acts[1].w != acts[2].x {
+	if len(acts) != 2 || acts[0].g != icProfile || acts[1].g != icClose || acts[0].x+acts[0].w != acts[1].x {
 		t.Fatalf("a movable session's buttons %+v", acts)
 	}
 
 	m.mouseX, m.mouseY = 7, 4
-	acts[1].run(m)
+	acts[0].run(m)
 
 	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" || m.modal.x != 7 || m.modal.y != 5 {
 		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
@@ -411,7 +411,7 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatal("a session with no conversation known can be moved")
 	}
 
-	if acts := m.ag.actions(m, m.ag.rows(m)[sess], w); len(acts) != 2 || acts[1].g != icClose {
+	if acts := m.ag.actions(m, m.ag.rows(m)[sess], w); len(acts) != 1 || acts[0].g != icClose {
 		t.Fatalf("an unmovable session's buttons %+v", acts)
 	}
 }

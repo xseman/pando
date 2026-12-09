@@ -447,8 +447,8 @@ var (
 	icMainWt     = glyph{"home", "\ueb06", "⌂", ""}           // a project's own checkout
 	icLinkedWt   = glyph{"source-control", "\uea68", "⑂", ""} // a linked worktree of it
 	icResume     = glyph{"comment-discussion", "\ueac7", "↺", ""}
-	icPin        = glyph{"pin", "\ueb2b", "⊙", ""}     // a session's pin button
-	icPinned     = glyph{"pinned", "\ueba0", "⊙", ""}  // a pinned session's
+	icPin        = glyph{"pin", "\ueb2b", "⊙", ""}     // a project's pin button
+	icPinned     = glyph{"pinned", "\ueba0", "⊙", ""}  // a pinned project's
 	icProfile    = glyph{"account", "\ueb99", "⇆", ""} // a session's Move to Profile button
 	icCustom     = glyph{"tools", "\ueb6d", "Customizations", "🧰"}
 	icUsage      = glyph{"pulse", "\ueb31", "Usage", "📊"}

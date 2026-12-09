@@ -832,10 +832,8 @@ func TestSessionsFilter(t *testing.T) {
 	}
 }
 
-// TestSpacesPinProject pins a whole project under Pinned: its worktrees and
-// every session in them, asleep too, a session pinned on its own shown once
-// under it; its heading folds apart from the tree's, the Filter takes each
-// part of Pinned alone, and it unpins to the tree's copy.
+// TestSpacesPinProject: p pins the selected project, which stays in the tree,
+// on top and open, with no Pinned section over it, and p again unpins it.
 func TestSpacesPinProject(t *testing.T) {
 	m := testModel(t)
 	m.sessions[0].Name = "gamma"
@@ -846,87 +844,6 @@ func TestSpacesPinProject(t *testing.T) {
 	m.Update(sessionsMsg(m.sessions))
 	showView(m, viewAgents)
 
-	shape := func() (out []string) {
-		for _, r := range m.ag.rows(m) {
-			l := ""
-
-			switch r.kind {
-			case agTime:
-				l = r.when
-			case agProject:
-				l = filepath.Base(r.project)
-			case agWorkspace:
-				l = "ws:" + r.ws.Branch
-			case agSession:
-				l = r.s.ID
-			}
-
-			if r.pinned {
-				l = "pin:" + l
-			}
-
-			out = append(out, l)
-		}
-
-		return out
-	}
-	sel := func(pinned bool, kind int, key string) {
-		t.Helper()
-
-		m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool {
-			return r.pinned == pinned && r.kind == kind && (r.project == key || r.s.ID == key)
-		})
-		if m.ag.l.sel < 0 {
-			t.Fatalf("no row %v %d %q: %q", pinned, kind, key, shape())
-		}
-	}
-	pinned := func() []string { return shape()[:slices.Index(shape(), filepath.Base(m.ws))] }
-	o := "pin:" + filepath.Base(other)
-
-	sel(false, agProject, other)
-	press(m, "p")
-
-	if want := []string{"Pinned", o, "pin:ws:main", "pin:o1", "pin:ws:feat", "pin:o2"}; !slices.Equal(m.st.Pinned, []string{other}) || !slices.Equal(pinned(), want) {
-		t.Fatalf("p pins the project whole: %v, rows %q want %q", m.st.Pinned, shape(), want)
-	}
-
-	if r := m.ag.selected(m); r == nil || r.kind != agProject || r.project != other || r.pinned {
-		t.Fatalf("the selection stays on the tree's project: %+v", r)
-	}
-	// A session of it pinned on its own shows once; one elsewhere after it.
-	sel(false, agSession, "o2")
-	press(m, "p")
-	sel(false, agSession, "s1")
-	press(m, "p")
-
-	if want := []string{"Pinned", o, "pin:ws:main", "pin:o1", "pin:ws:feat", "pin:o2", "pin:" + filepath.Base(m.ws), "pin:s1"}; !slices.Equal(pinned(), want) {
-		t.Fatalf("o2 once, s1 after: %q want %q", shape(), want)
-	}
-	// Under its project a worktree counts its sessions, not names the project.
-	for _, l := range m.ag.lines(m, 40, m.bodyH(viewAgents))[:8] {
-		if l = strings.TrimRight(ansi.Strip(l), " "); strings.Contains(l, "feat") && (!strings.HasSuffix(l, " 1") || strings.Contains(l, filepath.Base(other))) {
-			t.Fatalf("the pinned project's worktree: %q", l)
-		}
-	}
-	// The Filter takes each part alone: s1's worktree is not the project's.
-	press(m, "/")
-	typeText(m, "gamma")
-
-	if want := []string{"Pinned", "pin:" + filepath.Base(m.ws), "pin:s1", filepath.Base(m.ws), "s1"}; !slices.Equal(shape(), want) {
-		t.Fatalf("gamma under Pinned: %q want %q", shape(), want)
-	}
-
-	press(m, "esc")
-	// Its heading folds in the pane alone; the tree's copy stays on top.
-	sel(true, agProject, other)
-	press(m, "space")
-
-	if want := []string{"Pinned", o, "pin:" + filepath.Base(m.ws), "pin:s1"}; !slices.Equal(pinned(), want) || !slices.Contains(m.ag.topProjects(m), other) {
-		t.Fatalf("folded under Pinned: %q want %q, on top %q", shape(), want, m.ag.topProjects(m))
-	}
-
-	press(m, "space")
-
 	labels := func() (out []string) {
 		for _, it := range m.ag.items(m) {
 			out = append(out, it.label)
@@ -934,38 +851,33 @@ func TestSpacesPinProject(t *testing.T) {
 
 		return out
 	}
-	if ls := labels(); !slices.Contains(ls, "Unpin Project") || slices.Contains(ls, "Move Project Up") {
-		t.Fatalf("the pinned project's menu: %q", ls)
-	}
-	// Asleep, it stays whole under Pinned, and the tree's copy stays on top: a pin holds it open.
-	for i := range m.sessions[1:] {
-		m.sessions[1+i].Status = "asleep"
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agProject && r.project == other })
+	press(m, "p")
+
+	if r := m.ag.selected(m); !slices.Equal(m.st.Pinned, []string{other}) || r == nil || r.kind != agProject || r.project != other {
+		t.Fatalf("p pins the project, the selection stays on it: %v %+v", m.st.Pinned, r)
 	}
 
-	if p := pinned(); !slices.Contains(p, "pin:o1") || !slices.Contains(p, "pin:o2") || !slices.Contains(m.ag.topProjects(m), other) {
-		t.Fatalf("asleep, Pinned lists all: %q", shape())
+	if slices.ContainsFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agTime && r.when == "Pinned" }) || !slices.Contains(m.ag.topProjects(m), other) {
+		t.Fatalf("no Pinned section, the project on top: %q", m.ag.topProjects(m))
+	}
+
+	if ls := labels(); !slices.Contains(ls, "Unpin Project") {
+		t.Fatalf("the pinned project's menu: %q", ls)
 	}
 
 	press(m, "p")
 
-	// o2 stays pinned, so its project's heading under Pinned stays too: the
-	// selection lands on that heading, not on the tree's copy.
-	if r := m.ag.selected(m); !slices.Equal(m.st.Pinned, []string{"o2", "s1"}) || r == nil || r.kind != agProject || r.project != other {
-		t.Fatalf("unpinned under Pinned, onto the tree's copy: %v %+v", m.st.Pinned, r)
-	}
-
-	sel(false, agProject, m.ws)
-
-	if ls := labels(); !slices.Contains(ls, "Pin Project") {
-		t.Fatalf("the tree's project menu: %q", ls)
+	if ls := labels(); len(m.st.Pinned) != 0 || !slices.Contains(ls, "Pin Project") {
+		t.Fatalf("p unpins it: %v, menu %q", m.st.Pinned, ls)
 	}
 
 	checkWidths(t, m)
 }
 
 // TestSpacesPinProjectButton: a project heading's pin at its right end shows
-// under the pointer with its tip, pins the project whole on a click, and
-// stays lit off the pointer, before the count of a folded heading.
+// under the pointer with its tip, pins the project on a click, and stays lit
+// off the pointer.
 func TestSpacesPinProjectButton(t *testing.T) {
 	m := testModel(t)
 	other := addProject(t, m, "main", "o1")
@@ -999,14 +911,8 @@ func TestSpacesPinProjectButton(t *testing.T) {
 	click(m, x, y, tea.MouseLeft)
 	m.Update(tea.MouseMotionMsg{X: x, Y: m.bodyTop(viewAgents) + m.bodyH(viewAgents) - 1})
 
-	if hs := headings(); !slices.Equal(m.st.Pinned, []string{other}) || len(hs) != 2 || !strings.HasSuffix(hs[0], " ⊙ ") || !strings.HasSuffix(hs[1], " ⊙ ") {
-		t.Fatalf("the click pins the project, both headings lit off the pointer: %v %q", m.st.Pinned, hs)
-	}
-
-	m.ag.collapsed[pinKey(other)] = true
-
-	if hs := headings(); !strings.HasSuffix(hs[0], " ⊙ 1 ") {
-		t.Fatalf("folded, the pin goes before the count: %q", hs)
+	if hs := headings(); !slices.Equal(m.st.Pinned, []string{other}) || len(hs) != 1 || !strings.HasSuffix(hs[0], " ⊙ ") {
+		t.Fatalf("the click pins the project, its heading lit off the pointer: %v %q", m.st.Pinned, hs)
 	}
 
 	checkWidths(t, m)
@@ -1055,62 +961,7 @@ func TestSessionsPickedTopExpires(t *testing.T) {
 	}
 }
 
-// TestSpacesPinGroupsWorktrees pins a session in a linked worktree, then one
-// in the checkout of the same project: under its heading each worktree gets a
-// row over its own sessions, the one linked worktree too, for its branch.
-func TestSpacesPinGroupsWorktrees(t *testing.T) {
-	m := testModel(t)
-	feat := t.TempDir()
-	project := m.projectOf(m.ws)
-	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: project, Branch: "feat"})
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: feat, Agent: "shell"}, Status: "idle"})
-	m.Update(sessionsMsg(m.sessions))
-	showView(m, viewAgents)
-
-	shape := func() (out []string) {
-		for _, r := range m.ag.rows(m) {
-			switch {
-			case r.kind == agTime && r.when == pinnedHead:
-				out = append(out, r.when)
-			case !r.pinned:
-				return out // past Pinned
-			case r.kind == agProject:
-				out = append(out, "head")
-			case r.kind == agWorkspace:
-				out = append(out, "ws:"+r.ws.Branch)
-			case r.kind == agSession:
-				out = append(out, r.s.ID)
-			}
-		}
-
-		return out
-	}
-	pin := func(id string) {
-		t.Helper()
-
-		m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return !r.pinned && r.kind == agSession && r.s.ID == id })
-		if m.ag.l.sel < 0 {
-			t.Fatalf("no tree row for %s", id)
-		}
-
-		press(m, "p")
-	}
-
-	pin("s2")
-
-	if want := []string{"Pinned", "head", "ws:feat", "s2"}; !slices.Equal(shape(), want) {
-		t.Fatalf("one linked worktree, its row for the branch: %q want %q", shape(), want)
-	}
-
-	pin("s1")
-
-	if want := []string{"Pinned", "head", "ws:feat", "s2", "ws:main", "s1"}; !slices.Equal(shape(), want) {
-		t.Fatalf("two worktrees, a row each: %q want %q", shape(), want)
-	}
-}
-
-// TestSessionsPinHoldsOpen keeps a project with a session pinned in it, or
-// pinned whole, on top: not under Recent or Other Projects, and a fold does
+// TestSessionsPinHoldsOpen keeps a pinned project on top: not under Recent or Other Projects, and a fold does
 // not shut it. Unpinned, the fold it had counts again.
 func TestSessionsPinHoldsOpen(t *testing.T) {
 	m := testModelSized(t, 100, 40)
@@ -1131,7 +982,7 @@ func TestSessionsPinHoldsOpen(t *testing.T) {
 		k := slices.IndexFunc(rows, agRow.caption)
 
 		for i, r := range rows {
-			if r.kind != agProject || r.pinned {
+			if r.kind != agProject {
 				continue
 			}
 
@@ -1145,7 +996,7 @@ func TestSessionsPinHoldsOpen(t *testing.T) {
 		return top, below
 	}
 
-	m.st.Pinned = []string{"s0", ps[1]} // a session in ps[0], and ps[1] whole
+	m.st.Pinned = []string{ps[0], ps[1]}
 	m.st.Projects = slices.Clone(ps)
 
 	if top, below := tree(); !slices.Contains(top, ps[0]) || !slices.Contains(top, ps[1]) || slices.Contains(below, ps[0]) || slices.Contains(below, ps[1]) {

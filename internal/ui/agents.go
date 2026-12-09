@@ -29,12 +29,9 @@ const (
 	agSession
 	agSub   // a subagent the session above runs: seen, never selected; a click goes to its session
 	agGap   // the row before an open heading, drawn as a rule over it; blank before the folded and as the padding that sinks them; nothing selects it
-	agTime  // a heading of no project: Pinned, Other Projects, Group by Time's Today, Yesterday, …, or Group by State's
+	agTime  // a heading of no project: Other Projects, Group by Time's Today, Yesterday, …, or Group by State's
 	agPlace // Group by State's line under a session saying where it runs: seen, never selected; a click goes to its session
 )
-
-// pinnedHead is the heading over the pinned sessions, an agTime row.
-const pinnedHead = "Pinned"
 
 // bareHead is the heading over the projects with no session awake: folded,
 // every session asleep, or none at all. An agTime row last in the tree, the
@@ -55,7 +52,6 @@ type agRow struct {
 	ws      proto.Workspace
 	s       proto.Session
 	when    string // agTime: the heading
-	pinned  bool   // a row under Pinned: a session's copy, or its worktree's
 	bare    bool   // a project with no session: one row under bareHead, dimmed, no fold
 	tail    bool   // a row under bareHead: a tight list, no rule between its projects
 	closed  bool   // a project heading that lists nothing under it
@@ -70,7 +66,6 @@ type agents struct {
 	folded    []string             // the collapsed keys, saved; the one folded last first
 	opened    map[string]bool      // projects under bareHead opened in place, until one of their sessions wakes
 	picked    map[string]time.Time // projects with no session switched into: on top till pickFor is up, or a session wakes
-	ptop      int                  // the Pinned pane's first row in view; l.top is the tree's
 }
 
 type newSessionMsg proto.Session
@@ -85,8 +80,7 @@ func (a *agents) rows(m *Model) []agRow {
 	} else {
 		out = a.groupRows(m, sessions, q)
 	}
-	// Pinned is a pane of its own over the tree, its border the gap.
-	pins := a.pinnedRows(m, sessions, q)
+
 	if q != "" {
 		out = matching(q, out)
 	}
@@ -97,10 +91,10 @@ func (a *agents) rows(m *Model) []agRow {
 	}
 
 	if q == "" {
-		return append(pins, a.pinFolded(m, a.withGaps(out), a.pane(pins, m.bodyH(viewAgents)).lines)...)
+		return a.pinFolded(m, a.withGaps(out))
 	}
 
-	return append(pins, a.withGaps(out)...)
+	return a.withGaps(out)
 }
 
 // withPlaces puts a line saying where each session runs under its row, over
@@ -109,7 +103,7 @@ func withPlaces(rows []agRow) []agRow {
 	out := make([]agRow, 0, 2*len(rows))
 	for _, r := range rows {
 		out = append(out, r)
-		if r.kind == agSession && !r.pinned {
+		if r.kind == agSession {
 			out = append(out, agRow{kind: agPlace, project: r.project, ws: r.ws, s: r.s})
 		}
 	}
@@ -118,13 +112,12 @@ func withPlaces(rows []agRow) []agRow {
 }
 
 // withSubagents puts the subagents a session runs, then the recurring jobs
-// its agent set up, under its row in the tree;
-// Pinned's copy goes without.
+// its agent set up, under its row in the tree.
 func withSubagents(rows []agRow) []agRow {
 	out := make([]agRow, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, r)
-		if r.kind != agSession || r.pinned {
+		if r.kind != agSession {
 			continue
 		}
 
@@ -404,7 +397,7 @@ func (m *Model) usedLast(ps []string) []string {
 
 // projectRows are project heading head, holding its checkout when that is
 // its only worktree (merged), and, open, its worktrees wts with their
-// sessions, each marked as head is: under bareHead, or under Pinned.
+// sessions, each marked as head is: under bareHead or not.
 func projectRows(head agRow, wts []proto.Workspace, sessions []proto.Session, q string) []agRow {
 	if len(wts) == 1 && wts[0].Main && (!head.closed || q != "" || head.bare) {
 		head.ws = wts[0]
@@ -417,12 +410,12 @@ func projectRows(head agRow, wts []proto.Workspace, sessions []proto.Session, q 
 
 	for _, w := range wts {
 		if !head.merged() {
-			rows = append(rows, agRow{kind: agWorkspace, project: head.project, ws: w, tail: head.tail, pinned: head.pinned})
+			rows = append(rows, agRow{kind: agWorkspace, project: head.project, ws: w, tail: head.tail})
 		}
 
 		for _, s := range sessions {
 			if s.Workspace == w.Path {
-				rows = append(rows, agRow{kind: agSession, project: head.project, ws: w, s: s, tail: head.tail, pinned: head.pinned})
+				rows = append(rows, agRow{kind: agSession, project: head.project, ws: w, s: s, tail: head.tail})
 			}
 		}
 	}
@@ -458,9 +451,9 @@ func flatRows(rows []agRow) []agRow {
 func (r agRow) merged() bool { return r.kind == agProject && r.ws.Path != "" }
 
 // shows reports r the tree's row of worktree path: the worktree's own, or
-// its project's heading that holds it. Pinned's copy is not.
+// its project's heading that holds it.
 func (r agRow) shows(path string) bool {
-	return (r.kind == agWorkspace || r.merged()) && r.ws.Path == path && !r.pinned
+	return (r.kind == agWorkspace || r.merged()) && r.ws.Path == path
 }
 
 // busyProjects are the projects with a session, listed or left out by the
@@ -499,20 +492,14 @@ func (m *Model) awake() map[string]bool {
 	return out
 }
 
-// pinHeld are the projects a pin keeps open: one pinned whole, and one with a
-// session pinned in it. They stay on top, unfolded: a fold does not shut them.
+// pinHeld are the projects pinned. They stay on top, unfolded: a fold does
+// not shut them.
 func (m *Model) pinHeld() map[string]bool {
 	out := map[string]bool{}
 
 	for _, id := range m.st.Pinned {
 		if slices.Contains(m.st.Projects, id) {
 			out[id] = true
-		}
-	}
-
-	for _, s := range m.mainSessions() {
-		if slices.Contains(m.st.Pinned, s.ID) {
-			out[m.projectOf(s.Workspace)] = true
 		}
 	}
 
@@ -619,12 +606,11 @@ func (a *agents) withGaps(rows []agRow) []agRow {
 
 // pinFolded pads the tree with blank rows before bareHead, so the projects
 // under it sit on the panel's bottom edge as VS Code's collapsed views do. A
-// tree taller than the panel scrolls as it is. The Pinned pane takes the
-// panel's first above lines.
-func (a *agents) pinFolded(m *Model, rows []agRow, above int) []agRow {
+// tree taller than the panel scrolls as it is.
+func (a *agents) pinFolded(m *Model, rows []agRow) []agRow {
 	k := slices.IndexFunc(rows, agRow.caption)
 
-	pad := m.bodyH(viewAgents) - above - len(rows)
+	pad := m.bodyH(viewAgents) - len(rows)
 	if !m.byWorkspace() || k < 0 || pad <= 0 {
 		return rows
 	}
@@ -816,132 +802,14 @@ func (a *agents) groupRows(m *Model, sessions []proto.Session, q string) []agRow
 	return out
 }
 
-// pinnedRows are the Pinned heading and what is pinned under it, in the
-// order it was pinned, the Filter applied to each part: a project whole, as
-// the tree lists it open, its fold its own (foldKey); a session under its
-// project's heading over its worktree's row, or holding the checkout (as
-// pinnedGroup has it), the sessions in the order they were pinned. A pinned project's
-// session shows under it only. Each stays in the tree too.
-func (a *agents) pinnedRows(m *Model, sessions []proto.Session, q string) []agRow {
-	var (
-		keys []string // a project's id, in the order its first pin
-		by   = map[string][]agRow{}
-	)
-
-	whole := func(p string) bool { return slices.Contains(m.st.Projects, p) && slices.Contains(m.st.Pinned, p) } // a project pinned
-
-	for _, id := range m.st.Pinned {
-		if whole(id) {
-			var wts []proto.Workspace
-
-			for _, w := range m.wss {
-				if w.Project == id {
-					wts = append(wts, w)
-				}
-			}
-
-			head := agRow{kind: agProject, project: id, pinned: true, bare: !m.busyProjects()[id], closed: a.collapsed[pinKey(id)]}
-			keys, by[id] = append(keys, id), projectRows(head, wts, sessions, q)
-
-			continue
-		}
-
-		i := slices.IndexFunc(sessions, func(s proto.Session) bool { return s.ID == id })
-		if i < 0 || whole(m.projectOf(sessions[i].Workspace)) {
-			continue
-		}
-
-		ws := proto.Workspace{Path: sessions[i].Workspace}
-		if w := m.workspace(ws.Path); w != nil {
-			ws = *w
-		}
-
-		p := m.projectOf(sessions[i].Workspace)
-		if by[p] == nil {
-			keys, by[p] = append(keys, p), []agRow{}
-		}
-
-		by[p] = append(by[p], agRow{kind: agSession, project: p, ws: ws, s: sessions[i], pinned: true})
-	}
-
-	if keys == nil {
-		return nil
-	}
-
-	out := []agRow{{kind: agTime, when: pinnedHead}}
-	if a.collapsed[timeKey(pinnedHead)] && q == "" {
-		return out
-	}
-
-	for _, k := range keys {
-		rows := by[k]
-		if !whole(k) {
-			rows = pinnedGroup(a, k, rows, q)
-		}
-
-		if q == "" {
-			out = append(out, rows...)
-		} else {
-			out = append(out, matching(q, rows)...) // apart: a worktree after a project would pass as its
-		}
-	}
-
-	if len(out) == 1 { // the Filter found none
-		return nil
-	}
-
-	return out
-}
-
-// pinnedGroup is the heading of project p over the sessions pinned in it,
-// rows; a worktree row goes before each worktree's sessions, unless they
-// all run in its checkout: the heading holds it then, as the tree's does.
-// Folded, the heading alone, unless the Filter is on.
-func pinnedGroup(a *agents, p string, rows []agRow, q string) []agRow {
-	head := agRow{kind: agProject, project: p, pinned: true, closed: a.collapsed[pinKey(p)]}
-	if head.closed && q == "" {
-		return []agRow{head}
-	}
-
-	var wts []string
-
-	byWt := map[string][]agRow{}
-	for _, r := range rows {
-		if _, ok := byWt[r.ws.Path]; !ok {
-			wts = append(wts, r.ws.Path)
-		}
-
-		byWt[r.ws.Path] = append(byWt[r.ws.Path], r)
-	}
-
-	if len(wts) == 1 && rows[0].ws.Main {
-		head.ws = rows[0].ws
-	}
-
-	out := []agRow{head}
-	for _, w := range wts {
-		if !head.merged() {
-			out = append(out, agRow{kind: agWorkspace, project: p, ws: byWt[w][0].ws, pinned: true})
-		}
-
-		out = append(out, byWt[w]...)
-	}
-
-	return out
-}
-
-// pinKey is the collapsed key of pinned project p's heading, apart from its
-// tree's, which folding moves under bareHead.
-func pinKey(p string) string { return "pin:" + p }
-
-// togglePin pins session id or project id under Pinned, or unpins it,
-// dropping what is gone since; Sessions keeps its selection on the row it
-// was on.
+// togglePin pins project id, or unpins it, dropping what is
+// not a project now (one closed since, a session id saved back when
+// sessions pinned too); Sessions keeps its selection on the row it was on.
 func (m *Model) togglePin(id string) tea.Cmd {
 	sel := m.ag.selected(m)
 
 	pins := slices.DeleteFunc(append([]string{}, m.st.Pinned...), func(p string) bool { // not nil: null would keep the list saved before
-		return p == id || m.session(p) == nil && !slices.Contains(m.st.Projects, p)
+		return p == id || !slices.Contains(m.st.Projects, p)
 	})
 	if !slices.Contains(m.st.Pinned, id) {
 		pins = append(pins, id)
@@ -951,63 +819,24 @@ func (m *Model) togglePin(id string) tea.Cmd {
 
 	if sel != nil {
 		m.ag.follow(m, sel)
-		m.ag.snap(m) // a pin adds rows above it
+		m.ag.snap(m) // a pin lifts its project on top
 	}
 
 	return do("state.set", map[string]any{"spaces_pinned": pins})
 }
 
-// pinPane is the Pinned pane over the tree: a strip, the sessions, and a
-// heavy border under them, set apart from the tree's rules. n is the rows it holds (the heading, then the worktrees and
-// sessions), h those in view, lines the view lines it takes. Zero without
-// pins.
-type pinPane struct{ n, h, lines int }
-
-// pane is the Pinned pane of rows in a view h lines high: as tall as its
-// rows, at most a third of the view, past that it scrolls.
-func (a *agents) pane(rows []agRow, h int) pinPane {
-	if len(rows) == 0 || rows[0].kind != agTime || rows[0].when != pinnedHead {
-		return pinPane{}
-	}
-
-	p := pinPane{n: 1, lines: 2} // the strip and the border
-	for p.n < len(rows) && rows[p.n].pinned {
-		p.n++
-	}
-
-	p.h = max(min(p.n-1, h/3), 0)
-	p.lines += p.h // the sessions
-
-	return p
-}
-
 // rowAt is the row of rows on line y of the view, -1 on none: the rule, the
 // border, past the end.
 func (a *agents) rowAt(m *Model, rows []agRow, y int) int {
-	p := a.pane(rows, m.bodyH(viewAgents))
-
-	switch {
-	case y < 0:
-		return -1
-	case y == 0 && p.n > 0:
-		return 0
-	case y < p.lines:
-		if i := y + a.ptop; y >= 1 && y < 1+p.h && i < p.n {
-			return i
-		}
-
+	if y < 0 {
 		return -1
 	}
 
-	if s := a.sticky(m, rows); y == p.lines && s >= 0 {
+	if s := a.sticky(m, rows); y == 0 && s >= 0 {
 		return s
 	}
 
-	if i := a.l.at(y-p.lines, len(rows)-p.n); i >= 0 {
-		return p.n + i
-	}
-
-	return -1
+	return a.l.at(y, len(rows))
 }
 
 // sticky is the heading drawn over the tree's first line once the tree
@@ -1016,15 +845,12 @@ func (a *agents) rowAt(m *Model, rows []agRow, y int) int {
 // tree is at its top or too short, or a row drags. The row the heading
 // covers scrolls on unseen.
 func (a *agents) sticky(m *Model, rows []agRow) int {
-	h := m.bodyH(viewAgents)
-	p := a.pane(rows, h)
-
-	top := p.n + a.l.top
-	if a.l.top == 0 || m.drag != nil || h-p.lines < 4 || top+1 >= len(rows) {
+	top := a.l.top
+	if top == 0 || m.drag != nil || m.bodyH(viewAgents) < 4 || top+1 >= len(rows) {
 		return -1
 	}
 
-	for i := top + 1; i >= p.n; i-- {
+	for i := top + 1; i >= 0; i-- {
 		if rows[i].kind == agProject || rows[i].kind == agTime {
 			if i >= top { // in view on its own
 				return -1
@@ -1037,74 +863,43 @@ func (a *agents) sticky(m *Model, rows []agRow) int {
 	return -1
 }
 
-// snap scrolls the selection into view: the Pinned pane's or the tree's.
+// snap scrolls the selection into view.
 func (a *agents) snap(m *Model) {
-	rows, h := a.rows(m), m.bodyH(viewAgents)
-	p := a.pane(rows, h)
+	if a.l.sel < 0 {
+		return
+	}
 
-	switch {
-	case a.l.sel < 0:
-	case a.l.sel < p.n: // the heading is the strip, always in view
-		l := list{sel: a.l.sel - 1, top: a.ptop}
-		l.snap(p.h)
-		a.ptop = max(l.top, 0)
+	rows := a.rows(m)
+	a.l.snap(m.bodyH(viewAgents))
 
-	default:
-		l := list{sel: a.l.sel - p.n, top: a.l.top}
-		l.snap(h - p.lines)
-		a.l.top = l.top
-
-		for a.l.top > 0 && a.l.top == a.l.sel-p.n { // not under the sticky heading either
-			if a.sticky(m, rows) < 0 {
-				break
-			}
-
-			a.l.top--
+	for a.l.top > 0 && a.l.top == a.l.sel { // not under the sticky heading either
+		if a.sticky(m, rows) < 0 {
+			break
 		}
+
+		a.l.top--
 	}
 }
 
-// bar is the scrollbar beside line y of Sessions: the Pinned pane's or the tree's.
+// bar is the scrollbar beside line y of Sessions.
 func (a *agents) bar(m *Model, y int) (listBar, bool) {
 	h := m.bodyH(viewAgents)
-	geo := func() (pinPane, int) {
-		rows := a.rows(m)
-
-		return a.pane(rows, h), len(rows)
-	}
-
-	p, _ := geo()
-	b := listBar{id: "list:agents", row: y - p.lines, geo: func() vbar {
-		p, n := geo()
-
-		return vbar{n - p.n, h - p.lines, a.l.top}
+	b := listBar{id: "list:agents", row: y, geo: func() vbar {
+		return vbar{len(a.rows(m)), h, a.l.top}
 	}, to: func(top int) tea.Cmd { a.l.top = top; return nil }}
-
-	if y >= 1 && y < 1+p.h {
-		b = listBar{id: "list:agents:pinned", row: y - 1, geo: func() vbar {
-			p, _ := geo()
-
-			return vbar{p.n - 1, p.h, a.ptop}
-		}, to: func(top int) tea.Cmd { a.ptop = top; return nil }}
-	}
 
 	g := b.geo()
 
 	return b, g.on() && b.row >= 0 && b.row < g.h
 }
 
-// pinLabel is the menu item that pins session or project id, or unpins it.
+// pinLabel is the menu item that pins project id, or unpins it.
 func (m *Model) pinLabel(id string) string {
-	what := "Session"
-	if slices.Contains(m.st.Projects, id) {
-		what = "Project"
-	}
-
 	if slices.Contains(m.st.Pinned, id) {
-		return "Unpin " + what
+		return "Unpin Project"
 	}
 
-	return "Pin " + what
+	return "Pin Project"
 }
 
 // timeKey is the key in collapsed of a heading of no project (agTime),
@@ -1113,11 +908,8 @@ func timeKey(bucket string) string { return "time:" + bucket }
 
 // foldKey is the collapsed key of a heading row.
 func foldKey(r agRow) string {
-	switch {
-	case r.kind == agTime:
+	if r.kind == agTime {
 		return timeKey(r.when)
-	case r.pinned:
-		return pinKey(r.project)
 	}
 
 	return r.project
@@ -1471,14 +1263,13 @@ func groupGlyph(ss []proto.Session) (string, color.Color) {
 
 func (a *agents) lines(m *Model, w, h int) []string {
 	rows := a.rows(m)
-	p := a.pane(rows, h)
 
 	// A drag moves no row: the held one's rows fade where they are, and a
 	// hairline under the row before the drop slot marks where it would land.
-	slot, n := a.dropSlot(m, rows), len(rows)-p.n // n: the tree's, under the Pinned pane
+	slot, n := a.dropSlot(m, rows), len(rows)
 	from, last := a.held(m, rows)
 	a.l.sel = min(a.l.sel, len(rows)-1)
-	a.l.top = max(min(a.l.top, n-(h-p.lines)), 0)
+	a.l.top = max(min(a.l.top, n-h), 0)
 
 	hover, mx := m.hoverRow(viewAgents), m.mouseCol(viewAgents)
 	a.l.bar = m.barState("list:agents")
@@ -1502,7 +1293,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		var plus, kill []seg // the + under the pointer, or on the selection while Sessions has the keyboard; a worktree's ✕ on hover only; a project's pin is its own
 
 		pointed := y == hover || i == a.l.sel && m.focused(viewAgents)
-		if pointed && r.kind != agSession { // a session's is its pin, in the gutter
+		if pointed && r.kind != agSession { // a session's are drawn with its row
 			acts := a.actions(m, r, rw)
 			if act, ok := hit(acts, mx); ok && y == hover && act.tip != "" {
 				m.tip = act.tip
@@ -1527,12 +1318,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 			now := time.Now()
 			for _, s := range m.listedSessions() {
-				in := m.headOf(s, now) == r.when
-				if r.when == pinnedHead {
-					in = slices.Contains(m.st.Pinned, s.ID) || slices.Contains(m.st.Pinned, m.projectOf(s.Workspace))
-				}
-
-				if in {
+				if m.headOf(s, now) == r.when {
 					ss = append(ss, s)
 				}
 			}
@@ -1543,8 +1329,6 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			var right []seg
 
 			switch {
-			case r.when == pinnedHead: // the pane's strip
-				right = count(len(ss))
 			case r.caption(): // a dim caption, not one more project
 				tail, recent := a.tailProjects(m), 0
 				if m.query(viewAgents) == "" {
@@ -1622,7 +1406,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		case agWorkspace:
 			left := append([]seg{sg("   ", plain)}, m.wsSegs(r.ws, base)...)
 
-			right := wsRight(m, r, rw)
+			right := wsRight(m, r)
 			if kill != nil {
 				right = strings.TrimSuffix(right, " ")
 			}
@@ -1676,23 +1460,15 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			conn = "└─ "
 		}
 
-		if m.flat() && !r.pinned { // one list under its project: no worktree to hang off
+		if m.flat() { // one list under its project: no worktree to hang off
 			conn = "  "
 		}
-		// The gutter before it holds the pin: lit on a pinned session, dim
-		// on the row under the pointer (not the selection), raised with its
-		// tip under the pointer. The row under the pointer ends in its ✕.
+		// The row under the pointer ends in its ✕.
 		acts := a.actions(m, r, rw)
-		pin := acts[0]
-		_, onPin := hit([]rowAction{pin}, mx)
-		onPin = onPin && y == hover
-		btn, onButton := hit(acts[1:], mx)
+		btn, onButton := hit(acts, mx)
 		onButton = onButton && y == hover
 
-		gutter := pinSeg(pin, mx, y == hover)
-		if onPin {
-			m.tip = pin.tip
-		}
+		gutter := sg("   ", plain)
 
 		glyph, c := groupGlyph([]proto.Session{r.s})
 
@@ -1712,7 +1488,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		switch {
 		case m.sess == r.s.ID:
 			nameSt = nameSt.Foreground(pal.headerAccent).Bold(true)
-			gutter.s = strings.TrimPrefix(gutter.s, " ") // the pin's own blank before it
+			gutter.s = "  " // the bar takes the gutter's first cell
 			lead = []seg{sg("▎", fg(pal.headerAccent)), gutter}
 
 		case needs:
@@ -1752,7 +1528,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 		word := status // what the plate holds, before where it runs and its profile
 
-		if !m.byWorkspace() && !r.pinned { // no project tree to say where it runs
+		if !m.byWorkspace() { // no project tree to say where it runs
 			status = m.runsAt(r, status)
 		}
 
@@ -1789,14 +1565,14 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		}
 
 		if y == hover {
-			right, kill = strings.TrimSuffix(right, " "), drawActions(acts[1:], mx)
+			right, kill = strings.TrimSuffix(right, " "), drawActions(acts, mx)
 		}
 
 		if onButton {
 			m.tip = btn.tip
 		}
 
-		if y == hover && !onPin && !onButton {
+		if y == hover && !onButton {
 			tip := m.harnessOf(&r.s) + "\n" + runsOn(r.s.Model, r.s.Effort)
 			if limited(r.s) {
 				tip += "\n" + r.s.HitLimit.Message
@@ -1829,7 +1605,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		// status, cut to 20 cells or to what leaves the name 12, gone under 6.
 		var where []seg
 
-		if m.flat() && !r.pinned && r.ws.Path != "" {
+		if m.flat() && r.ws.Path != "" {
 			lead := " " + wtGlyph(r.ws).s() + " "
 			name := wsName(r.ws)
 			room := min(20, rw-3-12-chipW-ansi.StringWidth(conn+g+lead+pre+right)) // the gutter, the name's 12
@@ -1856,26 +1632,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		return markedRow(rule, rw, bg, append(left, sg(after, nameSt)), ends...)
 	}
 
-	var out []string
-
-	if p.n > 0 {
-		out = append(out, draw(0, 0, w))
-
-		if p.h > 0 {
-			body := list{top: a.ptop, bar: m.barState("list:agents:pinned")}
-			body.clamp(p.n-1, p.h)
-			a.ptop = body.top
-
-			out = append(out, body.render(w, p.h, p.n-1, func(i, rw int) string { return draw(1+i, 1+i-body.top, rw) })...)
-		}
-
-		out = append(out, ruleRow(w, nil, fg(pal.tabBorder))) // its border: heavy, a shade over the tree's rules
-	}
-
 	stick := a.sticky(m, rows)
 
-	return append(out, a.l.render(w, h-p.lines, n, func(i, rw int) string {
-		y, j := p.lines+i-a.l.top, p.n+i
+	return a.l.render(w, h, n, func(i, rw int) string {
+		y, j := i-a.l.top, i
 		rule = j+1 == slot
 
 		switch {
@@ -1888,7 +1648,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		}
 
 		return draw(j, y, rw)
-	})...)
+	})
 }
 
 // resumeGrace is how long after a reconnect a session going to work is its
@@ -1991,22 +1751,16 @@ func (a *agents) follow(m *Model, r *agRow) {
 
 	same := func(o agRow) bool { // a session is itself under any heading, as Group by Time moves it
 		if r.kind == agSession {
-			return o.kind == agSession && o.s.ID == r.s.ID && o.pinned == r.pinned
+			return o.kind == agSession && o.s.ID == r.s.ID
 		}
 
-		return o.kind == r.kind && o.project == r.project && (o.ws.Path == r.ws.Path || r.kind == agProject) && o.when == r.when && o.pinned == r.pinned // a heading holds its checkout only open
+		return o.kind == r.kind && o.project == r.project && (o.ws.Path == r.ws.Path || r.kind == agProject) && o.when == r.when // a heading holds its checkout only open
 	}
 
 	rows := a.rows(m)
 
 	i := slices.IndexFunc(rows, same)
-	if i < 0 && r.pinned { // unpinned: onto the tree's copy
-		tree := *r
-		tree.pinned, r = false, &tree
-		i = slices.IndexFunc(rows, same)
-	}
-
-	if i < 0 && r.kind != agProject && !r.pinned {
+	if i < 0 && r.kind != agProject {
 		i = slices.IndexFunc(rows, func(o agRow) bool { return o.kind == agProject && o.project == r.project })
 	}
 
@@ -2039,7 +1793,7 @@ func (a *agents) step(m *Model, rows []agRow, d int) {
 		a.l.sel = max(0, min(n-1, a.l.sel+s))
 	}
 
-	a.snap(m) // in the Pinned pane or the tree, wherever it landed
+	a.snap(m) // wherever it landed
 }
 
 func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
@@ -2062,10 +1816,6 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		a.step(m, rows, h)
 	case "alt+up", "alt+down":
 		d := map[bool]int{true: -1, false: 1}[k.String() == "alt+up"]
-
-		if r != nil && r.pinned { // Pinned keeps the order they were pinned in
-			return nil
-		}
 
 		if r != nil && r.kind == agSession {
 			return a.shiftSession(m, r.s.ID, d)
@@ -2102,10 +1852,6 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case "p":
-		if r != nil && r.kind == agSession {
-			return m.togglePin(r.s.ID)
-		}
-
 		if r != nil && r.kind == agProject && r.project != "" { // the whole project
 			return m.togglePin(r.project)
 		}
@@ -2145,7 +1891,7 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 
 		k := foldKey(*r)
 		switch {
-		case r.kind == agProject && !r.pinned && m.pinHeld()[r.project]: // a pin keeps it open: nothing to fold
+		case r.kind == agProject && m.pinHeld()[r.project]: // a pin keeps it open: nothing to fold
 		case r.tail && r.closed && (!a.collapsed[k] || !m.awake()[k]): // asleep under bareHead: it opens in place
 			saved = a.openInPlace(k)
 		case r.tail && !r.closed:
@@ -2943,18 +2689,8 @@ func removeLabel(r *agRow) string {
 	return ""
 }
 
-// wsRight is worktree row r's right end, rw cells wide: its session count,
-// or on a pinned row not under its project its project, where the branch
-// leaves room: a branch is in more than one.
-func wsRight(m *Model, r agRow, rw int) string {
-	if r.pinned && !slices.Contains(m.st.Pinned, r.project) {
-		if p := filepath.Base(r.project) + " "; r.project != "" && 6+ansi.StringWidth(wsName(r.ws)+p) <= rw {
-			return p
-		}
-
-		return ""
-	}
-
+// wsRight is worktree row r's right end: its session count.
+func wsRight(m *Model, r agRow) string {
 	if n := m.sessionCount(r.ws.Path); n > 0 {
 		return m.fx.text("wsn:"+r.ws.Path, strconv.Itoa(n)) + " "
 	}
@@ -2967,28 +2703,22 @@ func wsRight(m *Model, r agRow, rw int) string {
 // project heading holding its checkout all three, as glyphs with a tip, and
 // either's Split Sessions with two sessions or more, and a project's pin
 // last, at the row's right end (projectPin); a
-// session's are its pin, in the gutter before it, and its ✕ at the row's
-// right end, x's kill, after Move to Profile where it can move (canMove),
+// session's are its ✕ at the row's right end, x's kill, after Move to Profile where it can move (canMove),
 // as a linked worktree's ✕ is x's delete, last after
 // its session count. On a row w cells wide a
 // button that would run into the row's right end is left out, whole.
 func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 	if r.kind == agSession {
-		pin := rowAction{g: icPin, tip: m.pinLabel(r.s.ID) + "  p", on: slices.Contains(m.st.Pinned, r.s.ID), w: 3, run: func(m *Model) tea.Cmd { return m.togglePin(r.s.ID) }}
-		if pin.on {
-			pin.g = icPinned
-		}
-
 		kill := a.killAction(r, w)
 		if !m.canMove(&r.s) {
-			return []rowAction{pin, kill}
+			return []rowAction{kill}
 		}
 
 		move := rowAction{g: icProfile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveMenu(r.s.ID, m.mouseX, m.mouseY+1) }}
 		move.w = ansi.StringWidth(move.label())
 		move.x = kill.x - move.w
 
-		return []rowAction{pin, move, kill}
+		return []rowAction{move, kill}
 	}
 
 	head := " " + chevron(!r.closed) + "· " + agLabel(r) // any status glyph is a cell and a space
@@ -3039,7 +2769,7 @@ func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 	var end []rowAction // at the row's right end: a linked worktree's ✕, a project's pin
 
 	if r.kind == agWorkspace {
-		right := wsRight(m, r, w)
+		right := wsRight(m, r)
 		if !r.ws.Main {
 			end = []rowAction{a.killAction(r, w)}
 			right = strings.TrimSuffix(right, " ")
@@ -3188,7 +2918,7 @@ func (a *agents) items(m *Model) []item {
 
 	var row, remove []item // what the selected row can do, and its end
 
-	if r != nil && r.kind == agWorkspace && !r.pinned && len(m.worktreesOf(r.project)) > 1 {
+	if r != nil && r.kind == agWorkspace && len(m.worktreesOf(r.project)) > 1 {
 		path := r.ws.Path
 
 		row = append(row,
@@ -3201,7 +2931,7 @@ func (a *agents) items(m *Model) []item {
 		row = append(row, item{label: m.pinLabel(p), hint: "p", run: func(m *Model) tea.Cmd { return m.togglePin(p) }})
 	}
 
-	if r != nil && r.project != "" && r.kind == agProject && !r.pinned && len(m.st.Projects) > 1 && a.projectMovable(m, r.project) {
+	if r != nil && r.project != "" && r.kind == agProject && len(m.st.Projects) > 1 && a.projectMovable(m, r.project) {
 		// What a drag does, for the keyboard: the project keeps its place in
 		// config, so the order survives a restart either way.
 		row = append(row,
@@ -3213,8 +2943,7 @@ func (a *agents) items(m *Model) []item {
 		id := r.s.ID
 
 		row = append(row,
-			item{label: "Rename Session…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
-			item{label: m.pinLabel(id), hint: "p", run: func(m *Model) tea.Cmd { return m.togglePin(id) }})
+			item{label: "Rename Session…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameSession(id) }})
 		if canSleep(r.s) {
 			row = append(row, item{label: "Sleep Session", hint: "z", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 		}
@@ -3223,7 +2952,7 @@ func (a *agents) items(m *Model) []item {
 			row = append(row, item{label: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
 		}
 
-		if !r.pinned && m.sessionsMovable() && len(m.siblings(id)) > 1 {
+		if m.sessionsMovable() && len(m.siblings(id)) > 1 {
 			row = append(row,
 				item{label: "Move Session Up", hint: "alt+↑", run: func(m *Model) tea.Cmd { return a.shiftSession(m, id, -1) }},
 				item{label: "Move Session Down", hint: "alt+↓", run: func(m *Model) tea.Cmd { return a.shiftSession(m, id, 1) }})
@@ -3236,7 +2965,7 @@ func (a *agents) items(m *Model) []item {
 
 	// Grouped by Project, a worktree a session runs in has no row of its
 	// own: its session's menu does what that row's buttons would.
-	if r != nil && r.kind == agSession && m.flat() && !r.pinned && r.project != "" {
+	if r != nil && r.kind == agSession && m.flat() && r.project != "" {
 		wt := agRow{kind: agWorkspace, project: r.project, ws: r.ws}
 
 		if m.sessionCount(wt.ws.Path) > 1 {
@@ -3334,17 +3063,9 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	rows := a.rows(m)
 	h := m.bodyH(viewAgents)
 
-	p := a.pane(rows, h)
-
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
-		if y >= 1 && y < 1+p.h { // over the pinned sessions
-			l := list{top: a.ptop}
-			l.wheel(wheelDelta(mo), p.n-1, p.h)
-			a.ptop = l.top
-		} else {
-			a.l.wheel(wheelDelta(mo), len(rows)-p.n, h-p.lines)
-		}
+		a.l.wheel(wheelDelta(mo), len(rows), h)
 
 	case tea.MouseClickMsg:
 		i := a.rowAt(m, rows, y)
@@ -3362,8 +3083,8 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		}
 
 		w := m.bodyW(viewAgents)
-		if y >= 1 && y < 1+p.h && p.n-1 > p.h || y >= p.lines && len(rows)-p.n > h-p.lines {
-			w-- // the Pinned pane's or the tree's scrollbar takes the last column, as lines draws it
+		if len(rows) > h {
+			w-- // the scrollbar takes the last column, as lines draws it
 		}
 
 		if act, ok := hit(a.actions(m, rows[i], w), x); ok && mo.Button == tea.MouseLeft {
@@ -3375,21 +3096,21 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		}
 		// A project row drags up and down the list; a press that never leaves
 		// its row is a click, so it waits for the release.
-		if p := rows[i].project; mo.Button == tea.MouseLeft && rows[i].kind == agProject && !rows[i].pinned && p != "" && len(m.st.Projects) > 1 && a.projectMovable(m, p) {
+		if p := rows[i].project; mo.Button == tea.MouseLeft && rows[i].kind == agProject && p != "" && len(m.st.Projects) > 1 && a.projectMovable(m, p) {
 			m.drag = &drag{kind: dragRow, proj: p, x0: x, y0: mo.Y}
 			return nil
 		}
 		// A worktree drags the same way among its project's, taking its
 		// sessions along, and a session among its worktree's; a press that
 		// never leaves its row switches to it on the release.
-		if w := rows[i].ws.Path; mo.Button == tea.MouseLeft && rows[i].kind == agWorkspace && !rows[i].pinned {
+		if w := rows[i].ws.Path; mo.Button == tea.MouseLeft && rows[i].kind == agWorkspace {
 			if wts := m.worktreesOf(rows[i].project); len(wts) > 1 {
 				m.drag = &drag{kind: dragRow, ws: w, y0: mo.Y}
 				return nil
 			}
 		}
 
-		if id := rows[i].s.ID; mo.Button == tea.MouseLeft && rows[i].kind == agSession && !rows[i].pinned && m.sessionsMovable() {
+		if id := rows[i].s.ID; mo.Button == tea.MouseLeft && rows[i].kind == agSession && m.sessionsMovable() {
 			if sibs := m.siblings(id); len(sibs) > 1 {
 				m.drag = &drag{kind: dragRow, sess: id, y0: mo.Y}
 				return nil
@@ -3486,13 +3207,7 @@ func (a *agents) dragRowTo(m *Model, d *drag, x, y int, release bool) tea.Cmd {
 // project's, a project on top (projectDrop); "" for none or its own.
 func (a *agents) dropOn(m *Model, d *drag) string {
 	rows, y := a.rows(m), m.hoverRow(viewAgents)
-
-	p := a.pane(rows, m.bodyH(viewAgents))
-	if y >= 0 && y < p.lines { // nothing drops into Pinned
-		return ""
-	}
-
-	i := p.n + a.l.top + y - p.lines // the tree's row on line y
+	i := a.l.top + y // the row on line y
 
 	var (
 		over string
@@ -3554,11 +3269,11 @@ func (a *agents) dropSlot(m *Model, rows []agRow) int {
 // worktree's or project's, as d's kind; "" for any other row.
 func dragKey(d *drag, r agRow) string {
 	switch {
-	case d.sess != "" && r.kind == agSession && !r.pinned:
+	case d.sess != "" && r.kind == agSession:
 		return r.s.ID
-	case d.ws != "" && r.kind == agWorkspace && !r.pinned:
+	case d.ws != "" && r.kind == agWorkspace:
 		return r.ws.Path
-	case d.proj != "" && r.kind == agProject && !r.pinned:
+	case d.proj != "" && r.kind == agProject:
 		return r.project
 	}
 
@@ -3648,7 +3363,7 @@ func (a *agents) projectDrop(m *Model, p string, rows []agRow, i int) string {
 			gap = slices.Index(order, rows[above].project) + 1
 		}
 
-	case rows[i].kind <= agSub && !rows[i].pinned: // Pinned takes no drop
+	case rows[i].kind <= agSub:
 		start, end := i, i
 		for start > 0 && rows[start].kind != agProject {
 			start--
@@ -3688,7 +3403,7 @@ func (a *agents) moveProject(m *Model, from, to string) {
 	*order = slices.Insert(rest, j, from)
 
 	rows := a.rows(m)
-	if k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == from && !r.pinned }); k >= 0 {
+	if k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == from }); k >= 0 {
 		a.l.sel = k
 		a.snap(m)
 	}
@@ -3730,7 +3445,7 @@ func (a *agents) sessionAt(m *Model, y int) string {
 	}
 
 	rows := a.rows(m)
-	if i := a.rowAt(m, rows, y); i >= 0 && (rows[i].kind == agSession || rows[i].ofSession()) && !rows[i].pinned { // a subagent's or a place's row is its session's
+	if i := a.rowAt(m, rows, y); i >= 0 && (rows[i].kind == agSession || rows[i].ofSession()) { // a subagent's or a place's row is its session's
 		return rows[i].s.ID
 	}
 
@@ -3767,7 +3482,7 @@ func (a *agents) workspaceAt(m *Model, y int) string {
 	}
 
 	rows := a.rows(m)
-	if i := a.rowAt(m, rows, y); i >= 0 && rows[i].kind == agWorkspace && !rows[i].pinned {
+	if i := a.rowAt(m, rows, y); i >= 0 && rows[i].kind == agWorkspace {
 		return rows[i].ws.Path
 	}
 
@@ -3805,7 +3520,7 @@ func (a *agents) moveWorkspace(m *Model, from, to string) {
 	m.wss = slices.Insert(slices.Delete(slices.Clone(m.wss), i, i+1), j, w)
 
 	rows := a.rows(m)
-	if k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == from && !r.pinned }); k >= 0 {
+	if k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == from }); k >= 0 {
 		a.l.sel = k
 		a.snap(m)
 	}
@@ -3864,7 +3579,7 @@ func (a *agents) moveSession(m *Model, id, to string) {
 	m.sessions = slices.Insert(rest, k, moved...)
 
 	rows := a.rows(m)
-	if r := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id && !r.pinned }); r >= 0 {
+	if r := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id }); r >= 0 {
 		a.l.sel = r
 		a.snap(m)
 	}

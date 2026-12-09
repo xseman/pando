@@ -180,8 +180,8 @@ type State struct {
 	// a time heading, so a restart keeps them shut. Its order is the folded
 	// projects', the one folded last first.
 	Folded []string `json:"spaces_folded,omitempty"`
-	// Pinned is the session ids Sessions shows under Pinned, in the order
-	// they were pinned.
+	// Pinned is the projects Sessions shows under Pinned, in the order they
+	// were pinned.
 	Pinned []string `json:"spaces_pinned,omitempty"`
 
 	// Seen is per program the [resume_env] variables pando saw it run with or

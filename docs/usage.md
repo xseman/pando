@@ -184,11 +184,8 @@ checkout.
   (`/loop`, `/every`, a cron) list under its row too, on `∞`: the cadence
   and the first line of the prompt, until the agent cancels them or its
   process ends.
-- `p` in Sessions, the `⊙` left of a session's row or its right-click menu
-  pins it: Sessions lists it in the Pinned pane on top, and in its tree as
-  before. `p`, the `⊙` at the right end of a project's row or its menu pins
-  it whole: its worktrees and every session in them, new ones too, asleep or
-  not.
+- `p` on a project in Sessions, the `⊙` at the right end of its row or its
+  menu pins it: Sessions keeps it on top and open, asleep or not.
 
 | Mark | State     | Means                                                     |
 | ---- | --------- | --------------------------------------------------------- |

@@ -4577,184 +4577,6 @@ func TestPanelTabPerWorkspace(t *testing.T) {
 	}
 }
 
-// TestSpacesPin pins sessions under Pinned, on top and in the order they
-// were pinned, each staying in the tree: p, the gutter's button and the
-// menus pin and unpin, and the selection stays on the row it was on.
-func TestSpacesPin(t *testing.T) {
-	m := testModel(t)
-	s2 := proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "idle"}
-	m.Update(sessionsMsg{m.sessions[0], s2})
-	showView(m, viewAgents)
-
-	shape := func() (out []string) {
-		for _, r := range m.ag.rows(m) {
-			switch {
-			case r.kind == agTime:
-				out = append(out, r.when)
-			case r.kind == agSession && r.pinned:
-				out = append(out, "pin:"+r.s.ID)
-			case r.kind == agWorkspace && r.pinned:
-				out = append(out, "pin:ws")
-			case r.kind == agSession:
-				out = append(out, r.s.ID)
-			case r.kind == agGap:
-				out = append(out, "")
-			default:
-				out = append(out, "ws")
-			}
-		}
-
-		return out
-	}
-
-	m.ag.l.sel = 2 // s2 in the tree, under its project holding its checkout
-	press(m, "p")
-
-	if want := []string{"Pinned", "ws", "pin:s2", "ws", "s1", "s2"}; !slices.Equal(m.st.Pinned, []string{"s2"}) || !slices.Equal(shape(), want) {
-		t.Fatalf("p pins s2: %v, rows %q want %q", m.st.Pinned, shape(), want)
-	}
-
-	if r := m.ag.selected(m); r == nil || r.s.ID != "s2" || r.pinned {
-		t.Fatalf("the selection stays on the tree's s2: %+v", r)
-	}
-
-	// The strip, s2's project heading, s2, the border, then the tree.
-	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
-	if l := strings.TrimRight(ansi.Strip(lines[1]), " "); !strings.HasPrefix(l, " ▾ ○ "+filepath.Base(m.ws)+"  ⌂ main") {
-		t.Fatalf("the pinned project holds its checkout, its branch, as the tree's: %q", l)
-	}
-
-	if l := strings.TrimRight(ansi.Strip(lines[2]), " "); !strings.HasPrefix(l, " ⊙ └─ ") || strings.Contains(l, "main") {
-		t.Fatalf("the pinned row: its pin, no branch: %q", l)
-	}
-
-	if l := ansi.Strip(lines[3]); strings.Trim(l, "━") != "" {
-		t.Fatalf("a heavy border under Pinned, no rule over its rows: %q", l)
-	}
-
-	m.ag.l.sel = 4 // s1, selected while Spaces has the keyboard
-
-	if l := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[5]); !strings.HasPrefix(l, "   ├─ ") {
-		t.Fatalf("an unpinned row keeps its gutter blank, selected too: %q", l)
-	}
-
-	m.ag.l.sel = 5
-
-	if l := ansi.Strip(lines[6]); !strings.HasPrefix(l, " ⊙ └─ ") {
-		t.Fatalf("the tree's copy shows its pin: %q", l)
-	}
-	// The gutter of s1's row pins it, after s2; its tip wins over a cut name's.
-	m.sessions[0].Name = strings.Repeat("long", 10)
-	x, y := m.colRect(m.colOf(viewAgents)).x+1, m.bodyTop(viewAgents)+5
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
-
-	if l := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[5]); !strings.HasPrefix(l, " ⊙ ├─ ") || m.tip != "Pin Session  p" {
-		t.Fatalf("the hovered row shows the pin button, its tip under the pointer: %q, tip %q", l, m.tip)
-	}
-
-	click(m, x, y, tea.MouseLeft)
-
-	if !slices.Equal(m.st.Pinned, []string{"s2", "s1"}) || m.modal != nil {
-		t.Fatalf("the gutter pins s1: %v", m.st.Pinned)
-	}
-	// Under Pinned a session unpins but does not move, nor does its worktree.
-	m.ag.l.sel = 1
-	press(m, "alt+down")
-
-	if !slices.Equal(m.ag.topProjects(m), []string{m.ws}) || m.wss[0].Path != m.ws || m.ag.l.sel != 1 {
-		t.Fatalf("alt+↓ on a pinned worktree moves nothing: sel %d", m.ag.l.sel)
-	}
-
-	m.ag.l.sel = 2
-
-	labels := func(items []item) (out []string) {
-		for _, it := range items {
-			out = append(out, it.label)
-		}
-
-		return out
-	}
-	if ls := labels(m.ag.items(m)); !slices.Contains(ls, "Unpin Session") || slices.Contains(ls, "Move Session Down") {
-		t.Fatalf("the pinned row's menu: %q", ls)
-	}
-
-	press(m, "alt+down")
-
-	if !slices.Equal(m.st.Pinned, []string{"s2", "s1"}) || m.sessions[1].ID != "s2" {
-		t.Fatalf("alt+↓ under Pinned moves nothing: %v", m.st.Pinned)
-	}
-
-	press(m, "p")
-
-	if r := m.ag.selected(m); !slices.Equal(m.st.Pinned, []string{"s1"}) || r == nil || r.s.ID != "s2" || r.pinned {
-		t.Fatalf("unpinned under Pinned, the selection goes to the tree's copy: %v %+v", m.st.Pinned, r)
-	}
-	// The session title's menu pins too, a gone session drops out of the list.
-	m.st.Pinned = []string{"gone", "s1"}
-	m.sess = "s2"
-	m.sessionTitleMenu()
-
-	if i := slices.IndexFunc(m.modal.disp, func(it item) bool { return it.label == "Pin Session" }); i < 0 {
-		t.Fatalf("the title menu: %q", labels(m.modal.disp))
-	} else {
-		m.modal.choose(m, i)
-	}
-
-	if !slices.Equal(m.st.Pinned, []string{"s1", "s2"}) {
-		t.Fatalf("the title menu pins s2, gone drops: %v", m.st.Pinned)
-	}
-	// Another TUI's pin or unpin keeps the selection on its row.
-	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "s1" && !r.pinned })
-
-	for _, pins := range [][]string{nil, {"s1", "s2"}} {
-		st := m.st
-		st.Pinned = pins
-		m.Update(stateMsg(st))
-
-		if r := m.ag.selected(m); r == nil || r.s.ID != "s1" || r.pinned {
-			t.Fatalf("pinned elsewhere %v, the selection moved: %+v", pins, r)
-		}
-	}
-	// Unpinned elsewhere, the copy under Pinned hands it to the tree's.
-	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.s.ID == "s1" && r.pinned })
-	st := m.st
-	st.Pinned = []string{"s2"}
-	m.Update(stateMsg(st))
-
-	if r := m.ag.selected(m); r == nil || r.s.ID != "s1" || r.pinned {
-		t.Fatalf("unpinned elsewhere, the selection: %+v", r)
-	}
-
-	st.Pinned = []string{"s1", "s2"}
-	m.Update(stateMsg(st))
-	// Folded, Pinned keeps its place on top; the Filter applies to it.
-	m.ag.l.sel = 0
-	press(m, "enter")
-
-	if want := []string{"Pinned", "ws", "s1", "s2"}; !slices.Equal(shape(), want) || !m.ag.collapsed[timeKey(pinnedHead)] {
-		t.Fatalf("folded Pinned: %q want %q", shape(), want)
-	}
-
-	m.ag.unfold(timeKey(pinnedHead))
-	m.st.Settings.SpHide = []string{"idle"}
-
-	if slices.Contains(shape(), "Pinned") {
-		t.Fatalf("the Filter hides pinned idle sessions: %q", shape())
-	}
-
-	m.st.Settings.SpHide = nil
-	m.st.Settings.SpGroup = "time"
-
-	if rows := shape(); len(rows) < 5 || !slices.Equal(rows[:4], []string{"Pinned", "ws", "pin:s1", "pin:s2"}) || !slices.Contains(timeBuckets, rows[4]) {
-		t.Fatalf("Group by Time keeps Pinned on top: %q", rows)
-	}
-
-	checkWidths(t, m)
-}
-
-// TestSpacesPinnedPane frames Pinned as a pane over the tree: its strip, its
-// sessions and a heavy border under them; as tall as its rows, at most a
-// third of the view, past that it scrolls on its own.
 // TestSpacesKillButton is a session row's ✕: shown at its right end on the
 // row under the pointer only, it asks to kill the session, as x does.
 func TestSpacesKillButton(t *testing.T) {
@@ -4770,7 +4592,7 @@ func TestSpacesKillButton(t *testing.T) {
 		t.Fatalf("no ✕ off the pointer: %q", l)
 	}
 
-	kill := m.ag.actions(m, rows[i], w)[1]
+	kill := m.ag.actions(m, rows[i], w)[0]
 	x, y := m.colRect(m.colOf(viewAgents)).x+kill.x+1, m.bodyTop(viewAgents)+i
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
@@ -4793,7 +4615,7 @@ func TestSpacesKillButton(t *testing.T) {
 
 	m.Update(sessionsMsg(ss))
 
-	kill = m.ag.actions(m, m.ag.rows(m)[i], w-1)[1]
+	kill = m.ag.actions(m, m.ag.rows(m)[i], w-1)[0]
 	click(m, m.colRect(m.colOf(viewAgents)).x+kill.x, y, tea.MouseLeft)
 
 	if m.modal == nil {
@@ -4967,63 +4789,6 @@ func TestSpacesWorktreeKillButton(t *testing.T) {
 		t.Fatalf("the ✕ asks to delete the worktree: %+v", m.modal)
 	}
 
-	checkWidths(t, m)
-}
-
-func TestSpacesPinnedPane(t *testing.T) {
-	m := testModelSized(t, 100, 21) // 20 rows of view under the status bar's rule
-
-	var ss []proto.Session
-
-	for i := range 8 {
-		id := fmt.Sprintf("s%d", i+1)
-		ss = append(ss, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "shell", Name: id}, Status: "idle"})
-	}
-
-	m.Update(sessionsMsg(ss))
-	m.st.Pinned = []string{"s1", "s2", "s3"}
-	showView(m, viewAgents)
-
-	h := m.bodyH(viewAgents)
-	lines := func() (out []string) {
-		for _, l := range m.ag.lines(m, 40, h) {
-			out = append(out, strings.TrimRight(ansi.Strip(l), " "))
-		}
-
-		return out
-	}
-	border := func(l string) bool { return l != "" && strings.Trim(l, "━") == "" }
-
-	p := m.ag.pane(m.ag.rows(m), h) // the strip, the project and its three sessions, the border
-	if l := lines(); p.h != 4 || !strings.HasPrefix(l[0], " ▾ ○ Pinned ") || !strings.HasSuffix(l[0], " 3") || !strings.HasPrefix(l[1], " ▾ ○ "+filepath.Base(m.ws)) || !strings.HasPrefix(l[2], " ⊙ ├─ ○ s1") || !border(l[5]) || !strings.HasPrefix(l[6], " ▾ ○ "+filepath.Base(m.ws)) {
-		t.Fatalf("the pane, %+v in %d lines: %q", p, h, l)
-	}
-	// Seven pinned outgrow a third of the view: the pane scrolls to the
-	// selection, the tree stays; its border resizes nothing.
-	m.st.Pinned = []string{"s1", "s2", "s3", "s4", "s5", "s6", "s7"}
-	m.ag.l.sel = 8 // s7 under Pinned
-	m.ag.snap(m)
-
-	if p = m.ag.pane(m.ag.rows(m), h); p.h != h/3 || p.lines != h/3+2 {
-		t.Fatalf("a third of the view: %+v in %d lines", p, h)
-	}
-
-	if l := lines(); m.ag.ptop != 8-p.h || m.ag.l.top != 0 || !strings.Contains(l[p.h], "s7") || !border(l[p.h+1]) {
-		t.Fatalf("the pane scrolls to s7, the tree stays: ptop %d top %d %q", m.ag.ptop, m.ag.l.top, l)
-	}
-
-	if i := m.ag.rowAt(m, m.ag.rows(m), p.h); i != 8 || m.ag.rowAt(m, m.ag.rows(m), p.h+1) != -1 {
-		t.Fatalf("line %d is s7, the next the border: %d", p.h, i)
-	}
-
-	x, top := m.colRect(m.colOf(viewAgents)).x+4, m.bodyTop(viewAgents)
-	m.Update(tea.MouseClickMsg{X: x, Y: top + p.h + 1, Button: tea.MouseLeft})
-
-	if m.drag != nil {
-		t.Fatalf("a press on the border drags nothing: %+v", m.drag)
-	}
-
-	m.Update(tea.MouseReleaseMsg{X: x, Y: top + p.h + 1, Button: tea.MouseLeft})
 	checkWidths(t, m)
 }
 

@@ -1867,7 +1867,6 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 	return m.menuOf(menuGroups(
 		[]item{
 			{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
-			{label: m.pinLabel(id), run: func(m *Model) tea.Cmd { return m.togglePin(id) }},
 		},
 		append(end,
 			item{label: "Kill Session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},

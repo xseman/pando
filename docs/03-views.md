@@ -160,13 +160,9 @@ Sessions belong to worktrees, worktrees to projects. Switching a session
 re-roots Explorer and Source Control to its worktree.
 
 ```text
-▾ ⠋ Pinned            1   a pane over the tree (pinPane): its strip, folds, stays on top
-▾ ⠋ repo  ⌂ main       1   a pinned session's project heading (pinnedGroup), folds as pin:…, holds the checkout as the tree's
- ⊙ └─ ⠋ claude · fix   running   pinned sessions in the order pinned, copies: each stays in the tree too
-━━━━━━━━━━━━━━━━━━━━━━━━━━  its border, heavy in tab_border
 ▾ ⠋ repo +⎇ New Worktree ⊙  project: most demanding session's glyph (· none), button (hover), its pin at the right end (hover, lit once pinned; before a folded one's count)
    ⌂ main + New Session  ↺ Resume ▥ 2  the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit before the count is left out), session count
- ⊙ ├─ ⠋ claude · fix   running ⇆ ✕     ⊙ pinned, ⇆ Move to Profile where it can move, ✕ kills it (hover)
+   ├─ ⠋ claude · fix   running ⇆ ✕     ⇆ Move to Profile where it can move, ✕ kills it (hover)
    │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
    │  ∞ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
    └─ ○ shell            3h   idle since (shortAgo); a shell says shell, other states their word
@@ -197,13 +193,13 @@ re-roots Explorer and Source Control to its worktree.
   the pointer is raised as a button, as the pin is. Chevrons are the codicon
   twisties (`icTwistyR`, `icTwistyD`) with Nerd Font icons, `▸` `▾` without.
 - A project heading's pin is at its right end (`projectPin`), before the
-  count of a folded one, drawn as a session's (`pinSeg`): dim under the
-  pointer, lit once the project is pinned, under Pinned and in the tree. The
+  count of a folded one (`pinSeg`): dim under the
+  pointer, lit once the project is pinned. The
   buttons after the name stop before it.
 - On top go the projects with a session awake (`awake`: not asleep, or the
   one on screen) and not folded, in the project Sort's order
   (`topProjects`). A pin holds a project there unfolded, asleep or not
-  (`pinHeld`): a project pinned whole, or one with a session pinned in it.
+  (`pinHeld`).
   Its heading does not fold, and it never goes under the captions. Every other project goes under _other projects_
   (`bareHead`), A–Z, a row each: folded, every session asleep, or no session
   at all (`bare`). A switch into one of those with no session lifts it on
@@ -301,26 +297,17 @@ dimmed; `bypass` is left out.
   (`wtColor`: the checkout in the accent, linked ones through `wtColors` in
   the project's order). A worktree no session runs in keeps its row, after
   them. A session's menu adds its worktree's _Split Sessions_ and _Delete
-  Worktree…_. Pinned stays a tree.
+  Worktree…_.
 - Group by State puts a line under each session (`agPlace`, `withPlaces`):
   its worktree in its color, then its project. Never selected; a click is
   its session's.
 - Session reordering applies under Sort by Created + Group by Workspace only;
   a project on top's under Sort Projects Manually only.
-- `p`, the gutter's ⊙ (on hover) or the menu pins a session, or unpins it
-  (`togglePin`, `spaces_pinned`). Pinned lists it again on top, an `agTime`
-  heading (`pinnedRows`), under its project's heading (`pinnedGroup`, folded
-  as `pin:…`); a worktree row sits between, or the heading holds the
-  checkout and its branch when every pinned session runs there, as the
-  tree's does. Filter and search apply, reordering does not.
-- `p` or the menu on a project pins it whole (its path in `spaces_pinned`):
-  under Pinned it lists as the tree lists it open, every worktree and
-  session, asleep too, its fold its own (`pinKey`, `pin:…`). A session it
-  holds pinned on its own shows under it once. The Filter takes each part
-  of Pinned apart.
-- Pinned is a pane as tall as its rows, at most a third of the view; past
-  that it scrolls on its own (`ptop`), the tree under it too (`l.top`). One
-  selection walks both (`snap`, `rowAt`).
+- `p` or the menu on a project pins it, or unpins it (`togglePin`, its path
+  in `spaces_pinned`): the pin holds it on top and open in the tree
+  (`pinHeld`), with no copy of it elsewhere. Sessions are not pinned on
+  their own; a session id left in `spaces_pinned` from before is skipped and
+  dropped at the next pin.
 - A folded project goes under _other projects_ (`spaces_folded` keeps the
   folds); unfolded, it goes back to its place on top. A pinned one does not
   fold, so it stays on top; unpinned, its fold counts again. _Collapse All Groups_
@@ -483,7 +470,7 @@ The tab's keys sit in the bottom edge (`qoHints`).
   its folder dim after) and `tree`, Files' only; the tree shows as `name`
   elsewhere. All, Files and Text offer it.
 - Sessions is the Sessions tree (`treeRows` with every project open), with
-  no chevrons, captions, Pinned pane or subagents: the projects with a
+  no chevrons, captions or subagents: the projects with a
   session awake in their order, the 3 used last, the rest A–Z, one with no
   session dimmed. A project is a heading with its count of
   sessions at the right, a blank row over it, the projects with no session

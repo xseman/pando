@@ -662,7 +662,7 @@ func (q *quickOpenState) allSessions(m *Model) []item {
 }
 
 // sessionTree is the Sessions tab of quick open qo for query v: the
-// Sessions tree with every project open and no Pinned pane, found as its
+// Sessions tree with every project open, found as its
 // filter finds (hits); "@idle" and "!claude" narrow the sessions by state
 // and agent, a project staying with those left. A project is a heading with
 // its count of sessions at the right, a blank row over it; its worktrees and
