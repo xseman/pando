@@ -17,7 +17,7 @@ go test ./internal/ui -run TestName    # one test
  ┌──────────────┐ ┌───────────┐ ┌──────────────┐ ┌────────────┐ ┌───────────┐
  │ unit + model │ │ fuzz      │ │ daemon over  │ │ git on a   │ │ PTY e2e   │
  │ testModel,   │ │ byte      │ │ a real unix  │ │ temp repo, │ │ TestE2E,  │
- │ press, click │ │ parsers   │ │ socket       │ │ fake gh    │ │ main_test │
+ │ press, click │ │ parsers   │ │ socket       │ │            │ │ main_test │
  └──────────────┘ └───────────┘ └──────────────┘ └────────────┘ └───────────┘
 ```
 
@@ -25,7 +25,7 @@ go test ./internal/ui -run TestName    # one test
 | ----------------- | ----------------------- | ------------------------------------------- |
 | unit + model      | `internal/{git,lsp,ui}` | parsing, geometry, rendering, LSP framing   |
 | daemon            | `internal/daemon`       | protocol, settings, config reload, sessions |
-| git, fake `gh`    | `internal/{git,ui}`     | real git commands; gh calls, offline        |
+| git               | `internal/{git,ui}`     | real git commands                           |
 | PTY               | `main_test.go`          | autostart, keys, mouse, redraw              |
 
 `TestE2E` re-execs the test binary as `pando` (`PANDO_TEST_MAIN=1`) in a PTY,
@@ -61,7 +61,6 @@ color is the point.
 | `call(t, method, params, out)` | one request to the test daemon              |
 | `waitFor(t, what, cond)`       | polls cond until it holds                   |
 | `repo(t)` (git)                | an empty repository with an identity        |
-| `fakeGH(t, script)` (git)      | a gh on `PATH` running script, logging args |
 
 - They fail with `t.Fatalf("<op> %s: %v", what, err)`, naming the step.
 - Define one only where it is used; an unused helper fails `make lint`.
@@ -183,13 +182,13 @@ tmux capture-pane -p -t gv                          # -e keeps colors
 Each GIF in `docs/demo` is its `*.tape` run by
 [VHS](https://github.com/charmbracelet/vhs) v0.10 or v0.11 (v0.12 writes no
 GIF, [vhs#787](https://github.com/charmbracelet/vhs/issues/787)). Also needs
-`ttyd`, `ffmpeg`, Chrome, `jq`, `gopls`, `claude`, `sqlite3`.
+`ttyd`, `ffmpeg`, Chrome, `jq`, `gopls`, `claude`.
 
 ```text
 make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
-   ├─ PAR_TAPES, JOBS=4 at once    markdown lsp vim databases groups usage quickopen
+   ├─ PAR_TAPES, JOBS=4 at once    markdown lsp groups usage quickopen
    │    own /tmp/pando-<tape>/ repo and daemon
-   └─ SEQ_TAPES, one at a time     diff edit github tui resume hero
+   └─ SEQ_TAPES, one at a time     diff edit tui resume hero
         share /tmp/pando-demo (claude trusts it; its path is on screen)
    after each tape: pando stop
 ```
@@ -202,9 +201,7 @@ make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
 | `settings.tape` | 1248×774 px, VS Code Light theme, `bg.png` (made by `make`) |
 | `setup.tape`    | hidden start: clean env, fresh repo, `source cfg.sh`        |
 | `cfg.sh`        | `cfg <width> [preset…] [key=command…]`; `mode=light`        |
-| `gh/gh`         | fake gh for `github.tape`                                   |
 | `usage/`        | made-up plan limits for `usage.tape`: proxy, fake codex     |
-| `shop.sql`      | the made-up SQLite database of `databases.tape`             |
 
 Tape rules:
 

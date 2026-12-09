@@ -442,7 +442,7 @@ func staleWord(a proto.Account) string {
 func staleTip(a proto.Account) string {
 	word, why, _ := strings.Cut(a.Note, ": ")
 
-	return strings.TrimSuffix(cmp.Or(why, word)+" · measured "+ghAgo(a.Checked), " · measured ")
+	return strings.TrimSuffix(cmp.Or(why, word)+" · measured "+ago(a.Checked), " · measured ")
 }
 
 // accountTip is what the mouse on an account's name says: its plan, and why

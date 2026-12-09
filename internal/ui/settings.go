@@ -129,7 +129,6 @@ func settingsTable() []setting {
 
 		checkbox("Editor", "Code", "Format on save", "format_on_save", func(m *Model) bool { return m.st.Settings.FmtSave }),
 		checkbox("Editor", "Code", "Diagnostics", "lsp_diagnostics", func(m *Model) bool { return m.st.Settings.Diags }),
-		checkbox("Editor", "Code", "Vim mode", "vim_mode", func(m *Model) bool { return m.st.Settings.Vim }),
 		checkbox("Editor", "View", "Breadcrumbs", "breadcrumbs", func(m *Model) bool { return m.st.Settings.Crumbs }),
 		{
 			section: "Editor", group: "View", label: "Word wrap", get: func(m *Model) string { return onOff(m.st.Settings.Wrap) },

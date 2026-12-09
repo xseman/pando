@@ -206,7 +206,7 @@ func (m *Model) stepFile(d int) tea.Cmd {
 	p := &m.pv
 
 	switch p.kind {
-	case pvShow, pvGHDiff:
+	case pvShow:
 		var starts []int
 
 		for i, l := range p.meta {

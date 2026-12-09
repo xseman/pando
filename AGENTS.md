@@ -33,7 +33,6 @@ libgit2: git is shelled out.
 | `internal/proto`  | wire types, client calls, socket paths, daemon autostart  |
 | `internal/daemon` | state, config.toml, sessions, PTY, event fan-out          |
 | `internal/git`    | every `git -C root …` and `gh` call, parsed once          |
-| `internal/db`     | databases through sqlite3, psql, mariadb: pages, edits    |
 | `internal/lsp`    | language server client                                    |
 | `internal/update` | release check, verified download, self-update             |
 | `internal/font`   | Nerd Font detection, Symbols Nerd Font Mono install       |
@@ -46,7 +45,7 @@ libgit2: git is shelled out.
 | ------------------------------------------------------------------- | ---------------------------------------- |
 | daemon, socket protocol, sessions, resume                           | `docs/01-architecture.md`                |
 | columns, rows, mouse hit-testing, modals, drag                      | `docs/02-ui-layout.md`                   |
-| Explorer, Source Control, Sessions, Search, GitHub, commands        | `docs/03-views.md`                       |
+| Explorer, Source Control, Sessions, Search, commands                | `docs/03-views.md`                       |
 | diffs, editor, Markdown, LSP, suggestions, staging lines, revisions | `docs/04-preview.md`                     |
 | anything calling git                                                | `docs/05-git.md`                         |
 | config.toml, state.json, settings, keys, colors                     | `docs/06-config.md`                      |

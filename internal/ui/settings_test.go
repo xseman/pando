@@ -46,7 +46,7 @@ func TestSettingsTab(t *testing.T) {
 		t.Fatalf("→ on a dropdown: %q", m.st.Settings.ExSort)
 	}
 
-	// The mouse: the Editor chip, then Vim mode's checkbox.
+	// The mouse: the Editor chip, then Format on save's checkbox.
 	at := func(text string) (int, int) {
 		t.Helper()
 
@@ -63,11 +63,11 @@ func TestSettingsTab(t *testing.T) {
 	x, y := at("Editor  Sessions")
 	click(m, x+1, y, tea.MouseLeft)
 
-	x, y = at("Vim mode")
+	x, y = at("Format on save")
 	click(m, x-settingsLabelX+settingsCtrlX+1, y, tea.MouseLeft)
 
-	if !m.st.Settings.Vim {
-		t.Fatal("a click on Vim mode's checkbox leaves it off")
+	if !m.st.Settings.FmtSave {
+		t.Fatal("a click on Format on save's checkbox leaves it off")
 	}
 
 	// A dropdown opens its values under it, the current one ticked.

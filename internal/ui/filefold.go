@@ -12,8 +12,7 @@ import (
 // and the block runs to the last line indented deeper than it, so a closing
 // brace stays in view. The gutter shows ▾ on a header while the pointer is
 // over it and ▸ on a folded one always, VS Code's showFoldingControls
-// "mouseover"; a click on it, ctrl+shift+[ and ] or vim's z keys fold and
-// unfold. Folds live with the editor's tab.
+// "mouseover"; a click on it or ctrl+shift+[ and ] fold and unfold. Folds live with the editor's tab.
 
 // folds are a file's folded blocks: the header lines folded, sorted, and the
 // block each line heads, worked out for the text at key.

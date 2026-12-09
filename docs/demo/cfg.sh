@@ -5,7 +5,6 @@
 #   cfg 26 ctrl+k=editor.saveFile        # width, then key bindings
 #   cfg 34 claude-edits                  # claude with edits and Bash allowed, no prompts (tui)
 #   cfg 34 claude-edits claude-ask       # and agent ask: one that asks before every command, whatever settings.json says
-#   cfg 26 vim ctrl+k=editor.saveFile    # a setting of its own
 #   cfg 30 resume                        # claude resumed in the foreground, in the demo's palette
 #   cfg 27 hero                          # Sessions on the right, the rest on the left
 #   cfg 30 usage                         # plan limits on, a work profile (source usage/usage.sh first)
@@ -58,16 +57,15 @@ cfg() {
 	# No plan limits unless a tape asks: they would be the recording account's.
 	local width=$1 top="" agents="" keys="" profiles="" usage=false a
 	# Every panel on the left, whatever the defaults say.
-	local layout=$'left = [{ views = ["files", "git", "agents", "search", "github", "databases"] }]\nright = []\n'
+	local layout=$'left = [{ views = ["files", "git", "agents", "search"] }]\nright = []\n'
 	shift
 	for a in "$@"; do
 		case $a in
-		vim) top+=$'vim_mode = true\n' ;;
 		resume) # the resumed claude in the foreground, not a Claude Code background
 			# job that outlives the recording
 			top+=$'claude_background = false\n' ;;
 		hero) # the README's still: every view on the left but Spaces
-			layout=$'width_right = 30\nleft = [{ views = ["files", "git", "search", "github", "databases"] }]\nright = [{ views = ["agents"] }]\n' ;;
+			layout=$'width_right = 30\nleft = [{ views = ["files", "git", "search"] }]\nright = [{ views = ["agents"] }]\n' ;;
 		usage) # usage.sh's made-up sign-ins: the default and a work profile
 			usage=true
 			# only the agents usage.sh makes up: another one installed (agy,

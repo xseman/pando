@@ -671,9 +671,8 @@ func TestStateDropsGoneWorkspaces(t *testing.T) {
 	}
 }
 
-// TestDatabasesConfig adds, renames and drops a [databases] entry through
-// state.set, as the Databases view's connection form does.
-func TestDatabasesConfig(t *testing.T) {
+// TestConfigStaysPrivate saves a config.toml made private without opening it up.
+func TestConfigStaysPrivate(t *testing.T) {
 	cfg := t.TempDir()
 	path := filepath.Join(cfg, "config.toml")
 
@@ -682,27 +681,11 @@ func TestDatabasesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, patch := range []string{
-		`{"databases":{"local":"postgres://app@localhost:5432/app"}}`,
-		`{"databases":{"local":"","shop":"mariadb://root@127.0.0.1:3306/shop"}}`,
-	} {
-		if _, err := d.setState(json.RawMessage(patch)); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	b := mustRead(t, path)
-	if !strings.Contains(b, "[databases]\nshop = \"mariadb://root@127.0.0.1:3306/shop\"") || strings.Contains(b, "local") || len(d.state.Databases) != 1 {
-		t.Fatalf("config.toml:\n%s\nstate %v", b, d.state.Databases)
-	}
-
-	// Made private, as a password written into a URL by hand wants, it
-	// stays private through a save.
 	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := d.setState(json.RawMessage(`{"databases":{"prod":"postgres://app:secret@db/app"}}`)); err != nil {
+	if _, err := d.setState(json.RawMessage(`{"agents":{"my agent":["x"]}}`)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -772,7 +755,6 @@ func TestConfig(t *testing.T) {
 		ResumeJob: map[string][]string{"my agent": {"x", "attach", "{id}"}},
 		StopJob:   map[string][]string{"my agent": {"x", "stop", "{id}"}},
 		ResumeEnv: map[string][]string{"my agent": {"MY_AGENT_HOME"}},
-		Databases: map[string]string{"my db": "postgres://app@localhost:5432/app?sslmode=disable"},
 	}
 	round := filepath.Join(t.TempDir(), "config.toml")
 	mustWrite(t, round, string(c.encode()))

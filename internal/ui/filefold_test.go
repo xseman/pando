@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // foldRanges folds a block to its last line indented deeper, its closing
@@ -165,32 +164,6 @@ func TestFileFolding(t *testing.T) {
 
 	if o := out(); !strings.Contains(o, "y()") {
 		t.Fatalf("unfold all:\n%s", o)
-	}
-}
-
-// Vim's z keys fold: zc, zo, za, zM, zR.
-func TestVimFolds(t *testing.T) {
-	m, _ := editorModel(t, "a.go", foldSrc)
-	m.st.Settings.Vim = true
-	m.pv.gotoLine(m, 4, 0)
-	m.pv.vim.mode = vimNormal
-
-	press(m, "z", "c")
-
-	if !slices.Equal(m.pv.fold.shut, []int{3}) {
-		t.Fatalf("zc: %v", m.pv.fold.shut)
-	}
-
-	press(m, "z", "o", "z", "M")
-
-	if !slices.Equal(m.pv.fold.shut, []int{2, 3}) {
-		t.Fatalf("zo zM: %v", m.pv.fold.shut)
-	}
-
-	press(m, "z", "R")
-
-	if len(m.pv.fold.shut) != 0 || !strings.Contains(ansi.Strip(m.View().Content), "y()") {
-		t.Fatalf("zR: %v", m.pv.fold.shut)
 	}
 }
 

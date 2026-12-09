@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"strconv"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -101,7 +102,7 @@ func (m *Model) blameItem() (text, tip string, run func(*Model) tea.Cmd, ok bool
 
 	run = func(m *Model) tea.Cmd { return m.openShow(g.root, g.b.Hash) }
 
-	return " " + ansi.Truncate(g.b.Author, 20, "…") + ", " + ghAgo(g.b.When) + " ", g.b.Summary, run, true
+	return " " + ansi.Truncate(g.b.Author, 20, "…") + ", " + ago(g.b.When) + " ", g.b.Summary, run, true
 }
 
 // segsWidth is the cells segments take.
@@ -112,4 +113,26 @@ func segsWidth(ss []seg) int {
 	}
 
 	return n
+}
+
+// ago is when as GitHub's page says it, a day or a week at the coarsest.
+func ago(when time.Time) string {
+	d := time.Since(when)
+
+	switch {
+	case when.IsZero():
+		return ""
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return plural(int(d.Minutes()), "minute") + " ago"
+	case d < 24*time.Hour:
+		return plural(int(d.Hours()), "hour") + " ago"
+	case d < 48*time.Hour:
+		return "yesterday"
+	case d < 30*24*time.Hour:
+		return strconv.Itoa(int(d.Hours()/24)) + " days ago"
+	}
+
+	return "on " + when.Format("2 Jan 2006")
 }

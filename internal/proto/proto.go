@@ -71,7 +71,6 @@ type Settings struct {
 	Format    map[string][]string `json:"format" toml:"format"`                       // language to formatter command, the file on stdin
 	FmtSave   bool                `json:"format_on_save" toml:"format_on_save"`       // run that formatter when a file is saved
 	Diags     bool                `json:"lsp_diagnostics" toml:"lsp_diagnostics"`     // language servers run as files open and report their problems
-	Vim       bool                `json:"vim_mode" toml:"vim_mode"`                   // an editor opens in vim's normal mode
 	Crumbs    bool                `json:"breadcrumbs" toml:"breadcrumbs"`             // a file's path under its tab; click a folder to browse it
 	Wrap      bool                `json:"word_wrap" toml:"word_wrap"`                 // editors wrap long lines instead of scrolling them sideways
 	TabSize   int                 `json:"tab_size" toml:"tab_size"`                   // cells a tab takes in editors, and the spaces one indent is with insert_spaces
@@ -165,7 +164,6 @@ type State struct {
 	ResumeJob map[string][]string `json:"resume_job"` // agent to the command that attaches to background job {id}
 	StopJob   map[string][]string `json:"stop_job"`   // agent to the command that stops background job {id}
 	ResumeEnv map[string][]string `json:"resume_env"` // agent to the variables that pick its config, carried into the command that continues it
-	Databases map[string]string   `json:"databases"`  // name to the URL of a database the Databases view lists: a server's, or sqlite:///path
 	Drafts    map[string]string   `json:"drafts"`
 	Editors   map[string]Editors  `json:"editors"` // per workspace: its editor groups and what each had open
 	// Terminals is per workspace: whether its Terminal panel was open, and
@@ -647,7 +645,7 @@ func Instance() string {
 	return ""
 }
 
-// ConfigDir is where config.toml, state.json and the saved prompts live:
+// ConfigDir is where config.toml and state.json live:
 // PANDO_CONFIG_DIR, else the user's config directory.
 func ConfigDir() string {
 	if d := os.Getenv("PANDO_CONFIG_DIR"); d != "" {

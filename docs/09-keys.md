@@ -6,8 +6,7 @@ Every key, by where the focus is. Each command is in the palette
 
 [Focus](#focus) · [Everywhere](#everywhere) · [Lists](#sidebar-lists) ·
 [Views](#views) · [Terminals](#terminals) · [Files](#in-a-file) ·
-[Vim](#vim-mode) · [Pickers](#pickers-menus-questions) ·
-[Mouse](#mouse-and-clipboard)
+[Pickers](#pickers-menus-questions) · [Mouse](#mouse-and-clipboard)
 
 ## Focus
 
@@ -46,7 +45,6 @@ T: also in a terminal; the rest are the shell's there.
 | `ctrl+\`                                               | split: the active tab into a new group on the right     |
 | `alt+t` T                                              | quick open's Sessions (`@idle`, `!claude` narrow)       |
 | `alt+a` T                                              | the next session waiting on you: blocked, failed, done  |
-| `alt+i` T                                              | saved prompts: `⏎` inserts, `alt+⏎` also submits        |
 | `alt+n` T                                              | new tab: a file, a session of the space, new or resumed |
 | `alt+s` T                                              | new session in the space in view                        |
 | `ctrl+pgup` `ctrl+pgdn` T, `ctrl+shift+tab` `ctrl+tab` | previous, next editor                                   |
@@ -75,13 +73,12 @@ worktree, `a` add project, `3` Sessions, `ctrl+n` new file; in a split `ctrl+w`
 - `m`, right click: context menu
 - `ctrl+f`: filter (`⏎` keeps it, `esc` clears); in Sessions `/` too, and
   `⏎` opens the row found
-- `1` `2` `3` `4` `6` `7` `8` `9`: Explorer, Source Control, Sessions, Search, GitHub, Databases, Customizations, Usage
+- `1` `2` `3` `4` `6` `7`: Explorer, Source Control, Sessions, Search, Customizations, Usage
 - `tab`: focus main
 - `b`, `<` `>`: hide this column, narrow or widen it
 - `,`, `?`: settings, help
 - `q`, `esc`: close pando, asking first (sessions keep running)
-- `ctrl+c`: close pando at once, asking first with table edits not
-  submitted (in Explorer: copy)
+- `ctrl+c`: close pando at once (in Explorer: copy)
 
 ## Views
 
@@ -91,8 +88,6 @@ worktree, `a` add project, `3` Sessions, `ctrl+n` new file; in a split `ctrl+w`
 | Source Control | `⏎` stage, unstage, `o` diff, `O` open, `d` discard, `a` `u` stage, unstage all, `U` stage untracked, `c` message, `C` commit, `A` suggest, `S` sync, publish, `B` branch or tag, `t` tree, `{` `}` repository, `r` refresh                                                                                 |
 | Sessions       | `⏎` `l` switch, `/` find, `alt+↑` `alt+↓` reorder, `n` session, `w` worktree, `a` add project, `R` rename, `p` pin, `z` sleep, `x` `d` `del` kill, delete, close, `o` view options, `r` refresh                                                                                                             |
 | Search         | `ctrl+f` `/` `i` query, `ctrl+h` replace, `ctrl+i` include, `⏎` `o` open, `r` `R` replace in file, all, `alt+c` `alt+w` `alt+r` `alt+p` case, word, regex, preserve case, `t` tree, `ctrl+r` rerun, `x` clear, `C` collapse                                                                                 |
-| GitHub         | `⏎` open, `d` pull request diff, `w` worktree (issue: start one), `o` github.com, `y` copy link, `x` mark done, `ctrl+r` refresh, `C` collapse; on an opened page `c` comment, `x` close, `M` merge, `R` ready                                                                                              |
-| Databases      | `⏎` `l` open a table, unfold a source, `t` console, `n` new connection, `e` `D` edit, remove one, `c` `y` copy name, path, `r` `ctrl+r` refresh, `C` collapse; in its form `tab` `↑` `↓` move, `←` `→` change Type and Save, `ctrl+t` test, `⏎` save                                                        |
 | Customizations | `⏎` `l` open a file, unfold a section, `←` `h` fold or go to the section, `a` agent, `c` `y` copy name, path, `r` `ctrl+r` refresh, `C` collapse                                                                                                                                                            |
 | Usage          | `⏎` new sessions start with the profile, `R` `F2` rename, `alt+↑` `alt+↓` reorder, `alt+shift+↑` `alt+shift+↓` reorder agents, `a` switch automatically, `s` sort by use, `r` `ctrl+r` ask again                                                                                                            |
 
@@ -162,46 +157,13 @@ Find box: `⏎` `↓` next, `shift+⏎` `↑` previous, `tab` to replace, where 
 replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
 `alt+r` `alt+p` case, word, regex, preserve case; `esc` closes.
 
-## In a table
-
-A table from the Databases view ([04-preview.md](04-preview.md#tables)):
-
-| Key                                                         | Action                                                                             |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| arrows, `hjkl`, `0` `$`                                     | move a cell; first, last column                                                    |
-| `shift+↑` `shift+↓`, `shift+pgup` `shift+pgdn`, shift+click | select rows: `d` `u` `y` and Set NULL take them                                    |
-| `g` `G`, `pgup` `pgdn` `b` `f`                              | first, last row; a screen                                                          |
-| `[` `]`                                                     | previous, next page                                                                |
-| `ctrl+f`, `tab`                                             | the WHERE box, then ORDER BY: `⏎` applies, `esc` puts them back                    |
-| `s`, a header click                                         | sort by the column: up, down, off                                                  |
-| `⏎`, double click                                           | edit the cell                                                                      |
-| `o`, `ctrl+d`, `d` `del`                                    | add, duplicate, delete the row                                                     |
-| `u` `ctrl+z`                                                | revert the cell's edit, else the row's deletion or the added row                   |
-| `ctrl+s`                                                    | submit the edits                                                                   |
-| `y` `ctrl+c`, `r`                                           | copy the value (selected rows: as TSV), reload                                     |
-| `m`, right click                                            | menu: Set NULL, Revert All, Show Pending SQL, Count Rows, Open Console             |
-| `q` `esc`, `ctrl+w`                                         | close, asking with edits pending; `esc` stops a read, then drops a selection first |
-
-## Vim mode
-
-`vim_mode = true`: editable files open in normal mode; other `ctrl` keys work
-in every mode.
-
-- normal: `h j k l 0 $ w b e gg G` with a count; `i a I A o O` insert; `x D C
-  J p P u`, `ctrl+r` redo, `v` `V` visual, `/` find, `n` `N`, `:` go to line;
-  `d c y` over a motion (`dw`, `d$`, `dgg`) or doubled (`dd cc yy`); `zc`
-  `zo` `za` fold, unfold, toggle, `zM` `zR` all; `esc` with nothing pending
-  closes the editor
-- visual: motions grow the selection, `o` swaps ends, `d x y c s` act on it
-- insert: the editor itself; `esc` back to normal
-
 ## Pickers, menus, questions
 
 - Palette, quick open, menus: `↑` `↓` (`ctrl+p` `ctrl+n`, `tab` `shift+tab`)
   move, `home` `end` first, last row, `pgup` `pgdn` a page, `⏎` runs, `esc` `ctrl+c` close; without a query box `j` `k` move and
   `q` closes. In a path prompt `tab` or `→` takes the suggestion.
 - Every one-line text box (a picker's query, a prompt, a list's filter,
-  Search, find, a table's WHERE and ORDER BY, a form's) takes a file's keys:
+  Search, find, a form's) takes a file's keys:
   `shift`+`←` `→` `home` `end` select, `ctrl+←` `ctrl+→` go by the editor's
   words (`shift` selects), `ctrl+a` selects all, `ctrl+c` copies the
   selection, `ctrl+x` cuts, `ctrl+v` pastes; a key or a paste replaces the

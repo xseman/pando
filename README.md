@@ -93,20 +93,6 @@ VS Code's Source Control beside the session: diffs inline or side by side with w
 <tr>
 <td width="50%" valign="middle">
 
-### GitHub without the browser
-
-Pull requests with their checks, issues and notifications through `gh`. A pull request opens as its rendered description or a diff, or checks out in a worktree of its own.
-
-[Docs →](docs/usage.md#github)
-
-</td>
-<td width="50%">
-    <img src="docs/demo/github.gif" alt="pull requests with their checks, one opened as its rendered description and as a diff, then checked out in a worktree of its own" width="100%">
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
 ### Language servers
 
 An editor, not a pager: references, code actions, rename and completion from any language server you configure.
@@ -135,20 +121,6 @@ Find &amp; replace, format on save, folding, git blame, and drafts that survive 
 <tr>
 <td width="50%" valign="middle">
 
-### Vim mode
-
-`vim_mode = true` turns the editor modal: NORMAL, INSERT, VISUAL and V-LINE, with yanks, puts and changes.
-
-[Docs →](docs/usage.md#editor)
-
-</td>
-<td width="50%">
-    <img src="docs/demo/vim.gif" alt="a method yanked in V-LINE, put above itself, and changed into another one in INSERT" width="100%">
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
 ### Markdown
 
 A README as source, rendered in place, or both side by side scrolling together.
@@ -158,20 +130,6 @@ A README as source, rendered in place, or both side by side scrolling together.
 </td>
 <td width="50%">
     <img src="docs/demo/markdown.gif" alt="a README as source, rendered in place, then both side by side scrolling together" width="100%">
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Tables in a grid
-
-SQLite, Postgres, MariaDB and MySQL: filter, sort, edit, then submit the pending SQL in one transaction.
-
-[Docs →](docs/usage.md#databases)
-
-</td>
-<td width="50%">
-    <img src="docs/demo/databases.gif" alt="a SQLite table sorted, filtered and edited in a grid, the pending SQL submitted in one transaction, then sqlite3 in the terminal and the form that adds a server" width="100%">
 </td>
 </tr>
 <tr>
@@ -224,7 +182,6 @@ Laid out like VS Code: editor groups, a bottom panel, draggable views, VS Code's
 - **Search**: workspace search &amp; replace through `rg`.
 - **Revisions**: a file's history stepped through as diffs.
 - **Customizations**: an agent's skills, instructions, hooks, MCP servers and plugins in this worktree.
-- **Saved prompts**: `alt+i` picks one from `~/.config/pando/prompts/`.
 - **CLI and API**: JSON over a unix socket; `pando skill` prints the guide an agent reads first.
 - **Instances**: `pando --instance work` runs a separate pando.
 - **Self-update**: verified against the release's checksums, on Linux and macOS.
@@ -256,9 +213,7 @@ Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
 
 | Tool                                            | For             |
 | ----------------------------------------------- | --------------- |
-| `gh`                                            | GitHub          |
 | `rg`                                            | search          |
-| `sqlite3` (3.37+), `psql`, `mariadb` or `mysql` | databases       |
 | `gopls` or another language server              | the editor      |
 | `claude`, `codex`, `gemini` or `opencode`       | commit messages |
 | a Nerd Font; _Symbols Nerd Font Mono_ is enough | icons           |

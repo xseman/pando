@@ -99,7 +99,7 @@ func (m *Model) saveDrafts() tea.Cmd {
 	live := map[string]bool{}
 
 	for _, e := range eds {
-		if e.kind != pvFile || e.cell != nil { // a table cell's value goes with its table
+		if e.kind != pvFile {
 			continue
 		}
 
@@ -275,9 +275,8 @@ func (m *Model) saveAs(i int, path string, then func(m *Model) tea.Cmd) tea.Cmd 
 
 	was := *p
 	// The path decides the formatter and the lexer, so it goes on first;
-	// format_on_save then runs the way an ordinary ⌃s runs it. A table
-	// cell's value saved as a file is that file's now.
-	p.path, p.name, p.draft, p.cell = path, "", "", nil
+	// format_on_save then runs the way an ordinary ⌃s runs it.
+	p.path, p.name, p.draft = path, "", ""
 	note := ""
 
 	if onScreen && m.st.Settings.FmtSave && m.canFormat(path) {
@@ -287,7 +286,7 @@ func (m *Model) saveAs(i int, path string, then func(m *Model) tea.Cmd) tea.Cmd 
 	}
 
 	if err := p.buf.save(path, true); err != nil {
-		p.path, p.name, p.draft, p.cell = was.path, was.name, was.draft, was.cell // nothing was written: stay untitled
+		p.path, p.name, p.draft = was.path, was.name, was.draft // nothing was written: stay untitled
 		return flash(err.Error(), true)
 	}
 

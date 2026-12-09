@@ -83,7 +83,7 @@ func custModel(t *testing.T) (m *Model, home string) {
 }
 
 // custShow opens the view and scans.
-func custShow(m *Model) { dbDo(m, m.showView(viewCustom)) }
+func custShow(m *Model) { runInto(m, m.showView(viewCustom)) }
 
 // custNames are the names of the entries of a section's scope.
 func custNames(s *custScan, sec, scope int) []string {
@@ -352,7 +352,7 @@ func custUnfold(m *Model, sec int) {
 func TestCustomizationsView(t *testing.T) {
 	m, home := custModel(t)
 
-	dbKey(m, "8")
+	pressInto(m, "6")
 
 	out := checkWidths(t, m)
 	for _, want := range []string{"Sessions  Customizations", "claude ▾", "Skills", "Instructions", "MCP Servers", "Plugins"} {
@@ -399,7 +399,7 @@ func TestCustomizationsView(t *testing.T) {
 	}
 
 	// A filter unfolds what it matches and drops the rest.
-	dbDo(m, m.startFilter(viewCustom))
+	runInto(m, m.startFilter(viewCustom))
 	typeText(m, "deep")
 
 	rows := m.cu.rows(m)
@@ -420,7 +420,7 @@ func TestCustomizationsFollowSession(t *testing.T) {
 
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "c1", Workspace: m.ws, Agent: "codex"}})
 	m.sess = "c1"
-	dbDo(m, m.cu.shown(m))
+	runInto(m, m.cu.shown(m))
 
 	if m.cu.tgt.agent != "codex" || m.cu.got == nil || m.cu.got[custSkills][0][0].name != "git-commit" {
 		t.Fatalf("codex: %+v", m.cu.tgt)
@@ -431,7 +431,7 @@ func TestCustomizationsFollowSession(t *testing.T) {
 	}
 
 	m.sess = "s1" // a shell
-	dbDo(m, m.cu.shown(m))
+	runInto(m, m.cu.shown(m))
 
 	if m.cu.tgt.agent != "codex" {
 		t.Fatalf("a shell changed it: %+v", m.cu.tgt)
@@ -444,9 +444,9 @@ func TestCustomizationsFollowSession(t *testing.T) {
 	s := m.session("s1")
 	s.Program, s.Env = "claude", []string{"CLAUDE_CONFIG_DIR=" + alt}
 	m.sess = "c1"
-	dbDo(m, m.cu.shown(m))
+	runInto(m, m.cu.shown(m))
 	m.sess = "s1"
-	dbDo(m, m.cu.shown(m))
+	runInto(m, m.cu.shown(m))
 
 	if m.cu.tgt.agent != "claude" || m.cu.tgt.conf != alt || !slices.Equal(custNames(m.cu.got, custSkills, 0), []string{"work"}) {
 		t.Fatalf("a profile's claude: %+v", m.cu.tgt)
@@ -455,7 +455,7 @@ func TestCustomizationsFollowSession(t *testing.T) {
 	// The picker lists what is installed, and a pick stands.
 	m.focus = m.colOf(viewCustom)
 	m.modal = nil
-	dbDo(m, m.cu.pick(m))
+	runInto(m, m.cu.pick(m))
 
 	if m.modal == nil {
 		t.Fatal("no picker")
@@ -466,7 +466,7 @@ func TestCustomizationsFollowSession(t *testing.T) {
 	for _, it := range m.modal.items {
 		if it.label == "codex" {
 			m.modal = nil
-			dbDo(m, it.run(m))
+			runInto(m, it.run(m))
 
 			picked = true
 		}
@@ -476,7 +476,7 @@ func TestCustomizationsFollowSession(t *testing.T) {
 		t.Fatalf("picked %v: %+v", picked, m.cu.tgt)
 	}
 
-	dbDo(m, m.cu.shown(m))
+	runInto(m, m.cu.shown(m))
 
 	if m.cu.tgt.agent != "codex" {
 		t.Fatalf("the pick did not stand: %+v", m.cu.tgt)
@@ -549,7 +549,7 @@ func TestCustomizationsTab(t *testing.T) {
 		t.Fatal("3 does not bring Sessions back")
 	}
 
-	dbDo(m, m.showView(viewCustom))
+	runInto(m, m.showView(viewCustom))
 	click(m, rc.x+3, top, tea.MouseLeft)
 
 	if !m.shown(viewAgents) {
@@ -562,7 +562,7 @@ func TestCustomizationsTab(t *testing.T) {
 	m.mouseAt = time.Time{} // the mouse gone: each view has actions of its own
 
 	header := func(v view) string {
-		dbDo(m, m.showView(v))
+		runInto(m, m.showView(v))
 
 		return m.sideTitle(s) + "\n" + strings.Split(checkWidths(t, m), "\n")[top]
 	}
@@ -605,7 +605,7 @@ func TestCustomizationsRows(t *testing.T) {
 	m, home := custModel(t)
 	mustWrite(t, filepath.Join(home, ".claude", "skills", "a-longer-skill", "SKILL.md"), "---\ndescription: Long one\n---\n")
 
-	dbKey(m, "8")
+	pressInto(m, "6")
 	custUnfold(m, custHooks)
 	custUnfold(m, custRules)
 
@@ -667,15 +667,15 @@ func bodyY(t *testing.T, m *Model, s string) int {
 // dbDoClick clicks and runs what the click starts.
 func dbDoClick(m *Model, x, y int) {
 	_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	dbDo(m, cmd)
+	runInto(m, cmd)
 	m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 }
 
 // TestCustomizationsAbsent holds that the tab stays out where no agent is
-// installed: 8 does nothing, the header and the palette do not list it.
+// installed: 6 does nothing, the header and the palette do not list it.
 func TestCustomizationsAbsent(t *testing.T) {
 	m := testModel(t)
-	press(m, "8")
+	press(m, "6")
 
 	if m.shown(viewCustom) || strings.Contains(checkWidths(t, m), "Sessions  Customizations") {
 		t.Fatal("shown without an agent")
@@ -684,4 +684,19 @@ func TestCustomizationsAbsent(t *testing.T) {
 	if slices.ContainsFunc(m.viewItems(), func(it item) bool { return strings.Contains(it.label, "Customizations") }) {
 		t.Fatal("in the palette without an agent")
 	}
+}
+
+// runInto runs cmd and hands the model what it answers.
+func runInto(m *Model, cmd tea.Cmd) {
+	for _, msg := range runAll(cmd) {
+		if msg != nil {
+			m.Update(msg)
+		}
+	}
+}
+
+// pressInto presses k and runs its command.
+func pressInto(m *Model, k string) {
+	_, cmd := m.Update(keyMsg(k))
+	runInto(m, cmd)
 }

@@ -1,6 +1,6 @@
 # Git
 
-How `internal/git` runs git and gh: projects and worktrees, status, staging
+How `internal/git` runs git: projects and worktrees, status, staging
 selected lines, branches, commits. No libgit2: every feature is a git command
 whose output is parsed once.
 
@@ -9,7 +9,7 @@ whose output is parsed once.
 `Run` is `git -C root …` with a 60 s timeout, `GIT_TERMINAL_PROMPT=0` (a
 credential prompt fails instead of hanging), `GIT_OPTIONAL_LOCKS=0` and
 `LANGUAGE=en` (its messages English in any locale, as VS Code's).
-Every failure, git's or gh's, is a `*git.Error` carrying the arguments, stderr
+Every failure is a `*git.Error` carrying the arguments, stderr
 (its `Error()` text) and the exit status. Test the status, never the message:
 
 ```go
@@ -169,9 +169,7 @@ leading dashes go, so "fix the login?" makes `fix-the-login-`.
   `Message`: one commit's, for a drawer line's tip and copy.
 - `Compare`: `diff --name-status -z -M RANGE` (`parseNameStatus`, fuzzed);
   `CompareDiff` one file of it, a rename with its source. `CommitRange` is a
-  commit's own range, from the empty tree for a root commit. `FetchPR` reads
-  base and head with `gh pr view`, fetches both from the remote whose URL ends
-  in the PR's `owner/repo`, and returns `REMOTE/base...head`.
+  commit's own range, from the empty tree for a root commit.
 - `Sync`: `pull --rebase --autostash`, then `push`.
 - `Publish`: `remote add` when given a URL, then `push -u REMOTE HEAD`.
   Commit & Sync publishes instead while the branch has no upstream.
@@ -185,18 +183,7 @@ leading dashes go, so "fix the login?" makes `fix-the-login-`.
 
 ## GitHub
 
-`github.go` holds every gh call. `GH` runs gh in the workspace (gh finds the
-repository by its remotes) with the 60 s timeout and `GH_PROMPT_DISABLED=1`;
-JSON decodes straight into structs. `GHLogin` and `PublishGitHub` run gh
-directly, without the timeout.
-
-- `PullRequests`, `Issues`: `pr list` / `issue list --json …`.
-- `Notifications`: `api repos/{owner}/{repo}/notifications`.
-- `CheckoutPR`: `pr checkout N --branch B`, never `--force` (it would reset an
-  existing branch).
-- `PublishGitHub`: `repo create NAME --public|--private --source ROOT
-  --remote origin --push`.
-- `Item.Checks` sums the check rollup as VS Code does: fail, else pending,
-  else pass.
-
-Tests run a fake gh from `PATH` that logs its arguments (`fakeGH`).
+`github.go` holds the gh calls, run without the timeout: `HasGH`, `GHLogin`
+and `PublishGitHub` (`repo create NAME --public|--private --source ROOT
+--remote origin --push`), which Source Control offers a repository with no
+remote.

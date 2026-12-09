@@ -338,3 +338,15 @@ type boxDrag struct {
 	box *textBox
 	x0  int
 }
+
+// boxStyles keep a box's text in its color without the keyboard, as VS
+// Code's inputs do: bubbles' turns ANSI 7, unreadable on a light theme. The
+// placeholder takes input.placeholderForeground's, as inputStyles gives it.
+func boxStyles(st textinput.Styles) textinput.Styles {
+	st.Blurred.Text = st.Focused.Text
+	st.Focused.Placeholder, st.Blurred.Placeholder = fg(pal.descFg), fg(pal.descFg)
+	st.Cursor.Color = nil // the text's: ANSI 7 is near white on a light theme
+	st.Focused.Prompt, st.Blurred.Prompt = plain, plain
+
+	return st
+}

@@ -120,7 +120,6 @@ var keybindings = []keybinding{
 	// VS Code's Split Editor; a terminal keeps ⌃\, its quit signal.
 	{keys: []string{`ctrl+\`}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.splitEditor(sideRight) }},
 	{keys: []string{"alt+t"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.agentNavigator() }},
-	{keys: []string{"alt+i"}, when: ctxAny, run: func(*Model, string) tea.Cmd { return readPrompts }},
 	{keys: []string{"alt+n"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.newTabMenu() }},
 	{keys: []string{"alt+s"}, when: ctxAny, cond: func(m *Model) bool { return m.ws != "" }, run: func(m *Model, _ string) tea.Cmd { return m.harnessPicker(m.ws) }},
 	{keys: []string{"alt+a"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.nextAlarm() }},
@@ -139,10 +138,6 @@ var keybindings = []keybinding{
 	{keys: []string{"f10"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.manageMenu(0, 0) }},
 	{keys: []string{"ctrl+shift+v"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.toggleRendered() }},
 	{keys: []string{"ctrl+enter"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd {
-		if m.pv.composing { // the box at the end of a page of GitHub: its text is sent, not the staged changes
-			return m.pv.ghSend(m, "")
-		}
-
 		return m.scm.commit(m)
 	}},
 	{keys: []string{"ctrl+tab"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.cycleEditor(1) }},

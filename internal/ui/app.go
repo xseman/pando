@@ -20,7 +20,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -38,8 +37,6 @@ const (
 	viewAgents
 	viewSearch
 	viewTerm
-	viewGitHub // pull requests, issues and notifications through gh, where it is installed
-	viewDB     // the worktree's SQLite files and the servers it names, through their clients, where one is installed
 	viewCustom // what one agent loads in the worktree, where an agent it knows is installed: a tab in Sessions' header, in no column
 	viewUsage  // the agents' plan limits by sign-in, while usage is on and an account is known: a tab in Sessions' header too
 )
@@ -49,15 +46,12 @@ const (
 func headed(v view) bool { return v == viewCustom || v == viewUsage }
 
 var (
-	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "GitHub", "Databases", "Customizations", "Usage"}
-	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "github", "databases", "customizations", "usage"} // values of settings.left and settings.right
+	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "Customizations", "Usage"}
+	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "customizations", "usage"} // values of settings.left and settings.right
 	// showKeys show each view from anywhere where there is such a key, else
 	// from a sidebar: the Terminal's toggles the panel.
-	showKeys = []string{"^⇧e", "^⇧g", "3", "^⇧f", "^`", "6", "7", "8", "9"}
+	showKeys = []string{"^⇧e", "^⇧g", "3", "^⇧f", "^`", "6", "7"}
 )
-
-// hasGH reports gh on the PATH, which the GitHub view needs; tests turn it off.
-var hasGH = git.HasGH
 
 // onMain is the focus of the main area, onPanel the terminal panel under it;
 // sidebar columns are focused by index.
@@ -104,8 +98,8 @@ func railW() int { return actW() }
 type drag struct {
 	kind    int
 	col     int    // dragDivider: the column being resized; dragProfile: the account being moved, an index in Usage.Accounts; dragAgent: the agent, an index in usageAgents
-	pane    string // dragPane: Git drawer title, or GitHub section title with v viewGitHub
-	v       view   // dragTab: the tab being dragged; dragPane: viewGit or viewGitHub
+	pane    string // dragPane: Git drawer title
+	v       view   // dragTab: the tab being dragged; dragPane: viewGit
 	proj    string // dragRow: the project being moved in the Sessions list
 	sess    string // dragRow: the session being moved under its worktree instead
 	ws      string // dragRow: the worktree being moved under its project instead
@@ -172,12 +166,11 @@ type Model struct {
 	profileOn map[string]string  // per session ID, the profile its row and title name (profileOf); nil since state or sessions last came
 	chips     map[chipKey][2]seg // per agent, profile and column, its chip on a session's row (profileChip); nil since state, sessions, Usage or the background last came
 	ws, sess  string
-	focus     int                  // a column index or onMain
-	recent    []int                // per view: when it was last shown; a column shows its most recent tab
-	savedWs   string               // the workspace the daemon was last told about
-	savedEds  proto.Editors        // the open editors the daemon was last told about
-	waiting   map[string][]preview // table tabs with edits, and cell editors typed in, left in a workspace: no draft keeps them
-	savedTerm proto.Terminal       // the workspace's Terminal panel, as this TUI last told the daemon
+	focus     int            // a column index or onMain
+	recent    []int          // per view: when it was last shown; a column shows its most recent tab
+	savedWs   string         // the workspace the daemon was last told about
+	savedEds  proto.Editors  // the open editors the daemon was last told about
+	savedTerm proto.Terminal // the workspace's Terminal panel, as this TUI last told the daemon
 
 	savedDrafts map[string]string // per draft key: the unsaved text the daemon was last told about
 	branchSeen  string            // the open worktree's branch the worktree list was last reloaded for
@@ -234,13 +227,6 @@ type Model struct {
 	maxed     bool      // the active group fills the editor area, the others waiting
 
 	filters   [viewUsage + 1]filter // per view
-	gh        ghView
-	ghPages   map[string]ghCached        // the pages of pull requests and issues seen, shown again while they are fetched
-	ghDrafts  map[string]*textarea.Model // each page's comment box, kept with what was typed in it when the page closes
-	ghUser    string                     // who gh is signed in as: the comments that tag them are marked
-	hasGH     bool                       // gh is installed: the GitHub view shows
-	db        dbView
-	hasDB     bool // a database client is installed: the Databases view shows
 	cu        customView
 	hasCustom bool // an agent it knows is installed: Sessions' header has its tab
 	us        usageView
@@ -298,9 +284,6 @@ type Model struct {
 	sr  searchView
 
 	lastCommand string // the command palette entry run last, listed first next time
-	lastPrompt  string // the saved prompt inserted last, listed first next time
-	vimReg      string // vim_mode: the unnamed register, shared by every editor
-	vimRegLine  bool   // what it holds was yanked line-wise, so p pastes it as lines
 	pv          preview
 	ptab        panelTab  // the bottom panel's tab: Terminal, Problems, References, Output
 	probs, refs *peek     // the panel's Problems and References; nil for none
@@ -530,8 +513,6 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 		st: st, wss: wss, sessions: ss, recent: make([]int, len(viewKeys)), dark: true, events: events,
 		inputs: make(chan proto.InputParams, 512), mouseY: -1, edIdx: -1, navAt: -1, sashAt: noSash,
 		ambiguous:  true, // until the terminal answers that it disambiguates keys
-		hasGH:      hasGH(),
-		hasDB:      hasDB(),
 		hasCustom:  hasCustom(st),
 		diagIn:     newDiagBox(),
 		logIn:      newLogBox(),
@@ -552,7 +533,6 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 	m.ag.l.sel = -1
 	m.scm.init()
 	m.sr.init()
-	m.gh.init()
 	m.switchWorkspace(ws) // attaches the Terminal panel too; Init starts a shell when it found none
 
 	m.ag.collapsed, m.ag.folded = map[string]bool{}, nil // after the switch: its reveal must not unfold what was left folded
@@ -575,24 +555,13 @@ func (m *Model) Init() tea.Cmd {
 	// m.pv is the editor New restored for the workspace; its content loads here.
 	cmds := []tea.Cmd{
 		waitEvent(m.events), tick(), tea.RequestBackgroundColor, tea.RequestForegroundColor,
-		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), checkFont(), m.ensureTerm(), m.gh.shown(m), m.loadGHUser(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
+		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), checkFont(), m.ensureTerm(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
 	}
 	if m.open != "" { // over the restored editor, whose answer is then for another
 		cmds = append(cmds, m.openSpec(m.open))
 	}
 
 	return tea.Batch(cmds...)
-}
-
-// ghUserMsg is who gh is signed in as, which `gh api user` tells once.
-type ghUserMsg string
-
-func (m *Model) loadGHUser() tea.Cmd {
-	if !m.hasGH {
-		return nil
-	}
-
-	return func() tea.Msg { return ghUserMsg(git.GHLogin()) }
 }
 
 func hexColor(c color.Color) string {
@@ -880,18 +849,10 @@ func (m *Model) allCols() []col {
 		}
 	}
 
-	if !m.hasGH { // no gh, no GitHub view
-		out = removeView(out, viewGitHub)
-	}
-
-	if !m.hasDB {
-		out = removeView(out, viewDB)
-	}
-
 	out = removeView(removeView(out, viewCustom), viewUsage)
 
 	for v, ok := range seen {
-		if view(v) == viewGitHub && !m.hasGH || view(v) == viewDB && !m.hasDB || headed(view(v)) {
+		if headed(view(v)) {
 			continue
 		}
 
@@ -1408,16 +1369,12 @@ func (m *Model) listBar(v view, y int) (listBar, bool) {
 	switch v {
 	case viewFiles:
 		b = listBar{geo: func() vbar { return vbar{len(m.ex.nodes), m.bodyH(viewFiles), m.ex.l.top} }, to: func(top int) tea.Cmd { m.ex.l.top = top; return nil }}
-	case viewDB:
-		b = listBar{geo: func() vbar { return vbar{len(m.db.rows(m)), m.bodyH(viewDB), m.db.l.top} }, to: func(top int) tea.Cmd { m.db.l.top = top; return nil }}
 	case viewCustom:
 		b = listBar{geo: func() vbar { return vbar{len(m.cu.rows(m)), m.bodyH(viewCustom), m.cu.l.top} }, to: func(top int) tea.Cmd { m.cu.l.top = top; return nil }}
 	case viewUsage:
 		b = listBar{geo: func() vbar { return vbar{len(m.us.rows(m)), m.bodyH(viewUsage), m.us.l.top} }, to: func(top int) tea.Cmd { m.us.l.top = top; return nil }}
 	case viewAgents:
 		return m.ag.bar(m, y)
-	case viewGitHub:
-		return m.gh.bar(m, y)
 	case viewSearch:
 		hh := m.sr.headH()
 		b = listBar{row: -hh, geo: func() vbar { return vbar{len(m.sr.rows()), max(m.bodyH(viewSearch)-hh, 0), m.sr.l.top} }, to: func(top int) tea.Cmd { m.sr.l.top = top; return nil }}
@@ -1544,10 +1501,6 @@ func (m *Model) showView(v view) tea.Cmd {
 	switch v {
 	case viewGit:
 		return tea.Batch(m.scm.loadDrawers(m), m.fetchScreen())
-	case viewGitHub:
-		return tea.Batch(m.gh.ensure(m), m.fetchScreen())
-	case viewDB:
-		return tea.Batch(m.db.ensure(m), m.fetchScreen())
 	case viewCustom:
 		return tea.Batch(m.cu.ensure(m), m.fetchScreen())
 	case viewUsage:
@@ -1999,11 +1952,11 @@ func (m *Model) terminalItems() []item {
 }
 
 // dirtyEditors counts the open editors with unsaved text, in every group.
-func (m *Model) dirtyEditors() (n int) { // a table's edits and a cell's value are tableEdits
+func (m *Model) dirtyEditors() (n int) {
 	m.eachGroup(func() {
-		n += b2i(m.pv.dirty() && m.pv.tbl == nil && m.pv.cell == nil)
+		n += b2i(m.pv.dirty())
 		for _, e := range m.editors {
-			if e.dirty() && e.tbl == nil && e.cell == nil && e.id() != m.pv.id() {
+			if e.dirty() && e.id() != m.pv.id() {
 				n++
 			}
 		}
@@ -2022,7 +1975,7 @@ func (m *Model) saveAll() {
 		}
 
 		for _, e := range m.editors {
-			if e.dirty() && !e.untitled() && e.buf != nil { // a table's edits are submitted, not saved
+			if e.dirty() && !e.untitled() && e.buf != nil {
 				_ = e.buf.save(e.path, false) // best effort on the way out
 			}
 		}
@@ -2201,16 +2154,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 
 	case viewTerm: // its buttons are in its tab strip
 
-	case viewGitHub:
-		add(icPRNew, "Create Pull Request", func(m *Model) tea.Cmd { return m.ghTerminal("gh pr create") })
-		add(icRefresh, "Refresh  ^r", m.gh.refresh)
-		add(icCollapse, "Collapse All  C", func(m *Model) tea.Cmd { m.gh.collapseAll(); return nil })
-
-	case viewDB:
-		add(icAdd, "New Connection…  n", m.db.newConn)
-		add(icRefresh, "Refresh  r", m.db.refresh)
-		add(icCollapse, "Collapse All  C", func(m *Model) tea.Cmd { m.db.collapseAll(); return nil })
-
 	case viewCustom:
 		add(icRefresh, "Refresh  r", m.cu.refresh)
 		add(icCollapse, "Collapse All  C", func(m *Model) tea.Cmd { m.cu.collapseAll(); return nil })
@@ -2326,16 +2269,6 @@ func (m *Model) switchWorkspace(path string) tea.Cmd {
 	m.savedDrafts = nil
 	open := m.termOpen()
 
-	if m.waiting == nil {
-		m.waiting = map[string][]preview{}
-	}
-
-	var left []preview // every group's, until it shows again
-
-	m.eachGroup(func() {
-		left = append(left, slices.DeleteFunc(slices.Clone(m.editors), func(e preview) bool { return !unsent(e) })...)
-	})
-	m.waiting[m.ws] = left
 	m.scm.cmps[m.ws] = m.scm.cmp
 	m.ws = path
 	m.ex.setRoot(m, path)
@@ -2343,8 +2276,6 @@ func (m *Model) switchWorkspace(path string) tea.Cmd {
 	m.scm.cmp, m.scm.cmpSel = m.scm.cmps[path], "" // each project compares on its own
 	m.sr.clear()
 	m.probs, m.refs = nil, nil
-	m.gh.sync(m) // another project's repository: its own lists
-	hub := m.gh.shown(m)
 	m.lsps.reset(path) // the servers belong to the workspace they indexed
 	m.dropDiags()
 	m.editors, m.edIdx, m.nav, m.navAt = nil, -1, nil, -1 // editors of another worktree
@@ -2365,14 +2296,6 @@ func (m *Model) switchWorkspace(path string) tea.Cmd {
 	unfolded := m.ag.reveal(m, path) // once the session it shows is on screen: an asleep one takes its project on top
 
 	restored := m.restoreEditors()
-	if back := m.waiting[path]; len(back) > 0 { // the tables and values it left unsent, after its files
-		delete(m.waiting, path)
-		m.editors = append(m.editors, back...)
-
-		if m.edIdx < 0 {
-			restored = m.restore(back[0])
-		}
-	}
 	// A session over the editor is what shows, the tabs waiting in the strip.
 	m.preview = m.preview && m.sess == ""
 	// The panel as this workspace left it: open or shut, maximized or not,
@@ -2386,7 +2309,7 @@ func (m *Model) switchWorkspace(path string) tea.Cmd {
 		m.fixFocus()
 	}
 
-	return tea.Batch(saved, unfolded, restored, m.loadDrafts(), m.ensureTerm(), hub, m.db.shown(m), m.cu.shown(m))
+	return tea.Batch(saved, unfolded, restored, m.loadDrafts(), m.ensureTerm(), m.cu.shown(m))
 }
 
 // nextTab is the session a closed tab hands its focus to: the tab left of it,
@@ -2489,10 +2412,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	_, cmd := m.update(msg)
 	cmd = tea.Batch(cmd, m.prune())
-
-	if m.pv.transient && m.pv.tbl != nil && len(m.pv.tbl.edits) > 0 { // an edited table keeps its tab, as an edited file does
-		m.pin()
-	}
 
 	m.noteFx()
 	m.noteDiags()
@@ -2615,7 +2534,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.ex.rebuild(m)
 		m.scm.fit(m) // the box learns its width when drawn: a resize rewraps it
-		cmds := []tea.Cmd{tick(), m.blink(), m.tickGit(), m.scm.saveDraft(m), m.scm.tickDrawers(m), m.gh.shown(m), m.db.shown(m), m.cu.shown(m), m.saveWorkspace(), m.saveEditors(), m.saveTerm(), m.saveDrafts()}
+		cmds := []tea.Cmd{tick(), m.blink(), m.tickGit(), m.scm.saveDraft(m), m.scm.tickDrawers(m), m.cu.shown(m), m.saveWorkspace(), m.saveEditors(), m.saveTerm(), m.saveDrafts()}
 		m.eachGroup(func() { cmds = append(cmds, m.pv.reloadIfLive(m)) }) // what every group shows
 		// ponytail: other projects' branches come back every 30 s, one git call
 		// per project; watch their HEADs if that lags.
@@ -2846,66 +2765,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case quickTextMsg:
 		return m, msg.q.onText(m, msg.searchMsg)
 
-	case ghMsg:
-		m.gh.onMsg(m, msg)
-		return m, nil
-
-	case dbFilesMsg:
-		m.db.onFiles(m, msg)
-		return m, nil
-
-	case dbObjsMsg:
-		return m, m.db.onObjs(m, msg)
-
 	case custMsg:
 		m.cu.onScan(m, msg)
 		return m, nil
-
-	case tableMsg:
-		return m, m.onTableLoad(msg)
-	case connTestMsg:
-		msg.f.onTest(msg)
-		return m, nil
-
-	case tableDoneMsg:
-		return m, m.onTableDone(msg)
-
-	case dbPasswordMsg:
-		m.db.sync(m)
-
-		if msg.pw != "" {
-			m.db.passwords[msg.id] = msg.pw
-		}
-
-		cmd := m.db.read(m, msg.id)
-		if msg.err != nil {
-			cmd = tea.Batch(cmd, flash("keyring: "+errLine(msg.err.Error()), true))
-		}
-
-		return m, cmd
-
-	case consoleMsg:
-		return m, tea.Batch(m.showTerminal(), m.spawn(m.ws, termAgent, msg.argv, "", nil))
-
-	case ghDoneMsg:
-		return m, m.gh.onDone(m, msg)
-	case ghUserMsg:
-		m.ghUser = string(msg)
-		m.pv.mdLines, m.pv.mdShown = nil, 0 // a page open is laid out again, with the comments that tag them marked
-
-		return m, nil
-
-	case ghSentMsg:
-		return m, m.onGHSent(msg)
-	case ghShownMsg:
-		if msg.err != nil {
-			return m, flash("commit: "+ghErrLine(msg.err), true)
-		}
-
-		return m, m.openShow(msg.root, msg.oid)
-
-	case ghCheckoutMsg:
-		return m, m.onGHCheckout(msg)
 
 	case refsMsg:
 		return m, m.scm.onRefs(m, msg)
@@ -2974,16 +2836,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case focusSessionMsg:
 		m.focus = onMain
 		return m, m.switchSession(string(msg))
-
-	case promptsMsg:
-		if msg.err != nil {
-			m.flash("prompts: "+msg.err.Error(), true)
-			return m, nil
-		}
-
-		m.showPrompts(msg.prompts)
-
-		return m, nil
 
 	case flashMsg:
 		m.flash(msg.text, msg.err)
@@ -3080,14 +2932,6 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		cmd = t.find.input.Update(msg)
 		cmd = tea.Batch(cmd, t.search(m, id, 2))
 
-	case m.pv.composing && m.focus == onMain:
-		*m.pv.compose, cmd = m.pv.compose.Update(msg)
-		m.pv.relayout(m)
-
-	case m.pv.tableBox() && m.focus == onMain:
-		in := m.pv.tbl.input()
-		cmd = in.Update(msg)
-
 	case m.pv.find.editing && m.pv.repl.Focused():
 		cmd = m.pv.repl.Update(msg)
 	case m.pv.find.editing:
@@ -3151,6 +2995,21 @@ func reconnect() tea.Cmd {
 
 		return reconnectMsg{ch, err}
 	})
+}
+
+// errLine is the line of a message worth a flash, which is one row: git's
+// fatal: line when there is one, then its error: line, else the first.
+func errLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	for _, prefix := range []string{"fatal: ", "error: "} {
+		for _, l := range lines {
+			if strings.HasPrefix(l, prefix) {
+				return l
+			}
+		}
+	}
+
+	return lines[0]
 }
 
 // flash shows text in the status bar for a while: the line of it worth
@@ -3314,12 +3173,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "q":
 		return m.confirmQuit()
 	case "ctrl+c":
-		switch {
-		case v == viewFiles: // Explorer's Copy, as VS Code's; q and esc still quit
-			break
-		case m.tableEdits() > 0: // no draft keeps them: ask, as q does
-			return m.confirmQuit()
-		default:
+		if v != viewFiles { // Explorer's Copy, as VS Code's; q and esc still quit
 			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
 		}
 
@@ -3332,27 +3186,13 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return cmd
 
 	case "6": // 5 is the terminal's; the view numbers skip it
-		if !m.hasGH {
-			return nil
-		}
-
-		return m.showView(viewGitHub)
-
-	case "7":
-		if !m.hasDB {
-			return nil
-		}
-
-		return m.showView(viewDB)
-
-	case "8":
 		if !m.hasCustom {
 			return nil
 		}
 
 		return m.showView(viewCustom)
 
-	case "9":
+	case "7":
 		if !m.hasUsage() {
 			return nil
 		}
@@ -3412,10 +3252,6 @@ func (m *Model) viewKey(v view, k tea.KeyPressMsg) tea.Cmd {
 		return m.scm.key(m, k)
 	case viewSearch:
 		return m.sr.key(m, k)
-	case viewGitHub:
-		return m.gh.key(m, k)
-	case viewDB:
-		return m.db.key(m, k)
 	case viewCustom:
 		return m.cu.key(m, k)
 	case viewUsage:
@@ -3469,10 +3305,6 @@ func (m *Model) refilter(v view) {
 		m.scm.tops = map[string]int{}
 		m.scm.build(m)
 
-	case viewGitHub:
-		m.gh.l.top = 0
-	case viewDB:
-		m.db.l.top = 0
 	case viewCustom:
 		m.cu.l.top = 0
 	case viewUsage:
@@ -4002,10 +3834,6 @@ func (m *Model) viewMouse(v view, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 		return m.panelMouse(msg, x, y-termStripH)
 
-	case viewGitHub:
-		return m.gh.mouse(m, msg, y)
-	case viewDB:
-		return m.db.mouse(m, msg, y)
 	case viewCustom:
 		return m.cu.mouse(m, msg, y)
 	case viewUsage:
@@ -4025,10 +3853,6 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 
 	switch d.kind {
 	case dragPane:
-		if d.v == viewGitHub {
-			return m.gh.dragPane(m, d, mo.Y, release)
-		}
-
 		return m.scm.dragPane(m, d, mo.Y, release)
 
 	case dragSelect:
@@ -4250,12 +4074,9 @@ func (m *Model) View() tea.View {
 			v.Cursor = appCursor(m.mainX()+m.term.scr.CursorX, b+m.mainY()+m.headH()+m.stripH()+m.term.scr.CursorY, m.term.scr.CursorStyle)
 		}
 
-	case m.focus == onMain && m.showsPreview() && !m.pv.scrollOnly(m) && m.pv.kind != pvGH && m.peekH() == 0: // a page's cursor is its tinted row; the References inline have the keys
+	case m.focus == onMain && m.showsPreview() && !m.pv.scrollOnly(m) && m.peekH() == 0: // the References inline have the keys
 		if x, y, ok := m.pv.cursor(m.pvW(), m.pvH()); ok {
 			v.Cursor = tea.NewCursor(m.mainX()+x, b+m.mainY()+m.headH()+m.stripH()+y)
-			if m.pv.vimOn(m) && m.pv.vim.mode == vimInsert {
-				v.Cursor.Shape = tea.CursorBar // block in normal mode, a bar while inserting
-			}
 		}
 	}
 
@@ -4288,8 +4109,7 @@ func (m *Model) divider(i int) string {
 
 // sash is a divider the mouse drags to resize: a column's edge toward the
 // editor (col, its index), the bottom Terminal panel's title row, the header
-// of an open Source Control drawer or GitHub section (v and pane, as its
-// dragPane names them), or the divider of a split between editor groups.
+// of an open Source Control drawer (v and pane, as its dragPane names them), or the divider of a split between editor groups.
 type sash struct {
 	col  int
 	v    view
@@ -4305,7 +4125,7 @@ var (
 // colSash is the edge of column i toward the editor.
 func colSash(i int) sash { return sash{col: i} }
 
-// paneSash is the header of pane in view v, viewGit or viewGitHub.
+// paneSash is the header of pane in view v, viewGit.
 func paneSash(v view, pane string) sash { return sash{col: -3, v: v, pane: pane} }
 
 // gridSash is the divider of split p between editor groups.
@@ -4353,7 +4173,7 @@ func (m *Model) sashUnder(x, y int) sash {
 }
 
 // paneSashUnder is the pane header under the mouse that a drag resizes: an
-// open Source Control drawer's, or a GitHub section's below another open one.
+// open Source Control drawer's.
 func (m *Model) paneSashUnder() sash {
 	if y := m.hoverRow(viewGit); y >= 0 && len(m.scm.repos) > 0 {
 		_, ds := m.scm.geometry(m, m.scm.paneH(m))
@@ -4361,15 +4181,6 @@ func (m *Model) paneSashUnder() sash {
 			if t := m.drawers()[j].Title; j < len(m.scm.heads) && y == d.head && m.pane(t).Open {
 				return paneSash(viewGit, t)
 			}
-		}
-	}
-
-	if y := m.hoverRow(viewGitHub); y >= 0 {
-		rows := m.gh.rows(m)
-		ps := m.gh.panes(rows, m.bodyH(viewGitHub))
-
-		if i, p := m.gh.at(rows, ps, y); p != nil && i == p.start-1 && m.gh.resizes(ps, p.sec) {
-			return paneSash(viewGitHub, ghSections[p.sec])
 		}
 	}
 
@@ -4535,10 +4346,6 @@ func (m *Model) sidebarBody(s, w int) []string {
 		out = append(out, m.sr.lines(m, w, h)...)
 	case viewTerm:
 		out = append(out, m.termLines(w, h)...)
-	case viewGitHub:
-		out = append(out, m.gh.lines(m, w, h)...)
-	case viewDB:
-		out = append(out, m.db.lines(m, w, h)...)
 	case viewCustom:
 		out = append(out, m.cu.lines(m, w, h)...)
 	case viewUsage:
@@ -4870,7 +4677,7 @@ func (m *Model) vertTabs(s int) []tab {
 }
 
 func (m *Model) viewHeader(s int, v view, w int) string {
-	title := []string{strings.ToUpper(filepath.Base(m.ws)), "SOURCE CONTROL", "SESSIONS", "SEARCH", "TERMINAL", "GITHUB", "DATABASES", "CUSTOMIZATIONS", "USAGE"}[v]
+	title := []string{strings.ToUpper(filepath.Base(m.ws)), "SOURCE CONTROL", "SESSIONS", "SEARCH", "TERMINAL", "CUSTOMIZATIONS", "USAGE"}[v]
 
 	var right []seg
 
@@ -5445,17 +5252,13 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		add(" ⚠ no diagnostics ", fg(pal.warn), f.server+": "+firstLine(f.err.Error()), nil)
 	}
 
-	if m.showsPreview() && m.pv.tbl != nil && m.pv.tbl.column() != "" { // the cursor's column, where a file's cursor is
-		add(" "+m.pv.tbl.column()+" ", ink, "", nil)
-	}
-
 	if text, tip, run, ok := m.blameItem(); ok {
 		blameAt = len(items)
 
 		add(text, ink, tip, run)
 	}
 
-	if m.showsPreview() && m.pv.ready && m.pv.md != 1 && !m.pv.side(m) && m.pv.kind != pvTable && m.pv.kind != pvSettings { // a side-by-side diff keeps its cursor line
+	if m.showsPreview() && m.pv.ready && m.pv.md != 1 && !m.pv.side(m) && m.pv.kind != pvSettings { // a side-by-side diff keeps its cursor line
 		// VS Code's editor items: the cursor, going to a line; a file's
 		// indentation, changing it. A rendering has no cursor to show, nor a
 		// tab still loading.
@@ -5877,13 +5680,11 @@ var hotkeys = map[view][][2]string{
 	viewGit:    {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"A", "suggest"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"d", "discard"}, {"^f", "filter"}},
 	viewSearch: {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents: {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"o", "view options"}, {"^f", "filter"}},
-	viewGitHub: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"d", "changes"}, {"o", "on github.com"}, {"y", "copy link"}, {"w", "worktree"}, {"x", "done"}, {"^r", "refresh"}, {"C", "collapse"}, {"^f", "filter"}},
-	viewDB:     {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n", "new connection"}, {"e D", "edit/remove"}, {"c y", "copy name/path"}, {"r", "refresh"}, {"C", "collapse"}, {"^f", "filter"}},
 	viewCustom: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"a", "agent"}, {"c y", "copy name/path"}, {"r", "refresh"}, {"C", "collapse"}, {"^f", "filter"}},
 	viewUsage:  {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"s", "sort by use"}, {"r", "refresh"}, {"^f", "filter"}},
 }
 
-var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"1-4 6 7", "views"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+i", "prompts"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"^⇧u", "output"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"F10", "manage"}, {"esc q", "quit"}}
+var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"1-4 6 7", "views"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"^⇧u", "output"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"F10", "manage"}, {"esc q", "quit"}}
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"s", "split diff"}, {"m", "stage/revert lines"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"w", "wrap"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"f12", "definition"}, {"⇧f12", "references"}, {"^k", "hover"}, {"^.", "code action"}, {"e", "edit"}, {"q", "close"}}
 
@@ -5941,20 +5742,12 @@ func (m *Model) viewItems() []item {
 		{label: "Show Search", hint: showKeys[viewSearch], run: show(viewSearch)},
 		{label: "Toggle Terminal", hint: "^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }},
 	}
-	if m.hasGH {
-		items = append(items, item{label: "Show GitHub", hint: "6", run: show(viewGitHub)})
-	}
-
-	if m.hasDB {
-		items = append(items, item{label: "Show Databases", hint: "7", run: show(viewDB)})
-	}
-
 	if m.hasCustom {
-		items = append(items, item{label: "Show Customizations", hint: "8", run: show(viewCustom)})
+		items = append(items, item{label: "Show Customizations", hint: showKeys[viewCustom], run: show(viewCustom)})
 	}
 
 	if m.hasUsage() {
-		items = append(items, item{label: "Show Usage", hint: "9", run: show(viewUsage)})
+		items = append(items, item{label: "Show Usage", hint: showKeys[viewUsage], run: show(viewUsage)})
 	}
 
 	for _, it := range m.terminalItems() {
@@ -6050,14 +5843,6 @@ func (m *Model) categories() []category {
 		{"Search", m.sr.items(m)},
 	}
 
-	if m.hasGH {
-		cs = append(cs, category{"GitHub", m.gh.items(m)})
-	}
-
-	if m.hasDB {
-		cs = append(cs, category{"Databases", m.db.items(m)})
-	}
-
 	if m.hasCustom {
 		cs = append(cs, category{"Customizations", m.cu.items(m)})
 	}
@@ -6069,8 +5854,6 @@ func (m *Model) categories() []category {
 	if m.showsPreview() {
 		cs = append(cs, category{"Editor", append(m.pv.items(m), m.pv.keyItems(m)...)})
 	}
-
-	cs = append(cs, category{"Prompts", []item{{label: "Insert…", hint: "alt+i", run: func(*Model) tea.Cmd { return readPrompts }}}})
 
 	return append(cs, category{"Preferences", settingsItems(m)}, category{"Pando", m.updateItems()})
 }
@@ -6280,7 +6063,7 @@ func (m *Model) runKey(key string) (tea.Cmd, bool) {
 
 // typing reports a focused text input, where keys are text, not commands.
 func (m *Model) typing() bool {
-	return m.scm.input.Focused() || m.sr.editing() || m.pv.find.editing || m.pv.composing && m.focus == onMain || m.pv.tableBox() && m.focus == onMain ||
+	return m.scm.input.Focused() || m.sr.editing() || m.pv.find.editing ||
 		slices.ContainsFunc(m.filters[:], func(f filter) bool { return f.editing })
 }
 
@@ -6310,31 +6093,22 @@ func CommandIDs(w io.Writer, cwd string) {
 }
 
 // confirmQuit is the popup esc and q go through, so neither closes pando by
-// accident. ⌃c quits at once, unless table edits, which no draft keeps,
-// would go with it.
+// accident. ⌃c quits at once.
 func (m *Model) confirmQuit() tea.Cmd {
-	title, kept := "Close pando?", "unsaved text is kept"
+	title := "Close pando?"
 	if n := m.dirtyEditors(); n > 0 { // unsaved text would go with it
 		title = fmt.Sprintf("Close pando? %s unsaved", plural(n, "file"))
 	}
 
-	if n := m.tableEdits(); n > 0 { // and table edits are lost: no draft keeps them
-		title, kept = fmt.Sprintf("%s · %s not submitted", title, plural(n, "table change")), ifElse(m.dirtyEditors() > 0, kept+", table changes are lost", "table changes are lost")
-	}
-
 	m.modal = newDialog(title,
-		item{label: "Close", hint: kept, run: func(m *Model) tea.Cmd {
+		item{label: "Close", hint: "unsaved text is kept", run: func(m *Model) tea.Cmd {
 			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
 		}},
-		item{label: "Save all and close", hint: ifElse(m.tableEdits() > 0, "files saved, table changes lost: submit them first", ""), run: func(m *Model) tea.Cmd { // a submit is no save: it can fail
+		item{label: "Save all and close", run: func(m *Model) tea.Cmd {
 			m.saveAll()
 			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
 		}},
 		cancelItem())
-
-	if m.tableEdits() > 0 { // a hasty ⏎ keeps them: Cancel has the keyboard
-		m.modal.l.sel = len(m.modal.items) - 1
-	}
 
 	return nil
 }
@@ -6397,22 +6171,12 @@ func staleModal(sessions int) *modal {
 		}})
 }
 
-// helpModal is the keys of every view; the GitHub view's where gh is
-// installed, the Databases view's where a database client is, the
-// Customizations view's where an agent it knows is, the Usage view's while it
-// has an account to show.
+// helpModal is the keys of every view; the Customizations view's where an
+// agent it knows is, the Usage view's while it has an account to show.
 func (m *Model) helpModal() *modal {
 	items := []item{heading("Everywhere")}
 
 	views := []view{viewFiles, viewGit, viewSearch, viewAgents}
-	if m.hasGH {
-		views = append(views, viewGitHub)
-	}
-
-	if m.hasDB {
-		views = append(views, viewDB)
-	}
-
 	if m.hasCustom {
 		views = append(views, viewCustom)
 	}
@@ -6429,11 +6193,6 @@ func (m *Model) helpModal() *modal {
 
 	items = append(items, item{}, heading("Preview"))
 	items = append(items, keyRows(previewKeys)...)
-
-	if m.hasDB {
-		items = append(items, item{}, heading("Table"))
-		items = append(items, keyRows(tableKeys)...)
-	}
 
 	items = append(items, item{}, item{label: dim.Render("drag a tab or a title to either side to dock it · right click it for more · drag │ to resize"), styled: true})
 

@@ -6,7 +6,6 @@ geometry is in [02-ui-layout.md](02-ui-layout.md).
 Contents: [Shape](#shape) · [Explorer](#explorer) ·
 [Source Control](#source-control) · [Sessions](#sessions) ·
 [Terminal](#terminal) · [Search](#search) · [Quick open](#quick-open) ·
-[GitHub](#github) · [Databases](#databases) ·
 [Customizations](#customizations) · [Usage](#usage) ·
 [Commands](#commands) · [Text effects](#text-effects)
 
@@ -28,10 +27,8 @@ items(m) ──▶ context menu + command palette
 | Sessions       | `3` | `agents.go`    | project → worktree → session tree                                            |
 | Search         | `4` | `search.go`    | query boxes, matches by file                                                 |
 | Terminal       | `5` | `agents.go`    | shells under the editor or in a sidebar                                      |
-| GitHub         | `6` | `github.go`    | pull requests, notifications, issues; needs `gh`                             |
-| Databases      | `7` | `databases.go` | SQLite files, `.env` and `[databases]` servers, their tables; needs a client |
-| Customizations | `8` | `custom.go`    | a tab of Sessions: what one agent loads in the worktree; needs a known agent |
-| Usage          | `9` | `usage.go`     | a tab of Sessions: the agents' plan limits by sign-in; needs `usage` on      |
+| Customizations | `6` | `custom.go`    | a tab of Sessions: what one agent loads in the worktree; needs a known agent |
+| Usage          | `7` | `usage.go`     | a tab of Sessions: the agents' plan limits by sign-in; needs `usage` on      |
 
 `ctrl+f` filters a list (`startFilter`) from a framed box under the header;
 Sessions' header has a search button for it.
@@ -61,8 +58,7 @@ Show Hidden Files and Sort by Type / Name (`explorer_sort`) added.
   indent guides (`renderIndentGuides: always`), in `whitespace`'s color; the
   active one, the selected open folder's or else the selection's parent's
   (`activeGuide`), in `indent_guide`'s. Every tree draws them so (`guides.at`):
-  Search, Source Control (a section's files, Compare's tree), GitHub (a
-  query's results), Databases (a source's tables), the references peek.
+  Search, Source Control (a section's files, Compare's tree), the references peek.
 - A row without children leaves its chevron's two cells blank, VS Code's
   empty twistie, so a file sits a level right of its folder's name.
 
@@ -157,7 +153,6 @@ A Commit with nothing staged is muted too, and a click on it does nothing.
 | Compare Working Tree to Here              | `h`                          |
 | Select for Compare, then Compare with `s` | `s..h`                       |
 | Compare `b` with… (`comparePicker`)       | `r..HEAD`                    |
-| Open Changed Files on a PR or its notice  | `git.FetchPR`: `base...head` |
 
 ## Sessions
 
@@ -522,156 +517,6 @@ The tab's keys sit in the bottom edge (`qoHints`).
 - The box keeps one width whatever a tab lists: 2/3 of the screen, 60 to
   120 columns.
 
-## GitHub
-
-VS Code's GitHub Pull Requests view over `gh`. `hasGH` is read once at start;
-without gh the view does not exist.
-
-```text
- ▾ PULL REQUESTS
-   ▸ Local Pull Request Branches     All Open with a local branch
-   ▸ Waiting For My Review           --search review-requested:@me
-   ▸ Assigned To Me                  --assignee @me
-   ▸ Created By Me                   --author @me
-   ▾ All Open                    3   gh pr list --limit 50
-      PR release v0.4.0 #14 @ann ⑂ ✓ worktree, checks
- ▾ NOTIFICATIONS               1 ⇕   unread
- ▸ ISSUES                            folded: pinned at the bottom
-```
-
-- Open panes share the height (`panes`, `ghView.h`); drag a header to resize.
-- A folder is fetched once when shown (`ensure`); `ctrl+r` refetches. No timer.
-- `ghErrKind` maps gh's stderr to: not a GitHub repository, no remote
-  (offers Publish), sign in (`gh auth login`), or the first error line.
-
-| Action                     | How                                                      |
-| -------------------------- | -------------------------------------------------------- |
-| Description (⏎)            | preview kind `gh` (`ghMarkdown`)                         |
-| Changes (`d`)              | preview kind `ghdiff`, `gh pr diff`                      |
-| Changed Files              | Source Control's Compare drawer (`comparePR`)            |
-| Checkout in worktree (`w`) | the branch's worktree, else a new one (`git.CheckoutPR`) |
-| Start working (`w`, issue) | New Worktree prompt with `issue/<n>-<slug>`              |
-| Merge…                     | `gh pr merge --match-head-commit`                        |
-| Page header (`ghpage.go`)  | buttons and keys of the open `gh` page, see below        |
-| Create PR, Sign in         | typed into a new Terminal tab once it is idle            |
-
-### The conversation
-
-`ghTimeline` (`ghtimeline.go`) fetches it with one `gh api graphql` call beside
-`gh pr view`: commits, comments, reviews with their threads on the code, and
-events (review requested, assigned, labeled, closed, merged, …), in order,
-into `ghDoc.Timeline`. A reply joins the thread it answers. ponytail: the
-first 100 items; page through `pageInfo` when a conversation is longer.
-
-`ghLayout` (`ghlayout.go`) lays the page out from the document, replacing
-the Markdown rendering for kind `gh` (`preview.markdown`): a box for a
-comment, rows on the rail for the rest, each body rendered by
-`renderMarkdown` at the box's width. From `ghWideMin` cells the sidebar
-(`ghSide`) stands beside it; below, `ghMeta` puts its content in rows above.
-`preview.ghHits` says what a click, or ⏎ on the cursor's row, does on each
-row; `ghClick` takes the narrowest hit. `ghHot` is the `key` of the hit under
-the pointer (`preview.hot`): every hit with it tints its `lit` cells in
-`hover_bg` (a commit's row), and a key the layout draws (`ghFramed`: a box's
-top, its `⋯`, the comment box) lays the page out again, the frame in
-`header_accent` and the `⋯` a keycap. Frames are `sash_hover`, one that tags
-the reader `warn`. The page's cursor is its row in `hover_bg`, not the
-terminal's. Folds are `preview.folded`; a page from memory says how old it is
-beside Refresh.
-
-Answers stay in memory: `Model.ghPages` shows a page or a pull request's
-diff seen before at once, and `load` fetches it again behind it only when it
-is older than `ghTTL` (`ghCached.at`); `^r` fetches anyway, and an action
-(`ghView.onDone`) makes every page old. A list older than `ghTTL` is fetched
-again behind its rows (`ghView.ensure`); the lists of a project left behind
-are kept (`ghView.kept`) and shown while they are fetched again. A commit's
-row shows the local commit, `git fetch`ing the pull request only when it is
-missing.
-
-### The page's header
-
-A loaded `gh` page (`preview.gh`, its `ghDoc`) draws its state and buttons
-at the right end of the header row (`ghHeader`), no rows of its own; the title
-is the header's context and the body starts with who opened it and the branch.
-`ghActs` is the one list behind the buttons, the page's keys and its context
-menu, filtered by state (a closed pull request has Reopen, no Merge or
-Worktree) and grouped between rules. The `primary` one leads, with its name;
-when it is of group 0 its `▾` is that group's menu. A button's tip names it
-and its key by the pointer, as every other button's does. The state gives
-way when the row is short, the buttons never do.
-
-| Command                | gh                                                   |
-| ---------------------- | ---------------------------------------------------- |
-| Comment                | the box at the end of the page, `^s` sends it        |
-| Close, Reopen, Ready   | `gh pr close`, `reopen`, `ready [--undo]`            |
-| Edit Title, Reviewers… | `gh pr edit --title` or `--add-*` `--remove-*`       |
-
-An action answers with `ghDoneMsg`, which fetches the lists and the open page
-again. Each asks first (`ghConfirm`, a dialog); the merge dialog is the
-method's choice and names failing checks.
-
-The comment box is a `textarea` (`preview.compose`) drawn by `ghComposeRows` as
-the last rows of the page, one a page in `Model.ghDrafts`, so closing the page
-keeps what was typed. While `preview.composing` the page's `key` is
-`composeKey` and `typing()` is true, so the editor's chords stay text. `^s`
-(through `preview.save`) and `ctrl+enter` send; `ghSentMsg` empties the box
-only when gh took the text.
-
-## Databases
-
-Databases and their tables through their clients (`internal/db`): sqlite3,
-psql, mariadb or mysql. `hasDB` (one of them on the `PATH`) is read once at
-start; without any the view does not exist.
-
-```text
- DATABASES                   +  ⟳  -
- ▾ app.db
-     ◫ adults                 view    a view: read only
-     ▦ orders                         ⏎ opens it in an editor tab
- ▸ cache.sqlite data                  its tables are read when it unfolds
- ▸ .env                    mariadb    the worktree's .env DATABASE_URL
- ▾ local                  postgres    a [databases] entry, by name
-     ▦ audit.events                   a schema other than the connection's
-```
-
-- Files: `git ls-files -co` for `*.db`, `*.sqlite`, `*.sqlite3`, ignored ones
-  too (`git.FilesNamed`), kept when the header says SQLite (`db.IsSQLite`: no
-  Thumbs.db). Listed again while shown once `dbTTL` (10 s) passed, and on `r`.
-- Explorer and quick open hand a SQLite file over (`openFile` → `revealDB`):
-  the view shows it unfolded, kept while its workspace shows (`extra`) when
-  the listing does not find it.
-- Servers (`sources`): `DATABASE_URL` in the worktree's `.env` (`envURL`, read
-  with the listing), then `[databases]` from config.toml by name. A URL that
-  does not parse says so under its row.
-- A server that wants a password (`db.ErrPassword`) asks for it once a run
-  (`askPassword`, hidden input, the server named; with another box open it
-  only says so, and asks when the source is read again, `r` or unfolded);
-  it stays in memory (`dbView.passwords`) under the source's name, kept if
-  the source still names that server when it is typed, and the `.env`'s
-  dropped when the `.env` names another; it goes to the client in its
-  environment, never on its command line. A table tab is its server's:
-  reopened after its connection names another, the table opens in a tab of
-  its own. A `[databases]` entry named `.env` is skipped: the worktree's
-  takes that name.
-- `n` or the header's `+` opens the connection form (`connform.go`), `e` and
-  `D` edit or remove a `[databases]` entry; a modal (`modal.form`) in the
-  editor area. Type cycles PostgreSQL, MariaDB, MySQL, SQLite (a file:
-  `sqlite:///path`); a password written into a URL by hand (`user:pw@`, or
-  libpq's `password=`, shown in the masked box) stays there while the box
-  holds it, the form adds none; the name defaults to database@host;
-  Options is the URL's query (`sslmode=require`; for MariaDB only TLS and
-  transport options pass, `mariadbOptions`, as a `.env` is not trusted);
-  `ctrl+t` reads the tables to test it; `⏎` saves through `state.set`
-  `databases`.
-- `t` opens the source's client in the Terminal panel, for SQL the grid
-  does not run ([04-preview.md](04-preview.md#tables)).
-- Save: Forever keeps the password in the system keyring (`db.SavePassword`:
-  secret-tool on Linux, security on macOS), under service `pando` and the
-  connection's name; Until restart keeps it in memory. A client finds it by
-  `db.DB.Keyring` when no password is given, one keyring call per name a run.
-- A table opens in an editor tab, transient on a click, pinned on a double
-  click or Open Table; opening one whose tab is open shows that tab, edits
-  and all: [04-preview.md](04-preview.md#tables).
-
 ## Customizations
 
 `custom.go`. VS Code's Customizations editor as a list: what one agent loads in
@@ -817,21 +662,6 @@ mnemonics are the shell's.
 `git.checkoutTo`. Renaming a label changes the id and silently breaks user
 bindings ([06-config.md](06-config.md#keys), [09-keys.md](09-keys.md)):
 `renamedCommands` maps the old id to the new one (`git.switchBranch`).
-
-## Prompts
-
-`alt+i` (the palette's _Prompts: Insert…_) reads
-`ConfigDir()/prompts/*.md` in a `tea.Cmd` on every open (`readPrompts`):
-no daemon, no watcher, the files are the state. Rows are `always` items the
-picker's `change` rebuilds with `hits`, words in the name or the text, as
-quick open's Sessions tab does, a name match before a text-only one;
-`lastPrompt` (memory only) goes first, the rest A–Z by `unaccented` name.
-The target (`promptTarget`) is the panel's shell when it has the keyboard
-(`termFocused`: not Problems or Output over it), else the session the active
-group shows. `⏎` sends one `Paste` with `Wake`, the
-file's trailing whitespace cut so it cannot submit itself; `alt+⏎` adds a
-`"\r"` 50 ms later, as `pando session send --enter` does. `ctrl+e` and
-`shift+del` are `modal.keys`, acting on the selection.
 
 ## Text effects
 

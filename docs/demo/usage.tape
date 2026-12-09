@@ -24,7 +24,7 @@ Wait+Screen@30s /\^.p/
 Sleep 300ms
 # The Usage tab asks the daemon for the limits it measured; back on Sessions
 # once the status bar offers work.
-Type "9"
+Type "7"
 Sleep 500ms
 Type "r"
 Wait+Screen@10s /use work/
@@ -35,10 +35,10 @@ Sleep 500ms
 Show
 Sleep 1800ms
 
-# 9: the Usage tab, after Sessions. Each account's windows together, a meter
+# 7: the Usage tab, after Sessions. Each account's windows together, a meter
 # per window, ┃ on one a model's own allowance; the default has used 96% of
 # its week.
-Type "9"
+Type "7"
 Sleep 3s
 
 # ⏎ on work, past the default's 7d row: new claude sessions start with it,

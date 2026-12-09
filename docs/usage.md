@@ -8,8 +8,6 @@ The user guide. Settings: [06-config.md](06-config.md); keys:
 - [Sessions](#sessions)
 - [Resume](#resume)
 - [Review and commit](#review-and-commit)
-- [GitHub](#github)
-- [Databases](#databases)
 - [Customizations](#customizations)
 - [Usage](#usage)
 - [Editor](#editor)
@@ -108,7 +106,7 @@ checkout.
 
 - `ctrl+]` cycles focus, through each editor group too; inside a session every
   other key goes to its program.
-- `1`–`4` and `6` open Explorer, Source Control, Sessions, Search and GitHub.
+- `1`–`4` open Explorer, Source Control, Sessions and Search.
 - ``ctrl+` ``, `ctrl+j` or `5` toggles the bottom panel; `ctrl+shift+↑`
   maximizes it. Its tabs: Terminal (`+` a new shell, the select beside it picks
   one or kills it),
@@ -186,12 +184,6 @@ checkout.
   (`/loop`, `/every`, a cron) list under its row too, on `∞`: the cadence
   and the first line of the prompt, until the agent cancels them or its
   process ends.
-- `alt+i` picks a saved prompt, a file in `~/.config/pando/prompts/`, by
-  words of its name or text (a name match first): `⏎` types it into the
-  session in view, or the panel's shell when it has the keyboard, as one
-  paste and leaves Enter to you, `alt+⏎` submits it too. The one used last
-  comes first; `+ New Prompt…` names a new one and opens it in the editor,
-  `ctrl+e` edits, `shift+del` deletes.
 - `p` in Sessions, the `⊙` left of a session's row or its right-click menu
   pins it: Sessions lists it in the Pinned pane on top, and in its tree as
   before. `p`, the `⊙` at the right end of a project's row or its menu pins
@@ -285,8 +277,7 @@ the strip closes only the drawers.
 ⏎ on a commit lists the files it changed in the Compare drawer, read-only,
 as GitLens does; ⏎ on a file opens its diff. A commit's right-click menu
 compares it with HEAD, with the working tree, or with a commit picked by
-_Select for Compare_; _Open Changed Files_ on a pull request in GitHub does
-the same for the pull request. The empty drawer, or its header's right-click
+_Select for Compare_. The empty drawer, or its header's right-click
 menu, compares the branch with a branch or tag picked from a list, or with any
 revision typed into it, as GitLens' _Compare with_ does. The ✕ on the
 drawer's header clears it. Each project keeps its own comparison.
@@ -320,130 +311,9 @@ merge, rebase or cherry-pick.
 
 ![a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message](demo/diff.gif)
 
-## GitHub
-
-Shown when `gh` is on the `PATH` (`6`): Pull Requests with their checks,
-Issues and unread Notifications for the repository `gh` picks.
-
-| Key | Does                                                             |
-| --- | ---------------------------------------------------------------- |
-| `⏎` | renders a pull request or issue; opens a notification, read      |
-| `d` | a pull request's changes, `gh pr diff`                           |
-| `w` | a worktree for the pull request, or `issue/<n>-…` for an issue   |
-| `o` | opens github.com; `y` copies the link                            |
-| `x` | marks a notification done                                        |
-
-Merge is in the `m` menu and merges only the head the list showed.
-
-An opened pull request or issue has its state and buttons in the header row,
-at the right end where VS Code puts an editor's actions: `● Open` (or Draft,
-Closed, Merged), `✓ 2/2` checks, then buttons. One is first and has its name
-and a `▾`, by state: Ready for Review for a draft, Merge while no check is in
-its way, else Worktree, Reopen for a closed one. The `▾` lists Worktree,
-Changes, Changed Files, Merge and Convert to Draft. The rest are icons: Worktree,
-Changes, Comment, Close, `↻` fetches again and `⋯` is the `m` menu. Rest the
-pointer on one for its name and key. Click one, or press its key while the page
-has focus:
-
-| Key      | Does                                                              |
-| -------- | ----------------------------------------------------------------- |
-| `w` `d`  | worktree, changes                                                 |
-| `M` `R`  | merge, mark a draft ready for review                              |
-| `c`      | puts the cursor in the comment box at the end of the page         |
-| `x`      | closes an open pull request or issue, reopens a closed one        |
-| `ctrl+r` | fetches the page again; every action does it when gh has answered |
-
-Everything that changes the page asks first: merge (which says when its checks
-are failing or still running), close, reopen, ready for review and back to a
-draft. The title and the people are prompts, which the ⏎ confirms; a comment
-is sent by its own button or `ctrl+s`.
-
-At the end of the page is the box GitHub's has: Leave a comment, with Comment
-and Close (or Reopen) under it. `c`, a click in it or Quote Reply puts the
-cursor in it; ⏎ is a new line, `ctrl+s` sends, `esc` leaves the box with its
-text, which stays there even when the page is closed and opened again. Close
-with text in the box sends it as the comment of the close.
-
-Reviewers, assignees, labels and the title are in the `m` menu: a prompt with
-the current values, comma separated, that sends only what changed.
-
-Under the header the page is laid out as GitHub's is: the description and each
-comment in a box with its author and time across the top, the commits, review
-requests and other events as rows on a vertical rail, a review with what it
-said and the threads it started on a file under it. Every box has the same
-frame; one that tags you (`@login`, as `gh` knows you) has a yellow one and
-says "mentions you" in its header. In a panel 110 cells wide
-or more (the sidebars hidden with `ctrl+b`, or a wide terminal) the reviewers,
-assignees, labels and checks stand in a column beside it, each with a gear that edits it; in a
-narrower one they are rows above.
-
-| Click or `⏎` on | Does                                         |
-| --------------- | -------------------------------------------- |
-| a commit        | shows it, fetching the head first if needed  |
-| a box's header  | folds the comment, again unfolds it          |
-| the `⋯` of one  | Quote Reply, Fold, Open on GitHub, Copy Link |
-| a gear          | the prompt of its section                    |
-
-What was fetched stays in memory: a page or a diff seen in the last five
-minutes shows at once without asking GitHub, an older one is fetched again
-behind it, and so is a list older than five minutes; `ctrl+r` or any action
-fetches at once. A page shown from memory says how old it is beside Refresh.
-
-![pull requests with their checks, one opened as its rendered description and as a diff, then checked out in a worktree of its own](demo/github.gif)
-
-## Databases
-
-Shown when `sqlite3`, `psql` or `mariadb` (or `mysql`) is on the `PATH`
-(`7`): the SQLite files of the worktree, ignored ones too, the server its
-`.env`'s `DATABASE_URL` names, and the servers you name in config.toml, each
-unfolding to its tables and views. Opening a `.db` in Explorer or quick open
-shows it there.
-
-```toml
-[databases]
-local = "postgres://app@localhost:5432/app"
-shop  = "mariadb://root@127.0.0.1:3306/shop"
-```
-
-`n` (or `+` in the view's header) adds one in a form, as DataGrip's Data
-Source: type, host, port, user, password, database and options
-(`sslmode=require`); `ctrl+t` tests it, `⏎` saves it to `[databases]`. `e`
-edits one, `D` removes it. Save: Forever keeps the password in the system
-keyring (GNOME Keyring, KWallet, macOS Keychain), Until restart only while
-pando runs; the form never writes one into config.toml, and one you wrote
-into a URL yourself stays there. Without one, a password in `~/.pgpass` or
-`~/.my.cnf` works too, and pando asks when the server wants one. `t` opens
-the client itself (`psql`, `mariadb`, `sqlite3`) in the Terminal panel, for
-any other SQL.
-
-A table opens in an editor tab as a grid, 200 rows a page, `[` `]` for the
-next ones. Type SQL into WHERE (`ctrl+f`) and ORDER BY (`tab`) and press `⏎`;
-`s` or a click on a column's header sorts by it. A server table of more than
-100 000 rows shows the server's estimate, `~N`, until Count Rows counts them;
-`esc` stops a slow read. The status bar names the cursor's column and type.
-MariaDB timestamps show in UTC.
-
-| Key              | Does                                                      |
-| ---------------- | --------------------------------------------------------- |
-| `⏎`              | edits the cell; a long or multi-line one in an editor tab |
-| `o` `ctrl+d` `d` | adds, duplicates, deletes a row                           |
-| `u`              | reverts the cell, else a deletion or an added row         |
-| `ctrl+s`         | submits every edit in one transaction                     |
-| `m`              | Set NULL, Revert All, Show Pending SQL, Open Console      |
-
-`shift+↑` `shift+↓` select rows: `d`, `u`, `y` (as TSV) and Set NULL then take them all.
-
-Edits wait, marked `M`, `A` or `D`, until `ctrl+s` writes them all or none.
-A cell someone changed since the page was read stops the submit (a Postgres
-table without a primary key: any change to its row), and so does a row gone;
-`u` reverts the edit and `r` reads the row as it is now. A view, a generated
-column and a blob are read only.
-
-![a SQLite table sorted, filtered and edited in a grid, the pending SQL submitted in one transaction, then sqlite3 in the terminal and the form that adds a server](demo/databases.gif)
-
 ## Customizations
 
-A tab beside Sessions, in its header (`8`), when `claude`, `codex`, `grok` or
+A tab beside Sessions, in its header (`6`), when `claude`, `codex`, `grok` or
 `agy` is installed: what that agent loads in this worktree, its Skills and Instructions, and for `claude`
 its Agents, Hooks, MCP Servers and Plugins too. A section says `user` or
 `workspace` when all its entries are in one, and splits under both otherwise.
@@ -460,7 +330,7 @@ show a warning.
 
 ## Usage
 
-A tab beside Sessions (`9`) while `usage` is on and `claude`, `codex`, `agy`,
+A tab beside Sessions (`7`) while `usage` is on and `claude`, `codex`, `agy`,
 `copilot` or `grok` is installed: a row per limit window of each sign-in, its
 windows together, shortest first (claude's `5h` over `7d`), the agent's mark
 (`✳` claude, `◎` codex, `✦` agy, `⬡` copilot, `◆` grok) before its name, a
@@ -578,9 +448,8 @@ does not look: they read _signed out_ there.
   tab, in italics, which the next one replaces; an edit or a double click
   (on the file or the tab) keeps it, as in VS Code.
 - Code folds by indentation: `▾` beside every block while the pointer is
-  over the line numbers, a click (or `ctrl+shift+[` `]`, `zc` `zo`) folds it
+  over the line numbers, a click (or `ctrl+shift+[` `]`) folds it
   behind `⋯`; the cursor steps over a folded block, a jump into one opens it.
-- `vim_mode = true` adds motions, operators and visual mode.
 - Unsaved text is kept as a draft and comes back with its tab; a file changed
   on disk is never overwritten silently.
 - `ctrl+shift+i` formats, `ctrl+s` too with `format_on_save`. Go uses `gofmt`,
@@ -594,8 +463,6 @@ does not look: they read _signed out_ there.
 ![quick open listing changed files, then files and lines for a word, the lines under their files on the Text tab, the Sessions tree and the commands](demo/quickopen.gif)
 
 ![a sloppy Go file typed into an untitled buffer, saved with path completion, and tidied by gofmt on the way to disk](demo/edit.gif)
-
-![vim mode: a method yanked in V-LINE, put above itself, and changed into another one in INSERT](demo/vim.gif)
 
 ![a README as source, rendered in place, then both side by side scrolling together](demo/markdown.gif)
 
@@ -700,7 +567,6 @@ what `--instance work` does, except inside a session, whose
 | `$XDG_RUNTIME_DIR/pando/`                  | `pando.sock`, `daemon.log`                |
 | `~/.config/pando/config.toml`              | settings, agent presets                   |
 | `~/.config/pando/state.json`               | projects, open editors, session specs     |
-| `~/.config/pando/prompts/*.md`             | saved prompts, `alt+i`                    |
 | `~/.local/share/pando/worktrees/`          | worktrees created by pando                |
 | `~/.local/share/pando/drafts/`             | unsaved editor text                       |
 | `~/.local/share/pando/usage-2.json`        | the limits last measured                  |

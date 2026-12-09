@@ -14,7 +14,6 @@ what `state.json` remembers. Keys: [09-keys.md](09-keys.md).
 config   $PANDO_CONFIG_DIR | os.UserConfigDir()/pando (~/.config/pando)
 ├ config.toml   what you configure, every instance
 ├ state.json    what pando remembers
-├ prompts/<name>.md   saved prompts (alt+i), every instance; the TUI reads them
 └ instances/<name>/state.json   what instance <name> remembers
 data     $PANDO_DATA_DIR | $XDG_DATA_HOME/pando | ~/.local/share/pando
 ├ drafts/       unsaved editor text
@@ -42,12 +41,11 @@ config.toml edited ───────────┘  └─ "state" event �
 
 - `pando set KEY VALUE` takes VALUE as JSON, else a string; unknown keys fail.
 - `encode` rewrites the file with its own comments; yours are lost. Unknown
-  keys in it are logged, bar `session_position` (gone with the session
-  column).
+  keys in it are logged, bar `session_position`, `vim_mode` and `[databases]`
+  (gone with their features).
 - A file that does not parse is kept; the last good values (at startup the
   defaults) stay and saving is refused until it is fixed.
-- A save keeps the file's mode: `chmod 600` it to keep a password written
-  into a `[databases]` URL private.
+- A save keeps the file's mode.
 
 ## Settings
 
@@ -97,7 +95,6 @@ config.toml edited ───────────┘  └─ "state" event �
 | `update_check`         | `true`         | ask GitHub daily for a newer pando                                             |
 | `nerd_font_offer`      | `true`         | status bar offers Symbols Nerd Font Mono while no Nerd Font is installed       |
 | `claude_background`    | `true`         | resume claude in the background (`pando claude`)                               |
-| `vim_mode`             | `false`        | editors open in vim normal mode                                                |
 | `word_wrap`            | `false`        | wrap long lines; off, a horizontal scrollbar                                   |
 | `tab_size`             | `4`            | cells a tab draws, spaces per indent, unless the file says its own (below)     |
 | `insert_spaces`        | `false`        | `tab` inserts `tab_size` spaces, unless the file says its own                  |
@@ -124,7 +121,6 @@ dropdown with its `opts`.
 | `[lsp]`        | extension or language id to server; go, typescript, javascript built in                                                |
 | `[format]`     | extension or language id to formatter; go: `gofmt` built in                                                            |
 | `[profiles]`   | per preset, profile name to the `KEY=VALUE` a new session of it can run with                                           |
-| `[databases]`  | name to a `postgres://`, `mariadb://`, `mysql://` or `sqlite:///path` URL the Databases view lists; its form writes it |
 | `[agents]`     | preset to a new session's command: claude, codex, gemini, agy, grok, opencode, shell, terminal                         |
 | `[resume]`     | program to its "continue last": claude, codex, opencode, grok, agy                                                     |
 | `[resume_id]`  | program to its "continue `{id}`": claude                                                                               |
@@ -151,7 +147,7 @@ right = []
 ```
 
 Columns run from the screen edge toward main. Views: `files`, `git`, `agents`,
-`search`, `github`, `databases`, `terminal`. A flat list is one column; an
+`search`, `terminal`. A flat list is one column; an
 unlisted view joins the left column next to main. Without a `right` key,
 Sessions (`agents`) has the right side to itself.
 

@@ -491,3 +491,15 @@ func (m *Model) openQuery(msg indexMsg) tea.Cmd {
 
 	return nil
 }
+
+func openURL(link string) tea.Cmd {
+	if link == "" {
+		return nil
+	}
+
+	if err := openExternal(link); err != nil {
+		return flash("open: "+err.Error(), true)
+	}
+
+	return nil
+}

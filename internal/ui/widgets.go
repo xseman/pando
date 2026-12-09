@@ -391,6 +391,16 @@ func strWidth(s string) int {
 
 func blank(w int) string { return strings.Repeat(" ", max(w, 0)) }
 
+// pad fits s into w cells, truncated with … or padded, on the left when right.
+func pad(s string, w int, right bool) string {
+	s = ansi.Truncate(s, w, "…")
+	if right {
+		return blank(w-ansi.StringWidth(s)) + s
+	}
+
+	return s + blank(w-ansi.StringWidth(s))
+}
+
 // wcSafe rewrites each cluster of frame that wcwidth measures other than
 // its grapheme width, the width every row is laid out in, as its first rune
 // padded to that width: ⚠️ (2 cells, 1 to wcwidth) becomes "⚠ ", 👍🏽 (2, 4)
@@ -1338,7 +1348,6 @@ type modal struct {
 	filter    bool
 	lineQuery bool // a trailing ":12:5" is a position, not part of the match
 	submit    func(m *Model, value string) tea.Cmd
-	raw       bool // submit gets the value as typed, spaces kept: a table cell's
 	keep      bool
 	tree      bool // group picker results under their directory
 	// prefix starts every query of a picker that lists one kind of thing, "@"
@@ -1358,13 +1367,10 @@ type modal struct {
 	tab    int
 	setTab func(m *Model, i int) tea.Cmd
 	alt    func(m *Model) tea.Cmd // alt+⏎
-	// keys are a picker's own keys, which act on its selection: the
-	// prompts' ctrl+e and shift+del.
-	keys  map[string]func(m *Model) tea.Cmd
-	note  string // dim at the right end of the title row
-	foot  bool   // the selected item's detail in a last row under a rule, not under the item: the list stays put
-	fit   bool   // a filtered list as tall as its items however few, not 8 rows: a short list that is all there is
-	hints string // keys in the bottom edge, the last dropped where they do not fit
+	note   string                 // dim at the right end of the title row
+	foot   bool                   // the selected item's detail in a last row under a rule, not under the item: the list stays put
+	fit    bool                   // a filtered list as tall as its items however few, not 8 rows: a short list that is all there is
+	hints  string                 // keys in the bottom edge, the last dropped where they do not fit
 	// caps are the most rows a group shows under a query; the rest wait
 	// behind a "+ N more" row that goes to the tab named like the group.
 	caps    map[string]int
@@ -1374,12 +1380,9 @@ type modal struct {
 	reveal  bool   // the selection scrolls into view at the next draw: refilter knows no height
 	l       list
 	x, y    int     // anchor; x < 0 centers
-	form    formBox // a form the box is instead of a list: New or Edit Connection, the indentation
-	// area is the screen columns [from, to) the box stays in: a table's keep
-	// to the editor area. Zero is the screen.
-	area [2]int
-	w    int // the widest the box has been: it does not narrow while open
-	rows int // a picker's list rows: it does not shrink while open either
+	form    formBox // a form the box is instead of a list: the indentation
+	w       int     // the widest the box has been: it does not narrow while open
+	rows    int     // a picker's list rows: it does not shrink while open either
 	// hits and groups are refilter's, kept for the next key.
 	hits      []match
 	groups    []matchGroup
@@ -2321,10 +2324,10 @@ func (md *modal) jump(s string, rows int) {
 func (md *modal) hasInput() bool { return md.filter || md.submit != nil }
 
 // dims reports whether the frame under the box goes dim: a box in the middle
-// of the screen, not one at the thing it acts on or atop an area's body, nor
-// one that previews in that frame (Go to Line, a theme).
+// of the screen, not one at the thing it acts on, nor one that previews in
+// that frame (Go to Line, a theme).
 func (md *modal) dims() bool {
-	return md.x < 0 && md.form == nil && (md.dialog || md.area[1] == 0) && md.still()
+	return md.x < 0 && md.form == nil && md.still()
 }
 
 // still reports whether a key leaves the frame under the box as it was: no
@@ -2338,22 +2341,10 @@ func (md *modal) still() bool {
 // rect returns the box position and size, and how many item rows fit.
 func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	x0, x1 := 0, m.w
-	if md.area[1] > 0 {
-		x0, x1 = md.area[0], md.area[1]
-	}
-	// A box kept to an area covers it whole rather than leave a cell of what
-	// is under it showing at its sides.
-	cover := func(w int) int {
-		if md.area[1] > 0 && x1-x0-w < 4 {
-			return x1 - x0
-		}
-
-		return w
-	}
 
 	if md.form != nil { // at the top of the area's body, as tall as it is: no widget above is cut
 		fw, fh, _ := md.form.size()
-		w, h = cover(min(fw, x1-x0-2)), fh
+		w, h = min(fw, x1-x0-2), fh
 
 		return x0 + (x1-x0-w)/2, m.mainY() + m.headH() + m.stripH(), w, h, 0
 	}
@@ -2371,7 +2362,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 			w = max(w, ansi.StringWidth(it.hint))
 		}
 
-		w = cover(min(max(min(w+4, 64), row+4), x1-x0-2)) // a cell's gap each side of the buttons
+		w = min(max(min(w+4, 64), row+4), x1-x0-2) // a cell's gap each side of the buttons
 		msg, _, hintH := md.dialogBody(w - 2)
 		h = len(msg) + hintH + 4
 		// ponytail: taller than the terminal clips the bottom, buttons and all; scroll the message if one ever does.
@@ -2407,7 +2398,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	}
 
 	md.w = max(md.w, w)
-	w = cover(min(md.w, x1-x0-2))
+	w = min(md.w, x1-x0-2)
 	maxRows := max(m.h-6, 1)
 
 	rows = min(len(md.disp), maxRows)
@@ -2433,9 +2424,6 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	x = min(md.x, x1-w)
 
 	switch {
-	case md.x < 0 && md.area[1] > 0 && !md.dialog: // as the form: lower, it would cut the grid's boxes
-		x, y = x0+(x1-x0-w)/2, m.mainY()+m.headH()+m.stripH()
-
 	case md.x < 0:
 		x, y = x0+(x1-x0-w)/2, max((m.h-h)/2, 0)
 
@@ -3157,8 +3145,6 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return md.setTab(m, (md.tab+ifElse(s == "tab", 1, len(md.tabs)-1))%len(md.tabs))
 	case md.alt != nil && s == "alt+enter":
 		return md.alt(m)
-	case md.keys[s] != nil:
-		return md.keys[s](m)
 	case md.submit == nil && (s == "home" || s == "end" || s == "pgup" || s == "pgdown"):
 		md.jump(s, rows)
 		md.moved(m)
@@ -3198,10 +3184,6 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		if md.submit != nil {
 			m.modal = nil
-			if md.raw {
-				return md.submit(m, md.input.Value())
-			}
-
 			return md.submit(m, strings.TrimSpace(md.input.Value()))
 		}
 

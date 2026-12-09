@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/xseman/pando/internal/db"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -45,13 +44,6 @@ func TestTextBoxesEditAsAFile(t *testing.T) {
 
 			return &m.term.find.input
 		},
-		"a table's filter": func(m *Model) *textBox {
-			tb := newTable("t", db.DB{}, "", "orders")
-			m.pv, m.preview, m.focus = preview{kind: pvTable, tbl: tb, ready: true}, true, onMain
-			press(m, "ctrl+f")
-
-			return &tb.where
-		},
 		"the folder picker's path": func(m *Model) *textBox {
 			m.modal = newDirPicker(m, "Add Project", "Add", m.ws, func(*Model, string) tea.Cmd { return nil })
 			press(m, "ctrl+a")
@@ -62,12 +54,6 @@ func TestTextBoxesEditAsAFile(t *testing.T) {
 			}
 
 			return &f.in
-		},
-		"the connection form's name": func(m *Model) *textBox {
-			f := newConnForm(m, "") // the keyboard on the name
-			m.modal = &modal{form: f, x: -1}
-
-			return &f.in[cfName]
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

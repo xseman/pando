@@ -128,7 +128,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 
 	c, err := loadConfig(d.cfgPath)
 
-	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv, d.state.Databases = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv, c.Databases
+	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv
 
 	if errors.Is(err, os.ErrNotExist) {
 		if font.Installed() { // a first config: icons the installed fonts can draw
@@ -983,7 +983,7 @@ func (d *Daemon) saveConfig() error {
 		return fmt.Errorf("not saved, fix it first: %w", d.cfgErr)
 	}
 
-	c := config{d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv, d.state.Databases, false}
+	c := config{d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv, false}
 	if err := writeFile(d.cfgPath, c.encode()); err != nil {
 		return err
 	}
@@ -1012,7 +1012,7 @@ func (d *Daemon) reloadConfig() {
 		return
 	}
 
-	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv, d.state.Databases = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv, c.Databases
+	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv
 	d.mu.Unlock()
 	d.broadcast(proto.Event{Kind: "state"})
 }
@@ -1038,8 +1038,7 @@ func writeFile(path string, b []byte) error {
 		return err
 	}
 
-	// A file made private stays so: config.toml may hold a password written
-	// into a [databases] URL by hand.
+	// A file made private stays so.
 	perm := os.FileMode(0o644)
 	if st, err := os.Stat(path); err == nil {
 		perm = st.Mode().Perm()
@@ -1061,7 +1060,6 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	var p struct {
 		Settings   json.RawMessage              `json:"settings"`
 		Agents     map[string][]string          `json:"agents"`
-		Databases  map[string]string            `json:"databases"` // "" drops one
 		Drafts     map[string]string            `json:"drafts"`
 		Editors    map[string]*proto.Editors    `json:"editors"`   // null or no tabs forgets the workspace
 		Terminals  map[string]*proto.Terminal   `json:"terminals"` // null forgets the workspace
@@ -1117,18 +1115,6 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		}
 	}
 
-	if d.state.Databases == nil {
-		d.state.Databases = map[string]string{}
-	}
-
-	for k, v := range p.Databases {
-		if v == "" {
-			delete(d.state.Databases, k)
-		} else {
-			d.state.Databases[k] = v
-		}
-	}
-
 	for k, v := range p.Drafts {
 		if v == "" {
 			delete(d.state.Drafts, k)
@@ -1153,7 +1139,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		}
 	}
 
-	if p.Settings != nil || p.Agents != nil || p.Databases != nil {
+	if p.Settings != nil || p.Agents != nil {
 		err = d.saveConfig()
 	}
 

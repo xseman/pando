@@ -29,10 +29,6 @@ type config struct {
 	// its config and conversations: they go before the command that
 	// continues it, so it looks where it was started to.
 	ResumeEnv map[string][]string `toml:"resume_env"`
-	// Databases are the databases the Databases view lists besides the
-	// worktree's, by name: postgres://user@host/db, mariadb://user@host/db,
-	// sqlite:///path.
-	Databases map[string]string `toml:"databases"`
 	// QuickTree is the bool before quick_open_view: read as "tree", never written.
 	QuickTree bool `toml:"quick_open_tree"`
 }
@@ -87,10 +83,11 @@ func loadConfig(path string) (config, error) {
 	}
 
 	for _, k := range md.Undecoded() {
-		// session_position went with the session's column: a config from before
-		// still has it. left and right decode themselves (Columns), so toml
-		// counts their keys as undecoded.
-		if k.String() != "session_position" && k[0] != "left" && k[0] != "right" {
+		// session_position went with the session's column, vim_mode and
+		// [databases] with their features: a config from before still has
+		// them. left and right decode themselves (Columns), so toml counts
+		// their keys as undecoded.
+		if k.String() != "session_position" && k.String() != "vim_mode" && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
 			fmt.Fprintf(os.Stderr, "%s: unknown key %s\n", path, k)
 		}
 	}
@@ -220,7 +217,6 @@ func (c *config) encode() []byte {
 	kv("Format a file with its [format] tool when it is saved.", "format_on_save", s.FmtSave)
 	kv("Start a file's [lsp] server when it opens, and show the errors and warnings it reports\n"+
 		"in editors, diffs, the status bar, Explorer and Source Control.", "lsp_diagnostics", s.Diags)
-	kv("Editors open in vim's normal mode: i inserts, esc goes back.", "vim_mode", s.Vim)
 	kv("Draw spaces as · and tabs as → in editors, as VS Code's editor.renderWhitespace: \"none\",\n"+
 		"\"boundary\" (all but single spaces between words), \"selection\" (inside the selection),\n"+
 		"\"trailing\" (at line ends) or \"all\".", "render_whitespace", s.Blanks)
@@ -323,11 +319,6 @@ func (c *config) encode() []byte {
 		"# e.g. CLAUDE_CONFIG_DIR: set on the program when pando saw it, they go before the\n" +
 		"# command that continues it, so it resumes from the same place.\n[resume_env]\n")
 	table(&b, c.ResumeEnv)
-	b.WriteString("\n# Databases the Databases view lists besides the worktree's SQLite files and its\n" +
-		"# .env DATABASE_URL, by name: \"postgres://user@host:5432/db\", \"mariadb://user@host:3306/db\"\n" +
-		"# or \"sqlite:///path/app.db\". The form writes no password here: the system keyring, ~/.pgpass\n" +
-		"# or ~/.my.cnf keeps it, else pando asks once a run.\n[databases]\n")
-	table(&b, c.Databases)
 
 	return []byte(b.String())
 }

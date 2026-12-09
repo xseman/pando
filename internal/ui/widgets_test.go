@@ -109,24 +109,6 @@ func TestFramedBoxFilled(t *testing.T) {
 	}
 }
 
-// TestModalCoversArea lets a box kept to a narrow editor area cover it whole
-// rather than leave a cell of the screen under it at its sides.
-func TestModalCoversArea(t *testing.T) {
-	m := testModelSized(t, 120, 30)
-	area := [2]int{40, 115}
-
-	for _, md := range []*modal{
-		{form: newConnForm(m, ""), x: -1, area: area},
-		{title: "Pending SQL", items: []item{{label: strings.Repeat("x", 80)}}, x: -1, area: area},
-	} {
-		md.refilter()
-
-		if x, _, w, _, _ := md.rect(m); x != area[0] || x+w != area[1] {
-			t.Errorf("%q: box columns [%d, %d), want the area [%d, %d)", md.title, x, x+w, area[0], area[1])
-		}
-	}
-}
-
 // TestFitHints drops whole hints until a hint row fits, the closing one
 // staying last, rather than cut one through.
 func TestFitHints(t *testing.T) {

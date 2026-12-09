@@ -3847,24 +3847,23 @@ func TestActivityBarAir(t *testing.T) {
 // narrowest sidebar, the open one underlined under its own icon.
 func TestActivityBarNarrowest(t *testing.T) {
 	m := testModelSized(t, 120, 30)
-	m.hasGH, m.hasDB = true, true
 
 	applyLook("vscode", true, "nerd", nil)
 	defer applyLook("vscode", true, "ascii", nil)
 
-	m.showView(viewDB)
+	m.showView(viewSearch)
 
 	for _, w := range []int{20, 26, 34} {
 		m.setColWidth(0, w)
 		rc := m.colRect(0)
 
 		tabs := m.tabs(0)
-		if last := tabs[len(tabs)-1]; len(tabs) != 6 || last.v != viewDB || last.x+last.w > rc.w-ansi.StringWidth(gearLabel()) {
+		if last := tabs[len(tabs)-1]; len(tabs) != 4 || last.v != viewSearch || last.x+last.w > rc.w-ansi.StringWidth(gearLabel()) {
 			t.Fatalf("width %d: chips %+v", rc.w, tabs)
 		}
 
 		bar, last := m.activityBar(0, rc.w), tabs[len(tabs)-1]
-		if !strings.Contains(ansi.Strip(bar[0]), icDatabase.s()) || strings.Contains(ansi.Strip(bar[0]), "…") ||
+		if !strings.Contains(ansi.Strip(bar[0]), icSearch.s()) || strings.Contains(ansi.Strip(bar[0]), "…") ||
 			!strings.Contains(ansi.Cut(bar[1], last.x, last.x+last.chipW), fgParams(pal.headerAccent)) {
 			t.Fatalf("width %d: bar %q", rc.w, bar)
 		}

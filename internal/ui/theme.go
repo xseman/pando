@@ -450,9 +450,6 @@ var (
 	icPin        = glyph{"pin", "\ueb2b", "⊙", ""}     // a session's pin button
 	icPinned     = glyph{"pinned", "\ueba0", "⊙", ""}  // a pinned session's
 	icProfile    = glyph{"account", "\ueb99", "⇆", ""} // a session's Move to Profile button
-	icDatabase   = glyph{"database", "\ueace", "Databases", "💾"}
-	icTable      = glyph{"table", "\uebb7", "▦", ""}
-	icView       = glyph{"eye", "\uea70", "◫", ""} // a view of a database: rows read, never written
 	icCustom     = glyph{"tools", "\ueb6d", "Customizations", "🧰"}
 	icUsage      = glyph{"pulse", "\ueb31", "Usage", "📊"}
 	allGlyphs    = []glyph{
@@ -460,33 +457,19 @@ var (
 		icAdd, icRemove, icDiscard, icWorktree, icSparkle, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icOptions, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
-		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icWrap, icGitHub, icPR, icPRDraft, icPRNew, icIssue, icBell, icBellDot, icCheckAll,
-		icMerge, icCompare, icComment, icPRClosed, icReopen, icDatabase, icTable, icView, icCustom, icUsage,
+		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icWrap, icBell, icBellDot, icCustom, icUsage,
 	}
 )
 
-// The GitHub view's glyphs, VS Code's GitHub Pull Requests icons.
+// The bell of the sessions that ask for attention.
 var (
-	icGitHub   = glyph{"github", "\uea84", "GitHub", "🐙"}
-	icPR       = glyph{"git-pull-request", "\uea64", "PR", ""}
-	icPRDraft  = glyph{"git-pull-request-draft", "\uebdb", "PR", ""}
-	icPRNew    = glyph{"git-pull-request-create", "\uebbc", "+PR", ""}
-	icIssue    = glyph{"issues", "\ueb0c", "#", ""}
-	icBell     = glyph{"bell", "\ueaa2", "!", ""}
-	icBellDot  = glyph{"bell-dot", "\ueb9a", "!", ""}
-	icCheckAll = glyph{"check-all", "\uebb1", "✓", ""}
-	// The page's header buttons: their text is their name, which is all a terminal
-	// without the font can show.
-	icMerge    = glyph{"git-merge", "\ueafe", "Merge", ""}
-	icCompare  = glyph{"git-compare", "\ueafd", "Changes", ""}
-	icComment  = glyph{"comment", "\uea6b", "Comment", "💬"}
-	icPRClosed = glyph{"git-pull-request-closed", "\uebda", "Close", ""}
-	icReopen   = glyph{"issue-reopened", "\ueb0b", "Reopen", ""}
+	icBell    = glyph{"bell", "\ueaa2", "!", ""}
+	icBellDot = glyph{"bell-dot", "\ueb9a", "!", ""}
 )
 
 // viewIcon is a view's tab and rail icon.
 func viewIcon(v view) glyph {
-	return []glyph{icFiles, icGit, icSpaces, icSearch, icTerminal, icGitHub, icDatabase, icCustom, icUsage}[v]
+	return []glyph{icFiles, icGit, icSpaces, icSearch, icTerminal, icCustom, icUsage}[v]
 }
 
 // Doctor lists every UI glyph with its codepoint and the installed font that

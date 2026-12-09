@@ -64,7 +64,7 @@ One terminal cursor, styled by the terminal unless an app asks otherwise:
 
 | Where it stands  | Style                                                     |
 | ---------------- | --------------------------------------------------------- |
-| editor           | the terminal's; a bar in vim insert mode                  |
+| editor           | the terminal's                                            |
 | session, shell   | what its app sent (`Screen.CursorStyle`, DECSCUSR)        |
 | a text box       | the terminal's, at the caret the box draws (`realCaret`)  |
 
@@ -287,7 +287,7 @@ focused one alone ([Editor groups](#editor-groups)).
 | editor or session tab over a group        | split it or move in (`gridDrop`)           |
 | Explorer file, session over one           | the same (`dragOpen`, `dragRowTo`)         |
 | the border over the bottom panel          | `terminal_height`                          |
-| Source Control drawer, GitHub pane header | the pane's top edge                        |
+| Source Control drawer                     | the pane's top edge                        |
 | tab onto a bar, or the half facing main   | slot between chips (`slotAt`, `placeView`) |
 | tab below a bar, toward the screen edge   | a new column                               |
 | Sessions project, worktree or session row | a tinted row between rows (`dropSlot`)     |
@@ -454,19 +454,16 @@ group has one strip, the files' tabs then the sessions'.
 ## Modals
 
 One at a time (`Model.modal`): menu, picker (fuzzy), prompt, dialog
-(`newDialog`), or a form (`modal.form`, a `formBox`: the Databases view's
-connection form, the indentation, the folder picker). In the middle of the
+(`newDialog`), or a form (`modal.form`, a `formBox`: the indentation, the
+folder picker). In the middle of the
 screen over the frame dimmed halfway to the background (`dims`, not under
 a box that previews there, as Go to Line; `dimmer` rewrites each panel's
 piece of a row's SGRs, remembered while the piece stays, drawn once with
 `base`), or anchored (`x`, `y`) where the thing it acts on is, as rename over
-a symbol, a table's prompt over its cell and an editor's menu by key (`m`,
+a symbol and an editor's menu by key (`m`,
 `⇧F10`) under the cursor's row (`menuAt`), and the revert question it leads
-to; the form, and a menu centred in an area, sit at the top of the area's
-body. `area` keeps a box to some columns, a table's to its editor group,
-and covers them whole when less than two cells a
-side would show. An anchored menu that does not fit below its line opens
-above it; a box never narrows while it is open (`modal.w`), nor does a
+to; the form sits at the top of the area's body. An anchored menu that does
+not fit below its line opens above it; a box never narrows while it is open (`modal.w`), nor does a
 picker shrink (`modal.rows`): 8 rows at least, half the screen at most,
 quick open half the screen whatever it lists. A list box is drawn once
 while nothing it shows changes (`modal.box`, `boxKey`), its rows from the

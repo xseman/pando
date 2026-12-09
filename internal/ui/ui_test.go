@@ -2996,3 +2996,10 @@ func TestEditorMenuGroups(t *testing.T) {
 		t.Fatalf("a picker's corners:\n%s", out)
 	}
 }
+
+// typeText types s one key at a time.
+func typeText(m *Model, s string) {
+	for _, r := range s {
+		press(m, string(r))
+	}
+}

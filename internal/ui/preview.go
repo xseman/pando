@@ -19,15 +19,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"charm.land/bubbles/v2/textarea"
-
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/xseman/pando/internal/db"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
 )
@@ -100,47 +97,29 @@ const (
 	pvShow = "show" // a commit, as `git show` prints it
 	pvRev  = "rev"  // one revision of a file out of its history
 	pvCmp  = "cmp"  // one file of a comparison: rev is the range, entry the file
-	// A pull request or an issue as gh shows it, rendered as Markdown; rev
-	// is "pr/12" or "issue/5".
-	pvGH     = "gh"
-	pvGHDiff = "ghdiff" // a pull request's changes, gh pr diff; rev is "pr/12"
 )
 
 // preview shows a file, a working-tree diff, or `git show` output with a
 // text cursor and a selection made with shift+arrows or a mouse drag.
 type preview struct {
-	kind   string // one of the pv* constants
-	path   string // file: absolute; diff: repo-relative; "" for an untitled buffer
-	name   string // untitled buffer: "Untitled-1", what the tab shows until it is saved
-	draft  string // unsaved text waiting for onLoad to put it back; cleared there
-	draftM time.Time
-	root   string
-	entry  git.Entry
-	rev    string
-	gh     *ghDoc        // pvGH: the page's state, which its bar and buttons follow; nil until loaded
-	tbl    *table        // pvTable: the grid, which the tab's copies share; nil until loaded
-	set    *settingsPage // pvSettings: its section and row, which the tab's copies share
-	// cell is the table cell an untitled editor holds the value of: ^s puts
-	// it back there as an edit, and no draft keeps it.
-	cell *cellRef
-	// pvGH: what a click on each row of the page does, the key of the hits the
-	// pointer lights, the comments folded, and the box at the end of it, which
-	// has the keyboard while composing.
-	ghHits    [][]ghHit
-	hot       string
-	folded    map[string]bool
-	compose   *textarea.Model
-	composing bool
-	bodies    map[ghBodyKey][2][]string // the page's Markdown bodies, laid out
-	raw       string
-	err       string
-	bin       bool       // err is a binaryCard, with its Open with Default App button
-	binDown   bool       // that button is held down: it opens on the release over it
-	lines     []string   // styled, one per source line
-	plain     [][]rune   // the same lines without styles
-	meta      []lineMeta // diff rows: line numbers and change kind
-	keep      *place     // the cursor's place while a diff reloads, to find again (keepPlace)
-	oldHalf   bool       // side by side, the cursor is on the old half: its keys, drags and copies stay there
+	kind    string // one of the pv* constants
+	path    string // file: absolute; diff: repo-relative; "" for an untitled buffer
+	name    string // untitled buffer: "Untitled-1", what the tab shows until it is saved
+	draft   string // unsaved text waiting for onLoad to put it back; cleared there
+	draftM  time.Time
+	root    string
+	entry   git.Entry
+	rev     string
+	set     *settingsPage // pvSettings: its section and row, which the tab's copies share
+	raw     string
+	err     string
+	bin     bool       // err is a binaryCard, with its Open with Default App button
+	binDown bool       // that button is held down: it opens on the release over it
+	lines   []string   // styled, one per source line
+	plain   [][]rune   // the same lines without styles
+	meta    []lineMeta // diff rows: line numbers and change kind
+	keep    *place     // the cursor's place while a diff reloads, to find again (keepPlace)
+	oldHalf bool       // side by side, the cursor is on the old half: its keys, drags and copies stay there
 	// A diff fetched with full context (unfolds) shows its changes with
 	// ctxRows around them: all holds every row, open the gaps unfolded, gaps
 	// the rows of all hidden behind each gap row shown. fixed is a diff git
@@ -231,7 +210,6 @@ type preview struct {
 	typed                         bool       // the last thing to move the cursor was an edit: no occurrence highlight
 	smart                         *smartSel  // expand/shrink selection chain; nil until the first press
 	conf                          []conflict // <<<<<<< blocks in the text, VS Code's merge-conflict decorations
-	vim                           vimState   // vim_mode: the mode this editor is in and the keys still pending
 }
 
 type previewMsg struct {
@@ -245,8 +223,6 @@ type previewMsg struct {
 	err          error
 	repo         string
 	revs         []git.Revision
-	gh           *ghDoc
-	cached       bool     // from Model.ghPages, not fetched
 	flipped      bool     // a diff's changes moved to or from the index: the tab follows them
 	fixed        bool     // too long to unfold, or a merge's combined diff: git's three lines of context
 	disk         []string // a working-tree diff's file, for its problems' columns
@@ -261,42 +237,18 @@ type diffRows struct {
 }
 
 func (p *preview) id() string {
-	id := p.kind + "|" + p.root + "|" + p.path + "|" + p.name + "|" + strconv.FormatBool(p.entry.Staged) + "|" + p.rev // not Sprintf: asked per tab per frame
-
-	switch c := p.cell; {
-	case p.tbl != nil: // a table is its server's: an edited connection or .env names another since
-		id += "|" + p.tbl.db.Target
-	case c != nil: // a cell's value: its server, table, row and column, whatever row number it shows
-		id += fmt.Sprintf("|%s|%s.%s|%s|%p|%s", c.tb.db.Target, c.tb.schema, c.tb.name, c.key, c.add, c.name)
-	}
-
-	return id
+	return p.kind + "|" + p.root + "|" + p.path + "|" + p.name + "|" + strconv.FormatBool(p.entry.Staged) + "|" + p.rev // not Sprintf: asked per tab per frame
 }
 
 // untitled reports an editor with no file behind it yet: it types and saves
 // like any other, but ⌃s asks where to put it.
 func (p *preview) untitled() bool { return p.kind == pvFile && p.path == "" }
 
-// fromGH reports a pull request or an issue gh fetched: no file behind it.
-func (p *preview) fromGH() bool { return p.kind == pvGH || p.kind == pvGHDiff }
-
 // label is the header's name and dimmed context, VS Code style.
 func (p *preview) label(ws string) (name, context string) {
 	switch p.kind {
 	case pvSettings:
 		return p.name, ""
-	case pvTable:
-		context = p.path
-		if rel, err := filepath.Rel(ws, p.path); err == nil && !strings.HasPrefix(rel, "..") {
-			context = rel
-		}
-
-		if p.tbl != nil {
-			context += "  " + p.tbl.status()
-		}
-
-		return p.name, context
-
 	case pvFile:
 		if p.untitled() {
 			return p.name, ""
@@ -340,19 +292,6 @@ func (p *preview) label(ws string) (name, context string) {
 
 		return filepath.Base(p.path), p.rev
 
-	case pvGH:
-		kind, n, _ := strings.Cut(p.rev, "/")
-		context = "description"
-
-		if p.gh != nil {
-			context = p.gh.Title
-		}
-
-		return map[string]string{"pr": "PR", "issue": "Issue"}[kind] + " #" + n, context
-
-	case pvGHDiff: // its own tab name: the description's tab is PR #n too
-		return "PR #" + strings.TrimPrefix(p.rev, "pr/") + " changes", "gh pr diff"
-
 	case pvRev:
 		if p.revIdx >= len(p.revs) {
 			return filepath.Base(p.path), "history"
@@ -383,7 +322,7 @@ func sameFile(a, b preview) bool {
 func (p *preview) snapshot() preview {
 	return preview{
 		kind: p.kind, path: p.path, name: p.name, draft: p.draft, draftM: p.draftM,
-		root: p.root, entry: p.entry, rev: p.rev, gh: p.gh, folded: p.folded, compose: p.compose, tbl: p.tbl, cell: p.cell, set: p.set,
+		root: p.root, entry: p.entry, rev: p.rev, set: p.set,
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
 		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, used: p.used,
 		transient: p.transient, open: p.open, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
@@ -406,10 +345,6 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 	i := slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == p.id() })
 
 	t := slices.IndexFunc(m.editors, func(e preview) bool { return e.transient })
-	if t >= 0 && m.editors[t].dirty() { // a table edited in the preview tab stays, as an edit pins a file
-		m.editors[t].transient = false
-		t = -1
-	}
 
 	switch {
 	case i >= 0:
@@ -418,10 +353,6 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 		if !p.reveal && p.cur == (pos{}) { // reopening: back to where the cursor was
 			e := m.editors[i]
 			p.cur, p.top, p.left, p.md = e.cur, e.top, e.left, e.md
-		}
-
-		if e := m.editors[i]; e.tbl != nil { // the table it has open: its page and its edits
-			p.tbl = e.tbl
 		}
 
 		if e := m.editors[i]; p.buf == nil { // its text, unsaved edits and all, and the indentation picked for it
@@ -526,10 +457,6 @@ func (m *Model) openFile(path string, transient bool) tea.Cmd {
 		return flash("cannot preview "+path, true)
 	}
 
-	if m.hasDB && st.Mode().IsRegular() && db.Has(db.SQLite) && db.IsSQLite(path) { // its tables, in the Databases view; a FIFO would block reading its header
-		return m.revealDB(path)
-	}
-
 	return m.setPreview(preview{kind: pvFile, path: path, transient: transient})
 }
 
@@ -566,7 +493,7 @@ func (m *Model) groupSpec() proto.Editors {
 	for i, p := range m.editors {
 		before[i] = len(e.Open)
 
-		if p.kind != pvFile && p.kind != pvRev || p.cell != nil { // a table cell's value goes with its table
+		if p.kind != pvFile && p.kind != pvRev {
 			continue
 		}
 
@@ -784,24 +711,6 @@ func (m *Model) closeEditor(i int) tea.Cmd {
 		return nil
 	}
 
-	if m.editors[i].dirty() && m.editors[i].tbl != nil {
-		tb := m.editors[i].tbl
-		if tb.sending { // its edits are being written: nothing left to discard
-			return flash(onItsWay, true)
-		}
-
-		m.modal = newDialog(fmt.Sprintf("Close %s with %s not submitted?", tb.name, plural(len(tb.edits), "change")),
-			item{label: "Submit and close", run: func(*Model) tea.Cmd { return tb.submit(true) }},
-			item{label: "Discard and close", run: func(m *Model) tea.Cmd { // Go Back may bring the tab back: its edits go
-				tb.discard()
-				return again(m, m.dropEditor)
-			}},
-			cancelItem())
-		m.modal.area = m.editorArea()
-
-		return nil
-	}
-
 	if m.editors[i].dirty() {
 		name, _ := m.editors[i].label(m.ws)
 		m.modal = newDialog("Close "+name+" without saving?",
@@ -809,10 +718,7 @@ func (m *Model) closeEditor(i int) tea.Cmd {
 				return again(m, func(i int) tea.Cmd {
 					// An untitled buffer has nowhere to go yet: ask where, and
 					// drop the tab only once that save went through.
-					switch {
-					case m.editors[i].cell != nil: // putCell closes it itself
-						return m.saveEditor(i)
-					case m.editors[i].untitled(): // saved, it has another id
+					if m.editors[i].untitled() { // saved, it has another id
 						return m.saveAsPrompt(i, func(m *Model) tea.Cmd { return m.dropEditor(i) })
 					}
 
@@ -842,10 +748,6 @@ func (m *Model) saveEditor(i int) tea.Cmd {
 	}
 
 	e := &m.editors[i]
-	if e.cell != nil {
-		return m.putCell(e)
-	}
-
 	if err := e.buf.save(e.path, false); err != nil {
 		return flash(err.Error(), true)
 	}
@@ -1112,11 +1014,9 @@ func (m *Model) layTabs(w int) []edTab {
 		var icon seg
 
 		switch {
-		case e.kind == pvTable:
-			icon = sg(icTable.s()+" ", dim)
 		case e.kind == pvSettings:
 			icon = sg(icGear.s()+" ", dim)
-		case e.kind != pvShow && !e.fromGH():
+		case e.kind != pvShow:
 			icon = iconSeg(name, false, false)
 		}
 
@@ -1660,14 +1560,10 @@ func (p *preview) load(m *Model) tea.Cmd {
 		read = p.stamp(m)
 	}
 
-	switch {
-	case p.kind == "":
+	switch p.kind {
+	case "":
 		return nil
-	case p.kind == pvTable && p.tbl != nil && p.tbl.gen == 0: // read once: a tab shown again keeps its page and edits
-		return p.tbl.load(0, false)
-	case p.kind == pvTable:
-		return nil
-	case p.kind == pvSettings: // nothing to read: the settings are the model's
+	case pvSettings: // nothing to read: the settings are the model's
 		p.ready = true
 		return nil
 	}
@@ -1678,7 +1574,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 	if p.untitled() {
 		if p.buf == nil {
 			p.buf = newBuffer(p.draft, p.draftM)
-			p.buf.dirty = p.draft != "" && p.cell == nil // a cell's value is what it holds, not an edit
+			p.buf.dirty = p.draft != ""
 		}
 
 		p.draft, p.err, p.ready = "", "", true
@@ -1690,19 +1586,6 @@ func (p *preview) load(m *Model) tea.Cmd {
 	}
 
 	p.closeComp()
-
-	// A page or a diff from GitHub seen before shows at once, as it was; the
-	// fetch below brings the news behind it, unless it was fetched within
-	// ghTTL. ^r and every action still fetch.
-	if c, ok := m.ghPages[p.id()]; ok && p.fromGH() && !p.ready {
-		msg := previewMsg{key: p.id(), raw: c.raw, gh: c.doc, cached: true}
-		msg.lines, msg.plain, msg.meta, msg.numW = render(p.kind, p.path, c.raw, m.dark)
-		p.onLoad(m, msg)
-
-		if time.Since(c.at) < ghTTL {
-			return nil
-		}
-	}
 
 	cp, dark, key, full := *p, m.dark, p.id(), m.st.Settings.DiffFull
 	if p.draft != "" {
@@ -1735,12 +1618,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 		var err error
 
-		switch {
-		case cp.kind == pvGH:
-			kind, n, _ := strings.Cut(cp.rev, "/")
-			raw, msg.gh, err = ghDocument(cp.root, kind, n)
-
-		case cp.unfolds():
+		if cp.unfolds() {
 			raw, err = cp.fetch(true)
 			if err == nil && !foldable(raw) {
 				msg.fixed = true // git's three lines, or with z the whole file cut short
@@ -1749,8 +1627,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 					raw, err = cp.fetch(false)
 				}
 			}
-
-		default:
+		} else {
 			raw, err = cp.fetch(full)
 		}
 
@@ -1832,11 +1709,8 @@ func (p *preview) stamp(m *Model) readStamp {
 
 // dirty reports unsaved edits in this editor.
 func (p *preview) dirty() bool {
-	return p.buf != nil && p.buf.dirty || p.tbl != nil && len(p.tbl.edits) > 0
+	return p.buf != nil && p.buf.dirty
 }
-
-// tableBox reports a table whose WHERE or ORDER BY box has the keyboard.
-func (p *preview) tableBox() bool { return p.kind == pvTable && p.tbl != nil && p.tbl.box > 0 }
 
 // editable reports a file that can be typed into: not a diff, a revision, a
 // rendering or a file too big to hold whole.
@@ -1900,8 +1774,6 @@ func (p *preview) fetch(full bool) (string, error) {
 
 		return out, err
 
-	case pvGHDiff:
-		return git.GH(p.root, "pr", "diff", strings.TrimPrefix(p.rev, "pr/"))
 	case pvRev:
 		if p.revIdx >= len(p.revs) {
 			return "", errors.New("no such revision")
@@ -1922,7 +1794,7 @@ func (p *preview) fetch(full bool) (string, error) {
 // diffs the per-row line numbers and change kinds.
 func render(kind, path, raw string, dark bool) (styled, plainLines []string, meta []lineMeta, numW int) {
 	raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
-	if kind != pvFile && kind != pvGH {
+	if kind != pvFile {
 		lines := parseDiff(raw)
 		if len(lines) > maxPreviewLines {
 			lines = lines[:maxPreviewLines]
@@ -1992,19 +1864,6 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	p.err = ""
 	if p.kind == pvFile && (!slices.Equal(p.base, msg.base) || !slices.Equal(p.head, msg.head) || (p.head == nil) != (msg.head == nil)) {
 		p.base, p.head, p.baseGen = msg.base, msg.head, p.baseGen+1
-	}
-
-	if msg.gh != nil {
-		p.gh, p.bodies = msg.gh, nil
-	}
-
-	if p.fromGH() && !msg.cached {
-		if m.ghPages == nil {
-			m.ghPages = map[string]ghCached{}
-		}
-
-		// ponytail: pages stay for the life of the TUI; drop the oldest if memory ever shows.
-		m.ghPages[p.id()] = ghCached{raw: msg.raw, doc: msg.gh, at: time.Now()}
 	}
 
 	if msg.lines == nil { // the content is unchanged: nothing moved, the cursor may have
@@ -2139,16 +1998,14 @@ func (p *preview) gutter() int {
 }
 
 // underlay is the color under a row's text, the whole width, nil for none:
-// the line Go to Line is about to go to, a conflict block, a GitHub page's
-// cursor (its row, as a list's), the cursor's line in a file, faintly.
+// the line Go to Line is about to go to, a conflict block, the cursor's line
+// in a file, faintly.
 func (p *preview) underlay(line int) color.Color {
 	switch {
 	case line == p.rangeHi-1:
 		return pal.rangeHiBg
 	case p.conflictBg(line) != nil:
 		return p.conflictBg(line)
-	case p.kind == pvGH && line == p.cur.line && !p.composing:
-		return pal.hoverBg
 	case p.lineHi(line):
 		return pal.lineHiBg
 	}
@@ -2476,7 +2333,6 @@ func (p *preview) posAt(w, x, y int) pos {
 }
 
 // selection returns the ordered, clamped selection; ok is false when empty.
-// Vim's V selects whole lines with their line breaks, what its y and d take.
 func (p *preview) selection() (a, b pos, ok bool) {
 	if p.anchor == nil {
 		return pos{}, pos{}, false
@@ -2485,13 +2341,6 @@ func (p *preview) selection() (a, b pos, ok bool) {
 	a, b = pos{p.anchor.line, min(p.anchor.col, p.lineLen(p.anchor.line))}, p.at()
 	if b.line < a.line || (b.line == a.line && b.col < a.col) {
 		a, b = b, a
-	}
-
-	if p.vim.mode == vimLine {
-		a, b = pos{a.line, 0}, pos{b.line + 1, 0}
-		if b.line > p.lastLine() { // the last line has no break to take
-			b = pos{p.lastLine(), p.lineLen(p.lastLine())}
-		}
 	}
 
 	return a, b, a != b
@@ -3166,7 +3015,7 @@ func (p *preview) rowIn(vr vrow, w int) rowIn {
 		in.bg = p.rowBg(vr.line)
 	}
 
-	lo, hi, off := in.window()
+	lo, hi, _ := in.window()
 	last := hi == len(full) // the row ends the line: a fold's ⋯ or a conflict's note may follow it
 
 	if g := p.guide; vr.line < len(g.lv) && vr.from == 0 { // a wrapped line's later rows start with its text and have none
@@ -3201,14 +3050,6 @@ func (p *preview) rowIn(vr vrow, w int) rowIn {
 	if in.spans == nil {
 		for _, sp := range p.wordSpans(full, lo, hi) {
 			in.spans = append(in.spans, cellSpan{sp[0], sp[1], pal.wordHiBg})
-		}
-	}
-
-	if p.hot != "" && vr.line < len(p.ghHits) {
-		for _, h := range p.ghHits[vr.line] {
-			if h.key == p.hot && h.lit1 > h.lit0 {
-				in.spans = append(in.spans, cellSpan{h.lit0 - off, h.lit1 - off, pal.hoverBg})
-			}
 		}
 	}
 
@@ -3638,16 +3479,11 @@ func (p *preview) scrollRows(m *Model) int {
 // markdown is the file rendered w cells wide, cached while w stays.
 func (p *preview) markdown(m *Model, w int) (styled, plain []string) {
 	if p.mdW != w || p.mdLines == nil {
-		if p.kind == pvGH && p.gh != nil { // a page of GitHub is laid out from its document, not rendered
-			p.mdLines, p.mdPlain = p.ghLayout(m, w)
-		} else {
-			if p.mdBlocks == nil {
-				p.mdBlocks = &mdBlocks{}
-			}
-
-			p.mdLines, p.mdPlain = p.mdBlocks.render(p.text(), w, m.dark)
+		if p.mdBlocks == nil {
+			p.mdBlocks = &mdBlocks{}
 		}
 
+		p.mdLines, p.mdPlain = p.mdBlocks.render(p.text(), w, m.dark)
 		p.mdW = w
 	}
 
@@ -3670,10 +3506,6 @@ func mdWidth(m *Model, w int) int {
 // of the source while md == 1.
 func (p *preview) syncMarkdown(m *Model) {
 	w := mdWidth(m, m.pvW())
-	if p.kind == pvGH { // a page of GitHub has the whole panel: its sidebar needs the room
-		w = m.pvW()
-	}
-
 	if p.md != 1 || !p.ready || p.mdShown == w {
 		return
 	}
@@ -3754,23 +3586,6 @@ func (p *preview) buttons(m *Model, w int) []rowAction {
 		acts = append(acts, rowAction{g: g, tip: tip + "  " + k.Text, run: func(m *Model) tea.Cmd { return m.pv.key(m, k) }})
 	}
 
-	if p.kind == pvTable && p.tbl != nil {
-		if p.tbl.total > tablePage {
-			add(icPrevRev, "Previous Page", tea.KeyPressMsg{Code: '[', Text: "["})
-			add(icNextRev, "Next Page", tea.KeyPressMsg{Code: ']', Text: "]"})
-		}
-
-		add(icRefresh, "Reload", tea.KeyPressMsg{Code: 'r', Text: "r"})
-
-		if len(p.tbl.edits) > 0 {
-			acts = append(acts, rowAction{g: icCheck, tip: "Submit Changes  ^s", on: true, run: func(m *Model) tea.Cmd { return m.pv.save(m, false) }})
-		}
-
-		layoutRight(acts, w, 2)
-
-		return acts
-	}
-
 	if p.kind == pvFile && isMarkdown(p.path) { // direct: in a file a letter is text
 		acts = append(acts,
 			rowAction{g: ifElse(p.md == 1, icSource, icPreview), tip: ifElse(p.md == 1, "Show Source", "Open Preview") + "  ^⇧v", run: func(m *Model) tea.Cmd { return m.toggleRendered() }},
@@ -3818,35 +3633,22 @@ func (p *preview) hints(m *Model) string {
 		return " esc close"
 	case p.gaps[p.at().line].n > 0:
 		return fmt.Sprintf(" ⏎ show %d hidden lines  ↑↓ move  ] [ change%s  q close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
-	case p.kind == pvTable && p.tbl != nil:
-		return p.tbl.hints()
 	case p.kind == pvSettings:
 		return settingsHints()
 	case m.peekH() > 0: // the References inline have the keys
 		return " ↑↓ move  ←→ fold  ⏎ open  o open and stay  esc close"
-	case p.empty(), !p.ready && p.kind != pvTable: // nothing yet to move to or act on
+	case p.empty(), !p.ready: // nothing yet to move to or act on
 		return " q close"
 	case p.split(m) && p.kind == pvRev: // one file's history: nothing to stage, no other file
 		return " ↑↓ move  ] [ change  ⇧ select  s inline  q close"
-	case p.split(m) && p.kind != pvDiff: // a commit's or a pull request's: nothing to stage
+	case p.split(m) && p.kind != pvDiff: // a commit's: nothing to stage
 		return " ↑↓ move  ] [ change  } { file  ⇧ select  s inline  q close"
 	case p.split(m):
 		return " ↑↓ move  ] [ change  } { file  ⇧ select  " + p.stageHint() + "  O file  s inline  q close"
 	case p.side(m):
 		return " ↑↓ scroll  p rendered  s source only  q close"
-	case p.composing:
-		return " ^s send  esc leave the box  ⏎ new line"
-	case p.kind == pvGH: // rendered only: no source to toggle to
-		return " ↑↓ move  ⇧ select  y copy  m menu  q close"
-
 	case p.md == 1:
 		return " ↑↓ move  ⇧ select  y copy  p source  s side by side  q close"
-	case p.vimOn(m) && (p.vim.mode == vimChar || p.vim.mode == vimLine): // what vimVisual takes
-		return " y yank  d delete  c change  o other end  esc normal  ^w close"
-	case p.vimOn(m) && p.vim.mode != vimInsert:
-		return " i insert  v visual  w b e  dd yy p  u undo  / find  : line  ^s save  ^w close"
-	case p.vimOn(m):
-		return " esc normal  ^f find  ^z undo  ^s save  ^w close"
 	case p.untitled():
 		// No path, so no language server and no history: only what works.
 		return " ^f find  ^h replace  ^z undo  ^s save as…  ^w close"
@@ -3975,11 +3777,9 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		left = []seg{sg(" "+icClose.s()+" ", dim)}
 
 		switch {
-		case p.kind == pvTable:
-			left = append(left, sg(icTable.s()+" ", dim))
 		case p.kind == pvSettings:
 			left = append(left, sg(icGear.s()+" ", dim))
-		case p.kind != pvShow && !p.fromGH():
+		case p.kind != pvShow:
 			left = append(left, iconSeg(name, false, false))
 		}
 
@@ -3990,32 +3790,9 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		left = append(left, sg(name, nameSt), sg("  "+context, dim))
 	}
 
-	// The cursor and the selection are the status bar's, as VS Code shows
-	// them; the header keeps vim's mode, while it leaves room for the name.
-	var candidates []string
-	if p.vimOn(m) && !p.scrollOnly(m) {
-		candidates = []string{" " + p.vimLabel() + " "}
-	}
-
-	right, bw := []seg{{}}, 0
-
-	if p.kind == pvGH && p.gh != nil {
-		var gs []seg
-
-		gs, _, bw = p.ghHeader(m, w)
-		right = append(right, gs...)
-	} else if !m.buttonsUp() {
-		var bs []seg
-
-		bs, bw = p.buttonSegs(m, w)
-		right = append(right, bs...)
-	}
-
-	for _, s := range candidates {
-		if ansi.StringWidth(s) <= w-ansi.StringWidth(name)-bw-6 {
-			right[0] = sg(s, dim)
-			break
-		}
+	var right []seg
+	if !m.buttonsUp() {
+		right, _ = p.buttonSegs(m, w)
 	}
 
 	header = row(w, nil, left, right...)
@@ -4029,10 +3806,6 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 	if pr := p.probAtCursor(); pr != nil { // VS Code's hover, where the keyboard is: the problem under the cursor
 		g, st := sevMark(pr.sev)
 		footer = row(w, nil, []seg{sg(" "+g+" ", st), sg(pr.msg, dim)})
-	}
-
-	if p.kind == pvTable && p.tbl != nil {
-		return header, p.tbl.body(m, w, h), footer
 	}
 
 	if p.kind == pvSettings && p.set != nil {
@@ -4076,16 +3849,6 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 	case p.side(m):
 		body = p.sideBody(m, tw, h)
 		return header, m.withBar(body, w, vbar{p.scrollRows(m), h, p.top}, vb), footer
-	}
-
-	if hot := p.ghHot(m, tw, h); hot != p.hot {
-		was := p.hot
-		p.hot = hot
-
-		if ghFramed(was) || ghFramed(hot) {
-			p.mdLines, p.mdShown = nil, 0
-			p.syncMarkdown(m)
-		}
 	}
 
 	p.hl, p.blanks, p.guide = p.hlWord(), m.st.Settings.Blanks, p.indentGuides()
@@ -4958,10 +4721,7 @@ func (p *preview) openHere(m *Model) tea.Cmd {
 // items are the preview's commands. Diffs of tracked files stage, unstage
 // or revert the selected lines, like VS Code's Stage Selected Ranges.
 func (p *preview) items(m *Model) []item {
-	switch {
-	case p.kind == pvTable && p.tbl != nil:
-		return p.tbl.items()
-	case p.kind == pvSettings:
+	if p.kind == pvSettings {
 		return nil
 	}
 
@@ -4981,10 +4741,6 @@ func (p *preview) items(m *Model) []item {
 				item{label: "Stage Selected Ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, git.StageLines) }},
 				item{label: "Revert Selected Ranges…", run: func(m *Model) tea.Cmd { return m.pv.confirmRevert(m) }})
 		}
-	}
-
-	if p.kind == pvGH && p.gh != nil {
-		review = append(review, p.ghItems()...)
 	}
 
 	review = append(review, p.conflictItems()...)
@@ -5050,7 +4806,7 @@ func (p *preview) items(m *Model) []item {
 			item{label: "Markdown Side by Side", hint: "alt+v", run: editorChord('v', tea.ModAlt)})
 	}
 
-	if p.kind != pvShow && !p.fromGH() && !p.untitled() {
+	if p.kind != pvShow && !p.untitled() {
 		more = append(more, item{label: "Edit in $EDITOR", hint: "e", run: key('e')})
 	}
 
@@ -5071,7 +4827,7 @@ func editorChord(code rune, mod tea.KeyMod) func(*Model) tea.Cmd {
 // keyItems are the editor's commands for the palette and [keys] alone, most
 // with keys of their own: the context menu would only grow long with them.
 func (p *preview) keyItems(_ *Model) []item {
-	if p.kind == pvTable || p.kind == pvSettings { // its items hold its keys
+	if p.kind == pvSettings { // its items hold its keys
 		return nil
 	}
 
@@ -5112,7 +4868,7 @@ func (p *preview) keyItems(_ *Model) []item {
 			item{label: "Go to Previous Change", hint: "[", run: chord('[', 0)})
 	}
 
-	if p.kind == pvDiff || p.kind == pvCmp || p.kind == pvShow || p.kind == pvGHDiff {
+	if p.kind == pvDiff || p.kind == pvCmp || p.kind == pvShow {
 		items = append(items,
 			item{label: "Go to Next File", hint: "}", run: chord('}', 0)},
 			item{label: "Go to Previous File", hint: "{", run: chord('{', 0)})
@@ -5449,14 +5205,8 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		return nil
 
-	case p.kind == pvTable && p.tbl != nil:
-		return p.tbl.key(m, k)
 	case p.kind == pvSettings && p.set != nil:
 		return p.set.key(m, k)
-	}
-
-	if p.composing {
-		return p.composeKey(m, k)
 	}
 
 	p.hov = hover{seq: p.hov.seq + 1} // a key puts the hover away, as VS Code's
@@ -5470,14 +5220,6 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if cmd, ok := p.findKey(m, k); ok {
-		return cmd
-	}
-
-	if cmd, ok := p.vimKey(m, k); ok {
-		return cmd
-	}
-
-	if cmd, ok := p.ghKey(m, k); ok {
 		return cmd
 	}
 
@@ -5753,10 +5495,6 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		case x < 3 && !p.pathHeader(): // the ✕ in the header
 			return m.closeEditor(m.edIdx)
 		default:
-			if a, ok := p.ghHit(m, x); ok {
-				return a.run(m)
-			}
-
 			if p.crumbClick(m, x, mo.X, mo.Y) {
 				return nil
 			}
@@ -5765,10 +5503,6 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 				return a.run(m)
 			}
 		}
-	}
-
-	if p.kind == pvTable && p.tbl != nil && y >= 0 {
-		return p.tbl.mouse(m, msg, x, y)
 	}
 
 	if p.kind == pvSettings && p.set != nil && y >= 0 {
@@ -5923,10 +5657,6 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		np := p.posAt(w, x, y)
 		if p.meta != nil && mo.Mod&tea.ModShift == 0 && p.unfold(m, np.line) {
 			return nil
-		}
-
-		if cmd, ok := p.ghClick(m, np, mo); ok {
-			return cmd
 		}
 
 		switch n := m.clicks.count(mo.X, mo.Y); {
