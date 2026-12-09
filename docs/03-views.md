@@ -169,7 +169,7 @@ re-roots Explorer and Source Control to its worktree.
 ▾ ⠋ repo  ⌂ main       1   a pinned session's project heading (pinnedGroup), folds as pin:…, holds the checkout as the tree's
  ⊙ └─ ⠋ claude · fix   running   pinned sessions in the order pinned, copies: each stays in the tree too
 ━━━━━━━━━━━━━━━━━━━━━━━━━━  its border, heavy in tab_border
-▾ ⠋ repo +⎇ New Worktree  project: most demanding session's glyph (· none), button (hover)
+▾ ⠋ repo +⎇ New Worktree ⊙  project: most demanding session's glyph (· none), button (hover), its pin at the right end (hover, lit once pinned; before a folded one's count)
    ⌂ main + New Session  ↺ Resume ▥ 2  the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit before the count is left out), session count
  ⊙ ├─ ⠋ claude · fix   running ⇆ ✕     ⊙ pinned, ⇆ Move to Profile where it can move, ✕ kills it (hover)
    │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
@@ -201,6 +201,10 @@ re-roots Explorer and Source Control to its worktree.
   project in view only selects, staying on its worktree. The chevron under
   the pointer is raised as a button, as the pin is. Chevrons are the codicon
   twisties (`icTwistyR`, `icTwistyD`) with Nerd Font icons, `▸` `▾` without.
+- A project heading's pin is at its right end (`projectPin`), before the
+  count of a folded one, drawn as a session's (`pinSeg`): dim under the
+  pointer, lit once the project is pinned, under Pinned and in the tree. The
+  buttons after the name stop before it.
 - On top go the projects with a session awake (`awake`: not asleep, or the
   one on screen) and not folded, in the project Sort's order
   (`topProjects`). A pin holds a project there unfolded, asleep or not

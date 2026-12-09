@@ -725,8 +725,8 @@ func TestAgentsTreeGaps(t *testing.T) {
 		}
 	}
 
-	if acts := m.ag.actions(m, folded[len(folded)-1], m.bodyW(viewAgents)); acts != nil {
-		t.Fatalf("a folded project shows no buttons: %+v", acts)
+	if acts := m.ag.actions(m, folded[len(folded)-1], m.bodyW(viewAgents)); len(acts) != 1 || acts[0].g != icPin {
+		t.Fatalf("a folded project shows its pin alone: %+v", acts)
 	}
 	// ↑ and home off the bottom walk the padding back to a project.
 	m.ag.l.sel = len(folded) - 1

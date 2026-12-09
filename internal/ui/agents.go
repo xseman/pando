@@ -1499,7 +1499,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 		bg, base := m.rowColors(viewAgents, i == a.l.sel, y == hover)
 
-		var plus, kill []seg // the + under the pointer, or on the selection while Sessions has the keyboard; a worktree's ✕ on hover only
+		var plus, kill []seg // the + under the pointer, or on the selection while Sessions has the keyboard; a worktree's ✕ on hover only; a project's pin is its own
 
 		pointed := y == hover || i == a.l.sel && m.focused(viewAgents)
 		if pointed && r.kind != agSession { // a session's is its pin, in the gutter
@@ -1508,8 +1508,8 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				m.tip = act.tip
 			}
 
-			if n := len(acts); n > 0 && acts[n-1].g == icClose {
-				if y == hover {
+			if n := len(acts); n > 0 && (r.kind == agProject || acts[n-1].g == icClose) { // the right end's: a project's pin is drawn with its row
+				if y == hover && r.kind != agProject {
 					kill = drawActions(acts[n-1:], mx)
 				}
 
@@ -1588,8 +1588,14 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				}
 			}
 
+			var pin []seg // at its right end, before a folded one's count: lit once pinned, dim under the pointer
+
+			if r.project != "" && (y == hover || slices.Contains(m.st.Pinned, r.project)) {
+				pin = []seg{pinSeg(a.projectPin(m, r, rw), mx, y == hover)}
+			}
+
 			if r.bare { // no fold, no glyph, nothing to bold: a place to start a session in, its name under the projects'
-				return markedRow(rule, rw, bg, append([]seg{sg("     ", plain), sg(agLabel(r), dim)}, plus...))
+				return markedRow(rule, rw, bg, append([]seg{sg("     ", plain), sg(agLabel(r), dim)}, plus...), pin...)
 			}
 
 			chev := sg(" "+chevron(open), dim)
@@ -1608,10 +1614,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			}
 
 			if !open { // how many it hides, as bareHead's strip counts
-				return markedRow(rule, rw, bg, append(left, plus...), sg(strconv.Itoa(len(ss))+" ", dim))
+				return markedRow(rule, rw, bg, append(left, plus...), append(pin, sg(strconv.Itoa(len(ss))+" ", dim))...)
 			}
 
-			return markedRow(rule, rw, bg, append(left, plus...))
+			return markedRow(rule, rw, bg, append(left, plus...), pin...)
 
 		case agWorkspace:
 			left := append([]seg{sg("   ", plain)}, m.wsSegs(r.ws, base)...)
@@ -1683,15 +1689,9 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		btn, onButton := hit(acts[1:], mx)
 		onButton = onButton && y == hover
 
-		gutter := sg("   ", dim)
-
-		switch {
-		case onPin:
-			gutter, m.tip = sgOwn(pin.label(), rowButtonHot()), pin.tip
-		case pin.on:
-			gutter = sg(pin.label(), plain)
-		case y == hover:
-			gutter = sg(pin.label(), dim)
+		gutter := pinSeg(pin, mx, y == hover)
+		if onPin {
+			m.tip = pin.tip
 		}
 
 		glyph, c := groupGlyph([]proto.Session{r.s})
@@ -2965,7 +2965,8 @@ func wsRight(m *Model, r agRow, rw int) string {
 // actions are row r's hover buttons, right after its name: a project's New
 // Worktree (then its harness), a worktree's New Session and Resume, a
 // project heading holding its checkout all three, as glyphs with a tip, and
-// either's Split Sessions with two sessions or more; a
+// either's Split Sessions with two sessions or more, and a project's pin
+// last, at the row's right end (projectPin); a
 // session's are its pin, in the gutter before it, and its ✕ at the row's
 // right end, x's kill, after Move to Profile where it can move (canMove),
 // as a linked worktree's ✕ is x's delete, last after
@@ -3021,8 +3022,11 @@ func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 			acts[i].text, acts[i].tip = "", tip
 		}
 
-	case r.kind == agProject && r.project != "" && !r.closed: // folded, it shows nothing
+	case r.kind == agProject && r.project != "" && !r.closed:
 		acts[0] = worktree
+
+	case r.kind == agProject && r.project != "": // folded, its pin alone
+		acts = nil
 
 	default:
 		return nil
@@ -3032,28 +3036,72 @@ func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 		acts = append(acts, rowAction{g: icSplitAll, tip: "Split Sessions", run: func(m *Model) tea.Cmd { return m.splitSessions(r.ws.Path) }})
 	}
 
-	var kill []rowAction
+	var end []rowAction // at the row's right end: a linked worktree's ✕, a project's pin
 
 	if r.kind == agWorkspace {
 		right := wsRight(m, r, w)
 		if !r.ws.Main {
-			kill = []rowAction{a.killAction(r, w)}
+			end = []rowAction{a.killAction(r, w)}
 			right = strings.TrimSuffix(right, " ")
-			w -= kill[0].w
+			w -= end[0].w
 		}
 
 		w -= ansi.StringWidth(right)
+	}
+
+	if r.kind == agProject {
+		pin := a.projectPin(m, r, w)
+		end, w = []rowAction{pin}, pin.x
 	}
 
 	x := ansi.StringWidth(head)
 	for i := range acts {
 		acts[i].x, acts[i].w = x, ansi.StringWidth(acts[i].label())
 		if x += acts[i].w; x > w {
-			return append(acts[:i], kill...)
+			return append(acts[:i], end...)
 		}
 	}
 
-	return append(acts, kill...)
+	return append(acts, end...)
+}
+
+// projectPin is project heading r's pin at the right end of a row w cells
+// wide, before the count a folded one ends in: p on it.
+func (a *agents) projectPin(m *Model, r agRow, w int) rowAction {
+	pin := rowAction{g: icPin, tip: m.pinLabel(r.project) + "  p", on: slices.Contains(m.st.Pinned, r.project), w: 3, run: func(m *Model) tea.Cmd { return m.togglePin(r.project) }}
+	if pin.on {
+		pin.g = icPinned
+	}
+
+	pin.x = w - pin.w
+	if !r.closed || r.bare {
+		return pin
+	}
+
+	n := 0
+	for _, s := range m.sessions {
+		n += b2i(s.Agent != termAgent && m.projectOf(s.Workspace) == r.project)
+	}
+
+	pin.x -= ansi.StringWidth(strconv.Itoa(n) + " ")
+
+	return pin
+}
+
+// pinSeg is pin as its row draws it: raised under the pointer at column mx,
+// lit once set, dim on the row under the pointer (hovered), blank on any
+// other.
+func pinSeg(pin rowAction, mx int, hovered bool) seg {
+	switch {
+	case hovered && mx >= pin.x && mx < pin.x+pin.w:
+		return sgOwn(pin.label(), rowButtonHot())
+	case pin.on:
+		return sg(pin.label(), plain)
+	case hovered:
+		return sg(pin.label(), dim)
+	}
+
+	return sg("   ", dim)
 }
 
 // killAction is row r's ✕ at the right end of a row w cells wide: x on it.

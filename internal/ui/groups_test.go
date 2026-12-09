@@ -784,7 +784,7 @@ func TestSplitSessions(t *testing.T) {
 
 	rows := m.ag.rows(m)
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.shows(m.ws) })
-	acts := m.ag.actions(m, rows[i], m.bodyW(viewAgents))
+	acts := m.ag.actions(m, rows[i], 40)
 
 	j := slices.IndexFunc(acts, func(a rowAction) bool { return a.g == icSplitAll })
 	if j < 0 {

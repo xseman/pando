@@ -54,7 +54,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 		tips = append(tips, a.tip)
 	}
 
-	if want := []string{"New Session  n", "Resume Session", "New Worktree  w"}; !slices.Equal(tips, want) {
+	if want := []string{"New Session  n", "Resume Session", "New Worktree  w", "Pin Project  p"}; !slices.Equal(tips, want) {
 		t.Fatalf("the heading's buttons: %q want %q", tips, want)
 	}
 
@@ -955,6 +955,55 @@ func TestSpacesPinProject(t *testing.T) {
 
 	if ls := labels(); !slices.Contains(ls, "Pin Project") {
 		t.Fatalf("the tree's project menu: %q", ls)
+	}
+
+	checkWidths(t, m)
+}
+
+// TestSpacesPinProjectButton: a project heading's pin at its right end shows
+// under the pointer with its tip, pins the project whole on a click, and
+// stays lit off the pointer, before the count of a folded heading.
+func TestSpacesPinProjectButton(t *testing.T) {
+	m := testModel(t)
+	other := addProject(t, m, "main", "o1")
+	press(m, "3")
+
+	w, name := m.bodyW(viewAgents), filepath.Base(other)
+	headings := func() (out []string) {
+		for _, l := range m.ag.lines(m, w, m.bodyH(viewAgents)) {
+			if l = ansi.Strip(l); strings.Contains(l, name) {
+				out = append(out, l)
+			}
+		}
+
+		return out
+	}
+
+	if hs := headings(); len(hs) != 1 || strings.Contains(hs[0], "⊙") {
+		t.Fatalf("an unpinned heading off the pointer shows no pin: %q", hs)
+	}
+
+	rows := m.ag.rows(m)
+	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
+	pin, _ := hit(m.ag.actions(m, rows[i], w), w-1)
+	x, y := m.colRect(m.colOf(viewAgents)).x+pin.x+1, m.bodyTop(viewAgents)+i
+	m.Update(tea.MouseMotionMsg{X: x, Y: y})
+
+	if hs := headings(); !strings.HasSuffix(hs[0], " ⊙ ") || m.tip != "Pin Project  p" {
+		t.Fatalf("the hovered heading ends in its pin, its tip under the pointer: %q, tip %q", hs, m.tip)
+	}
+
+	click(m, x, y, tea.MouseLeft)
+	m.Update(tea.MouseMotionMsg{X: x, Y: m.bodyTop(viewAgents) + m.bodyH(viewAgents) - 1})
+
+	if hs := headings(); !slices.Equal(m.st.Pinned, []string{other}) || len(hs) != 2 || !strings.HasSuffix(hs[0], " ⊙ ") || !strings.HasSuffix(hs[1], " ⊙ ") {
+		t.Fatalf("the click pins the project, both headings lit off the pointer: %v %q", m.st.Pinned, hs)
+	}
+
+	m.ag.collapsed[pinKey(other)] = true
+
+	if hs := headings(); !strings.HasSuffix(hs[0], " ⊙ 1 ") {
+		t.Fatalf("folded, the pin goes before the count: %q", hs)
 	}
 
 	checkWidths(t, m)
