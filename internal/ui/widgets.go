@@ -1247,7 +1247,7 @@ type item struct {
 	// segs and right draw the row in their own colors in place of label and
 	// hint, which stay its plain text: quick open's Sessions tree.
 	segs, right []seg
-	more        []item // rows drawn under it as part of it, a blank row around them: a profile's further limits
+	more        []item // rows drawn under it as part of it, a dashed rule around them: a profile's further limits
 	file        string // a file's path: the row draws its icon, and in the name view its name before its folder
 
 	// The flags last, in one word: quick open copies a worktree's files.
@@ -2170,7 +2170,7 @@ func (md *modal) refilter() {
 
 			it := md.items[h.i]
 			if n := len(md.disp); n > 0 && (it.more != nil || md.disp[n-1].part) {
-				md.disp = append(md.disp, item{})
+				md.disp = append(md.disp, item{sep: true})
 			}
 
 			md.disp = append(md.disp, it)
@@ -2686,6 +2686,10 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 
 			if it.label != "" {
 				return fit(" "+dim.Render(it.label), rw)
+			}
+
+			if i+1 < len(md.disp) && md.disp[i+1].more != nil || i > 0 && md.disp[i-1].part { // between items with more rows, as Usage rules its accounts apart
+				return " " + fg(pal.tabBorder).Render(strings.Repeat("╌", max(rw-2, 0))) + " "
 			}
 
 			return dim.Render(strings.Repeat("─", rw))

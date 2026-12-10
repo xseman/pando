@@ -305,7 +305,7 @@ func TestProfileRoom(t *testing.T) {
 
 	// A profile is Usage's block: its name over its plan beside a row per
 	// window, 5h over 7d, the meters and shares lined up, Fable's own limit
-	// a ┃ on the 7d meter, a blank between two profiles. Work says why its
+	// a ┃ on the 7d meter, Usage's dashed rule between two profiles. Work says why its
 	// limits are stale over the last ones, and ● marks the active one. The box ends
 	// with the last profile's rows.
 	lines := strings.Split(v, "\n")
@@ -325,7 +325,7 @@ func TestProfileRoom(t *testing.T) {
 	h5, d7, gap, work, plan, paused, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), box(lines[at+5]), lines[at+6]
 	if !strings.Contains(h5, " 40%    2d 2h") || !strings.Contains(d7, "Max 5x   7d ━") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
 		cell(h5, "━") != cell(d7, "━") || cell(h5, "%") != cell(d7, "%") ||
-		strings.TrimSpace(gap) != "" ||
+		strings.Trim(gap, " ╌") != "" || !strings.Contains(gap, "╌") ||
 		!strings.Contains(work, "● work     7d ━") || !strings.Contains(work, " 30%") || strings.Contains(work, "lapsed") ||
 		strings.TrimSpace(plan) != "Team 5x" || strings.TrimSpace(paused) != "paused" || !strings.HasPrefix(strings.TrimSpace(rule), "├") {
 		t.Fatalf("the profiles' blocks:\n%s", strings.Join([]string{h5, d7, gap, work, plan, paused, rule}, "\n"))
