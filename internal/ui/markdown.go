@@ -370,12 +370,13 @@ func (r *mdRenderer) inline(n ast.Node, st lipgloss.Style) []mdTok {
 
 			case *ast.RawHTML: // a line break and an image show, any other tag goes
 				var b strings.Builder
+
 				for i := range c.Segments.Len() {
 					seg := c.Segments.At(i)
 					b.Write(seg.Value(r.src))
 				}
 
-				if m := htmlTag.FindStringSubmatch(b.String()); m != nil && m[1] == "" {
+				if m := htmlTag.FindStringSubmatch(b.String()); len(m) > 3 && m[1] == "" {
 					switch strings.ToLower(m[2]) {
 					case "br":
 						out = append(out, mdTok{hard: true})
@@ -691,8 +692,8 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 
 	at := 0
 	for _, m := range htmlTag.FindAllStringSubmatchIndex(src, -1) {
-		if text := html.UnescapeString(htmlSpace.Replace(src[at:m[0]])); text != "" {
-			toks = append(toks, mdTok{text: text, st: st})
+		if plain := html.UnescapeString(htmlSpace.Replace(src[at:m[0]])); plain != "" {
+			toks = append(toks, mdTok{text: plain, st: st})
 		}
 
 		at = m[1]
@@ -733,6 +734,7 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 		}
 
 		a := htmlAttrs(attrs)
+
 		switch name {
 		case "img":
 			toks = append(toks, mdImage(a["alt"]))
@@ -742,7 +744,8 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 				blocks = append(blocks, open{tag: name, center: strings.EqualFold(a["align"], "center") || name == "center" || center()})
 			}
 
-			next := st
+			var next lipgloss.Style
+
 			switch name {
 			case "b", "strong":
 				next = st.Bold(true)
@@ -759,6 +762,7 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 			case "h2", "h3", "h4", "h5", "h6":
 				next = accent
 				toks = append(toks, mdTok{text: strings.Repeat("#", int(name[1]-'0')) + " ", st: accent})
+
 			default:
 				continue
 			}
@@ -768,8 +772,8 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 		}
 	}
 
-	if text := html.UnescapeString(htmlSpace.Replace(src[at:])); text != "" {
-		toks = append(toks, mdTok{text: text, st: st})
+	if plain := html.UnescapeString(htmlSpace.Replace(src[at:])); plain != "" {
+		toks = append(toks, mdTok{text: plain, st: st})
 	}
 
 	flush()
