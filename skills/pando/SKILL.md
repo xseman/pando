@@ -207,6 +207,24 @@ pando session keys reviewer shift+tab
 Every key is parsed before any is delivered, so a typo late in the list sends
 nothing. `pando session keys` with no keys prints the names it accepts.
 
+## A page a person fills in
+
+When a person must act in a web page on this machine (a login, a consent),
+open it in a session of its own and put it in front of them:
+
+```sh
+pando session new --name login -- terminal-browser open https://example.com/login
+pando session switch login
+pando session wait login --until exited    # they closed the page
+```
+
+The page is drawn as images, in a TUI whose terminal draws them (Ghostty,
+kitty): `pando session read` has spaces where an image is, so wait for the
+person, not for the screen. A session that exits at once, saying the terminal
+cannot show images, had no such TUI looking at a session: tell the person and
+stop. The page runs in terminal-browser, apart from a browser you drive: what
+they log in to there is its own.
+
 ## Asleep sessions
 
 An agent's session unused for an hour (`sleep_after`), or one put to sleep by
