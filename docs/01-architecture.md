@@ -82,6 +82,22 @@ Events are notifications; the client re-reads what changed: `sessions` →
 - `draft.set` broadcasts nothing: a `state` event per keystroke burst would
   make every client re-read the state.
 - A subscriber that falls 256 events behind is dropped.
+- Kitty graphics (`graphics.go`): an app's image commands are taken out of
+  its output before the emulator (`kittyFilter`). Where an image shows, the
+  session sets placeholder cells (U+10EEEE, the image's id as a 256-color
+  foreground, row and column as diacritics), so the image scrolls, clips and
+  is overwritten as text is, in the session and in the TUI's cell renderer.
+  A client whose terminal draws kitty images asks `session.screen` with
+  `graphics`, `cell_width`, `cell_height` and `graphics_from`; the reply's
+  `graphics` is the commands that give its own terminal the images changed
+  since (`a=T,U=1` under the placeholder's id, or a delete), `graphics_next`
+  the next `graphics_from`. The TUI learns what its terminal draws from a
+  graphics query and `CSI 16 t` at its start, and writes the commands out as
+  they are, in a tmux passthrough under tmux (`allow-passthrough on`). An
+  app is told its images are drawn (`a=q`, and its cell by `CSI 14 t` and
+  `16 t`) while a client asked that way within the last minute; the TUI asks
+  every 30 s for the sessions on screen. Inline images shown at once only
+  (`a=T`, `t=d`): the ponytail note in `graphics.go` lists the rest.
 - `session.wait` is the one call that blocks: it returns when the status is in
   `until` (default `idle`, `blocked`, `asleep`, `exited`: `proto.Settled`;
   dropped when only `match` is given), the screen matches `match`, or fails

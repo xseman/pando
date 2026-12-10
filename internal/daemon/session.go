@@ -81,6 +81,7 @@ type session struct {
 	back          []string // the scrollback, rendered, oldest first: at most scrollMax rows
 	cursorStyle   int      // DECSCUSR the app sent last: one for both screens, as in xterm
 	mouse         map[int]bool
+	gfx           kittyImages // the images its app draws
 	status        string
 	screenAt      time.Time        // lastOutput when the screen was last classified
 	screenProg    string           // the program it was classified for
@@ -138,6 +139,7 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 
 		return false // the emulator keeps its own
 	})
+	s.emu.RegisterCsiHandler('t', s.windowReport)
 	s.emu.SetCallbacks(vt.Callbacks{
 		Bell:             func() { s.attention = true },
 		Title:            func(t string) { s.title = strings.TrimSpace(t) },
@@ -145,6 +147,8 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 		EnableMode:       func(m ansi.Mode) { s.setMode(m, true) },
 		DisableMode:      func(m ansi.Mode) { s.setMode(m, false) },
 	})
+
+	write := func(b []byte) { _, _ = s.emu.Write(b) } // the emulator absorbs anything
 
 	go func() { _, _ = io.Copy(f, s.emu) }() // emulator replies + encoded keys -> app
 	go func() {
@@ -163,7 +167,7 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 				}
 
 				s.lastOutput = now
-				s.drain(func() { _, _ = s.emu.Write(osc.ascii(buf[:n])) }) // the emulator absorbs anything
+				s.drain(func() { s.gfx.filter.split(osc.ascii(buf[:n]), write, s.kitty) })
 				s.mu.Unlock()
 				onOutput()
 			}
@@ -711,12 +715,20 @@ func (s *session) screen(p proto.ScreenParams) proto.Screen {
 
 	pos := s.emu.CursorPosition()
 
-	return proto.Screen{
+	scr := proto.Screen{
 		Lines: lines, CursorX: pos.X, CursorY: pos.Y,
 		CursorVisible: s.cursorVisible && scroll == 0 && !s.exited, CursorStyle: s.cursorStyle,
 		Mouse: slices.Contains(slices.Collect(maps.Values(s.mouse)), true), Scrollback: back, AltScreen: alt,
 		Cols: s.emu.Width(), Cwd: s.cwd(), Pushed: s.pushed,
 	}
+
+	if p.Graphics {
+		kittySeen(p.CellWidth, p.CellHeight)
+
+		scr.Graphics, scr.GraphicsNext = s.kittySince(p.GraphicsFrom)
+	}
+
+	return scr
 }
 
 // scrollMax is the scrollback lines a session keeps.
@@ -805,7 +817,7 @@ func (s *session) text(scrollback bool, lines int) string {
 
 	b.WriteString(s.emu.String())
 
-	out := strings.TrimRight(b.String(), "\n ")
+	out := strings.TrimRight(kittyBlank(b.String()), "\n ")
 	if lines <= 0 {
 		return out
 	}

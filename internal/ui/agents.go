@@ -3984,6 +3984,7 @@ func (m *Model) fetchMain() tea.Cmd {
 	}
 
 	p.Cols, p.Rows = t.ownSize(p.ID, p.Cols, p.Rows)
+	m.kitty.want(&p)
 
 	return func() tea.Msg {
 		var scr proto.Screen
@@ -4899,6 +4900,7 @@ func (m *Model) fetchTerm() tea.Cmd {
 	}
 
 	p.Cols, p.Rows = t.ownSize(p.ID, p.Cols, p.Rows)
+	m.kitty.want(&p)
 
 	return func() tea.Msg {
 		var scr proto.Screen

@@ -535,6 +535,14 @@ type Screen struct {
 	// Pushed counts the lines scrolled into scrollback since the session
 	// started; ScreenParams.Pushed sends it back.
 	Pushed int `json:"pushed,omitempty"`
+	// Graphics is the kitty graphics commands that give the client's own
+	// terminal the images the session's app drew or deleted since
+	// ScreenParams.GraphicsFrom, for a client that asked with Graphics. The
+	// client writes them out as they are; the Lines hold a placeholder cell
+	// (U+10EEEE) wherever an image shows, which its terminal fills in.
+	// GraphicsNext is the GraphicsFrom of the next call.
+	Graphics     string `json:"graphics,omitempty"`
+	GraphicsNext int    `json:"graphics_next,omitempty"`
 }
 
 // Key mirrors uv.Key so the daemon's emulator can encode it for the PTY
@@ -605,6 +613,14 @@ type ScreenParams struct {
 	// Pushed is the Screen.Pushed Scroll was taken against: the lines
 	// pushed since move the page up with them, so it stays on its text.
 	Pushed int `json:"pushed,omitempty"`
+	// Graphics is set by a client whose terminal draws kitty images, with
+	// its cell in pixels, which apps size their images by. The reply then
+	// has the session's images from GraphicsFrom on: the Screen.GraphicsNext
+	// the client drew up to, 0 for all of them.
+	Graphics     bool `json:"graphics,omitempty"`
+	CellWidth    int  `json:"cell_width,omitempty"`
+	CellHeight   int  `json:"cell_height,omitempty"`
+	GraphicsFrom int  `json:"graphics_from,omitempty"`
 }
 
 // MoveParams is project.move and workspace.move: Path takes the place To

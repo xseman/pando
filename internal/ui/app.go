@@ -22,6 +22,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/font"
 	"github.com/xseman/pando/internal/git"
@@ -187,6 +188,7 @@ type Model struct {
 	drawing     bool // View is running
 	tabsAt      tabsMemo
 	flights     int       // takeoff's screens so far
+	kitty       kittyOut  // the images of sessions, in a terminal that draws them
 	gitNext     time.Time // when the tick may refresh git again
 	gitIdle     int       // refreshes in a row that found what the one before did: the tick backs off
 	gitGen      int       // counts the refreshes that found a change: an open file reads again on one
@@ -539,7 +541,7 @@ func (m *Model) look() {
 func (m *Model) Init() tea.Cmd {
 	// m.pv is the editor New restored for the workspace; its content loads here.
 	cmds := []tea.Cmd{
-		waitEvent(m.events), tick(), tea.RequestBackgroundColor, tea.RequestForegroundColor,
+		waitEvent(m.events), tick(), tea.RequestBackgroundColor, tea.RequestForegroundColor, m.kitty.ask(),
 		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), checkFont(), m.ensureTerm(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
 	}
 	if m.open != "" { // over the restored editor, whose answer is then for another
@@ -2377,7 +2379,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			_ = md.setTab(m, md.tab) // the same query: nothing to search
 		}
 
-		return m, m.fetchScreen()
+		return m, tea.Batch(m.fetchScreen(), m.kitty.ask()) // a new font size resizes the window too
+
+	case uv.KittyGraphicsEvent, uv.CellSizeEvent:
+		if m.kitty.answered(msg) {
+			return m, m.fetchScreen()
+		}
+
+		return m, nil
 
 	case tea.KeyboardEnhancementsMsg:
 		m.ambiguous = !msg.SupportsKeyDisambiguation()
@@ -2435,8 +2444,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, loadWorkspaces())
 		}
 		// A session on screen is in use though it prints nothing: asked for
-		// now and then, the daemon sees it viewed and leaves it awake.
-		if m.ticks%15 == 0 && m.st.Settings.Sleep > 0 {
+		// now and then, the daemon sees it viewed and leaves it awake, and
+		// tells an app that starts that its images are drawn.
+		if m.ticks%15 == 0 && (m.st.Settings.Sleep > 0 || m.kitty.on) {
 			cmds = append(cmds, m.fetchScreen())
 		}
 
@@ -2565,7 +2575,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case screenMsg:
-		return m, m.onScreen(msg)
+		return m, tea.Batch(m.kitty.draw(&msg), m.onScreen(msg))
 	case wokeMsg:
 		delete(m.waking, msg.id)
 

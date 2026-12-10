@@ -161,6 +161,12 @@ checkout.
   (`auto_reveal`), as for any file or change opened, or tab picked. A file
   opened from Search or Source Control sharing Explorer's column leaves that
   view in front.
+- An app that draws images by the kitty graphics protocol (terminal-browser,
+  `kitten icat`) draws them in a session and in the Terminal panel when pando
+  runs in a terminal that does (Ghostty, kitty), also over SSH. Inside tmux
+  that needs `set -g allow-passthrough on`. Any other terminal tells the app
+  it draws none. A preset makes a browser a kind of session `alt+s` offers:
+  `browser = ["terminal-browser", "open"]` under `[agents]`.
 - Each session is one tab; the sessions of a worktree share its Terminal
   panel's shells, which outlive them. `alt+t` picks a session (quick open's Sessions tab: the 3 sessions you had on screen last, the previous one selected, which All lists too, over the Sessions tree with every project open), `alt+a` goes to
   the next one waiting on you. An agent started in a shell, claude typed at its prompt,
