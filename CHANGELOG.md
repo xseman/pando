@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.17.0](https://github.com/xseman/pando/compare/v0.16.0...v0.17.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** The activity_bar setting and the hidden side's rail are gone.
+* **ui:** Sessions no longer pins single sessions or shows a Pinned pane.
+* **ui:** 1, 2, 3, 4, 5, 6 and 7 no longer show a view or toggle the panel.
+* The Databases view, the GitHub view, vim_mode and saved prompts are gone.
+
+### Features
+
+* **ui:** color code on dark as calmly as on light ([8c96f14](https://github.com/xseman/pando/commit/8c96f14bd030ea17f98dd44abb528d52db72bdfe))
+* **ui:** color the letters a query matched with list_highlight ([0fe13bf](https://github.com/xseman/pando/commit/0fe13bf61a99d3e21a67fba3ad27cd932d5c2890))
+* **ui:** cut the active tab out of a band over the frame's top edge ([7269cc3](https://github.com/xseman/pando/commit/7269cc3aea3ea7b6a07a3e5cc76737712d4022f6))
+* **ui:** draw pins and the checkout's chip in the text color ([ea5b127](https://github.com/xseman/pando/commit/ea5b1273c6ab91a23e9f35d9123b92ee1a096899))
+* **ui:** draw session states with glyphs JetBrains Mono has ([75aa452](https://github.com/xseman/pando/commit/75aa4521f8dff1bb9d5586ff338a68fd9c184b8a))
+* **ui:** drop the number keys that show views ([684f319](https://github.com/xseman/pando/commit/684f3198a7fc3dbdca9eafe69973961f9e0d0c72))
+* **ui:** edit a modal's input as a file ([fc89769](https://github.com/xseman/pando/commit/fc897695722a0421b3f52e5281a83331386c279e))
+* **ui:** edit every one-line text box as a file ([3d274db](https://github.com/xseman/pando/commit/3d274dbb7955ef1bc0832d788ea951082f8c521f))
+* **ui:** hide a sidebar whole, its toggle at the editor strip's end ([aafefb7](https://github.com/xseman/pando/commit/aafefb7af2eec7f994b56fa2aca80a1a3c87f884))
+* **ui:** open a session's Move to Profile button as a dropdown ([96c12b4](https://github.com/xseman/pando/commit/96c12b470bfe2478d248788c8e2e8e4ef0ca59db))
+* **ui:** pin a project from a button on its row ([1056986](https://github.com/xseman/pando/commit/10569868f4c219da5398be10bc8d71d87111bef1))
+* **ui:** pin projects only, without a Pinned pane ([853e884](https://github.com/xseman/pando/commit/853e8849552b76073a51026353c5398adecf1707))
+* **ui:** rank quick open All's groups by how well they hold the query ([3508827](https://github.com/xseman/pando/commit/35088275d0afaa7462b4dd61c8dc22a883ecc729))
+
+
+### Bug Fixes
+
+* **ui:** darken the light theme's borders a shade ([7c4307d](https://github.com/xseman/pando/commit/7c4307d72309d58f6d79c8494a7e63b7a241f3cd))
+* **ui:** give the dark theme the light theme's quiet chrome ([864cfd2](https://github.com/xseman/pando/commit/864cfd21944ec65bb3476af88227638b7ce584f5))
+* **ui:** lift the side activity bar's icons to the top row ([bced73e](https://github.com/xseman/pando/commit/bced73ee04deece93a3f33497d5979adbd16fbb9))
+
+
+### Documentation
+
+* **demo:** record the demos again ([77984f4](https://github.com/xseman/pando/commit/77984f4ec00c1da97ba0b24fae9633ba1cb9e1e9))
+
+
+### Maintenance
+
+* remove the Databases and GitHub views, vim mode and saved prompts ([af36afd](https://github.com/xseman/pando/commit/af36afd7df3e459d2321e0ed17d247b2eb161d67))
+
+
+### Testing
+
+* **e2e:** skip the open chip's mark when finding activity bar icons ([6898866](https://github.com/xseman/pando/commit/68988660c7f654f49e8e13707c1b46f64067f8d6))
+* **e2e:** skip the open chip's tile when finding activity bar icons ([c42051b](https://github.com/xseman/pando/commit/c42051bf551aed7f6bb037a6ab077aad7a98cafe))
+
 ## [0.16.0](https://github.com/xseman/pando/compare/v0.15.0...v0.16.0) (2026-12-08)
 
 
