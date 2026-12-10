@@ -279,3 +279,21 @@ func FuzzMarkdownBlocks(f *testing.F) {
 		}
 	})
 }
+
+// HTML shows as GitHub shows it: the tags go, a block tag starts a line,
+// align="center" centres it and an image shows its alt text; a block of
+// tags alone takes no room.
+func TestMarkdownHTML(t *testing.T) {
+	src := "<h1 align=\"center\">\n    pando\n</h1>\n\n<p align=\"center\">\n    <b>Bold</b><br>\n    <a href=\"#x\">Link</a> &amp; more\n</p>\n\n" +
+		"<table>\n<tr>\n<td>\n\ntext <br> <img src=\"a.png\" alt=\"pic\"> <span>x</span>\n\n</td>\n</tr>\n</table>\n"
+	styled, p := renderMarkdown(src, 24, true)
+
+	want := []string{"         pando ", "", "          Bold", "      Link & more", "", "text", "[image: pic] x"}
+	if !slices.Equal(p, want) {
+		t.Fatalf("rendered:\n%s\nwant:\n%s", strings.Join(p, "\n"), strings.Join(want, "\n"))
+	}
+
+	if !strings.Contains(styled[0], bgParams(pal.accent)) || !strings.Contains(styled[2], "\x1b[1m") {
+		t.Errorf("styles: %q / %q", styled[0], styled[2])
+	}
+}

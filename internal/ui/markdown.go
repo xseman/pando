@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"html"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -94,8 +96,7 @@ type mdRenderer struct {
 
 // renderMarkdown lays Markdown out w cells wide like an editor's rendered
 // preview, in glow's layout: styled lines and the same lines as plain text,
-// mdMargin cells of air on either side. ponytail: images show their alt text
-// and HTML stays source.
+// mdMargin cells of air on either side. ponytail: images show their alt text.
 func renderMarkdown(src string, w int, dark bool) (styled, plain []string) {
 	var c mdBlocks
 	return c.render(src, w, dark)
@@ -161,9 +162,12 @@ func (c *mdBlocks) render(src string, w int, dark bool) (styled, plain []string)
 	i := 0
 
 	for b := doc.FirstChild(); b != nil; b, i = b.NextSibling(), i+1 {
-		if i > 0 {
+		sep := len(r.styled)
+		if sep > 0 {
 			r.line(margin, mdText{})
 		}
+
+		n := len(r.styled)
 
 		end := len(src)
 		if j := slices.IndexFunc(starts[i+1:], func(at int) bool { return at >= 0 }); j >= 0 {
@@ -172,20 +176,17 @@ func (c *mdBlocks) render(src string, w int, dark bool) (styled, plain []string)
 
 		if starts[i] < 0 || end <= starts[i] { // no source of its own to know it by
 			r.block(b, margin, margin)
-			continue
-		}
-
-		key := src[starts[i]:end]
-		if blk, ok := c.done[key]; ok {
+		} else if blk, ok := c.done[src[starts[i]:end]]; ok {
 			r.styled, r.plain = append(r.styled, blk.styled...), append(r.plain, blk.plain...)
-			done[key] = blk
-
-			continue
+			done[src[starts[i]:end]] = blk
+		} else {
+			r.block(b, margin, margin)
+			done[src[starts[i]:end]] = mdBlock{slices.Clone(r.styled[n:]), slices.Clone(r.plain[n:])}
 		}
 
-		n := len(r.styled)
-		r.block(b, margin, margin)
-		done[key] = mdBlock{slices.Clone(r.styled[n:]), slices.Clone(r.plain[n:])}
+		if len(r.styled) == n { // a block that shows nothing, as HTML tags alone, takes no blank line either
+			r.styled, r.plain = r.styled[:sep], r.plain[:sep]
+		}
 	}
 
 	c.done = done
@@ -246,12 +247,19 @@ func (r *mdRenderer) block(n ast.Node, first, rest mdText) {
 	case *ast.CodeBlock:
 		r.code(n.Lines(), "", first, rest, width)
 	case *ast.HTMLBlock:
+		var b strings.Builder
+
 		lines := n.Lines()
 		for i := range lines.Len() {
 			seg := lines.At(i)
-			r.line(first, mdt(strings.TrimRight(string(seg.Value(r.src)), "\r\n"), dim))
-			first = rest
+			b.Write(seg.Value(r.src))
 		}
+
+		if n.HasClosure() {
+			b.Write(n.ClosureLine.Value(r.src))
+		}
+
+		r.html(b.String(), first, rest, width)
 
 	case *ast.Blockquote:
 		bar := mdt("▎ ", fg(pal.inputBorder))
@@ -350,7 +358,7 @@ func (r *mdRenderer) inline(n ast.Node, st lipgloss.Style) []mdTok {
 					alt.WriteString(t.text)
 				}
 
-				out = append(out, mdTok{text: "[image: " + alt.String() + "]", st: dim})
+				out = append(out, mdImage(alt.String()))
 
 			case *east.TaskCheckBox:
 				box := "☐ "
@@ -360,10 +368,20 @@ func (r *mdRenderer) inline(n ast.Node, st lipgloss.Style) []mdTok {
 
 				out = append(out, mdTok{text: box, st: st})
 
-			case *ast.RawHTML:
+			case *ast.RawHTML: // a line break and an image show, any other tag goes
+				var b strings.Builder
 				for i := range c.Segments.Len() {
 					seg := c.Segments.At(i)
-					out = append(out, mdTok{text: string(seg.Value(r.src)), st: dim})
+					b.Write(seg.Value(r.src))
+				}
+
+				if m := htmlTag.FindStringSubmatch(b.String()); m != nil && m[1] == "" {
+					switch strings.ToLower(m[2]) {
+					case "br":
+						out = append(out, mdTok{hard: true})
+					case "img":
+						out = append(out, mdImage(htmlAttrs(m[3])["alt"]))
+					}
 				}
 
 			default:
@@ -593,4 +611,166 @@ func (r *mdRenderer) cell(toks []mdTok, w int) *mdRenderer {
 	c.wrap(toks, mdText{}, mdText{}, w)
 
 	return c
+}
+
+func mdImage(alt string) mdTok { return mdTok{text: "[image: " + alt + "]", st: dim} }
+
+var (
+	htmlTag   = regexp.MustCompile(`<!--[\s\S]*?-->|<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)>`)
+	htmlAttr  = regexp.MustCompile(`([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
+	htmlSpace = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ")
+)
+
+// htmlBlock are the tags that start a line of their own.
+var htmlBlock = map[string]bool{
+	"p": true, "div": true, "center": true, "br": true, "hr": true, "pre": true, "blockquote": true,
+	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
+	"table": true, "thead": true, "tbody": true, "tr": true, "td": true, "th": true,
+	"ul": true, "ol": true, "li": true, "details": true, "summary": true,
+}
+
+func htmlAttrs(s string) map[string]string {
+	attrs := map[string]string{}
+	for _, m := range htmlAttr.FindAllStringSubmatch(s, -1) {
+		attrs[strings.ToLower(m[1])] = html.UnescapeString(m[2] + m[3] + m[4])
+	}
+
+	return attrs
+}
+
+// html renders an HTML block as GitHub shows one in Markdown: the tags go, b,
+// i, a, code and headings style their text, a block tag starts a line,
+// align="center" centres it, and an image shows its alt text. ponytail: no
+// CSS, an HTML table's cells go one under another, <pre> collapses its
+// whitespace as any other tag.
+func (r *mdRenderer) html(src string, first, rest mdText, width int) {
+	type open struct {
+		tag    string
+		st     lipgloss.Style // the style before it opened
+		center bool
+	}
+
+	var (
+		blocks, inlines []open
+		toks            []mdTok
+		h1              = -1 // where the title's runs start, while it is open
+	)
+
+	st := plain
+	center := func() bool { return len(blocks) > 0 && blocks[len(blocks)-1].center }
+	flush := func() {
+		if !slices.ContainsFunc(toks, func(t mdTok) bool { return strings.TrimSpace(t.text) != "" }) {
+			toks = toks[:0]
+			return
+		}
+
+		c := r.cell(toks, width)
+		for i, l := range c.plain {
+			pad := 0
+			if center() {
+				pad = (width - ansi.StringWidth(l)) / 2
+			}
+
+			r.line(first.add(mdText{blank(pad), blank(pad)}), mdText{c.styled[i], l})
+			first = rest
+		}
+
+		toks = toks[:0]
+	}
+	// pop closes the last tag named name in stack, and those opened after it.
+	pop := func(stack []open, name string) ([]open, *open) {
+		for i := len(stack) - 1; i >= 0; i-- {
+			if stack[i].tag == name {
+				o := stack[i]
+				return stack[:i], &o
+			}
+		}
+
+		return stack, nil
+	}
+
+	at := 0
+	for _, m := range htmlTag.FindAllStringSubmatchIndex(src, -1) {
+		if text := html.UnescapeString(htmlSpace.Replace(src[at:m[0]])); text != "" {
+			toks = append(toks, mdTok{text: text, st: st})
+		}
+
+		at = m[1]
+		if m[4] < 0 { // a comment
+			continue
+		}
+
+		closing, name, attrs := src[m[2]:m[3]] == "/", strings.ToLower(src[m[4]:m[5]]), src[m[6]:m[7]]
+
+		if htmlBlock[name] {
+			if h1 >= 0 { // the title is a chip, padded around its words
+				words := slices.DeleteFunc(slices.Clone(toks[h1:]), func(t mdTok) bool { return strings.TrimSpace(t.text) == "" })
+				if len(words) > 0 {
+					words[0].padL, words[len(words)-1].padR = true, true
+				}
+
+				toks, h1 = append(toks[:h1], words...), -1
+			}
+
+			flush()
+
+			if name == "hr" {
+				r.line(first, mdt(strings.Repeat("─", width), fg(pal.inputBorder)))
+				first = rest
+			}
+		}
+
+		if closing {
+			if left, o := pop(inlines, name); o != nil {
+				inlines, st = left, o.st
+			}
+
+			if htmlBlock[name] {
+				blocks, _ = pop(blocks, name)
+			}
+
+			continue
+		}
+
+		a := htmlAttrs(attrs)
+		switch name {
+		case "img":
+			toks = append(toks, mdImage(a["alt"]))
+		case "br", "hr":
+		default:
+			if htmlBlock[name] {
+				blocks = append(blocks, open{tag: name, center: strings.EqualFold(a["align"], "center") || name == "center" || center()})
+			}
+
+			next := st
+			switch name {
+			case "b", "strong":
+				next = st.Bold(true)
+			case "i", "em":
+				next = st.Italic(true)
+			case "s", "del", "strike":
+				next = st.Strikethrough(true)
+			case "a":
+				next = st.Foreground(pal.headerAccent).Underline(true)
+			case "code", "kbd":
+				next = st.Background(pal.mdCodeBg).Foreground(pal.mdCode)
+			case "h1":
+				next, h1 = lipgloss.NewStyle().Background(pal.accent).Foreground(pal.buttonFg).Bold(true), len(toks)
+			case "h2", "h3", "h4", "h5", "h6":
+				next = accent
+				toks = append(toks, mdTok{text: strings.Repeat("#", int(name[1]-'0')) + " ", st: accent})
+			default:
+				continue
+			}
+
+			inlines = append(inlines, open{tag: name, st: st})
+			st = next
+		}
+	}
+
+	if text := html.UnescapeString(htmlSpace.Replace(src[at:])); text != "" {
+		toks = append(toks, mdTok{text: text, st: st})
+	}
+
+	flush()
 }
