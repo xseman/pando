@@ -9,13 +9,6 @@
 </p>
 
 <p align="center">
-    <a href="https://github.com/xseman/pando/releases/latest"><img src="https://img.shields.io/github/v/release/xseman/pando?style=flat&amp;label=release" alt="Latest release" height="20"></a>
-    <a href="https://github.com/xseman/pando/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/xseman/pando/ci.yml?branch=master&amp;style=flat&amp;label=ci" alt="CI status" height="20"></a>
-    <a href="#install"><img src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS-555555?style=flat" alt="Runs on Linux and macOS" height="20"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/xseman/pando?style=flat" alt="Apache 2.0 license" height="20"></a>
-</p>
-
-<p align="center">
     <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/usage.md">Usage</a> ·
     <a href="docs/09-keys.md">Keys</a> · <a href="#docs">Docs</a>
 </p>
