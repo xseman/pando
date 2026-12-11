@@ -320,7 +320,7 @@ it, its pando would stop with the last ssh session.
 - Other agents move without their conversation and start afresh. Explorer,
   Source Control and Customizations do not show a host's files yet, and a
   path in its session opens nothing on ctrl+click. Save as there writes under
-  this machine's home.
+  this machine's home, and Edit in $EDITOR stays off.
 
 ## Review and commit
 

@@ -583,6 +583,11 @@ func TestSaveAsFromHost(t *testing.T) {
 	if got := mustRead(t, filepath.Join(home, "notes")); got != "x\n" {
 		t.Fatalf("notes under home reads %q", got)
 	}
+
+	// $EDITOR would run on box, at this machine's path.
+	if msg, ok := m.edit(filepath.Join(home, "notes"))().(flashMsg); !ok || !strings.Contains(msg.text, "not on box") {
+		t.Fatalf("Edit in $EDITOR on box: %+v", msg)
+	}
 }
 
 func TestWelcomeKeys(t *testing.T) {

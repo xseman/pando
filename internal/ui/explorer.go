@@ -896,6 +896,10 @@ func duplicate(from, to string) error {
 
 // edit opens path in $EDITOR as a session in the active workspace.
 func (m *Model) edit(path string) tea.Cmd {
+	if host, _ := proto.SplitHost(m.ws); host != "" { // path is this machine's: a session on host would open host's file at it
+		return flash(filepath.Base(path)+" is on this machine, not on "+host, true)
+	}
+
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
 		editor = "vi"
