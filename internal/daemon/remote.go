@@ -56,11 +56,19 @@ type link interface {
 
 type sshLink struct{}
 
+// lingerCheck refuses a host whose pando would keep its socket in a runtime
+// directory that logind removes with the last ssh session there: the next
+// ping would find none and start a second daemon, which runs every session
+// a second time beside the first's.
+const lingerCheck = `if [ -z "$PANDO_RUNTIME_DIR" ] && [ -n "$XDG_RUNTIME_DIR" ] && ` +
+	`loginctl show-user "$(id -u)" -p Linger 2>/dev/null | grep -qx Linger=no; then ` +
+	`echo "its pando would stop with this ssh: run loginctl enable-linger there" >&2; exit 1; fi; `
+
 func (sshLink) open(ctx context.Context, host, sock string) (proto.Ping, <-chan struct{}, func(), error) {
 	var p proto.Ping
 
 	// pando call starts the daemon there when none runs, as any pando command does.
-	out, err := stdout(proto.SSH(host, "pando call ping"))
+	out, err := stdout(proto.SSH(host, lingerCheck+"pando call ping"))
 	if err != nil {
 		return p, nil, nil, err
 	}

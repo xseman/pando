@@ -151,6 +151,33 @@ func twoMachines(t *testing.T) (*Daemon, *Daemon, string, string) {
 	return a, b, sock, homeB
 }
 
+// TestLingerCheck: a host whose runtime directory goes with the last ssh
+// session is refused before its pando starts; one that keeps it is not.
+func TestLingerCheck(t *testing.T) {
+	bin := t.TempDir()
+
+	for _, c := range []struct {
+		linger, runtime, pando string
+		ok                     bool
+	}{
+		{"no", "/run/user/1000", "", false},
+		{"yes", "/run/user/1000", "", true},
+		{"no", "", "", true},
+		{"no", "/run/user/1000", "/srv/pando", true},
+	} {
+		mustWrite(t, filepath.Join(bin, "loginctl"), "#!/bin/sh\necho Linger="+c.linger+"\n")
+		_ = os.Chmod(filepath.Join(bin, "loginctl"), 0o755)
+
+		cmd := exec.Command("sh", "-c", lingerCheck+"echo started")
+		cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "XDG_RUNTIME_DIR=" + c.runtime, "PANDO_RUNTIME_DIR=" + c.pando}
+		out, err := cmd.CombinedOutput()
+
+		if started := err == nil && strings.Contains(string(out), "started"); started != c.ok {
+			t.Errorf("Linger=%s XDG_RUNTIME_DIR=%q PANDO_RUNTIME_DIR=%q: started %v: %s", c.linger, c.runtime, c.pando, started, out)
+		}
+	}
+}
+
 // TestHostsFollowEachOther: two machines with each other in hosts list
 // each other's own sessions once, and their events settle.
 func TestHostsFollowEachOther(t *testing.T) {

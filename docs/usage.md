@@ -273,8 +273,9 @@ its background job and its `claude attach` together.
 
 `hosts` in `config.toml` names ssh destinations whose pando this one follows:
 `pando host add box`, or `pando set hosts '["box", "me@build.lan"]'`. Each
-needs pando on its `PATH` or in `~/.local/bin`, and ssh that asks nothing (a
-key, a known host key).
+needs pando on its `PATH` or in `~/.local/bin`, ssh that asks nothing (a key,
+a known host key), and with systemd there `loginctl enable-linger`: without
+it, its pando would stop with the last ssh session.
 
 - _Machines_, a tab in Sessions' header once a host is set, lists each
   machine's state, why one is out of reach, and `+ Add Machine…`. `⏎` opens the

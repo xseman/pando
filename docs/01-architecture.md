@@ -432,6 +432,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
 
 - Every ssh command runs under `sh -c`, whatever the login shell there, with
   `~/.local/bin` on `PATH`.
+- The ping refuses a host whose socket would sit in a runtime directory
+  logind removes with the last ssh session (`lingerCheck`): the next ping
+  would start a second daemon beside the first, every session running twice.
 - A host's worktrees list under its own projects, `host:/path`, even one at the
   same place as a project here: the two are tied only by a move or a copy.
 - A routed `session.new` or `workspace.new` rereads the host's list before it
