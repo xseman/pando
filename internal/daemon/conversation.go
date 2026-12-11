@@ -45,6 +45,11 @@ type conversationSource interface {
 // ponytail: claude only; codex keeps its rollout file open, readable from /proc/<pid>/fd.
 var conversations = map[string]conversationSource{"claude": claudeSource{}}
 
+// forkArgs are what an agent's resume_id command takes to resume a
+// conversation as a new one, keeping the old as it was: a copied session's.
+// An agent with none has its copy start afresh.
+var forkArgs = map[string][]string{"claude": {"--fork-session"}}
+
 // claudeDir is Claude Code's config directory, where it keeps
 // sessions/<pid>.json for every running process.
 func claudeDir() string {

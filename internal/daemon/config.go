@@ -272,6 +272,10 @@ func (c *config) encode() []byte {
 	kv("", "profile_switch_at", s.SwitchAt)
 	kv("A session's profile in Sessions by its first letter only; its tip names it whole.", "profile_initial", s.Initial)
 	kv("Usage lists a window's rows in the \"profiles\" order (drag, alt+up/down) or by \"use\",\nthe fullest first.", "usage_sort", s.USort)
+	kv("Other machines whose pando this one follows, by the name ssh knows them by (~/.ssh/config,\n"+
+		"Tailscale), e.g. [\"beast\"]: their sessions list beside this machine's, marked with the\n"+
+		"machine, and a session moves between them with its worktree and its claude conversation.\n"+
+		"ssh must log in without asking, and pando must be installed there.", "hosts", list(s.Hosts))
 	b.WriteString("\n# Sidebar columns per side, from the screen edge toward main, each with its tabs\n" +
 		"# and optional width. Views: \"files\", \"git\", \"agents\", \"search\", \"session\"; unlisted\n" +
 		"# views join the left column next to main.\n")

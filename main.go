@@ -51,6 +51,10 @@ const usage = `pando — terminal sidebar with agent sessions
   pando session ls | get ID | kill ID | switch ID | rename ID [NAME...] | move ID OTHER
   pando session sleep ID | wake ID   stop its process to free memory | bring its agent back
   pando session profile ID NAME [--send TEXT]   move its agent to profile NAME, then submit TEXT
+  pando session host ID HOST|local [--copy]   move it to a machine in hosts, or back
+                                here, with its worktree's changes and its claude
+                                conversation; --copy leaves it and forks a copy there
+  pando host ls                 the machines in hosts: reached or why not
   pando session send ID TEXT... [--enter] [--wait]
   pando session keys ID KEY...  named keys, e.g. esc ctrl+c shift+tab
   pando session wait ID [--until idle|blocked|running|asleep|exited] [--match RE] [--timeout MS]
@@ -59,7 +63,8 @@ const usage = `pando — terminal sidebar with agent sessions
   pando set KEY VALUE           change a setting from config.toml, e.g. pando set icons ascii
 
 ID is a session id, the name "session new --name" or "session rename" gave it,
-or an unambiguous prefix of either.
+or an unambiguous prefix of either. A session on a machine in hosts is HOST:ID,
+its worktree HOST:/path.
 
 Driving pando from an agent: "pando skill" prints skills/pando/SKILL.md, the
 guide to doing it well. Read it before the first call.
@@ -68,8 +73,9 @@ API methods: ping state.get state.set draft.list draft.set project.add
 project.remove project.move workspace.list workspace.new workspace.remove
 workspace.move focus session.new session.get session.list session.kill
 session.rename session.move session.sleep session.wake session.profile
-session.input session.screen session.read session.wait usage.get
-usage.refresh update.status update.check update.install subscribe shutdown
+session.host session.input session.screen session.read session.wait usage.get
+usage.refresh update.status update.check update.install host.list subscribe
+shutdown
 
 The API covers sessions, workspaces, projects and settings — everything a
 script needs to drive pando. Explorer, Source Control, Search and the editor
@@ -192,6 +198,12 @@ func run(args []string) error {
 		return workspace(rest)
 	case "session", "s":
 		return session(rest)
+	case "host":
+		if arg(rest, 0, "ls") != "ls" {
+			return errors.New("host ls")
+		}
+
+		return printJSON("host.list", nil)
 	}
 
 	// Not a command: pando DIR adds DIR to the projects and opens it, pando
@@ -300,6 +312,10 @@ func out(v any) error {
 }
 
 func abs(p string) string {
+	if host, _ := proto.SplitHost(p); host != "" { // another machine's, host:/path
+		return p
+	}
+
 	if a, err := filepath.Abs(p); err == nil {
 		return a
 	}
@@ -487,6 +503,7 @@ func session(rest []string) error {
 	scrollback := fs.Bool("scrollback", false, "include scrollback")
 	lines := fs.Int("lines", 0, "keep only the last N lines")
 	send := fs.String("send", "", "text profile submits once the agent is back at its prompt")
+	copySession := fs.Bool("copy", false, "host: leave the session running and start a copy there")
 
 	pos, err := parse(fs, rest[min(1, len(rest)):])
 	if err != nil {
@@ -533,6 +550,13 @@ func session(rest []string) error {
 		}
 
 		return printJSON("session.profile", proto.SessionProfileParams{ID: pos[0], Name: pos[1], Send: *send})
+
+	case "host":
+		if len(pos) != 2 {
+			return errors.New("session host ID HOST [--copy] (a machine in hosts, or local for this one)")
+		}
+
+		return printJSON("session.host", proto.SessionHostParams{ID: pos[0], Host: pos[1], Copy: *copySession})
 
 	case "rename": // no name: named by what runs in it again
 		return proto.Call("session.rename", map[string]string{"id": arg(pos, 0, ""), "name": strings.Join(pos[min(1, len(pos)):], " ")}, nil)
@@ -670,6 +694,7 @@ func serve() error {
 
 	go d.WatchUpdates()
 	go d.WatchUsage()
+	go d.WatchHosts()
 
 	sig := make(chan os.Signal, 1)
 

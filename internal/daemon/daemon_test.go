@@ -748,7 +748,7 @@ func TestConfig(t *testing.T) {
 			Theme: "terminal", DiffView: "split", TermPos: "right", TermH: 14, TermOpen: true, Borders: false, Colors: map[string]string{"accent": "#ff8800", "ok": "2"}, Keys: map[string]string{"ctrl+g": "view.showSearch"},
 			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, EdLimit: 7, TabSize: 3, Spaces: true, MDWidth: 90,
 			Sounds: true, SoundDone: "/a.oga", SoundReq: "", Sleep: 120, USort: "use",
-			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}},
+			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}}, Hosts: []string{"beast", "me@box.lan"},
 		}, Agents: map[string][]string{"my agent": {"x", "y \"z\""}},
 		Resume:    map[string][]string{"my agent": {"x", "--continue"}},
 		ResumeID:  map[string][]string{"my agent": {"x", "--resume", "{id}"}},

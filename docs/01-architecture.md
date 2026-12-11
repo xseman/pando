@@ -417,6 +417,48 @@ session, put off until `session.wake` (`sleep.go`).
   poll). The exit of the process it stops neither closes it nor falls back.
 - `d.moving` keeps a sleep and a wake of one session apart.
 
+## Hosts
+
+The daemon follows the pando of each machine in `hosts` (`remote.go`).
+
+```text
+ follow: ssh host 'pando call ping' (starts its daemon) ─▶ an ssh ControlMaster
+         forwarding hosts/<host>.sock here to its socket; every other ssh shares it
+         subscribe ─▶ its sessions and worktrees mirrored, its screen events passed on
+         dropped ─▶ unreachable, its rows gone; connects again after a pause
+ ids:    its session is host:id, its paths host:/path (proto.SplitHost); a routed
+         method naming one goes to its daemon, the reply mapped back (hereResult)
+```
+
+- Every ssh command runs under `sh -c`, whatever the login shell there, with
+  `~/.local/bin` on `PATH`.
+- A host's worktrees list under its own projects, `host:/path`, even one at the
+  same place as a project here: the two are tied only by a move or a copy.
+
+`session.host` (`transfer.go`) moves a session between this machine and a
+host, or with `copy` starts a copy there:
+
+| Step         | Move                                                                    | Copy                                    |
+| ------------ | ----------------------------------------------------------------------- | --------------------------------------- |
+| source       | put to sleep: its conversation let go                                   | left running                            |
+| snapshot     | HEAD, index, worktree as commits; untracked in, ignored out             | the same                                |
+| repository   | same place under the home there; none: `git init`, checkout pushed      | the same                                |
+| worktree     | same place: new, the one it left (`pando-left`), or clean; else refused | `workspace.new` on `<branch>-<machine>` |
+| conversation | transcript to the default config there, `resume_id`                     | the same, plus `forkArgs`               |
+| after        | the source killed, its worktree marked as left                          | nothing                                 |
+
+- The worktree mark is `refs/worktree/pando-left`; a copy's branch takes `-2`…
+  when taken, and `forkArgs` is `claude --fork-session`.
+- The commits go through git on this machine: a push to the host, or a fetch
+  from it, over the shared connection.
+- A failure before the new session starts wakes the source again, and marks
+  what it laid there as left, so the next try lays it again.
+- A clean worktree there with commits the session's branch lacks is refused
+  too: merge them into the branch first.
+- Not yet: only claude's conversation moves (`conversations`), another agent
+  starts afresh there; a repository elsewhere under the home there is not
+  found by its origin.
+
 ## Usage
 
 `usage.go`. The daemon asks each agent's service how much of its plan every
