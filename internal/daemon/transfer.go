@@ -262,7 +262,9 @@ func (s side) restoreInto(dir, root string, sn snapshot) error {
 
 	for f := range strings.Lines(ignored) {
 		f = strings.TrimSuffix(f, "\n")
-		if slices.ContainsFunc(strings.Split(added, "\n"), func(a string) bool { return a == f || strings.HasPrefix(f, a+"/") }) { // a file of the session's where an ignored folder is
+		if slices.ContainsFunc(strings.Split(added, "\n"), func(a string) bool {
+			return a == f || strings.HasPrefix(f, a+"/") || strings.HasPrefix(a, f+"/") // a file of the session's where an ignored folder is, or a folder where a file is
+		}) {
 			return fmt.Errorf("%s is ignored in %s and the session brings its own: move it away first", f, dir)
 		}
 	}

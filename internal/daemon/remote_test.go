@@ -733,6 +733,24 @@ func TestMoveHostKeepsIgnored(t *testing.T) {
 	if got := mustRead(t, filepath.Join(wt, "d", "x")); got != "mine\n" {
 		t.Fatalf("d/x here reads %q", got)
 	}
+
+	// And a folder of the session's where a file is ignored here.
+	mustGit(t, there, "rm", "-q", "d")
+	mustWrite(t, filepath.Join(there, "e", "y"), "theirs\n")
+	mustGit(t, there, "add", "e")
+	mustGit(t, there, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "e")
+	mustWrite(t, filepath.Join(proj, ".git", "info", "exclude"), "d/\ne\n")
+	mustWrite(t, filepath.Join(wt, "e"), "mine\n")
+
+	err = proto.Call("session.host", proto.SessionHostParams{ID: moved.ID, Host: "local"}, nil)
+
+	if err == nil || !strings.Contains(err.Error(), "e is ignored") {
+		t.Fatalf("a move back over an ignored file where it brings a folder: %v", err)
+	}
+
+	if got := mustRead(t, filepath.Join(wt, "e")); got != "mine\n" {
+		t.Fatalf("e here reads %q", got)
+	}
 }
 
 // TestMoveHostRetries: a move that fails once its worktree is laid there
