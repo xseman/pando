@@ -191,9 +191,11 @@ func TestProjectHost(t *testing.T) {
 
 	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
 
-	for range 2 {
+	mustWrite(t, filepath.Join(proj, "sub", "x"), "x\n")
+
+	for _, from := range []string{proj, filepath.Join(proj, "sub")} { // the project's own checkout from a folder in it too
 		var got string
-		call(t, "project.host", proto.ProjectHostParams{Path: proj, Host: "box"}, &got)
+		call(t, "project.host", proto.ProjectHostParams{Path: from, Host: "box"}, &got)
 
 		if got != "box:"+there {
 			t.Fatalf("project.host = %q, want box:%s", got, there)

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -287,6 +288,15 @@ func (d *Daemon) projectHost(p proto.ProjectHostParams) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
+	// The project's own checkout, as a move finds it: a subfolder or a
+	// worktree of it would be made there as a repository of its own.
+	common, err := from.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil || path.Base(common) != ".git" {
+		return "", fmt.Errorf("%s is no project checkout", root)
+	}
+
+	root = path.Dir(common)
 
 	to, err := d.side(p.Host)
 	if err != nil {

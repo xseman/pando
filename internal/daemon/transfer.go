@@ -261,7 +261,8 @@ func (s side) restoreInto(dir, root string, sn snapshot) error {
 	ignored, _ := s.git(dir, "ls-files", "-o", "-i", "--exclude-standard")
 
 	for f := range strings.Lines(ignored) {
-		if f = strings.TrimSuffix(f, "\n"); slices.Contains(strings.Split(added, "\n"), f) {
+		f = strings.TrimSuffix(f, "\n")
+		if slices.ContainsFunc(strings.Split(added, "\n"), func(a string) bool { return a == f || strings.HasPrefix(f, a+"/") }) { // a file of the session's where an ignored folder is
 			return fmt.Errorf("%s is ignored in %s and the session brings its own: move it away first", f, dir)
 		}
 	}
