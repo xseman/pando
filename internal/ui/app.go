@@ -5182,6 +5182,7 @@ func welcome(w, h int, sess, files, focused bool) []string {
 		"alt+n  new tab, as the + above",
 		"^p     quick open",
 		"^]     next panel",
+		"^, F10 settings",
 		"",
 		ifElse(focused, "In this area:", unfocusedHint),
 		"n      new session",
