@@ -196,7 +196,7 @@ func TestHostSessions(t *testing.T) {
 	var scr proto.Screen
 	call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 40, Rows: 5}, &scr)
 
-	if scr.Cwd != "box:"+dirB {
+	if hasProc() && scr.Cwd != "box:"+dirB { // a shell's cwd comes from /proc
 		t.Fatalf("its cwd here is %q", scr.Cwd)
 	}
 
