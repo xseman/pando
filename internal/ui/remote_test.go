@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -364,5 +365,57 @@ func TestMovedSessionFollowed(t *testing.T) {
 
 	if strings.Contains(m.msg, "closed") || m.sess != "" {
 		t.Fatalf("its answer first, then its kill reads as a close: %q, on screen %q", m.msg, m.sess)
+	}
+}
+
+// TestHostSessionMarked: a host's session says its machine outside Sessions
+// too, where its project's name would be this machine's as well: the frame
+// title, its tab, quick open's Sessions tree and its recent sessions.
+func TestHostSessionMarked(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	m.st.Settings.Hosts = []string{"box"}
+	m.hosts = []proto.Host{{Name: "box", State: "connected"}}
+	root := m.wss[0].Path
+	m.wss = append(m.wss, proto.Workspace{Path: "box:" + root, Project: "box:" + root, Branch: "main", Main: true})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Name: "remote-one", Workspace: "box:" + root, Agent: "shell"}, Status: "idle"})
+
+	_ = m.switchSession("box:r1")
+
+	if title := m.mainTitle(); !strings.HasSuffix(title, " · @ box") {
+		t.Fatalf("the frame title of box's session: %q", title)
+	}
+
+	if label, _ := m.sessLabel(m.sessions[len(m.sessions)-1], false, 40); !strings.Contains(label, "@ remote-one") {
+		t.Fatalf("box's session's tab: %q", label)
+	}
+
+	if label, _ := m.sessLabel(m.sessions[0], false, 40); strings.Contains(label, "@") {
+		t.Fatalf("a session here is marked: %q", label)
+	}
+
+	_ = m.switchSession(m.sessions[0].ID)
+
+	if title := m.mainTitle(); strings.Contains(title, "@") {
+		t.Fatalf("the frame title of a session here: %q", title)
+	}
+
+	var projects []string
+
+	for _, it := range m.sessionTree(&quickOpenState{unfold: map[string]bool{}}, "") {
+		if strings.Contains(it.label, filepath.Base(root)) && !strings.HasPrefix(strings.TrimSpace(it.label), "⑂") {
+			projects = append(projects, it.label)
+		}
+	}
+
+	if len(projects) < 2 || !slices.ContainsFunc(projects, func(l string) bool { return strings.Contains(l, "@ box") }) {
+		t.Fatalf("quick open does not tell the two projects apart: %q", projects)
+	}
+
+	m.opened = []string{"box:r1"}
+
+	if recent := m.recentSessions(time.Now(), nil); !slices.ContainsFunc(recent, func(it item) bool {
+		return strings.Contains(it.label, "remote-one") && strings.Contains(it.label, "@ box")
+	}) {
+		t.Fatalf("recent sessions: %q", itemLabels(recent))
 	}
 }

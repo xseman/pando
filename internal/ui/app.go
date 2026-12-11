@@ -4274,17 +4274,23 @@ func (m *Model) sideTitle(s int) string {
 }
 
 // mainTitle is the editor area's frame title: where it is, the project and
-// worktree, and for a session a profile other than its agent's default, since
-// the tab says what it shows.
+// worktree, for a session a profile other than its agent's default, since
+// the tab says what it shows, and the machine it runs on when that is a
+// host.
 func (m *Model) mainTitle() string {
 	switch {
 	case m.showsSession():
 		if s := m.session(m.sess); s != nil {
+			title := m.wsTitle(s.Workspace)
 			if p := m.profileOf(s); p != "" {
-				return m.wsTitle(s.Workspace) + " · " + p
+				title += " · " + p
 			}
 
-			return m.wsTitle(s.Workspace)
+			if host, _ := proto.SplitHost(s.ID); host != "" {
+				title += " · " + icRemote.s() + " " + host
+			}
+
+			return title
 		}
 
 	case m.pv.kind != "":

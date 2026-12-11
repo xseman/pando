@@ -4515,6 +4515,10 @@ func (m *Model) sessLabel(s proto.Session, closable bool, room int) (label, tip 
 		glyph += " "
 	}
 
+	if host, _ := proto.SplitHost(s.ID); host != "" { // the frame title names the host
+		glyph += icRemote.s() + " "
+	}
+
 	name, end := m.fx.text("sess:"+s.ID, sessionName(s)), " "+tabClose(closable)
 	// A name too long for the strip on its own is cut, so every tab, the
 	// active one above all, can show; its tip has it whole.

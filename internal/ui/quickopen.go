@@ -775,6 +775,10 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 				it.segs = append(append(it.segs, sg("  ", plain)), m.wsSegs(r.ws, plain)...)
 			}
 
+			if mark := m.hostMark(r.project); mark != nil { // the machine headings are left out: a project's name is on each
+				it.segs = append(append(it.segs, sg("  ", plain)), mark...)
+			}
+
 			if n := projectSessions(rows, i); n > 0 {
 				it.right = []seg{sg(strconv.Itoa(n), dim)}
 			}
@@ -884,6 +888,10 @@ func (m *Model) recentSessions(now time.Time, skip []proto.Session) []item {
 			}
 
 			it.segs = append(it.segs, sg("  "+where, dim))
+		}
+
+		if mark := m.hostMark(s.ID); mark != nil {
+			it.segs = append(append(it.segs, sg(" ", plain)), mark...)
 		}
 
 		for _, x := range it.segs {
