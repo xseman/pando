@@ -3024,8 +3024,8 @@ func (m *Model) pasteTo(id, text string) tea.Cmd {
 type pasteMsg struct{ id, text string }
 
 // droppedPaths are the files a terminal's drop pasted as text: absolute
-// paths that exist here, each shell-quoted or a file:// URL, and nothing
-// else; nil for any other text.
+// paths of regular files here, each shell-quoted or a file:// URL, and
+// nothing else; nil for any other text.
 func droppedPaths(text string) []string {
 	words, ok := shellWords(text)
 	if !ok || len(words) == 0 {
@@ -3041,7 +3041,9 @@ func droppedPaths(text string) []string {
 			return nil
 		}
 
-		if _, err := os.Stat(w); err != nil {
+		// A folder is no drop: a path pasted as text, / or a whole
+		// repository, would otherwise go to the host entire.
+		if fi, err := os.Stat(w); err != nil || !fi.Mode().IsRegular() {
 			return nil
 		}
 

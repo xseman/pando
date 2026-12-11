@@ -153,6 +153,8 @@ func TestDroppedPaths(t *testing.T) {
 		{plain + " and more", nil},
 		{"a.png", nil},
 		{filepath.Join(dir, "gone.png"), nil},
+		{dir, nil},
+		{"/", nil},
 		{"'" + plain, nil},
 		{"", nil},
 	} {
