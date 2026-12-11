@@ -350,6 +350,29 @@ func TestTerminalLinkCwd(t *testing.T) {
 
 // splitLoc cuts what a compiler prints after a path; a name with nothing
 // to cut stays whole.
+// TestTerminalLinkOnHost: a host's session links no file, as the same path
+// here is this machine's file and not the one its agent changed there.
+func TestTerminalLinkOnHost(t *testing.T) {
+	m := testModel(t)
+	file := filepath.Join(m.ws, "main.go")
+	mustWrite(t, file, "package main\n")
+
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Workspace: "box:" + m.ws, Agent: "shell"}, Status: "running"})
+	m.term.scr = proto.Screen{Lines: []string{file + ":1:1: edited on box", "see https://example.com/x"}, Cols: 80}
+
+	if l := m.term.linkAt(m, "box:r1", 3, 0); l != nil {
+		t.Fatalf("a file link in box's session: %+v", l)
+	}
+
+	if l := m.term.linkAt(m, "box:r1", 6, 1); l == nil || l.url == "" {
+		t.Fatalf("a web link in box's session: %+v", l)
+	}
+
+	if l := m.term.linkAt(m, "s1", 3, 0); l == nil || l.target != file {
+		t.Fatalf("the same line here: %+v", l)
+	}
+}
+
 func TestSplitLoc(t *testing.T) {
 	for in, want := range map[string]struct {
 		path      string

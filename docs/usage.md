@@ -270,6 +270,58 @@ its background job and its `claude attach` together.
   conversation in the worktree: two of one in the same worktree can swap.
   gemini, agy and grok, with nothing in `[resume]`, are not put to sleep.
 
+## Other machines
+
+`hosts` in `config.toml` names ssh destinations whose pando this one follows:
+`pando host add box`, or `pando set hosts '["box", "me@build.lan"]'`. Each
+needs pando on its `PATH` or in `~/.local/bin`, ssh that asks nothing (a key,
+a known host key), and with systemd there `loginctl enable-linger`: without
+it, its pando would stop with the last ssh session.
+
+- _Machines_, a tab in Sessions' header once a host is set, lists each
+  machine's state, why one is out of reach, and `+ Add Machine…`. `⏎` opens the
+  Machines page (also `F10` → Machines, `ctrl+p` → Open Machines): the machines'
+  system, pando version and sessions, the selected one's projects with
+  _New Session_, _Reconnect_ and _Remove…_, and machines from Tailscale and
+  `~/.ssh/config` that can be added. One without pando offers _Install and
+  Add_, which copies this pando to its `~/.local/bin` after a yes, only to a
+  machine of the same system.
+  `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME`.
+- A new session's picker has a tab per machine reached (`⇥`): the session
+  starts in the same worktree there, else in its project's checkout there, or
+  the project is made there first from this one's history
+  (`pando project host DIR box`), between this machine and a host only.
+- Sessions lists _This Machine_, then a heading per host with its own projects;
+  a host out of reach says `unreachable`. Grouped by Time or State, a host's
+  session says `@ box`.
+- _Move to box_ in a session's menu takes it there: its branch, staged and
+  unstaged changes, untracked files (not ignored ones) and its claude
+  conversation, which goes on there. The session here ends; its worktree stays.
+- _Copy to box_ leaves it running and starts a copy there on a branch of its
+  own, `feat-box`, with a fork of the conversation.
+- A host's session has _Move to This Machine_ and _Copy to This Machine_.
+  `pando session host ID box [--copy]`, `local` for this machine.
+- Before anything stops, pando checks the other machine. It refuses, with the
+  reason, when the agent is not on pando's `PATH` there, the folder is no git
+  worktree or is mid-merge or mid-rebase, the project is outside the home
+  directory, or its place there holds other work. It asks first when no
+  sign-in is found there, ignored files (`.env`, `node_modules`) stay here,
+  the project is made there, shells opened from the session stop with it or
+  others in its worktree go on, the conversation cannot go along, or a
+  profile's config gives way to the default one there. `--check` prints the
+  same. While it moves, its row says `→ box` and it cannot be woken.
+- The project goes to the same place under the home directory there; when it
+  is not there, it is made from this one's history over ssh.
+- A move back over a worktree changed since the session left is refused, and
+  so is one that brings a file the worktree there ignores and has its own of.
+- A file dropped into a host's session is copied to `~/.cache/pando/drop/<id>/`
+  there, and that path is pasted. A path the host has too, one copied from
+  its screen, is pasted as it is.
+- Other agents move without their conversation and start afresh. Explorer,
+  Source Control and Customizations do not show a host's files yet, and a
+  path in its session opens nothing on ctrl+click. Save as there writes under
+  this machine's home, and Edit in $EDITOR stays off.
+
 ## Review and commit
 
 Source Control (`ctrl+shift+g`) follows VS Code: Merge / Staged / Changes / Untracked,

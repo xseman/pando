@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -51,6 +52,17 @@ const usage = `pando — terminal sidebar with agent sessions
   pando session ls | get ID | kill ID | switch ID | rename ID [NAME...] | move ID OTHER
   pando session sleep ID | wake ID   stop its process to free memory | bring its agent back
   pando session profile ID NAME [--send TEXT]   move its agent to profile NAME, then submit TEXT
+  pando session host ID HOST|local [--copy] [--check]
+                                move it to a machine in hosts, or back here, with its
+                                worktree's changes and its claude conversation; --copy
+                                leaves it and forks a copy there; --check says what the
+                                move would meet and moves nothing
+  pando host ls                 the machines in hosts: reached or why not
+  pando host find               machines Tailscale and ~/.ssh/config know, not in hosts yet
+  pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install copies
+                                this pando to its ~/.local/bin when it has none
+  pando host rm NAME | reconnect NAME
+  pando project host DIR HOST|local the project on that machine, made there from its branch
   pando session send ID TEXT... [--enter] [--wait]
   pando session keys ID KEY...  named keys, e.g. esc ctrl+c shift+tab
   pando session wait ID [--until idle|blocked|running|asleep|exited] [--match RE] [--timeout MS]
@@ -59,7 +71,8 @@ const usage = `pando — terminal sidebar with agent sessions
   pando set KEY VALUE           change a setting from config.toml, e.g. pando set icons ascii
 
 ID is a session id, the name "session new --name" or "session rename" gave it,
-or an unambiguous prefix of either.
+or an unambiguous prefix of either. A session on a machine in hosts is HOST:ID,
+its worktree HOST:/path.
 
 Driving pando from an agent: "pando skill" prints skills/pando/SKILL.md, the
 guide to doing it well. Read it before the first call.
@@ -68,8 +81,9 @@ API methods: ping state.get state.set draft.list draft.set project.add
 project.remove project.move workspace.list workspace.new workspace.remove
 workspace.move focus session.new session.get session.list session.kill
 session.rename session.move session.sleep session.wake session.profile
-session.input session.screen session.read session.wait usage.get
-usage.refresh update.status update.check update.install subscribe shutdown
+session.host session.input session.screen session.read session.wait usage.get
+usage.refresh update.status update.check update.install host.list subscribe
+shutdown
 
 The API covers sessions, workspaces, projects and settings — everything a
 script needs to drive pando. Explorer, Source Control, Search and the editor
@@ -192,6 +206,8 @@ func run(args []string) error {
 		return workspace(rest)
 	case "session", "s":
 		return session(rest)
+	case "host":
+		return host(rest)
 	}
 
 	// Not a command: pando DIR adds DIR to the projects and opens it, pando
@@ -300,6 +316,10 @@ func out(v any) error {
 }
 
 func abs(p string) string {
+	if host, _ := proto.SplitHost(p); host != "" { // another machine's, host:/path
+		return p
+	}
+
 	if a, err := filepath.Abs(p); err == nil {
 		return a
 	}
@@ -366,6 +386,37 @@ func instances(w io.Writer, rest []string) error {
 	return nil
 }
 
+// ifLocal is the host a command names, "" for local, this machine.
+func ifLocal(host string) string {
+	if host == "local" {
+		return ""
+	}
+
+	return host
+}
+
+func host(rest []string) error {
+	name := arg(rest, 1, "")
+
+	switch arg(rest, 0, "ls") {
+	case "ls":
+		return printJSON("host.list", nil)
+	case "find":
+		return printJSON("host.find", nil)
+	case "add":
+		if name != "" {
+			return proto.Call("host.add", proto.HostAddParams{Name: name, Install: slices.Contains(rest, "--install")}, nil)
+		}
+
+	case "rm", "reconnect":
+		if name != "" {
+			return proto.Call(map[string]string{"rm": "host.remove", "reconnect": "host.reconnect"}[rest[0]], map[string]string{"name": name}, nil)
+		}
+	}
+
+	return errors.New("host ls | find | add NAME [--install] | rm NAME | reconnect NAME")
+}
+
 func project(rest []string) error {
 	switch arg(rest, 0, "ls") {
 	case "ls":
@@ -384,6 +435,19 @@ func project(rest []string) error {
 		return printJSON("project.add", map[string]string{"path": abs(arg(rest, 1, "."))})
 	case "rm":
 		return proto.Call("project.remove", map[string]string{"path": abs(arg(rest, 1, "."))}, nil)
+	case "host":
+		to := arg(rest, 2, "")
+		if to == "" {
+			return errors.New("project host DIR HOST|local")
+		}
+
+		path := arg(rest, 1, ".")
+		if h, _ := proto.SplitHost(path); h == "" {
+			path = abs(path)
+		}
+
+		return printJSON("project.host", proto.ProjectHostParams{Path: path, Host: ifLocal(to)})
+
 	case "move", "mv":
 		to, err := strconv.Atoi(arg(rest, 2, ""))
 		if err != nil {
@@ -393,7 +457,7 @@ func project(rest []string) error {
 		return proto.Call("project.move", proto.MoveParams{Path: abs(arg(rest, 1, ".")), To: to}, nil)
 	}
 
-	return errors.New("project add|rm [DIR] | move DIR INDEX | ls")
+	return errors.New("project add|rm [DIR] | move DIR INDEX | host DIR HOST | ls")
 }
 
 func workspace(rest []string) error {
@@ -487,6 +551,8 @@ func session(rest []string) error {
 	scrollback := fs.Bool("scrollback", false, "include scrollback")
 	lines := fs.Int("lines", 0, "keep only the last N lines")
 	send := fs.String("send", "", "text profile submits once the agent is back at its prompt")
+	copySession := fs.Bool("copy", false, "host: leave the session running and start a copy there")
+	checkHost := fs.Bool("check", false, "host: say what the move would meet, and move nothing")
 
 	pos, err := parse(fs, rest[min(1, len(rest)):])
 	if err != nil {
@@ -533,6 +599,13 @@ func session(rest []string) error {
 		}
 
 		return printJSON("session.profile", proto.SessionProfileParams{ID: pos[0], Name: pos[1], Send: *send})
+
+	case "host":
+		if len(pos) != 2 {
+			return errors.New("session host ID HOST [--copy] [--check] (a machine in hosts, or local for this one)")
+		}
+
+		return printJSON("session.host", proto.SessionHostParams{ID: pos[0], Host: pos[1], Copy: *copySession, Check: *checkHost})
 
 	case "rename": // no name: named by what runs in it again
 		return proto.Call("session.rename", map[string]string{"id": arg(pos, 0, ""), "name": strings.Join(pos[min(1, len(pos)):], " ")}, nil)
@@ -670,6 +743,7 @@ func serve() error {
 
 	go d.WatchUpdates()
 	go d.WatchUsage()
+	go d.WatchHosts()
 
 	sig := make(chan os.Signal, 1)
 

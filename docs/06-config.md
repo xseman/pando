@@ -89,6 +89,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `profile_switch_at`    | `95`           | percent of its fullest shared limit that counts as near, within 50 to 100      |
 | `profile_initial`      | `false`        | a session's profile in Sessions by its first letter only                       |
 | `usage_sort`           | `profiles`     | Usage's rows in a window: `profiles` (their order) or `use` (fullest first)    |
+| `hosts`                | `[]`           | ssh destinations whose pando this one follows: `pando host add box`            |
 | `sounds`               | `true`         | sound for a session out of view                                                |
 | `sound_done`           | desktop        | file on finish; `""`: bell                                                     |
 | `sound_request`        | desktop        | file on a question; `""`: bell                                                 |

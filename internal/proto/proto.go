@@ -30,9 +30,23 @@ type Response struct {
 	Error  string          `json:"error,omitempty"`
 }
 
+// Ping is ping's reply: the daemon's build, the socket it listens on, its
+// machine's home directory and the agents' config variables set in its
+// environment, which the agents it starts inherit. A daemon on another
+// machine forwards that socket, maps paths through that home and finds those
+// agents' configs through those variables.
+type Ping struct {
+	Build   string            `json:"build"`
+	Socket  string            `json:"socket"`
+	Home    string            `json:"home"`
+	Env     map[string]string `json:"env,omitempty"`
+	System  string            `json:"system,omitempty"` // GOOS/GOARCH
+	Version string            `json:"version,omitempty"`
+}
+
 // Event is pushed to subscribers. Kind is one of: state, workspaces,
 // sessions, screen (ID = session), focus (Data = FocusParams),
-// update (Data = Update), usage (Data = Usage).
+// update (Data = Update), usage (Data = Usage), hosts (host.list changed).
 type Event struct {
 	Kind string          `json:"event"`
 	ID   string          `json:"id,omitempty"`
@@ -102,6 +116,10 @@ type Settings struct {
 	SwitchAt int                            `json:"profile_switch_at" toml:"profile_switch_at"` // percent used of its fullest limit, 50 to 100
 	Initial  bool                           `json:"profile_initial" toml:"profile_initial"`     // a session's row in Sessions names its profile by its first letter only
 	USort    string                         `json:"usage_sort" toml:"usage_sort"`               // Usage's rows in a window: "profiles" (their order) or "use" (the fullest first)
+	// Hosts are other machines whose daemons this one follows, by the name
+	// ssh knows them by: their sessions list as host:id, their worktrees as
+	// host:/path, and session.host moves a session between the machines.
+	Hosts []string `json:"hosts" toml:"hosts"`
 }
 
 // Column is one sidebar column: views shown as tabs, and its width in cells
@@ -702,14 +720,17 @@ func InstanceDir(name string) string {
 // SocketPath is the unix socket every client dials.
 func SocketPath() string { return filepath.Join(Dir(), "pando.sock") }
 
-func dial() (net.Conn, error) { return net.DialTimeout("unix", SocketPath(), time.Second) }
-
 // Call sends one request and decodes the reply into result, which may be nil;
 // a *json.RawMessage keeps it raw. The one-second timeout covers the dial
 // only: a daemon that accepts the connection and then wedges blocks the
 // caller, so the TUI makes its calls from a tea.Cmd.
 func Call(method string, params, result any) error {
-	conn, err := dial()
+	return CallAt(SocketPath(), method, params, result)
+}
+
+// CallAt is Call to the daemon listening on sock.
+func CallAt(sock, method string, params, result any) error {
+	conn, err := net.DialTimeout("unix", sock, time.Second)
 	if err != nil {
 		return err
 	}
@@ -746,8 +767,11 @@ func Call(method string, params, result any) error {
 // channel. Sends block on a 64-deep buffer, so the caller must keep receiving
 // until the close; abandoning the channel strands the goroutine and the
 // connection for the life of the process.
-func Subscribe() (<-chan Event, error) {
-	conn, err := dial()
+func Subscribe() (<-chan Event, error) { return SubscribeAt(SocketPath()) }
+
+// SubscribeAt is Subscribe to the daemon listening on sock.
+func SubscribeAt(sock string) (<-chan Event, error) {
+	conn, err := net.DialTimeout("unix", sock, time.Second)
 	if err != nil {
 		return nil, err
 	}

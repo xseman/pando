@@ -212,6 +212,17 @@ re-roots Explorer and Source Control to its worktree.
   of the session on screen stays on top, asleep or not.
 - A project with no session: a click or `⏎` switches to its checkout, `n`
   starts a session as on a heading.
+- With `hosts` set, the tree is one section per machine (`machineRows`):
+  _This Machine_ first, then `@ box` in the host's color (`hostColor`), each
+  an agTime heading (`machine`) that folds but not with Collapse All. A
+  host's projects not on top follow its others tight, with no _Projects_
+  caption over them. A host out of reach is a dim folded heading
+  saying its state. Grouped by Time or State a host's session says `@ box`
+  before where it runs (`hostMark`).
+- A new session's picker (`harnessPickerOn`) has a tab per machine reached
+  (`machineTabs`); another machine's tab starts it in the same worktree there,
+  else its project's checkout there, else after `project.host` makes the
+  project there (`wsOn`, `startOn`), the note under the tabs saying which.
 - `/` or `ctrl+f` filters (`matching`): a row holding every word typed, in
   any case and without accents (`hits`), in a session's name, title and
   branch but not its agent, a worktree's branch, a project's name, its folder's and the
@@ -628,6 +639,24 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
   `setNames`), so `usage.get` and `session.profile` take the new name, and
   refuses one another account of the agent has; the TUI's `profiles` and
   `runsIn` read the same map.
+
+## Machines
+
+`machines.go`. The tab after Customizations in Sessions' header while `hosts`
+names one (`hasMachines`), and a page in the main area as Settings is one
+(`pvMachines`, `openMachines`).
+
+- The tab (`machinesView`): a row per machine, _This Machine_ first, its state
+  or sessions on the right; an unreachable one's reason under it without the
+  part its row says (`reason`); `+ Add Machine…`; the machines that can be
+  added in one line. `⏎` opens the page on the row, `n` a session there, `r`
+  reconnect, `del` remove, `a` add.
+- The page (`machinesPage`): the table (system, pando version, sessions), the
+  selected machine's projects and its buttons, then _Can be added_ from
+  `host.find`. An add that meets no pando there (`proto.NoPando`) turns its
+  button into _Install and Add_, which asks first. The keyboard stops at the
+  machines, the candidates and _Other ssh destination…_ (`keys`); the mouse
+  hits buttons by their cells (`pageHit`, a negative `x0` from the right).
 
 ## Commands
 

@@ -201,7 +201,7 @@ func TestUsageTabs(t *testing.T) {
 		t.Fatalf("tabs %q", got)
 	}
 
-	if got := labels(22); !slices.Equal(got, []string{"Sessi", "Usage", "Custo"}) {
+	if got := labels(22); !slices.Equal(got, []string{"Sessio", "Usage", "Custom"}) { // the longest cut first
 		t.Fatalf("narrow tabs %q", got)
 	}
 
@@ -383,6 +383,15 @@ func TestProfileRoom(t *testing.T) {
 
 	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" || m.modal.x != 7 || m.modal.y != 5 {
 		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
+	}
+
+	// A host's session runs with its own config there: no profile of this
+	// machine's is its to move to.
+	remote := m.sessions[0]
+	remote.ID = "box:" + remote.ID
+
+	if m.canMove(&remote) {
+		t.Fatal("a host's session moves to a profile of this machine")
 	}
 
 	// A profile is told by all it sets, not by its config alone: one that

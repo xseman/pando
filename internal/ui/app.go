@@ -6,11 +6,14 @@ package ui
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/color"
 	"io"
 	"maps"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -38,20 +41,21 @@ const (
 	viewAgents
 	viewSearch
 	viewTerm
-	viewCustom // what one agent loads in the worktree, where an agent it knows is installed: a tab in Sessions' header, in no column
-	viewUsage  // the agents' plan limits by sign-in, while usage is on and an account is known: a tab in Sessions' header too
+	viewCustom   // what one agent loads in the worktree, where an agent it knows is installed: a tab in Sessions' header, in no column
+	viewUsage    // the agents' plan limits by sign-in, while usage is on and an account is known: a tab in Sessions' header too
+	viewMachines // this machine and the hosts at a glance, while hosts names one: a tab in Sessions' header too
 )
 
 // headed reports a tab of Sessions' header: it is in no column, and shows
 // in Sessions' place.
-func headed(v view) bool { return v == viewCustom || v == viewUsage }
+func headed(v view) bool { return v == viewCustom || v == viewUsage || v == viewMachines }
 
 var (
-	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "Customizations", "Usage"}
-	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "customizations", "usage"} // values of settings.left and settings.right
+	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "Customizations", "Usage", "Machines"}
+	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "customizations", "usage", "machines"} // values of settings.left and settings.right
 	// showKeys show each view from anywhere; one with none shows from its
 	// activity bar chip or the palette. The Terminal's toggles the panel.
-	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`", "", ""}
+	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`", "", "", ""}
 )
 
 // onMain is the focus of the main area, onPanel the terminal panel under it;
@@ -180,6 +184,7 @@ type Model struct {
 	blinking    bool              // its ticker runs
 	spinWake    bool              // a spinMsg is on its way
 	waking      map[string]bool   // sessions a session.wake is on its way for
+	carrying    map[string]string // sessions session.host moves now: the machine each goes to
 	fx          effects           // text effects running, and what they compare against
 	events      <-chan proto.Event
 	inputs      chan proto.InputParams
@@ -213,15 +218,19 @@ type Model struct {
 	cur       *pane     // the group with the keyboard, its state in Model; a leaf of grid
 	maxed     bool      // the active group fills the editor area, the others waiting
 
-	filters   [viewUsage + 1]filter // per view
+	filters   [viewMachines + 1]filter // per view
 	cu        customView
 	hasCustom bool // an agent it knows is installed: Sessions' header has its tab
 	us        usageView
-	usage     proto.Usage // the agents' limits as the daemon last asked
-	headTab   view        // the tab of its header Sessions' column draws in its place, 0 (never one) for Sessions
-	boxDrag   *boxDrag    // a drag selecting in a text box
-	pointer   tea.Mouse   // the mouse event being handled
-	mouseX    int         // last mouse position (content rows) for hover
+	usage     proto.Usage  // the agents' limits as the daemon last asked
+	hosts     []proto.Host // the hosts the daemon follows, as host.list last said
+	mc        machinesView
+	found     []proto.HostCandidate // the machines that can be added, as host.find last said; nil before it answers
+	adding    map[string]string     // how adding each machine found goes: checking…, proto.NoPando, an error
+	headTab   view                  // the tab of its header Sessions' column draws in its place, 0 (never one) for Sessions
+	boxDrag   *boxDrag              // a drag selecting in a text box
+	pointer   tea.Mouse             // the mouse event being handled
+	mouseX    int                   // last mouse position (content rows) for hover
 	mouseY    int
 	overBar   barPoint  // the scrollbar cell under the mouse: its slider hovers
 	overTab   string    // the tab under the mouse, in any strip: its chip hovers
@@ -315,6 +324,7 @@ type (
 	}
 	stateMsg      proto.State
 	workspacesMsg []proto.Workspace
+	hostsMsg      []proto.Host
 	sessionsMsg   []proto.Session
 	tickMsg       struct{}
 	blinkMsg      struct{}
@@ -505,6 +515,7 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 		logIn:      newLogBox(),
 		diags:      map[string][]lsp.Diagnostic{},
 		diagFailed: map[string]diagFailMsg{}, diagWarned: map[string]bool{},
+		adding: map[string]string{},
 	}
 
 	m.grid = newPane()
@@ -542,7 +553,7 @@ func (m *Model) Init() tea.Cmd {
 	// m.pv is the editor New restored for the workspace; its content loads here.
 	cmds := []tea.Cmd{
 		waitEvent(m.events), tick(), tea.RequestBackgroundColor, tea.RequestForegroundColor, m.kitty.ask(),
-		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), checkFont(), m.ensureTerm(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
+		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), loadHosts(), checkFont(), m.ensureTerm(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
 	}
 	if m.open != "" { // over the restored editor, whose answer is then for another
 		cmds = append(cmds, m.openSpec(m.open))
@@ -606,6 +617,10 @@ func loadState() tea.Cmd {
 
 func loadWorkspaces() tea.Cmd {
 	return load("workspace.list", func(v []proto.Workspace) tea.Msg { return workspacesMsg(v) })
+}
+
+func loadHosts() tea.Cmd {
+	return load("host.list", func(v []proto.Host) tea.Msg { return hostsMsg(v) })
 }
 
 func loadSessions() tea.Cmd {
@@ -836,7 +851,7 @@ func (m *Model) allCols() []col {
 		}
 	}
 
-	out = removeView(removeView(out, viewCustom), viewUsage)
+	out = removeView(removeView(removeView(out, viewCustom), viewUsage), viewMachines)
 
 	for v, ok := range seen {
 		if headed(view(v)) {
@@ -1001,7 +1016,7 @@ func (m *Model) viewOn(i int) (view, bool) {
 // header picked in Sessions' place, while that tab is there.
 func (m *Model) bodyOn(i int) (view, bool) {
 	v, ok := m.viewOn(i)
-	if v == viewAgents && (m.headTab == viewCustom && m.hasCustom || m.headTab == viewUsage && m.hasUsage()) {
+	if v == viewAgents && (m.headTab == viewCustom && m.hasCustom || m.headTab == viewUsage && m.hasUsage() || m.headTab == viewMachines && m.hasMachines()) {
 		return m.headTab, ok
 	}
 
@@ -1300,6 +1315,8 @@ func (m *Model) listBar(v view, y int) (listBar, bool) {
 		b = listBar{geo: func() vbar { return vbar{len(m.cu.rows(m)), m.bodyH(viewCustom), m.cu.l.top} }, to: func(top int) tea.Cmd { m.cu.l.top = top; return nil }}
 	case viewUsage:
 		b = listBar{geo: func() vbar { return vbar{len(m.us.rows(m)), m.bodyH(viewUsage), m.us.l.top} }, to: func(top int) tea.Cmd { m.us.l.top = top; return nil }}
+	case viewMachines:
+		b = listBar{geo: func() vbar { return vbar{len(m.mc.rows(m)), m.bodyH(viewMachines), m.mc.l.top} }, to: func(top int) tea.Cmd { m.mc.l.top = top; return nil }}
 	case viewAgents:
 		return m.ag.bar(m, y)
 	case viewSearch:
@@ -1432,6 +1449,8 @@ func (m *Model) showView(v view) tea.Cmd {
 		return tea.Batch(m.cu.ensure(m), m.fetchScreen())
 	case viewUsage:
 		return tea.Batch(refreshUsage(), m.fetchScreen())
+	case viewMachines:
+		return tea.Batch(loadHosts(), loadFound(), m.fetchScreen())
 	default:
 		return m.fetchScreen()
 	}
@@ -2054,6 +2073,9 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 
 	case viewUsage:
 		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return refreshUsage() })
+	case viewMachines:
+		add(icAdd, "Add Machine…  a", func(m *Model) tea.Cmd { return m.mc.open(m, &mcRow{kind: mcAdd}) })
+		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return tea.Batch(loadHosts(), loadFound()) })
 
 	case viewAgents:
 		add(icAdd, "New Session…  n", func(m *Model) tea.Cmd { return m.ag.newSession(m, m.ag.selected(m)) })
@@ -2477,7 +2499,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.events, m.reconnAt = msg.ch, time.Now()
 		m.flash("reconnected", false)
 
-		return m, tea.Batch(waitEvent(m.events), loadState(), loadWorkspaces(), loadSessions(), m.fetchScreen())
+		return m, tea.Batch(waitEvent(m.events), loadState(), loadWorkspaces(), loadSessions(), loadHosts(), m.fetchScreen())
 
 	case draftsMsg:
 		return m, m.onDrafts(msg)
@@ -2514,6 +2536,37 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return m, nil
 
+	case hostsMsg:
+		for _, h := range msg { // one lost says so: its sessions leave the list until it is back
+			if h.State == "unreachable" && slices.ContainsFunc(m.hosts, func(was proto.Host) bool { return was.Name == h.Name && was.State == "connected" }) {
+				m.flash(h.Name+" unreachable: "+h.Error, true)
+			}
+		}
+
+		m.hosts = msg
+		if m.headTab == viewMachines && !m.hasMachines() {
+			m.headTab = 0
+		}
+
+		return m, nil
+
+	case foundMsg:
+		m.found = msg
+		if m.found == nil {
+			m.found = []proto.HostCandidate{}
+		}
+
+		return m, nil
+
+	case addedMsg:
+		return m, m.onAdded(msg)
+	case madeThereMsg:
+		if msg.err != nil {
+			return m, flash(msg.err.Error(), true)
+		}
+
+		return m, m.newSession(msg.path, msg.agent, msg.cmd)
+
 	case sessionsMsg:
 		var next string
 
@@ -2527,7 +2580,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
-		if prev := m.session(m.sess); prev != nil && !alive(prev.ID) {
+		switch prev := m.session(m.sess); {
+		case prev == nil || alive(prev.ID):
+		case m.carrying[prev.ID] != "": // gone here as it arrives there: onHostCarried shows it where it runs
+			m.sess, m.term = "", term{}
+		default:
 			m.flash(sessionName(*prev)+" session closed", false)
 			// Before the list is replaced: a closed session hands over to one
 			// of the space.
@@ -2739,6 +2796,16 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.focus = onMain
 		return m, m.switchSession(string(msg))
 
+	case hostCheckedMsg:
+		return m, m.onHostChecked(msg)
+	case hostCarriedMsg:
+		return m, m.onHostCarried(msg)
+
+	case pasteMsg:
+		m.inputs <- proto.InputParams{ID: msg.id, Paste: msg.text}
+
+		return m, nil
+
 	case flashMsg:
 		m.flash(msg.text, msg.err)
 		return m, nil
@@ -2863,11 +2930,11 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 	case m.focus == onMain && m.showsSession():
 		m.term.scroll, m.term.sized = 0, termSize{}
-		m.inputs <- proto.InputParams{ID: m.sess, Paste: msg.Content}
+		cmd = m.pasteTo(m.sess, msg.Content)
 
 	case m.termFocused() && m.tv.id != "":
 		m.tv.scroll, m.tv.sized = 0, termSize{}
-		m.inputs <- proto.InputParams{ID: m.tv.id, Paste: msg.Content}
+		cmd = m.pasteTo(m.tv.id, msg.Content)
 
 	case m.focus != onMain:
 		v, ok := m.bodyOn(m.focus)
@@ -2885,6 +2952,183 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 	}
 
 	return cmd
+}
+
+// pasteTo pastes text into session id. Into a host's, a drop of local
+// files goes there first: a terminal drops a file as its path, which the
+// host would not find. Its paths are then pasted as the host has them.
+func (m *Model) pasteTo(id, text string) tea.Cmd {
+	host, rid := proto.SplitHost(id)
+	paths := droppedPaths(text)
+
+	if host == "" || paths == nil {
+		m.inputs <- proto.InputParams{ID: id, Paste: text}
+
+		return nil
+	}
+
+	home := ""
+
+	for _, h := range m.hosts {
+		if h.Name == host {
+			home = h.Home
+		}
+	}
+
+	if home == "" {
+		return flash(host+" is not reached: its files cannot go there", true)
+	}
+
+	dir := home + "/.cache/pando/drop/" + rid // its home, not /tmp another user there can take first
+	upload := func() tea.Msg {
+		// A path the host has too is its own: one copied from its screen
+		// and pasted back, the same project at the same place after a move.
+		tests := make([]string, len(paths))
+		for i, p := range paths {
+			tests[i] = "test -e " + proto.Quote(p)
+		}
+
+		if proto.SSH(host, strings.Join(tests, " && ")).Run() == nil {
+			return pasteMsg{id: id, text: text}
+		}
+
+		args := []string{"-cf", "-"}
+		for _, p := range paths {
+			args = append(args, "-C", filepath.Dir(p), "./"+filepath.Base(p)) // a name like -x is no option
+		}
+
+		pack := exec.Command("tar", args...)
+		unpack := proto.SSH(host, "mkdir -p "+proto.Quote(dir)+" && tar -xf - -C "+proto.Quote(dir))
+
+		out, err := pack.StdoutPipe()
+		if err != nil {
+			return flashMsg{"drop: " + err.Error(), true}
+		}
+
+		unpack.Stdin = out
+
+		var stderr strings.Builder
+
+		unpack.Stderr = &stderr
+
+		if err := pack.Start(); err != nil {
+			return flashMsg{"drop: " + err.Error(), true}
+		}
+
+		sent := unpack.Run()
+		if err := errors.Join(sent, pack.Wait()); err != nil {
+			return flashMsg{"drop to " + host + ": " + cmp.Or(strings.TrimSpace(stderr.String()), err.Error()), true}
+		}
+
+		there := make([]string, len(paths))
+		for i, p := range paths {
+			there[i] = shellWord(dir + "/" + filepath.Base(p))
+		}
+
+		return pasteMsg{id: id, text: strings.Join(there, " ")}
+	}
+
+	return tea.Batch(flash("sending "+plural(len(paths), "file")+" to "+host+"…", false), upload)
+}
+
+// pasteMsg is text to paste into session id, once what it names is there.
+type pasteMsg struct{ id, text string }
+
+// droppedPaths are the files a terminal's drop pasted as text: absolute
+// paths of regular files here, each shell-quoted or a file:// URL, and
+// nothing else; nil for any other text.
+func droppedPaths(text string) []string {
+	words, ok := shellWords(text)
+	if !ok || len(words) == 0 {
+		return nil
+	}
+
+	for i, w := range words {
+		if u, ok := strings.CutPrefix(w, "file://"); ok {
+			w, _ = url.PathUnescape(u)
+		}
+
+		if !filepath.IsAbs(w) {
+			return nil
+		}
+
+		// A folder is no drop: a path pasted as text, / or a whole
+		// repository, would otherwise go to the host entire.
+		if fi, err := os.Stat(w); err != nil || !fi.Mode().IsRegular() {
+			return nil
+		}
+
+		words[i] = w
+	}
+
+	return words
+}
+
+// shellWords splits s into words as a POSIX shell would, quotes and
+// backslashes taken away; false for a quote left open.
+func shellWords(s string) ([]string, bool) {
+	var (
+		out   []string
+		word  strings.Builder
+		in    bool // a word is open, maybe still empty: ''
+		quote rune
+		esc   bool
+	)
+
+	for _, c := range s {
+		switch {
+		case esc:
+			word.WriteRune(c)
+
+			esc = false
+
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote == '\'':
+			word.WriteRune(c)
+		case c == '\\':
+			esc, in = true, true
+		case quote != 0:
+			word.WriteRune(c)
+		case c == '\'' || c == '"':
+			quote, in = c, true
+
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			if in {
+				out = append(out, word.String())
+				word.Reset()
+			}
+
+			in = false
+
+		default:
+			word.WriteRune(c)
+
+			in = true
+		}
+	}
+
+	if quote != 0 || esc {
+		return nil, false
+	}
+
+	if in {
+		out = append(out, word.String())
+	}
+
+	return out, true
+}
+
+// shellWord is path as a shell word: as it is when nothing in it needs
+// quoting, else single-quoted.
+func shellWord(path string) string {
+	if path != "" && !strings.ContainsFunc(path, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("/._-+@%,:=", c)
+	}) {
+		return path
+	}
+
+	return proto.Quote(path)
 }
 
 func reconnect() tea.Cmd {
@@ -2931,6 +3175,8 @@ func (m *Model) onEvent(ev proto.Event) tea.Cmd {
 		return tea.Batch(loadState(), loadWorkspaces())
 	case "sessions":
 		return loadSessions()
+	case "hosts":
+		return loadHosts()
 	case "screen":
 		return m.fetchSession(ev.ID)
 
@@ -3136,6 +3382,8 @@ func (m *Model) viewKey(v view, k tea.KeyPressMsg) tea.Cmd {
 		return m.cu.key(m, k)
 	case viewUsage:
 		return m.us.key(m, k)
+	case viewMachines:
+		return m.mc.key(m, k)
 	default: // Agents; the Terminal and the session are handled before here.
 		return m.ag.key(m, k)
 	}
@@ -3189,6 +3437,8 @@ func (m *Model) refilter(v view) {
 		m.cu.l.top = 0
 	case viewUsage:
 		m.us.l.top = 0
+	case viewMachines:
+		m.mc.l.top = 0
 	default:
 		m.ag.l.top = 0
 		m.ag.firstHit(m)
@@ -3661,6 +3911,8 @@ func (m *Model) viewMouse(v view, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return m.cu.mouse(m, msg, y)
 	case viewUsage:
 		return m.us.mouse(m, msg, x, y)
+	case viewMachines:
+		return m.mc.mouse(m, msg, x, y)
 	default: // Agents.
 		return m.ag.mouse(m, msg, x, y)
 	}
@@ -4073,17 +4325,23 @@ func (m *Model) sideTitle(s int) string {
 }
 
 // mainTitle is the editor area's frame title: where it is, the project and
-// worktree, and for a session a profile other than its agent's default, since
-// the tab says what it shows.
+// worktree, for a session a profile other than its agent's default, since
+// the tab says what it shows, and the machine it runs on when that is a
+// host.
 func (m *Model) mainTitle() string {
 	switch {
 	case m.showsSession():
 		if s := m.session(m.sess); s != nil {
+			title := m.wsTitle(s.Workspace)
 			if p := m.profileOf(s); p != "" {
-				return m.wsTitle(s.Workspace) + " · " + p
+				title += " · " + p
 			}
 
-			return m.wsTitle(s.Workspace)
+			if host, _ := proto.SplitHost(s.ID); host != "" {
+				title += " · " + icRemote.s() + " " + host
+			}
+
+			return title
 		}
 
 	case m.pv.kind != "":
@@ -4152,6 +4410,8 @@ func (m *Model) sidebarBody(s, w int) []string {
 		out = append(out, m.cu.lines(m, w, h)...)
 	case viewUsage:
 		out = append(out, m.us.lines(m, w, h)...)
+	case viewMachines:
+		out = append(out, m.mc.lines(m, w, h)...)
 	default:
 		out = append(out, m.ag.lines(m, w, h)...)
 	}
@@ -4284,7 +4544,7 @@ func markColor(active, hovered bool) color.Color {
 }
 
 func (m *Model) viewHeader(s int, v view, w int) string {
-	title := []string{strings.ToUpper(filepath.Base(m.ws)), "SOURCE CONTROL", "SESSIONS", "SEARCH", "TERMINAL", "CUSTOMIZATIONS", "USAGE"}[v]
+	title := []string{strings.ToUpper(filepath.Base(m.ws)), "SOURCE CONTROL", "SESSIONS", "SEARCH", "TERMINAL", "CUSTOMIZATIONS", "USAGE", "MACHINES"}[v]
 
 	var right []seg
 
@@ -4333,7 +4593,7 @@ func (m *Model) viewHeader(s int, v view, w int) string {
 // account's limits are known. Chips of their own would cost the column an
 // activity bar.
 func (m *Model) tabbed(v view) bool {
-	return (m.hasCustom || m.hasUsage()) && (v == viewAgents || headed(v))
+	return (m.hasCustom || m.hasUsage() || m.hasMachines()) && (v == viewAgents || headed(v))
 }
 
 // headTabs are the tabs in view v's header row, the same cells whichever shows
@@ -4353,19 +4613,40 @@ func (m *Model) headTabs(v view, w int) []tab {
 		views = append(views, viewCustom)
 	}
 
-	gaps, need := 2*(len(views)-1), 0
-	for _, t := range views {
-		need += ansi.StringWidth(viewTitles[t])
+	if m.hasMachines() {
+		views = append(views, viewMachines)
+	}
+
+	// Too narrow for them all, the longest is cut a cell at a time, so the
+	// short ones keep their names whole as long as they can.
+	labels, gaps := make([]string, len(views)), 2*(len(views)-1)
+	widths, need := make([]int, len(views)), gaps+1
+
+	for i, t := range views {
+		labels[i], widths[i] = viewTitles[t], ansi.StringWidth(viewTitles[t])
+		need += widths[i]
+	}
+
+	for need > w {
+		i := 0
+		for j := range widths {
+			if widths[j] > widths[i] {
+				i = j
+			}
+		}
+
+		if widths[i] <= 1 {
+			break
+		}
+
+		widths[i]--
+		need--
 	}
 
 	tabs, x := make([]tab, len(views)), 1
 
 	for i, t := range views {
-		label := viewTitles[t]
-		if need+gaps+1 > w {
-			label = ansi.Truncate(label, max((w-1-gaps)/len(views), 1), "")
-		}
-
+		label := ansi.Truncate(labels[i], widths[i], "")
 		tabs[i] = tab{v: t, x: x, w: ansi.StringWidth(label), label: label}
 		x += tabs[i].w + 2
 	}
@@ -4821,7 +5102,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		add(text, ink, tip, run)
 	}
 
-	if m.showsPreview() && m.pv.ready && m.pv.md != 1 && !m.pv.side(m) && m.pv.kind != pvSettings { // a side-by-side diff keeps its cursor line
+	if m.showsPreview() && m.pv.ready && m.pv.md != 1 && !m.pv.side(m) && !m.pv.page() { // a side-by-side diff keeps its cursor line
 		// VS Code's editor items: the cursor, going to a line; a file's
 		// indentation, changing it. A rendering has no cursor to show, nor a
 		// tab still loading.
@@ -5056,7 +5337,7 @@ func (m *Model) stripH() int {
 // name is its tab's, nor for a file with breadcrumbs off, whose buttons are in
 // the strip, nor for the Settings, named by their tab; else 1.
 func (m *Model) headH() int {
-	if m.showsSession() || m.stripH() > 0 && (m.pv.pathHeader() && !m.st.Settings.Crumbs || m.pv.kind == pvSettings) { // the tab names Settings
+	if m.showsSession() || m.stripH() > 0 && (m.pv.pathHeader() && !m.st.Settings.Crumbs || m.pv.page()) { // the tab names Settings
 		return 0
 	}
 
@@ -5208,12 +5489,13 @@ func welcome(w, h int, sess, files, focused bool) []string {
 }
 
 var hotkeys = map[view][][2]string{
-	viewFiles:  {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new"}, {"R", "rename"}, {"D", "delete"}, {"s", "stage"}, {"e", "edit"}, {"^x ^c ^v", "cut/copy/paste"}, {".", "dotfiles"}, {"^f", "filter"}},
-	viewGit:    {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"A", "suggest"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"d", "discard"}, {"^f", "filter"}},
-	viewSearch: {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
-	viewAgents: {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"o", "view options"}, {"^f", "filter"}},
-	viewCustom: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"a", "agent"}, {"c y", "copy name/path"}, {"r", "refresh"}, {"C", "collapse"}, {"^f", "filter"}},
-	viewUsage:  {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"s", "sort by use"}, {"r", "refresh"}, {"^f", "filter"}},
+	viewFiles:    {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new"}, {"R", "rename"}, {"D", "delete"}, {"s", "stage"}, {"e", "edit"}, {"^x ^c ^v", "cut/copy/paste"}, {".", "dotfiles"}, {"^f", "filter"}},
+	viewGit:      {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"A", "suggest"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"d", "discard"}, {"^f", "filter"}},
+	viewSearch:   {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
+	viewAgents:   {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"o", "view options"}, {"^f", "filter"}},
+	viewCustom:   {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"a", "agent"}, {"c y", "copy name/path"}, {"r", "refresh"}, {"C", "collapse"}, {"^f", "filter"}},
+	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"s", "sort by use"}, {"r", "refresh"}, {"^f", "filter"}},
+	viewMachines: {{"↑↓", "move"}, {"⏎", "details"}, {"n", "new session"}, {"r", "reconnect"}, {"a", "add machine"}, {"del", "remove"}},
 }
 
 var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"1-4 6 7", "views"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"^⇧u", "output"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"F10", "manage"}, {"esc q", "quit"}}
@@ -5282,6 +5564,10 @@ func (m *Model) viewItems() []item {
 		items = append(items, item{label: "Show Usage", hint: showKeys[viewUsage], run: show(viewUsage)})
 	}
 
+	if m.hasMachines() {
+		items = append(items, item{label: "Show Machines", run: show(viewMachines)})
+	}
+
 	for _, it := range m.terminalItems() {
 		if it.label != "Close Terminal" {
 			items = append(items, it)
@@ -5309,6 +5595,7 @@ func (m *Model) viewItems() []item {
 		{label: "Focus Sidebar", hint: "^0", run: func(m *Model) tea.Cmd { return m.focusSidebar() }},
 		{label: "Toggle Sidebars", hint: "^b", run: func(m *Model) tea.Cmd { return m.toggleSidebars() }},
 		{label: "Open Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
+		{label: "Open Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }},
 		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
 		{label: "Quit", hint: "q", run: func(m *Model) tea.Cmd { return m.confirmQuit() }},
 	}...)
@@ -5396,6 +5683,7 @@ func (m *Model) manageMenu(x, y int) tea.Cmd {
 	items := []item{
 		{label: "Command Palette", hint: "^⇧p", run: func(m *Model) tea.Cmd { return m.commandPalette() }},
 		{label: "Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
+		{label: "Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }},
 		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
 		{sep: true},
 	}
@@ -5715,6 +6003,10 @@ func (m *Model) helpModal() *modal {
 
 	if m.hasUsage() {
 		views = append(views, viewUsage)
+	}
+
+	if m.hasMachines() {
+		views = append(views, viewMachines)
 	}
 
 	items = append(items, keyRows(globalKeys)...)

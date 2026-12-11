@@ -416,6 +416,84 @@ session, put off until `session.wake` (`sleep.go`).
   poll). The exit of the process it stops neither closes it nor falls back.
 - `d.moving` keeps a sleep and a wake of one session apart.
 
+## Hosts
+
+The daemon follows the pando of each machine in `hosts` (`remote.go`).
+
+```text
+ follow: ssh host 'pando call ping' (starts its daemon) ─▶ an ssh ControlMaster
+         forwarding hosts/<host>.sock here to its socket; every other ssh shares it
+         subscribe ─▶ its sessions and worktrees mirrored, its screen events passed on
+         dropped ─▶ unreachable, its rows gone; connects again after a pause
+ ids:    its session is host:id, its paths host:/path (proto.SplitHost); a routed
+         method naming one goes to its daemon, the reply mapped back (hereResult)
+```
+
+- Every ssh command runs under `sh -c`, whatever the login shell there, with
+  `~/.local/bin` on `PATH`.
+- The ping refuses a host whose socket would sit in a runtime directory
+  logind removes with the last ssh session (`lingerCheck`): the next ping
+  would start a second daemon beside the first, every session running twice.
+- A host's worktrees list under its own projects, `host:/path`, even one at the
+  same place as a project here: the two are tied only by a move or a copy.
+- A routed `session.new` or `workspace.new` rereads the host's list before it
+  answers, so a client switching to what it made finds it here.
+- `host.add` (`machines.go`) asks the machine `command -v pando; uname -sm`
+  over ssh; without pando it fails with `proto.NoPando`, and with `install`
+  copies this binary there through stdin (`~/.local/bin/pando.new`, then
+  `mv`), refused for another system or over a pando already there.
+  `host.remove`, `host.reconnect` (a kick to `follow`), and `host.find`:
+  `tailscale status --json` and `~/.ssh/config` (no `Include`), less the hosts
+  and this machine.
+- `project.host` makes a project on another machine as a move does (`repo`,
+  `bring` with no branch) and adds it there.
+- Its `ping` names its home and the agents' config variables its daemon runs
+  with (`configEnv`): a move finds the agent's config there through them, as
+  the agent it starts there does, else under that home.
+
+`session.host` (`transfer.go`) moves a session between this machine and a
+host, or with `copy` starts a copy there:
+
+| Step         | Move                                                                    | Copy                                    |
+| ------------ | ----------------------------------------------------------------------- | --------------------------------------- |
+| check        | `hostCheck`: blocks refuse it before anything stops                     | the same                                |
+| source       | put to sleep: its conversation let go                                   | left running                            |
+| snapshot     | HEAD, index, worktree as commits; untracked in, ignored out             | the same                                |
+| repository   | same place under the home there; none: `git init`, checkout pushed      | the same                                |
+| worktree     | same place: new, the one it left (`pando-left`), or clean; else refused | `workspace.new` on `<branch>-<machine>` |
+| conversation | transcript to the default config there, `resume_id`                     | the same, plus `forkArgs`               |
+| after        | the source killed, its worktree marked as left                          | nothing                                 |
+
+- The worktree mark is `refs/worktree/pando-left`; a copy's branch takes `-2`…
+  when taken, and `forkArgs` is `claude --fork-session`.
+- The commits go through git on this machine: a push to the host, or a fetch
+  from it, over the shared connection.
+- `hostCheck` (`check: true` answers it alone, the TUI asks it before a
+  move) reads both machines and changes nothing but a tree object
+  (`write-tree`). Blocks: no git repository, a bare one, no commit, a merge,
+  rebase, cherry-pick or revert under way, unmerged files (`checkRepo`); no
+  place under the home, files there where the repository goes; the agent not
+  on pando's `PATH` there (`command -v`); a worktree there that `untouched`
+  refuses or a branch out elsewhere. Warns: no account in the default config
+  there (`configMarks`; an API key in its environment is none pando sees),
+  the repository made there, ignored files left here, sessions started from
+  it that stop with it and others in its worktree that go on, the
+  conversation not carried, a profile's config left for the default one, a
+  turn cut short. Commits there that the branch lacks are found only as it
+  moves.
+- While it moves (`carrying`), the daemon running the move refuses a
+  client's `session.wake`, `session.host`, `session.profile` and waking
+  `session.input` of it, and `wakeSession` refuses its own sessions' wakes:
+  woken as it goes, it would run on both machines. A copy leaves the
+  session running, so nothing is refused while it copies.
+- A failure before the new session starts wakes the source again, and marks
+  what it laid there as left, so the next try lays it again.
+- A clean worktree there with commits the session's branch lacks is refused
+  too: merge them into the branch first.
+- Not yet: only claude's conversation moves (`conversations`), another agent
+  starts afresh there; a repository elsewhere under the home there is not
+  found by its origin.
+
 ## Usage
 
 `usage.go`. The daemon asks each agent's service how much of its plan every

@@ -89,6 +89,7 @@ worktree, `a` add project, `ctrl+n` new file; in a split `ctrl+w`
 | Search         | `ctrl+f` `/` `i` query, `ctrl+h` replace, `ctrl+i` include, `⏎` `o` open, `r` `R` replace in file, all, `alt+c` `alt+w` `alt+r` `alt+p` case, word, regex, preserve case, `t` tree, `ctrl+r` rerun, `x` clear, `C` collapse                                                                                 |
 | Customizations | `⏎` `l` open a file, unfold a section, `←` `h` fold or go to the section, `a` agent, `c` `y` copy name, path, `r` `ctrl+r` refresh, `C` collapse                                                                                                                                                            |
 | Usage          | `⏎` new sessions start with the profile, `R` `F2` rename, `alt+↑` `alt+↓` reorder, `alt+shift+↑` `alt+shift+↓` reorder agents, `a` switch automatically, `s` sort by use, `r` `ctrl+r` ask again                                                                                                            |
+| Machines       | `⏎` open the page on the machine, `n` new session there, `r` `ctrl+r` reconnect, `del` `x` remove, `a` add a machine; on the page also `⏎` on a candidate adds it                                                                                                                                           |
 
 Commit message: `⏎` commits, `shift+⏎` `alt+⏎` new line, `esc` `tab` leave,
 `ctrl+a` all, `home` line start, `ctrl+c` `ctrl+x` copy, cut, `↑` on the top

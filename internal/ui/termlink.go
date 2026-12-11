@@ -12,6 +12,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/xseman/pando/internal/proto"
 )
 
 // termLink is a link in a line of terminal output, found the way VS Code's
@@ -281,9 +283,15 @@ func (t *term) linkAt(m *Model, id string, x, y int) *linkHover {
 		bases = append(bases, s.Workspace)
 	}
 
+	host, _ := proto.SplitHost(id)
+
 	for _, l := range termLinks(line) {
 		if x < l.from || x >= l.to {
 			continue
+		}
+
+		if host != "" && (l.url == "" || strings.HasPrefix(l.url, "file:")) {
+			return nil // its files are on host: one at the same path here is another file
 		}
 
 		h := &linkHover{termLink: l, n: t.lineAt(ry), ry: ry, rows: rows, cols: t.scr.Cols}

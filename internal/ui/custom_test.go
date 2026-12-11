@@ -408,6 +408,20 @@ func TestCustomizationsView(t *testing.T) {
 	}
 }
 
+// TestCustomizationsOnHost: a host's worktree lists none of this machine's
+// customizations as its own.
+func TestCustomizationsOnHost(t *testing.T) {
+	m, _ := custModel(t)
+	m.ws = "box:/home/b/p"
+
+	runInto(m, showView(m, viewCustom))
+
+	out := checkWidths(t, m)
+	if !strings.Contains(out, "Not shown for box yet") || strings.Contains(out, "Skills") {
+		t.Fatalf("on box:\n%s", out)
+	}
+}
+
 // TestCustomizationsFollowSession holds that the list is the session's agent:
 // a shell keeps the last one, and a pick stands until the session changes.
 func TestCustomizationsFollowSession(t *testing.T) {

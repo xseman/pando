@@ -562,6 +562,43 @@ func TestSaveAsSuggestsOnceAsked(t *testing.T) {
 	}
 }
 
+// TestSaveAsFromHost: with a host's worktree open, what picks a path on
+// this machine (Save as, Add Project) starts at the home folder here, not
+// at a folder named after box:/path, and $EDITOR stays off.
+func TestSaveAsFromHost(t *testing.T) {
+	m := untitledModel(t, "x")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Chdir(t.TempDir())
+
+	m.ws = "box:/home/b/p"
+	press(m, "ctrl+s")
+
+	if m.modal == nil || m.modal.input.Value() != home+"/" {
+		t.Fatalf("Save as starts at %+v", m.modal)
+	}
+
+	m.modal.input.SetValue("")
+	press(m, "n", "o", "t", "e", "s", "enter")
+
+	if got := mustRead(t, filepath.Join(home, "notes")); got != "x\n" {
+		t.Fatalf("notes under home reads %q", got)
+	}
+
+	// Add Project picks among this machine's folders.
+	m.modal = nil
+	_ = m.addProjectPrompt()
+
+	if f, ok := m.modal.form.(*dirForm); !ok || f.in.Value() != home+"/" {
+		t.Fatalf("Add Project on box starts at %+v", m.modal)
+	}
+
+	// $EDITOR would run on box, at this machine's path.
+	if msg, ok := m.edit(filepath.Join(home, "notes"))().(flashMsg); !ok || !strings.Contains(msg.text, "not on box") {
+		t.Fatalf("Edit in $EDITOR on box: %+v", msg)
+	}
+}
+
 func TestWelcomeKeys(t *testing.T) {
 	for key, title := range map[string]string{"n": "New session in ", "w": "New worktree branch in "} {
 		m := testModelSized(t, 100, 24)

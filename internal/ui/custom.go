@@ -678,6 +678,10 @@ func (v *customView) ensure(m *Model) tea.Cmd {
 		return nil
 	}
 
+	if host, _ := proto.SplitHost(t.ws); host != "" { // the files it would list are this machine's, not the host's
+		return nil
+	}
+
 	v.scanning = true
 
 	return func() tea.Msg { return custMsg{t, scanCustom(t)} }
@@ -825,7 +829,12 @@ func (v *customView) lines(m *Model, w, h int) []string {
 		case cuScope:
 			return row(rw, bg, append(lead, sg("  "+custScopes[r.scope], dim)), count)
 		case cuNote:
-			return row(rw, bg, append(lead, sg("  "+ifElse(r.sec == custMCP, mcpNote, "Reading…"), dim)))
+			note := "Reading…"
+			if host, _ := proto.SplitHost(m.ws); host != "" {
+				note = "Not shown for " + host + " yet"
+			}
+
+			return row(rw, bg, append(lead, sg("  "+ifElse(r.sec == custMCP, mcpNote, note), dim)))
 		}
 
 		lead, col := append(lead, sg("  ", plain)), nameW

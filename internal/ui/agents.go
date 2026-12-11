@@ -42,6 +42,10 @@ const bareHead = "Projects"
 // into it: a session started there keeps it, one not started sinks back.
 const pickFor = 5 * time.Minute
 
+// thisMachine is the heading over this machine's projects, over those of
+// each host in hosts; with no hosts the tree has no machine headings.
+const thisMachine = "This Machine"
+
 type agRow struct {
 	kind    int
 	project string
@@ -53,6 +57,7 @@ type agRow struct {
 	closed  bool   // a project heading that lists nothing under it
 	sub     proto.Subagent
 	job     bool // agSub: a recurring job the session's agent set up, not a subagent
+	machine bool // agTime: the heading over a machine's projects, this one's or a host's (when)
 }
 
 // agents is the Project → Workspace → Session tree.
@@ -156,7 +161,7 @@ func moreSessions(rows []agRow, i int) bool {
 // brings all it holds.
 func matching(q string, out []agRow) []agRow {
 	keep := make([]bool, len(out))
-	project, ws, tail, whole := -1, -1, -1, false
+	project, ws, tail, machine, whole := -1, -1, -1, -1, false
 
 	for i, r := range out {
 		switch r.kind {
@@ -165,6 +170,11 @@ func matching(q string, out []agRow) []agRow {
 
 			if r.when == bareHead {
 				tail = i
+			}
+
+			if r.machine { // what is found under it keeps it, not the heading's own name
+				project, tail, machine = -1, -1, i
+				continue
 			}
 
 		case agWorkspace:
@@ -178,6 +188,10 @@ func matching(q string, out []agRow) []agRow {
 		keep[i], whole = true, whole || r.kind == agProject
 		if project >= 0 {
 			keep[project] = true
+		}
+
+		if machine >= 0 {
+			keep[machine] = true
 		}
 
 		if r.kind == agSession && ws >= 0 {
@@ -286,6 +300,33 @@ func (a *agents) openHit(m *Model) tea.Cmd {
 // and goes on top once a session in it wakes. With all every project is
 // unfolded, as quick open's Sessions tab lists them.
 func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool) []agRow {
+	if len(m.st.Settings.Hosts) == 0 {
+		return a.machineRows(m, "", sessions, q, all)
+	}
+
+	var out []agRow
+
+	for _, h := range slices.Insert(slices.Clone(m.st.Settings.Hosts), 0, "") {
+		head := agRow{kind: agTime, when: cmp.Or(h, thisMachine), machine: true}
+		if h != "" {
+			head.when = "@" + h // apart from thisMachine and every other heading's key
+		}
+
+		out = append(out, head)
+		if a.collapsed[timeKey(head.when)] && q == "" && !all {
+			continue
+		}
+
+		out = append(out, a.machineRows(m, h, sessions, q, all)...)
+	}
+
+	return out
+}
+
+// machineRows are the tree of the projects and sessions of host, "" for
+// this machine: as treeRows has them, a host's projects not on top straight
+// under the others, with no bareHead over them.
+func (a *agents) machineRows(m *Model, host string, sessions []proto.Session, q string, all bool) []agRow {
 	var (
 		open []agRow
 		tail [][]agRow
@@ -308,6 +349,10 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 	known := map[string]bool{}
 
 	for _, p := range m.projects() {
+		if h, _ := proto.SplitHost(p); h != host {
+			continue
+		}
+
 		var wts []proto.Workspace
 
 		for _, w := range m.wss {
@@ -327,7 +372,7 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 	var other []agRow
 
 	for _, s := range sessions { // sessions outside every known worktree, under "other"
-		if known[s.Workspace] {
+		if h, _ := proto.SplitHost(s.ID); known[s.Workspace] || h != host {
 			continue
 		}
 
@@ -351,6 +396,10 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 	slices.SortStableFunc(tail, func(x, y []agRow) int {
 		return cmp.Compare(strings.ToLower(agLabel(x[0])), strings.ToLower(agLabel(y[0])))
 	})
+
+	if host != "" {
+		return append(open, slices.Concat(tail...)...)
+	}
 
 	used := m.lastUsed() // used last first, those never used A–Z
 
@@ -489,23 +538,33 @@ func (m *Model) pinHeld() map[string]bool {
 	return out
 }
 
-// topProjects are the projects Sessions lists on top, in the project Sort's
-// order: the ones a move reorders. The rest go under bareHead.
+// topProjects are this machine's projects Sessions lists on top, in the
+// project Sort's order: the ones a move reorders. The rest go under
+// bareHead; a host's keep its own order.
 func (a *agents) topProjects(m *Model) []string {
 	awake := m.awake()
 
 	held := m.pinHeld()
 
-	return slices.DeleteFunc(m.projects(), func(p string) bool { return !awake[p] || a.collapsed[p] && !held[p] })
+	return slices.DeleteFunc(m.projects(), func(p string) bool {
+		host, _ := proto.SplitHost(p)
+
+		return host != "" || !awake[p] || a.collapsed[p] && !held[p]
+	})
 }
 
-// tailProjects are the projects not on top: under bareHead.
+// tailProjects are this machine's projects not on top: under bareHead. A
+// host's go under its machine heading.
 func (a *agents) tailProjects(m *Model) []string {
 	awake := m.awake()
 
 	held := m.pinHeld()
 
-	return slices.DeleteFunc(m.projects(), func(p string) bool { return awake[p] && (!a.collapsed[p] || held[p]) })
+	return slices.DeleteFunc(m.projects(), func(p string) bool {
+		host, _ := proto.SplitHost(p)
+
+		return host != "" || awake[p] && (!a.collapsed[p] || held[p])
+	})
 }
 
 // top reports project p listed on top: a session in it awake, not folded, or
@@ -570,7 +629,7 @@ func (a *agents) fold(k string, shut bool) {
 func (a *agents) withGaps(rows []agRow) []agRow {
 	out := make([]agRow, 0, len(rows)+4)
 	for i, r := range rows {
-		if (r.kind == agProject || r.kind == agTime) && i > 0 && !r.tail && (!a.collapsed[foldKey(r)] || rows[i-1].kind != r.kind) {
+		if (r.kind == agProject || r.kind == agTime) && i > 0 && !r.tail && !rows[i-1].machine && (!a.collapsed[foldKey(r)] || rows[i-1].kind != r.kind) {
 			out = append(out, agRow{kind: agGap})
 		}
 
@@ -582,12 +641,13 @@ func (a *agents) withGaps(rows []agRow) []agRow {
 
 // pinFolded pads the tree with blank rows before bareHead, so the projects
 // under it sit on the panel's bottom edge as VS Code's collapsed views do. A
-// tree taller than the panel scrolls as it is.
+// tree taller than the panel scrolls as it is. Under machine sections
+// nothing pads: the hosts' sections follow this machine's.
 func (a *agents) pinFolded(m *Model, rows []agRow) []agRow {
 	k := slices.IndexFunc(rows, agRow.caption)
 
 	pad := m.bodyH(viewAgents) - len(rows)
-	if !m.byWorkspace() || k < 0 || pad <= 0 {
+	if !m.byWorkspace() || k < 0 || pad <= 0 || len(m.st.Settings.Hosts) > 0 {
 		return rows
 	}
 
@@ -658,10 +718,73 @@ func (m *Model) wtColor(w proto.Workspace) color.Color {
 	return colors[i%len(colors)]
 }
 
+// hostMark marks what runs on a host: the remote glyph and the host's name
+// in its color (hostColor), nothing for this machine's path.
+func (m *Model) hostMark(path string) []seg {
+	host, _ := proto.SplitHost(path)
+	if host == "" {
+		return nil
+	}
+
+	return []seg{sg(icRemote.s()+" "+host+" ", fg(m.hostColor(host)))}
+}
+
+// machineHead is machine heading r's row, open or folded: its sessions'
+// state, its name, a host's after the remote glyph in its color, and on the
+// right a host's state while it is not reached.
+func (m *Model) machineHead(r agRow, open bool) (left, right []seg) {
+	host := strings.TrimPrefix(r.when, "@")
+	if r.when == thisMachine {
+		host = ""
+	}
+
+	var ss []proto.Session
+
+	for _, s := range m.listedSessions() {
+		if h, _ := proto.SplitHost(s.ID); h == host {
+			ss = append(ss, s)
+		}
+	}
+
+	glyph, c := groupGlyph(ss)
+	name := sg(thisMachine, plain.Bold(true))
+
+	if host != "" {
+		name = sg(icRemote.s()+" "+host, fg(m.hostColor(host)).Bold(true))
+	}
+
+	left = []seg{sg(" "+chevron(open), dim), sg(m.spin(glyph, ss...), fg(c)), name}
+
+	for _, h := range m.hosts {
+		if h.Name == host && h.State != "connected" { // nothing under it to open
+			left[0].s = " " + chevron(false)
+			left[2].st = fg(pal.ignored).Bold(true)
+			right = []seg{sg(h.State+" ", dim)}
+		}
+	}
+
+	return left, right
+}
+
+// hostColor is host's color, by its place in the hosts setting, as
+// profileColor tells profiles apart.
+func (m *Model) hostColor(host string) color.Color {
+	colors := []color.Color{pal.highlightFg, pal.added, pal.attention, pal.modified} // hues in both themes: the light accent is black
+	i := max(slices.Index(m.st.Settings.Hosts, host), 0)
+
+	return colors[i%len(colors)]
+}
+
 // projects are the projects in the project Sort's order: their saved one, or
 // by Updated the one whose sessions changed last first, the rest saved.
 func (m *Model) projects() []string {
 	out := slices.Clone(m.st.Projects)
+	for _, w := range m.wss { // a host's project with no checkout here, after this machine's
+		if host, _ := proto.SplitHost(w.Project); host != "" && !slices.Contains(out, w.Project) {
+			out = append(out, w.Project)
+		}
+	}
+
 	if m.st.Settings.SpProj != "updated" {
 		return out
 	}
@@ -896,7 +1019,7 @@ func (a *agents) collapseAll(m *Model) tea.Cmd {
 	var shut []string // the open ones, over the folded in the order they were listed
 
 	for _, r := range a.rows(m) {
-		if (r.kind == agProject || r.kind == agTime) && !r.tail && !r.caption() && !a.collapsed[foldKey(r)] { // what is under the captions is folded already
+		if (r.kind == agProject || r.kind == agTime) && !r.tail && !r.caption() && !r.machine && !a.collapsed[foldKey(r)] { // what is under the captions is folded already; a machine's projects fold, not the machine
 			shut = append(shut, foldKey(r))
 		}
 	}
@@ -1289,6 +1412,11 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		switch r.kind {
 		case agTime:
 			open := !a.collapsed[timeKey(r.when)]
+			if r.machine {
+				left, right := m.machineHead(r, open)
+
+				return markedRow(rule, rw, bg, left, right...)
+			}
 
 			var ss []proto.Session
 
@@ -1494,6 +1622,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			statusSt = fg(pal.ignored)
 		}
 
+		if to := m.carrying[r.s.ID]; to != "" { // asleep as it goes, it says where
+			status, statusSt = "→ "+to, fg(pal.warn)
+		}
+
 		word := status // what the plate holds, before where it runs and its profile
 
 		if !m.byWorkspace() { // no project tree to say where it runs
@@ -1569,6 +1701,29 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 		left := append(append(append(lead, sg(conn, dim), sg(g, fg(c))), chip[:]...), name...)
 
+		// The host it runs on, with no machine heading over it to say it,
+		// before all that says where; its status has its own space before it.
+		var mark []seg
+		if !m.byWorkspace() {
+			mark = m.hostMark(r.s.ID)
+		}
+
+		if mark != nil { // apart from a name its row fills to the edge
+			mark[0].s = " " + strings.TrimSuffix(mark[0].s, " ")
+		}
+
+		// By Time its branch gives way to the name: cut to leave the name 12
+		// cells, or all it needs, gone when under 6 cells would show of it.
+		if branch := wsName(r.ws); !m.byWorkspace() && branch != "" && strings.HasPrefix(right, " "+branch+" · ") {
+			rest := strings.TrimPrefix(right, " "+branch+" · ")
+			room := rw - 3 - min(12, ansi.StringWidth(sessionName(r.s))+2) - chipW - segsWidth(mark) - ansi.StringWidth(conn+g+pre+" · "+rest)
+
+			right = " " + rest
+			if room >= min(6, ansi.StringWidth(branch)) {
+				right = " " + ansi.Truncate(branch, room, "…") + " · " + rest
+			}
+		}
+
 		// Grouped by Project, its worktree's last path segment before its
 		// status, cut to 20 cells or to what leaves the name 12, gone under 6.
 		var where []seg
@@ -1576,7 +1731,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		if m.flat() && r.ws.Path != "" {
 			lead := " " + wtGlyph(r.ws).s() + " "
 			name := wsName(r.ws)
-			room := min(20, rw-3-12-chipW-ansi.StringWidth(conn+g+lead+pre+right)) // the gutter, the name's 12
+			room := min(20, rw-3-12-chipW-segsWidth(mark)-ansi.StringWidth(conn+g+lead+pre+right)) // the gutter, the name's 12
 
 			if room >= 6 {
 				where = []seg{sg(lead+ansi.Truncate(name[strings.LastIndex(name, "/")+1:], room, "…"), fg(m.wtColor(r.ws)))}
@@ -1595,6 +1750,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		ends = append(ends, kill...)
 		if where != nil {
 			ends = append(where, ends...)
+		}
+
+		if mark != nil {
+			ends = append(mark, ends...)
 		}
 
 		return markedRow(rule, rw, bg, append(left, sg(after, nameSt)), ends...)
@@ -1678,11 +1837,24 @@ func (a *agents) reveal(m *Model, path string) tea.Cmd {
 	var saved tea.Cmd
 
 	if w := m.workspace(path); w != nil && !a.top(m, w.Project) {
-		// the caption it came from shuts: the project is on top now
-		a.fold(timeKey(bareHead), true)
-		saved = tea.Batch(a.lift(m, w.Project), a.saveFolds())
+		saved = a.lift(m, w.Project)
+		if host, _ := proto.SplitHost(w.Project); host == "" { // the caption it came from shuts: the project is on top now; a host's has none
+			a.fold(timeKey(bareHead), true)
+			saved = tea.Batch(saved, a.saveFolds())
+		}
 	} else if w != nil {
 		delete(a.opened, w.Project) // on top now: shut when it sinks again
+	}
+
+	if w := m.workspace(path); w != nil && len(m.st.Settings.Hosts) > 0 { // the machine it is on opens too
+		head := thisMachine
+		if host, _ := proto.SplitHost(w.Project); host != "" {
+			head = "@" + host
+		}
+
+		if a.collapsed[timeKey(head)] {
+			saved = tea.Batch(saved, a.unfold(timeKey(head)))
+		}
 	}
 
 	rows := a.rows(m)
@@ -1931,7 +2103,21 @@ func (a *agents) newSession(m *Model, r *agRow) tea.Cmd {
 		return m.worktreePicker(r.project, false)
 	}
 
+	if r != nil && r.machine { // on that machine, in the worktree on screen's place there
+		host := machineHost(r)
+		if _, hosts := m.machineTabs(); !slices.Contains(hosts, host) {
+			return flash(host+" is not reached", true)
+		}
+
+		return m.harnessPickerOn(m.workspaceFor(r), host)
+	}
+
 	return m.harnessPicker(m.workspaceFor(r))
+}
+
+// machineHost is the host a machine heading r stands for, "" for this one.
+func machineHost(r *agRow) string {
+	return ifElse(r.when == thisMachine, "", strings.TrimPrefix(r.when, "@"))
 }
 
 // resume is the header's Resume: in row r's worktree, as newSession's; a
@@ -1981,21 +2167,37 @@ func (m *Model) worktreePicker(project string, resume bool) tea.Cmd {
 // a terminal, the shell a tab opens. The session ends when it exits. An
 // agent with profiles asks for the profile next.
 func (m *Model) harnessPicker(ws string) tea.Cmd {
+	host, _ := proto.SplitHost(ws)
+
+	return m.harnessPickerOn(ws, host)
+}
+
+// harnessPickerOn is harnessPicker with the session on host, "" for this
+// machine: in ws's place there (wsOn). With hosts reached, the machines are
+// the picker's tabs, ws's own picked first.
+func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
 	var items []item
 
-	for _, name := range m.harnesses() {
-		items = append(items, item{label: name, hint: strings.Join(m.st.Agents[name], " "), run: func(m *Model) tea.Cmd {
-			if m.profilePicker(ws, name, nil) {
+	wsHost, _ := proto.SplitHost(ws)
+	start := func(name string) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd {
+			if host != wsHost {
+				return m.startOn(ws, host, name, nil) // a profile here names a config on this machine
+			}
+
+			if name != "shell" && wsHost == "" && m.profilePicker(ws, name, nil) { // a host's session runs with its own config
 				return nil
 			}
 
-			return m.newSession(ws, name, nil)
-		}})
+			return m.newSession(ws, name, nil) // the daemon picks the shell
+		}
 	}
 
-	items = append(items, item{label: "terminal", hint: cmp.Or(m.st.Settings.Shell, strings.Join(m.st.Agents["shell"], " ")), run: func(m *Model) tea.Cmd {
-		return m.newSession(ws, "shell", nil) // the daemon picks the shell
-	}})
+	for _, name := range m.harnesses() {
+		items = append(items, item{label: name, hint: strings.Join(m.st.Agents[name], " "), run: start(name)})
+	}
+
+	items = append(items, item{label: "terminal", hint: cmp.Or(m.st.Settings.Shell, strings.Join(m.st.Agents["shell"], " ")), run: start("shell")})
 
 	// The harnesses of the newest sessions come first, under their own
 	// heading, as quick open lists the files opened last.
@@ -2026,6 +2228,14 @@ func (m *Model) harnessPicker(ws string) tea.Cmd {
 
 	m.modal = newPicker("New session in "+filepath.Base(ws), items)
 
+	tabs, hosts := m.machineTabs()
+	if len(tabs) > 1 {
+		_, note := m.wsOn(ws, host)
+		m.modal.tabs, m.modal.tab = tabs, max(slices.Index(hosts, host), 0)
+		m.modal.note = filepath.Base(ws) + ifElse(note == "", "", " · "+note)
+		m.modal.setTab = func(m *Model, i int) tea.Cmd { return m.harnessPickerOn(ws, hosts[i]) }
+	}
+
 	return nil
 }
 
@@ -2042,7 +2252,7 @@ func (m *Model) resumePicker(ws string) tea.Cmd {
 		}
 
 		items = append(items, item{label: name, hint: strings.Join(cmd, " "), run: func(m *Model) tea.Cmd {
-			if m.profilePicker(ws, name, cmd) {
+			if host, _ := proto.SplitHost(ws); host == "" && m.profilePicker(ws, name, cmd) {
 				return nil
 			}
 
@@ -2212,7 +2422,17 @@ func profileNames(profiles []profile) []string {
 // another profile: the daemon knows which conversation it has open and how
 // to continue that one, and its agent has more than one config.
 func (m *Model) canMove(s *proto.Session) bool {
-	return s != nil && s.Conversation != nil && len(m.st.ResumeID[s.Conversation.Agent]) > 0 && len(m.profiles(s.Conversation.Agent)) > 1
+	if s == nil {
+		return false
+	}
+
+	// A profile names a config on this machine: a host's session runs with
+	// its own there.
+	if host, _ := proto.SplitHost(s.ID); host != "" {
+		return false
+	}
+
+	return s.Conversation != nil && len(m.st.ResumeID[s.Conversation.Agent]) > 0 && len(m.profiles(s.Conversation.Agent)) > 1
 }
 
 // runsWith is the config session s's agent runs in, sorted: what the
@@ -2455,6 +2675,207 @@ func (m *Model) moveMenu(id string, x, y int) tea.Cmd {
 	}
 
 	return m.menuOf(items, x, y)
+}
+
+// hostMoves are the menu items that move session id to another machine,
+// or copy it there: a session here to each host reached, a host's back
+// here.
+func (m *Model) hostMoves(id string) []item {
+	if m.carrying[id] != "" {
+		return nil
+	}
+
+	if host, _ := proto.SplitHost(id); host != "" {
+		if !slices.ContainsFunc(m.hosts, func(h proto.Host) bool { return h.Name == host && h.State == "connected" }) {
+			return nil
+		}
+
+		return []item{
+			{label: "Move to This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local"}, "this machine")},
+			{label: "Copy to This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: true}, "this machine")},
+		}
+	}
+
+	var out []item
+
+	for _, h := range m.hosts {
+		if h.State == "connected" {
+			out = append(out,
+				item{label: "Move to " + h.Name, run: moveHost(proto.SessionHostParams{ID: id, Host: h.Name}, h.Name)},
+				item{label: "Copy to " + h.Name, run: moveHost(proto.SessionHostParams{ID: id, Host: h.Name, Copy: true}, h.Name)})
+		}
+	}
+
+	return out
+}
+
+// moveHost moves a session to another machine, or copies it there, as p
+// says (session.host); where names the machine. It asks the daemon first
+// what the move would meet (hostCheckedMsg).
+func moveHost(p proto.SessionHostParams, where string) func(*Model) tea.Cmd {
+	return func(*Model) tea.Cmd {
+		check := func() tea.Msg {
+			q := p
+			q.Check = true
+
+			var c proto.HostCheck
+
+			err := proto.Call("session.host", q, &c)
+
+			return hostCheckedMsg{p, where, c, err}
+		}
+
+		return tea.Batch(flash("checking "+where+"…", false), check)
+	}
+}
+
+// hostCheckedMsg is what the move p to where would meet.
+type hostCheckedMsg struct {
+	p     proto.SessionHostParams
+	where string
+	check proto.HostCheck
+	err   error
+}
+
+// onHostChecked shows what refuses the move, asks about what it costs, and
+// starts one that meets nothing at once.
+func (m *Model) onHostChecked(msg hostCheckedMsg) tea.Cmd {
+	verb := "Move"
+	if msg.p.Copy {
+		verb = "Copy"
+	}
+
+	name := msg.p.ID
+	if s := m.session(msg.p.ID); s != nil {
+		name = sessionName(*s)
+	}
+
+	switch c := msg.check; {
+	case msg.err != nil:
+		return flash("session.host: "+msg.err.Error(), true)
+	case len(c.Blocks) > 0:
+		m.modal = newDialog(name+" cannot "+strings.ToLower(verb)+" to "+msg.where+":\n"+m.homeShort(bullets(c.Blocks)),
+			item{label: "OK", run: func(*Model) tea.Cmd { return nil }})
+
+		return nil
+
+	case len(c.Warns) > 0:
+		m.modal = newDialog(verb+" "+name+" to "+msg.where+"?\n"+m.homeShort(bullets(c.Warns)),
+			item{label: verb + " Session", run: func(m *Model) tea.Cmd { return m.carryHost(msg.p, msg.where) }},
+			cancelItem())
+
+		return nil
+	}
+
+	return m.carryHost(msg.p, msg.where)
+}
+
+// homeShort is s with the home folders of this machine and its hosts as
+// ~, so a path in it fits a dialog's line.
+func (m *Model) homeShort(s string) string {
+	home, _ := os.UserHomeDir()
+	homes := []string{home}
+
+	for _, h := range m.hosts {
+		homes = append(homes, h.Home)
+	}
+
+	for _, h := range homes {
+		if h != "" && h != "/" {
+			s = strings.ReplaceAll(s, h+"/", "~/")
+		}
+	}
+
+	return s
+}
+
+// bullets are lines, one to a row under a dot.
+func bullets(lines []string) string {
+	return "• " + strings.Join(lines, "\n• ")
+}
+
+// carryHost is session.host for p: the session row says where it goes
+// until hostCarriedMsg comes back.
+func (m *Model) carryHost(p proto.SessionHostParams, where string) tea.Cmd {
+	doing, shown := "moving", m.sess == p.ID
+	if p.Copy {
+		doing = "copying"
+	} else {
+		if m.carrying == nil {
+			m.carrying = map[string]string{}
+		}
+
+		m.carrying[p.ID] = where
+	}
+
+	carry := func() tea.Msg {
+		var s proto.Session
+
+		err := proto.Call("session.host", p, &s)
+
+		var ss []proto.Session
+		if s.ID != "" && proto.Call("session.list", nil, &ss) != nil {
+			ss = nil
+		}
+
+		return hostCarriedMsg{p, where, shown, s, ss, err}
+	}
+
+	return tea.Batch(flash(doing+" "+sessionNameOr(m, p.ID)+" to "+where+"…", false), carry)
+}
+
+// sessionNameOr is session id's name, or id when it is not listed.
+func sessionNameOr(m *Model, id string) string {
+	if s := m.session(id); s != nil {
+		return sessionName(*s)
+	}
+
+	return id
+}
+
+// hostCarriedMsg is session.host's answer for p: s the session where it
+// runs now, ss the sessions listed after.
+type hostCarriedMsg struct {
+	p     proto.SessionHostParams
+	where string
+	shown bool // the session was on screen as it left
+	s     proto.Session
+	ss    []proto.Session
+	err   error
+}
+
+// onHostCarried says how the move ended and, when its session was the one
+// on screen, shows it where it runs now.
+func (m *Model) onHostCarried(msg hostCarriedMsg) tea.Cmd {
+	delete(m.carrying, msg.p.ID)
+
+	if msg.s.ID != "" && !msg.p.Copy && m.sess == msg.p.ID { // gone here, its kill's event yet to come: no close
+		m.sess, m.term = "", term{}
+	}
+
+	if msg.s.ID == "" {
+		return flash("session.host: "+fmt.Sprint(msg.err), true)
+	}
+
+	switch {
+	case msg.err != nil: // there, and something left to say about here
+		m.flash(msg.err.Error(), true)
+	case msg.p.Copy:
+		m.flash("copied to "+msg.where+" as "+sessionName(msg.s), false)
+	default:
+		m.flash("moved to "+msg.where, false)
+	}
+
+	var cmds []tea.Cmd
+	if msg.ss != nil {
+		cmds = append(cmds, func() tea.Msg { return sessionsMsg(msg.ss) })
+	}
+
+	if msg.shown && (m.sess == msg.p.ID || m.sess == "") { // listed before it is switched to: switchSession knows only a listed one
+		cmds = append(cmds, func() tea.Msg { return focusSessionMsg(msg.s.ID) })
+	}
+
+	return tea.Sequence(cmds...)
 }
 
 // movesTo are the profiles session s's agent can move to: all but the one
@@ -2894,6 +3315,12 @@ func (a *agents) items(m *Model) []item {
 		row = append(row, item{label: m.pinLabel(p), hint: "p", run: func(m *Model) tea.Cmd { return m.togglePin(p) }})
 	}
 
+	if r != nil && r.machine {
+		host := machineHost(r)
+
+		row = append(row, item{label: "Machine Details", run: func(m *Model) tea.Cmd { return m.openMachines(host) }})
+	}
+
 	if r != nil && r.project != "" && r.kind == agProject && len(m.st.Projects) > 1 && a.projectMovable(m, r.project) {
 		// What a drag does, for the keyboard: the project keeps its place in
 		// config, so the order survives a restart either way.
@@ -2914,6 +3341,8 @@ func (a *agents) items(m *Model) []item {
 		if m.canMove(&r.s) {
 			row = append(row, item{label: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
 		}
+
+		row = append(row, m.hostMoves(id)...)
 
 		if m.sessionsMovable() && len(m.siblings(id)) > 1 {
 			row = append(row,
@@ -3295,7 +3724,7 @@ func (a *agents) shiftProject(m *Model, path string, d int) tea.Cmd {
 // projectMovable says whether project p moves by hand: one on top sorted
 // manually. Under bareHead they go by use; sorted by Updated, on the clock.
 func (a *agents) projectMovable(m *Model, p string) bool {
-	return a.top(m, p) && m.st.Settings.SpProj != "updated"
+	return slices.Contains(a.topProjects(m), p) && m.st.Settings.SpProj != "updated"
 }
 
 // projectDrop is the project whose place dragged project p takes with the
@@ -3631,7 +4060,12 @@ func (m *Model) sessionItems(ss []proto.Session) []item {
 // addProjectPrompt asks for a folder in the folder picker and adds it as a
 // project.
 func (m *Model) addProjectPrompt() tea.Cmd {
-	m.modal = newDirPicker(m, "Add Project", "Add", m.ws, func(_ *Model, dir string) tea.Cmd {
+	start := m.ws
+	if host, _ := proto.SplitHost(start); host != "" { // the picker reads this machine's folders
+		start, _ = os.UserHomeDir()
+	}
+
+	m.modal = newDirPicker(m, "Add Project", "Add", start, func(_ *Model, dir string) tea.Cmd {
 		return func() tea.Msg {
 			var root string
 			if err := proto.Call("project.add", map[string]string{"path": dir}, &root); err != nil {
@@ -4122,6 +4556,10 @@ func (m *Model) sessLabel(s proto.Session, closable bool, room int) (label, tip 
 		glyph += " "
 	}
 
+	if host, _ := proto.SplitHost(s.ID); host != "" { // the frame title names the host
+		glyph += icRemote.s() + " "
+	}
+
 	name, end := m.fx.text("sess:"+s.ID, sessionName(s)), " "+tabClose(closable)
 	// A name too long for the strip on its own is cut, so every tab, the
 	// active one above all, can show; its tip has it whole.
@@ -4286,6 +4724,10 @@ type wokeMsg struct {
 // agent continues the conversation. One wake at a time; keys typed into the
 // session meanwhile are dropped (term.key).
 func (m *Model) wake(id string) tea.Cmd {
+	if to := m.carrying[id]; to != "" { // woken as it goes, it would run on both machines
+		return flash("it is moving to "+to+": it wakes there", false)
+	}
+
 	if s := m.session(id); s == nil || s.Status != "asleep" || m.waking[id] {
 		return nil
 	}
@@ -4362,6 +4804,8 @@ func (m *Model) sessionHint() (string, lipgloss.Style) {
 	}
 
 	switch {
+	case m.carrying[s.ID] != "":
+		return " moving to " + m.carrying[s.ID] + "… ", fg(pal.warn)
 	case m.waking[s.ID]:
 		return " waking… ", fg(pal.warn)
 	case s.Status == "asleep":

@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,6 +61,12 @@ type Daemon struct {
 	// download in flight.
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	hostsMu   sync.Mutex // never held while taking mu
+	hosts     map[string]*remote
+	hostOrder []string        // hosts as the setting lists them
+	carrying  map[string]bool // sessions session.host moves now, host:id for a host's
+	link      link
 }
 
 // StateDir is where state.json lives: the config directory, or for a named
@@ -96,7 +103,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 		statePath: filepath.Join(stateDir, "state.json"), cfgPath: filepath.Join(configDir, "config.toml"),
 		dataDir: dataDir, sessions: map[string]*session{}, state: proto.State{Instance: proto.Instance()},
 		subs: map[chan proto.Event]struct{}{}, pending: map[string]bool{}, moving: map[string]bool{},
-		upd: proto.Update{Current: update.Version},
+		upd: proto.Update{Current: update.Version}, hosts: map[string]*remote{}, carrying: map[string]bool{}, link: sshLink{},
 	}
 
 	if b, err := os.ReadFile(d.usagePath()); err == nil {
@@ -523,6 +530,22 @@ func (d *Daemon) handle(conn net.Conn) {
 
 	enc := json.NewEncoder(conn)
 
+	if err := d.notCarried(req); err != nil {
+		_ = enc.Encode(proto.Response{Error: err.Error()})
+		return
+	}
+
+	r, params, rerr := d.route(req)
+	if rerr != nil {
+		_ = enc.Encode(proto.Response{Error: rerr.Error()})
+		return
+	}
+
+	if r != nil {
+		d.forward(conn, r, req.Method, params)
+		return
+	}
+
 	if req.Method == "subscribe" {
 		ch := make(chan proto.Event, 256)
 
@@ -627,7 +650,59 @@ type pathParams struct {
 func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 	switch method {
 	case "ping":
-		return map[string]string{"build": proto.BuildID()}, nil
+		home, _ := os.UserHomeDir() // none known: another machine maps none of its paths
+
+		p := proto.Ping{Build: proto.BuildID(), Home: home, Env: configEnv(), System: runtime.GOOS + "/" + runtime.GOARCH, Version: update.Version}
+		if d.ln != nil {
+			p.Socket = d.ln.Addr().String()
+		}
+
+		return p, nil
+
+	case "host.list":
+		return d.hostList(), nil
+	case "host.find":
+		return d.hostFind(), nil
+	case "host.add":
+		p, err := parse[proto.HostAddParams](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return nil, d.hostAdd(p)
+
+	case "host.remove", "host.reconnect":
+		p, err := parse[struct{ Name string }](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		if method == "host.remove" {
+			return nil, d.hostRemove(p.Name)
+		}
+
+		return nil, d.hostReconnect(p.Name)
+
+	case "project.host":
+		p, err := parse[proto.ProjectHostParams](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return d.projectHost(p)
+
+	case "session.host":
+		p, err := parse[proto.SessionHostParams](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		if p.Check {
+			return d.checkHost(p)
+		}
+
+		return d.moveHost(p)
+
 	case "shutdown":
 		return "bye", nil
 	case "update.status":
@@ -708,7 +783,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		return nil, d.moveProject(p.Path, p.To)
 
 	case "workspace.list":
-		return d.workspaces(), nil
+		return append(d.workspaces(), d.remoteWorkspaces()...), nil
 
 	case "workspace.move":
 		p, err := parse[proto.MoveParams](raw)
@@ -741,12 +816,9 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		}
 
 		if p.Session != "" { // a name or a prefix: the TUIs match on the id
-			s, err := d.session(p.Session)
-			if err != nil {
+			if p.Session, err = d.sessionID(p.Session); err != nil {
 				return nil, err
 			}
-
-			p.Session = s.info().ID
 		}
 
 		data, _ := json.Marshal(p) // FocusParams is plain strings and ints
@@ -780,14 +852,14 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 
 	case "session.list":
 		d.mu.Lock()
-		defer d.mu.Unlock()
 
 		out := make([]proto.Session, 0, len(d.order))
 		for _, id := range d.order {
 			out = append(out, d.sessions[id].info())
 		}
+		d.mu.Unlock()
 
-		return out, nil
+		return append(out, d.remoteSessions()...), nil
 
 	case "session.get":
 		p, err := parse[struct{ ID string }](raw)

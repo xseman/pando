@@ -353,6 +353,30 @@ pando session new --agent claude --ws <that path> --name feat-x --wait
 Create a worktree only when the user asked for isolated work. Otherwise start
 the session in a workspace that already exists.
 
+## Another machine
+
+A machine in the `hosts` setting lists its sessions as `HOST:ID`, its
+worktrees as `HOST:/path`; every session command takes them as it takes a
+local id. `pando host ls` says which hosts are reached.
+
+```sh
+pando session host ID box            # move it there: changes, branch, claude's conversation
+pando session host box:ID local      # and back; refused over changes made here since
+pando session host ID box --copy     # leave it running, start a copy on a branch of its own
+pando session host ID box --check    # what the move would meet: blocks refuse it, warns are its cost
+pando project host DIR box           # make the project there from this machine's; prints its box:/path
+pando session new --agent claude --ws box:/path   # a session there, as here
+```
+
+`pando host find` lists machines from Tailscale and `~/.ssh/config` that are
+not hosts yet; `pando host add NAME` makes one a host, `--install` copies this
+pando there when it has none. Add or install only when the user asked for it.
+
+Move or copy a session only when the user asked for it: a move ends the
+session here, and another agent than claude starts there afresh. Run
+`--check` first and tell the user its warns before moving; a move with
+blocks is refused and leaves the session as it was.
+
 ## Closing yourself
 
 Only when the user asked you to close your own session (to clean it up once
