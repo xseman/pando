@@ -452,6 +452,7 @@ var (
 	icPin        = glyph{"pin", "\ueb2b", "⊙", ""}     // a project's pin button
 	icPinned     = glyph{"pinned", "\ueba0", "⊙", ""}  // a pinned project's
 	icProfile    = glyph{"account", "\ueb99", "⇆", ""} // a session's Move to Profile button
+	icRemote     = glyph{"remote", "\ueb3a", "@", ""}  // what runs on a host, before its name, as VS Code's remote indicator
 	icCustom     = glyph{"tools", "\ueb6d", "Customizations", "🧰"}
 	icUsage      = glyph{"pulse", "\ueb31", "Usage", "📊"}
 	allGlyphs    = []glyph{
@@ -459,7 +460,7 @@ var (
 		icAdd, icRemove, icDiscard, icWorktree, icSparkle, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icOptions, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
-		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icWrap, icBell, icBellDot, icCustom, icUsage,
+		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icRemote, icWrap, icBell, icBellDot, icCustom, icUsage,
 	}
 )
 

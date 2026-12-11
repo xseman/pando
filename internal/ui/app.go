@@ -6,11 +6,14 @@ package ui
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/color"
 	"io"
 	"maps"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -217,11 +220,12 @@ type Model struct {
 	cu        customView
 	hasCustom bool // an agent it knows is installed: Sessions' header has its tab
 	us        usageView
-	usage     proto.Usage // the agents' limits as the daemon last asked
-	headTab   view        // the tab of its header Sessions' column draws in its place, 0 (never one) for Sessions
-	boxDrag   *boxDrag    // a drag selecting in a text box
-	pointer   tea.Mouse   // the mouse event being handled
-	mouseX    int         // last mouse position (content rows) for hover
+	usage     proto.Usage  // the agents' limits as the daemon last asked
+	hosts     []proto.Host // the hosts the daemon follows, as host.list last said
+	headTab   view         // the tab of its header Sessions' column draws in its place, 0 (never one) for Sessions
+	boxDrag   *boxDrag     // a drag selecting in a text box
+	pointer   tea.Mouse    // the mouse event being handled
+	mouseX    int          // last mouse position (content rows) for hover
 	mouseY    int
 	overBar   barPoint  // the scrollbar cell under the mouse: its slider hovers
 	overTab   string    // the tab under the mouse, in any strip: its chip hovers
@@ -315,6 +319,7 @@ type (
 	}
 	stateMsg      proto.State
 	workspacesMsg []proto.Workspace
+	hostsMsg      []proto.Host
 	sessionsMsg   []proto.Session
 	tickMsg       struct{}
 	blinkMsg      struct{}
@@ -542,7 +547,7 @@ func (m *Model) Init() tea.Cmd {
 	// m.pv is the editor New restored for the workspace; its content loads here.
 	cmds := []tea.Cmd{
 		waitEvent(m.events), tick(), tea.RequestBackgroundColor, tea.RequestForegroundColor, m.kitty.ask(),
-		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), checkFont(), m.ensureTerm(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
+		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), loadHosts(), checkFont(), m.ensureTerm(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
 	}
 	if m.open != "" { // over the restored editor, whose answer is then for another
 		cmds = append(cmds, m.openSpec(m.open))
@@ -606,6 +611,10 @@ func loadState() tea.Cmd {
 
 func loadWorkspaces() tea.Cmd {
 	return load("workspace.list", func(v []proto.Workspace) tea.Msg { return workspacesMsg(v) })
+}
+
+func loadHosts() tea.Cmd {
+	return load("host.list", func(v []proto.Host) tea.Msg { return hostsMsg(v) })
 }
 
 func loadSessions() tea.Cmd {
@@ -2477,7 +2486,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.events, m.reconnAt = msg.ch, time.Now()
 		m.flash("reconnected", false)
 
-		return m, tea.Batch(waitEvent(m.events), loadState(), loadWorkspaces(), loadSessions(), m.fetchScreen())
+		return m, tea.Batch(waitEvent(m.events), loadState(), loadWorkspaces(), loadSessions(), loadHosts(), m.fetchScreen())
 
 	case draftsMsg:
 		return m, m.onDrafts(msg)
@@ -2511,6 +2520,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onFont(msg)
 	case workspacesMsg:
 		m.wss = msg
+
+		return m, nil
+
+	case hostsMsg:
+		for _, h := range msg { // one lost says so: its sessions leave the list until it is back
+			if h.State == "unreachable" && slices.ContainsFunc(m.hosts, func(was proto.Host) bool { return was.Name == h.Name && was.State == "connected" }) {
+				m.flash(h.Name+" unreachable: "+h.Error, true)
+			}
+		}
+
+		m.hosts = msg
 
 		return m, nil
 
@@ -2739,6 +2759,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.focus = onMain
 		return m, m.switchSession(string(msg))
 
+	case pasteMsg:
+		m.inputs <- proto.InputParams{ID: msg.id, Paste: msg.text}
+
+		return m, nil
+
 	case flashMsg:
 		m.flash(msg.text, msg.err)
 		return m, nil
@@ -2863,11 +2888,11 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 	case m.focus == onMain && m.showsSession():
 		m.term.scroll, m.term.sized = 0, termSize{}
-		m.inputs <- proto.InputParams{ID: m.sess, Paste: msg.Content}
+		cmd = m.pasteTo(m.sess, msg.Content)
 
 	case m.termFocused() && m.tv.id != "":
 		m.tv.scroll, m.tv.sized = 0, termSize{}
-		m.inputs <- proto.InputParams{ID: m.tv.id, Paste: msg.Content}
+		cmd = m.pasteTo(m.tv.id, msg.Content)
 
 	case m.focus != onMain:
 		v, ok := m.bodyOn(m.focus)
@@ -2885,6 +2910,170 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 	}
 
 	return cmd
+}
+
+// pasteTo pastes text into session id. Into a host's, a drop of local
+// files goes there first: a terminal drops a file as its path, which the
+// host would not find. Its paths are then pasted as the host has them.
+func (m *Model) pasteTo(id, text string) tea.Cmd {
+	host, rid := proto.SplitHost(id)
+	paths := droppedPaths(text)
+
+	if host == "" || paths == nil {
+		m.inputs <- proto.InputParams{ID: id, Paste: text}
+
+		return nil
+	}
+
+	home := ""
+
+	for _, h := range m.hosts {
+		if h.Name == host {
+			home = h.Home
+		}
+	}
+
+	if home == "" {
+		return flash(host+" is not reached: its files cannot go there", true)
+	}
+
+	dir := home + "/.cache/pando/drop/" + rid // its home, not /tmp another user there can take first
+	upload := func() tea.Msg {
+		args := []string{"-cf", "-"}
+		for _, p := range paths {
+			args = append(args, "-C", filepath.Dir(p), "./"+filepath.Base(p)) // a name like -x is no option
+		}
+
+		pack := exec.Command("tar", args...)
+		unpack := proto.SSH(host, "mkdir -p "+proto.Quote(dir)+" && tar -xf - -C "+proto.Quote(dir))
+
+		out, err := pack.StdoutPipe()
+		if err != nil {
+			return flashMsg{"drop: " + err.Error(), true}
+		}
+
+		unpack.Stdin = out
+
+		var stderr strings.Builder
+
+		unpack.Stderr = &stderr
+
+		if err := pack.Start(); err != nil {
+			return flashMsg{"drop: " + err.Error(), true}
+		}
+
+		sent := unpack.Run()
+		if err := errors.Join(sent, pack.Wait()); err != nil {
+			return flashMsg{"drop to " + host + ": " + cmp.Or(strings.TrimSpace(stderr.String()), err.Error()), true}
+		}
+
+		there := make([]string, len(paths))
+		for i, p := range paths {
+			there[i] = shellWord(dir + "/" + filepath.Base(p))
+		}
+
+		return pasteMsg{id: id, text: strings.Join(there, " ")}
+	}
+
+	return tea.Batch(flash("sending "+plural(len(paths), "file")+" to "+host+"…", false), upload)
+}
+
+// pasteMsg is text to paste into session id, once what it names is there.
+type pasteMsg struct{ id, text string }
+
+// droppedPaths are the files a terminal's drop pasted as text: absolute
+// paths that exist here, each shell-quoted or a file:// URL, and nothing
+// else; nil for any other text.
+func droppedPaths(text string) []string {
+	words, ok := shellWords(text)
+	if !ok || len(words) == 0 {
+		return nil
+	}
+
+	for i, w := range words {
+		if u, ok := strings.CutPrefix(w, "file://"); ok {
+			w, _ = url.PathUnescape(u)
+		}
+
+		if !filepath.IsAbs(w) {
+			return nil
+		}
+
+		if _, err := os.Stat(w); err != nil {
+			return nil
+		}
+
+		words[i] = w
+	}
+
+	return words
+}
+
+// shellWords splits s into words as a POSIX shell would, quotes and
+// backslashes taken away; false for a quote left open.
+func shellWords(s string) ([]string, bool) {
+	var (
+		out   []string
+		word  strings.Builder
+		in    bool // a word is open, maybe still empty: ''
+		quote rune
+		esc   bool
+	)
+
+	for _, c := range s {
+		switch {
+		case esc:
+			word.WriteRune(c)
+
+			esc = false
+
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote == '\'':
+			word.WriteRune(c)
+		case c == '\\':
+			esc, in = true, true
+		case quote != 0:
+			word.WriteRune(c)
+		case c == '\'' || c == '"':
+			quote, in = c, true
+
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			if in {
+				out = append(out, word.String())
+				word.Reset()
+			}
+
+			in = false
+
+		default:
+			word.WriteRune(c)
+
+			in = true
+		}
+	}
+
+	if quote != 0 || esc {
+		return nil, false
+	}
+
+	if in {
+		out = append(out, word.String())
+	}
+
+	return out, true
+}
+
+// shellWord is path as a shell word: as it is when nothing in it needs
+// quoting, else single-quoted.
+func shellWord(path string) string {
+	if path != "" && !strings.ContainsFunc(path, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("/._-+@%,:=", c)
+	}) {
+		return path
+	}
+
+	return proto.Quote(path)
 }
 
 func reconnect() tea.Cmd {
@@ -2931,6 +3120,8 @@ func (m *Model) onEvent(ev proto.Event) tea.Cmd {
 		return tea.Batch(loadState(), loadWorkspaces())
 	case "sessions":
 		return loadSessions()
+	case "hosts":
+		return loadHosts()
 	case "screen":
 		return m.fetchSession(ev.ID)
 

@@ -217,6 +217,13 @@ re-roots Explorer and Source Control to its worktree.
   of the session on screen stays on top, asleep or not.
 - A project with no session: a click or `⏎` switches to its checkout, `n`
   starts a session as on a heading.
+- With `hosts` set, the tree is one section per machine (`machineRows`):
+  _This Machine_ first, then `@ box` in the host's color (`hostColor`), each
+  an agTime heading (`machine`) that folds but not with Collapse All. A
+  host's projects not on top follow its others tight, with no _recent_ or
+  _other projects_ over them. A host out of reach is a dim folded heading
+  saying its state. Grouped by Time or State a host's session says `@ box`
+  before where it runs (`hostMark`).
 - `/` or `ctrl+f` filters (`matching`): a row holding every word typed, in
   any case and without accents (`hits`), in a session's name, title and
   branch but not its agent, a worktree's branch, a project's name, its folder's and the

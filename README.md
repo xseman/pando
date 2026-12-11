@@ -46,9 +46,9 @@ Every GIF below is pando itself, recorded by `make demo`.
 
 ### Agents in worktrees
 
-Projects → worktrees → sessions, one agent per branch. Sessions shows each one's state as it changes: working, waiting for a yes, done. Subagents and recurring jobs list under their session; an unused one sleeps until opened.
+Projects → worktrees → sessions, one agent per branch. Sessions shows each one's state as it changes: working, waiting for a yes, done. Subagents and recurring jobs list under their session; an unused one sleeps until opened. Other machines over ssh list their own sessions, and a session moves to one with its changes and its claude conversation.
 
-[Docs →](docs/usage.md#sessions)
+[Docs →](docs/usage.md#sessions) · [Other machines →](docs/usage.md#other-machines)
 
 </td>
 <td width="50%">
