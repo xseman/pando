@@ -317,7 +317,8 @@ it, its pando would stop with the last ssh session.
   there, and that path is pasted. A path the host has too, one copied from
   its screen, is pasted as it is.
 - Other agents move without their conversation and start afresh. Explorer and
-  Source Control do not show a host's files yet.
+  Source Control do not show a host's files yet, and a path in its session
+  opens nothing on ctrl+click.
 
 ## Review and commit
 
