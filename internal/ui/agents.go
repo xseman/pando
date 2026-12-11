@@ -4060,7 +4060,12 @@ func (m *Model) sessionItems(ss []proto.Session) []item {
 // addProjectPrompt asks for a folder in the folder picker and adds it as a
 // project.
 func (m *Model) addProjectPrompt() tea.Cmd {
-	m.modal = newDirPicker(m, "Add Project", "Add", m.ws, func(_ *Model, dir string) tea.Cmd {
+	start := m.ws
+	if host, _ := proto.SplitHost(start); host != "" { // the picker reads this machine's folders
+		start, _ = os.UserHomeDir()
+	}
+
+	m.modal = newDirPicker(m, "Add Project", "Add", start, func(_ *Model, dir string) tea.Cmd {
 		return func() tea.Msg {
 			var root string
 			if err := proto.Call("project.add", map[string]string{"path": dir}, &root); err != nil {
