@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -332,7 +333,9 @@ func (d *Daemon) mirror(r *remote) error {
 				}
 
 			case "screen":
-				d.broadcast(proto.Event{Kind: "screen", ID: proto.OnHost(r.name, ev.ID)})
+				if host, _ := proto.SplitHost(ev.ID); host == "" { // its own, not one it follows
+					d.broadcast(proto.Event{Kind: "screen", ID: proto.OnHost(r.name, ev.ID)})
+				}
 			}
 
 		case <-done:
@@ -344,33 +347,55 @@ func (d *Daemon) mirror(r *remote) error {
 }
 
 // rereadSessions asks r's daemon for its sessions again, and tells the
-// clients here.
+// clients here when they changed. Only r's own: two machines following
+// each other would else list each other's mirror of themselves, and their
+// events would bounce between them without end.
 func (d *Daemon) rereadSessions(r *remote) error {
 	var ss []proto.Session
 	if err := proto.CallAt(r.sock, "session.list", nil, &ss); err != nil {
 		return err
 	}
 
+	ss = slices.DeleteFunc(ss, func(s proto.Session) bool {
+		host, _ := proto.SplitHost(s.ID)
+
+		return host != ""
+	})
+
 	d.hostsMu.Lock()
+	same := reflect.DeepEqual(r.sessions, ss)
 	r.sessions = ss
 	d.hostsMu.Unlock()
-	d.broadcast(proto.Event{Kind: "sessions"})
+
+	if !same {
+		d.broadcast(proto.Event{Kind: "sessions"})
+	}
 
 	return nil
 }
 
-// rereadWorkspaces asks r's daemon for its worktrees again, and tells the
-// clients here.
+// rereadWorkspaces asks r's daemon for its own worktrees again, and tells
+// the clients here when they changed, as rereadSessions does.
 func (d *Daemon) rereadWorkspaces(r *remote) error {
 	var wss []proto.Workspace
 	if err := proto.CallAt(r.sock, "workspace.list", nil, &wss); err != nil {
 		return err
 	}
 
+	wss = slices.DeleteFunc(wss, func(w proto.Workspace) bool {
+		host, _ := proto.SplitHost(w.Path)
+
+		return host != ""
+	})
+
 	d.hostsMu.Lock()
+	same := reflect.DeepEqual(r.wss, wss)
 	r.wss = wss
 	d.hostsMu.Unlock()
-	d.broadcast(proto.Event{Kind: "workspaces"})
+
+	if !same {
+		d.broadcast(proto.Event{Kind: "workspaces"})
+	}
 
 	return nil
 }

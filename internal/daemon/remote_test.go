@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -148,6 +149,59 @@ func twoMachines(t *testing.T) (*Daemon, *Daemon, string, string) {
 	})
 
 	return a, b, sock, homeB
+}
+
+// TestHostsFollowEachOther: two machines with each other in hosts list
+// each other's own sessions once, and their events settle.
+func TestHostsFollowEachOther(t *testing.T) {
+	_, b, sockB, homeB := twoMachines(t)
+
+	b.link = localLink{sock: proto.SocketPath(), home: os.Getenv("HOME")}
+	b.mu.Lock()
+	b.state.Settings.Hosts = []string{"lap"}
+	b.mu.Unlock()
+
+	go b.WatchHosts()
+
+	var s proto.Session
+	if err := proto.CallAt(sockB, "session.new", map[string]any{"workspace": homeB, "cmd": []string{"sh"}}, &s); err != nil {
+		t.Fatal(err)
+	}
+
+	waitFor(t, "box to follow this machine", func() bool {
+		var hs []proto.Host
+		if err := proto.CallAt(sockB, "host.list", nil, &hs); err != nil {
+			t.Fatal(err)
+		}
+
+		return len(hs) == 1 && hs[0].State == "connected"
+	})
+
+	events := subscribed(t)
+	n := 0
+
+	for quiet := time.After(500 * time.Millisecond); quiet != nil; {
+		select {
+		case ev := <-events:
+			if ev.Kind == "sessions" || ev.Kind == "workspaces" {
+				n++
+			}
+
+		case <-quiet:
+			quiet = nil
+		}
+	}
+
+	var ss []proto.Session
+	call(t, "session.list", nil, &ss)
+
+	if len(ss) != 1 || ss[0].ID != "box:"+s.ID {
+		t.Fatalf("listed here: %v", ss)
+	}
+
+	if n > 4 {
+		t.Fatalf("%d list events in half a second: they bounce", n)
+	}
 }
 
 func TestHostSessions(t *testing.T) {
