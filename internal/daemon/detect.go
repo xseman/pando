@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/vt"
 )
 
 // rules classify an agent's screen the way herdr's detection manifests do,
@@ -185,7 +185,7 @@ func inputBox(lines []string) int {
 // talks to. The suggestion claude puts in an empty box ("❯ commit this") is
 // faint and does not count. A draft put aside with ctrl+s lives only in
 // claude's memory: "draft stashed" over the box counts too.
-func typedInput(emu *vt.Emulator, lines []string) bool {
+func typedInput(emu *cvt.Emulator, lines []string) bool {
 	bottom := lastRule(lines, len(lines))
 
 	top := lastRule(lines, bottom)

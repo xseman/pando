@@ -18,9 +18,9 @@ import (
 	"unicode"
 	"unsafe"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -42,7 +42,7 @@ type session struct {
 	done chan struct{}
 
 	mu         sync.Mutex
-	emu        *vt.Emulator
+	emu        *cvt.Emulator
 	lastOutput time.Time
 	busySince  time.Time
 	lastViewed time.Time
@@ -116,11 +116,11 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 
 	s := &session{
 		spec: spec, cmd: cmd, pty: f, done: make(chan struct{}),
-		emu: vt.NewEmulator(cols, rows), cursorVisible: true, mouse: map[int]bool{}, status: "running",
+		emu: cvt.NewEmulator(cols, rows), cursorVisible: true, mouse: map[int]bool{}, status: "running",
 	}
 	s.keepBack()
 	// Answer OSC 10/11 color queries with the attached terminal's colors so
-	// apps pick a readable theme (vt defaults to white on black).
+	// apps pick a readable theme (cvt defaults to white on black).
 	if c := ansi.XParseColor(spec.FG); c != nil {
 		s.emu.SetDefaultForegroundColor(c)
 	}
@@ -140,7 +140,7 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 		return false // the emulator keeps its own
 	})
 	s.emu.RegisterCsiHandler('t', s.windowReport)
-	s.emu.SetCallbacks(vt.Callbacks{
+	s.emu.SetCallbacks(cvt.Callbacks{
 		Bell:             func() { s.attention = true },
 		Title:            func(t string) { s.title = strings.TrimSpace(t) },
 		CursorVisibility: func(v bool) { s.cursorVisible = v },
@@ -192,7 +192,7 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 	return s, nil
 }
 
-// oscFilter keeps OSC strings ASCII: the vt parser leaves an OSC on the first
+// oscFilter keeps OSC strings ASCII: the cvt parser leaves an OSC on the first
 // multibyte rune and prints the rest of the title on screen (claude's
 // "✳ Claude Code" title garbled its banner). Non-ASCII runes are dropped;
 // nothing outside OSC changes.
@@ -276,7 +276,7 @@ func (s *session) kill() {
 	// flag that emu.Read checks, a data race with that reader.
 	c, ok := s.emu.InputPipe().(io.Closer)
 	if !ok {
-		// vt types the pipe as io.Writer; today it is an *io.PipeWriter. A
+		// cvt types the pipe as io.Writer; today it is an *io.PipeWriter. A
 		// panic here would take every other session down with it, so say what
 		// leaked instead: the copier goroutine outlives the session.
 		fmt.Fprintln(os.Stderr, "session", s.spec.ID, "input pipe is not an io.Closer; its output copier leaks")
@@ -736,7 +736,7 @@ const scrollMax = 10000
 
 // keepBack sets the emulator up for drain: each row scrolled off the main
 // screen goes into back rendered, straight from the screen's cells (~150 B a
-// row against ~11 KB of vt's 112-byte cells, and no copy of them), the
+// row against ~11 KB of cvt's 112-byte cells, and no copy of them), the
 // alternate screen keeps none, and ED 3 clears back.
 func (s *session) keepBack() {
 	s.emu.SetScrollbackSize(scrollMax)
@@ -765,31 +765,31 @@ func (s *session) drain(f func()) {
 	}
 }
 
-// noAltScrollback drops the scrollback vt gives the alternate screen: what
+// noAltScrollback drops the scrollback cvt gives the alternate screen: what
 // scrolls off a fullscreen app is never shown, yet would keep up to 10 000
-// rows of cells, 100 MiB. vt has no setter for it, so this reaches the
-// screen by reflection, and leaves it be if vt's layout changes
+// rows of cells, 100 MiB. cvt has no setter for it, so this reaches the
+// screen by reflection, and leaves it be if cvt's layout changes
 // (TestScrollbackMemory notices).
-func noAltScrollback(e *vt.Emulator) {
+func noAltScrollback(e *cvt.Emulator) {
 	f := reflect.ValueOf(e).Elem().FieldByName("scrs")
-	if f.Kind() != reflect.Array || f.Len() != 2 || f.Type().Elem() != reflect.TypeFor[vt.Screen]() {
+	if f.Kind() != reflect.Array || f.Len() != 2 || f.Type().Elem() != reflect.TypeFor[cvt.Screen]() {
 		return
 	}
 
-	(*vt.Screen)(unsafe.Pointer(f.Index(1).UnsafeAddr())).SetScrollback(nil)
+	(*cvt.Screen)(unsafe.Pointer(f.Index(1).UnsafeAddr())).SetScrollback(nil)
 }
 
 // parserData is what the emulator's parser keeps of one OSC, DCS or APC
-// string. vt asks for 4 MiB per emulator, which a session's heap then counts
-// twice over for the GC target; the strings vt handles (titles, links,
+// string. cvt asks for 4 MiB per emulator, which a session's heap then counts
+// twice over for the GC target; the strings cvt handles (titles, links,
 // colors, notifications) are short, and those it ignores (images, OSC 52)
 // are dropped whatever their size.
 const parserData = 64 << 10
 
-// smallParser cuts the emulator's parser buffer to parserData. vt has no
+// smallParser cuts the emulator's parser buffer to parserData. cvt has no
 // setter for it, so this reaches the parser by reflection, and leaves it be
-// if vt's layout changes (TestParserBuffer notices).
-func smallParser(e *vt.Emulator) {
+// if cvt's layout changes (TestParserBuffer notices).
+func smallParser(e *cvt.Emulator) {
 	f := reflect.ValueOf(e).Elem().FieldByName("parser")
 	if !f.IsValid() || f.Type() != reflect.TypeFor[*ansi.Parser]() || f.IsNil() {
 		return
@@ -852,7 +852,7 @@ var (
 // xtermKey is xterm's encoding of a special key held with shift, ctrl or
 // meta, which is how readline, zsh and agents read ctrl+← and shift+end: the
 // modifier parameter is 1 plus shift 1, alt 2, ctrl 4, meta 8. ok is false
-// for what vt's SendKey encodes itself: other keys, and none or alt alone.
+// for what cvt's SendKey encodes itself: other keys, and none or alt alone.
 func xtermKey(code rune, mod uv.KeyMod) (seq string, ok bool) {
 	mod &= uv.ModShift | uv.ModAlt | uv.ModCtrl | uv.ModMeta
 	if mod&^uv.ModAlt == 0 {
@@ -909,14 +909,14 @@ func (s *session) input(p proto.InputParams) error {
 			s.unsuspend()
 		}
 
-		// vt's SendKey only emits printable keys without modifiers, which
+		// cvt's SendKey only emits printable keys without modifiers, which
 		// drops shifted letters; plain text goes through the same pipe instead.
 		seq, special := xtermKey(k.Code, uv.KeyMod(k.Mod))
 
 		switch {
 		case k.Text != "" && uv.KeyMod(k.Mod)&^uv.ModShift == 0:
 			s.emu.SendText(k.Text)
-		case special: // ctrl+←, shift+end, …: vt drops a special key with modifiers
+		case special: // ctrl+←, shift+end, …: cvt drops a special key with modifiers
 			s.emu.SendText(seq)
 		default:
 			s.emu.SendKey(uv.KeyPressEvent{Code: k.Code, Mod: uv.KeyMod(k.Mod), Text: k.Text})

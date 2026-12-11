@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/vt"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -152,7 +152,7 @@ func TestOutputOverIdlePrompt(t *testing.T) {
 // "← N agents" footer counts a background agent or a notice appears over the
 // input: the text above stays, nothing ran. A new line of an answer runs.
 func TestRedrawUnderIdlePrompt(t *testing.T) {
-	s := &session{status: "idle", program: "claude", emu: vt.NewEmulator(60, 10)}
+	s := &session{status: "idle", program: "claude", emu: cvt.NewEmulator(60, 10)}
 	at := time.Now()
 
 	draw := func(text, notice, footer string) string {
@@ -181,7 +181,7 @@ func TestRedrawUnderIdlePrompt(t *testing.T) {
 // countdown over its own: the footer at rest says idle under that output, a
 // turn's says running.
 func TestFooterOverOutput(t *testing.T) {
-	s := &session{status: "running", program: "grok", emu: vt.NewEmulator(80, 8)}
+	s := &session{status: "running", program: "grok", emu: cvt.NewEmulator(80, 8)}
 	at := time.Now()
 
 	draw := func(text, footer string) string {
@@ -211,7 +211,7 @@ func TestScrolledViewHolds(t *testing.T) {
 	now := time.Now()
 	wheel := proto.InputParams{Mouse: &proto.Mouse{Kind: "wheel", Button: int(uv.MouseWheelUp)}}
 
-	s := &session{status: "running", seen: "idle", emu: vt.NewEmulator(80, 6), lastOutput: now.Add(-time.Minute)}
+	s := &session{status: "running", seen: "idle", emu: cvt.NewEmulator(80, 6), lastOutput: now.Add(-time.Minute)}
 	s.screenAt = s.lastOutput
 
 	go func() { // what it sends the app, which a session's pty takes
@@ -255,7 +255,7 @@ func TestScrolledViewHolds(t *testing.T) {
 // follows. The marker gone ends the hold.
 func TestScrolledClaudeEndsHold(t *testing.T) {
 	now := time.Now()
-	s := &session{status: "running", program: "claude", emu: vt.NewEmulator(80, 8)}
+	s := &session{status: "running", program: "claude", emu: cvt.NewEmulator(80, 8)}
 
 	go func() {
 		for buf := make([]byte, 64); ; {
@@ -293,7 +293,7 @@ func TestScrolledClaudeEndsHold(t *testing.T) {
 func TestBackgroundAgentRuns(t *testing.T) {
 	now := time.Now()
 
-	s := &session{status: "idle", program: "claude", emu: vt.NewEmulator(80, 6), lastOutput: now}
+	s := &session{status: "idle", program: "claude", emu: cvt.NewEmulator(80, 6), lastOutput: now}
 	_, _ = s.emu.WriteString("❯ \r\n───\r\n  ● main\r\n  ◯ deep-task  Checking the decoder   8m 33s")
 
 	s.tick(now)
@@ -335,7 +335,7 @@ func TestAgySubagentRuns(t *testing.T) {
 func TestBlockedWithoutProgram(t *testing.T) {
 	now := time.Now()
 
-	s := &session{status: "running", spec: proto.SessionSpec{Agent: "claude"}, emu: vt.NewEmulator(80, 8), lastOutput: now}
+	s := &session{status: "running", spec: proto.SessionSpec{Agent: "claude"}, emu: cvt.NewEmulator(80, 8), lastOutput: now}
 	_, _ = s.emu.WriteString("● Clean index\r\nBash command\r\nDo you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n\r\nEsc to cancel · Tab to amend")
 
 	s.tick(now)
@@ -398,7 +398,7 @@ func TestCommandKeepsRunning(t *testing.T) {
 		t.Fatalf("a command in a running turn: %q shell=%v, want running", s.status, s.info().Shell)
 	}
 
-	s.emu = vt.NewEmulator(40, 4) // the turn over, a background command still running: clients hear of it
+	s.emu = cvt.NewEmulator(40, 4) // the turn over, a background command still running: clients hear of it
 	_, _ = s.emu.WriteString("● Done.\r\n❯ ")
 	s.lastOutput = now.Add(-time.Minute)
 
@@ -499,7 +499,7 @@ func TestTypedInput(t *testing.T) {
 		{"to an agent", "deep-task check the decoder", true},
 		{"stashed", "                                draft stashed\r\n────\r\n❯ ", true},
 	} {
-		s := &session{status: "idle", program: "claude", emu: vt.NewEmulator(60, 12), lastOutput: time.Now()}
+		s := &session{status: "idle", program: "claude", emu: cvt.NewEmulator(60, 12), lastOutput: time.Now()}
 		_, _ = s.emu.WriteString("❯ push it\r\n● Done.\r\n\r\n────\r\n" + c.box + "\r\n────\r\n  ⏵⏵ bypass permissions on")
 		s.tick(time.Now())
 

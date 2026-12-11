@@ -28,7 +28,7 @@ func TestSettingsTab(t *testing.T) {
 	}
 
 	// The keyboard: down to Tooltips, space flips it; tab to Explorer, ⏎ flips Hidden files.
-	press(m, "down", "down", "down", "down", "space")
+	press(m, "down", "down", "down", "space")
 
 	if m.st.Settings.Tips {
 		t.Fatal("space on Tooltips leaves it on")

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 // TestUpdatedSkipsShortFlip keeps Updated through a flip to running and back
@@ -67,7 +67,7 @@ func TestUpdatedToldMidBurst(t *testing.T) {
 // TestReadIsNoLook leaves a session's attention alone: a script reads the
 // screen with session.read, and only session.screen is the user looking at it.
 func TestReadIsNoLook(t *testing.T) {
-	s := &session{status: "idle", attention: true, emu: vt.NewEmulator(20, 4)}
+	s := &session{status: "idle", attention: true, emu: cvt.NewEmulator(20, 4)}
 	_ = s.text(false, 0)
 	s.tick(time.Now())
 

@@ -76,6 +76,7 @@ func settingsTable() []setting {
 		},
 		checkbox("Appearance", "Window", "Panel borders", "panel_borders", func(m *Model) bool { return m.st.Settings.Borders }, screen),
 		checkbox("Appearance", "Window", "Tooltips", "tooltips", func(m *Model) bool { return m.st.Settings.Tips }),
+		checkbox("Appearance", "Window", "Frame group on hover", "group_hover", func(m *Model) bool { return m.st.Settings.GroupHov }),
 
 		checkbox("Explorer", "Files", "Hidden files", "hidden", func(m *Model) bool { return m.st.Settings.Hidden }),
 		checkbox("Explorer", "Files", "Git decorations", "git_deco", func(m *Model) bool { return m.st.Settings.GitDeco }, (*Model).refreshGit),

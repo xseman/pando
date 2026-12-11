@@ -231,7 +231,7 @@ func TestSpacesNoSessions(t *testing.T) {
 	head := slices.IndexFunc(rows, func(r agRow) bool { return r.when == bareHead })
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
 
-	if l := strings.TrimRight(ansi.Strip(lines[head]), " "); !strings.HasPrefix(l, " ▾ other projects") || !strings.HasSuffix(l, " 2") {
+	if l := strings.TrimRight(ansi.Strip(lines[head]), " "); !strings.HasPrefix(l, " ▾ projects") || !strings.HasSuffix(l, " 2") {
 		t.Fatalf("the caption counts its projects: %q", l)
 	}
 
@@ -545,12 +545,10 @@ func TestSpacesUnfoldRunning(t *testing.T) {
 	}
 }
 
-// TestSessionsTailRecentFirst lists the three projects not on top used
-// last under their own caption, newest first, over Other Projects' rest
-// A–Z, each caption counting its own and a blank over it, none under Recent
-// folded; a switch into one shuts Recent it came from; the filter lists them
-// all A–Z under Other Projects.
-func TestSessionsTailRecentFirst(t *testing.T) {
+// TestSessionsTailUsedFirst lists the projects not on top under one caption,
+// the ones used last first, newest first, those with no session A–Z after
+// them, the caption counting them all; a switch into one shuts the caption.
+func TestSessionsTailUsedFirst(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 
 	var ps []string
@@ -561,7 +559,7 @@ func TestSessionsTailRecentFirst(t *testing.T) {
 		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: fmt.Sprint("s", i), Workspace: p, Agent: "claude"}, Status: "asleep", Updated: time.Now().Add(time.Duration(i) * time.Minute)})
 	}
 
-	ps = append(ps, addProject(t, m, "main")) // no session: never recent
+	ps = append(ps, addProject(t, m, "main")) // no session: last
 	showView(m, viewAgents)
 
 	shape := func() []string {
@@ -573,43 +571,25 @@ func TestSessionsTailRecentFirst(t *testing.T) {
 			got = append(got, cmp.Or(r.when, r.project))
 		}
 
-		return slices.Compact(got) // the blanks over the captions, and the padding
+		return slices.Compact(got) // the padding
 	}
 
-	want := []string{recentHead, ps[4], ps[3], ps[2], "", bareHead, ps[0], ps[1], ps[5]} // TempDirs sort by their number
+	want := []string{bareHead, ps[4], ps[3], ps[2], ps[1], ps[0], ps[5]}
 	if got := shape(); !slices.Equal(got, want) {
 		t.Fatalf("tail %q want %q", got, want)
 	}
 
 	rows, lines := m.ag.rows(m), m.ag.lines(m, 40, m.bodyH(viewAgents))
-	for head, n := range map[string]string{recentHead: " 3", bareHead: " 3"} {
-		i := slices.IndexFunc(rows, func(r agRow) bool { return r.when == head })
-		if l := strings.TrimRight(ansi.Strip(lines[i]), " "); !strings.HasPrefix(l, " ▾ "+strings.ToLower(head)) || !strings.HasSuffix(l, n) {
-			t.Fatalf("the caption counts its own: %q", l)
-		}
+	i := slices.IndexFunc(rows, agRow.caption)
 
-		if l := ansi.Strip(lines[i-1]); strings.TrimSpace(l) != "" {
-			t.Fatalf("a blank over %s, no rule: %q", head, l)
-		}
-	}
-
-	m.ag.fold(timeKey(recentHead), true)
-
-	if got, want := shape(), []string{recentHead, bareHead, ps[0], ps[1], ps[5]}; !slices.Equal(got, want) {
-		t.Fatalf("Recent folded hides its own, Other Projects keeps the rest right under it: %q want %q", got, want)
+	if l := strings.TrimRight(ansi.Strip(lines[i]), " "); !strings.HasPrefix(l, " ▾ projects") || !strings.HasSuffix(l, " 6") {
+		t.Fatalf("the caption counts its own: %q", l)
 	}
 
 	m.ag.reveal(m, ps[3])
 
-	if !m.ag.collapsed[timeKey(recentHead)] {
-		t.Fatal("a switch into a recent project shuts Recent")
-	}
-
-	press(m, "/")
-	typeText(m, "main") // every project's branch
-
-	if got := shape(); slices.Contains(got, recentHead) || len(got) != 7 {
-		t.Fatalf("the filter lists all under Other Projects: %q", got)
+	if !m.ag.collapsed[timeKey(bareHead)] {
+		t.Fatal("a switch into a project under the caption shuts it")
 	}
 }
 

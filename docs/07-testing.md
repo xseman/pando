@@ -29,7 +29,7 @@ go test ./internal/ui -run TestName    # one test
 | PTY               | `main_test.go`          | autostart, keys, mouse, redraw              |
 
 `TestE2E` re-execs the test binary as `pando` (`PANDO_TEST_MAIN=1`) in a PTY,
-renders it with x/vt and asserts on the screen.
+renders it with cvt and asserts on the screen.
 
 `*_windows_test.go` run only on Windows, in CI's `windows` job:
 `go test -run 'Windows|LockFile' . ./internal/daemon ./internal/git` covers
@@ -111,7 +111,7 @@ Bubble Tea calls `View` after every `Update`, on the event loop: its cost
 times the message rate (mouse motion with `MouseModeAllMotion`, held to
 `motionGap`; a busy session's screens at up to 60/s) is what is left for
 keys. Tests set `motionGap` to 0, so every motion draws. The daemon's cost
-is per session: its scrollback, and every byte of output through vt.
+is per session: its scrollback, and every byte of output through cvt.
 
 | Benchmark                 | Measures                                                       |
 | ------------------------- | -------------------------------------------------------------- |
@@ -125,7 +125,7 @@ is per session: its scrollback, and every byte of output through vt.
 | `BenchmarkDragTab`        | a frame of a tab dragged over its group, the drop box          |
 | `BenchmarkDragFile`       | a frame of a file dragged from Explorer                        |
 | `BenchmarkScreenScrolled` | `session.screen` scrolled into a full scrollback               |
-| `BenchmarkOutput`         | 100 lines of output through vt into the scrollback             |
+| `BenchmarkOutput`         | 100 lines of output through cvt into the scrollback            |
 | `BenchmarkQuickOpen*`     | `ctrl+p` over 20 000 files: open, type, browse, Text, the heap |
 | `BenchmarkPaletteType*`   | typing in the commands, back and forth and a name on           |
 | `BenchmarkModalStreaming` | a busy session under quick open, the frame dimmed anew         |

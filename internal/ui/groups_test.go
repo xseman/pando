@@ -172,6 +172,50 @@ func TestScreenEventFetchesEveryGroup(t *testing.T) {
 	}
 }
 
+// TestGroupHoverFrame: in a split the group under the pointer is framed
+// thin, the focused one keeping its heavy frame, the corners they share
+// joining the two;
+// group_hover = false frames none.
+func TestGroupHoverFrame(t *testing.T) {
+	m := groupsModel(t)
+	m.st.Settings.GroupHov = true
+	press(m, `ctrl+\`) // .env on the right, with the keyboard
+
+	ps := m.grid.leaves()
+	l, r := ps[0].boxIn(m.area()), ps[1].boxIn(m.area())
+	corners := func() string { // the left group's frame: its corners, the rule under its strip
+		frame := strings.Split(ansi.Strip(m.View().Content), "\n")
+		top, bottom := l.y+m.stripH()-1, l.y+l.h
+
+		return ansi.Cut(frame[top], l.x-1, l.x) + ansi.Cut(frame[top], r.x-1, r.x) + ansi.Cut(frame[bottom], l.x-1, l.x) + ansi.Cut(frame[bottom], r.x-1, r.x) + ansi.Cut(frame[top], r.x-3, r.x-2)
+	}
+
+	if c := corners(); strings.ContainsAny(c, "┌└") {
+		t.Fatalf("the left group is framed before the pointer is over it: %q", c)
+	}
+
+	m.Update(tea.MouseMotionMsg{X: l.x + 2, Y: l.y + 5})
+
+	if c := corners(); c != "┌┲└┺─" {
+		t.Fatalf("the hovered group is framed thin, joined to the focused one's heavy frame: %q", c)
+	}
+
+	checkWidths(t, m)
+
+	m.st.Settings.GroupHov = false
+
+	if c := corners(); strings.ContainsAny(c, "┌└") {
+		t.Fatalf("group_hover = false still frames the hovered group: %q", c)
+	}
+
+	m.st.Settings.GroupHov = true
+	m.Update(tea.MouseMotionMsg{X: r.x + 2, Y: r.y + 5})
+
+	if c := corners(); strings.ContainsAny(c, "┌└") {
+		t.Fatalf("the left group stays framed after the pointer left it: %q", c)
+	}
+}
+
 func TestGroupFrame(t *testing.T) {
 	m := groupsModel(t)
 	press(m, `ctrl+\`) // .env on the right, with the keyboard

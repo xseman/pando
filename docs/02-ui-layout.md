@@ -156,7 +156,8 @@ take a message (`previewMsg`, `onScreen`, drafts).
   `sash_hover`, its strip above the frame: the rule under the strip on top, the
   divider, the panel's border or the status rule below, the dividers and
   column edges beside it, with corners (`frames`, `paneLines`, `editorRule`,
-  `termPanelLines`, `statusRule`, `baseFrame`). A group showing a
+  `termPanelLines`, `statusRule`, `baseFrame`); the group under the pointer
+  is framed thin in the same color (`group_hover`). A group showing a
   session that waits or failed is framed in `error` instead, one that
   finished unseen in `attention` (`alert`), pulsing until the group is
   focused; `session_highlight` `steady` keeps it still, `off` drops it. The

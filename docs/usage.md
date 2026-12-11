@@ -34,8 +34,8 @@ A project whose only worktree is its own checkout shows it on its line,
 `app  ⌂ main`, its sessions right under it; a click on the branch switches
 to it. An idle session says how long it has been idle (`3h`). On top are
 only the projects where something is awake, and the one on screen. The rest
-wait at the bottom, the three used last under a dim _recent_ caption,
-the others A–Z under _other projects_: folded, all
+wait at the bottom under a dim _projects_ caption, the one used last
+first: folded, all
 asleep (`◌` and a count; the chevron opens one in place), or with no session
 (a dimmed name: a click switches to it, `n` starts a session in it). A
 project goes back on top, at its place, once a session in it wakes.
@@ -125,7 +125,8 @@ checkout.
   focus group N, the button at the right end of a group's tab strip maximizes
   it. Adding or closing a group shares the room out evenly again; a double
   click on a divider evens the two groups beside it. In a split the focused
-  group's frame is drawn in the accent's shade; a group whose session waits
+  group's frame is drawn in the accent's shade, the one under the pointer
+  thin (`group_hover`); a group whose session waits
   for you or failed is framed red, one that finished in the attention color,
   pulsing until you focus it. A group left empty closes; one showing nothing
   closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its groups, a restart

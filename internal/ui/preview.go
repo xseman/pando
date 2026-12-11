@@ -1406,8 +1406,8 @@ func (m *Model) editorRule(w int) string {
 		}
 	}
 
-	if st, _, ok := m.ownFrame(); ok { // the top of the group's frame
-		return markedRule(w, marks, "━", st)
+	if st, _, thin, ok := m.ownFrame(); ok { // the top of the group's frame
+		return markedRule(w, marks, ifElse(thin, "─", "━"), st)
 	}
 
 	if pal.barBg != nil {

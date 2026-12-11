@@ -4843,7 +4843,7 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 		}
 
 		if at := frameAt(fs, x, i); at >= 0 {
-			return soften(renderText(fs[at].st, fs[at].glyph(x, i)))
+			return soften(renderText(fs[at].st, frameGlyph(fs, at, x, i)))
 		}
 
 		return ""
@@ -5452,6 +5452,7 @@ func welcome(w, h int, sess, files, focused bool) []string {
 		"alt+n  new tab, as the + above",
 		"^p     quick open",
 		"^]     next panel",
+		"^, F10 settings",
 		"",
 		ifElse(focused, "In this area:", unfocusedHint),
 		"n      new session",

@@ -62,7 +62,7 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("machines out of order %v:\n%s", order, out)
 	}
 
-	if lineOf("other projects")-lineOf("local-one") > 3 {
+	if lineOf(strings.ToLower(bareHead))-lineOf("local-one") > 3 {
 		t.Fatalf("this machine's section torn apart, the hosts' pushed to the bottom:\n%s", out)
 	}
 

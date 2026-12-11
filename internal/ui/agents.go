@@ -35,16 +35,12 @@ const (
 
 // bareHead is the heading over the projects with no session awake: folded,
 // every session asleep, or none at all. An agTime row last in the tree, the
-// projects under it A–Z.
-const bareHead = "Other Projects"
+// projects under it used last first, those never used A–Z.
+const bareHead = "Projects"
 
 // pickFor is how long a project with no session stays on top after a switch
 // into it: a session started there keeps it, one not started sinks back.
 const pickFor = 5 * time.Minute
-
-// recentHead is the caption over the three projects not on top used last,
-// above bareHead: the one just put to sleep is found where it went.
-const recentHead = "Recent"
 
 // thisMachine is the heading over this machine's projects, over those of
 // each host in hosts; with no hosts the tree has no machine headings.
@@ -147,7 +143,7 @@ func (r agRow) inert() bool { return r.kind == agGap || r.ofSession() }
 func (r agRow) ofSession() bool { return r.kind == agSub || r.kind == agPlace }
 
 // caption reports r one of the dim captions over the projects not on top.
-func (r agRow) caption() bool { return r.when == bareHead || r.when == recentHead }
+func (r agRow) caption() bool { return r.when == bareHead }
 
 // moreSessions reports whether another session follows row i's in its
 // worktree, past the subagents and the place under it.
@@ -299,7 +295,7 @@ func (a *agents) openHit(m *Model) tea.Cmd {
 // project whose only worktree is its own checkout shows it on its heading
 // (merged), its sessions straight under that. On top go the projects with a
 // session awake (awake) and not folded, in the project Sort's order. Every
-// other project goes under bareHead, A–Z, a row each: folded, all its
+// other project goes under bareHead, used last first, a row each: folded, all its
 // sessions asleep, or none at all. One asleep opens there in place (opened)
 // and goes on top once a session in it wakes. With all every project is
 // unfolded, as quick open's Sessions tab lists them.
@@ -329,7 +325,7 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 
 // machineRows are the tree of the projects and sessions of host, "" for
 // this machine: as treeRows has them, a host's projects not on top straight
-// under the others, with no recentHead or bareHead over them.
+// under the others, with no bareHead over them.
 func (a *agents) machineRows(m *Model, host string, sessions []proto.Session, q string, all bool) []agRow {
 	var (
 		open []agRow
@@ -405,16 +401,11 @@ func (a *agents) machineRows(m *Model, host string, sessions []proto.Session, q 
 		return append(open, slices.Concat(tail...)...)
 	}
 
-	if recent := m.usedLast(a.tailProjects(m)); q == "" && recent != nil {
-		open = append(open, agRow{kind: agTime, when: recentHead})
-		if !a.collapsed[timeKey(recentHead)] || all {
-			for _, p := range recent {
-				open = append(open, tail[slices.IndexFunc(tail, func(rows []agRow) bool { return rows[0].project == p })]...)
-			}
-		}
+	used := m.lastUsed() // used last first, those never used A–Z
 
-		tail = slices.DeleteFunc(tail, func(rows []agRow) bool { return slices.Contains(recent, rows[0].project) })
-	}
+	slices.SortStableFunc(tail, func(x, y []agRow) int {
+		return used[y[0].project].Compare(used[x[0].project])
+	})
 
 	open = append(open, agRow{kind: agTime, when: bareHead})
 	if a.collapsed[timeKey(bareHead)] && q == "" && !all {
@@ -424,9 +415,8 @@ func (a *agents) machineRows(m *Model, host string, sessions []proto.Session, q 
 	return append(open, slices.Concat(tail...)...)
 }
 
-// usedLast are the three of projects ps used last, their newest session's
-// Updated, newest first; nil when that leaves none under bareHead.
-func (m *Model) usedLast(ps []string) []string {
+// lastUsed is when each project was used last: its newest session's Updated.
+func (m *Model) lastUsed() map[string]time.Time {
 	used := map[string]time.Time{}
 	for _, s := range m.mainSessions() {
 		if p := m.projectOf(s.Workspace); s.Updated.After(used[p]) {
@@ -434,14 +424,7 @@ func (m *Model) usedLast(ps []string) []string {
 		}
 	}
 
-	ps = slices.DeleteFunc(slices.Clone(ps), func(p string) bool { return used[p].IsZero() })
-	slices.SortStableFunc(ps, func(x, y string) int { return used[y].Compare(used[x]) })
-
-	if len(ps) > 3 {
-		return ps[:3]
-	}
-
-	return nil
+	return used
 }
 
 // projectRows are project heading head, holding its checkout when that is
@@ -556,7 +539,7 @@ func (m *Model) pinHeld() map[string]bool {
 }
 
 // topProjects are this machine's projects Sessions lists on top, in the
-// project Sort's order: the ones a move reorders. The rest go A–Z under
+// project Sort's order: the ones a move reorders. The rest go under
 // bareHead; a host's keep its own order.
 func (a *agents) topProjects(m *Model) []string {
 	awake := m.awake()
@@ -570,8 +553,8 @@ func (a *agents) topProjects(m *Model) []string {
 	})
 }
 
-// tailProjects are this machine's projects not on top: under recentHead or
-// bareHead. A host's go under its machine heading.
+// tailProjects are this machine's projects not on top: under bareHead. A
+// host's go under its machine heading.
 func (a *agents) tailProjects(m *Model) []string {
 	awake := m.awake()
 
@@ -642,17 +625,10 @@ func (a *agents) fold(k string, shut bool) {
 // rule over it, VS Code's border over a pane; and a blank one before the
 // folded that follow an open one, so a run of them stays a tight list. The
 // projects under bareHead are one tight list; the row before bareHead is a
-// blank: a caption, not a pane. Under recentHead folded it follows tight,
-// the two captions one list.
+// blank: a caption, not a pane.
 func (a *agents) withGaps(rows []agRow) []agRow {
 	out := make([]agRow, 0, len(rows)+4)
 	for i, r := range rows {
-		if r.when == bareHead && i > 0 && rows[i-1].when == recentHead {
-			out = append(out, r)
-
-			continue
-		}
-
 		if (r.kind == agProject || r.kind == agTime) && i > 0 && !r.tail && !rows[i-1].machine && (!a.collapsed[foldKey(r)] || rows[i-1].kind != r.kind) {
 			out = append(out, agRow{kind: agGap})
 		}
@@ -1458,15 +1434,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 			switch {
 			case r.caption(): // a dim caption, not one more project
-				tail, recent := a.tailProjects(m), 0
-				if m.query(viewAgents) == "" {
-					recent = len(m.usedLast(tail))
-				}
-
-				right = count(len(tail) - recent)
-				if r.when == recentHead {
-					right = count(recent)
-				}
+				right = count(len(a.tailProjects(m)))
 
 			case m.st.Settings.SpGroup == "state":
 				right = count(len(ss))
@@ -1869,14 +1837,9 @@ func (a *agents) reveal(m *Model, path string) tea.Cmd {
 	var saved tea.Cmd
 
 	if w := m.workspace(path); w != nil && !a.top(m, w.Project) {
-		head := bareHead
-		if slices.Contains(m.usedLast(a.tailProjects(m)), w.Project) {
-			head = recentHead
-		}
-
 		saved = a.lift(m, w.Project)
 		if host, _ := proto.SplitHost(w.Project); host == "" { // the caption it came from shuts: the project is on top now; a host's has none
-			a.fold(timeKey(head), true)
+			a.fold(timeKey(bareHead), true)
 			saved = tea.Batch(saved, a.saveFolds())
 		}
 	} else if w != nil {
@@ -3714,7 +3677,7 @@ func (a *agents) held(m *Model, rows []agRow) (from, last int) {
 // alt+↑↓'s half of the drag.
 func (a *agents) shiftProject(m *Model, path string, d int) tea.Cmd {
 	if !a.projectMovable(m, path) {
-		if a.top(m, path) { // under bareHead they go A–Z
+		if a.top(m, path) { // under bareHead they go by use
 			m.flash("sort projects manually to reorder them", false)
 		}
 
@@ -3735,7 +3698,7 @@ func (a *agents) shiftProject(m *Model, path string, d int) tea.Cmd {
 }
 
 // projectMovable says whether project p moves by hand: one on top sorted
-// manually. Under bareHead they go A–Z; sorted by Updated, on the clock.
+// manually. Under bareHead they go by use; sorted by Updated, on the clock.
 func (a *agents) projectMovable(m *Model, p string) bool {
 	return slices.Contains(a.topProjects(m), p) && m.st.Settings.SpProj != "updated"
 }

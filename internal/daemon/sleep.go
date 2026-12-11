@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -36,7 +36,7 @@ func dormant(spec proto.SessionSpec, cols, rows int) *session {
 	}
 
 	s := &session{
-		spec: spec, done: make(chan struct{}), emu: vt.NewEmulator(cols, dormantRows), want: [2]int{cols, rows},
+		spec: spec, done: make(chan struct{}), emu: cvt.NewEmulator(cols, dormantRows), want: [2]int{cols, rows},
 		cursorVisible: true, mouse: map[int]bool{}, status: "asleep", exited: true, asleep: true, touched: spec.Active, active: spec.Active,
 		program: spec.Program,
 	}
