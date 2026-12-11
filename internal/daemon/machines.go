@@ -293,8 +293,11 @@ func (d *Daemon) projectHost(p proto.ProjectHostParams) (string, error) {
 		return "", err
 	}
 
-	if from.host == to.host {
+	switch {
+	case from.host == to.host:
 		return p.Path, nil
+	case from.host != "" && to.host != "": // bring goes through this machine's git
+		return "", errors.New("a project is made between this machine and a host: make it here first")
 	}
 
 	toRoot, ok := mapHome(root, from.home, to.home)

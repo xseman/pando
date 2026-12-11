@@ -163,7 +163,7 @@ func TestHostAdd(t *testing.T) {
 // TestProjectHost: a project not on the host yet is made there from the
 // branch its checkout has out, and found there the next time.
 func TestProjectHost(t *testing.T) {
-	_, _, _, homeB := twoMachines(t)
+	a, _, _, homeB := twoMachines(t)
 	home := os.Getenv("HOME")
 
 	proj := filepath.Join(home, "src", "p")
@@ -206,6 +206,24 @@ func TestProjectHost(t *testing.T) {
 
 	if out, err := exec.Command("git", "-C", there, "symbolic-ref", "--short", "HEAD").Output(); err != nil || strings.TrimSpace(string(out)) != "trunk" {
 		t.Fatalf("the branch there: %q %v", out, err)
+	}
+
+	// From one host to another bring has no way: this machine's git goes
+	// between the two ends.
+	a.mu.Lock()
+	a.state.Settings.Hosts = []string{"box", "box2"}
+	a.mu.Unlock()
+	a.syncHosts()
+
+	waitFor(t, "box2 to be reached", func() bool {
+		var hs []proto.Host
+		call(t, "host.list", nil, &hs)
+
+		return len(hs) == 2 && hs[1].State == "connected"
+	})
+
+	if err := proto.Call("project.host", proto.ProjectHostParams{Path: "box:" + there, Host: "box2"}, nil); err == nil || !strings.Contains(err.Error(), "make it here first") {
+		t.Fatalf("project.host from box to box2: %v", err)
 	}
 
 	var back string

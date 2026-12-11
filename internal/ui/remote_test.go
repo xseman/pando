@@ -132,6 +132,34 @@ func TestHostSessions(t *testing.T) {
 	}
 }
 
+// TestPasteHostPath: a path pasted into a host's session that the host has
+// too goes in as it is, not as a copy of this machine's file.
+func TestPasteHostPath(t *testing.T) {
+	bin := t.TempDir()
+	mustWrite(t, filepath.Join(bin, "ssh"), "#!/bin/bash\neval \"${@: -1}\"\n") // the host shares this disk
+	_ = os.Chmod(filepath.Join(bin, "ssh"), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	m := testModel(t)
+	m.hosts = []proto.Host{{Name: "box", State: "connected", Home: t.TempDir()}}
+	file := filepath.Join(t.TempDir(), "main.go")
+	mustWrite(t, file, "package main\n")
+
+	batch, _ := m.pasteTo("box:r1", file)().(tea.BatchMsg)
+
+	var got any
+
+	for _, c := range batch {
+		if msg, ok := c().(pasteMsg); ok {
+			got = msg
+		}
+	}
+
+	if got != (pasteMsg{id: "box:r1", text: file}) {
+		t.Fatalf("a path box has too: %+v", got)
+	}
+}
+
 func TestDroppedPaths(t *testing.T) {
 	dir := t.TempDir()
 	plain, spaced := filepath.Join(dir, "a.png"), filepath.Join(dir, "my shot.png")

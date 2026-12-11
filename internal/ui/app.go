@@ -2981,6 +2981,17 @@ func (m *Model) pasteTo(id, text string) tea.Cmd {
 
 	dir := home + "/.cache/pando/drop/" + rid // its home, not /tmp another user there can take first
 	upload := func() tea.Msg {
+		// A path the host has too is its own: one copied from its screen
+		// and pasted back, the same project at the same place after a move.
+		tests := make([]string, len(paths))
+		for i, p := range paths {
+			tests[i] = "test -e " + proto.Quote(p)
+		}
+
+		if proto.SSH(host, strings.Join(tests, " && ")).Run() == nil {
+			return pasteMsg{id: id, text: text}
+		}
+
 		args := []string{"-cf", "-"}
 		for _, p := range paths {
 			args = append(args, "-C", filepath.Dir(p), "./"+filepath.Base(p)) // a name like -x is no option

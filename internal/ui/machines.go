@@ -333,15 +333,23 @@ func (m *Model) wsOn(ws, host string) (path, note string) {
 		return proto.OnHost(host, p), "in its checkout on " + where + ": " + cmp.Or(w.Branch, "this worktree") + " is not there"
 	}
 
+	if from != "" && host != "" {
+		return "", "not on " + where + ": make it on this machine first"
+	}
+
 	return "", "not on " + where + " yet: pando makes it there" // after the worktree's name in the picker
 }
 
 // startOn starts agent in ws's place on host (wsOn), making its project
 // there first when it is not.
 func (m *Model) startOn(ws, host, agent string, cmd []string) tea.Cmd {
-	path, _ := m.wsOn(ws, host)
+	path, note := m.wsOn(ws, host)
 	if path != "" {
 		return m.newSession(path, agent, cmd)
+	}
+
+	if from, _ := proto.SplitHost(ws); from != "" && host != "" {
+		return flash(note, true)
 	}
 
 	w := m.workspace(ws)

@@ -364,7 +364,7 @@ pando session host ID box            # move it there: changes, branch, claude's 
 pando session host box:ID local      # and back; refused over changes made here since
 pando session host ID box --copy     # leave it running, start a copy on a branch of its own
 pando session host ID box --check    # what the move would meet: blocks refuse it, warns are its cost
-pando project host DIR box           # make the project there from this one's history; prints its box:/path
+pando project host DIR box           # make the project there from this machine's; prints its box:/path
 pando session new --agent claude --ws box:/path   # a session there, as here
 ```
 

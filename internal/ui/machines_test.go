@@ -159,6 +159,12 @@ func TestNewSessionOnMachine(t *testing.T) {
 		t.Fatalf("wsOn box = %q", path)
 	}
 
+	m.hosts = append(m.hosts, proto.Host{Name: "box2", State: "connected", Home: "/home/c"})
+
+	if path, note := m.wsOn("box:/home/b/"+filepath.Base(root), "box2"); path != "" || !strings.Contains(note, "make it on this machine first") {
+		t.Fatalf("from box to box2: %q %q", path, note)
+	}
+
 	m.wss = m.wss[:1]
 
 	if path, note := m.wsOn(root, "box"); path != "" || !strings.Contains(note, "pando makes it there") {

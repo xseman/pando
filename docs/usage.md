@@ -290,8 +290,7 @@ it, its pando would stop with the last ssh session.
 - A new session's picker has a tab per machine reached (`⇥`): the session
   starts in the same worktree there, else in its project's checkout there, or
   the project is made there first from this one's history
-  (`pando project host DIR box`).
-
+  (`pando project host DIR box`), between this machine and a host only.
 - Sessions lists _This Machine_, then a heading per host with its own projects;
   a host out of reach says `unreachable`. Grouped by Time or State, a host's
   session says `@ box`.
@@ -315,7 +314,8 @@ it, its pando would stop with the last ssh session.
   is not there, it is made from this one's history over ssh.
 - A move back over a worktree changed since the session left is refused.
 - A file dropped into a host's session is copied to `~/.cache/pando/drop/<id>/`
-  there, and that path is pasted.
+  there, and that path is pasted. A path the host has too, one copied from
+  its screen, is pasted as it is.
 - Other agents move without their conversation and start afresh. Explorer and
   Source Control do not show a host's files yet.
 
