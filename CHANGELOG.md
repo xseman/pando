@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.18.0](https://github.com/xseman/pando/compare/v0.17.0...v0.18.0) (2026-12-11)
+
+
+### Features
+
+* draw a session's kitty images in the TUI ([616bab7](https://github.com/xseman/pando/commit/616bab75ee6027dfaad56211611b8f24096798e4))
+* move sessions between machines over ssh ([#32](https://github.com/xseman/pando/issues/32)) ([e44c8f8](https://github.com/xseman/pando/commit/e44c8f8d9dca813e7b3751758aef934b8a8dbe45))
+* **ui:** frame the editor group under the pointer ([00d13a4](https://github.com/xseman/pando/commit/00d13a4b3605625170f16b39ca52465000663410))
+* **ui:** list the settings keys on the welcome screen ([042e384](https://github.com/xseman/pando/commit/042e384a94fbc98d18e711f261fbbcabfe67a788))
+* **ui:** one Projects caption over the rest, used last first ([18eac49](https://github.com/xseman/pando/commit/18eac49b11341bec6043766a531d2af30a51847f))
+* **ui:** render HTML in the Markdown preview ([5c82dca](https://github.com/xseman/pando/commit/5c82dca665474c95f738bab98cb73e9767c8fd35))
+* **ui:** rule profiles apart in the picker as Usage does ([a9940d2](https://github.com/xseman/pando/commit/a9940d21b0fdfe9591539df5094ff929fe32486e))
+
+
+### Documentation
+
+* **readme:** drop the shields.io badges ([51a81ac](https://github.com/xseman/pando/commit/51a81acf7c7810e58902525e0dca805b2e524990))
+* **skill:** open a page a person fills in as a session ([a161f3f](https://github.com/xseman/pando/commit/a161f3ffda1806f08d213dd700e9eadd91e0ff1a))
+
+
+### Build System
+
+* **deps:** bubbletea v2.3.0, and cvt in place of the x/vt fork ([878c8f9](https://github.com/xseman/pando/commit/878c8f9bbc719a6e57d8d50604684adda47b7af6))
+
 ## [0.17.0](https://github.com/xseman/pando/compare/v0.16.0...v0.17.0) (2026-12-09)
 
 
