@@ -791,32 +791,86 @@ func (m *Model) asDrawn(p *pane, f func()) {
 
 // groupFrame is a group's frame while the grid is tiled: where the group is,
 // its style and the row of its top edge, the rule under the group's strip.
+// A thin one is the group under the mouse, without the keyboard.
 type groupFrame struct {
 	b     box
 	st    lipgloss.Style
 	alert bool
+	thin  bool
 	top   int
 }
 
-// glyph is the frame's cell at (x, y): a corner, a side, else an edge.
-func (f groupFrame) glyph(x, y int) string {
+// arms are the lines a frame's glyph draws out of its cell: up, down, left,
+// right, each 0 for none, 1 thin, 2 heavy.
+type arms [4]int
+
+// heavyFrame and thinFrame are a frame's glyphs, frameArms their lines: the
+// corners ┏ ┓ ┗ ┛, a side, an edge.
+var (
+	heavyFrame = [6]string{"┏", "┓", "┗", "┛", "┃", "━"}
+	thinFrame  = [6]string{"┌", "┐", "└", "┘", "│", "─"}
+	frameArms  = [6]arms{{0, 1, 0, 1}, {0, 1, 1, 0}, {1, 0, 0, 1}, {1, 0, 1, 0}, {1, 1, 0, 0}, {0, 0, 1, 1}}
+)
+
+// junctions are the glyphs of a cell where a thin frame's lines meet a heavy
+// frame's two, by their arms.
+var junctions = map[arms]string{
+	{0, 1, 2, 2}: "┯", {0, 2, 1, 2}: "┲", {0, 2, 2, 1}: "┱", {1, 0, 2, 2}: "┷", {1, 1, 2, 2}: "┿", {1, 2, 0, 2}: "┢",
+	{1, 2, 1, 2}: "╆", {1, 2, 2, 0}: "┪", {1, 2, 2, 1}: "╅", {2, 0, 1, 2}: "┺", {2, 0, 2, 1}: "┹", {2, 1, 0, 2}: "┡",
+	{2, 1, 1, 2}: "╄", {2, 1, 2, 0}: "┩", {2, 1, 2, 1}: "╃", {2, 2, 0, 1}: "┠", {2, 2, 1, 0}: "┨", {2, 2, 1, 1}: "╂",
+}
+
+// on reports whether the frame passes through cell (x, y).
+func (f groupFrame) on(x, y int) bool {
+	b := f.b
+	side := (x == b.x-1 || x == b.x+b.w) && y >= f.top && y <= b.y+b.h
+	edge := (y == f.top || y == b.y+b.h) && x >= b.x && x < b.x+b.w
+
+	return side || edge
+}
+
+// part is the frame's glyph at cell (x, y) as an index into heavyFrame: a
+// corner, a side, else an edge.
+func (f groupFrame) part(x, y int) int {
 	l, r := x == f.b.x-1, x == f.b.x+f.b.w
 	t, b := y == f.top, y == f.b.y+f.b.h
 
 	switch {
 	case l && t:
-		return "┏"
+		return 0
 	case r && t:
-		return "┓"
+		return 1
 	case l && b:
-		return "┗"
+		return 2
 	case r && b:
-		return "┛"
+		return 3
 	case l || r:
-		return "┃"
+		return 4
 	}
 
-	return "━"
+	return 5
+}
+
+// glyph is the frame's cell at (x, y).
+func (f groupFrame) glyph(x, y int) string {
+	if f.thin {
+		return thinFrame[f.part(x, y)]
+	}
+
+	return heavyFrame[f.part(x, y)]
+}
+
+// rank orders frames that share a cell: an alert's over the focused group's,
+// that over the hovered one's.
+func (f groupFrame) rank() int {
+	switch {
+	case f.alert:
+		return 2
+	case f.thin:
+		return 0
+	}
+
+	return 1
 }
 
 // alert is the color of the frame the session shown in the group in Model
@@ -845,20 +899,28 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 
 // ownFrame is the frame of the group in Model while the grid is tiled: its
 // alert, gone on the pulse's off beat, else the accent's shade around the
-// group with the keyboard.
-func (m *Model) ownFrame() (st lipgloss.Style, alert, ok bool) {
+// group with the keyboard, and thin around the one under the pointer
+// (group_hover).
+func (m *Model) ownFrame() (st lipgloss.Style, alert, thin, ok bool) {
 	if !m.tiled() {
-		return st, false, false
+		return st, false, false, false
 	}
 
 	if c, pulse := m.alert(); c != nil {
-		return fg(c), true, !pulse || m.blinkOn
+		return fg(c), true, false, !pulse || m.blinkOn
 	}
 
-	return fg(pal.sashHover), false, m.focus != offMain
+	if m.focus != offMain {
+		return fg(pal.sashHover), false, false, true
+	}
+
+	hovered := m.st.Settings.GroupHov && m.modal == nil && m.paneAt(m.mouseX, m.mouseY) == m.cur
+
+	return fg(pal.sashHover), false, true, hovered
 }
 
-// frames are the frames of the groups drawn now, none unless tiled.
+// frames are the frames of the groups drawn now, none unless tiled: the
+// focused or alerting ones heavy, the one under the mouse thin.
 func (m *Model) frames() (fs []groupFrame) {
 	if !m.tiled() {
 		return nil
@@ -867,9 +929,9 @@ func (m *Model) frames() (fs []groupFrame) {
 	a := m.area()
 	for _, p := range m.grid.leaves() {
 		m.asDrawn(p, func() {
-			if st, alert, ok := m.ownFrame(); ok {
+			if st, alert, thin, ok := m.ownFrame(); ok {
 				b := p.boxIn(a)
-				fs = append(fs, groupFrame{b, st, alert, b.y + m.stripH() - 1})
+				fs = append(fs, groupFrame{b, st, alert, thin, b.y + m.stripH() - 1})
 			}
 		})
 	}
@@ -878,16 +940,12 @@ func (m *Model) frames() (fs []groupFrame) {
 }
 
 // frameAt is the frame drawn at cell (x, y) of the editor area, around a
-// group's content: an alert's over the focused group's; -1 for none.
+// group's content: the one of highest rank there; -1 for none.
 func frameAt(fs []groupFrame, x, y int) int {
 	at := -1
 
 	for i, f := range fs {
-		b := f.b
-		side := (x == b.x-1 || x == b.x+b.w) && y >= f.top && y <= b.y+b.h
-		edge := (y == f.top || y == b.y+b.h) && x >= b.x && x < b.x+b.w
-
-		if (side || edge) && (at < 0 || f.alert) {
+		if f.on(x, y) && (at < 0 || f.rank() > fs[at].rank()) {
 			at = i
 		}
 	}
@@ -895,12 +953,35 @@ func frameAt(fs []groupFrame, x, y int) int {
 	return at
 }
 
+// frameGlyph is the glyph of frame at, drawn at cell (x, y): its own, joined
+// to the lines of a thin frame that meets it there.
+func frameGlyph(fs []groupFrame, at, x, y int) string {
+	var a arms
+
+	for _, f := range fs {
+		if !f.on(x, y) {
+			continue
+		}
+
+		w := ifElse(f.thin, 1, 2)
+		for i, line := range frameArms[f.part(x, y)] {
+			a[i] = max(a[i], line*w)
+		}
+	}
+
+	if g, ok := junctions[a]; ok {
+		return g
+	}
+
+	return fs[at].glyph(x, y)
+}
+
 // frameRun is n cells of glyph from cell (x0, y) in st, or the frame's own in
 // its style where a group's frame passes.
 func frameRun(fs []groupFrame, x0, y, n int, glyph string, st lipgloss.Style) string {
 	cell := func(x int) (int, string) {
 		if at := frameAt(fs, x, y); at >= 0 {
-			return at, fs[at].glyph(x, y)
+			return at, frameGlyph(fs, at, x, y)
 		}
 
 		return -1, glyph

@@ -56,6 +56,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `panel_borders`        | `true`         | titled border around each panel                                                |
 | `animations`           | `true`         | names morph, counts roll, busy labels shimmer                                  |
 | `tooltips`             | `true`         | an icon button's name and key, or a cut session name, in a box by the pointer  |
+| `group_hover`          | `true`         | in a split, a thin frame around the editor group under the pointer             |
 | `width`                | `40`           | default column width                                                           |
 | `width_right`          | `32`           | right                                                                          |
 | `left`, `right`        | `[]`           | sidebar columns: [Columns](#columns); `right` starts with Sessions             |

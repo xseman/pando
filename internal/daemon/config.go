@@ -48,7 +48,7 @@ func defaultConfig() config {
 			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, MsgAgent: "auto", MsgStyle: "conventional", QuickView: "name",
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
-			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60,
+			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60,
 			Usage: true, Switch: "notify", SwitchAt: 95, USort: "profiles",
 			Drawers: []string{"Commits", "Graph", "Branches", "Stashes", "Remotes"},
 			Right:   proto.Columns{{Views: []string{"agents"}}},
@@ -243,6 +243,7 @@ func (c *config) encode() []byte {
 		"decodes in, counts roll and busy labels shimmer.", "animations", s.Anim)
 	kv("An icon button the pointer rests on names itself and its key in a box by the pointer,\n"+
 		"as VS Code's hovers do.", "tooltips", s.Tips)
+	kv("In a split, the editor group under the pointer is framed thin, the focused one heavy.", "group_hover", s.GroupHov)
 	kv("Terminal panel: \"bottom\" (under the editor), \"left\" or \"right\" (a tab of that\nsidebar), its height in rows, and whether it is open.", "terminal_position", s.TermPos)
 	kv("", "terminal_height", s.TermH)
 	kv("", "terminal_open", s.TermOpen)

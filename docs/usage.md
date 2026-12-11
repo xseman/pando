@@ -125,7 +125,8 @@ checkout.
   focus group N, the button at the right end of a group's tab strip maximizes
   it. Adding or closing a group shares the room out evenly again; a double
   click on a divider evens the two groups beside it. In a split the focused
-  group's frame is drawn in the accent's shade; a group whose session waits
+  group's frame is drawn in the accent's shade, the one under the pointer
+  thin (`group_hover`); a group whose session waits
   for you or failed is framed red, one that finished in the attention color,
   pulsing until you focus it. A group left empty closes; one showing nothing
   closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its groups, a restart
