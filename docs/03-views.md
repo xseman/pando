@@ -176,13 +176,10 @@ re-roots Explorer and Source Control to its worktree.
 ▾ ○ other  ⌂ main + ↺ ⎇  its checkout alone: on the heading (merged), buttons as glyphs with tips
    └─ ○ shell           12m
                           a blank, no rule; blanks sink what follows to the bottom edge (pinFolded)
-▾ recent              3   a dim caption over the three not on top used last, newest first (recentHead, usedLast)
-▸ ◌ verba             1
-                          a blank, no rule
-▾ other projects     24   a dim caption over the rest (bareHead), folds as a heading
-▸ ◌ beratung          1   A–Z, a tight list: every session asleep, or folded: not bold, no button, a session count
+▾ projects           24   a dim caption over the rest (bareHead), folds as a heading
+▸ ◌ beratung          1   used last first (lastUsed), a tight list: every session asleep, or folded: not bold, no button, a session count
      dotfiles  + ⎇       no session (bare): dimmed, no glyph, no fold, buttons as a heading holding its checkout
-▾ ◌ super.dental  ⌂ main  asleep and opened in place (opened): its sessions under it, still A–Z
+▾ ◌ super.dental  ⌂ main  asleep and opened in place (opened): its sessions under it, in its place
    └─ ◌ wails-v3     asleep
 ▸ ⠋ templates         1   folded by hand, here though a session works
 ```
@@ -203,14 +200,12 @@ re-roots Explorer and Source Control to its worktree.
   one on screen) and not folded, in the project Sort's order
   (`topProjects`). A pin holds a project there unfolded, asleep or not
   (`pinHeld`).
-  Its heading does not fold, and it never goes under the captions. Every other project goes under _other projects_
-  (`bareHead`), A–Z, a row each: folded, every session asleep, or no session
+  Its heading does not fold, and it never goes under the captions. Every other project goes under _projects_
+  (`bareHead`), a row each, used last first (`lastUsed`: their newest
+  session's Updated), those with no session A–Z after them: folded, every session asleep, or no session
   at all (`bare`). A switch into one of those with no session lifts it on
   top for five minutes (`pick`, `pickFor`, `lift`): a session started there
-  keeps it, else it sinks back. The three of them used last (`usedLast`:
-  their newest session's Updated) go above it under _recent_ (`recentHead`),
-  newest first, when that leaves some under the caption; not while
-  filtering. Each caption counts its own. Nothing moves under them.
+  keeps it, else it sinks back. The caption counts them.
 - One asleep opens in place on its chevron (`openInPlace`, `opened`) and goes
   on top once a session in it wakes, at its place in the order; asleep
   again, it is shut. A switch into one opens it so (`reveal`). The project
@@ -311,7 +306,7 @@ dimmed; `bypass` is left out.
   (`pinHeld`), with no copy of it elsewhere. Sessions are not pinned on
   their own; a session id left in `spaces_pinned` from before is skipped and
   dropped at the next pin.
-- A folded project goes under _other projects_ (`spaces_folded` keeps the
+- A folded project goes under _projects_ (`spaces_folded` keeps the
   folds); unfolded, it goes back to its place on top. A pinned one does not
   fold, so it stays on top; unpinned, its fold counts again. _Collapse All Groups_
   leaves the caption open.
@@ -474,7 +469,7 @@ The tab's keys sit in the bottom edge (`qoHints`).
   elsewhere. All, Files and Text offer it.
 - Sessions is the Sessions tree (`treeRows` with every project open), with
   no chevrons, captions or subagents: the projects with a
-  session awake in their order, the 3 used last, the rest A–Z, one with no
+  session awake in their order, the rest used last first, one with no
   session dimmed. A project is a heading with its count of
   sessions at the right, a blank row over it, the projects with no session
   a tight list; its worktrees are indented 2 under it and their sessions 4.
