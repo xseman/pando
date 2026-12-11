@@ -1,0 +1,333 @@
+package daemon
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/xseman/pando/internal/proto"
+)
+
+// hostAdd is host.add: p.Name joins hosts once ssh reaches it without asking
+// and pando is there, copied there first with p.Install when it is not.
+func (d *Daemon) hostAdd(p proto.HostAddParams) error {
+	name := strings.TrimSpace(p.Name)
+	if h, _ := proto.SplitHost(name + ":x"); h != name {
+		return fmt.Errorf("%q is no host name", name)
+	}
+
+	d.mu.Lock()
+	hosts := slices.Clone(d.state.Settings.Hosts)
+	d.mu.Unlock()
+
+	if slices.Contains(hosts, name) {
+		return fmt.Errorf("%s is one of hosts already", name)
+	}
+
+	out, err := stdout(d.link.shell(name, `command -v pando >/dev/null && echo pando; uname -sm`))
+	if err != nil {
+		return fmt.Errorf("ssh %s: %w", name, err)
+	}
+
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if lines[0] != "pando" {
+		if !p.Install {
+			return fmt.Errorf("%s: %s", name, proto.NoPando)
+		}
+
+		if err := d.install(name, goSystem(lines[len(lines)-1])); err != nil {
+			return err
+		}
+	}
+
+	return d.setHosts(append(hosts, name))
+}
+
+// goSystem is uname -sm's answer, "Linux x86_64", as GOOS/GOARCH.
+func goSystem(uname string) string {
+	osName, arch, _ := strings.Cut(strings.ToLower(strings.TrimSpace(uname)), " ")
+	arch = cmp.Or(map[string]string{"x86_64": "amd64", "aarch64": "arm64", "armv7l": "arm", "i686": "386"}[arch], arch)
+
+	return osName + "/" + arch
+}
+
+// install copies this pando to ~/.local/bin on host, which runs system, the
+// same one: it never replaces one that is there.
+func (d *Daemon) install(host, system string) error {
+	if here := runtime.GOOS + "/" + runtime.GOARCH; system != here {
+		return fmt.Errorf("%s runs %s and this pando is built for %s: install pando there yourself", host, system, here)
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	f, err := os.Open(exe)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }() // read only
+
+	cmd := d.link.shell(host, `bin="$HOME/.local/bin"
+[ -e "$bin/pando" ] && { echo "$bin/pando is there already" >&2; exit 1; }
+mkdir -p "$bin" && cat >"$bin/pando.new" && chmod 755 "$bin/pando.new" && mv "$bin/pando.new" "$bin/pando"`)
+	cmd.Stdin = f
+
+	if _, err := stdout(cmd); err != nil {
+		return fmt.Errorf("installing pando on %s: %w", host, err)
+	}
+
+	return nil
+}
+
+// hostRemove is host.remove: name leaves hosts. Its sessions run on there.
+func (d *Daemon) hostRemove(name string) error {
+	d.mu.Lock()
+	hosts := slices.Clone(d.state.Settings.Hosts)
+	d.mu.Unlock()
+
+	i := slices.Index(hosts, name)
+	if i < 0 {
+		return fmt.Errorf("%s is not one of hosts", name)
+	}
+
+	return d.setHosts(slices.Delete(hosts, i, i+1))
+}
+
+// setHosts makes hosts the setting, in config.toml, and follows them at once.
+func (d *Daemon) setHosts(hosts []string) error {
+	raw, err := json.Marshal(map[string]any{"settings": map[string]any{"hosts": hosts}})
+	if err != nil {
+		return err
+	}
+
+	if _, err := d.setState(raw); err != nil {
+		return err
+	}
+
+	d.syncHosts()
+
+	return nil
+}
+
+// hostReconnect is host.reconnect: an unreachable host is tried again now,
+// not after the pause that grows with each failure.
+func (d *Daemon) hostReconnect(name string) error {
+	d.hostsMu.Lock()
+	r := d.hosts[name]
+	d.hostsMu.Unlock()
+
+	if r == nil {
+		return fmt.Errorf("%s is not one of hosts", name)
+	}
+
+	select {
+	case r.kick <- struct{}{}:
+	default: // one is waiting already
+	}
+
+	return nil
+}
+
+// hostFind is host.find: the machines Tailscale and ~/.ssh/config know that
+// hosts does not name, this one left out, by name.
+func (d *Daemon) hostFind() []proto.HostCandidate {
+	d.mu.Lock()
+	hosts := slices.Clone(d.state.Settings.Hosts)
+	d.mu.Unlock()
+
+	self, _ := os.Hostname()
+	self = strings.ToLower(strings.Split(self, ".")[0])
+
+	var found []proto.HostCandidate
+
+	ctx, cancel := context.WithTimeout(d.ctx, 3*time.Second)
+	defer cancel()
+
+	if home, err := os.UserHomeDir(); err == nil {
+		if b, err := os.ReadFile(filepath.Join(home, ".ssh", "config")); err == nil {
+			found = append(found, sshHosts(string(b))...)
+		}
+	}
+
+	if out, err := exec.CommandContext(ctx, "tailscale", "status", "--json").Output(); err == nil {
+		found = append(found, tailscalePeers(out)...)
+	}
+
+	var out []proto.HostCandidate
+
+	for _, c := range found {
+		if slices.Contains(hosts, c.Name) || strings.EqualFold(c.Name, self) {
+			continue
+		}
+
+		i := slices.IndexFunc(out, func(o proto.HostCandidate) bool { return o.Name == c.Name })
+		if i < 0 {
+			out = append(out, c)
+
+			continue
+		}
+
+		// Known to both: ssh's own address, read first, and Tailscale's word on whether it is up.
+		out[i].From += " · " + c.From
+		out[i].Addr = cmp.Or(out[i].Addr, c.Addr)
+		out[i].Offline = out[i].Offline || c.Offline
+	}
+
+	slices.SortStableFunc(out, func(a, b proto.HostCandidate) int { return cmp.Compare(a.Name, b.Name) })
+
+	return out
+}
+
+// tailscalePeers are the peers tailscale status --json lists that can run
+// pando, by their MagicDNS name: phones cannot.
+func tailscalePeers(b []byte) []proto.HostCandidate {
+	var st struct {
+		Peer map[string]struct {
+			HostName, DNSName, OS string
+			Online                bool
+		}
+	}
+
+	if json.Unmarshal(b, &st) != nil {
+		return nil
+	}
+
+	var out []proto.HostCandidate
+
+	for _, p := range st.Peer {
+		if p.OS == "iOS" || p.OS == "android" {
+			continue
+		}
+
+		name := strings.ToLower(cmp.Or(strings.Split(p.DNSName, ".")[0], p.HostName))
+		if h, _ := proto.SplitHost(name + ":x"); h != name {
+			continue
+		}
+
+		out = append(out, proto.HostCandidate{Name: name, Addr: strings.TrimSuffix(p.DNSName, "."), From: "Tailscale", Offline: !p.Online})
+	}
+
+	return out
+}
+
+// sshHosts are the Host names of an ssh config, a pattern's left out, each
+// with the user and host name its block gives. ponytail: an Include's
+// files are not read.
+func sshHosts(config string) []proto.HostCandidate {
+	type host struct{ name, user, hostname string }
+
+	var (
+		hosts []host
+		block []int // hosts' indexes the Host line being read names
+	)
+
+	sc := bufio.NewScanner(strings.NewReader(config))
+	for sc.Scan() {
+		key, val, _ := strings.Cut(strings.TrimSpace(sc.Text()), " ")
+		val = strings.Trim(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(val), "=")), `"`)
+
+		switch strings.ToLower(key) {
+		case "host":
+			block = nil
+
+			for name := range strings.FieldsSeq(val) {
+				if h, _ := proto.SplitHost(name + ":x"); h == name && !strings.ContainsAny(name, "*?!") {
+					block = append(block, len(hosts))
+					hosts = append(hosts, host{name: name})
+				}
+			}
+
+		case "match":
+			block = nil
+		case "user":
+			for _, i := range block {
+				hosts[i].user = val
+			}
+
+		case "hostname":
+			for _, i := range block {
+				hosts[i].hostname = val
+			}
+		}
+	}
+
+	out := make([]proto.HostCandidate, 0, len(hosts))
+
+	for _, h := range hosts {
+		addr := h.hostname
+		if h.user != "" {
+			addr = h.user + "@" + cmp.Or(h.hostname, h.name)
+		}
+
+		out = append(out, proto.HostCandidate{Name: h.name, Addr: addr, From: "ssh config"})
+	}
+
+	return out
+}
+
+// projectHost is project.host: the project at p.Path on p.Host, at the same
+// place under its home, made there when it is not from the branch its
+// checkout has out.
+func (d *Daemon) projectHost(p proto.ProjectHostParams) (string, error) {
+	fromHost, root := proto.SplitHost(p.Path)
+
+	from, err := d.side(fromHost)
+	if err != nil {
+		return "", err
+	}
+
+	to, err := d.side(p.Host)
+	if err != nil {
+		return "", err
+	}
+
+	if from.host == to.host {
+		return p.Path, nil
+	}
+
+	toRoot, ok := mapHome(root, from.home, to.home)
+	if !ok {
+		return "", fmt.Errorf("%s is outside the home directory: it has no place on %s", root, cmp.Or(to.host, "this machine"))
+	}
+
+	sn := snapshot{root: root}
+	sn.origin, _ = from.git(root, "remote", "get-url", "origin")
+	sn.mainBranch, _ = from.git(root, "symbolic-ref", "--short", "-q", "HEAD")
+	sn.mainRev, _ = from.git(root, "rev-parse", "-q", "--verify", "HEAD")
+
+	if !to.exists(toRoot + "/.git") {
+		switch {
+		case sn.mainRev == "":
+			return "", fmt.Errorf("%s has no commit to make it from", root)
+		case sn.mainBranch == "":
+			return "", fmt.Errorf("%s has no branch out to make it from", root)
+		}
+	}
+
+	made, err := to.repo(toRoot, sn.origin)
+	if err != nil {
+		return "", err
+	}
+
+	if made {
+		if err := d.bring(from, to, sn, "", root, toRoot, true); err != nil {
+			return "", errors.Join(fmt.Errorf("%s on %s", toRoot, cmp.Or(to.host, "this machine")), err)
+		}
+	}
+
+	_ = to.call("project.add", map[string]string{"path": toRoot}, nil) // listed there already
+
+	return proto.OnHost(to.host, toRoot), nil
+}

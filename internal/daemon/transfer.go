@@ -1033,19 +1033,27 @@ func (s side) branchOff(root string, sn *snapshot) (string, error) {
 
 // bring gets sn's commits, under ref, from from's repository to to's at
 // toRoot, through git on this machine; with main, one just made, its
-// project's checkout too.
+// project's checkout too. A ref of "" brings only that checkout.
 func (d *Daemon) bring(from, to side, sn snapshot, ref, dir, toRoot string, main bool) error {
 	var args []string
 
 	switch from.host {
 	case "":
-		args = []string{"push", "-q", "--no-verify", d.link.url(to.host, toRoot), sn.tree + ":" + ref}
+		args = []string{"push", "-q", "--no-verify", d.link.url(to.host, toRoot)}
+		if ref != "" {
+			args = append(args, sn.tree+":"+ref)
+		}
+
 		if main {
 			args = append(args, sn.mainRev+":refs/pando/main")
 		}
 
 	default:
-		args = []string{"fetch", "-q", "--no-tags", d.link.url(from.host, sn.root), ref + ":" + ref}
+		args = []string{"fetch", "-q", "--no-tags", d.link.url(from.host, sn.root)}
+		if ref != "" {
+			args = append(args, ref+":"+ref)
+		}
+
 		if main {
 			args = append(args, "refs/heads/"+sn.mainBranch+":refs/pando/main")
 		}

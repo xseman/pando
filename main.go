@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -57,6 +58,11 @@ const usage = `pando — terminal sidebar with agent sessions
                                 leaves it and forks a copy there; --check says what the
                                 move would meet and moves nothing
   pando host ls                 the machines in hosts: reached or why not
+  pando host find               machines Tailscale and ~/.ssh/config know, not in hosts yet
+  pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install copies
+                                this pando to its ~/.local/bin when it has none
+  pando host rm NAME | reconnect NAME
+  pando project host DIR HOST|local the project on that machine, made there from its branch
   pando session send ID TEXT... [--enter] [--wait]
   pando session keys ID KEY...  named keys, e.g. esc ctrl+c shift+tab
   pando session wait ID [--until idle|blocked|running|asleep|exited] [--match RE] [--timeout MS]
@@ -201,11 +207,7 @@ func run(args []string) error {
 	case "session", "s":
 		return session(rest)
 	case "host":
-		if arg(rest, 0, "ls") != "ls" {
-			return errors.New("host ls")
-		}
-
-		return printJSON("host.list", nil)
+		return host(rest)
 	}
 
 	// Not a command: pando DIR adds DIR to the projects and opens it, pando
@@ -384,6 +386,37 @@ func instances(w io.Writer, rest []string) error {
 	return nil
 }
 
+// ifLocal is the host a command names, "" for local, this machine.
+func ifLocal(host string) string {
+	if host == "local" {
+		return ""
+	}
+
+	return host
+}
+
+func host(rest []string) error {
+	name := arg(rest, 1, "")
+
+	switch arg(rest, 0, "ls") {
+	case "ls":
+		return printJSON("host.list", nil)
+	case "find":
+		return printJSON("host.find", nil)
+	case "add":
+		if name != "" {
+			return proto.Call("host.add", proto.HostAddParams{Name: name, Install: slices.Contains(rest, "--install")}, nil)
+		}
+
+	case "rm", "reconnect":
+		if name != "" {
+			return proto.Call(map[string]string{"rm": "host.remove", "reconnect": "host.reconnect"}[rest[0]], map[string]string{"name": name}, nil)
+		}
+	}
+
+	return errors.New("host ls | find | add NAME [--install] | rm NAME | reconnect NAME")
+}
+
 func project(rest []string) error {
 	switch arg(rest, 0, "ls") {
 	case "ls":
@@ -402,6 +435,19 @@ func project(rest []string) error {
 		return printJSON("project.add", map[string]string{"path": abs(arg(rest, 1, "."))})
 	case "rm":
 		return proto.Call("project.remove", map[string]string{"path": abs(arg(rest, 1, "."))}, nil)
+	case "host":
+		to := arg(rest, 2, "")
+		if to == "" {
+			return errors.New("project host DIR HOST|local")
+		}
+
+		path := arg(rest, 1, ".")
+		if h, _ := proto.SplitHost(path); h == "" {
+			path = abs(path)
+		}
+
+		return printJSON("project.host", proto.ProjectHostParams{Path: path, Host: ifLocal(to)})
+
 	case "move", "mv":
 		to, err := strconv.Atoi(arg(rest, 2, ""))
 		if err != nil {
@@ -411,7 +457,7 @@ func project(rest []string) error {
 		return proto.Call("project.move", proto.MoveParams{Path: abs(arg(rest, 1, ".")), To: to}, nil)
 	}
 
-	return errors.New("project add|rm [DIR] | move DIR INDEX | ls")
+	return errors.New("project add|rm [DIR] | move DIR INDEX | host DIR HOST | ls")
 }
 
 func workspace(rest []string) error {

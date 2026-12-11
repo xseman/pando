@@ -2190,21 +2190,37 @@ func (m *Model) worktreePicker(project string, resume bool) tea.Cmd {
 // a terminal, the shell a tab opens. The session ends when it exits. An
 // agent with profiles asks for the profile next.
 func (m *Model) harnessPicker(ws string) tea.Cmd {
+	host, _ := proto.SplitHost(ws)
+
+	return m.harnessPickerOn(ws, host)
+}
+
+// harnessPickerOn is harnessPicker with the session on host, "" for this
+// machine: in ws's place there (wsOn). With hosts reached, the machines are
+// the picker's tabs, ws's own picked first.
+func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
 	var items []item
 
-	for _, name := range m.harnesses() {
-		items = append(items, item{label: name, hint: strings.Join(m.st.Agents[name], " "), run: func(m *Model) tea.Cmd {
-			if m.profilePicker(ws, name, nil) {
+	wsHost, _ := proto.SplitHost(ws)
+	start := func(name string) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd {
+			if host != wsHost {
+				return m.startOn(ws, host, name, nil) // a profile here names a config on this machine
+			}
+
+			if name != "shell" && m.profilePicker(ws, name, nil) {
 				return nil
 			}
 
-			return m.newSession(ws, name, nil)
-		}})
+			return m.newSession(ws, name, nil) // the daemon picks the shell
+		}
 	}
 
-	items = append(items, item{label: "terminal", hint: cmp.Or(m.st.Settings.Shell, strings.Join(m.st.Agents["shell"], " ")), run: func(m *Model) tea.Cmd {
-		return m.newSession(ws, "shell", nil) // the daemon picks the shell
-	}})
+	for _, name := range m.harnesses() {
+		items = append(items, item{label: name, hint: strings.Join(m.st.Agents[name], " "), run: start(name)})
+	}
+
+	items = append(items, item{label: "terminal", hint: cmp.Or(m.st.Settings.Shell, strings.Join(m.st.Agents["shell"], " ")), run: start("shell")})
 
 	// The harnesses of the newest sessions come first, under their own
 	// heading, as quick open lists the files opened last.
@@ -2234,6 +2250,14 @@ func (m *Model) harnessPicker(ws string) tea.Cmd {
 	items = append(recent, items...)
 
 	m.modal = newPicker("New session in "+filepath.Base(ws), items)
+
+	tabs, hosts := m.machineTabs()
+	if len(tabs) > 1 {
+		_, note := m.wsOn(ws, host)
+		m.modal.tabs, m.modal.tab = tabs, max(slices.Index(hosts, host), 0)
+		m.modal.note = filepath.Base(ws) + ifElse(note == "", "", " · "+note)
+		m.modal.setTab = func(m *Model, i int) tea.Cmd { return m.harnessPickerOn(ws, hosts[i]) }
+	}
 
 	return nil
 }
@@ -3283,6 +3307,12 @@ func (a *agents) items(m *Model) []item {
 	if r != nil && r.project != "" && r.kind == agProject {
 		p := r.project
 		row = append(row, item{label: m.pinLabel(p), hint: "p", run: func(m *Model) tea.Cmd { return m.togglePin(p) }})
+	}
+
+	if r != nil && r.machine {
+		host := ifElse(r.when == thisMachine, "", strings.TrimPrefix(r.when, "@"))
+
+		row = append(row, item{label: "Machine Details", run: func(m *Model) tea.Cmd { return m.openMachines(host) }})
 	}
 
 	if r != nil && r.project != "" && r.kind == agProject && len(m.st.Projects) > 1 && a.projectMovable(m, r.project) {

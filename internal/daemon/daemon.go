@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -651,7 +652,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 	case "ping":
 		home, _ := os.UserHomeDir() // none known: another machine maps none of its paths
 
-		p := proto.Ping{Build: proto.BuildID(), Home: home, Env: configEnv()}
+		p := proto.Ping{Build: proto.BuildID(), Home: home, Env: configEnv(), System: runtime.GOOS + "/" + runtime.GOARCH, Version: update.Version}
 		if d.ln != nil {
 			p.Socket = d.ln.Addr().String()
 		}
@@ -660,6 +661,36 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 
 	case "host.list":
 		return d.hostList(), nil
+	case "host.find":
+		return d.hostFind(), nil
+	case "host.add":
+		p, err := parse[proto.HostAddParams](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return nil, d.hostAdd(p)
+
+	case "host.remove", "host.reconnect":
+		p, err := parse[struct{ Name string }](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		if method == "host.remove" {
+			return nil, d.hostRemove(p.Name)
+		}
+
+		return nil, d.hostReconnect(p.Name)
+
+	case "project.host":
+		p, err := parse[proto.ProjectHostParams](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return d.projectHost(p)
+
 	case "session.host":
 		p, err := parse[proto.SessionHostParams](raw)
 		if err != nil {

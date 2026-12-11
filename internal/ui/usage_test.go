@@ -201,7 +201,7 @@ func TestUsageTabs(t *testing.T) {
 		t.Fatalf("tabs %q", got)
 	}
 
-	if got := labels(22); !slices.Equal(got, []string{"Sessi", "Usage", "Custo"}) {
+	if got := labels(22); !slices.Equal(got, []string{"Sessio", "Usage", "Custom"}) { // the longest cut first
 		t.Fatalf("narrow tabs %q", got)
 	}
 

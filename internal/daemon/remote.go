@@ -27,9 +27,13 @@ type remote struct {
 	sock string        // where its daemon answers on this machine
 	stop chan struct{} // closed when it leaves hosts
 
+	kick chan struct{} // a send ends the wait before connecting again
+
 	state    string // connecting | connected | unreachable
 	err      string
 	home     string
+	system   string // GOOS/GOARCH of its pando
+	version  string
 	env      map[string]string // the agents' config variables its daemon runs with (proto.Ping)
 	sessions []proto.Session
 	wss      []proto.Workspace
@@ -195,7 +199,7 @@ func (d *Daemon) syncHosts() {
 
 	for _, name := range want {
 		if d.hosts[name] == nil {
-			r := &remote{name: name, sock: proto.HostSocket(name), stop: make(chan struct{}), state: "connecting"}
+			r := &remote{name: name, sock: proto.HostSocket(name), stop: make(chan struct{}), kick: make(chan struct{}, 1), state: "connecting"}
 			d.hosts[name] = r
 
 			go d.follow(r)
@@ -244,6 +248,11 @@ func (d *Daemon) follow(r *remote) {
 			return
 		case <-d.ctx.Done():
 			return
+		case <-r.kick:
+			wait = time.Second
+
+			continue
+
 		case <-time.After(wait):
 		}
 
@@ -288,7 +297,7 @@ func (d *Daemon) mirror(r *remote) error {
 	}()
 
 	d.hostsMu.Lock()
-	r.home, r.env = p.Home, p.Env
+	r.home, r.env, r.system, r.version = p.Home, p.Env, p.System, p.Version
 	d.hostsMu.Unlock()
 
 	if err := d.rereadSessions(r); err != nil {
@@ -374,7 +383,7 @@ func (d *Daemon) hostList() []proto.Host {
 	out := make([]proto.Host, 0, len(d.hostOrder))
 	for _, name := range d.hostOrder {
 		if r := d.hosts[name]; r != nil {
-			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Home: r.home})
+			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Home: r.home, System: r.system, Version: r.version})
 		}
 	}
 

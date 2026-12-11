@@ -36,10 +36,12 @@ type Response struct {
 // machine forwards that socket, maps paths through that home and finds those
 // agents' configs through those variables.
 type Ping struct {
-	Build  string            `json:"build"`
-	Socket string            `json:"socket"`
-	Home   string            `json:"home"`
-	Env    map[string]string `json:"env,omitempty"`
+	Build   string            `json:"build"`
+	Socket  string            `json:"socket"`
+	Home    string            `json:"home"`
+	Env     map[string]string `json:"env,omitempty"`
+	System  string            `json:"system,omitempty"` // GOOS/GOARCH
+	Version string            `json:"version,omitempty"`
 }
 
 // Event is pushed to subscribers. Kind is one of: state, workspaces,

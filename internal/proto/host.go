@@ -9,10 +9,42 @@ import (
 
 // Host is a machine in hosts, as host.list reports it.
 type Host struct {
-	Name  string `json:"name"`
-	State string `json:"state"`           // connecting | connected | unreachable
-	Error string `json:"error,omitempty"` // why it is unreachable: ssh's or its pando's last word
-	Home  string `json:"home,omitempty"`  // its home directory, which its paths are mapped through
+	Name    string `json:"name"`
+	State   string `json:"state"`             // connecting | connected | unreachable
+	Error   string `json:"error,omitempty"`   // why it is unreachable: ssh's or its pando's last word
+	Home    string `json:"home,omitempty"`    // its home directory, which its paths are mapped through
+	System  string `json:"system,omitempty"`  // GOOS/GOARCH of its pando, "" for one older than the field
+	Version string `json:"version,omitempty"` // its pando's release, dev for a build of its own
+}
+
+// HostAddParams is host.add: Name joins hosts once ssh reaches it without
+// asking and pando is there. Install copies this pando there first when
+// none is, to ~/.local/bin, if both run the same system.
+type HostAddParams struct {
+	Name    string `json:"name"`
+	Install bool   `json:"install,omitempty"`
+}
+
+// NoPando is the error host.add answers when the machine has no pando:
+// Install would put one there.
+const NoPando = "pando is not installed there"
+
+// HostCandidate is a machine host.find found that hosts does not name yet:
+// a Tailscale peer or a Host of ~/.ssh/config. Addr is how ssh reaches it.
+type HostCandidate struct {
+	Name    string `json:"name"`
+	Addr    string `json:"addr,omitempty"`
+	From    string `json:"from"`              // "Tailscale", "ssh config" or both
+	Offline bool   `json:"offline,omitempty"` // Tailscale says it is off
+}
+
+// ProjectHostParams is project.host: the project at Path, a checkout on
+// this machine or HOST:/path, on Host ("" for this machine) at the same
+// place under its home, made there from its checkout's branch when it is
+// not there yet. It answers with that project's path as listed here.
+type ProjectHostParams struct {
+	Path string `json:"path"`
+	Host string `json:"host"`
 }
 
 // SessionHostParams is session.host: session ID moves to Host, "" for this

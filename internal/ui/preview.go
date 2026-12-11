@@ -111,6 +111,7 @@ type preview struct {
 	entry   git.Entry
 	rev     string
 	set     *settingsPage // pvSettings: its section and row, which the tab's copies share
+	mach    *machinesPage // pvMachines: its row, the same
 	raw     string
 	err     string
 	bin     bool       // err is a binaryCard, with its Open with Default App button
@@ -244,10 +245,14 @@ func (p *preview) id() string {
 // like any other, but ⌃s asks where to put it.
 func (p *preview) untitled() bool { return p.kind == pvFile && p.path == "" }
 
+// page reports a tab that is a page of pando's own, Settings or Machines:
+// no file, nothing to read or wrap.
+func (p *preview) page() bool { return p.kind == pvSettings || p.kind == pvMachines }
+
 // label is the header's name and dimmed context, VS Code style.
 func (p *preview) label(ws string) (name, context string) {
 	switch p.kind {
-	case pvSettings:
+	case pvSettings, pvMachines:
 		return p.name, ""
 	case pvFile:
 		if p.untitled() {
@@ -1017,6 +1022,8 @@ func (m *Model) layTabs(w int) []edTab {
 		switch {
 		case e.kind == pvSettings:
 			icon = sg(icGear.s()+" ", dim)
+		case e.kind == pvMachines:
+			icon = sg(icRemote.s()+" ", dim)
 		case e.kind != pvShow:
 			icon = iconSeg(name, false, false)
 		}
@@ -1581,7 +1588,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 	switch p.kind {
 	case "":
 		return nil
-	case pvSettings: // nothing to read: the settings are the model's
+	case pvSettings, pvMachines: // nothing to read: the page is the model's
 		p.ready = true
 		return nil
 	}
@@ -3636,7 +3643,7 @@ func (p *preview) buttons(m *Model, w int) []rowAction {
 		add(icHistory, "Open Changes with Revision…", tea.KeyPressMsg{Code: 'H', Text: "H"})
 	}
 
-	if !p.scrollOnly(m) && p.kind != pvSettings { // last, so it keeps its place whatever else the kind shows
+	if !p.scrollOnly(m) && !p.page() { // last, so it keeps its place whatever else the kind shows
 		acts = append(acts, rowAction{g: icWrap, tip: "Toggle Word Wrap  alt+z", on: p.wrap, run: func(m *Model) tea.Cmd { return m.toggleWrap() }})
 	}
 
@@ -3653,6 +3660,8 @@ func (p *preview) hints(m *Model) string {
 		return fmt.Sprintf(" ⏎ show %d hidden lines  ↑↓ move  ] [ change%s  q close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
 	case p.kind == pvSettings:
 		return settingsHints()
+	case p.kind == pvMachines:
+		return machinesHints()
 	case m.peekH() > 0: // the References inline have the keys
 		return " ↑↓ move  ←→ fold  ⏎ open  o open and stay  esc close"
 	case p.empty(), !p.ready: // nothing yet to move to or act on
@@ -3797,6 +3806,8 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		switch {
 		case p.kind == pvSettings:
 			left = append(left, sg(icGear.s()+" ", dim))
+		case p.kind == pvMachines:
+			left = append(left, sg(icRemote.s()+" ", dim))
 		case p.kind != pvShow:
 			left = append(left, iconSeg(name, false, false))
 		}
@@ -3828,6 +3839,10 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 
 	if p.kind == pvSettings && p.set != nil {
 		return header, p.set.body(m, w, h), footer
+	}
+
+	if p.kind == pvMachines && p.mach != nil {
+		return header, p.mach.body(m, w, h), footer
 	}
 
 	if p.err != "" { // a card's first line, the file's name, in the text's color
@@ -4739,7 +4754,7 @@ func (p *preview) openHere(m *Model) tea.Cmd {
 // items are the preview's commands. Diffs of tracked files stage, unstage
 // or revert the selected lines, like VS Code's Stage Selected Ranges.
 func (p *preview) items(m *Model) []item {
-	if p.kind == pvSettings {
+	if p.page() {
 		return nil
 	}
 
@@ -4845,7 +4860,7 @@ func editorChord(code rune, mod tea.KeyMod) func(*Model) tea.Cmd {
 // keyItems are the editor's commands for the palette and [keys] alone, most
 // with keys of their own: the context menu would only grow long with them.
 func (p *preview) keyItems(_ *Model) []item {
-	if p.kind == pvSettings { // its items hold its keys
+	if p.page() { // its items hold its keys
 		return nil
 	}
 
@@ -5223,6 +5238,8 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case p.kind == pvSettings && p.set != nil:
 		return p.set.key(m, k)
+	case p.kind == pvMachines && p.mach != nil:
+		return p.mach.key(m, k)
 	}
 
 	p.hov = hover{seq: p.hov.seq + 1} // a key puts the hover away, as VS Code's
@@ -5523,6 +5540,10 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 	if p.kind == pvSettings && p.set != nil && y >= 0 {
 		return p.set.mouse(m, msg, x, y)
+	}
+
+	if p.kind == pvMachines && p.mach != nil && y >= 0 {
+		return p.mach.mouse(m, msg, x, y)
 	}
 
 	if p.bin && p.err != "" { // the card's button: down on it, up over it
