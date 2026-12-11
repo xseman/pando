@@ -2171,7 +2171,7 @@ func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
 				return m.startOn(ws, host, name, nil) // a profile here names a config on this machine
 			}
 
-			if name != "shell" && m.profilePicker(ws, name, nil) {
+			if name != "shell" && wsHost == "" && m.profilePicker(ws, name, nil) { // a host's session runs with its own config
 				return nil
 			}
 
@@ -2238,7 +2238,7 @@ func (m *Model) resumePicker(ws string) tea.Cmd {
 		}
 
 		items = append(items, item{label: name, hint: strings.Join(cmd, " "), run: func(m *Model) tea.Cmd {
-			if m.profilePicker(ws, name, cmd) {
+			if host, _ := proto.SplitHost(ws); host == "" && m.profilePicker(ws, name, cmd) {
 				return nil
 			}
 
@@ -2408,7 +2408,17 @@ func profileNames(profiles []profile) []string {
 // another profile: the daemon knows which conversation it has open and how
 // to continue that one, and its agent has more than one config.
 func (m *Model) canMove(s *proto.Session) bool {
-	return s != nil && s.Conversation != nil && len(m.st.ResumeID[s.Conversation.Agent]) > 0 && len(m.profiles(s.Conversation.Agent)) > 1
+	if s == nil {
+		return false
+	}
+
+	// A profile names a config on this machine: a host's session runs with
+	// its own there.
+	if host, _ := proto.SplitHost(s.ID); host != "" {
+		return false
+	}
+
+	return s.Conversation != nil && len(m.st.ResumeID[s.Conversation.Agent]) > 0 && len(m.profiles(s.Conversation.Agent)) > 1
 }
 
 // runsWith is the config session s's agent runs in, sorted: what the

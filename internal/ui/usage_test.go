@@ -385,6 +385,15 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
 	}
 
+	// A host's session runs with its own config there: no profile of this
+	// machine's is its to move to.
+	remote := m.sessions[0]
+	remote.ID = "box:" + remote.ID
+
+	if m.canMove(&remote) {
+		t.Fatal("a host's session moves to a profile of this machine")
+	}
+
 	// A profile is told by all it sets, not by its config alone: one that
 	// sets no config is not the default, and a session in it can go there.
 	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"fast": {"ANTHROPIC_MODEL=x"}}}
