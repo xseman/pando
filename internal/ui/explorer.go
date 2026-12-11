@@ -394,6 +394,12 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 // action maps the shared key/menu actions on the selected node.
 func (e *explorer) action(key string) func(m *Model) tea.Cmd {
+	// A host's worktree is box:/path: as a local path it would make files
+	// in this machine's working directory.
+	if host, _ := proto.SplitHost(e.root); host != "" {
+		return func(*Model) tea.Cmd { return flash("Explorer does not reach "+host+"'s files yet", true) }
+	}
+
 	n, dir := e.selected(), e.target()
 
 	switch key {

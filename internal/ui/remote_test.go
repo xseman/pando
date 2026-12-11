@@ -401,6 +401,14 @@ func TestHostSessionMarked(t *testing.T) {
 		t.Fatalf("a session here is marked: %q", label)
 	}
 
+	t.Chdir(t.TempDir())
+
+	cmd := m.ex.action("n")(m)
+
+	if msg, ok := cmd().(flashMsg); m.modal != nil || !ok || !strings.Contains(msg.text, "does not reach box") {
+		t.Fatalf("New File in box's worktree: %+v, %v", m.modal, msg)
+	}
+
 	_ = m.switchSession(m.sessions[0].ID)
 
 	if title := m.mainTitle(); strings.Contains(title, "@") {
