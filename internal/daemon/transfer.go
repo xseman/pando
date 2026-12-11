@@ -186,10 +186,20 @@ mkdir -p "$1" && git init -q "$1" && echo made`, root)
 	}
 
 	if origin != "" {
-		_, err = s.git(root, "remote", "add", "origin", origin)
+		if _, err := s.git(root, "remote", "add", "origin", origin); err != nil {
+			s.unmake(root)
+
+			return false, err
+		}
 	}
 
-	return true, err
+	return true, nil
+}
+
+// unmake takes away the repository repo made at root when what fills it
+// failed: left empty, the next try would take it for the project.
+func (s side) unmake(root string) {
+	_, _ = s.run(`rm -rf -- "$1"`, root) // repo made it in an empty place: nothing else is in it
 }
 
 // restore lays snapshot sn into worktree dir of the repository at root: a
@@ -901,6 +911,10 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 
 	main := made && sn.mainBranch != "" && sn.mainRev != "" && (copied || sn.root != dir) // a moved session's own checkout is laid by restore
 	if err := d.bring(from, to, sn, ref, dir, toRoot, main); err != nil {
+		if made {
+			to.unmake(toRoot)
+		}
+
 		return proto.Session{}, err
 	}
 

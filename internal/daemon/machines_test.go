@@ -174,6 +174,23 @@ func TestProjectHost(t *testing.T) {
 
 	there := filepath.Join(homeB, "src", "p")
 
+	// A repository made there that refuses every push: what fills it fails,
+	// and what was made for it goes again.
+	refuse := t.TempDir()
+	mustWrite(t, filepath.Join(refuse, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n")
+	_ = os.Chmod(filepath.Join(refuse, "hooks", "pre-receive"), 0o755)
+	t.Setenv("GIT_TEMPLATE_DIR", refuse)
+
+	if err := proto.Call("project.host", proto.ProjectHostParams{Path: proj, Host: "box"}, nil); err == nil {
+		t.Fatal("project.host into a repository that refuses the push")
+	}
+
+	if _, err := os.Stat(there); !os.IsNotExist(err) {
+		t.Fatalf("a failed project.host left %s: %v", there, err)
+	}
+
+	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
+
 	for range 2 {
 		var got string
 		call(t, "project.host", proto.ProjectHostParams{Path: proj, Host: "box"}, &got)

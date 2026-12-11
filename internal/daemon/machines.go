@@ -323,6 +323,8 @@ func (d *Daemon) projectHost(p proto.ProjectHostParams) (string, error) {
 
 	if made {
 		if err := d.bring(from, to, sn, "", root, toRoot, true); err != nil {
+			to.unmake(toRoot)
+
 			return "", errors.Join(fmt.Errorf("%s on %s", toRoot, cmp.Or(to.host, "this machine")), err)
 		}
 	}
