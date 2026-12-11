@@ -272,8 +272,23 @@ its background job and its `claude attach` together.
 ## Other machines
 
 `hosts` in `config.toml` names ssh destinations whose pando this one follows:
-`pando set hosts '["box", "me@build.lan"]'`. Each needs pando on its `PATH` or
-in `~/.local/bin`, and ssh that asks nothing (a key, a known host key).
+`pando host add box`, or `pando set hosts '["box", "me@build.lan"]'`. Each
+needs pando on its `PATH` or in `~/.local/bin`, and ssh that asks nothing (a
+key, a known host key).
+
+- _Machines_, a tab in Sessions' header once a host is set, lists each
+  machine's state, why one is out of reach, and `+ Add Machine…`. `⏎` opens the
+  Machines page (also `F10` → Machines, `ctrl+p` → Open Machines): the machines'
+  system, pando version and sessions, the selected one's projects with
+  _New Session_, _Reconnect_ and _Remove…_, and machines from Tailscale and
+  `~/.ssh/config` that can be added. One without pando offers _Install and
+  Add_, which copies this pando to its `~/.local/bin` after a yes, only to a
+  machine of the same system.
+  `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME`.
+- A new session's picker has a tab per machine reached (`⇥`): the session
+  starts in the same worktree there, else in its project's checkout there, or
+  the project is made there first from this one's history
+  (`pando project host DIR box`).
 
 - Sessions lists _This Machine_, then a heading per host with its own projects;
   a host out of reach says `unreachable`. Grouped by Time or State, a host's

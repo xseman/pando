@@ -434,6 +434,17 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   `~/.local/bin` on `PATH`.
 - A host's worktrees list under its own projects, `host:/path`, even one at the
   same place as a project here: the two are tied only by a move or a copy.
+- A routed `session.new` or `workspace.new` rereads the host's list before it
+  answers, so a client switching to what it made finds it here.
+- `host.add` (`machines.go`) asks the machine `command -v pando; uname -sm`
+  over ssh; without pando it fails with `proto.NoPando`, and with `install`
+  copies this binary there through stdin (`~/.local/bin/pando.new`, then
+  `mv`), refused for another system or over a pando already there.
+  `host.remove`, `host.reconnect` (a kick to `follow`), and `host.find`:
+  `tailscale status --json` and `~/.ssh/config` (no `Include`), less the hosts
+  and this machine.
+- `project.host` makes a project on another machine as a move does (`repo`,
+  `bring` with no branch) and adds it there.
 - Its `ping` names its home and the agents' config variables its daemon runs
   with (`configEnv`): a move finds the agent's config there through them, as
   the agent it starts there does, else under that home.

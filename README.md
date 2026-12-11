@@ -46,7 +46,7 @@ Every GIF below is pando itself, recorded by `make demo`.
 
 ### Agents in worktrees
 
-Projects → worktrees → sessions, one agent per branch. Sessions shows each one's state as it changes: working, waiting for a yes, done. Subagents and recurring jobs list under their session; an unused one sleeps until opened. Other machines over ssh list their own sessions, and a session moves to one with its changes and its claude conversation.
+Projects → worktrees → sessions, one agent per branch. Sessions shows each one's state as it changes: working, waiting for a yes, done. Subagents and recurring jobs list under their session; an unused one sleeps until opened. Other machines over ssh list their own sessions, a new session starts on any of them, and a session moves to one with its changes and its claude conversation. The Machines page adds a machine found on Tailscale or in `~/.ssh/config`.
 
 [Docs →](docs/usage.md#sessions) · [Other machines →](docs/usage.md#other-machines)
 
