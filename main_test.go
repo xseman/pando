@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 	"github.com/creack/pty"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
@@ -108,7 +108,7 @@ func TestE2E(t *testing.T) {
 
 	var mu sync.Mutex
 
-	emu := vt.NewEmulator(100, 30)
+	emu := cvt.NewEmulator(100, 30)
 	go func() { _, _ = io.Copy(f, emu) }() // answers the TUI's terminal queries
 	go func() {
 		buf := make([]byte, 64*1024)

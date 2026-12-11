@@ -107,7 +107,7 @@ func kittyID() int {
 }
 
 // kittyFilter takes the kitty graphics commands out of a session's output,
-// across reads: vt would drop them, and its parser keeps 64 KiB of a string.
+// across reads: cvt would drop them, and its parser keeps 64 KiB of a string.
 type kittyFilter struct {
 	held []byte // the ESC or ESC _ a read ended in, which may open a command
 	body []byte // the command a read ended in, so far
@@ -269,7 +269,7 @@ func (s *session) kitty(body []byte) {
 	}
 }
 
-// reply writes an answer to the app, after anything vt answered before it.
+// reply writes an answer to the app, after anything cvt answered before it.
 // Callers hold s.mu.
 func (s *session) reply(answer string) {
 	_, _ = io.WriteString(s.emu.InputPipe(), answer) // an app that has exited asks nothing
@@ -513,7 +513,7 @@ func kittyBlank(text string) string {
 
 // windowReport answers an app that asks the size of its cell (XTWINOPS 16)
 // or its text area (14) in pixels, which it sizes its images by, with the
-// cell of the client that draws them; vt answers neither.
+// cell of the client that draws them; cvt answers neither.
 func (s *session) windowReport(params ansi.Params) bool {
 	op, _, _ := params.Param(0, 0)
 	cell, drawn := kittyCell()

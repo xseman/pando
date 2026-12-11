@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/vt"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
 )
@@ -2123,7 +2123,7 @@ func TestCursorStyle(t *testing.T) {
 
 // TestXtermKey checks every special key with every modifier set a terminal
 // can send: what xtermKey writes decodes back to the same key, the way the
-// app in the session reads it, and what it leaves is what vt encodes itself.
+// app in the session reads it, and what it leaves is what cvt encodes itself.
 func TestXtermKey(t *testing.T) {
 	var d uv.EventDecoder
 
@@ -2149,37 +2149,37 @@ func TestXtermKey(t *testing.T) {
 
 		for _, mod := range []uv.KeyMod{0, uv.ModAlt} {
 			if _, ok := xtermKey(code, mod); ok {
-				t.Fatalf("key %d mod %d is vt's to encode", code, mod)
+				t.Fatalf("key %d mod %d is cvt's to encode", code, mod)
 			}
 		}
 	}
 
 	if _, ok := xtermKey('a', uv.ModCtrl); ok {
-		t.Fatal("ctrl+a is a control byte, vt's to send")
+		t.Fatal("ctrl+a is a control byte, cvt's to send")
 	}
 
 	if _, ok := xtermKey(uv.KeyTab, uv.ModShift); ok {
-		t.Fatal("shift+tab is vt's CSI Z")
+		t.Fatal("shift+tab is cvt's CSI Z")
 	}
 }
 
 // testSession is a session with no process: an emulator cols x rows and
 // the scrollback it keeps, as spawn sets it up.
 func testSession(cols, rows int) *session {
-	s := &session{emu: vt.NewEmulator(cols, rows), mouse: map[int]bool{}, exited: true}
+	s := &session{emu: cvt.NewEmulator(cols, rows), mouse: map[int]bool{}, exited: true}
 	s.keepBack()
 
 	return s
 }
 
-// TestParserBuffer keeps the parser's string buffer at parserData: vt's own
+// TestParserBuffer keeps the parser's string buffer at parserData: cvt's own
 // 4 MiB would come back without a word if its layout moved the field.
 func TestParserBuffer(t *testing.T) {
 	s := testSession(80, 24)
 
 	data := reflect.ValueOf(s.emu).Elem().FieldByName("parser").Elem().FieldByName("data")
 	if !data.IsValid() {
-		t.Fatal("vt's parser has no data buffer where smallParser looks")
+		t.Fatal("cvt's parser has no data buffer where smallParser looks")
 	}
 
 	if data.Cap() != parserData {
@@ -2193,7 +2193,7 @@ func TestScrolledPageStays(t *testing.T) {
 	s := testSession(20, 4)
 
 	n := 0
-	write := func(lines int) { // in writes of 1000 lines: vt holds at most scrollMax between drains
+	write := func(lines int) { // in writes of 1000 lines: cvt holds at most scrollMax between drains
 		for lines > 0 {
 			var b strings.Builder
 			for range min(lines, 1000) {
@@ -2226,8 +2226,8 @@ func TestScrolledPageStays(t *testing.T) {
 }
 
 // TestScrollbackMemory bounds what a session's full scrollback costs: rows
-// of vt's cells took 110 MiB, the rows rendered take a few. An app scrolling
-// on the alternate screen keeps none, as vt would 100 MiB of them.
+// of cvt's cells took 110 MiB, the rows rendered take a few. An app scrolling
+// on the alternate screen keeps none, as cvt would 100 MiB of them.
 func TestScrollbackMemory(t *testing.T) {
 	heap := func() uint64 {
 		runtime.GC()

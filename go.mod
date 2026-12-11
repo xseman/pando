@@ -4,13 +4,13 @@ go 1.26.7
 
 require (
 	charm.land/bubbles/v2 v2.2.1
-	charm.land/bubbletea/v2 v2.1.1
+	charm.land/bubbletea/v2 v2.3.0
+	charm.land/cvt v1.0.0
 	charm.land/lipgloss/v2 v2.0.6
 	github.com/BurntSushi/toml v1.6.0
 	github.com/alecthomas/chroma/v2 v2.27.0
-	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
-	github.com/charmbracelet/x/ansi v0.11.9
-	github.com/charmbracelet/x/vt v0.1.1
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
+	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/creack/pty v1.1.24
 	github.com/yuin/goldmark v1.8.2
 	golang.org/x/sys v0.47.0
@@ -18,6 +18,7 @@ require (
 
 require (
 	github.com/atotto/clipboard v0.1.4 // indirect
+	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
@@ -34,10 +35,12 @@ require (
 	golang.org/x/sync v0.22.0 // indirect
 )
 
-// Forks until upstream takes them: ultraviolet moves whole lines on a scroll,
-// vt hands scrolled-off lines to a sink (docs/01-architecture.md). Pinned to
-// the version required above, so a go.work using local clones still wins.
+// ultraviolet: a fork until upstream takes it, it moves whole lines on a
+// scroll (docs/01-architecture.md). Pinned to the version required above, so a
+// go.work using local clones still wins.
+// cvt: main, which has the scrollback sink. Its v1.0.0 tag is off main, so a
+// pseudo-version of main sorts below it; drop this once a release has the sink.
 replace (
-	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 => github.com/xseman/ultraviolet v0.0.0-20261105130557-446999fe9388
-	github.com/charmbracelet/x/vt v0.1.1 => github.com/xseman/x/vt v0.0.0-20261201143931-c035e7983571
+	charm.land/cvt v1.0.0 => charm.land/cvt v0.0.0-20261211112236-b3bea771ae12
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 => github.com/xseman/ultraviolet v0.0.0-20261211113119-dab6c2df76dd
 )

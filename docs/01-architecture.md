@@ -22,7 +22,7 @@ Killing a TUI never kills a session.
  │ daemon: pando serve      state.json · config.toml    │
  │  500 ms ticker: status, foreground, resume, config   │
  │  session ── PTY ── shell ── claude / codex / …       │
- │     └─ vt.Emulator: screen; scrollback: 10 000 rows  │
+ │     └─ cvt.Emulator: screen; scrollback: 10 000 rows │
  │  broadcast ──▶ every subscribe connection            │
  └──────────────────────────┬───────────────────────────┘
                             │ claude attach JOB, run in a PTY
@@ -112,7 +112,7 @@ driving the API.
 
 ## Sessions
 
-- Each session is a process on a `term` and a `vt.Emulator`, one mutex each,
+- Each session is a process on a `term` and a `cvt.Emulator`, one mutex each,
   with `PANDO_SESSION=<id>` and `PANDO_RUNTIME_DIR` set and `NO_COLOR` dropped.
   The `term` is a `creack/pty` pty (`os_unix.go`), on Windows a pseudo console
   (ConPTY, `os_windows.go`).
@@ -133,8 +133,8 @@ driving the API.
   yields to the next. A kill is no failure: the session stays gone.
 - Sessions resolve by id, by name (unique among live sessions), or an
   unambiguous prefix. Shells given a `parent` die with that session.
-- `xtermKey` encodes modified special keys vt drops (`ctrl+←`).
-- A DECSCUSR the app sends is kept as sent, 0 included (vt reads it as 1),
+- `xtermKey` encodes modified special keys cvt drops (`ctrl+←`).
+- A DECSCUSR the app sends is kept as sent, 0 included (cvt reads it as 1),
   one for both screens as in xterm: `Screen.CursorStyle`.
 - Attention: bell, OSC 9/777, or, unseen, turning blocked or exited or
   ending a burst of 3 s or more.
@@ -166,20 +166,19 @@ and sends `sessions`. Its `scroll` counts back from the bottom;
 sends it back as `pushed` gets the page moved up by those pushed since, so a
 scrolled page stays on its text.
 
-The scrollback is pando's, not vt's: vt hands each row it scrolls off the
+The scrollback is pando's, not cvt's: cvt hands each row it scrolls off the
 main screen to `session.back` (`Scrollback.SetSink`), rendered straight from
-the screen's cells (~150 B a row against ~11 KB of vt's 112-byte cells, never
+the screen's cells (~150 B a row against ~11 KB of cvt's 112-byte cells, never
 copied), and `drain` keeps the last 10 000 after each write or resize; ED 3
-clears it. vt's alternate screen keeps a scrollback of its own that nothing
-shows; `noAltScrollback` drops it by reflection, as vt has no setter
+clears it. cvt's alternate screen keeps a scrollback of its own that nothing
+shows; `noAltScrollback` drops it by reflection, as cvt has no setter
 (`TestScrollbackMemory` fails if that stops working). `smallParser` cuts
-vt's 4 MiB OSC/DCS buffer per emulator to 64 KiB the same way
+cvt's 4 MiB OSC/DCS buffer per emulator to 64 KiB the same way
 (`TestParserBuffer`): it counted twice over toward the GC target.
 
-vt and ultraviolet come from forks (`replace` in `go.mod`, upstream PRs
-open): ultraviolet moves whole lines on a full-width scroll instead of their
-cells, vt gives the sink above and prints ASCII without an allocation per
-character. Output costs a sixth of the CPU it did.
+ultraviolet comes from a fork (`replace` in `go.mod`, upstream PR open): it
+moves whole lines on a full-width scroll instead of their cells. cvt is pinned
+to its main for the sink above. Output costs a sixth of the CPU it did.
 
 ## Status
 
