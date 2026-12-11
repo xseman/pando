@@ -312,7 +312,8 @@ it, its pando would stop with the last ssh session.
   same. While it moves, its row says `→ box` and it cannot be woken.
 - The project goes to the same place under the home directory there; when it
   is not there, it is made from this one's history over ssh.
-- A move back over a worktree changed since the session left is refused.
+- A move back over a worktree changed since the session left is refused, and
+  so is one that brings a file the worktree there ignores and has its own of.
 - A file dropped into a host's session is copied to `~/.cache/pando/drop/<id>/`
   there, and that path is pasted. A path the host has too, one copied from
   its screen, is pasted as it is.

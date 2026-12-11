@@ -678,6 +678,44 @@ func TestMoveHostKeepsCommits(t *testing.T) {
 	}
 }
 
+// TestMoveHostKeepsIgnored: a move back that brings a file ignored here,
+// committed there, is refused: git would write over this machine's own.
+func TestMoveHostKeepsIgnored(t *testing.T) {
+	needProc(t)
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+
+	_, _, _, _ = twoMachines(t)
+	home := os.Getenv("HOME")
+
+	proj, wt := filepath.Join(home, "src", "p"), filepath.Join(home, "wt", "feat")
+	mustWrite(t, filepath.Join(proj, ".gitignore"), ".env\n")
+	mustGit(t, proj, "init", "-q", "-b", "main")
+	mustGit(t, proj, "add", ".")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one")
+	mustGit(t, proj, "worktree", "add", "-q", "-b", "feat", wt)
+	mustWrite(t, filepath.Join(wt, ".env"), "mine\n")
+
+	var s, moved proto.Session
+	call(t, "session.new", map[string]any{"workspace": wt, "cmd": []string{"sleep", "300"}}, &s)
+	call(t, "session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, &moved)
+
+	_, there := proto.SplitHost(moved.Workspace)
+	mustWrite(t, filepath.Join(there, ".env"), "theirs\n")
+	mustGit(t, there, "add", "-f", ".env")
+	mustGit(t, there, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "env")
+
+	err := proto.Call("session.host", proto.SessionHostParams{ID: moved.ID, Host: "local"}, nil)
+
+	if err == nil || !strings.Contains(err.Error(), "ignored") {
+		t.Fatalf("a move back over an ignored file: %v", err)
+	}
+
+	if got := mustRead(t, filepath.Join(wt, ".env")); got != "mine\n" {
+		t.Fatalf(".env here reads %q", got)
+	}
+}
+
 // TestMoveHostRetries: a move that fails once its worktree is laid there
 // leaves that worktree so the next try lays it again.
 func TestMoveHostRetries(t *testing.T) {

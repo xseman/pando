@@ -254,6 +254,18 @@ func (s side) restoreInto(dir, root string, sn snapshot) error {
 		return err
 	}
 
+	// git's read-tree -u writes over an ignored file in its way, and an
+	// ignored file is no change untouched sees: one the session brings
+	// would take the place of this one's, say a .env it committed there.
+	added, _ := s.git(dir, "diff-tree", "-r", "--name-only", "--diff-filter=A", now, sn.tree)
+	ignored, _ := s.git(dir, "ls-files", "-o", "-i", "--exclude-standard")
+
+	for f := range strings.Lines(ignored) {
+		if f = strings.TrimSuffix(f, "\n"); slices.Contains(strings.Split(added, "\n"), f) {
+			return fmt.Errorf("%s is ignored in %s and the session brings its own: move it away first", f, dir)
+		}
+	}
+
 	if clean { // and no commit made since that the session lacks
 		if _, err := s.git(dir, "merge-base", "--is-ancestor", head, sn.head); err != nil {
 			return fmt.Errorf("%s has commits the session's branch lacks: merge them into it first", dir)
