@@ -2103,7 +2103,16 @@ func (a *agents) newSession(m *Model, r *agRow) tea.Cmd {
 		return m.worktreePicker(r.project, false)
 	}
 
+	if r != nil && r.machine { // on that machine, in the worktree on screen's place there
+		return m.harnessPickerOn(m.workspaceFor(r), machineHost(r))
+	}
+
 	return m.harnessPicker(m.workspaceFor(r))
+}
+
+// machineHost is the host a machine heading r stands for, "" for this one.
+func machineHost(r *agRow) string {
+	return ifElse(r.when == thisMachine, "", strings.TrimPrefix(r.when, "@"))
 }
 
 // resume is the header's Resume: in row r's worktree, as newSession's; a
@@ -3302,7 +3311,7 @@ func (a *agents) items(m *Model) []item {
 	}
 
 	if r != nil && r.machine {
-		host := ifElse(r.when == thisMachine, "", strings.TrimPrefix(r.when, "@"))
+		host := machineHost(r)
 
 		row = append(row, item{label: "Machine Details", run: func(m *Model) tea.Cmd { return m.openMachines(host) }})
 	}

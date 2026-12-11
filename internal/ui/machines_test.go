@@ -149,6 +149,15 @@ func TestNewSessionOnMachine(t *testing.T) {
 		t.Fatalf("the picker's tabs: %+v", m.modal)
 	}
 
+	head := slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.machine && r.when == "@box" })
+	m.modal = nil
+	m.ag.l.sel = head
+	m.ag.key(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
+
+	if m.modal == nil || m.modal.tab != 1 {
+		t.Fatalf("n on box's heading: %+v", m.modal)
+	}
+
 	_ = m.modal.setTab(m, 1)
 
 	if !strings.Contains(m.modal.note, "on box") {
