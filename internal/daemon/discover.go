@@ -38,6 +38,24 @@ var configMarks = map[string]configMark{
 	"gemini":  {"GEMINI_CLI_HOME", "", ".gemini/google_accounts.json", "active"},
 }
 
+// configEnv are configMarks' variables as this process's environment sets
+// them, nil for none.
+func configEnv() map[string]string {
+	var env map[string]string
+
+	for _, m := range configMarks {
+		if v := os.Getenv(m.key); v != "" {
+			if env == nil {
+				env = map[string]string{}
+			}
+
+			env[m.key] = v
+		}
+	}
+
+	return env
+}
+
 // scanDepth is how many directories under the home directory a config
 // directory is looked for: ~/a/b/c at 3.
 const scanDepth = 3
@@ -58,6 +76,11 @@ var scanSkip = []string{
 func accountID(dir string, m configMark) string {
 	b, _ := os.ReadFile(filepath.Join(dir, m.file)) // none reads as no sign-in
 
+	return accountIn(b, m)
+}
+
+// accountIn is the account m's file, read as b, is of; "" for none.
+func accountIn(b []byte, m configMark) string {
 	var lines []string
 
 	for l := range strings.Lines(string(b)) { // Copilot heads its config.json with // comments

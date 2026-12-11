@@ -363,10 +363,13 @@ local id. `pando host ls` says which hosts are reached.
 pando session host ID box            # move it there: changes, branch, claude's conversation
 pando session host box:ID local      # and back; refused over changes made here since
 pando session host ID box --copy     # leave it running, start a copy on a branch of its own
+pando session host ID box --check    # what the move would meet: blocks refuse it, warns are its cost
 ```
 
 Move or copy a session only when the user asked for it: a move ends the
-session here, and another agent than claude starts there afresh.
+session here, and another agent than claude starts there afresh. Run
+`--check` first and tell the user its warns before moving; a move with
+blocks is refused and leaves the session as it was.
 
 ## Closing yourself
 

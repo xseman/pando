@@ -263,8 +263,17 @@ func (d *Daemon) wakeSession(id string) (proto.Session, error) {
 		return proto.Session{}, err
 	}
 
+	id = s.info().ID
+
+	d.hostsMu.Lock() // never under mu
+	carried := d.carrying[id]
+	d.hostsMu.Unlock()
+
+	if carried {
+		return s.info(), fmt.Errorf("session %s is moving to another machine: wait for it to arrive", id)
+	}
+
 	d.mu.Lock()
-	id = s.spec.ID
 
 	if d.moving[id] {
 		d.mu.Unlock()

@@ -51,9 +51,11 @@ const usage = `pando — terminal sidebar with agent sessions
   pando session ls | get ID | kill ID | switch ID | rename ID [NAME...] | move ID OTHER
   pando session sleep ID | wake ID   stop its process to free memory | bring its agent back
   pando session profile ID NAME [--send TEXT]   move its agent to profile NAME, then submit TEXT
-  pando session host ID HOST|local [--copy]   move it to a machine in hosts, or back
-                                here, with its worktree's changes and its claude
-                                conversation; --copy leaves it and forks a copy there
+  pando session host ID HOST|local [--copy] [--check]
+                                move it to a machine in hosts, or back here, with its
+                                worktree's changes and its claude conversation; --copy
+                                leaves it and forks a copy there; --check says what the
+                                move would meet and moves nothing
   pando host ls                 the machines in hosts: reached or why not
   pando session send ID TEXT... [--enter] [--wait]
   pando session keys ID KEY...  named keys, e.g. esc ctrl+c shift+tab
@@ -504,6 +506,7 @@ func session(rest []string) error {
 	lines := fs.Int("lines", 0, "keep only the last N lines")
 	send := fs.String("send", "", "text profile submits once the agent is back at its prompt")
 	copySession := fs.Bool("copy", false, "host: leave the session running and start a copy there")
+	checkHost := fs.Bool("check", false, "host: say what the move would meet, and move nothing")
 
 	pos, err := parse(fs, rest[min(1, len(rest)):])
 	if err != nil {
@@ -553,10 +556,10 @@ func session(rest []string) error {
 
 	case "host":
 		if len(pos) != 2 {
-			return errors.New("session host ID HOST [--copy] (a machine in hosts, or local for this one)")
+			return errors.New("session host ID HOST [--copy] [--check] (a machine in hosts, or local for this one)")
 		}
 
-		return printJSON("session.host", proto.SessionHostParams{ID: pos[0], Host: pos[1], Copy: *copySession})
+		return printJSON("session.host", proto.SessionHostParams{ID: pos[0], Host: pos[1], Copy: *copySession, Check: *checkHost})
 
 	case "rename": // no name: named by what runs in it again
 		return proto.Call("session.rename", map[string]string{"id": arg(pos, 0, ""), "name": strings.Join(pos[min(1, len(pos)):], " ")}, nil)

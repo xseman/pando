@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/xseman/pando/internal/proto"
@@ -19,6 +20,7 @@ import (
 type side struct {
 	host string // "" for this machine
 	home string
+	env  map[string]string // the agents' config variables its daemon runs with
 	call func(method string, params, result any) error
 	sh   func(script string, args ...string) *exec.Cmd // sh running script with args as $1… there
 }
@@ -27,7 +29,7 @@ type side struct {
 func (d *Daemon) here() side {
 	home, _ := os.UserHomeDir()
 
-	return side{home: home, call: d.callHere, sh: func(script string, args ...string) *exec.Cmd {
+	return side{home: home, env: configEnv(), call: d.callHere, sh: func(script string, args ...string) *exec.Cmd {
 		return exec.Command("sh", append([]string{"-c", script, "sh"}, args...)...)
 	}}
 }
@@ -42,9 +44,13 @@ func (d *Daemon) side(name string) (side, error) {
 	d.hostsMu.Lock()
 	r := d.hosts[name]
 
-	var state, why, home string
+	var (
+		state, why, home string
+		env              map[string]string
+	)
+
 	if r != nil {
-		state, why, home = r.state, r.err, r.home
+		state, why, home, env = r.state, r.err, r.home, r.env
 	}
 	d.hostsMu.Unlock()
 
@@ -56,7 +62,7 @@ func (d *Daemon) side(name string) (side, error) {
 	}
 
 	return side{
-		host: name, home: home,
+		host: name, home: home, env: env,
 		call: func(method string, params, result any) error { return proto.CallAt(r.sock, method, params, result) },
 		sh:   func(script string, args ...string) *exec.Cmd { return d.link.shell(name, script, args...) },
 	}, nil
@@ -233,41 +239,15 @@ func (s side) restore(dir, root string, sn snapshot) error {
 // repository's empty checkout, the worktree as the session left it, or a
 // clean one on its branch. Changes made since are not overwritten.
 func (s side) restoreInto(dir, root string, sn snapshot) error {
-	common, err := s.git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil || common != path.Join(root, ".git") {
-		return fmt.Errorf("%s is there and is no worktree of %s", dir, root)
-	}
-
-	head, _ := s.git(dir, "rev-parse", "-q", "--verify", "HEAD")
-
-	now, err := s.run(treeScript, dir)
+	head, now, clean, err := s.untouched(dir, root, sn.branch)
 	if err != nil {
 		return err
 	}
 
-	empty, _ := s.run(`cd "$1" && git mktree </dev/null`, dir)
-	left, _ := s.git(dir, "rev-parse", "-q", "--verify", leftRef)
-	rev := func(r string) string {
-		v, _ := s.git(dir, "rev-parse", "-q", "--verify", r)
-
-		return v
-	}
-
-	switch {
-	case head == "" && now == empty: // a repository just made
-	case left != "" && head == rev(left+"~2") && now == rev(left+"^{tree}"): // as the session left it
-	case head != "" && now == rev("HEAD^{tree}"): // clean, and no commit made since that the session lacks
+	if clean { // and no commit made since that the session lacks
 		if _, err := s.git(dir, "merge-base", "--is-ancestor", head, sn.head); err != nil {
 			return fmt.Errorf("%s has commits the session's branch lacks: merge them into it first", dir)
 		}
-
-	default:
-		return fmt.Errorf("%s has changes the session did not leave there: commit, stash or discard them first", dir)
-	}
-
-	branch, _ := s.git(dir, "symbolic-ref", "--short", "-q", "HEAD")
-	if head != "" && branch != sn.branch {
-		return fmt.Errorf("%s is on %s, the session on %s", dir, cmp.Or(branch, "a detached HEAD"), cmp.Or(sn.branch, "a detached HEAD"))
 	}
 
 	if sn.branch == "" {
@@ -287,6 +267,47 @@ func (s side) restoreInto(dir, root string, sn snapshot) error {
 	_, _ = s.git(dir, "update-ref", "-d", leftRef) // none: nothing to drop
 
 	return nil
+}
+
+// untouched refuses worktree dir of the repository at root for a session on
+// branch to be laid over, unless it is as that session left it, clean, or
+// in a repository just made: head and now are its HEAD and its files as a
+// tree, clean says it is clean on a HEAD of its own.
+func (s side) untouched(dir, root, branch string) (head, now string, clean bool, err error) {
+	common, err := s.git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil || common != path.Join(root, ".git") {
+		return "", "", false, fmt.Errorf("%s is there and is no worktree of %s", dir, root)
+	}
+
+	head, _ = s.git(dir, "rev-parse", "-q", "--verify", "HEAD")
+
+	if now, err = s.run(treeScript, dir); err != nil {
+		return "", "", false, err
+	}
+
+	empty, _ := s.run(`cd "$1" && git mktree </dev/null`, dir)
+	left, _ := s.git(dir, "rev-parse", "-q", "--verify", leftRef)
+	rev := func(r string) string {
+		v, _ := s.git(dir, "rev-parse", "-q", "--verify", r)
+
+		return v
+	}
+
+	switch {
+	case head == "" && now == empty: // a repository just made
+	case left != "" && head == rev(left+"~2") && now == rev(left+"^{tree}"): // as the session left it
+	case head != "" && now == rev("HEAD^{tree}"):
+		clean = true
+	default:
+		return "", "", false, fmt.Errorf("%s has changes the session did not leave there: commit, stash or discard them first", dir)
+	}
+
+	on, _ := s.git(dir, "symbolic-ref", "--short", "-q", "HEAD")
+	if head != "" && on != branch {
+		return "", "", false, fmt.Errorf("%s is on %s, the session on %s", dir, cmp.Or(on, "a detached HEAD"), cmp.Or(branch, "a detached HEAD"))
+	}
+
+	return head, now, clean, nil
 }
 
 // lay turns worktree dir, whose files are tree base now, into sn's: its
@@ -338,17 +359,10 @@ var nonWord = regexp.MustCompile(`[^A-Za-z0-9]`)
 // from to the session in to dir there, into to's default config: what the
 // session there resumes. found is false when c has no transcript yet.
 func copyConversation(from, to side, c proto.Conversation, dir, toDir string) (found bool, err error) {
-	fromCfg, toCfg := from.home+"/.claude", to.home+"/.claude"
-	if from.host == "" {
-		fromCfg = claudeDirIn(c.Env)
-	}
+	fromCfg, toCfg := from.configDir(configMarks["claude"]), to.configDir(configMarks["claude"])
 
-	if to.host == "" {
-		toCfg = claudeDir()
-	}
-
-	for _, kv := range c.Env {
-		if v, ok := strings.CutPrefix(kv, "CLAUDE_CONFIG_DIR="); ok && v != "" && from.host != "" {
+	for _, kv := range c.Env { // its profile's
+		if v, ok := strings.CutPrefix(kv, "CLAUDE_CONFIG_DIR="); ok && v != "" {
 			fromCfg = v
 		}
 	}
@@ -417,6 +431,137 @@ func pipe(src, dst *exec.Cmd) error {
 // its copy there gets a worktree on a branch of its own and a fork of the
 // conversation.
 func (d *Daemon) moveHost(p proto.SessionHostParams) (proto.Session, error) {
+	from, to, info, err := d.ends(p)
+	if err != nil {
+		return proto.Session{}, err
+	}
+
+	id := info.ID
+	blocked := func() error {
+		c := d.hostCheck(from, to, info, p.Copy)
+		if len(c.Blocks) == 0 {
+			return nil
+		}
+
+		return fmt.Errorf("session %s stays where it is: %s", id, strings.Join(c.Blocks, "; "))
+	}
+
+	// A copy leaves the session running as it was: nothing for a wake to
+	// race, so it is no carry the guard below refuses wakes for.
+	if p.Copy {
+		if err := blocked(); err != nil {
+			return proto.Session{}, err
+		}
+
+		s, err := d.carry(from, to, info, true)
+		if err != nil {
+			return proto.Session{}, fmt.Errorf("session %s was not copied: %w", id, err)
+		}
+
+		return s, nil
+	}
+
+	key := proto.OnHost(from.host, id)
+
+	d.hostsMu.Lock()
+	if d.carrying[key] {
+		d.hostsMu.Unlock()
+
+		return proto.Session{}, fmt.Errorf("session %s is moving to another machine already", p.ID)
+	}
+
+	d.carrying[key] = true
+	d.hostsMu.Unlock()
+
+	defer func() {
+		d.hostsMu.Lock()
+		delete(d.carrying, key)
+		d.hostsMu.Unlock()
+	}()
+
+	if err := blocked(); err != nil {
+		return proto.Session{}, err
+	}
+
+	byID := func(id string) map[string]string { return map[string]string{"id": id} }
+
+	// Asleep, the agent has let go of its conversation and its files. One
+	// that cannot sleep (no resume) is taken as it runs, and starts afresh.
+	slept := info.Status != "asleep" && from.call("session.sleep", byID(id), nil) == nil
+	if slept {
+		if err := from.call("session.get", byID(id), &info); err != nil {
+			return proto.Session{}, err
+		}
+	}
+
+	moved, err := d.carry(from, to, info, false)
+	if err != nil {
+		d.hostsMu.Lock()
+		delete(d.carrying, key) // its own wake back is no client's
+		d.hostsMu.Unlock()
+
+		if slept {
+			_ = from.call("session.wake", byID(id), nil) // back as it was; failed, it stays asleep
+		}
+
+		return proto.Session{}, fmt.Errorf("session %s stays where it is: %w", id, err)
+	}
+
+	var now proto.Session
+	if err := from.call("session.get", byID(id), &now); err == nil && (slept || info.Status == "asleep") && now.Status != "asleep" { // its host wakes it on its own too: a schedule
+		return moved, fmt.Errorf("session %s woke while it moved: it runs on both machines now", id)
+	}
+
+	return moved, from.call("session.kill", byID(id), nil)
+}
+
+// wakers are the methods that wake a session, or move it again.
+var wakers = map[string]bool{"session.wake": true, "session.host": true, "session.profile": true, "session.input": true}
+
+// notCarried refuses a client's call that would wake a session session.host
+// moves now, or move it again: woken here as it goes, it would run on both
+// machines. This daemon's own sessions are kept in wakeSession too, which
+// every wake goes through; a host's only here. The move's own calls go to
+// the daemons straight.
+func (d *Daemon) notCarried(req proto.Request) error {
+	d.hostsMu.Lock()
+	n := len(d.carrying)
+	d.hostsMu.Unlock()
+
+	if n == 0 || !wakers[req.Method] {
+		return nil
+	}
+
+	var p struct {
+		ID          string
+		Check, Wake bool
+	}
+
+	_ = json.Unmarshal(req.Params, &p) // params that are no object name no session: dispatch says what is wrong with them
+
+	if p.Check || p.ID == "" || req.Method == "session.input" && !p.Wake {
+		return nil
+	}
+
+	id, err := d.sessionID(p.ID)
+	if err != nil {
+		return nil //nolint:nilerr // dispatch says what is wrong with it
+	}
+
+	d.hostsMu.Lock()
+	moving := d.carrying[id]
+	d.hostsMu.Unlock()
+
+	if moving {
+		return fmt.Errorf("session %s is moving to another machine: wait for it to arrive", p.ID)
+	}
+
+	return nil
+}
+
+// ends are the two machines of the move p asks for and the session it
+// moves, as the machine it is on lists it.
+func (d *Daemon) ends(p proto.SessionHostParams) (from, to side, info proto.Session, err error) {
 	fromName, id := proto.SplitHost(p.ID)
 
 	d.hostsMu.Lock()
@@ -432,63 +577,293 @@ func (d *Daemon) moveHost(p proto.SessionHostParams) (proto.Session, error) {
 
 	switch {
 	case fromName == toName:
-		return proto.Session{}, fmt.Errorf("session %s is there already", p.ID)
+		return from, to, info, fmt.Errorf("session %s is there already", p.ID)
 	case fromName != "" && toName != "":
-		return proto.Session{}, errors.New("a session moves between this machine and a host: move it here first")
+		return from, to, info, errors.New("a session moves between this machine and a host: move it here first")
 	}
 
-	from, err := d.side(fromName)
+	if from, err = d.side(fromName); err != nil {
+		return from, to, info, err
+	}
+
+	if to, err = d.side(toName); err != nil {
+		return from, to, info, err
+	}
+
+	err = from.call("session.get", map[string]string{"id": id}, &info)
+
+	return from, to, info, err
+}
+
+// checkHost is session.host's check: what the move p asks for would meet.
+func (d *Daemon) checkHost(p proto.SessionHostParams) (proto.HostCheck, error) {
+	from, to, info, err := d.ends(p)
 	if err != nil {
-		return proto.Session{}, err
+		return proto.HostCheck{}, err
 	}
 
-	to, err := d.side(toName)
-	if err != nil {
-		return proto.Session{}, err
+	return d.hostCheck(from, to, info, p.Copy), nil
+}
+
+// hostCheck is what moving session info from from to to, or copying it,
+// would meet, found without stopping or changing anything: a place for its
+// worktree, its program there, the conversation it takes along, and what
+// stays behind.
+func (d *Daemon) hostCheck(from, to side, info proto.Session, copied bool) proto.HostCheck {
+	var c proto.HostCheck
+
+	block := func(format string, a ...any) { c.Blocks = append(c.Blocks, fmt.Sprintf(format, a...)) }
+	warn := func(format string, a ...any) { c.Warns = append(c.Warns, fmt.Sprintf(format, a...)) }
+	there := cmp.Or(to.host, "this machine")
+	dir := info.Workspace
+
+	toDir, ok := mapHome(dir, from.home, to.home)
+	if !ok && !copied {
+		block("%s is outside the home directory: it has no place on %s", dir, there)
 	}
 
-	byID := func(id string) map[string]string { return map[string]string{"id": id} }
+	root := from.checkRepo(dir, block)
 
-	var info proto.Session
-	if err := from.call("session.get", byID(id), &info); err != nil {
-		return proto.Session{}, err
+	toRoot, ok := mapHome(root, from.home, to.home)
+	placed := false
+
+	switch {
+	case root == "":
+	case !ok:
+		block("%s is outside the home directory: it has no place on %s", root, there)
+	case to.exists(toRoot + "/.git"):
+		placed = true
+	case to.holdsFiles(toRoot):
+		block("%s on %s holds files and no git repository", toRoot, there)
+	default:
+		placed = true
+
+		warn("%s is not on %s yet: pando makes it there and pushes the session's commits", path.Base(root), there)
 	}
 
-	id = info.ID
+	if placed && toDir != "" && !copied {
+		branch, _ := from.git(dir, "symbolic-ref", "--short", "-q", "HEAD")
+		to.checkWorktree(toRoot, toDir, branch, block)
+	}
 
-	if p.Copy {
-		s, err := d.carry(from, to, info, true)
-		if err != nil {
-			return proto.Session{}, fmt.Errorf("session %s was not copied: %w", id, err)
+	agent := info.Agent
+
+	conv := info.Conversation
+	carried := conv != nil && conversations[conv.Agent] != nil && (!copied || forkArgs[conv.Agent] != nil)
+
+	if conv != nil {
+		agent = conv.Agent
+	}
+
+	d.mu.Lock()
+
+	prog := d.state.Agents[agent]
+	if carried {
+		prog = d.state.ResumeID[agent]
+	} else if prog == nil {
+		prog = info.Cmd // a command of its own runs the same there
+	}
+	d.mu.Unlock()
+
+	switch {
+	case isShellAgent(info.Agent):
+		if !copied {
+			warn("a shell starts afresh on %s: what runs in it now stops", there)
 		}
 
-		return s, nil
+	case len(prog) > 0 && !to.has(prog[0]):
+		block("%s is not on the PATH of pando on %s", path.Base(prog[0]), there) // the PATH a login over ssh gives, not an interactive shell's
+
+	case conv != nil && !carried:
+		warn("%s starts afresh on %s: its conversation stays here", agent, there)
+	case !carried:
+		warn("%s starts afresh on %s", agent, there)
 	}
 
-	// Asleep, the agent has let go of its conversation and its files. One
-	// that cannot sleep (no resume) is taken as it runs, and starts afresh.
-	slept := info.Status != "asleep" && from.call("session.sleep", byID(id), nil) == nil
-	if slept {
-		if err := from.call("session.get", byID(id), &info); err != nil {
-			return proto.Session{}, err
+	if m, ok := configMarks[agent]; ok && !isShellAgent(info.Agent) && !to.signedIn(m) {
+		warn("no %s sign-in found on %s: it may ask for one there", agent, there) // an API key in its environment is none pando sees
+	}
+
+	if carried && slices.ContainsFunc(conv.Env, func(kv string) bool { return strings.HasPrefix(kv, configMarks[agent].key+"=") }) {
+		warn("on %s it runs in %s's default config, not in the profile it has here", there, agent)
+	}
+
+	if carried && !copied && info.Status == "running" {
+		warn("%s is working: its current turn stops, and goes on from its last saved message", agent)
+	}
+
+	started, beside := from.others(info)
+
+	switch {
+	case copied || started == 0:
+	case started == 1:
+		warn("a session started from it stops with it")
+	default:
+		warn("%d sessions started from it stop with it", started)
+	}
+
+	switch {
+	case copied || beside == 0:
+	case beside == 1:
+		warn("another session works in its worktree here: what it changes after this one leaves stays here")
+	default:
+		warn("%d other sessions work in its worktree here: what they change after this one leaves stays here", beside)
+	}
+
+	if left := ignored(from, dir); len(left) > 0 {
+		warn("ignored files stay here: %s", firstOf(left, 3))
+	}
+
+	return c
+}
+
+// checkWorktree blocks a move into worktree dir of the repository at root
+// there, for a session on branch, that restore would refuse: one holding
+// what the session did not leave, or a new one whose branch is out
+// elsewhere. Commits there the session lacks are found only as it moves.
+func (s side) checkWorktree(root, dir, branch string, block func(string, ...any)) {
+	if s.exists(dir) {
+		if _, _, _, err := s.untouched(dir, root, branch); err != nil {
+			block("%s", err)
+		}
+
+		return
+	}
+
+	if wt := s.checkedOut(root, branch); branch != "" && wt != "" {
+		block("branch %s is checked out in %s on %s", branch, wt, cmp.Or(s.host, "this machine"))
+	}
+}
+
+// checkRepo blocks a worktree dir that snapshot would refuse: no git
+// repository, a bare one, no commit yet, or a merge, rebase, cherry-pick or
+// revert under way, whose state would not go along. It returns the
+// repository's checkout, "" for none.
+func (s side) checkRepo(dir string, block func(string, ...any)) string {
+	common, err := s.git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+
+	switch {
+	case err != nil:
+		block("%s is no git repository: only a git worktree moves", dir)
+
+		return ""
+
+	case path.Base(common) != ".git":
+		block("%s: its repository is bare", dir)
+
+		return ""
+	}
+
+	if head, _ := s.git(dir, "rev-parse", "-q", "--verify", "HEAD"); head == "" {
+		block("%s has no commit yet: commit once first", dir)
+	}
+
+	if op, _ := s.run(underWay, dir); op != "" {
+		block("%s is in the middle of a %s: finish or abort it first", dir, op)
+	} else if _, err := s.git(dir, "write-tree"); err != nil {
+		block("%s has unmerged files: resolve them first", dir)
+	}
+
+	return path.Dir(common)
+}
+
+// underWay names the operation git has under way in worktree $1, if any.
+const underWay = `cd "$1" || exit
+for op in MERGE_HEAD:merge rebase-merge:rebase rebase-apply:rebase CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert; do
+	[ -e "$(git rev-parse --git-path "${op%%:*}")" ] && { echo "${op#*:}"; exit; }
+done
+exit 0`
+
+// holdsFiles says whether directory p there has anything in it.
+func (s side) holdsFiles(p string) bool {
+	_, err := s.run(`[ -n "$(ls -A "$1" 2>/dev/null)" ]`, p)
+
+	return err == nil
+}
+
+// others counts the sessions there started from session info, which a kill
+// of it stops too, and the rest in its worktree, which go on there.
+func (s side) others(info proto.Session) (started, beside int) {
+	var ss []proto.Session
+
+	_ = s.call("session.list", nil, &ss) // none listed: none to name
+
+	for _, o := range ss {
+		switch {
+		case o.Parent == info.ID:
+			started++
+		case o.ID != info.ID && o.Workspace == info.Workspace:
+			beside++
 		}
 	}
 
-	moved, err := d.carry(from, to, info, false)
-	if err != nil {
-		if slept {
-			_ = from.call("session.wake", byID(id), nil) // back as it was; failed, it stays asleep
+	return started, beside
+}
+
+// exists says whether path is there.
+func (s side) exists(p string) bool {
+	_, err := s.run(`[ -e "$1" ]`, p)
+
+	return err == nil
+}
+
+// has says whether program prog runs there, by name on its PATH or by path.
+func (s side) has(prog string) bool {
+	_, err := s.run(`command -v "$1" >/dev/null`, prog)
+
+	return err == nil
+}
+
+// configDir is the config directory there of the agent m marks, as the
+// agents its daemon starts find it: its variable, else its default.
+func (s side) configDir(m configMark) string {
+	if v := s.env[m.key]; v != "" {
+		return v
+	}
+
+	return strings.TrimSuffix(s.home+"/"+m.dir, "/")
+}
+
+// signedIn says whether the default config there of the agent m marks has
+// a sign-in: its account file in the home directory or in the config's, in
+// the one its variable names when its daemon has it set.
+func (s side) signedIn(m configMark) bool {
+	files := []string{s.home + "/" + m.file, s.home + "/" + m.dir + "/" + m.file}
+	if s.env[m.key] != "" {
+		files = []string{s.configDir(m) + "/" + m.file}
+	}
+
+	for _, p := range files {
+		if b, err := s.run(`cat "$1" 2>/dev/null`, p); err == nil && accountIn([]byte(b), m) != "" {
+			return true
 		}
-
-		return proto.Session{}, fmt.Errorf("session %s stays where it is: %w", id, err)
 	}
 
-	var now proto.Session
-	if err := from.call("session.get", byID(id), &now); err == nil && slept && now.Status != "asleep" {
-		return moved, fmt.Errorf("session %s woke while it moved: it runs on both machines now", id)
+	return false
+}
+
+// ignored are the top-level names of what worktree dir ignores, which a
+// move leaves behind.
+func ignored(s side, dir string) []string {
+	out, _ := s.git(dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory")
+
+	var names []string
+	for l := range strings.Lines(out) {
+		if name, _, _ := strings.Cut(strings.TrimSpace(l), "/"); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
 	}
 
-	return moved, from.call("session.kill", byID(id), nil)
+	return names
+}
+
+// firstOf is names joined, at most n and a count of the rest.
+func firstOf(names []string, n int) string {
+	if len(names) <= n {
+		return strings.Join(names, ", ")
+	}
+
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:n], ", "), len(names)-n)
 }
 
 // carry starts session info of from on to, over its worktree's state and

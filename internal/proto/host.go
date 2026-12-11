@@ -19,10 +19,20 @@ type Host struct {
 // machine, with its worktree's state and its agent's conversation. Copy
 // leaves it running and starts a copy there, on a branch of its own with a
 // fork of the conversation.
+//
+// Check moves nothing: it answers with the HostCheck of the move instead.
 type SessionHostParams struct {
-	ID   string `json:"id"`
-	Host string `json:"host"`
-	Copy bool   `json:"copy,omitempty"`
+	ID    string `json:"id"`
+	Host  string `json:"host"`
+	Copy  bool   `json:"copy,omitempty"`
+	Check bool   `json:"check,omitempty"`
+}
+
+// HostCheck is what a move or copy would meet, found before anything stops
+// or moves: Blocks refuse it, Warns are what the user agrees to.
+type HostCheck struct {
+	Blocks []string `json:"blocks,omitempty"`
+	Warns  []string `json:"warns,omitempty"`
 }
 
 // SplitHost splits a session id or a path another machine has, "host:id" or
@@ -81,11 +91,14 @@ func SSH(host, script string) *exec.Cmd {
 	return exec.Command("ssh", append(args, host, "sh -c "+Quote(`PATH="$PATH:$HOME/.local/bin"; `+script))...)
 }
 
-// Quote quotes each of args for a POSIX shell and joins them with spaces.
+// Quote quotes each of args for a POSIX shell, and for fish, a login shell
+// an ssh command meets, and joins them with spaces. A quote in one leaves
+// for a double-quoted one: fish reads \' inside single quotes as an
+// escape, so the usual '\” would not survive being quoted again.
 func Quote(args ...string) string {
 	q := make([]string, len(args))
 	for i, a := range args {
-		q[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+		q[i] = "'" + strings.ReplaceAll(a, "'", `'"'"'`) + "'"
 	}
 
 	return strings.Join(q, " ")

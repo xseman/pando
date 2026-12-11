@@ -30,13 +30,16 @@ type Response struct {
 	Error  string          `json:"error,omitempty"`
 }
 
-// Ping is ping's reply: the daemon's build, the socket it listens on and its
-// machine's home directory. A daemon on another machine forwards that socket
-// and maps paths through that home.
+// Ping is ping's reply: the daemon's build, the socket it listens on, its
+// machine's home directory and the agents' config variables set in its
+// environment, which the agents it starts inherit. A daemon on another
+// machine forwards that socket, maps paths through that home and finds those
+// agents' configs through those variables.
 type Ping struct {
-	Build  string `json:"build"`
-	Socket string `json:"socket"`
-	Home   string `json:"home"`
+	Build  string            `json:"build"`
+	Socket string            `json:"socket"`
+	Home   string            `json:"home"`
+	Env    map[string]string `json:"env,omitempty"`
 }
 
 // Event is pushed to subscribers. Kind is one of: state, workspaces,

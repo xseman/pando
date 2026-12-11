@@ -63,7 +63,8 @@ type Daemon struct {
 
 	hostsMu   sync.Mutex // never held while taking mu
 	hosts     map[string]*remote
-	hostOrder []string // hosts as the setting lists them
+	hostOrder []string        // hosts as the setting lists them
+	carrying  map[string]bool // sessions session.host moves now, host:id for a host's
 	link      link
 }
 
@@ -101,7 +102,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 		statePath: filepath.Join(stateDir, "state.json"), cfgPath: filepath.Join(configDir, "config.toml"),
 		dataDir: dataDir, sessions: map[string]*session{}, state: proto.State{Instance: proto.Instance()},
 		subs: map[chan proto.Event]struct{}{}, pending: map[string]bool{}, moving: map[string]bool{},
-		upd: proto.Update{Current: update.Version}, hosts: map[string]*remote{}, link: sshLink{},
+		upd: proto.Update{Current: update.Version}, hosts: map[string]*remote{}, carrying: map[string]bool{}, link: sshLink{},
 	}
 
 	if b, err := os.ReadFile(d.usagePath()); err == nil {
@@ -528,6 +529,11 @@ func (d *Daemon) handle(conn net.Conn) {
 
 	enc := json.NewEncoder(conn)
 
+	if err := d.notCarried(req); err != nil {
+		_ = enc.Encode(proto.Response{Error: err.Error()})
+		return
+	}
+
 	r, params, rerr := d.route(req)
 	if rerr != nil {
 		_ = enc.Encode(proto.Response{Error: rerr.Error()})
@@ -645,7 +651,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 	case "ping":
 		home, _ := os.UserHomeDir() // none known: another machine maps none of its paths
 
-		p := proto.Ping{Build: proto.BuildID(), Home: home}
+		p := proto.Ping{Build: proto.BuildID(), Home: home, Env: configEnv()}
 		if d.ln != nil {
 			p.Socket = d.ln.Addr().String()
 		}
@@ -658,6 +664,10 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		p, err := parse[proto.SessionHostParams](raw)
 		if err != nil {
 			return nil, err
+		}
+
+		if p.Check {
+			return d.checkHost(p)
 		}
 
 		return d.moveHost(p)

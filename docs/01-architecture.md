@@ -434,12 +434,16 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   `~/.local/bin` on `PATH`.
 - A host's worktrees list under its own projects, `host:/path`, even one at the
   same place as a project here: the two are tied only by a move or a copy.
+- Its `ping` names its home and the agents' config variables its daemon runs
+  with (`configEnv`): a move finds the agent's config there through them, as
+  the agent it starts there does, else under that home.
 
 `session.host` (`transfer.go`) moves a session between this machine and a
 host, or with `copy` starts a copy there:
 
 | Step         | Move                                                                    | Copy                                    |
 | ------------ | ----------------------------------------------------------------------- | --------------------------------------- |
+| check        | `hostCheck`: blocks refuse it before anything stops                     | the same                                |
 | source       | put to sleep: its conversation let go                                   | left running                            |
 | snapshot     | HEAD, index, worktree as commits; untracked in, ignored out             | the same                                |
 | repository   | same place under the home there; none: `git init`, checkout pushed      | the same                                |
@@ -451,6 +455,24 @@ host, or with `copy` starts a copy there:
   when taken, and `forkArgs` is `claude --fork-session`.
 - The commits go through git on this machine: a push to the host, or a fetch
   from it, over the shared connection.
+- `hostCheck` (`check: true` answers it alone, the TUI asks it before a
+  move) reads both machines and changes nothing but a tree object
+  (`write-tree`). Blocks: no git repository, a bare one, no commit, a merge,
+  rebase, cherry-pick or revert under way, unmerged files (`checkRepo`); no
+  place under the home, files there where the repository goes; the agent not
+  on pando's `PATH` there (`command -v`); a worktree there that `untouched`
+  refuses or a branch out elsewhere. Warns: no account in the default config
+  there (`configMarks`; an API key in its environment is none pando sees),
+  the repository made there, ignored files left here, sessions started from
+  it that stop with it and others in its worktree that go on, the
+  conversation not carried, a profile's config left for the default one, a
+  turn cut short. Commits there that the branch lacks are found only as it
+  moves.
+- While it moves (`carrying`), the daemon running the move refuses a
+  client's `session.wake`, `session.host`, `session.profile` and waking
+  `session.input` of it, and `wakeSession` refuses its own sessions' wakes:
+  woken as it goes, it would run on both machines. A copy leaves the
+  session running, so nothing is refused while it copies.
 - A failure before the new session starts wakes the source again, and marks
   what it laid there as left, so the next try lays it again.
 - A clean worktree there with commits the session's branch lacks is refused

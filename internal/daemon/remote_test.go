@@ -22,6 +22,7 @@ import (
 // shell and repositories on this machine's disk.
 type localLink struct {
 	sock, home string
+	env        map[string]string // what box's daemon says it runs with
 }
 
 func (l localLink) open(_ context.Context, _, sock string) (proto.Ping, <-chan struct{}, func(), error) {
@@ -86,7 +87,7 @@ func (l localLink) open(_ context.Context, _, sock string) (proto.Ping, <-chan s
 		})
 	}
 
-	return proto.Ping{Socket: l.sock, Home: l.home}, done, closing, nil
+	return proto.Ping{Socket: l.sock, Home: l.home, Env: l.env}, done, closing, nil
 }
 
 func (localLink) shell(_, script string, args ...string) *exec.Cmd {
@@ -131,7 +132,7 @@ func twoMachines(t *testing.T) (*Daemon, *Daemon, string, string) {
 
 	t.Cleanup(b.Close)
 
-	a.link = localLink{sock: sock, home: homeB}
+	a.link = localLink{sock: sock, home: homeB, env: map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(homeB, ".claude-work")}}
 
 	a.mu.Lock()
 	a.state.Settings.Hosts = []string{"box"}
@@ -373,7 +374,7 @@ func TestMoveHost(t *testing.T) {
 		t.Fatalf("box's new repository has %s out", got)
 	}
 
-	transcriptB := filepath.Join(homeB, ".claude", "projects", claudeProject(wtB))
+	transcriptB := filepath.Join(homeB, ".claude-work", "projects", claudeProject(wtB)) // box's daemon runs with CLAUDE_CONFIG_DIR there, its claude reads it
 	if mustRead(t, filepath.Join(transcriptB, "conv-m.jsonl")) != "hello\n" || mustRead(t, filepath.Join(transcriptB, "conv-m", "subagents", "x.json")) != "{}\n" {
 		t.Fatal("the conversation did not go along")
 	}
@@ -472,8 +473,33 @@ func TestMoveHost(t *testing.T) {
 		return proto.CallAt(b.ln.Addr().String(), "session.get", map[string]string{"id": rid}, &on) == nil && on.Conversation != nil
 	})
 
+	// The session copied runs on as it was: what is sent to it meanwhile,
+	// waking it, gets there.
 	var copied proto.Session
-	call(t, "session.host", proto.SessionHostParams{ID: moved.ID, Host: "local", Copy: true}, &copied)
+
+	copyDone := make(chan error, 1)
+
+	go func() {
+		copyDone <- proto.Call("session.host", proto.SessionHostParams{ID: moved.ID, Host: "local", Copy: true}, &copied)
+	}()
+
+sending:
+	for {
+		if err := proto.Call("session.input", proto.InputParams{ID: moved.ID, Text: "", Wake: true}, nil); err != nil {
+			t.Fatalf("input to the session as it is copied: %v", err)
+		}
+
+		select {
+		case err := <-copyDone:
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			break sending
+
+		default:
+		}
+	}
 
 	machine, _ := os.Hostname()
 	machine, _, _ = strings.Cut(machine, ".")
@@ -572,7 +598,7 @@ func TestMoveHostRetries(t *testing.T) {
 	mustWrite(t, filepath.Join(wt, "a.txt"), "work\n")
 
 	agent := filepath.Join(t.TempDir(), "agent")
-	mustWrite(t, agent, "#!/bin/sh\nexec sleep 300\n")
+	mustWrite(t, agent, "#!/bin/sh\necho READY\nexec sleep 300\n")
 
 	if err := os.Chmod(agent, 0o755); err != nil {
 		t.Fatal(err)
@@ -581,19 +607,254 @@ func TestMoveHostRetries(t *testing.T) {
 	var s, moved proto.Session
 	call(t, "session.new", map[string]any{"workspace": wt, "cmd": []string{agent}}, &s)
 
-	if err := os.Rename(agent, agent+".gone"); err != nil { // session.new there fails, after restore
+	waitFor(t, "the shell to have its script open", func() bool {
+		var text string
+
+		_ = proto.Call("session.read", proto.ReadParams{ID: s.ID}, &text) // not yet: read again
+
+		return strings.Contains(text, "READY")
+	})
+
+	// The check finds the command there; session.new there fails to run
+	// it, after restore. A new file renamed over it, which the shell that
+	// has the old one open goes on reading.
+	replace := func(body string) {
+		mustWrite(t, agent+".new", body)
+
+		if err := os.Chmod(agent+".new", 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.Rename(agent+".new", agent); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	replace("#!/nonexistent/sh\n")
+
+	if err := proto.Call("session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, nil); err == nil {
+		t.Fatal("a move whose command does not run went through")
+	}
+
+	replace("#!/bin/sh\nexec sleep 300\n")
+
+	if err := proto.Call("session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, &moved); err != nil {
+		t.Fatalf("the second try: %v", err)
+	}
+}
+
+// TestHostCheck: what would refuse a move is found before the session
+// stops, and a refused move leaves it running as it was.
+func TestHostCheck(t *testing.T) {
+	needProc(t)
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+
+	configMarks["myagent"] = configMark{"MYAGENT_HOME", ".myagent", "auth.json", "user"}
+
+	t.Cleanup(func() { delete(configMarks, "myagent") })
+
+	a, _, _, homeB := twoMachines(t)
+	home := os.Getenv("HOME")
+
+	proj, wt := filepath.Join(home, "src", "p"), filepath.Join(home, "wt", "feat")
+	mustWrite(t, filepath.Join(proj, "README"), "one\n")
+	mustWrite(t, filepath.Join(proj, ".gitignore"), "node_modules/\n.env\n")
+	mustGit(t, proj, "init", "-q", "-b", "main")
+	mustGit(t, proj, "add", ".")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one")
+	mustGit(t, proj, "worktree", "add", "-q", "-b", "feat", wt)
+	mustWrite(t, filepath.Join(wt, "node_modules", "x", "i.js"), "x\n")
+	mustWrite(t, filepath.Join(wt, ".env"), "A=1\n")
+
+	agent := filepath.Join(t.TempDir(), "myagent")
+	mustWrite(t, agent, "#!/bin/sh\nexec sleep 300\n")
+
+	if err := os.Chmod(agent, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := proto.Call("session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, nil); err == nil {
-		t.Fatal("a move whose command is gone went through")
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": wt, "cmd": []string{agent}}, &s)
+
+	check := func() proto.HostCheck {
+		var c proto.HostCheck
+		call(t, "session.host", proto.SessionHostParams{ID: s.ID, Host: "box", Check: true}, &c)
+
+		return c
+	}
+	has := func(lines []string, part string) bool {
+		return slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, part) })
+	}
+
+	if c := check(); len(c.Blocks) > 0 || !has(c.Warns, "no myagent sign-in found on box") || !has(c.Warns, ".env, node_modules") {
+		t.Fatalf("box has no sign-in, the worktree ignores two names: %+v", c)
+	}
+
+	mustWrite(t, filepath.Join(homeB, ".myagent", "auth.json"), `{"user":"u1"}`)
+
+	if c := check(); len(c.Blocks) > 0 || has(c.Warns, "sign-in") {
+		t.Fatalf("box is signed in: %+v", c)
+	}
+
+	if err := os.Rename(agent, agent+".gone"); err != nil {
+		t.Fatal(err)
+	}
+
+	if c := check(); !has(c.Blocks, "myagent is not on the PATH of pando on box") {
+		t.Fatalf("its program is on no PATH there: %+v", c)
+	}
+
+	if err := proto.Call("session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, nil); err == nil || !strings.Contains(err.Error(), "not on the PATH") {
+		t.Fatalf("a move to a machine without its program: %v", err)
+	}
+
+	if a.sessions[s.ID] == nil || a.sessions[s.ID].status == "asleep" {
+		t.Fatal("a refused move stopped the session")
 	}
 
 	if err := os.Rename(agent+".gone", agent); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := proto.Call("session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, &moved); err != nil {
-		t.Fatalf("the second try: %v", err)
+	mustWrite(t, filepath.Join(homeB, "wt", "feat", "mine.txt"), "box's own\n")
+
+	if c := check(); !has(c.Blocks, "is no worktree of") {
+		t.Fatalf("box has a directory of its own where the worktree goes: %+v", c)
+	}
+
+	if err := os.RemoveAll(filepath.Join(homeB, "wt")); err != nil {
+		t.Fatal(err)
+	}
+
+	out := t.TempDir()
+	mustGit(t, proj, "worktree", "add", "-q", "-b", "out", filepath.Join(out, "w"))
+
+	var o proto.Session
+	call(t, "session.new", map[string]any{"workspace": filepath.Join(out, "w"), "cmd": []string{agent}}, &o)
+
+	var c proto.HostCheck
+	call(t, "session.host", proto.SessionHostParams{ID: o.ID, Host: "box", Check: true}, &c)
+
+	if !has(c.Blocks, "outside the home directory") {
+		t.Fatalf("a worktree outside the home directory: %+v", c)
+	}
+}
+
+// TestMovingRefusesWake: while session.host moves a session, a client's
+// wake of it or another move of it is refused, here and on a host, by id
+// or by name; woken as it goes, it would run on both machines.
+func TestMovingRefusesWake(t *testing.T) {
+	a, _, sockB, homeB := twoMachines(t)
+
+	var here, there proto.Session
+	call(t, "session.new", map[string]any{"cmd": []string{"sh"}, "name": "mover"}, &here)
+
+	dirB := filepath.Join(homeB, "p")
+	mustWrite(t, filepath.Join(dirB, "README"), "box\n")
+
+	if err := proto.CallAt(sockB, "session.new", map[string]any{"workspace": dirB, "cmd": []string{"sh"}}, &there); err != nil {
+		t.Fatal(err)
+	}
+
+	a.hostsMu.Lock()
+	a.carrying[here.ID], a.carrying["box:"+there.ID] = true, true
+	a.hostsMu.Unlock()
+
+	for _, id := range []string{here.ID, "mover", "box:" + there.ID} {
+		if err := proto.Call("session.wake", map[string]string{"id": id}, nil); err == nil || !strings.Contains(err.Error(), "moving") {
+			t.Fatalf("wake of %s as it moves: %v", id, err)
+		}
+
+		if err := proto.Call("session.input", proto.InputParams{ID: id, Text: "x", Wake: true}, nil); err == nil || !strings.Contains(err.Error(), "moving") {
+			t.Fatalf("input that wakes %s as it moves: %v", id, err)
+		}
+
+		if err := proto.Call("session.profile", proto.SessionProfileParams{ID: id, Name: "default"}, nil); err == nil || !strings.Contains(err.Error(), "moving") {
+			t.Fatalf("a profile move of %s as it moves: %v", id, err)
+		}
+
+		if err := proto.Call("session.host", proto.SessionHostParams{ID: id, Host: "local"}, nil); err == nil || !strings.Contains(err.Error(), "moving") {
+			t.Fatalf("a second move of %s: %v", id, err)
+		}
+	}
+
+	if _, err := a.wakeSession(here.ID); err == nil { // the daemon's own wakes too, as a profile move's
+		t.Fatal("the daemon woke a session as it moves")
+	}
+
+	var c proto.HostCheck
+	call(t, "session.host", proto.SessionHostParams{ID: here.ID, Host: "box", Check: true}, &c) // a check moves nothing
+
+	a.hostsMu.Lock()
+	clear(a.carrying)
+	a.hostsMu.Unlock()
+
+	call(t, "session.wake", map[string]string{"id": here.ID}, nil)
+}
+
+// TestHostCheckRepo: what snapshot or repo would refuse is found by the
+// check, and the sessions a move stops with the one it moves are named.
+func TestHostCheckRepo(t *testing.T) {
+	needProc(t)
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+
+	_, _, _, homeB := twoMachines(t)
+	home := os.Getenv("HOME")
+
+	checkOf := func(dir string) (proto.Session, proto.HostCheck) {
+		var s proto.Session
+		call(t, "session.new", map[string]any{"workspace": dir, "cmd": []string{"sh"}}, &s)
+
+		var c proto.HostCheck
+		call(t, "session.host", proto.SessionHostParams{ID: s.ID, Host: "box", Check: true}, &c)
+
+		return s, c
+	}
+	has := func(lines []string, part string) bool {
+		return slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, part) })
+	}
+
+	notes := filepath.Join(home, "notes")
+	mustWrite(t, filepath.Join(notes, "a.md"), "a\n")
+
+	if _, c := checkOf(notes); !has(c.Blocks, "is no git repository") || has(c.Warns, "is not on box yet") {
+		t.Fatalf("a directory with no git: %+v", c)
+	}
+
+	proj := filepath.Join(home, "src", "p")
+	mustWrite(t, filepath.Join(proj, "f"), "one\n")
+	mustGit(t, proj, "init", "-q", "-b", "main")
+	mustGit(t, proj, "add", ".")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one")
+	mustGit(t, proj, "checkout", "-q", "-b", "other")
+	mustWrite(t, filepath.Join(proj, "f"), "other\n")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "other")
+	mustGit(t, proj, "checkout", "-q", "main")
+	mustWrite(t, filepath.Join(proj, "f"), "main\n")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "main")
+
+	if err := exec.Command("git", "-C", proj, "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "other").Run(); err == nil {
+		t.Fatal("the merge went through: no conflict to test")
+	}
+
+	mustWrite(t, filepath.Join(homeB, "src", "p", "box-own.txt"), "box\n")
+
+	s, c := checkOf(proj)
+	if !has(c.Blocks, "in the middle of a merge") || !has(c.Blocks, "holds files and no git repository") || len(c.Blocks) != 2 {
+		t.Fatalf("a merge under way, box's own files where the project goes: %+v", c)
+	}
+
+	mustGit(t, proj, "merge", "--abort")
+
+	var child, beside proto.Session
+	call(t, "session.new", map[string]any{"workspace": proj, "cmd": []string{"sh"}, "parent": s.ID}, &child)
+	call(t, "session.new", map[string]any{"workspace": proj, "cmd": []string{"sh"}}, &beside)
+
+	call(t, "session.host", proto.SessionHostParams{ID: s.ID, Host: "box", Check: true}, &c)
+
+	if has(c.Blocks, "merge") || !has(c.Warns, "a session started from it stops with it") || !has(c.Warns, "another session works in its worktree") {
+		t.Fatalf("a shell opened from it: %+v", c)
 	}
 }

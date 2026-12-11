@@ -30,6 +30,7 @@ type remote struct {
 	state    string // connecting | connected | unreachable
 	err      string
 	home     string
+	env      map[string]string // the agents' config variables its daemon runs with (proto.Ping)
 	sessions []proto.Session
 	wss      []proto.Workspace
 }
@@ -287,7 +288,7 @@ func (d *Daemon) mirror(r *remote) error {
 	}()
 
 	d.hostsMu.Lock()
-	r.home = p.Home
+	r.home, r.env = p.Home, p.Env
 	d.hostsMu.Unlock()
 
 	if err := d.rereadSessions(r); err != nil {
