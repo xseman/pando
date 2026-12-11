@@ -955,7 +955,18 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 		}
 	}
 
+	_, err = to.run(`[ -e "$1" ]`, toDir)
+	existed := err == nil
+
 	if err := to.restore(toDir, toRoot, sn); err != nil {
+		if made { // half laid, it would refuse the next try as changes of its own
+			to.unmake(toRoot)
+
+			if !existed && toDir != toRoot { // the worktree restore added
+				to.unmake(toDir)
+			}
+		}
+
 		return proto.Session{}, err
 	}
 

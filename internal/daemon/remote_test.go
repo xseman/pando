@@ -817,6 +817,52 @@ func TestMoveHostRetries(t *testing.T) {
 	}
 }
 
+// TestMoveHostUndoesFresh: a move that fails laying the files of a
+// repository it just made takes that repository away, so the next try
+// starts afresh instead of finding changes it did not leave.
+func TestMoveHostUndoesFresh(t *testing.T) {
+	needProc(t)
+
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+
+	_, _, _, homeB := twoMachines(t)
+	home := os.Getenv("HOME")
+
+	proj := filepath.Join(home, "src", "p")
+	mustWrite(t, filepath.Join(proj, "README"), "one\n")
+	mustWrite(t, filepath.Join(proj, "GIT~1", "x"), "no checkout takes it\n")
+	mustGit(t, proj, "init", "-q", "-b", "main")
+	mustGit(t, proj, "-c", "core.protectNTFS=false", "add", ".")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one")
+
+	var s, moved proto.Session
+	call(t, "session.new", map[string]any{"workspace": proj, "cmd": []string{"sleep", "300"}}, &s)
+
+	if err := proto.Call("session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, nil); err == nil {
+		t.Fatal("a tree git refuses to check out moved")
+	}
+
+	there := filepath.Join(homeB, "src", "p")
+	if _, err := os.Stat(there); !os.IsNotExist(err) {
+		t.Fatalf("the repository made there stays: %v", err)
+	}
+
+	mustGit(t, proj, "rm", "-rq", "--cached", "GIT~1")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "two")
+
+	if err := os.RemoveAll(filepath.Join(proj, "GIT~1")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := proto.Call("session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, &moved); err != nil {
+		t.Fatalf("the second try: %v", err)
+	}
+
+	if got := mustRead(t, filepath.Join(there, "README")); got != "one\n" {
+		t.Fatalf("README there reads %q", got)
+	}
+}
+
 // TestHostCheck: what would refuse a move is found before the session
 // stops, and a refused move leaves it running as it was.
 func TestHostCheck(t *testing.T) {
