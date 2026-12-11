@@ -242,6 +242,16 @@ func (m *Model) newSessionOn(host string) tea.Cmd {
 	return m.harnessPickerOn(ws, host)
 }
 
+// newSessionFromPage is New Session on the Machines page: in the project
+// selected there, else as newSessionOn.
+func (m *Model) newSessionFromPage(host string) tea.Cmd {
+	if path, ok := strings.CutPrefix(m.pv.mach.sel, "p:"); ok {
+		return m.harnessPickerOn(path, host)
+	}
+
+	return m.newSessionOn(host)
+}
+
 // openMachines shows the Machines tab with the keyboard on host's row, ""
 // for this machine's.
 func (m *Model) openMachines(host string) tea.Cmd {
@@ -741,7 +751,7 @@ func (mp *machinesPage) details(m *Model, mc machine, w int) []pgRow {
 		run   func(*Model) tea.Cmd
 		on    bool
 	}{
-		{"New Session  n", func(m *Model) tea.Cmd { return m.newSessionOn(host) }, mc.h.State == "connected"},
+		{"New Session  n", func(m *Model) tea.Cmd { return m.newSessionFromPage(host) }, mc.h.State == "connected"},
 		{"Reconnect  r", func(*Model) tea.Cmd { return reconnectHost(host) }, host != ""},
 		{"Remove…  del", func(m *Model) tea.Cmd { return m.removeHost(host) }, host != ""},
 	}
@@ -951,7 +961,7 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		mp.sel = mp.addKey(m)
 	case "n":
 		if mc.h.State == "connected" {
-			return m.newSessionOn(mc.host)
+			return m.newSessionFromPage(mc.host)
 		}
 
 	case "r", "ctrl+r":

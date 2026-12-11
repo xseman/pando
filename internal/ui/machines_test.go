@@ -95,6 +95,15 @@ func TestMachinesPage(t *testing.T) {
 
 	checkWidths(t, m)
 
+	m.wss = append(m.wss, proto.Workspace{Path: "box:/home/b/zeta", Project: "box:/home/b/zeta", Branch: "main", Main: true})
+	m.pv.mach.sel = "p:box:/home/b/zeta"
+	m.pv.mach.key(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
+
+	if m.modal == nil || !strings.Contains(m.modal.title, "zeta") || m.modal.tab != 1 {
+		t.Fatalf("n on box's zeta opened %+v", m.modal)
+	}
+
+	m.modal = nil
 	m.pv.mach.sel = "c:build"
 	m.onAdded(addedMsg{name: "build", err: errors.New("build: " + proto.NoPando)})
 
