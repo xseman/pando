@@ -223,6 +223,20 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("an unknown session of box's: %v", err)
 	}
 
+	// One started from here is listed here as soon as the call returns: a
+	// client switches to it at once.
+	var s2 proto.Session
+	call(t, "session.new", map[string]any{"workspace": "box:" + dirB, "cmd": []string{"sh"}}, &s2)
+
+	var ss []proto.Session
+	call(t, "session.list", nil, &ss)
+
+	if !strings.HasPrefix(s2.ID, "box:") || !slices.ContainsFunc(ss, func(x proto.Session) bool { return x.ID == s2.ID }) {
+		t.Fatalf("%s is not listed yet when session.new returns", s2.ID)
+	}
+
+	call(t, "session.kill", map[string]string{"id": s2.ID}, nil)
+
 	call(t, "session.kill", map[string]string{"id": id}, nil)
 	waitFor(t, "the kill to reach box", func() bool {
 		var ss []proto.Session

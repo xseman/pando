@@ -582,6 +582,17 @@ func (d *Daemon) forward(conn net.Conn, r *remote, method string, params json.Ra
 		resp.Result = hereResult(r.name, method, resp.Result)
 	}
 
+	// The caller switches to what it made as soon as this returns: the
+	// lists here have it before then, not only once host's event comes.
+	if resp.Error == "" {
+		switch method {
+		case "session.new":
+			_ = d.rereadSessions(r) // a failed read leaves it to host's event
+		case "workspace.new":
+			_ = d.rereadWorkspaces(r) // a failed read leaves it to host's event
+		}
+	}
+
 	_ = enc.Encode(resp)
 }
 
