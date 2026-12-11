@@ -157,6 +157,10 @@ func (m *Model) onAdded(msg addedMsg) tea.Cmd {
 		delete(m.adding, msg.name)
 		m.found = slices.DeleteFunc(m.found, func(c proto.HostCandidate) bool { return c.Name == msg.name })
 
+		if m.pv.mach != nil && m.pv.mach.sel == "c:"+msg.name { // the page follows it up into the table
+			m.pv.mach.sel = "m:" + msg.name
+		}
+
 		return tea.Batch(flash(msg.name+" added", false), loadHosts())
 
 	case !msg.install && strings.Contains(msg.err.Error(), proto.NoPando):
@@ -201,13 +205,15 @@ func (m *Model) promptHost() tea.Cmd {
 func (m *Model) removeHost(name string) tea.Cmd {
 	m.modal = newDialog("Remove "+name+" from hosts? Its sessions keep running there.",
 		item{label: "Remove", run: func(*Model) tea.Cmd {
-			return func() tea.Msg {
+			remove := func() tea.Msg {
 				if err := proto.Call("host.remove", map[string]string{"name": name}, nil); err != nil {
 					return flashMsg{err.Error(), true}
 				}
 
 				return flashMsg{name + " removed from hosts", false}
 			}
+
+			return tea.Sequence(remove, loadFound()) // out of hosts, it can be added again
 		}},
 		item{label: "Cancel"})
 
@@ -312,12 +318,12 @@ func (m *Model) wsOn(ws, host string) (path, note string) {
 	p, ok := movedHome(proj, m.homeOf(from), m.homeOf(host))
 	switch {
 	case !ok:
-		return "", filepath.Base(proj) + " is outside the home directory"
+		return "", "outside the home directory"
 	case m.workspace(proto.OnHost(host, p)) != nil:
 		return proto.OnHost(host, p), "in its checkout on " + where + ": " + cmp.Or(w.Branch, "this worktree") + " is not there"
 	}
 
-	return "", filepath.Base(proj) + " is not on " + where + " yet: pando makes it there"
+	return "", "not on " + where + " yet: pando makes it there" // after the worktree's name in the picker
 }
 
 // startOn starts agent in ws's place on host (wsOn), making its project
@@ -719,7 +725,7 @@ func (mp *machinesPage) details(m *Model, mc machine, w int) []pgRow {
 		label := ifElse(i == 0, "   Projects  ", blank(13))
 		rows = append(rows, pgRow{
 			key:   "p:" + path,
-			left:  []seg{sg(label, dim), sg(pad(ansi.Truncate(filepath.Base(rest), 16, "…"), 18, false), plain.Bold(true)), sg(ansi.Truncate(short, max(w-60, 10), "…"), plain)},
+			left:  []seg{sg(label, dim), sg(pad(ansi.Truncate(filepath.Base(rest), 16, "…"), 18, false), plain.Bold(true)), sg(ansi.Truncate(short, max(w-3-13-18-12, 10), "…"), plain)},
 			right: []seg{sg(plural(m.projectSessions(path), "session")+" ", dim)},
 			act:   func(m *Model) tea.Cmd { return m.switchWorkspace(path) },
 		})
@@ -749,7 +755,7 @@ func (mp *machinesPage) details(m *Model, mc machine, w int) []pgRow {
 		}
 
 		label := " " + bt.label + " "
-		b.left = append(b.left, sg(label, buttonStyle()), sg("  ", plain))
+		b.left = append(b.left, sgOwn(label, buttonStyle()), sg("  ", plain))
 		b.hits = append(b.hits, pageHit{x0: x, x1: x + ansi.StringWidth(label), run: bt.run})
 		x += ansi.StringWidth(label) + 2
 	}
@@ -769,26 +775,26 @@ func (mp *machinesPage) candidate(m *Model, c proto.HostCandidate) pgRow {
 
 	label, run := " Add ", func(m *Model) tea.Cmd { return m.addHost(name, false) }
 
-	state := m.adding[name]
-	right := []seg{}
+	// What became of an add stands where the source was, the button alone on
+	// the right, so neither cuts the other.
+	note := sg(from, dim)
 
-	switch {
+	switch state := m.adding[name]; {
 	case state == proto.NoPando:
 		label, run = " Install and Add ", func(m *Model) tea.Cmd { return m.installHost(name) }
-
-		right = append(right, sg("no pando there  ", fg(pal.attention)))
+		note = sg("no pando", fg(pal.attention))
 
 	case strings.HasSuffix(state, "…"):
 		label, run = "", nil
-
-		right = append(right, sg(state+" ", dim))
+		note = sg(state, dim)
 
 	case state != "":
-		right = append(right, sg(ansi.Truncate(state, 48, "…")+"  ", fg(pal.deleted)))
+		note = sg(state, fg(pal.deleted))
 	}
 
+	var right []seg
 	if label != "" {
-		right = append(right, sg(label, buttonStyle()), sg(" ", plain))
+		right = []seg{sgOwn(label, buttonStyle()), sg(" ", plain)}
 	}
 
 	st := plain
@@ -796,9 +802,16 @@ func (mp *machinesPage) candidate(m *Model, c proto.HostCandidate) pgRow {
 		st = fg(pal.ignored)
 	}
 
+	// The address column as wide as the longest address, so where it came
+	// from keeps its words on a narrow page.
+	addrW := 0
+	for _, f := range m.found {
+		addrW = max(addrW, min(ansi.StringWidth(f.Addr), 24))
+	}
+
 	r := pgRow{
 		key:   "c:" + name,
-		left:  []seg{sg("   "+pad(ansi.Truncate(name, pgNameW-1, "…"), pgNameW, false), st), sg(pad(ansi.Truncate(c.Addr, 24, "…"), 26, false), st), sg(from, dim)},
+		left:  []seg{sg("   "+pad(ansi.Truncate(name, pgNameW-1, "…"), pgNameW, false), st), sg(pad(ansi.Truncate(c.Addr, addrW, "…"), addrW+2, false), st), note},
 		right: right,
 		act:   run,
 	}

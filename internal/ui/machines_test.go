@@ -98,7 +98,7 @@ func TestMachinesPage(t *testing.T) {
 	m.pv.mach.sel = "c:build"
 	m.onAdded(addedMsg{name: "build", err: errors.New("build: " + proto.NoPando)})
 
-	if body := plainLines(m.pv.mach.body(m, 120, 40)); !strings.Contains(body, "no pando there") || !strings.Contains(body, "Install and Add") {
+	if body := plainLines(m.pv.mach.body(m, 120, 40)); !strings.Contains(body, "no pando") || !strings.Contains(body, "Install and Add") {
 		t.Fatalf("build without pando:\n%s", body)
 	}
 
@@ -112,6 +112,10 @@ func TestMachinesPage(t *testing.T) {
 
 	if slices.ContainsFunc(m.found, func(c proto.HostCandidate) bool { return c.Name == "build" }) {
 		t.Fatal("build is still one to add")
+	}
+
+	if m.pv.mach.sel != "m:build" {
+		t.Fatalf("after the add the page is at %q", m.pv.mach.sel)
 	}
 
 	for range 20 { // the keyboard stays on the rows it can act on
