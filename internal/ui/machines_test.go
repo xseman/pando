@@ -158,6 +158,14 @@ func TestNewSessionOnMachine(t *testing.T) {
 		t.Fatalf("n on box's heading: %+v", m.modal)
 	}
 
+	m.modal = nil
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.machine && r.when == "@beast" })
+
+	if cmd := m.ag.key(m, tea.KeyPressMsg{Code: 'n', Text: "n"}); m.modal != nil || cmd == nil {
+		t.Fatalf("n on unreachable beast's heading opened %+v", m.modal)
+	}
+
+	_ = m.harnessPicker(root)
 	_ = m.modal.setTab(m, 1)
 
 	if !strings.Contains(m.modal.note, "on box") {

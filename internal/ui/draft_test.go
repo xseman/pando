@@ -562,6 +562,29 @@ func TestSaveAsSuggestsOnceAsked(t *testing.T) {
 	}
 }
 
+// TestSaveAsFromHost: with a host's worktree open a file is saved under
+// the home folder here, not in a folder named after box:/path.
+func TestSaveAsFromHost(t *testing.T) {
+	m := untitledModel(t, "x")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Chdir(t.TempDir())
+
+	m.ws = "box:/home/b/p"
+	press(m, "ctrl+s")
+
+	if m.modal == nil || m.modal.input.Value() != home+"/" {
+		t.Fatalf("Save as starts at %+v", m.modal)
+	}
+
+	m.modal.input.SetValue("")
+	press(m, "n", "o", "t", "e", "s", "enter")
+
+	if got := mustRead(t, filepath.Join(home, "notes")); got != "x\n" {
+		t.Fatalf("notes under home reads %q", got)
+	}
+}
+
 func TestWelcomeKeys(t *testing.T) {
 	for key, title := range map[string]string{"n": "New session in ", "w": "New worktree branch in "} {
 		m := testModelSized(t, 100, 24)

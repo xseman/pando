@@ -2104,7 +2104,12 @@ func (a *agents) newSession(m *Model, r *agRow) tea.Cmd {
 	}
 
 	if r != nil && r.machine { // on that machine, in the worktree on screen's place there
-		return m.harnessPickerOn(m.workspaceFor(r), machineHost(r))
+		host := machineHost(r)
+		if _, hosts := m.machineTabs(); !slices.Contains(hosts, host) {
+			return flash(host+" is not reached", true)
+		}
+
+		return m.harnessPickerOn(m.workspaceFor(r), host)
 	}
 
 	return m.harnessPicker(m.workspaceFor(r))

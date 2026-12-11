@@ -225,7 +225,14 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 		return flash("nothing to save", true)
 	}
 
-	start := m.ws + string(filepath.Separator)
+	// A file is saved on this machine: a host's worktree, box:/path, is no
+	// folder here, so its place is the home folder.
+	base := m.ws
+	if host, _ := proto.SplitHost(base); host != "" {
+		base, _ = os.UserHomeDir()
+	}
+
+	start := base + string(filepath.Separator)
 	if p.path != "" {
 		start = p.path
 	}
@@ -241,7 +248,7 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 
 		to := expandHome(v)
 		if !filepath.IsAbs(to) {
-			to = filepath.Join(m.ws, to)
+			to = filepath.Join(base, to)
 		}
 
 		if st, err := os.Lstat(to); err == nil {
