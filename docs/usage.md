@@ -285,6 +285,15 @@ in `~/.local/bin`, and ssh that asks nothing (a key, a known host key).
   own, `feat-box`, with a fork of the conversation.
 - A host's session has _Move to This Machine_ and _Copy to This Machine_.
   `pando session host ID box [--copy]`, `local` for this machine.
+- Before anything stops, pando checks the other machine. It refuses, with the
+  reason, when the agent is not on pando's `PATH` there, the folder is no git
+  worktree or is mid-merge or mid-rebase, the project is outside the home
+  directory, or its place there holds other work. It asks first when no
+  sign-in is found there, ignored files (`.env`, `node_modules`) stay here,
+  the project is made there, shells opened from the session stop with it or
+  others in its worktree go on, the conversation cannot go along, or a
+  profile's config gives way to the default one there. `--check` prints the
+  same. While it moves, its row says `→ box` and it cannot be woken.
 - The project goes to the same place under the home directory there; when it
   is not there, it is made from this one's history over ssh.
 - A move back over a worktree changed since the session left is refused.

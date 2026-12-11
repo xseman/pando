@@ -1,11 +1,17 @@
 package ui
 
 import (
+	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -184,10 +190,179 @@ func TestShellWord(t *testing.T) {
 	for in, want := range map[string]string{
 		"/tmp/pando-drop/a1/shot.png":    "/tmp/pando-drop/a1/shot.png",
 		"/tmp/pando-drop/a1/my shot.png": "'/tmp/pando-drop/a1/my shot.png'",
-		"/tmp/it's":                      `'/tmp/it'\''s'`,
+		"/tmp/it's":                      `'/tmp/it'"'"'s'`,
 	} {
 		if got := shellWord(in); got != want {
 			t.Errorf("shellWord(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestMoveHostAsks: a move to a host asks the daemon first. What refuses it
+// is shown and nothing moves; what it costs is asked about; a move that
+// meets nothing goes ahead at once.
+func TestMoveHostAsks(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "mh") //nolint:usetesting // a unix socket path caps at ~104 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("PANDO_RUNTIME_DIR", dir)
+
+	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = ln.Close() })
+
+	var (
+		mu     sync.Mutex
+		answer proto.HostCheck
+		moves  int
+	)
+
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			var req proto.Request
+
+			_ = json.NewDecoder(c).Decode(&req) // a broken request gets an empty answer
+
+			var p proto.SessionHostParams
+
+			_ = json.Unmarshal(req.Params, &p)
+
+			var res any
+
+			mu.Lock()
+			switch {
+			case req.Method != "session.host":
+			case p.Check:
+				res = answer
+			default:
+				moves++
+				res = proto.Session{SessionSpec: proto.SessionSpec{ID: "box:" + p.ID}}
+			}
+			mu.Unlock()
+
+			b, _ := json.Marshal(res)
+			_ = json.NewEncoder(c).Encode(proto.Response{Result: b})
+			_ = c.Close()
+		}
+	}()
+
+	m := testModel(t)
+
+	// run runs cmd and what its batches hold, as the program would, and
+	// hands each message other than a batch to the model.
+	var run func(cmd tea.Cmd)
+
+	run = func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
+		}
+
+		switch msg := cmd().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				run(c)
+			}
+
+		case modalMsg, flashMsg, hostCheckedMsg, hostCarriedMsg:
+			_, next := m.Update(msg)
+			run(next)
+		}
+	}
+	movesNow := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return moves
+	}
+	ask := func(c proto.HostCheck) {
+		mu.Lock()
+		answer = c
+		mu.Unlock()
+
+		m.modal = nil
+		run(moveHost(proto.SessionHostParams{ID: "s1", Host: "box"}, "box")(m))
+	}
+
+	ask(proto.HostCheck{Blocks: []string{"claude on box is not signed in"}})
+
+	if m.modal == nil || !strings.Contains(m.modal.title, "not signed in") || len(m.modal.items) != 1 || movesNow() != 0 {
+		t.Fatalf("a refused move: %+v, %d moves", m.modal, movesNow())
+	}
+
+	ask(proto.HostCheck{Warns: []string{"ignored files stay here: .env"}})
+
+	if m.modal == nil || !strings.Contains(m.modal.title, "• ignored files stay here: .env") || movesNow() != 0 {
+		t.Fatalf("a move that costs something asks first: %+v, %d moves", m.modal, movesNow())
+	}
+
+	carry := m.modal.items[0].run(m)
+
+	if m.carrying["s1"] != "box" || m.wake("s1") == nil || len(m.hostMoves("s1")) > 0 {
+		t.Fatalf("as it moves, s1 is not said to go to box, or still wakes or moves: %v", m.carrying)
+	}
+
+	run(carry)
+
+	if movesNow() != 1 || m.carrying["s1"] != "" || !strings.Contains(m.msg, "moved to box") {
+		t.Fatalf("Move Session moved %d times, then says %q, moving %v", movesNow(), m.msg, m.carrying)
+	}
+
+	ask(proto.HostCheck{})
+
+	if m.modal != nil || movesNow() != 2 {
+		t.Fatalf("a move that meets nothing asks nothing: %+v, %d moves", m.modal, movesNow())
+	}
+}
+
+// TestMovedSessionFollowed: the session on screen as it moves is gone from
+// here before session.host answers, as its kill's sessions event comes
+// first. That is no close, and the screen follows it to where it runs.
+func TestMovedSessionFollowed(t *testing.T) {
+	m := testModel(t)
+	m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Name: "mover"}}, {SessionSpec: proto.SessionSpec{ID: "s2"}}}
+	m.sess = "s1"
+	m.carrying = map[string]string{"s1": "box"}
+
+	there := proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r9", Name: "mover"}}
+	listed := []proto.Session{m.sessions[1], there}
+	m.Update(sessionsMsg(listed))
+
+	if strings.Contains(m.msg, "closed") || m.sess != "" {
+		t.Fatalf("its kill here reads as a close: %q, on screen %q", m.msg, m.sess)
+	}
+
+	carried := hostCarriedMsg{p: proto.SessionHostParams{ID: "s1", Host: "box"}, where: "box", shown: true, s: there, ss: listed}
+
+	follows := false
+	steps := reflect.ValueOf(m.onHostCarried(carried)()) // a sequence: the commands it runs in turn
+
+	for i := range steps.Len() {
+		if step, ok := steps.Index(i).Interface().(tea.Cmd); ok && step != nil && step() == focusSessionMsg("box:r9") {
+			follows = true
+		}
+	}
+
+	if !follows || !strings.Contains(m.msg, "moved to box") {
+		t.Fatalf("the screen does not follow it to box: %q", m.msg)
+	}
+
+	// The answer first, the kill's event after it.
+	m.sessions, m.sess, m.carrying = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Name: "mover"}}, listed[0]}, "s1", map[string]string{"s1": "box"}
+	m.onHostCarried(carried)
+	m.Update(sessionsMsg(listed))
+
+	if strings.Contains(m.msg, "closed") || m.sess != "" {
+		t.Fatalf("its answer first, then its kill reads as a close: %q, on screen %q", m.msg, m.sess)
 	}
 }

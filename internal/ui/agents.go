@@ -1654,6 +1654,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			statusSt = fg(pal.ignored)
 		}
 
+		if to := m.carrying[r.s.ID]; to != "" { // asleep as it goes, it says where
+			status, statusSt = "→ "+to, fg(pal.warn)
+		}
+
 		word := status // what the plate holds, before where it runs and its profile
 
 		if !m.byWorkspace() { // no project tree to say where it runs
@@ -2666,7 +2670,15 @@ func (m *Model) moveMenu(id string, x, y int) tea.Cmd {
 // or copy it there: a session here to each host reached, a host's back
 // here.
 func (m *Model) hostMoves(id string) []item {
+	if m.carrying[id] != "" {
+		return nil
+	}
+
 	if host, _ := proto.SplitHost(id); host != "" {
+		if !slices.ContainsFunc(m.hosts, func(h proto.Host) bool { return h.Name == host && h.State == "connected" }) {
+			return nil
+		}
+
 		return []item{
 			{label: "Move to This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local"}, "this machine")},
 			{label: "Copy to This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: true}, "this machine")},
@@ -2687,32 +2699,153 @@ func (m *Model) hostMoves(id string) []item {
 }
 
 // moveHost moves a session to another machine, or copies it there, as p
-// says (session.host), and keeps what runs there on screen under the id it
-// has there; where names the machine.
+// says (session.host); where names the machine. It asks the daemon first
+// what the move would meet (hostCheckedMsg).
 func moveHost(p proto.SessionHostParams, where string) func(*Model) tea.Cmd {
 	return func(*Model) tea.Cmd {
-		move := func() tea.Msg {
-			var s proto.Session
-			if err := proto.Call("session.host", p, &s); err != nil {
-				return flashMsg{"session.host: " + err.Error(), true}
-			}
+		check := func() tea.Msg {
+			q := p
+			q.Check = true
 
-			var ss []proto.Session
-			if proto.Call("session.list", nil, &ss) != nil {
-				return focusSessionMsg(s.ID)
-			}
+			var c proto.HostCheck
 
-			// Listed before it is switched to: switchSession knows only a listed one.
-			return tea.Sequence(func() tea.Msg { return sessionsMsg(ss) }, func() tea.Msg { return focusSessionMsg(s.ID) })()
+			err := proto.Call("session.host", q, &c)
+
+			return hostCheckedMsg{p, where, c, err}
 		}
 
-		doing := "moving"
-		if p.Copy {
-			doing = "copying"
-		}
-
-		return tea.Batch(flash(doing+" the session to "+where+"…", false), move)
+		return tea.Batch(flash("checking "+where+"…", false), check)
 	}
+}
+
+// hostCheckedMsg is what the move p to where would meet.
+type hostCheckedMsg struct {
+	p     proto.SessionHostParams
+	where string
+	check proto.HostCheck
+	err   error
+}
+
+// onHostChecked shows what refuses the move, asks about what it costs, and
+// starts one that meets nothing at once.
+func (m *Model) onHostChecked(msg hostCheckedMsg) tea.Cmd {
+	verb := "Move"
+	if msg.p.Copy {
+		verb = "Copy"
+	}
+
+	name := msg.p.ID
+	if s := m.session(msg.p.ID); s != nil {
+		name = sessionName(*s)
+	}
+
+	switch c := msg.check; {
+	case msg.err != nil:
+		return flash("session.host: "+msg.err.Error(), true)
+	case len(c.Blocks) > 0:
+		m.modal = newDialog(name+" cannot "+strings.ToLower(verb)+" to "+msg.where+":\n"+bullets(c.Blocks),
+			item{label: "OK", run: func(*Model) tea.Cmd { return nil }})
+
+		return nil
+
+	case len(c.Warns) > 0:
+		m.modal = newDialog(verb+" "+name+" to "+msg.where+"?\n"+bullets(c.Warns),
+			item{label: verb + " Session", run: func(m *Model) tea.Cmd { return m.carryHost(msg.p, msg.where) }},
+			cancelItem())
+
+		return nil
+	}
+
+	return m.carryHost(msg.p, msg.where)
+}
+
+// bullets are lines, one to a row under a dot.
+func bullets(lines []string) string {
+	return "• " + strings.Join(lines, "\n• ")
+}
+
+// carryHost is session.host for p: the session row says where it goes
+// until hostCarriedMsg comes back.
+func (m *Model) carryHost(p proto.SessionHostParams, where string) tea.Cmd {
+	doing, shown := "moving", m.sess == p.ID
+	if p.Copy {
+		doing = "copying"
+	} else {
+		if m.carrying == nil {
+			m.carrying = map[string]string{}
+		}
+
+		m.carrying[p.ID] = where
+	}
+
+	carry := func() tea.Msg {
+		var s proto.Session
+
+		err := proto.Call("session.host", p, &s)
+
+		var ss []proto.Session
+		if s.ID != "" && proto.Call("session.list", nil, &ss) != nil {
+			ss = nil
+		}
+
+		return hostCarriedMsg{p, where, shown, s, ss, err}
+	}
+
+	return tea.Batch(flash(doing+" "+sessionNameOr(m, p.ID)+" to "+where+"…", false), carry)
+}
+
+// sessionNameOr is session id's name, or id when it is not listed.
+func sessionNameOr(m *Model, id string) string {
+	if s := m.session(id); s != nil {
+		return sessionName(*s)
+	}
+
+	return id
+}
+
+// hostCarriedMsg is session.host's answer for p: s the session where it
+// runs now, ss the sessions listed after.
+type hostCarriedMsg struct {
+	p     proto.SessionHostParams
+	where string
+	shown bool // the session was on screen as it left
+	s     proto.Session
+	ss    []proto.Session
+	err   error
+}
+
+// onHostCarried says how the move ended and, when its session was the one
+// on screen, shows it where it runs now.
+func (m *Model) onHostCarried(msg hostCarriedMsg) tea.Cmd {
+	delete(m.carrying, msg.p.ID)
+
+	if msg.s.ID != "" && !msg.p.Copy && m.sess == msg.p.ID { // gone here, its kill's event yet to come: no close
+		m.sess, m.term = "", term{}
+	}
+
+	if msg.s.ID == "" {
+		return flash("session.host: "+fmt.Sprint(msg.err), true)
+	}
+
+	switch {
+	case msg.err != nil: // there, and something left to say about here
+		m.flash(msg.err.Error(), true)
+	case msg.p.Copy:
+		m.flash("copied to "+msg.where+" as "+sessionName(msg.s), false)
+	default:
+		m.flash("moved to "+msg.where, false)
+	}
+
+	var cmds []tea.Cmd
+	if msg.ss != nil {
+		cmds = append(cmds, func() tea.Msg { return sessionsMsg(msg.ss) })
+	}
+
+	if msg.shown && (m.sess == msg.p.ID || m.sess == "") { // listed before it is switched to: switchSession knows only a listed one
+		cmds = append(cmds, func() tea.Msg { return focusSessionMsg(msg.s.ID) })
+	}
+
+	return tea.Sequence(cmds...)
 }
 
 // movesTo are the profiles session s's agent can move to: all but the one
@@ -4546,6 +4679,10 @@ type wokeMsg struct {
 // agent continues the conversation. One wake at a time; keys typed into the
 // session meanwhile are dropped (term.key).
 func (m *Model) wake(id string) tea.Cmd {
+	if to := m.carrying[id]; to != "" { // woken as it goes, it would run on both machines
+		return flash("it is moving to "+to+": it wakes there", false)
+	}
+
 	if s := m.session(id); s == nil || s.Status != "asleep" || m.waking[id] {
 		return nil
 	}
@@ -4622,6 +4759,8 @@ func (m *Model) sessionHint() (string, lipgloss.Style) {
 	}
 
 	switch {
+	case m.carrying[s.ID] != "":
+		return " moving to " + m.carrying[s.ID] + "… ", fg(pal.warn)
 	case m.waking[s.ID]:
 		return " waking… ", fg(pal.warn)
 	case s.Status == "asleep":

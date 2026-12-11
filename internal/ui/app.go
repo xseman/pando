@@ -183,6 +183,7 @@ type Model struct {
 	blinking    bool              // its ticker runs
 	spinWake    bool              // a spinMsg is on its way
 	waking      map[string]bool   // sessions a session.wake is on its way for
+	carrying    map[string]string // sessions session.host moves now: the machine each goes to
 	fx          effects           // text effects running, and what they compare against
 	events      <-chan proto.Event
 	inputs      chan proto.InputParams
@@ -2547,7 +2548,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
-		if prev := m.session(m.sess); prev != nil && !alive(prev.ID) {
+		switch prev := m.session(m.sess); {
+		case prev == nil || alive(prev.ID):
+		case m.carrying[prev.ID] != "": // gone here as it arrives there: onHostCarried shows it where it runs
+			m.sess, m.term = "", term{}
+		default:
 			m.flash(sessionName(*prev)+" session closed", false)
 			// Before the list is replaced: a closed session hands over to one
 			// of the space.
@@ -2758,6 +2763,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case focusSessionMsg:
 		m.focus = onMain
 		return m, m.switchSession(string(msg))
+
+	case hostCheckedMsg:
+		return m, m.onHostChecked(msg)
+	case hostCarriedMsg:
+		return m, m.onHostCarried(msg)
 
 	case pasteMsg:
 		m.inputs <- proto.InputParams{ID: msg.id, Paste: msg.text}
