@@ -2767,13 +2767,13 @@ func (m *Model) onHostChecked(msg hostCheckedMsg) tea.Cmd {
 	case msg.err != nil:
 		return flash("session.host: "+msg.err.Error(), true)
 	case len(c.Blocks) > 0:
-		m.modal = newDialog(name+" cannot "+strings.ToLower(verb)+" to "+msg.where+":\n"+bullets(c.Blocks),
+		m.modal = newDialog(name+" cannot "+strings.ToLower(verb)+" to "+msg.where+":\n"+m.homeShort(bullets(c.Blocks)),
 			item{label: "OK", run: func(*Model) tea.Cmd { return nil }})
 
 		return nil
 
 	case len(c.Warns) > 0:
-		m.modal = newDialog(verb+" "+name+" to "+msg.where+"?\n"+bullets(c.Warns),
+		m.modal = newDialog(verb+" "+name+" to "+msg.where+"?\n"+m.homeShort(bullets(c.Warns)),
 			item{label: verb + " Session", run: func(m *Model) tea.Cmd { return m.carryHost(msg.p, msg.where) }},
 			cancelItem())
 
@@ -2781,6 +2781,25 @@ func (m *Model) onHostChecked(msg hostCheckedMsg) tea.Cmd {
 	}
 
 	return m.carryHost(msg.p, msg.where)
+}
+
+// homeShort is s with the home folders of this machine and its hosts as
+// ~, so a path in it fits a dialog's line.
+func (m *Model) homeShort(s string) string {
+	home, _ := os.UserHomeDir()
+	homes := []string{home}
+
+	for _, h := range m.hosts {
+		homes = append(homes, h.Home)
+	}
+
+	for _, h := range homes {
+		if h != "" && h != "/" {
+			s = strings.ReplaceAll(s, h+"/", "~/")
+		}
+	}
+
+	return s
 }
 
 // bullets are lines, one to a row under a dot.

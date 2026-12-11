@@ -297,10 +297,16 @@ func TestMoveHostAsks(t *testing.T) {
 		run(moveHost(proto.SessionHostParams{ID: "s1", Host: "box"}, "box")(m))
 	}
 
-	ask(proto.HostCheck{Blocks: []string{"claude on box is not signed in"}})
+	m.hosts = []proto.Host{{Name: "box", Home: "/home/b"}}
+
+	ask(proto.HostCheck{Blocks: []string{"claude on box is not signed in", "/home/b/src/p/x is there and is no worktree of /home/b/src/p"}})
 
 	if m.modal == nil || !strings.Contains(m.modal.title, "not signed in") || len(m.modal.items) != 1 || movesNow() != 0 {
 		t.Fatalf("a refused move: %+v, %d moves", m.modal, movesNow())
+	}
+
+	if !strings.Contains(m.modal.title, "~/src/p/x is there and is no worktree of ~/src/p") {
+		t.Fatalf("box's home is not ~ in %q", m.modal.title)
 	}
 
 	ask(proto.HostCheck{Warns: []string{"ignored files stay here: .env"}})
