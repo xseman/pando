@@ -257,12 +257,17 @@ func (s side) restoreInto(dir, root string, sn snapshot) error {
 	// git's read-tree -u writes over an ignored file in its way, and an
 	// ignored file is no change untouched sees: one the session brings
 	// would take the place of this one's, say a .env it committed there.
-	added, _ := s.git(dir, "diff-tree", "-r", "--name-only", "--diff-filter=A", now, sn.tree)
-	ignored, _ := s.git(dir, "ls-files", "-o", "-i", "--exclude-standard")
+	out, _ := s.git(dir, "diff-tree", "-r", "--name-only", "--diff-filter=A", now, sn.tree)
+	added := strings.FieldsFunc(out, func(r rune) bool { return r == '\n' }) // a name may hold spaces
+
+	ignored := ""
+	if len(added) > 0 { // a node_modules lists a lot
+		ignored, _ = s.git(dir, "ls-files", "-o", "-i", "--exclude-standard")
+	}
 
 	for f := range strings.Lines(ignored) {
 		f = strings.TrimSuffix(f, "\n")
-		if slices.ContainsFunc(strings.Split(added, "\n"), func(a string) bool {
+		if slices.ContainsFunc(added, func(a string) bool {
 			return a == f || strings.HasPrefix(f, a+"/") || strings.HasPrefix(a, f+"/") // a file of the session's where an ignored folder is, or a folder where a file is
 		}) {
 			return fmt.Errorf("%s is ignored in %s and the session brings its own: move it away first", f, dir)
