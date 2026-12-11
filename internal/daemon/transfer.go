@@ -906,9 +906,18 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 
 	defer func() { _, _ = to.git(toRoot, "update-ref", "-d", ref) }()
 
+	// A copy is named for its machine as its branch is: the session copied
+	// keeps its name for its own way back.
+	name := info.Name
+
 	if copied {
+		was := cmp.Or(sn.branch, "detached")
 		if toDir, err = to.branchOff(toRoot, &sn); err != nil {
 			return proto.Session{}, err
+		}
+
+		if name != "" {
+			name += strings.TrimPrefix(sn.branch, was)
 		}
 	}
 
@@ -970,8 +979,8 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 		return proto.Session{}, err
 	}
 
-	if info.Name != "" && to.call("session.rename", map[string]string{"id": s.ID, "name": info.Name}, nil) == nil {
-		s.Name = info.Name // a session there has the name already: this one goes without
+	if name != "" && to.call("session.rename", map[string]string{"id": s.ID, "name": name}, nil) == nil {
+		s.Name = name // a session there has the name already: this one goes without
 	}
 
 	if to.host != "" {

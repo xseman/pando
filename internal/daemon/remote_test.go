@@ -509,6 +509,10 @@ sending:
 		t.Fatalf("the copy is on %s in %s", got, copied.Workspace)
 	}
 
+	if want := "mover" + strings.TrimPrefix(branch, "feat"); copied.Name != want { // the name stays the moved session's, for its way back
+		t.Fatalf("the copy is named %q, want %q", copied.Name, want)
+	}
+
 	if got := gitOut(copied.Workspace, "status", "--porcelain"); got != "M  a.txt\n M b.txt\n?? new.txt" {
 		t.Fatalf("the copy's worktree:\n%s", got)
 	}
