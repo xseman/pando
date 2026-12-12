@@ -531,3 +531,48 @@ func TestExplorerAutoReveal(t *testing.T) {
 		t.Fatalf("diff: Explorer selected %+v", n)
 	}
 }
+
+// TestExplorerNewFolder: N makes a folder, not a file of its name.
+func TestExplorerNewFolder(t *testing.T) {
+	m := testModel(t)
+	m.ex.reveal(m, filepath.Join(m.ws, "README.md"))
+
+	press(m, "N")
+	typeText(m, "made")
+	submit(m)
+
+	if st, err := os.Stat(filepath.Join(m.ws, "made")); err != nil || !st.IsDir() {
+		t.Fatalf("New Folder made %v, %v", st, err)
+	}
+}
+
+// TestExplorerDrop: a file dropped on the Explorer, a path the terminal
+// pastes, is copied into the selected folder; one there already is not.
+func TestExplorerDrop(t *testing.T) {
+	m := testModel(t)
+	from := filepath.Join(t.TempDir(), "notes.txt")
+	mustWrite(t, from, "dropped\n")
+
+	m.showView(viewFiles)
+	m.focus = m.colOf(viewFiles)
+	m.ex.reveal(m, filepath.Join(m.ws, "src"))
+
+	_, cmd := m.Update(tea.PasteMsg{Content: from})
+	fire(m, cmd)
+
+	if got := mustRead(t, filepath.Join(m.ws, "src", "notes.txt")); got != "dropped\n" {
+		t.Fatalf("the dropped file holds %q", got)
+	}
+
+	if n := m.ex.selected(); n == nil || n.name != "notes.txt" {
+		t.Fatalf("the copy is selected: %+v", n)
+	}
+
+	m.ex.reveal(m, filepath.Join(m.ws, "src"))
+
+	_, cmd = m.Update(tea.PasteMsg{Content: from})
+
+	if msg, ok := cmd().(flashMsg); !ok || !strings.Contains(msg.text, "already") {
+		t.Fatalf("a drop over a file there: %+v", msg)
+	}
+}

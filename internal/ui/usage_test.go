@@ -201,8 +201,12 @@ func TestUsageTabs(t *testing.T) {
 		t.Fatalf("tabs %q", got)
 	}
 
-	if got := labels(22); !slices.Equal(got, []string{"Sessio", "Usage", "Custom"}) { // the longest cut first
+	if got := labels(22); !slices.Equal(got, []string{"Sessions", "U", "C"}) { // the others by their icon
 		t.Fatalf("narrow tabs %q", got)
+	}
+
+	if got := labels(11); !slices.Equal(got, []string{"Sess", "U", "C"}) { // narrower, the shown one is cut
+		t.Fatalf("narrower tabs %q", got)
 	}
 
 	showView(m, viewUsage)
@@ -515,7 +519,7 @@ func TestHeadTabHover(t *testing.T) {
 
 	s := m.colOf(viewAgents)
 	rc := m.colRect(s)
-	top := bodyY(t, m, "  Usage")
+	top := bodyY(t, m, "Sessions  U  C")
 
 	for _, tb := range m.headTabs(viewAgents, rc.w) {
 		m.Update(tea.MouseMotionMsg{X: rc.x + tb.x, Y: top})
@@ -528,6 +532,10 @@ func TestHeadTabHover(t *testing.T) {
 			t.Fatal("the shown tab lights under the mouse")
 		case tb.v != viewAgents && (!hot || ansi.StringWidth(before) != rc.x+tb.x):
 			t.Fatalf("%q at %d: tinted %v, after %d cells", tb.label, rc.x+tb.x, hot, ansi.StringWidth(before))
+		}
+
+		if tb.v != viewAgents && m.tip != viewTitles[tb.v] { // its icon alone, named by the tip
+			t.Fatalf("%q tips %q", tb.label, m.tip)
 		}
 	}
 

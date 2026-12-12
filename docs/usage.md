@@ -278,22 +278,45 @@ needs pando on its `PATH` or in `~/.local/bin`, ssh that asks nothing (a key,
 a known host key), and with systemd there `loginctl enable-linger`: without
 it, its pando would stop with the last ssh session.
 
-- _Machines_, a tab in Sessions' header once a host is set, lists each
-  machine's state, why one is out of reach, and `+ Add Machine…`. `⏎` opens the
-  Machines page (also `F10` → Machines, `ctrl+p` → Open Machines): the machines'
-  system, pando version and sessions, the selected one's projects with
-  _New Session_, _Reconnect_ and _Remove…_, and machines from Tailscale and
-  `~/.ssh/config` that can be added. One without pando offers _Install and
-  Add_, which copies this pando to its `~/.local/bin` after a yes, only to a
-  machine of the same system.
-  `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME`.
+- _Machines_, a view beside Explorer and Search (its chip in their bar),
+  lists each machine with its state, a host's pando version, why one is out
+  of reach, and its projects under it (`←` `→` fold them; a click on one
+  switches there), then `+ Add Machine…` and the machines found that can be
+  added. A click or `⏎` on a machine opens its page in the main area (also
+  `F10` → Machines, `ctrl+p` → Open Machines; `esc` leaves it open): its
+  system, pando version and sessions, _New Session_ (`n`) and `⋯` (`m`) for
+  _Update pando_, _Reconnect_ and _Remove…_, over its projects with their
+  sessions, the busiest first, and _Add Project…_ on a host; a click on a
+  project or session opens it; `←` `→` the other machines.
+- _Add Machine_ (`a`) asks in a picker of the machines Tailscale and
+  `~/.ssh/config` know; what is typed, as
+  `user@host`, is added as it is through _Other ssh destination…_. One
+  without pando then asks to _Install and Add_, which copies this pando to
+  its `~/.local/bin`, only to a machine of the same system.
+- A host whose pando is too old to follow offers _Update pando_ (`u`, or `⋯`
+  on its page): after a yes its pando becomes this one where both run the same
+  system, else its newest release, and restarts there. Its sessions restart
+  with it, as a local update's do.
+  `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME`.
 - A new session's picker has a tab per machine reached (`⇥`): the session
-  starts in the same worktree there, else in its project's checkout there, or
-  the project is made there first from this one's history
-  (`pando project host DIR box`), between this machine and a host only.
-- Sessions lists _This Machine_, then a heading per host with its own projects;
-  a host out of reach says `unreachable`. Grouped by Time or State, a host's
-  session says `@ box`.
+  starts in the same worktree there, else in its project's checkout there:
+  one with the same `origin` wherever it is, else at the same place under the
+  home, made there first from this one's history
+  (`pando project host DIR box`), between this machine and a host only. A
+  checkout pando does not find goes in with _Add Project…_ on the host's
+  Machines page.
+- The Explorer of a host's worktree lists its files; they open, edit and save
+  as files here do, and New File, New Folder, Rename and Delete work there.
+  What changes there shows within two seconds, open files reload. Files
+  dropped on the Explorer from the desktop are copied into the selected
+  folder, here or on the host; a drop to a host over `upload_limit` (10 MB)
+  asks first. The status bar shows it on its way; a click there, or `esc`
+  in a list, cancels it. A host's pando older than this one has none of it: _Update
+  pando_ on Machines, offered for any host reached.
+- Sessions lists a host's projects among this machine's, followed by the
+  host's name in its color, `offline` while it is not reached, and this
+  machine's by a faint `local`; grouped by Time or State, a host's session says `@ box`. Machines says
+  which host is out of reach.
 - _Move to box_ in a session's menu takes it there: its branch, staged and
   unstaged changes, untracked files (not ignored ones) and its claude
   conversation, which goes on there. The session here ends; its worktree stays.

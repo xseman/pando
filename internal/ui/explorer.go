@@ -2,15 +2,19 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"image/color"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/xseman/pando/internal/git"
@@ -34,6 +38,13 @@ type explorer struct {
 	clip string
 	cut  bool
 	rows memo[exRow, string] // the rows drawn in this frame and the last
+	// remote is a host's folders as its pando listed them, read again each
+	// tick off the UI loop (relist); gen counts the changes made here that
+	// drop it, so a relist begun before one is not taken.
+	remote  map[string][]proto.DirEntry
+	walked  []string // the host folders the last rebuild drew
+	gen     int
+	listing bool // a relist is under way
 }
 
 // exRow is what an Explorer row is drawn from: a row drawn from the same is
@@ -66,7 +77,7 @@ func (e *explorer) rebuild(m *Model) {
 		selPath = e.nodes[e.l.sel].path
 	}
 
-	e.nodes = e.nodes[:0]
+	e.nodes, e.walked = e.nodes[:0], e.walked[:0]
 	if q := m.query(viewFiles); q != "" {
 		e.filtered(m, q)
 	} else {
@@ -86,6 +97,153 @@ func (e *explorer) rebuild(m *Model) {
 }
 
 func (e *explorer) walk(m *Model, dir string, depth int) {
+	var nodes []exNode
+	if host, _ := proto.SplitHost(dir); host != "" {
+		nodes = e.hostNodes(m, dir, depth)
+	} else {
+		nodes = localNodes(m, dir, depth)
+	}
+
+	byType := m.st.Settings.ExSort == "type"
+
+	slices.SortFunc(nodes, func(a, b exNode) int {
+		ext := 0
+		if byType && !a.dir && !b.dir {
+			ext = strings.Compare(fileType(a.name), fileType(b.name))
+		}
+
+		return cmp.Or(b2i(b.dir)-b2i(a.dir), ext, strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)))
+	})
+
+	for _, n := range nodes {
+		e.nodes = append(e.nodes, n)
+		if n.dir && e.expanded[n.path] {
+			e.walk(m, n.path, depth+1)
+		}
+	}
+}
+
+// hostWait is how long a host's folder is waited for before the Explorer
+// draws without it.
+const hostWait = 3 * time.Second
+
+// hostNodes are host folder dir's files and folders, read through its pando
+// the first time it shows (remote), then by relist.
+// shortcut: the read holds the frame for a round trip to the host, hostWait
+// at most; a folder that took longer shows empty until the next relist.
+func (e *explorer) hostNodes(m *Model, dir string, depth int) []exNode {
+	e.walked = append(e.walked, dir)
+
+	ents, ok := e.remote[dir]
+	if !ok {
+		if err := callHost(dir, "fs.list", map[string]string{"path": dir}, &ents); err != nil {
+			m.flash(err.Error(), true)
+		}
+
+		if e.remote == nil {
+			e.remote = map[string][]proto.DirEntry{}
+		}
+
+		e.remote[dir] = ents
+	}
+
+	nodes := make([]exNode, 0, len(ents))
+	for _, ent := range ents {
+		if ent.Name == ".git" || (!m.st.Settings.Hidden && strings.HasPrefix(ent.Name, ".")) {
+			continue
+		}
+
+		nodes = append(nodes, exNode{path: dir + "/" + ent.Name, name: ent.Name, depth: depth, dir: ent.Dir})
+	}
+
+	return nodes
+}
+
+// forget drops what a host's folders were read as: a change made here
+// shows at once, not at the next relist.
+func (e *explorer) forget() {
+	e.remote = nil
+	e.gen++
+}
+
+// relist reads again the host folders on screen and those of the host
+// files open, off the UI loop: what an agent there changes shows as a
+// change here does, within a tick.
+func (e *explorer) relist(m *Model) tea.Cmd {
+	dirs := slices.Clone(e.walked)
+
+	m.eachGroup(func() {
+		if m.pv.kind == pvFile && onHost(m.pv.path) {
+			dirs = append(dirs, filepath.Dir(m.pv.path))
+		}
+	})
+
+	if e.listing || len(dirs) == 0 {
+		return nil
+	}
+
+	slices.Sort(dirs)
+
+	dirs = slices.Compact(dirs)
+	gen := e.gen
+	e.listing = true
+
+	return func() tea.Msg {
+		got := relistedMsg{gen: gen, dirs: map[string][]proto.DirEntry{}}
+
+		for _, d := range dirs {
+			var ents []proto.DirEntry
+			if proto.Call("fs.list", map[string]string{"path": d}, &ents) == nil { // one that failed keeps what it was
+				got.dirs[d] = ents
+			}
+		}
+
+		return got
+	}
+}
+
+// relistedMsg is what relist read, begun at the Explorer's gen.
+type relistedMsg struct {
+	gen  int
+	dirs map[string][]proto.DirEntry
+}
+
+// relisted takes what relist read, unless a change here came after it.
+func (e *explorer) relisted(m *Model, msg relistedMsg) {
+	e.listing = false
+	if msg.gen != e.gen {
+		return
+	}
+
+	if e.remote == nil {
+		e.remote = map[string][]proto.DirEntry{}
+	}
+
+	maps.Copy(e.remote, msg.dirs)
+	e.rebuild(m)
+}
+
+// hostStamp is a host file's time and size as its folder was last listed.
+func (e *explorer) hostStamp(path string) (time.Time, int64) {
+	for _, ent := range e.remote[filepath.Dir(path)] {
+		if ent.Name == filepath.Base(path) {
+			return ent.Mod.UTC(), ent.Size // a +05:30 decoded twice is two zones: == would never hold
+		}
+	}
+
+	return time.Time{}, 0
+}
+
+// reread is Refresh: the folders read again, a host's too, and git asked.
+func (e *explorer) reread(m *Model) tea.Cmd {
+	e.forget()
+	e.rebuild(m)
+
+	return m.refreshGit()
+}
+
+// localNodes are folder dir's files and folders on this machine.
+func localNodes(m *Model, dir string, depth int) []exNode {
 	ents, _ := os.ReadDir(dir)
 
 	nodes := make([]exNode, 0, len(ents))
@@ -107,23 +265,7 @@ func (e *explorer) walk(m *Model, dir string, depth int) {
 		nodes = append(nodes, exNode{path: p, name: name, depth: depth, dir: isDir})
 	}
 
-	byType := m.st.Settings.ExSort == "type"
-
-	slices.SortFunc(nodes, func(a, b exNode) int {
-		ext := 0
-		if byType && !a.dir && !b.dir {
-			ext = strings.Compare(fileType(a.name), fileType(b.name))
-		}
-
-		return cmp.Or(b2i(b.dir)-b2i(a.dir), ext, strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)))
-	})
-
-	for _, n := range nodes {
-		e.nodes = append(e.nodes, n)
-		if n.dir && e.expanded[n.path] {
-			e.walk(m, n.path, depth+1)
-		}
-	}
+	return nodes
 }
 
 // filtered lists index files whose name matches q (the whole path when q
@@ -374,8 +516,7 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case "r":
-		e.rebuild(m)
-		return m.refreshGit()
+		return e.reread(m)
 
 	case "C":
 		e.collapseAll(m)
@@ -392,12 +533,16 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// hostActions are the Explorer's actions on a host's files, through its
+// pando (hostfs.go); the rest say they are not there yet.
+var hostActions = []string{"n", "N", "R", "f2", "D", "delete", "c", "y", "Y"}
+
 // action maps the shared key/menu actions on the selected node.
 func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 	// A host's worktree is box:/path: as a local path it would make files
 	// in this machine's working directory.
-	if host, _ := proto.SplitHost(e.root); host != "" {
-		return func(*Model) tea.Cmd { return flash("Explorer does not reach "+host+"'s files yet", true) }
+	if host, _ := proto.SplitHost(e.root); host != "" && !slices.Contains(hostActions, key) {
+		return func(*Model) tea.Cmd { return flash("not on "+host+"'s files yet", true) }
 	}
 
 	n, dir := e.selected(), e.target()
@@ -420,20 +565,16 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 
 				p := filepath.Join(dir, v)
 
-				var err error
+				create := createFile
 				if folder {
-					err = os.MkdirAll(p, 0o755)
-				} else if err = os.MkdirAll(filepath.Dir(p), 0o755); err == nil {
-					var f *os.File
-					if f, err = os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
-						_ = f.Close() // nothing was written to it
-					}
+					create = mkdirAll
 				}
 
-				if err != nil {
+				if err := create(p); err != nil {
 					return flash(err.Error(), true)
 				}
 
+				e.forget() // a host's folders show it
 				e.expanded[dir] = true
 				e.reveal(m, p)
 
@@ -501,14 +642,20 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 				}
 
 				to := filepath.Join(filepath.Dir(path), v)
-				if _, err := os.Lstat(to); err == nil {
+				there, err := exists(to)
+
+				switch {
+				case err != nil:
+					return flash(err.Error(), true)
+				case there:
 					return flash(v+" already exists", true)
 				}
 
-				if err := os.Rename(path, to); err != nil {
+				if err := rename(path, to); err != nil {
 					return flash(err.Error(), true)
 				}
 
+				e.forget()
 				e.reveal(m, to)
 
 				return m.refreshGit()
@@ -532,10 +679,11 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 		return func(m *Model) tea.Cmd {
 			m.modal = newDialog("Delete "+filepath.Base(path)+"?",
 				item{label: "Delete permanently", run: func(m *Model) tea.Cmd {
-					if err := os.RemoveAll(path); err != nil {
+					if err := removeAll(path); err != nil {
 						return flash(err.Error(), true)
 					}
 
+					e.forget()
 					e.rebuild(m)
 
 					return tea.Batch(flash("deleted "+filepath.Base(path), false), m.refreshGit())
@@ -654,7 +802,7 @@ func (e *explorer) items(m *Model) []item {
 			[]item{paste},
 			[]item{mk("Copy Name", "c", "c"), mk("Copy Path", "y", "y")},
 			[]item{
-				{label: "Refresh", hint: "r", run: func(m *Model) tea.Cmd { m.ex.rebuild(m); return m.refreshGit() }},
+				{label: "Refresh", hint: "r", run: func(m *Model) tea.Cmd { return m.ex.reread(m) }},
 				{label: hiddenLabel(m), hint: ".", run: func(m *Model) tea.Cmd {
 					return m.setSettings(map[string]any{"hidden": !m.st.Settings.Hidden})
 				}},
@@ -763,6 +911,50 @@ func (e *explorer) mouse(m *Model, msg tea.MouseMsg, y int) tea.Cmd {
 	}
 
 	return nil
+}
+
+// drop copies files dropped on the Explorer into the selected folder, a
+// host's in one tar stream over ssh (sendFiles), as VS Code's drop from the
+// desktop.
+func (e *explorer) drop(m *Model, paths []string) tea.Cmd {
+	dir := e.target()
+	host, remote := proto.SplitHost(dir)
+
+	for _, p := range paths {
+		there, err := exists(dir + "/" + filepath.Base(p))
+
+		switch {
+		case err != nil:
+			return flash(err.Error(), true)
+		case there:
+			return flash(filepath.Base(p)+" is in "+filepath.Base(dir)+" already", true)
+		}
+	}
+
+	to := dir + "/" + filepath.Base(paths[len(paths)-1])
+	done := "copied " + plural(len(paths), "file") + " to " + filepath.Base(dir)
+
+	if host != "" {
+		upload := func(ctx context.Context, sent *atomic.Int64) tea.Msg {
+			if err := sendFiles(ctx, host, remote, paths, sent); err != nil {
+				return flashMsg{"drop to " + host + ": " + err.Error(), true}
+			}
+
+			return fileOpMsg{to, done, ""}
+		}
+
+		return m.askSend(host, paths, func(m *Model) tea.Cmd { return m.send(host, paths, upload) })
+	}
+
+	return func() tea.Msg {
+		for _, p := range paths {
+			if err := duplicate(p, dir+"/"+filepath.Base(p)); err != nil {
+				return flashMsg{"drop: " + err.Error(), true}
+			}
+		}
+
+		return fileOpMsg{to, done, ""}
+	}
 }
 
 // fileOpMsg is the path a Duplicate or a Paste wrote, to reveal in the tree,

@@ -93,6 +93,10 @@ func detectIndent(text string) indent {
 // indentation: indent_style, indent_size and tab_width, the nearest file
 // and its last matching section winning, up to one with root = true.
 func editorConfig(path string) indent {
+	if onHost(path) { // its folders are not here to look up through
+		return indent{}
+	}
+
 	type file struct{ dir, text string }
 
 	var files []file

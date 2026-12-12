@@ -15,7 +15,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/cvt"
 	"github.com/creack/pty"
@@ -164,19 +163,29 @@ func TestE2E(t *testing.T) {
 		t.Fatalf("commit missing: %s", out)
 	}
 
-	// The Sessions chip on the left column's activity bar, its top row: the
-	// SGR column and row of its label's first cell, both counted from 1.
+	// The Sessions chip on the left column's activity bar, its top row, the
+	// third of Files, Git, Sessions, Search and Machines, cut to initials at
+	// this width: the SGR column and row of its label's first cell, both
+	// counted from 1.
 	chip := func() string {
 		t.Helper()
 
 		top, _, _ := strings.Cut(screen(), "\n")
+		bar, n := []rune(top), 0
 
-		i := strings.Index(top, "Sessions")
-		if i < 0 {
-			t.Fatalf("no activity bar:\n%s", screen())
+		for i, r := range bar {
+			if r != ' ' && (i == 0 || bar[i-1] == ' ') {
+				n++
+			}
+
+			if n == 3 {
+				return strconv.Itoa(i+1) + ";1"
+			}
 		}
 
-		return strconv.Itoa(utf8.RuneCountInString(top[:i])+1) + ";1"
+		t.Fatalf("no activity bar:\n%s", screen())
+
+		return ""
 	}
 
 	at := chip()

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/xseman/pando/internal/proto"
 )
 
 // errChangedOnDisk stops a save from overwriting someone else's write.
@@ -180,6 +181,10 @@ func (b *buffer) step(from, to *[]edit) (pos, bool) {
 // changed on disk since it was read unless force is set.
 // ponytail: no atomic temp+rename, a torn write needs git to recover.
 func (b *buffer) save(path string, force bool) error {
+	if host, _ := proto.SplitHost(path); host != "" {
+		return b.saveThere(path, force)
+	}
+
 	st, err := os.Stat(path)
 	switch {
 	case err == nil && !force && !st.ModTime().Equal(b.modAt):
@@ -210,6 +215,34 @@ func (b *buffer) save(path string, force bool) error {
 	if st, err := os.Stat(path); err == nil {
 		b.modAt = st.ModTime()
 	}
+
+	return nil
+}
+
+// saveThere is save for a host's file, through its pando (fs.write).
+func (b *buffer) saveThere(path string, force bool) error {
+	text := b.text()
+	if b.endNL {
+		text += "\n"
+	}
+
+	f := proto.File{Path: path, Data: []byte(text), Mod: b.modAt}
+	if force {
+		f.Mod = time.Time{}
+	}
+
+	var got proto.File
+
+	err := callHost(path, "fs.write", f, &got)
+
+	switch {
+	case err != nil && strings.Contains(err.Error(), proto.ErrChanged):
+		return errChangedOnDisk
+	case err != nil:
+		return err
+	}
+
+	b.dirty, b.typing, b.saved, b.modAt = false, false, b.text(), got.Mod
 
 	return nil
 }

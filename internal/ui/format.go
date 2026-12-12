@@ -22,7 +22,12 @@ var defaultFormatters = map[string][]string{"go": {"gofmt"}}
 // extension or by its language id, then pando's own defaults. Any tool for any
 // language needs one line of config, nothing else.
 func (m *Model) formatCommand(path string) []string {
+	if onHost(path) { // a tool here cannot run in its folder
+		return nil
+	}
+
 	_, argv := commandFor(m.st.Settings.Format, defaultFormatters, path)
+
 	return argv
 }
 

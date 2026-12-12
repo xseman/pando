@@ -167,7 +167,7 @@ func (m *Model) onDrafts(ds []proto.Draft) tea.Cmd {
 			return e.kind == pvFile && e.path == d.Path && e.name == d.Name
 		})
 		if i < 0 {
-			if d.Path != "" { // the file is gone, or was never in this strip
+			if d.Path != "" && !onHost(d.Path) { // the file is gone, or was never in this strip; a host's load says
 				if st, err := os.Stat(d.Path); err != nil || st.IsDir() {
 					return
 				}
@@ -225,12 +225,7 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 		return flash("nothing to save", true)
 	}
 
-	// A file is saved on this machine: a host's worktree, box:/path, is no
-	// folder here, so its place is the home folder.
-	base := m.ws
-	if host, _ := proto.SplitHost(base); host != "" {
-		base, _ = os.UserHomeDir()
-	}
+	base := m.ws // a host's worktree too: its pando saves there (saveThere)
 
 	start := base + string(filepath.Separator)
 	if p.path != "" {
@@ -247,15 +242,21 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 		}
 
 		to := expandHome(v)
-		if !filepath.IsAbs(to) {
+		if !filepath.IsAbs(to) && !onHost(to) {
 			to = filepath.Join(base, to)
 		}
 
-		if st, err := os.Lstat(to); err == nil {
-			if st.IsDir() {
-				return flash(v+" is a directory", true)
-			}
+		there, err := exists(to)
+		if err != nil {
+			return flash(err.Error(), true)
+		}
 
+		// shortcut: a host's folder is not seen here; fs.write refuses it after Overwrite.
+		if st, err := os.Stat(to); err == nil && st.IsDir() {
+			return flash(v+" is a directory", true)
+		}
+
+		if there {
 			m.modal = newDialog(filepath.Base(to)+" already exists",
 				item{label: "Overwrite it", run: func(m *Model) tea.Cmd { return m.saveAs(i, to, then) }},
 				cancelItem())

@@ -327,7 +327,7 @@ func sameFile(a, b preview) bool {
 func (p *preview) snapshot() preview {
 	return preview{
 		kind: p.kind, path: p.path, name: p.name, draft: p.draft, draftM: p.draftM,
-		root: p.root, entry: p.entry, rev: p.rev, set: p.set,
+		root: p.root, entry: p.entry, rev: p.rev, set: p.set, mach: p.mach,
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
 		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, used: p.used,
 		transient: p.transient, open: p.open, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
@@ -457,6 +457,10 @@ func (m *Model) pin() {
 // openFile opens path; transient opens it in the preview tab, as a click in
 // Explorer, Search or Source Control does.
 func (m *Model) openFile(path string, transient bool) tea.Cmd {
+	if host, _ := proto.SplitHost(path); host != "" { // read through its pando, which says if it cannot
+		return m.setPreview(preview{kind: pvFile, path: path, transient: transient})
+	}
+
 	st, err := os.Stat(path)
 	if err != nil || st.IsDir() {
 		return flash("cannot preview "+path, true)
@@ -589,7 +593,7 @@ func (m *Model) restoreGroup(e proto.Editors) tea.Cmd {
 	active := -1
 
 	for i, o := range e.Open {
-		if o.Path != "" {
+		if o.Path != "" && !onHost(o.Path) { // a host's file: its load says whether it is still there
 			if st, err := os.Stat(o.Path); err != nil || st.IsDir() {
 				continue
 			}
@@ -1643,7 +1647,12 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 		var err error
 
-		if cp.unfolds() {
+		host, _ := proto.SplitHost(cp.path)
+
+		switch {
+		case host != "" && cp.kind == pvFile: // its time from the host, for a save there
+			raw, msg.mod, err = hostFile(cp.path)
+		case cp.unfolds():
 			raw, err = cp.fetch(true)
 			if err == nil && !foldable(raw) {
 				msg.fixed = true // git's three lines, or with z the whole file cut short
@@ -1652,7 +1661,8 @@ func (p *preview) load(m *Model) tea.Cmd {
 					raw, err = cp.fetch(false)
 				}
 			}
-		} else {
+
+		default:
 			raw, err = cp.fetch(full)
 		}
 
@@ -1668,7 +1678,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 		msg.raw, msg.err = raw, err
 
 		if cp.kind == pvFile {
-			if st, serr := os.Stat(cp.path); serr == nil {
+			if st, serr := os.Stat(cp.path); serr == nil && host == "" { // a host's time came with it
 				msg.mod = st.ModTime()
 			}
 
@@ -1725,6 +1735,12 @@ type readStamp struct {
 // stamp is p's readStamp now.
 func (p *preview) stamp(m *Model) readStamp {
 	st := readStamp{set: true, gen: m.gitGen}
+	if onHost(p.path) {
+		st.mod, st.size = m.ex.hostStamp(p.path)
+
+		return st
+	}
+
 	if fi, err := os.Stat(cmp.Or(p.diagPath(), p.path)); err == nil {
 		st.mod, st.size = fi.ModTime(), fi.Size()
 	}
@@ -1743,6 +1759,34 @@ func (p *preview) editable() bool {
 	return p.kind == pvFile && p.ready && p.buf != nil && !p.trunc && p.md != 1
 }
 
+// hostFile is a host's file as fetch reads one here, through its pando,
+// and when it was written, which a save there checks.
+func hostFile(path string) (string, time.Time, error) {
+	var f proto.File
+	if err := proto.Call("fs.read", map[string]string{"path": path}, &f); err != nil {
+		return "", time.Time{}, hostErr(path, err)
+	}
+
+	text, err := previewText(path, f.Data, func() int64 { return int64(len(f.Data)) }) // fs.read says no more of its size
+
+	return text, f.Mod, err
+}
+
+// previewText is what the editor shows of file path from buf, its first
+// bytes and one past maxPreviewBytes: a card for a binary, its size from
+// size, else the text, cut with a mark past the cap.
+func previewText(path string, buf []byte, size func() int64) (string, error) {
+	if bytes.IndexByte(buf[:min(len(buf), 8000)], 0) >= 0 { // a card instead, drawn as an error is: no text, no editing
+		return "", binaryError(strings.Join(binaryCard(path, buf, size()), "\n"))
+	}
+
+	if len(buf) > maxPreviewBytes {
+		return string(buf[:maxPreviewBytes]) + "\n[truncated at 1 MiB]", nil
+	}
+
+	return string(buf), nil
+}
+
 func (p *preview) fetch(full bool) (string, error) {
 	switch p.kind {
 	case pvFile:
@@ -1759,22 +1803,13 @@ func (p *preview) fetch(full bool) (string, error) {
 
 		_, _ = b.ReadFrom(io.LimitReader(f, maxPreviewBytes+1)) // a byte past the cap tells a file cut short
 
-		buf, n := b.Bytes(), b.Len()
-		if bytes.IndexByte(buf[:min(n, 8000)], 0) >= 0 { // a card instead, drawn as an error is: no text, no editing
-			size := int64(n)
+		return previewText(p.path, b.Bytes(), func() int64 {
 			if st, err := f.Stat(); err == nil {
-				size = st.Size()
+				return st.Size()
 			}
 
-			return "", binaryError(strings.Join(binaryCard(p.path, buf, size), "\n"))
-		}
-
-		s := string(buf)
-		if n > maxPreviewBytes {
-			s = s[:maxPreviewBytes] + "\n[truncated at 1 MiB]"
-		}
-
-		return s, nil
+			return int64(b.Len())
+		})
 
 	case pvDiff:
 		out, err := git.Diff(p.root, p.entry, full)

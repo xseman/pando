@@ -163,6 +163,14 @@ func settingsTable() []setting {
 			},
 		},
 
+		{
+			section: "Sessions", group: "Machines", label: "Upload limit", opts: ints(uploadLimits, uploadHint),
+			get: func(m *Model) string { return uploadHint(m.st.Settings.Upload) },
+			set: func(m *Model, v string) tea.Cmd {
+				return m.setSettings(map[string]any{"upload_limit": pick(uploadLimits, uploadHint, v)})
+			},
+		},
+
 		checkbox("Sessions", "Usage", "Plan limits", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
 		{
 			section: "Sessions", group: "Usage", label: "Switch profile", opts: []string{"off", "notify", "auto"},
@@ -201,6 +209,17 @@ func agentNote(v string) string {
 	}
 
 	return ""
+}
+
+// uploadLimits are the megabytes Settings cycles upload_limit through; 0 none.
+var uploadLimits = []int{0, 5, 10, 50, 100}
+
+func uploadHint(n int) string {
+	if n <= 0 {
+		return "off"
+	}
+
+	return strconv.Itoa(n) + " MB"
 }
 
 // sleepAfters are the minutes Settings cycles sleep_after through; 0 never.

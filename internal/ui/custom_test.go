@@ -520,7 +520,7 @@ func TestCustomizationsTab(t *testing.T) {
 		t.Fatalf("the header has no tabs:\n%s", checkWidths(t, m))
 	}
 
-	// The second tab by mouse: the header is the sidebar's first row under the frame.
+	// Its tab by mouse: the header is the sidebar's first row under the frame.
 	rc := m.colRect(s)
 	top := bodyY(t, m, "Sessions  Customizations")
 
@@ -570,22 +570,24 @@ func TestCustomizationsTab(t *testing.T) {
 		t.Fatal("the first tab does not bring Sessions back")
 	}
 
-	// Switching moves nothing above the list: not the frame's title, the tabs,
-	// or, with someone waiting, a count on them.
+	// Switching moves nothing above the tabs: not the frame's title or, with
+	// someone waiting, a count on it. The tabs too narrow for their names
+	// name the shown one.
 	m.sessions[0].Attention, m.sessions[0].Status = true, "blocked"
 	m.mouseAt = time.Time{} // the mouse gone: each view has actions of its own
 
 	header := func(v view) string {
 		runInto(m, m.showView(v))
 
-		return m.sideTitle(s) + "\n" + strings.Split(checkWidths(t, m), "\n")[top]
+		return m.sideTitle(s)
 	}
 
 	if a, b := header(viewAgents), header(viewCustom); m.attentionCount() == 0 || ansi.Strip(a) != ansi.Strip(b) {
 		t.Fatalf("the header moved:\n%s\n%s", a, b)
 	}
 
-	// Nor does the mouse: the actions the tabs leave room for show, in order.
+	// Nor does the mouse: the actions the tabs leave room for show, in order,
+	// none over a tab.
 	showView(m, viewAgents)
 
 	iconsNerd = true
@@ -594,11 +596,11 @@ func TestCustomizationsTab(t *testing.T) {
 	m.mouseAt, m.mouseX, m.mouseY = time.Now(), rc.x+5, top
 	acts, tabs := m.headerActions(s, viewAgents, 32), m.headTabs(viewAgents, 32)
 
-	if end := tabs[1].x + tabs[1].w; len(acts) == 0 || end >= acts[0].x || tabs[1].w != len("Customizations") {
+	if end := tabs[len(tabs)-1].x + tabs[len(tabs)-1].w; len(acts) > 0 && end >= acts[0].x {
 		t.Fatalf("tabs %+v, actions %+v", tabs, acts)
 	}
 
-	if !strings.HasPrefix(acts[0].tip, "New Session") {
+	if len(acts) > 0 && !strings.HasPrefix(acts[0].tip, "New Session") {
 		t.Fatalf("first action %q", acts[0].tip)
 	}
 

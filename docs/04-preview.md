@@ -293,6 +293,7 @@ the gutter; a header that no longer heads a block opens.
 
 `draft.go`. `ctrl+n` opens a `file` with no path (`untitled`), built from its
 buffer instead of fetched. `ctrl+s` opens Save As (`saveAsPrompt`), which
+starts in the worktree, a host's too (it saves there through its pando),
 suggests a path only once typed or asked by tab, then re-points
 the tab and reloads it so chroma lexes it; until then it is plain text (no
 `lexers.Analyse` guess).

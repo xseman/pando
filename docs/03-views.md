@@ -38,6 +38,24 @@ Sessions' header has a search button for it.
 
 ## Explorer
 
+A host's worktree (`box:/path`) lists through its pando (`hostNodes`,
+`fs.list`): a folder's first read holds the frame for one round trip, then
+each tick reads the folders on screen and those of open host files again off
+the UI loop (`relist`), so what an agent there writes shows, and an open file
+reloads by the time and size listed (`hostStamp`). Its files
+open and save as this machine's (`hostFile`, `fs.read`, `buffer.saveThere`,
+`fs.write`, refused when written there since), with no language server. A
+call made from the UI loop gives up after `hostWait` (`callHost`): a host the
+network lost would hold the frame until ssh notices. New
+File and Folder, Rename and Delete go through `fs.change` (`hostfs.go`), the
+rest of the menu says it is not there yet (`hostActions`). A drop of this
+machine's files (a paste of their paths, `droppedPaths`) copies them into
+the selected folder (`drop`); a host's go in one tar stream over its ssh
+connection (`sendFiles`, as a drop into its session), over `upload_limit`
+after a yes (`askSend`). One under way is in the status bar with how much
+has gone (`upload`, `send`); a click there or `esc` in a list cancels it,
+and what it began there is removed.
+
 The context menu (`m`, right click) follows VS Code's; groups are split by
 `separator()` rows. Right click below the tree acts on the root, with Refresh,
 Show Hidden Files and Sort by Type / Name (`explorer_sort`) added.
@@ -212,13 +230,13 @@ re-roots Explorer and Source Control to its worktree.
   of the session on screen stays on top, asleep or not.
 - A project with no session: a click or `⏎` switches to its checkout, `n`
   starts a session as on a heading.
-- With `hosts` set, the tree is one section per machine (`machineRows`):
-  _This Machine_ first, then `@ box` in the host's color (`hostColor`), each
-  an agTime heading (`machine`) that folds but not with Collapse All. A
-  host's projects not on top follow its others tight, with no _Projects_
-  caption over them. A host out of reach is a dim folded heading
-  saying its state. Grouped by Time or State a host's session says `@ box`
-  before where it runs (`hostMark`).
+- A host's projects are among this machine's, on top with a session awake,
+  else under the _Projects_ caption, their heading followed by the host's
+  name in its color, `offline` after it while it is not reached, and this
+  machine's by a faint `local` once a host is set (`hostTag`, `hostColor`);
+  the heading's buttons follow the tag. They do not move by hand. Grouped
+  by Time or State a host's session says `@ box` before where it runs. Its
+  menu has _Machine Details_.
 - A new session's picker (`harnessPickerOn`) has a tab per machine reached
   (`machineTabs`); another machine's tab starts it in the same worktree there,
   else its project's checkout there, else after `project.host` makes the
@@ -523,7 +541,8 @@ and no width, and moves with Sessions. `viewOn` stays the column's tab, for
 chips, menus and drags; `bodyOn` is what the column draws, `headTab` choosing.
 The tabs sit under the frame title Agents, a rule row below them, and keep
 their cells whichever shows; the one under the mouse lights, its label and
-the rule under it (`hotTab`), as a strip's tab does. The header's hover
+the rule under it (`hotTab`), as a strip's tab does. Too narrow for every
+label, the tabs not shown keep only their icon, named by a tip. The header's hover
 actions that do not fit beside them stay on their keys.
 A section names its scope when it has entries in one, scope rows appear
 when it has both, and details line up in a column set by every entry, folded or
@@ -642,21 +661,31 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
 
 ## Machines
 
-`machines.go`. The tab after Customizations in Sessions' header while `hosts`
-names one (`hasMachines`), and a page in the main area as Settings is one
-(`pvMachines`, `openMachines`).
+`machines.go`. A column's view as Search is, VS Code's Remote Explorer:
+`machines` in `left` or `right`, else in the innermost left column, beside
+Explorer by default, there with no host yet since it is where one is
+added. A machine's page opens in the main area as Settings does
+(`pvMachines`, `openMachines`); `esc` does not close it.
 
-- The tab (`machinesView`): a row per machine, _This Machine_ first, its state
-  or sessions on the right; an unreachable one's reason under it without the
-  part its row says (`reason`); `+ Add Machine…`; the machines that can be
-  added in one line. `⏎` opens the page on the row, `n` a session there, `r`
-  reconnect, `del` remove, `a` add.
-- The page (`machinesPage`): the table (system, pando version, sessions), the
-  selected machine's projects and its buttons, then _Can be added_ from
-  `host.find`. An add that meets no pando there (`proto.NoPando`) turns its
-  button into _Install and Add_, which asks first. The keyboard stops at the
-  machines, the candidates and _Other ssh destination…_ (`keys`); the mouse
-  hits buttons by their cells (`pageHit`, a negative `x0` from the right).
+- The view (`machinesView`): a row per machine, _This Machine_ first, a
+  host's pando version after its name, its state or sessions on the right,
+  its projects under it with their sessions' count (`machineProjects`, the
+  busiest first), folded by `←` `→` or a click on its chevron (`shut`); an
+  unreachable one's reason under it without the part its row says
+  (`reason`); `+ Add Machine…`; under _FOUND_ the machines that can be
+  added. `⏎` or a click on a machine opens its page, the keyboard staying
+  here; on a project it switches there. `n` a session on the machine, `r`
+  reconnect, `u` update pando, `del` remove, `a` add (`addMachine`: a picker
+  of `host.find`'s machines, what is typed added as it is).
+- The page (`machinesPage`), at most `pgMaxW` wide: one machine (`←` `→`
+  the others), its state, system, pando version and sessions, _New Session_
+  and `⋯` (`m`) with the rest (`moreItems`: Update pando, Reconnect,
+  Remove…), then its projects, each with its sessions under it
+  (`sessionsByProject`; `⏎` switches to one), and `+ Add Project…` on a
+  host. An add that meets no pando there (`proto.NoPando`) asks to _Install
+  and Add_ (`onAdded`). The keyboard stops at the projects and sessions
+  (`keys`); the mouse hits buttons by their cells (`pageHit`), and a click
+  on a row does its `⏎`.
 
 ## Commands
 

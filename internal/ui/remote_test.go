@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -9,17 +11,18 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/proto"
 )
 
-// TestHostSessions: with hosts, this machine's projects list under its
-// heading and each host's under its own, a project of the same place too;
-// grouped by Time a host's session says where it runs. Its menu moves or
+// TestHostSessions: a host's projects list among this machine's, marked
+// with the host, a project of the same place too; grouped by Time a host's session says where it runs. Its menu moves or
 // copies it back here, as a session here goes to a host reached.
 func TestHostSessions(t *testing.T) {
 	m := testModelSized(t, 120, 30)
@@ -58,20 +61,27 @@ func TestHostSessions(t *testing.T) {
 		return -1
 	}
 
-	if order := []int{lineOf(thisMachine), lineOf("local-one"), lineOf("@ box"), lineOf("remote-one"), lineOf("remote-two"), lineOf("@ beast")}; !slices.IsSorted(order) {
-		t.Fatalf("machines out of order %v:\n%s", order, out)
+	if line := strings.Split(out, "\n")[lineOf("local-one")-1]; !strings.Contains(line, " local") {
+		t.Fatalf("this machine's project does not say it is local beside a host's: %q", line)
 	}
 
-	if lineOf(strings.ToLower(bareHead))-lineOf("local-one") > 3 {
-		t.Fatalf("this machine's section torn apart, the hosts' pushed to the bottom:\n%s", out)
+	// A host's heading has its buttons where they are drawn, after the
+	// host's name: the pointer over one lights that one.
+	m.focus = m.colOf(viewAgents)
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agProject && r.project == "box:/srv/tool" })
+	acts := m.ag.actions(m, m.ag.rows(m)[m.ag.l.sel], m.st.Settings.Width)
+	line := strings.Split(checkWidths(t, m), "\n")[lineOf("remote-two")-1]
+
+	if at := strings.Index(line, acts[0].label()); at < 0 || ansi.StringWidth(line[:at]) != acts[0].x {
+		t.Fatalf("the first button is drawn apart from where it is hit, x %d: %q", acts[0].x, line)
 	}
 
-	if line := strings.Split(out, "\n")[lineOf("@ beast")]; !strings.Contains(line, "unreachable") {
-		t.Fatalf("an unreachable host: %q", line)
+	if lineOf("remote-one") > lineOf(strings.ToLower(bareHead)) || lineOf("remote-two") > lineOf(strings.ToLower(bareHead)) || strings.Contains(out, thisMachine) {
+		t.Fatalf("a host's sessions are not among this machine's, on top:\n%s", out)
 	}
 
-	if strings.Count(out, "@ box") != 1 {
-		t.Fatalf("the tree marks box's rows:\n%s", out)
+	if l := strings.Split(out, "\n")[lineOf("tool")]; !strings.Contains(l, "tool box") || strings.Contains(l, "@ box") {
+		t.Fatalf("a host's project is not marked by its machine's name:\n%s", out)
 	}
 
 	if m.ag.projectMovable(m, "box:/srv/tool") || slices.ContainsFunc(m.ag.topProjects(m), func(p string) bool { return strings.HasPrefix(p, "box:") }) {
@@ -79,15 +89,10 @@ func TestHostSessions(t *testing.T) {
 	}
 
 	m.wss = append(m.wss, proto.Workspace{Path: "box:/srv/idle", Project: "box:/srv/idle", Branch: "main", Main: true}) // no session: not on top
-	m.ag.fold(timeKey("@box"), true)
 	m.ag.reveal(m, "box:/srv/idle")
 
-	if r := m.ag.selected(m); r == nil || r.ws.Path != "box:/srv/idle" || m.ag.collapsed[timeKey("@box")] {
-		t.Fatalf("a switch under a folded machine selects %+v", r)
-	}
-
-	if m.ag.collapsed[timeKey(bareHead)] {
-		t.Fatal("a switch to a host's project shut this machine's other projects")
+	if r := m.ag.selected(m); r == nil || r.ws.Path != "box:/srv/idle" {
+		t.Fatalf("a switch to a host's project with no session selects %+v", r)
 	}
 
 	m.st.Settings.SpGroup = "time"
@@ -130,6 +135,10 @@ func TestHostSessions(t *testing.T) {
 	if labels := menuOf("s1"); slices.Contains(labels, "Move to box") {
 		t.Fatalf("a move to a host out of reach: %q", labels)
 	}
+
+	if tag := segsText(m.hostTag("box:/srv/tool")); tag != " box offline" {
+		t.Fatalf("a host out of reach is tagged %q", tag)
+	}
 }
 
 // TestPasteHostPath: a path pasted into a host's session that the host has
@@ -145,17 +154,7 @@ func TestPasteHostPath(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "main.go")
 	mustWrite(t, file, "package main\n")
 
-	batch, _ := m.pasteTo("box:r1", file)().(tea.BatchMsg)
-
-	var got any
-
-	for _, c := range batch {
-		if msg, ok := c().(pasteMsg); ok {
-			got = msg
-		}
-	}
-
-	if got != (pasteMsg{id: "box:r1", text: file}) {
+	if got := m.pasteTo("box:r1", file)(); got != (pasteMsg{id: "box:r1", text: file}) {
 		t.Fatalf("a path box has too: %+v", got)
 	}
 }
@@ -431,10 +430,10 @@ func TestHostSessionMarked(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	cmd := m.ex.action("n")(m)
+	cmd := m.ex.action("d")(m)
 
-	if msg, ok := cmd().(flashMsg); m.modal != nil || !ok || !strings.Contains(msg.text, "does not reach box") {
-		t.Fatalf("New File in box's worktree: %+v, %v", m.modal, msg)
+	if msg, ok := cmd().(flashMsg); m.modal != nil || !ok || !strings.Contains(msg.text, "not on box's files yet") {
+		t.Fatalf("Duplicate in box's worktree: %+v, %v", m.modal, msg)
 	}
 
 	_ = m.switchSession(m.sessions[0].ID)
@@ -461,5 +460,353 @@ func TestHostSessionMarked(t *testing.T) {
 		return strings.Contains(it.label, "remote-one") && strings.Contains(it.label, "@ box")
 	}) {
 		t.Fatalf("recent sessions: %q", itemLabels(recent))
+	}
+}
+
+// TestHostExplorer: a host's worktree lists in the Explorer, its files open
+// and save, and a new file is made, all through the host's pando.
+func TestHostExplorer(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "hx") //nolint:usetesting // a unix socket path caps at ~104 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("PANDO_RUNTIME_DIR", dir)
+
+	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = ln.Close() })
+
+	answers := map[string]any{
+		"fs.list box:/w":           []proto.DirEntry{{Name: "README.md"}, {Name: "src", Dir: true}, {Name: ".env"}},
+		"fs.list box:/w/src":       []proto.DirEntry{{Name: "main.go"}},
+		"fs.read box:/w/README.md": proto.File{Data: []byte("hello from box\n")},
+	}
+
+	var (
+		mu   sync.Mutex
+		done []string // the writes and changes asked for
+	)
+
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			var (
+				req proto.Request
+				p   struct{ Path, Op, Data string }
+			)
+
+			_ = json.NewDecoder(c).Decode(&req) // a broken request gets an empty answer
+			_ = json.Unmarshal(req.Params, &p)
+
+			asked := strings.Join(strings.Fields(req.Method+" "+p.Op+" "+p.Path), " ")
+
+			mu.Lock()
+
+			if req.Method == "fs.write" || req.Method == "fs.change" {
+				done = append(done, asked)
+			}
+
+			b, _ := json.Marshal(answers[req.Method+" "+p.Path])
+
+			mu.Unlock()
+
+			resp := proto.Response{Result: b}
+			if p.Path == "box:/w/stale.md" { // written there since it was read
+				resp = proto.Response{Error: proto.ErrChanged}
+			}
+
+			_ = json.NewEncoder(c).Encode(resp)
+			_ = c.Close()
+		}
+	}()
+
+	m := testModel(t)
+	m.ex.setRoot(m, "box:/w")
+
+	names := func() (out []string) {
+		for _, n := range m.ex.nodes {
+			out = append(out, n.name)
+		}
+
+		return out
+	}
+
+	if got := names(); !slices.Equal(got, []string{"src", "README.md"}) {
+		t.Fatalf("box's worktree lists %q", got)
+	}
+
+	m.ex.toggle(m, &m.ex.nodes[0])
+
+	if got := names(); !slices.Equal(got, []string{"src", "main.go", "README.md"}) {
+		t.Fatalf("box's src unfolded lists %q", got)
+	}
+
+	p := preview{kind: pvFile, path: "box:/w/README.md"}
+	if raw, _, err := hostFile(p.path); raw != "hello from box\n" || err != nil {
+		t.Fatalf("box's README reads %q, %v", raw, err)
+	}
+
+	p.ready, p.buf = true, newBuffer("hello from box\n", time.Time{})
+	if !p.editable() {
+		t.Fatal("a host's file cannot be typed into")
+	}
+
+	if err := p.buf.save(p.path, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := createFile("box:/w/new.go"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Save as in box's worktree: a name typed goes there, not to a folder
+	// named box: here.
+	untitled := untitledModel(t, "x")
+	untitled.ws = "box:/w"
+	press(untitled, "ctrl+s")
+	untitled.modal.input.SetValue("")
+	press(untitled, "n", ".", "m", "d", "enter")
+
+	if untitled.pv.path != "box:/w/n.md" {
+		t.Fatalf("Save as in box's worktree went to %q", untitled.pv.path)
+	}
+
+	stale := newBuffer("old\n", time.Now())
+	if err := stale.save("box:/w/stale.md", false); !errors.Is(err, errChangedOnDisk) {
+		t.Fatalf("a save over a file written there since: %v", err)
+	}
+
+	mu.Lock()
+
+	if !slices.Equal(done, []string{"fs.write box:/w/README.md", "fs.change create box:/w/new.go", "fs.change exists box:/w/n.md", "fs.write box:/w/n.md", "fs.write box:/w/stale.md"}) {
+		t.Fatalf("asked of box: %q", done)
+	}
+
+	// Made and written there since, by an agent on box: the tick shows it.
+	written := time.Now()
+	answers["fs.list box:/w"] = []proto.DirEntry{{Name: "README.md", Mod: written, Size: 9}, {Name: "src", Dir: true}, {Name: "NOTES.md"}}
+
+	mu.Unlock()
+
+	m.ex.forget()
+	m.ex.rebuild(m)
+	m.Update(m.ex.relist(m)())
+
+	if got := names(); !slices.Contains(got, "NOTES.md") {
+		t.Fatalf("a file made on box since lists %q", got)
+	}
+
+	if mod, size := m.ex.hostStamp("box:/w/README.md"); !mod.Equal(written) || size != 9 {
+		t.Fatalf("README written on box stamps %v %d", mod, size)
+	}
+}
+
+// TestSendFiles: files dropped for a host go there in one tar stream over
+// ssh, here an ssh that runs it on this machine, counted as they go; one
+// cancelled stops and takes away what it began; over upload_limit, a drop
+// asks first.
+func TestSendFiles(t *testing.T) {
+	bin, src, dst := t.TempDir(), t.TempDir(), t.TempDir()
+	mustWrite(t, filepath.Join(bin, "ssh"), "#!/bin/sh\nfor a; do last=$a; done\nexec sh -c \"$last\"\n")
+
+	if err := os.Chmod(filepath.Join(bin, "ssh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	shot := filepath.Join(src, "-shot.png")
+	mustWrite(t, shot, "png")
+
+	var sent atomic.Int64
+	if err := sendFiles(t.Context(), "box", filepath.Join(dst, "in"), []string{shot}, &sent); err != nil {
+		t.Fatal(err)
+	}
+
+	if sent.Load() < 3 {
+		t.Fatalf("counted %d bytes sent", sent.Load())
+	}
+
+	if got := mustRead(t, filepath.Join(dst, "in", "-shot.png")); got != "png" {
+		t.Fatalf("the file sent holds %q", got)
+	}
+
+	// An ssh that ends before it has read the stream: an error, not a hang.
+	big := filepath.Join(src, "big.bin")
+	if err := os.WriteFile(big, make([]byte, 4<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	mustWrite(t, filepath.Join(bin, "ssh"), "#!/bin/sh\necho no route >&2\nexit 1\n")
+
+	if err := sendFiles(t.Context(), "box", dst, []string{big}, &sent); err == nil || !strings.Contains(err.Error(), "no route") {
+		t.Fatalf("a send over an ssh that failed: %v", err)
+	}
+
+	// A host that takes its time, cancelled: back at once, its part removed.
+	mustWrite(t, filepath.Join(bin, "ssh"), "#!/bin/sh\nfor a; do last=$a; done\ncase $last in *rm\\ -rf*) exec sh -c \"$last\";; esac\nmkdir -p "+dst+"/big.bin\nexec sleep 30\n")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(200*time.Millisecond, cancel)
+
+	began := time.Now()
+	if err := sendFiles(ctx, "box", dst, []string{big}, &sent); !errors.Is(err, context.Canceled) || time.Since(began) > 5*time.Second {
+		t.Fatalf("a cancelled send: %v after %v", err, time.Since(began))
+	}
+
+	for i := 0; ; i++ {
+		if _, err := os.Stat(filepath.Join(dst, "big.bin")); os.IsNotExist(err) {
+			break
+		} else if i == 50 {
+			t.Fatalf("a cancelled send left its part: %v", err)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	video := filepath.Join(src, "video.mp4")
+	if err := os.WriteFile(video, make([]byte, 2<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := overLimit(1, []string{video}); err == nil || !strings.Contains(err.Error(), "video.mp4") {
+		t.Fatalf("2 MB over a 1 MB limit: %v", err)
+	}
+
+	if overLimit(0, []string{video}) != nil || overLimit(10, []string{video, shot}) != nil {
+		t.Fatal("no limit, or one above the files, refused them")
+	}
+
+	m := testModel(t)
+	m.st.Settings.Upload = 1
+	started := false
+	start := func(*Model) tea.Cmd {
+		started = true
+
+		return nil
+	}
+
+	_ = m.askSend("box", []string{video}, start)
+
+	if started || m.modal == nil || m.modal.title != "Send to box? video.mp4 is 2.0 MB, over the 1 MB upload limit" || m.modal.items[0].label != "Send anyway" {
+		t.Fatalf("over the limit: started %v, %+v", started, m.modal)
+	}
+
+	m.modal.items[0].run(m)
+
+	if !started {
+		t.Fatal("Send anyway does not send")
+	}
+
+	// Under way, the status bar shows it; a click there cancels it.
+	_ = m.send("box", []string{video}, func(ctx context.Context, sent *atomic.Int64) tea.Msg {
+		sent.Add(1 << 20)
+		<-ctx.Done()
+
+		return flashMsg{"drop to box: " + ctx.Err().Error(), true}
+	})
+	m.up.sent.Store(1 << 20)
+
+	m.modal = nil
+	runInto(m, m.askSend("box", []string{shot}, start))
+
+	if m.modal != nil || !strings.Contains(m.msg, "video.mp4 is on its way to box") {
+		t.Fatalf("a second drop under way: %+v %q", m.modal, m.msg)
+	}
+
+	m.msg = ""
+
+	showView(m, viewAgents)
+	m.filters[viewAgents].on = true
+	press(m, "esc")
+
+	if m.filters[viewAgents].on || m.up.cancelled {
+		t.Fatal("esc on a filter cancelled the upload, not the filter")
+	}
+
+	line, zones := m.statusLine(m.w)
+	if !strings.Contains(ansi.Strip(line), "sending video.mp4 to box ▰▰▰▰▰▱▱▱▱▱ 1.0 / 2.0 MB ✕") {
+		t.Fatalf("the status bar under way: %q", ansi.Strip(line))
+	}
+
+	before, _, _ := strings.Cut(ansi.Strip(line), "sending")
+	up := m.up
+
+	if z, ok := hit(zones, ansi.StringWidth(before)); ok {
+		z.run(m)
+	}
+
+	_, cmd := m.Update(uploadedMsg{up: up, msg: flashMsg{"drop to box: context canceled", true}})
+	runInto(m, cmd)
+
+	if m.up != nil || !strings.Contains(m.msg, "video.mp4 not sent to box: cancelled") || m.msgErr {
+		t.Fatalf("cancelled: up %v, %q", m.up, m.msg)
+	}
+}
+
+// TestHostEditorRestored: a host's file open with unsaved edits keeps its
+// tab and its draft through a workspace switch or a restart, as a file here
+// does; checked against this machine's disk, both were dropped and the
+// draft deleted.
+func TestHostEditorRestored(t *testing.T) {
+	m := testModel(t)
+	path := "box:/w/README.md"
+	m.st.Editors = map[string]proto.Editors{m.ws: {Open: []proto.Editor{{Path: path}}}}
+
+	m.restoreEditors()
+	m.onDrafts([]proto.Draft{{Path: path, Text: "unsaved edit\n"}})
+
+	if len(m.editors) != 1 || m.editors[0].path != path {
+		t.Fatalf("restored editors: %+v", m.editors)
+	}
+
+	if m.savedDrafts[path] != "unsaved edit\n" {
+		t.Fatalf("the draft is lost: %q", m.savedDrafts)
+	}
+}
+
+// TestHostSaveGivesUp: a save to a host that does not answer, its network
+// gone, fails after hostWait rather than holding the UI until ssh notices.
+func TestHostSaveGivesUp(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "hs") //nolint:usetesting // a unix socket path caps at ~104 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("PANDO_RUNTIME_DIR", dir)
+
+	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			t.Cleanup(func() { _ = c.Close() }) // read, never answered
+		}
+	}()
+
+	start := time.Now()
+	err = newBuffer("edit\n", time.Time{}).save("box:/w/README.md", false)
+
+	if err == nil || !strings.Contains(err.Error(), "not answering") || time.Since(start) > 2*hostWait {
+		t.Fatalf("a save to a silent host: %v after %v", err, time.Since(start))
 	}
 }

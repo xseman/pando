@@ -358,3 +358,42 @@ func TestAllocBudgets(t *testing.T) {
 		}
 	}
 }
+
+// BenchmarkHoverMachines moves the pointer down Machines over a busy
+// machine, Sessions beside it: 60 projects of 120 worktrees with 75
+// sessions, as each mouse motion redraws.
+func BenchmarkHoverMachines(b *testing.B) {
+	m := benchModel(b)
+	m.st.Settings.Left = proto.Columns{{Views: []string{"machines"}}}
+	m.st.Settings.Right = proto.Columns{{Views: []string{"agents"}}}
+
+	base := m.sessions[0]
+	m.wss, m.sessions, m.st.Projects = nil, nil, nil
+
+	for p := range 60 {
+		project := fmt.Sprint("/src/p", p)
+		m.st.Projects = append(m.st.Projects, project)
+
+		for w := range 2 {
+			path := project + ifElse(w == 0, "", fmt.Sprint("-w", w))
+			m.wss = append(m.wss, proto.Workspace{Path: path, Project: project, Main: w == 0})
+		}
+	}
+
+	for i := range 75 {
+		s := base
+		s.ID, s.Workspace = fmt.Sprint("s", i), m.wss[i*2%len(m.wss)].Path
+		m.sessions = append(m.sessions, s)
+	}
+
+	m.resize()
+	m.showView(viewMachines)
+	m.View()
+
+	b.ResetTimer()
+
+	for i := range b.N {
+		m.Update(tea.MouseMotionMsg{X: 8, Y: 6 + i%40})
+		m.View()
+	}
+}

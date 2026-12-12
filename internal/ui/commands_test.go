@@ -3677,6 +3677,8 @@ func TestActivityBarAir(t *testing.T) {
 	applyLook("vscode", true, "nerd", nil)
 	defer applyLook("vscode", true, "ascii", nil)
 
+	m.setColWidth(0, 36) // room for five chips with their air
+
 	tabs := m.tabs(0)
 	if len(tabs) < 2 || !strings.HasPrefix(tabs[0].label, "  ") || !strings.HasSuffix(tabs[0].label, "  ") || tabs[0].w != 5 || tabs[1].x != tabs[0].x+tabs[0].w+1 {
 		t.Fatalf("chips %+v", tabs)
@@ -3735,13 +3737,13 @@ func TestActivityBarNarrowest(t *testing.T) {
 		rc := m.colRect(0)
 
 		tabs := m.tabs(0)
-		if last := tabs[len(tabs)-1]; len(tabs) != 4 || last.v != viewSearch || last.x+last.w > rc.w-ansi.StringWidth(gearLabel()) {
+		if last := tabs[len(tabs)-1]; len(tabs) != 5 || last.v != viewMachines || last.x+last.w > rc.w-ansi.StringWidth(gearLabel()) {
 			t.Fatalf("width %d: chips %+v", rc.w, tabs)
 		}
 
-		bar, last := m.activityBar(0, rc.w), tabs[len(tabs)-1]
+		bar, open := m.activityBar(0, rc.w), tabs[3]
 		if !strings.Contains(ansi.Strip(bar[0]), icSearch.s()) || strings.Contains(ansi.Strip(bar[0]), "…") ||
-			!strings.Contains(ansi.Cut(bar[1], last.x, last.x+last.chipW), fgParams(pal.headerAccent)) {
+			!strings.Contains(ansi.Cut(bar[1], open.x, open.x+open.chipW), fgParams(pal.headerAccent)) {
 			t.Fatalf("width %d: bar %q", rc.w, bar)
 		}
 	}

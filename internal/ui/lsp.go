@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/xseman/pando/internal/lsp"
+	"github.com/xseman/pando/internal/proto"
 )
 
 // defaultServers are the language servers pando starts without a [lsp] entry.
@@ -208,6 +209,10 @@ func (p *lspPool) closeLocked() {
 // file's extension or by its language id, then pando's own defaults. Any
 // language needs one line of config, nothing else.
 func (m *Model) lspCommand(path string) (lang string, argv []string) {
+	if host, _ := proto.SplitHost(path); host != "" { // its servers run there, not here
+		return "", nil
+	}
+
 	return serverFor(m.st.Settings.LSP, path)
 }
 

@@ -562,9 +562,9 @@ func TestSaveAsSuggestsOnceAsked(t *testing.T) {
 	}
 }
 
-// TestSaveAsFromHost: with a host's worktree open, what picks a path on
-// this machine (Save as, Add Project) starts at the home folder here, not
-// at a folder named after box:/path, and $EDITOR stays off.
+// TestSaveAsFromHost: with a host's worktree open, Save as starts in it, as
+// its files save there, and a path here typed in saves here; Add Project
+// starts at the home folder here, and $EDITOR stays off.
 func TestSaveAsFromHost(t *testing.T) {
 	m := untitledModel(t, "x")
 	home := t.TempDir()
@@ -574,12 +574,12 @@ func TestSaveAsFromHost(t *testing.T) {
 	m.ws = "box:/home/b/p"
 	press(m, "ctrl+s")
 
-	if m.modal == nil || m.modal.input.Value() != home+"/" {
+	if m.modal == nil || m.modal.input.Value() != "box:/home/b/p/" {
 		t.Fatalf("Save as starts at %+v", m.modal)
 	}
 
-	m.modal.input.SetValue("")
-	press(m, "n", "o", "t", "e", "s", "enter")
+	m.modal.input.SetValue(filepath.Join(home, "notes"))
+	press(m, "enter")
 
 	if got := mustRead(t, filepath.Join(home, "notes")); got != "x\n" {
 		t.Fatalf("notes under home reads %q", got)

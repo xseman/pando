@@ -2473,7 +2473,7 @@ func TestColumns(t *testing.T) {
 	click(m, tabAt(m, viewGit), 0, tea.MouseRight)
 	choose(t, m, "Move to Own Column")
 
-	if got := layout(); got != "[{[git] 0} {[agents] 24} {[files search] 0}] []" || m.focus != 0 {
+	if got := layout(); got != "[{[git] 0} {[agents] 24} {[files search machines] 0}] []" || m.focus != 0 {
 		t.Fatalf("own column: %s focus=%d", got, m.focus)
 	}
 
@@ -2481,7 +2481,7 @@ func TestColumns(t *testing.T) {
 	click(m, tabAt(m, viewGit), 0, tea.MouseRight)
 	choose(t, m, "Merge into Next Column")
 
-	if got := layout(); got != "[{[agents git] 24} {[files search] 0}] []" {
+	if got := layout(); got != "[{[agents git] 24} {[files search machines] 0}] []" {
 		t.Fatalf("merge: %s", got)
 	}
 	// Hiding the side folds all its columns away.
