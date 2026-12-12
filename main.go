@@ -62,6 +62,8 @@ const usage = `pando — terminal sidebar with agent sessions
   pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install copies
                                 this pando to its ~/.local/bin when it has none
   pando host rm NAME | reconnect NAME
+  pando host update NAME        its pando becomes this one (same system) or the newest
+                                release, and restarts: its sessions restart with it
   pando project host DIR HOST|local the project on that machine, made there from its branch
   pando session send ID TEXT... [--enter] [--wait]
   pando session keys ID KEY...  named keys, e.g. esc ctrl+c shift+tab
@@ -408,13 +410,13 @@ func host(rest []string) error {
 			return proto.Call("host.add", proto.HostAddParams{Name: name, Install: slices.Contains(rest, "--install")}, nil)
 		}
 
-	case "rm", "reconnect":
+	case "rm", "reconnect", "update":
 		if name != "" {
-			return proto.Call(map[string]string{"rm": "host.remove", "reconnect": "host.reconnect"}[rest[0]], map[string]string{"name": name}, nil)
+			return proto.Call(map[string]string{"rm": "host.remove", "reconnect": "host.reconnect", "update": "host.update"}[rest[0]], map[string]string{"name": name}, nil)
 		}
 	}
 
-	return errors.New("host ls | find | add NAME [--install] | rm NAME | reconnect NAME")
+	return errors.New("host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME")
 }
 
 func project(rest []string) error {

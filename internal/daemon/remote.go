@@ -32,6 +32,7 @@ type remote struct {
 
 	state    string // connecting | connected | unreachable
 	err      string
+	old      bool // unreachable for errOlder
 	home     string
 	system   string // GOOS/GOARCH of its pando
 	version  string
@@ -56,6 +57,10 @@ type link interface {
 
 type sshLink struct{}
 
+// errOlder refuses a host whose pando answers no ping this one can follow:
+// host.update brings it up to this one.
+var errOlder = errors.New("its pando is older than this one: update it there")
+
 // lingerCheck refuses a host whose pando would keep its socket in a runtime
 // directory that logind removes with the last ssh session there: the next
 // ping would find none and start a second daemon, which runs every session
@@ -74,7 +79,7 @@ func (sshLink) open(ctx context.Context, host, sock string) (proto.Ping, <-chan 
 	}
 
 	if json.Unmarshal(out, &p) != nil || p.Socket == "" {
-		return p, nil, nil, errors.New("its pando is older than this one: update it there")
+		return p, nil, nil, errOlder
 	}
 
 	ctl := proto.HostControl(host)
@@ -245,6 +250,8 @@ func (d *Daemon) follow(r *remote) {
 		if err != nil {
 			r.err = err.Error()
 		}
+
+		r.old = errors.Is(err, errOlder)
 		d.hostsMu.Unlock()
 		d.hostsChanged()
 
@@ -318,7 +325,7 @@ func (d *Daemon) mirror(r *remote) error {
 	}
 
 	d.hostsMu.Lock()
-	r.state, r.err = "connected", ""
+	r.state, r.err, r.old = "connected", "", false // an update brought it up to this one
 	d.hostsMu.Unlock()
 	d.broadcast(proto.Event{Kind: "hosts"})
 
@@ -416,7 +423,7 @@ func (d *Daemon) hostList() []proto.Host {
 	out := make([]proto.Host, 0, len(d.hostOrder))
 	for _, name := range d.hostOrder {
 		if r := d.hosts[name]; r != nil {
-			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Home: r.home, System: r.system, Version: r.version})
+			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version})
 		}
 	}
 
@@ -517,6 +524,7 @@ var routed = map[string]bool{
 	"session.wake": true, "session.profile": true, "session.input": true, "session.screen": true, "session.read": true,
 	"session.wait": true, "session.new": true,
 	"workspace.new": true, "workspace.remove": true, "workspace.move": true, "project.add": true, "project.remove": true,
+	"fs.list": true, "fs.read": true, "fs.write": true, "fs.change": true,
 }
 
 // route is the host whose daemon answers req, and req's params in that
@@ -544,6 +552,8 @@ func (d *Daemon) route(req proto.Request) (*remote, json.RawMessage, error) {
 		d.hostsMu.Unlock()
 
 		switch {
+		case h == nil && host != "" && strings.HasPrefix(req.Method, "fs."): // as a path here it would make box:/… in the daemon's folder
+			return nil, nil, fmt.Errorf("%s is not one of hosts", host)
 		case h == nil: // this machine's, or a name with a colon in it
 			if r != nil && v != "" {
 				return nil, nil, fmt.Errorf("%s is on this machine, %s on %s", v, req.Method, r.name)

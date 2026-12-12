@@ -671,14 +671,17 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 
 		return nil, d.hostAdd(p)
 
-	case "host.remove", "host.reconnect":
+	case "host.remove", "host.reconnect", "host.update":
 		p, err := parse[struct{ Name string }](raw)
 		if err != nil {
 			return nil, err
 		}
 
-		if method == "host.remove" {
+		switch method {
+		case "host.remove":
 			return nil, d.hostRemove(p.Name)
+		case "host.update":
+			return nil, d.hostUpdate(p.Name)
 		}
 
 		return nil, d.hostReconnect(p.Name)
@@ -757,6 +760,38 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		}
 
 		return nil, d.setDraft(p)
+
+	case "fs.list":
+		p, err := parse[pathParams](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return listDir(p.Path)
+
+	case "fs.read":
+		p, err := parse[pathParams](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return readHead(p.Path)
+
+	case "fs.write":
+		p, err := parse[proto.File](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return writeOver(p)
+
+	case "fs.change":
+		p, err := parse[proto.FileChange](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return changeFile(p)
 
 	case "project.add":
 		p, err := parse[pathParams](raw)

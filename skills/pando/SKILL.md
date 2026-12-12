@@ -370,7 +370,9 @@ pando session new --agent claude --ws box:/path   # a session there, as here
 
 `pando host find` lists machines from Tailscale and `~/.ssh/config` that are
 not hosts yet; `pando host add NAME` makes one a host, `--install` copies this
-pando there when it has none. Add or install only when the user asked for it.
+pando there when it has none; `pando host update NAME` brings a host's pando
+up to this one and restarts it, its sessions with it. Add, install or update
+only when the user asked for it.
 
 Move or copy a session only when the user asked for it: a move ends the
 session here, and another agent than claude starts there afresh. Run

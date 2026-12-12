@@ -442,11 +442,24 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   over ssh; without pando it fails with `proto.NoPando`, and with `install`
   copies this binary there through stdin (`~/.local/bin/pando.new`, then
   `mv`), refused for another system or over a pando already there.
+  `host.update` sends this binary over the pando `command -v` finds there
+  (`pando.new`, then `mv`) when `uname -sm` matches this system, else runs
+  `pando update` there, then `pando stop`, and kicks `follow`: the next
+  `pando call ping` starts the new daemon. `remote.old` marks a host refused
+  with `errOlder` (`proto.Host.Old`), which the UI offers it for.
   `host.remove`, `host.reconnect` (a kick to `follow`), and `host.find`:
   `tailscale status --json` and `~/.ssh/config` (no `Include`), less the hosts
   and this machine.
-- `project.host` makes a project on another machine as a move does (`repo`,
-  `bring` with no branch) and adds it there.
+- `project.host` finds the project on the other machine first: one it lists
+  with the same `origin`, wherever it is checked out there (`existing`).
+  Else it makes it as a move does (`repo`, `bring` with no branch) at the same
+  place under that home, and adds it there.
+- `fs.list`, `fs.read`, `fs.write` and `fs.change` (`files.go`) are routed:
+  a host's Explorer and editor read and change its folders and files
+  through them. `fs.list` gives each entry's time and size, which an open
+  file reloads by. `fs.write` refuses a file written since its `Mod`
+  (`proto.ErrChanged`), as a save here does. Dropped files do not go through
+  them: one tar stream over the host's ssh connection carries them.
 - Its `ping` names its home and the agents' config variables its daemon runs
   with (`configEnv`): a move finds the agent's config there through them, as
   the agent it starts there does, else under that home.

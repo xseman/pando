@@ -90,6 +90,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `profile_initial`      | `false`        | a session's profile in Sessions by its first letter only                       |
 | `usage_sort`           | `profiles`     | Usage's rows in a window: `profiles` (their order) or `use` (fullest first)    |
 | `hosts`                | `[]`           | ssh destinations whose pando this one follows: `pando host add box`            |
+| `upload_limit`         | `10`           | most MB a drop sends to a host without asking, files together; `0` none        |
 | `sounds`               | `true`         | sound for a session out of view                                                |
 | `sound_done`           | desktop        | file on finish; `""`: bell                                                     |
 | `sound_request`        | desktop        | file on a question; `""`: bell                                                 |
@@ -148,7 +149,7 @@ right = []
 ```
 
 Columns run from the screen edge toward main. Views: `files`, `git`, `agents`,
-`search`, `terminal`. A flat list is one column; an
+`search`, `machines`, `terminal`. A flat list is one column; an
 unlisted view joins the left column next to main. Without a `right` key,
 Sessions (`agents`) has the right side to itself.
 

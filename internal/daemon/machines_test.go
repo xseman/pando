@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -160,10 +161,71 @@ func TestHostAdd(t *testing.T) {
 	}
 }
 
+// TestHostUpdate: a host's pando becomes this one where both run one system,
+// over the one its PATH finds, and stops, so the next connection starts it.
+func TestHostUpdate(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("sh")
+	}
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	d := start(t)()
+	t.Cleanup(d.Close)
+
+	d.link = localLink{}
+
+	bin := t.TempDir()
+
+	for _, prog := range []string{"sh", "uname", "cat", "chmod", "mv"} {
+		p, err := exec.LookPath(prog)
+		if err != nil {
+			t.Skip(prog, err)
+		}
+
+		if err := os.Symlink(p, filepath.Join(bin, prog)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	log := filepath.Join(home, "log")
+	installed := filepath.Join(home, "opt", "pando")
+	fresh := filepath.Join(t.TempDir(), "pando")
+
+	for path, which := range map[string]string{installed: "old", fresh: "new"} {
+		mustWrite(t, path, "#!/bin/sh\necho "+which+" \"$@\" >>"+log+"\n")
+
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	executable = func() (string, error) { return fresh, nil }
+
+	t.Cleanup(func() { executable = os.Executable })
+	t.Setenv("PATH", bin+":"+filepath.Dir(installed))
+
+	if err := proto.Call("host.update", map[string]string{"name": "box"}, nil); err == nil {
+		t.Fatal("a machine not in hosts updated")
+	}
+
+	call(t, "host.add", proto.HostAddParams{Name: "box"}, nil)
+	call(t, "host.update", map[string]string{"name": "box"}, nil)
+
+	if got := mustRead(t, installed); got != mustRead(t, fresh) {
+		t.Fatalf("pando there reads %q", got)
+	}
+
+	if got := mustRead(t, log); got != "new stop\n" {
+		t.Fatalf("pando there ran %q", got)
+	}
+}
+
 // TestProjectHost: a project not on the host yet is made there from the
 // branch its checkout has out, and found there the next time.
 func TestProjectHost(t *testing.T) {
-	a, _, _, homeB := twoMachines(t)
+	a, _, sockB, homeB := twoMachines(t)
 	home := os.Getenv("HOME")
 
 	proj := filepath.Join(home, "src", "p")
@@ -234,6 +296,27 @@ func TestProjectHost(t *testing.T) {
 	if back != proj {
 		t.Fatalf("project.host back = %q, want %s", back, proj)
 	}
+
+	// The same origin anywhere there is the project: nothing is made for it.
+	q, elsewhere := filepath.Join(home, "src", "q"), filepath.Join(homeB, "work", "q-checkout")
+	for _, dir := range []string{q, elsewhere} {
+		mustWrite(t, filepath.Join(dir, "README"), "q\n")
+		mustGit(t, dir, "init", "-q", "-b", "main")
+		mustGit(t, dir, "remote", "add", "origin", "https://example.com/q.git")
+		mustGit(t, dir, "add", ".")
+		mustGit(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "q")
+	}
+
+	if err := proto.CallAt(sockB, "project.add", map[string]string{"path": elsewhere}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	var found string
+	call(t, "project.host", proto.ProjectHostParams{Path: q, Host: "box"}, &found)
+
+	if _, err := os.Stat(filepath.Join(homeB, "src", "q")); found != "box:"+elsewhere || !os.IsNotExist(err) {
+		t.Fatalf("project.host = %q, a copy made: %v", found, err)
+	}
 }
 
 // TestHostFind: a machine both know is one row, with ssh's address and
@@ -269,5 +352,58 @@ echo '{"Peer":{"a":{"DNSName":"build.ts.net.","OS":"linux","Online":false},"b":{
 
 	if !slices.Equal(got, want) {
 		t.Fatalf("host.find:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+// TestHostFiles: fs.list and fs.read on a host's path are answered by the
+// host's daemon, from its disk.
+func TestHostFiles(t *testing.T) {
+	_, _, _, homeB := twoMachines(t)
+
+	mustWrite(t, filepath.Join(homeB, "w", "src", "main.go"), "package main\n")
+	mustWrite(t, filepath.Join(homeB, "w", "README"), "hi\n")
+
+	var ents []proto.DirEntry
+	call(t, "fs.list", map[string]string{"path": "box:" + filepath.Join(homeB, "w")}, &ents)
+
+	if len(ents) != 2 || ents[0].Name != "README" || ents[0].Size != 3 || ents[0].Mod.IsZero() || ents[1].Name != "src" || !ents[1].Dir {
+		t.Fatalf("fs.list = %+v", ents)
+	}
+
+	readme := "box:" + filepath.Join(homeB, "w", "README")
+
+	var f proto.File
+	call(t, "fs.read", map[string]string{"path": readme}, &f)
+
+	if string(f.Data) != "hi\n" || f.Mod.IsZero() {
+		t.Fatalf("fs.read = %q at %v", f.Data, f.Mod)
+	}
+
+	var saved proto.File
+	call(t, "fs.write", proto.File{Path: readme, Data: []byte("there\n"), Mod: f.Mod}, &saved)
+
+	if got := mustRead(t, filepath.Join(homeB, "w", "README")); got != "there\n" {
+		t.Fatalf("README after fs.write: %q", got)
+	}
+
+	// Written since it was read: the write is refused.
+	if err := proto.Call("fs.write", proto.File{Path: readme, Data: []byte("stale\n"), Mod: f.Mod.Add(-time.Second)}, nil); err == nil || !strings.Contains(err.Error(), proto.ErrChanged) {
+		t.Fatalf("a stale fs.write: %v", err)
+	}
+
+	moved := "box:" + filepath.Join(homeB, "w", "src", "app.go")
+	call(t, "fs.change", proto.FileChange{Op: "rename", Path: "box:" + filepath.Join(homeB, "w", "src", "main.go"), To: moved}, nil)
+
+	var there bool
+	call(t, "fs.change", proto.FileChange{Op: "exists", Path: moved}, &there)
+
+	if !there {
+		t.Fatal("fs.change rename left no app.go")
+	}
+
+	// A host no longer followed: no file of its path is made here.
+	gone := "gone:" + filepath.Join(homeB, "w", "x")
+	if err := proto.Call("fs.write", proto.File{Path: gone, Data: []byte("x")}, nil); err == nil {
+		t.Fatalf("fs.write to %s went through", gone)
 	}
 }

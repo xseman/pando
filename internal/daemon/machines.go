@@ -69,7 +69,18 @@ func (d *Daemon) install(host, system string) error {
 		return fmt.Errorf("%s runs %s and this pando is built for %s: install pando there yourself", host, system, here)
 	}
 
-	exe, err := os.Executable()
+	return d.sendPando(host, `bin="$HOME/.local/bin"
+[ -e "$bin/pando" ] && { echo "$bin/pando is there already" >&2; exit 1; }
+mkdir -p "$bin" && cat >"$bin/pando.new" && chmod 755 "$bin/pando.new" && mv "$bin/pando.new" "$bin/pando"`)
+}
+
+// executable is the pando sendPando copies: a test's own binary would run
+// its tests there.
+var executable = os.Executable
+
+// sendPando runs script on host with this pando's binary on its stdin.
+func (d *Daemon) sendPando(host, script string) error {
+	exe, err := executable()
 	if err != nil {
 		return err
 	}
@@ -80,16 +91,84 @@ func (d *Daemon) install(host, system string) error {
 	}
 	defer func() { _ = f.Close() }() // read only
 
-	cmd := d.link.shell(host, `bin="$HOME/.local/bin"
-[ -e "$bin/pando" ] && { echo "$bin/pando is there already" >&2; exit 1; }
-mkdir -p "$bin" && cat >"$bin/pando.new" && chmod 755 "$bin/pando.new" && mv "$bin/pando.new" "$bin/pando"`)
+	cmd := d.link.shell(host, script)
 	cmd.Stdin = f
 
 	if _, err := stdout(cmd); err != nil {
-		return fmt.Errorf("installing pando on %s: %w", host, err)
+		return fmt.Errorf("copying pando to %s: %w", host, err)
 	}
 
 	return nil
+}
+
+// originsScript prints each project in "$@" and its origin, a tab apart.
+const originsScript = `for p; do printf '%s\t%s\n' "$p" "$(git -C "$p" remote get-url origin 2>/dev/null)"; done`
+
+// existing is the project s lists whose origin is origin, "" for none: the
+// same project checked out anywhere there.
+func (s side) existing(origin string) string {
+	var wss []proto.Workspace
+	if origin == "" || s.call("workspace.list", nil, &wss) != nil {
+		return ""
+	}
+
+	var roots []string
+
+	for _, w := range wss {
+		if h, _ := proto.SplitHost(w.Project); h == "" && !slices.Contains(roots, w.Project) { // a host's, as this machine lists them, is not there
+			roots = append(roots, w.Project)
+		}
+	}
+
+	if len(roots) == 0 {
+		return ""
+	}
+
+	out, _ := s.run(originsScript, roots...)
+
+	for l := range strings.Lines(out) {
+		if p, url, _ := strings.Cut(strings.TrimSpace(l), "\t"); strings.TrimSuffix(url, ".git") == strings.TrimSuffix(origin, ".git") {
+			return p
+		}
+	}
+
+	return ""
+}
+
+// hostUpdate is host.update: host's pando becomes this one where both run
+// one system, a build this one follows whatever its release, else the
+// newest release, and its daemon stops so that the next connection starts
+// the new one. Its sessions restart with it, as a local update's do.
+func (d *Daemon) hostUpdate(name string) error {
+	d.hostsMu.Lock()
+	r := d.hosts[name]
+	d.hostsMu.Unlock()
+
+	if r == nil {
+		return fmt.Errorf("%s is not one of hosts", name)
+	}
+
+	uname, err := stdout(d.link.shell(name, `uname -sm`))
+	if err != nil {
+		return fmt.Errorf("ssh %s: %w", name, err)
+	}
+
+	if goSystem(string(uname)) == runtime.GOOS+"/"+runtime.GOARCH {
+		err = d.sendPando(name, `p=$(command -v pando) || { echo "no pando there" >&2; exit 1; }
+cat >"$p.new" && chmod 755 "$p.new" && mv "$p.new" "$p"`)
+	} else if _, err = stdout(d.link.shell(name, `pando update`)); err != nil {
+		err = fmt.Errorf("pando update on %s: %w", name, err)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if _, err := stdout(d.link.shell(name, `pando stop`)); err != nil {
+		return fmt.Errorf("stopping pando on %s: %w", name, err)
+	}
+
+	return d.hostReconnect(name)
 }
 
 // hostRemove is host.remove: name leaves hosts. Its sessions run on there.
@@ -310,13 +389,17 @@ func (d *Daemon) projectHost(p proto.ProjectHostParams) (string, error) {
 		return "", errors.New("a project is made between this machine and a host: make it here first")
 	}
 
+	origin, _ := from.git(root, "remote", "get-url", "origin")
+	if there := to.existing(origin); there != "" { // the same project, wherever it was checked out there
+		return proto.OnHost(to.host, there), nil
+	}
+
 	toRoot, ok := mapHome(root, from.home, to.home)
 	if !ok {
 		return "", fmt.Errorf("%s is outside the home directory: it has no place on %s", root, cmp.Or(to.host, "this machine"))
 	}
 
-	sn := snapshot{root: root}
-	sn.origin, _ = from.git(root, "remote", "get-url", "origin")
+	sn := snapshot{root: root, origin: origin}
 	sn.mainBranch, _ = from.git(root, "symbolic-ref", "--short", "-q", "HEAD")
 	sn.mainRev, _ = from.git(root, "rev-parse", "-q", "--verify", "HEAD")
 

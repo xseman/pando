@@ -48,7 +48,7 @@ func defaultConfig() config {
 			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, MsgAgent: "auto", MsgStyle: "conventional", QuickView: "name",
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
-			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60,
+			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95, USort: "profiles",
 			Drawers: []string{"Commits", "Graph", "Branches", "Stashes", "Remotes"},
 			Right:   proto.Columns{{Views: []string{"agents"}}},
@@ -277,8 +277,10 @@ func (c *config) encode() []byte {
 		"Tailscale), e.g. [\"beast\"]: their sessions list beside this machine's, marked with the\n"+
 		"machine, and a session moves between them with its worktree and its claude conversation.\n"+
 		"ssh must log in without asking, and pando must be installed there.", "hosts", list(s.Hosts))
+	kv("Most megabytes a drop of files sends to a host without asking, all of them together:\n"+
+		"a bigger one asks first, a video may be a mistake. 0: no limit.", "upload_limit", s.Upload)
 	b.WriteString("\n# Sidebar columns per side, from the screen edge toward main, each with its tabs\n" +
-		"# and optional width. Views: \"files\", \"git\", \"agents\", \"search\", \"session\"; unlisted\n" +
+		"# and optional width. Views: \"files\", \"git\", \"agents\", \"search\", \"machines\", \"session\"; unlisted\n" +
 		"# views join the left column next to main.\n")
 	fmt.Fprintf(&b, "left = %s\nright = %s\n", tomlColumns(s.Left), tomlColumns(s.Right))
 

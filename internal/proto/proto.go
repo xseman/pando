@@ -119,7 +119,8 @@ type Settings struct {
 	// Hosts are other machines whose daemons this one follows, by the name
 	// ssh knows them by: their sessions list as host:id, their worktrees as
 	// host:/path, and session.host moves a session between the machines.
-	Hosts []string `json:"hosts" toml:"hosts"`
+	Hosts  []string `json:"hosts" toml:"hosts"`
+	Upload int      `json:"upload_limit" toml:"upload_limit"` // most MB a drop sends to a host, the files together; 0 = no limit
 }
 
 // Column is one sidebar column: views shown as tabs, and its width in cells

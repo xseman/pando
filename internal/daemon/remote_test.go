@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1076,5 +1077,59 @@ func TestHostCheckRepo(t *testing.T) {
 
 	if has(c.Blocks, "merge") || !has(c.Warns, "a session started from it stops with it") || !has(c.Warns, "another session works in its worktree") {
 		t.Fatalf("a shell opened from it: %+v", c)
+	}
+}
+
+// olderLink refuses as a host with an older pando until older is cleared.
+type olderLink struct {
+	localLink
+	older *atomic.Bool
+}
+
+func (l olderLink) open(ctx context.Context, host, sock string) (proto.Ping, <-chan struct{}, func(), error) {
+	if l.older.Load() {
+		return proto.Ping{}, nil, nil, errOlder
+	}
+
+	return l.localLink.open(ctx, host, sock)
+}
+
+// TestOlderHostUpdated: a host refused for its older pando is marked so, and
+// once reached, as after an update, no more.
+func TestOlderHostUpdated(t *testing.T) {
+	a, _, sock, homeB := twoMachines(t)
+
+	older := &atomic.Bool{}
+	older.Store(true)
+
+	setHosts := func(hosts ...string) {
+		a.mu.Lock()
+		a.state.Settings.Hosts = hosts
+		a.mu.Unlock()
+		a.syncHosts()
+	}
+
+	setHosts()
+
+	a.link = olderLink{localLink{sock: sock, home: homeB}, older}
+
+	setHosts("box")
+
+	host := func() proto.Host {
+		var hs []proto.Host
+		call(t, "host.list", nil, &hs)
+
+		return hs[0]
+	}
+
+	waitFor(t, "box refused as older", func() bool { return host().Old })
+
+	older.Store(false)
+	call(t, "host.reconnect", map[string]string{"name": "box"}, nil)
+
+	waitFor(t, "box reached", func() bool { return host().State == "connected" })
+
+	if host().Old {
+		t.Fatal("box reached after an update is still marked older")
 	}
 }

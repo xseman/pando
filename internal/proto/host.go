@@ -5,13 +5,42 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
+
+// DirEntry is a file or folder fs.list finds.
+type DirEntry struct {
+	Name string    `json:"name"`
+	Dir  bool      `json:"dir,omitempty"`
+	Mod  time.Time `json:"mod"` // what an editor of the file reloads by
+	Size int64     `json:"size,omitempty"`
+}
+
+// File is fs.read's answer and fs.write's params: a file's text and when
+// it was written. Written with Mod set, a file written since fails.
+type File struct {
+	Path string    `json:"path,omitempty"`
+	Data []byte    `json:"data"`
+	Mod  time.Time `json:"mod"`
+}
+
+// FileChange is fs.change's params: Op is mkdir, create (a new empty file),
+// rename (to To), remove or exists.
+type FileChange struct {
+	Op   string `json:"op"`
+	Path string `json:"path"`
+	To   string `json:"to,omitempty"`
+}
+
+// ErrChanged is fs.write's refusal of a file written since it was read.
+const ErrChanged = "the file changed on disk"
 
 // Host is a machine in hosts, as host.list reports it.
 type Host struct {
 	Name    string `json:"name"`
 	State   string `json:"state"`             // connecting | connected | unreachable
 	Error   string `json:"error,omitempty"`   // why it is unreachable: ssh's or its pando's last word
+	Old     bool   `json:"old,omitempty"`     // its pando is too old to follow: host.update brings it up to this one
 	Home    string `json:"home,omitempty"`    // its home directory, which its paths are mapped through
 	System  string `json:"system,omitempty"`  // GOOS/GOARCH of its pando, "" for one older than the field
 	Version string `json:"version,omitempty"` // its pando's release, dev for a build of its own
