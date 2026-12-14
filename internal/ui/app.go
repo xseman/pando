@@ -2823,8 +2823,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.logIn.waitLogs()
 
 	case fileOpMsg:
-		if msg.moved != "" && m.ex.clip == msg.moved { // a moved entry is pasted once, as in VS Code
-			m.ex.clip, m.ex.cut = "", false
+		if i := slices.Index(m.ex.clip, msg.moved); msg.moved != "" && i >= 0 { // a moved entry is pasted once, as in VS Code
+			m.ex.clip = slices.Delete(m.ex.clip, i, i+1)
+			m.ex.cut = len(m.ex.clip) > 0
 		}
 
 		m.ex.forget() // a host's folders show it
@@ -3377,6 +3378,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "esc":
 		if m.filters[v].on {
 			m.clearFilter(v)
+			return nil
+		}
+
+		if v == viewFiles && len(m.ex.marked) > 0 {
+			m.ex.marked = nil
 			return nil
 		}
 

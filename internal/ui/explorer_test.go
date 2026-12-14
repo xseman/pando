@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -296,7 +297,7 @@ func TestExplorerCutCopyPaste(t *testing.T) {
 	m.ex.reveal(m, readme)
 	pressFire(m, "ctrl+c")
 
-	if m.ex.clip != readme || m.ex.cut || pasteItem().run == nil {
+	if !slices.Equal(m.ex.clip, []string{readme}) || m.ex.cut || pasteItem().run == nil {
 		t.Fatalf("copy: clip=%q cut=%v", m.ex.clip, m.ex.cut)
 	}
 
@@ -314,7 +315,7 @@ func TestExplorerCutCopyPaste(t *testing.T) {
 	pressFire(m, "ctrl+v") // on src/README.md: into src again, which has one now
 	mustRead(t, filepath.Join(src, "README copy.md"))
 
-	if m.ex.clip != readme {
+	if !slices.Equal(m.ex.clip, []string{readme}) {
 		t.Fatal("a copy can be pasted again")
 	}
 	// ^x fades the entry; the paste moves it and empties the clipboard.
@@ -332,7 +333,7 @@ func TestExplorerCutCopyPaste(t *testing.T) {
 		t.Fatalf("cut and paste moves the file: %v", err)
 	}
 
-	if m.ex.clip != "" || m.ex.cut {
+	if len(m.ex.clip) != 0 || m.ex.cut {
 		t.Fatalf("a moved entry is pasted once: clip=%q", m.ex.clip)
 	}
 	// A folder does not go into itself, copied or moved.
@@ -360,7 +361,7 @@ func TestExplorerCutCopyPaste(t *testing.T) {
 		t.Fatalf("move onto a taken name: flash %q", m.msg)
 	}
 
-	if m.ex.clip != filepath.Join(m.ws, "x.go") || !m.ex.cut {
+	if !slices.Equal(m.ex.clip, []string{filepath.Join(m.ws, "x.go")}) || !m.ex.cut {
 		t.Fatal("a move that failed keeps the cut for another try")
 	}
 }
@@ -575,4 +576,100 @@ func TestExplorerDrop(t *testing.T) {
 	if msg, ok := cmd().(flashMsg); !ok || !strings.Contains(msg.text, "already") {
 		t.Fatalf("a drop over a file there: %+v", msg)
 	}
+}
+
+// fireAll delivers what cmd produces, a tea.Batch's or a tea.Sequence's
+// messages each (bubbletea keeps the latter's type to itself).
+func fireAll(m *Model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+
+	msg := cmd()
+	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice {
+		for i := range v.Len() {
+			c, _ := v.Index(i).Interface().(tea.Cmd)
+			fireAll(m, c)
+		}
+
+		return
+	}
+
+	m.Update(msg)
+}
+
+// TestExplorerMultiSelect is VS Code's multi-selection: ctrl+click adds and
+// drops a row, shift+click and shift+↓ mark a run, a plain move or esc
+// clears it, and Copy, Paste and Delete take every selected row.
+func TestExplorerMultiSelect(t *testing.T) {
+	m := testModel(t)
+	a, b, readme := filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "b.txt"), filepath.Join(m.ws, "README.md")
+	mustWrite(t, a, "a\n")
+	mustWrite(t, b, "b\n")
+	m.ex.rebuild(m)
+
+	top := m.bodyTop(viewFiles) // src, a.txt, b.txt, README.md
+	modClick := func(y int, mod tea.KeyMod) {
+		m.Update(tea.MouseClickMsg{X: 5, Y: y, Button: tea.MouseLeft, Mod: mod})
+		m.Update(tea.MouseReleaseMsg{X: 5, Y: y, Button: tea.MouseLeft, Mod: mod})
+	}
+	want := func(what string, paths ...string) {
+		t.Helper()
+
+		if got := m.ex.picks(); !slices.Equal(got, paths) {
+			t.Fatalf("%s: picks %q, want %q", what, got, paths)
+		}
+	}
+
+	modClick(top+1, 0)
+	modClick(top+3, tea.ModCtrl)
+	want("ctrl+click adds", a, readme)
+
+	modClick(top+1, tea.ModCtrl)
+	want("ctrl+click drops", readme)
+
+	press(m, "esc")
+	want("esc leaves the cursor's row", a)
+
+	modClick(top+1, 0)
+	modClick(top+3, tea.ModShift)
+	want("shift+click marks the run", a, b, readme)
+
+	press(m, "up")
+	want("a plain move clears", b)
+
+	press(m, "shift+up")
+	click(m, 5, top+8, tea.MouseRight)
+	want("a right click below the tree acts on the root")
+	press(m, "esc", "down", "down", "down")
+
+	press(m, "shift+up")
+	want("shift+up marks the run", a, b)
+
+	pressFire(m, "ctrl+c")
+	m.ex.reveal(m, filepath.Join(m.ws, "src"))
+	_, cmd := m.Update(keyMsg("ctrl+v"))
+	fireAll(m, cmd)
+
+	if mustRead(t, filepath.Join(m.ws, "src", "a.txt")) != "a\n" || mustRead(t, filepath.Join(m.ws, "src", "b.txt")) != "b\n" {
+		t.Fatal("paste copies every copied row")
+	}
+
+	m.ex.reveal(m, a)
+	press(m, "shift+down", "D")
+
+	if m.modal == nil || !strings.Contains(m.modal.title, "2 items") {
+		t.Fatal("delete asks for both")
+	}
+
+	i := slices.Index(labels(m), "Delete permanently")
+	fire(m, m.modal.disp[i].run(m))
+
+	for _, p := range []string{a, b} {
+		if _, err := os.Lstat(p); err == nil {
+			t.Fatalf("%s is deleted", p)
+		}
+	}
+
+	mustRead(t, readme)
 }

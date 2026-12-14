@@ -69,7 +69,13 @@ Show Hidden Files and Sort by Type / Name (`explorer_sort`) added.
 | change    | Duplicate…, Rename…, Delete…                                   | the same                                |
 | git, view | Stage Changes, Collapse All                                    | the same                                |
 
-- Cut `ctrl+x` / Copy `ctrl+c` keep one entry in `explorer.clip`, pando's
+- Several rows select as VS Code's (`explorer.marked`): `ctrl+click` adds or
+  drops one, `shift+click` and `shift+↑↓` mark a run from the anchor; a plain
+  move, click or `esc` leaves the cursor's row alone. Cut, Copy, Copy Name /
+  Path / Relative Path (one a line), Delete and Stage take them all
+  (`picks`, a row under a picked folder left out); the rest acts on the
+  cursor's row.
+- Cut `ctrl+x` / Copy `ctrl+c` keep the selection in `explorer.clip`, pando's
   own clipboard. Paste `ctrl+v` copies onto a taken name as `name copy.ext`; a move
   never replaces and falls back to copy + delete across file systems.
 - Duplicate offers `main copy.go`, then `main copy 2.go` (`os.CopyFS` for a

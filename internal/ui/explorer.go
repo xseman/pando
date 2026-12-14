@@ -35,9 +35,15 @@ type explorer struct {
 	deco     map[string]byte
 	// clip is what Cut or Copy took for Paste, VS Code's explorer clipboard:
 	// pando's own, not the system's, and kept across workspaces.
-	clip string
+	clip []string
 	cut  bool
-	rows memo[exRow, string] // the rows drawn in this frame and the last
+	// marked are the rows selected with the cursor's, VS Code's
+	// multi-selection: ctrl+click adds or drops one, shift+click and
+	// shift+↑↓ mark a run from anchor. Empty, the cursor's row is the
+	// selection.
+	marked map[string]bool
+	anchor string
+	rows   memo[exRow, string] // the rows drawn in this frame and the last
 	// remote is a host's folders as its pando listed them, read again each
 	// tick off the UI loop (relist); gen counts the changes made here that
 	// drop it, so a relist begun before one is not taken.
@@ -325,6 +331,97 @@ func (e *explorer) selected() *exNode {
 	return nil
 }
 
+// picks are the selected paths in tree order, the marked rows or else the
+// cursor's; one under a picked folder goes with it, so it is left out.
+func (e *explorer) picks() []string {
+	var paths []string
+
+	for _, n := range e.nodes {
+		if !e.marked[n.path] {
+			continue
+		}
+
+		if len(paths) > 0 && strings.HasPrefix(n.path, paths[len(paths)-1]+string(filepath.Separator)) {
+			continue
+		}
+
+		paths = append(paths, n.path)
+	}
+
+	if n := e.selected(); len(paths) == 0 && n != nil {
+		paths = []string{n.path}
+	}
+
+	return paths
+}
+
+// mark adds row i to the selection or drops it from it, ctrl+click's; the
+// cursor goes there.
+func (e *explorer) mark(i int) {
+	if len(e.marked) == 0 && e.l.sel >= 0 && e.l.sel < len(e.nodes) {
+		e.marked = map[string]bool{e.nodes[e.l.sel].path: true}
+	}
+
+	if e.marked == nil {
+		e.marked = map[string]bool{}
+	}
+
+	p := e.nodes[i].path
+	if e.marked[p] {
+		delete(e.marked, p)
+	} else {
+		e.marked[p] = true
+	}
+
+	e.l.sel, e.anchor = i, p
+}
+
+// markRun selects the rows from the anchor's to i, shift's, and puts the
+// cursor on i. With no selection yet the run starts at the cursor.
+func (e *explorer) markRun(i int) {
+	if n := e.selected(); len(e.marked) == 0 && n != nil {
+		e.anchor = n.path
+	}
+
+	a := slices.IndexFunc(e.nodes, func(n exNode) bool { return n.path == e.anchor })
+	if a < 0 {
+		a = i
+	}
+
+	e.marked = map[string]bool{}
+	for j := min(a, i); j <= max(a, i); j++ {
+		e.marked[e.nodes[j].path] = true
+	}
+
+	e.l.sel = i
+}
+
+// pickedName names paths in a message: the one's name, or how many.
+func pickedName(paths []string) string {
+	if len(paths) == 1 {
+		return filepath.Base(paths[0])
+	}
+
+	return plural(len(paths), "item")
+}
+
+// copyEach puts paths on the clipboard as f gives each, one a line.
+func copyEach(paths []string, f func(string) string) tea.Cmd {
+	lines := make([]string, len(paths))
+	for i, p := range paths {
+		lines[i] = f(p)
+	}
+
+	text := strings.Join(lines, "\n")
+
+	done := "copied " + text
+	if len(lines) > 1 {
+		done = "copied " + plural(len(lines), "path")
+	}
+
+	return setClipboard(text, done)
+}
+
 // reveal expands the ancestors of path and selects it.
 func (e *explorer) reveal(m *Model, path string) {
 	if !strings.HasPrefix(path, e.root+string(filepath.Separator)) {
@@ -336,6 +433,8 @@ func (e *explorer) reveal(m *Model, path string) {
 	}
 
 	e.rebuild(m)
+
+	e.marked = nil
 
 	for i, n := range e.nodes {
 		if n.path == path {
@@ -375,9 +474,10 @@ func (e *explorer) lines(m *Model, w, h int) []string {
 	return e.l.render(w, h, len(e.nodes), func(i, rw int) string {
 		n := e.nodes[i]
 		k := exRow{
-			n: n, open: filtering || e.expanded[n.path], faded: e.cut && n.path == e.clip, letter: e.deco[n.path],
-			sel: i == e.l.sel, focus: i == e.l.sel && focused, hover: i-e.l.top == hover, lit: -1, rw: rw, gen: lookGen,
+			n: n, open: filtering || e.expanded[n.path], faded: e.cut && slices.Contains(e.clip, n.path), letter: e.deco[n.path],
+			sel: e.marked[n.path] || i == e.l.sel && len(e.marked) == 0, hover: i-e.l.top == hover, lit: -1, rw: rw, gen: lookGen,
 		}
+		k.focus = k.sel && focused // a selected row's color: every marked row's, not the cursor's alone
 		k.pc, k.pn = m.probDecoFor(n.path)
 
 		if i > ag.act && i <= ag.end {
@@ -469,7 +569,19 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	h, cnt := m.bodyH(viewFiles), len(e.nodes)
 	n := e.selected()
 
+	if slices.Contains([]string{"up", "k", "down", "j", "pgup", "pgdown", "g", "home", "G", "end"}, k.String()) {
+		e.marked = nil
+	}
+
 	switch k.String() {
+	case "shift+up", "shift+down":
+		if n == nil {
+			return nil
+		}
+
+		e.markRun(max(0, min(cnt-1, e.l.sel+map[bool]int{true: -1, false: 1}[k.String() == "shift+up"])))
+		e.l.snap(h)
+
 	case "up", "k":
 		e.l.move(-1, cnt, h)
 	case "down", "j":
@@ -591,13 +703,20 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 	case "F":
 		return func(m *Model) tea.Cmd { return m.findInFolder(dir) }
 	case "ctrl+v":
-		if e.clip == "" {
+		if len(e.clip) == 0 {
 			return nil
 		}
 
 		from, cut := e.clip, e.cut
 
-		return func(*Model) tea.Cmd { return pasteFile(from, dir, cut) }
+		return func(*Model) tea.Cmd {
+			pastes := make([]tea.Cmd, len(from))
+			for i, p := range from {
+				pastes[i] = pasteFile(p, dir, cut)
+			}
+
+			return tea.Sequence(pastes...) // one after another: two of one name take copyName's in turn
+		}
 	}
 
 	// With nothing selected the root answers what can apply to it.
@@ -606,11 +725,16 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 		path, name, isDir = n.path, n.name, n.dir
 	}
 
+	paths := e.picks()
+	if len(paths) == 0 {
+		paths = []string{e.root}
+	}
+
 	switch key {
 	case "c":
-		return func(*Model) tea.Cmd { return setClipboard(name, "copied "+name) }
+		return func(*Model) tea.Cmd { return copyEach(paths, filepath.Base) }
 	case "y":
-		return func(*Model) tea.Cmd { return setClipboard(path, "copied "+path) }
+		return func(*Model) tea.Cmd { return copyEach(paths, func(p string) string { return p }) }
 	case "O":
 		// The root opens itself: the parent would hide it among its siblings.
 		// ponytail: opens the folder without selecting the entry in it;
@@ -677,16 +801,25 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 
 	case "D", "delete":
 		return func(m *Model) tea.Cmd {
-			m.modal = newDialog("Delete "+filepath.Base(path)+"?",
+			m.modal = newDialog("Delete "+pickedName(paths)+"?",
 				item{label: "Delete permanently", run: func(m *Model) tea.Cmd {
-					if err := removeAll(path); err != nil {
-						return flash(err.Error(), true)
+					var err error
+
+					for _, p := range paths {
+						if err = removeAll(p); err != nil {
+							break
+						}
 					}
 
+					e.marked = nil
 					e.forget()
 					e.rebuild(m)
 
-					return tea.Batch(flash("deleted "+filepath.Base(path), false), m.refreshGit())
+					if err != nil { // the ones before it are gone: the tree shows which
+						return tea.Batch(flash(err.Error(), true), m.refreshGit())
+					}
+
+					return tea.Batch(flash("deleted "+pickedName(paths), false), m.refreshGit())
 				}},
 				cancelItem())
 
@@ -726,14 +859,16 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 		verb := map[bool]string{true: "cut ", false: "copied "}[cut]
 
 		return func(*Model) tea.Cmd {
-			e.clip, e.cut = path, cut
-			return flash(verb+name+" · ^v pastes it", false)
+			e.clip, e.cut = paths, cut
+			return flash(verb+pickedName(paths)+" · ^v pastes", false)
 		}
 
 	case "Y":
 		return func(m *Model) tea.Cmd {
-			rel, _ := filepath.Rel(m.ws, path)
-			return setClipboard(rel, "copied "+rel)
+			return copyEach(paths, func(p string) string {
+				rel, _ := filepath.Rel(m.ws, p)
+				return rel
+			})
 		}
 
 	case "o":
@@ -750,14 +885,14 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 			return func() tea.Msg {
 				root, err := git.Root(filepath.Dir(path))
 				if err == nil {
-					_, err = git.Run(root, "add", "-A", "--", path)
+					_, err = git.Run(root, append([]string{"add", "-A", "--"}, paths...)...)
 				}
 
 				if err != nil {
 					return flashMsg{"stage: " + err.Error(), true}
 				}
 
-				return scmMsg{root: root, text: "staged " + filepath.Base(path)}
+				return scmMsg{root: root, text: "staged " + pickedName(paths)}
 			}
 		}
 
@@ -791,7 +926,7 @@ func (e *explorer) items(m *Model) []item {
 	groups := [][]item{{mk("New File…", "n", "n"), mk("New Folder…", "N", "N")}}
 
 	paste := mk("Paste", "^v", "ctrl+v")
-	if e.clip == "" {
+	if len(e.clip) == 0 {
 		paste.run = nil // greyed out, as VS Code's, until Cut or Copy
 	}
 
@@ -879,19 +1014,35 @@ func (e *explorer) mouse(m *Model, msg tea.MouseMsg, y int) tea.Cmd {
 		i := e.l.at(y, len(e.nodes))
 		if i < 0 {
 			if mo.Button == tea.MouseRight { // below the tree: the root's menu
-				e.l.sel = -1
+				e.l.sel, e.marked = -1, nil
 				return e.menu(m, mo.X, mo.Y)
 			}
 
 			return nil
 		}
 
-		e.l.sel = i
-
 		n := &e.nodes[i]
-		if mo.Button == tea.MouseRight {
+
+		switch {
+		case mo.Button == tea.MouseRight:
+			if !e.marked[n.path] { // off the selection it selects its row alone
+				e.marked = nil
+			}
+
+			e.l.sel = i
+
 			return e.menu(m, mo.X, mo.Y)
+
+		case mo.Mod&(tea.ModCtrl|tea.ModSuper) != 0:
+			e.mark(i)
+			return nil
+
+		case mo.Mod&tea.ModShift != 0:
+			e.markRun(i)
+			return nil
 		}
+
+		e.l.sel, e.marked = i, nil
 
 		if n.dir {
 			e.toggle(m, n)
