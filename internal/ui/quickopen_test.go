@@ -246,6 +246,25 @@ func TestQuickOpenAllLineSuffix(t *testing.T) {
 	}
 }
 
+// A full path opens its file outside the worktree, at a position after it.
+func TestQuickOpenFullPath(t *testing.T) {
+	m := previewModel(t, "file", "one")
+	p := filepath.Join(t.TempDir(), "out.go")
+	mustWrite(t, p, "package out\n")
+	m.quickOpen(indexMsg{ws: m.ws, files: []string{"src/deep/x.go", "README.md"}}, qoAll)
+	m.Update(tea.PasteMsg{Content: p + ":1:3"})
+
+	if got := labels(m); !slices.Equal(got, []string{p + ":1:3"}) {
+		t.Fatalf("listed %q", got)
+	}
+
+	send(m, keyMsg("enter"))
+
+	if m.pv.path != p || m.pv.cur != (pos{0, 2}) {
+		t.Fatalf("opened %s at %+v", m.pv.path, m.pv.cur)
+	}
+}
+
 // A narrower screen cuts the lines anew, the match kept, and a long path
 // keeps its end.
 func TestQuickOpenNarrow(t *testing.T) {

@@ -504,8 +504,8 @@ does not look: they read _signed out_ there.
 ## Editor
 
 - Undo, find & replace, quick open (`ctrl+p`, recent and changed files
-  first, `:` line, `@` symbol, `>` commands; `tab` goes to Files, Sessions,
-  the files' Text and Actions, `ctrl+t` a file's path, name or tree,
+  first, a full path for a file anywhere, `:` line, `@` symbol, `>`
+  commands; `tab` goes to Files, Sessions, the files' Text and Actions, `ctrl+t` a file's path, name or tree,
   `alt+⏎` on to Search), suggestions, merge-conflict _Accept_ actions.
 - The cursor's line is lit faintly across the editor, as VS Code's.
 - `ctrl+/` comments the line or the selection out, and a second time back in,

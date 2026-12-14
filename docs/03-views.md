@@ -492,6 +492,8 @@ The tab's keys sit in the bottom edge (`qoHints`).
   word of the query (`actionsFor`): the letters alone would match most.
 - `:` line, `@` symbol and `path:12:5` work in All and Files only; `>` goes
   to Actions from any tab but Sessions and Text, and leaves the query.
+- A full path (`/…`, `~/…`) to a file, `:12:5` after it too, lists only
+  that file there, wherever it is (`pathItem`).
 - `ctrl+t` or a click on its switch at the right of the title row cycles
   the views of a file (`quick_open_view`): `path`, `name` (its icon and name,
   its folder dim after) and `tree`, Files' only; the tree shows as `name`

@@ -328,6 +328,11 @@ func (q *quickOpenState) fill(m *Model) {
 	md, browsing := q.md, q.md.input.Value() == ""
 	md.note = ""
 
+	if it, ok := pathItem(md.input.Value()); ok && (md.tab == qoAll || md.tab == qoFiles) {
+		md.items = []item{it}
+		return
+	}
+
 	switch md.tab {
 	case qoAll:
 		if browsing {
@@ -363,6 +368,19 @@ func (q *quickOpenState) fill(m *Model) {
 	if md.items == nil { // a picker with no items is no picker: ctrl+p over it opens quick open
 		md.items = []item{}
 	}
+}
+
+// pathItem opens the file a query names by its full path or from ~, a
+// :LINE:COL after it too, wherever it is: the worktree's files list none.
+func pathItem(v string) (item, bool) {
+	if !filepath.IsAbs(v) && !strings.HasPrefix(v, "~/") {
+		return item{}, false
+	}
+
+	spec := expandHome(v)
+	f := FileOf(spec)
+
+	return item{label: v, file: f, run: func(m *Model) tea.Cmd { return m.openSpec(spec) }}, f != ""
 }
 
 // actionsFor are All's commands for query v: each of its words in the
