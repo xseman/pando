@@ -283,7 +283,8 @@ func (a *agents) openHit(m *Model) tea.Cmd {
 // treeRows are Group by Workspace's rows: project, worktree, session. A
 // project whose only worktree is its own checkout shows it on its heading
 // (merged), its sessions straight under that. On top go the projects with a
-// session awake (awake) and not folded, in the project Sort's order. Every
+// session awake (awake) and not folded, in the project Sort's order, and the
+// pinned ones, a fold shutting them in place. Every
 // other project goes under bareHead, used last first, a row each: folded, all its
 // sessions asleep, or none at all. One asleep opens there in place (opened)
 // and goes on top once a session in it wakes. With all every project is
@@ -306,7 +307,7 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 	head := func(p string) agRow {
 		top := awake[p] && (!a.collapsed[p] || held[p])
 
-		return agRow{kind: agProject, project: p, bare: p != "" && !busy[p] && !held[p] && !top, tail: !top, closed: !all && !top && (!busy[p] || !a.opened[p])}
+		return agRow{kind: agProject, project: p, bare: p != "" && !busy[p] && !held[p] && !top, tail: !top, closed: !all && (top && a.collapsed[p] || !top && (!busy[p] || !a.opened[p]))}
 	}
 
 	known := map[string]bool{}
@@ -479,8 +480,8 @@ func (m *Model) awake() map[string]bool {
 	return out
 }
 
-// pinHeld are the projects pinned. They stay on top, unfolded: a fold does
-// not shut them.
+// pinHeld are the projects pinned. They stay on top: a fold shuts them in
+// place.
 func (m *Model) pinHeld() map[string]bool {
 	out := map[string]bool{}
 
@@ -518,7 +519,7 @@ func (a *agents) tailProjects(m *Model) []string {
 }
 
 // top reports project p listed on top: a session in it awake, not folded, or
-// held by a pin.
+// held by a pin, folded or not.
 func (a *agents) top(m *Model, p string) bool {
 	return m.awake()[p] && (!a.collapsed[p] || m.pinHeld()[p])
 }
@@ -1766,7 +1767,8 @@ func (a *agents) reveal(m *Model, path string) tea.Cmd {
 
 	var saved tea.Cmd
 
-	if w := m.workspace(path); w != nil && !a.top(m, w.Project) {
+	w := m.workspace(path)
+	if w != nil && !a.top(m, w.Project) {
 		saved = a.lift(m, w.Project)
 		a.fold(timeKey(bareHead), true) // the caption it came from shuts: the project is on top now
 		saved = tea.Batch(saved, a.saveFolds())
@@ -1775,7 +1777,13 @@ func (a *agents) reveal(m *Model, path string) tea.Cmd {
 	}
 
 	rows := a.rows(m)
-	if i := slices.IndexFunc(rows, func(r agRow) bool { return r.shows(path) }); i >= 0 {
+
+	i := slices.IndexFunc(rows, func(r agRow) bool { return r.shows(path) })
+	if i < 0 && w != nil { // a pinned project folded in place: its heading
+		i = slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == w.Project })
+	}
+
+	if i >= 0 {
 		a.l.sel = i
 		a.snap(m)
 	}
@@ -1943,7 +1951,6 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 
 		k := foldKey(*r)
 		switch {
-		case r.kind == agProject && m.pinHeld()[r.project]: // a pin keeps it open: nothing to fold
 		case r.tail && r.closed && (!a.collapsed[k] || !m.awake()[k]): // asleep under bareHead: it opens in place
 			saved = a.openInPlace(k)
 		case r.tail && !r.closed:

@@ -216,9 +216,8 @@ re-roots Explorer and Source Control to its worktree.
   buttons after the name stop before it.
 - On top go the projects with a session awake (`awake`: not asleep, or the
   one on screen) and not folded, in the project Sort's order
-  (`topProjects`). A pin holds a project there unfolded, asleep or not
-  (`pinHeld`).
-  Its heading does not fold, and it never goes under the captions. Every other project goes under _projects_
+  (`topProjects`). A pin holds a project there, asleep or folded
+  (`pinHeld`): a fold shuts it in place, and it never goes under the captions. Every other project goes under _projects_
   (`bareHead`), a row each, used last first (`lastUsed`: their newest
   session's Updated), those with no session A–Z after them: folded, every session asleep, or no session
   at all (`bare`). A switch into one of those with no session lifts it on
@@ -331,13 +330,14 @@ dimmed; `bypass` is left out.
 - Session reordering applies under Sort by Created + Group by Workspace only;
   a project on top's under Sort Projects Manually only.
 - `p` or the menu on a project pins it, or unpins it (`togglePin`, its path
-  in `spaces_pinned`): the pin holds it on top and open in the tree
-  (`pinHeld`), with no copy of it elsewhere. Sessions are not pinned on
+  in `spaces_pinned`): the pin holds it on top in the tree (`pinHeld`),
+  folded or not, with no copy of it elsewhere. Sessions are not pinned on
   their own; a session id left in `spaces_pinned` from before is skipped and
   dropped at the next pin.
 - A folded project goes under _projects_ (`spaces_folded` keeps the
-  folds); unfolded, it goes back to its place on top. A pinned one does not
-  fold, so it stays on top; unpinned, its fold counts again. _Collapse All Groups_
+  folds); unfolded, it goes back to its place on top. A pinned one folds in
+  place on top, its worktrees and sessions hidden; unpinned, a folded one goes
+  under _projects_. _Collapse All Groups_
   leaves the caption open.
 - A session going to work (to `running`) opens its folded project
   (`unfoldRunning`); folded again while it works, it stays shut. A session

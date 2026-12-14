@@ -936,8 +936,9 @@ func TestSessionsPickedTopExpires(t *testing.T) {
 	}
 }
 
-// TestSessionsPinHoldsOpen keeps a pinned project on top: not under Recent or Other Projects, and a fold does
-// not shut it. Unpinned, the fold it had counts again.
+// TestSessionsPinHoldsOpen keeps a pinned project on top: not under Recent or
+// Other Projects, and a fold shuts it in place. Unpinned, folded, it goes
+// under Other Projects.
 func TestSessionsPinHoldsOpen(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 
@@ -982,15 +983,37 @@ func TestSessionsPinHoldsOpen(t *testing.T) {
 	m.ag.fold(ps[1], true)
 
 	if top, _ := tree(); !slices.Contains(top, ps[0]) || !slices.Contains(top, ps[1]) {
-		t.Fatalf("a fold does not shut a pinned project: top %q", top)
+		t.Fatalf("a folded pinned project stays on top: top %q", top)
 	}
 
-	// A click on a held heading folds nothing.
-	m.ag.unfold(ps[0])
+	// shut reports project p's heading closed, nothing listed under it.
+	shut := func(p string) bool {
+		rows := m.ag.rows(m)
+		i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == p })
+
+		return rows[i].closed && (i+1 == len(rows) || rows[i+1].kind == agProject || rows[i+1].kind == agGap)
+	}
+
+	if !shut(ps[0]) {
+		t.Fatal("a fold shuts a pinned project in place")
+	}
+
+	m.ag.reveal(m, ps[0])
+
+	if m.ag.selected(m) == nil || m.ag.selected(m).project != ps[0] || !shut(ps[0]) {
+		t.Fatal("a switch into a folded pinned project selects its heading, shut")
+	}
+
 	m.ag.activate(m, &agRow{kind: agProject, project: ps[0]})
 
-	if m.ag.collapsed[ps[0]] {
-		t.Fatal("a click on a pinned project's heading folds nothing")
+	if top, _ := tree(); m.ag.collapsed[ps[0]] || shut(ps[0]) || !slices.Contains(top, ps[0]) {
+		t.Fatalf("a click on a folded pinned heading opens it on top: top %q", top)
+	}
+
+	m.ag.activate(m, &agRow{kind: agProject, project: ps[0]})
+
+	if top, _ := tree(); !m.ag.collapsed[ps[0]] || !shut(ps[0]) || !slices.Contains(top, ps[0]) {
+		t.Fatalf("a click on an open pinned heading folds it in place: top %q", top)
 	}
 
 	m.st.Pinned = nil

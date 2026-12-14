@@ -195,7 +195,8 @@ checkout.
   and the first line of the prompt, until the agent cancels them or its
   process ends.
 - `p` on a project in Sessions, the `⊙` at the right end of its row or its
-  menu pins it: Sessions keeps it on top and open, asleep or not.
+  menu pins it: Sessions keeps it on top, asleep or not; folded, it stays
+  there with its worktrees and sessions hidden.
 
 | Mark | State     | Means                                                     |
 | ---- | --------- | --------------------------------------------------------- |
