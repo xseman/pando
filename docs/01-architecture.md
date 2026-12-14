@@ -573,7 +573,10 @@ an answer younger than 15 s stands.
   threshold, so `auto` does not flap back when the first one resets.
 - `session.profile` moves a running agent to another profile
   (`profileSession`): the transcript linked under the same project in the
-  other config (`conversationSource.share`), a sleep, the spec's `env`,
+  other config (`conversationSource.share`; a background job the
+  conversation ran in there before has its `state.json` set aside, or
+  `claude --bg --resume` restarts it, orphans the link and starts empty), a
+  sleep, the spec's `env`,
   conversation and resume pointed there, then a wake, which resumes it by id.
   The `env` loses what picks a config and whatever a profile of the agent
   sets, so the profile it leaves does not follow it; it gains the new

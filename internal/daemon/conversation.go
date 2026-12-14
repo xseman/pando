@@ -241,8 +241,31 @@ func (claudeSource) saved(c proto.Conversation) bool {
 
 // share links c's transcript, and the directory of its subagents and tool
 // results beside it, under the same project in the config env picks: one
-// conversation, which either config continues. What is there already stays.
+// conversation, which either config continues. What is there already stays,
+// but for the record of a background job c ran in there before: claude
+// --bg --resume would restart that job, which sets the link aside as
+// orphaned and starts with no history. Its state.json is renamed, so a new
+// job starts; the job's directory, its tmp with it, stays.
 func (claudeSource) share(c proto.Conversation, env []string) error {
+	if filepath.Clean(claudeDirIn(env)) == filepath.Clean(claudeDirIn(c.Env)) { // where it is: its job may be live
+		return nil
+	}
+
+	jobs, _ := filepath.Glob(filepath.Join(claudeDirIn(env), "jobs", "*", "state.json"))
+	for _, path := range jobs {
+		var job struct {
+			SessionID string `json:"sessionId"`
+		}
+
+		if b, err := os.ReadFile(path); err != nil || json.Unmarshal(b, &job) != nil || job.SessionID != c.ID {
+			continue
+		}
+
+		if err := os.Rename(path, path+".pando-moved"); err != nil {
+			return err
+		}
+	}
+
 	m, _ := filepath.Glob(filepath.Join(claudeDirIn(c.Env), "projects", "*", c.ID+".jsonl"))
 	if len(m) == 0 { // nothing said yet: the agent starts afresh there
 		return nil

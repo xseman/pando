@@ -561,7 +561,12 @@ func TestProfileSession(t *testing.T) {
 		t.Fatalf("the transcript there is %q, %v: want a link to %s", dst, err, transcript)
 	}
 
-	// Back again: the transcript is where it was, nothing to link.
+	// Back again: the transcript is where it was, nothing to link. The
+	// background job it ran in there is set aside, or claude would restart
+	// it with no history; another conversation's job stays.
+	job, otherJob := filepath.Join(work, "jobs", "conv-m", "state.json"), filepath.Join(work, "jobs", "conv-o", "state.json")
+	mustWrite(t, job, `{"sessionId":"conv-m"}`)
+	mustWrite(t, otherJob, `{"sessionId":"conv-o"}`)
 	publish(other)
 	call(t, "session.profile", proto.SessionProfileParams{ID: s.ID, Env: []string{"CLAUDE_CONFIG_DIR=" + work}}, &moved)
 	waitFor(t, "the conversation to continue where it began", func() bool {
@@ -570,6 +575,10 @@ func TestProfileSession(t *testing.T) {
 
 	if fi, err := os.Lstat(transcript); err != nil || !fi.Mode().IsRegular() {
 		t.Fatalf("the transcript itself: %v, %v", fi, err)
+	}
+
+	if !gone(job) || mustRead(t, job+".pando-moved") != `{"sessionId":"conv-m"}` || gone(otherJob) {
+		t.Fatal("the job the conversation ran in there before is not the one set aside")
 	}
 
 	// Asleep, it stays so: no sleep or wake tells an attached TUI it moved,
