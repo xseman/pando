@@ -361,7 +361,7 @@ func fuzzyLowered(pattern, s string) (best, from int) {
 		return 0, -1
 	}
 
-	p, ls := strings.ToLower(pattern), strings.ToLower(s)
+	p, ls := fuzzyPattern(pattern), strings.ToLower(s)
 	best, from = -1, -1
 
 	for start := strings.IndexByte(ls, p[0]); start >= 0; {
@@ -380,8 +380,7 @@ func fuzzyLowered(pattern, s string) (best, from int) {
 				score += 10
 			}
 
-			prev = i
-			pi++
+			prev, pi = i, skipFuzzySeps(p, pi+1)
 		}
 
 		if pi < len(p) {

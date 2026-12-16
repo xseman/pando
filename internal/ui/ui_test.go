@@ -32,6 +32,26 @@ func TestFuzzy(t *testing.T) {
 	if seg <= spread {
 		t.Errorf("consecutive segment-start match scored %d, spread one %d; want higher", seg, spread)
 	}
+
+	for _, c := range [][2]string{
+		{"superdental", "super.dental.md"},
+		{"super.dental", "superdental.md"},
+		{"super-dental", "web/super_dental.go"},
+		{"super dental", "super/dental.go"},
+		{"Super.Dental.", "superdental.md"},
+	} {
+		if fuzzy(c[0], c[1]) < 0 {
+			t.Errorf("%q does not find %q: a separator matches any or none", c[0], c[1])
+		}
+	}
+
+	if hits := fuzzyHits("super.dental", "super_dental"); len(hits) != 11 {
+		t.Errorf("super.dental lights %v in super_dental, want its 11 letters", hits)
+	}
+
+	if fuzzy(".", "readme") >= 0 || fuzzy(".", "a.b") < 0 {
+		t.Error("a query of separators alone still asks for them")
+	}
 }
 
 func TestList(t *testing.T) {

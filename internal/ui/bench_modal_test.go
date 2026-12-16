@@ -311,3 +311,20 @@ func BenchmarkQuickOpenHeld(b *testing.B) {
 
 	b.ReportMetric(float64(held), "held-B")
 }
+
+// BenchmarkFuzzySeparators matches queries with and without a separator, one
+// that skips the name's separators, against 20 000 paths: what one key in
+// quick open's Files costs in fuzzy alone.
+func BenchmarkFuzzySeparators(b *testing.B) {
+	files := benchFiles(20000)
+
+	for _, q := range []string{"widget0042", "sub05widget", "sub05/widget", "pkg001 widget0042", "nothere.tsx"} {
+		b.Run(q, func(b *testing.B) {
+			for b.Loop() {
+				for _, f := range files {
+					fuzzy(q, f)
+				}
+			}
+		})
+	}
+}

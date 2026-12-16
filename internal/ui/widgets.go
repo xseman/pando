@@ -3418,7 +3418,8 @@ func fuzzyFrom(pattern, s string) (best, from int) {
 
 	// An ASCII s is lowered a byte at a time as it is read, not copied: quick
 	// open matches every path of a worktree on every key.
-	p, ls := strings.ToLower(pattern), s
+	p, ls := fuzzyPattern(pattern), s
+
 	if !isASCII(s) {
 		ls = strings.ToLower(s)
 	}
@@ -3457,12 +3458,11 @@ func fuzzyFrom(pattern, s string) (best, from int) {
 				score += 15
 			}
 
-			if i == 0 || strings.IndexByte("/_-. ", ls[i-1]) >= 0 {
+			if i == 0 || isFuzzySep(ls[i-1]) {
 				score += 10
 			}
 
-			prev = i
-			pi++
+			prev, pi = i, skipFuzzySeps(p, pi+1)
 		}
 
 		if pi < len(p) {
@@ -3477,6 +3477,42 @@ func fuzzyFrom(pattern, s string) (best, from int) {
 	}
 
 	return best, from
+}
+
+// fuzzySeps are the bytes that split a name into words: super.dental,
+// super-dental, super_dental, super/dental and super dental are one name.
+const fuzzySeps = "/_-. "
+
+// isFuzzySep reports whether c is one of fuzzySeps.
+func isFuzzySep(c byte) bool {
+	return c == '/' || c == '_' || c == '-' || c == '.' || c == ' '
+}
+
+// fuzzyPattern is pattern lowered, without the separators at its ends,
+// unless it is nothing else.
+func fuzzyPattern(pattern string) string {
+	p := strings.ToLower(pattern)
+	if !isFuzzySep(p[0]) && !isFuzzySep(p[len(p)-1]) { // the usual query: Trim builds its set on every call
+		return p
+	}
+
+	if t := strings.Trim(p, fuzzySeps); t != "" {
+		return t
+	}
+
+	return p
+}
+
+// skipFuzzySeps is pi past the separators at it: a separator in a pattern
+// matches any separator in a name or none, and the scan skips the name's
+// anyway, so "super.dental" finds superdental and super_dental, and a miss
+// costs what it did before separators were loose.
+func skipFuzzySeps(p string, pi int) int {
+	for pi < len(p) && isFuzzySep(p[pi]) {
+		pi++
+	}
+
+	return pi
 }
 
 // isASCII reports whether s is all ASCII, eight bytes at a time: quick open
@@ -3519,14 +3555,14 @@ func fuzzyHits(pattern, s string) []int {
 
 	var out []int
 
-	p, ls := strings.ToLower(pattern), strings.ToLower(s)
+	p, ls := fuzzyPattern(pattern), strings.ToLower(s)
 	for i, pi := at, 0; i < len(ls) && pi < len(p); i++ {
 		if ls[i] == p[pi] {
 			if s[i] >= utf8.RuneSelf { // a byte inside a rune
 				return nil
 			}
 
-			out, pi = append(out, i), pi+1
+			out, pi = append(out, i), skipFuzzySeps(p, pi+1)
 		}
 	}
 
