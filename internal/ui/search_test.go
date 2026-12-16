@@ -35,6 +35,7 @@ func TestSearchEngines(t *testing.T) {
 			{searchOpts{query: `hel+o\(`, regex: true}, "sub/b.go:1"},
 			{searchOpts{query: "("}, "sub/b.go:1"},
 			{searchOpts{query: "hello", include: "*.go"}, "sub/b.go:1"},
+			{searchOpts{query: looseQuery("hel-lo("), regex: true}, "sub/b.go:1"},
 		} {
 			files, _, err := runSearch(context.Background(), root, c.o, e, nil)
 

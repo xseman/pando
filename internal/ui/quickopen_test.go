@@ -211,6 +211,24 @@ func TestQuickOpenText(t *testing.T) {
 	}
 }
 
+// Text finds a name however a separator splits it, as Files does:
+// "superdental" finds super.dental and super_dental, not supernova dental.
+func TestQuickOpenTextSeparators(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	mustWrite(t, filepath.Join(m.ws, "a.txt"), "visit super.dental today\nsuper_dental\nSuperDental\nsuper dental\nsupernova dental\n")
+	m.quickOpen(indexMsg{ws: m.ws, files: []string{"a.txt"}}, qoText)
+
+	for _, query := range []string{"superdental", "super-dental"} {
+		press(m, "ctrl+u")
+		typeQuick(m, query)
+
+		want := []string{"a.txt", "  1  visit super.dental today", "  2  super_dental", "  3  SuperDental", "  4  super dental"}
+		if got := labels(m); !slices.Equal(got, want) {
+			t.Fatalf("%q in Text: %q", query, got)
+		}
+	}
+}
+
 // A pasted query is a typed one: All leaves its browsing lists and Text
 // searches it.
 func TestQuickOpenPaste(t *testing.T) {

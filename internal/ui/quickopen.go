@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -272,7 +273,34 @@ func (q *quickOpenState) onTick(m *Model, gen int) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	q.cancel = cancel
 
-	return q.wait(searchAsync(ctx, q.ws, searchOpts{query: q.query, hidden: m.st.Settings.Hidden, limit: quickTextLimit}, gen))
+	o := searchOpts{query: looseQuery(q.query), regex: true, hidden: m.st.Settings.Hidden, limit: quickTextLimit}
+
+	return q.wait(searchAsync(ctx, q.ws, o, gen))
+}
+
+// looseQuery is q as a regexp in which any of fuzzySeps, or none, stands
+// between two of its characters, as quick open's file names match:
+// "superdental" finds super.dental, "super-dental" finds super_dental.
+func looseQuery(q string) string {
+	var b strings.Builder
+
+	for _, r := range q {
+		if r < utf8.RuneSelf && isFuzzySep(byte(r)) {
+			continue
+		}
+
+		if b.Len() > 0 {
+			b.WriteString(`[-_./ ]?`)
+		}
+
+		b.WriteString(regexp.QuoteMeta(string(r)))
+	}
+
+	if b.Len() == 0 { // separators alone: look for them as typed
+		return regexp.QuoteMeta(q)
+	}
+
+	return b.String()
 }
 
 // wait is the search's next batch.

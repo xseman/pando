@@ -496,6 +496,11 @@ The tab's keys sit in the bottom edge (`qoHints`).
   its letters strewn, and `⏎` runs the best; text stays last. A capped
   group ends in `+ N more`, which goes to its tab. All's commands hold every
   word of the query (`actionsFor`): the letters alone would match most.
+- A separator (`.` `-` `_` `/` space) in a name matches any separator or
+  none, the query's and the name's alike: `superdental` finds
+  `super.dental`, `super-dental` finds `super_dental`. Names through
+  `fuzzy` (`skipFuzzySeps`), so every picker and filter; Text through a regexp
+  (`looseQuery`); Search stays literal.
 - `:` line, `@` symbol and `path:12:5` work in All and Files only; `>` goes
   to Actions from any tab but Sessions and Text, and leaves the query.
 - A full path (`/…`, `~/…`) to a file, `:12:5` after it too, lists only
