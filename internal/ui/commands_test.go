@@ -2026,7 +2026,7 @@ func TestDrawerCommitMessage(t *testing.T) {
 
 	h, _ := git.Run(m.ws, "rev-parse", "--short", "HEAD")
 	m.st.Settings.GitPanes = map[string]proto.Pane{"Commits": {Open: true, H: 4}}
-	m.scm.drawers["Commits"] = []string{strings.TrimSpace(h) + " 2026-10-05 fix: a"}
+	m.scm.drawers["Commits"] = []string{strings.TrimSpace(h) + " 2026-10-05T10:00:00+02:00 fix: a"}
 	m.scm.build(m)
 
 	_, ds := m.scm.geometry(m, m.scm.paneH(m))
@@ -2043,7 +2043,7 @@ func TestDrawerCommitMessage(t *testing.T) {
 	_, cmd := m.Update(m.scm.tip) // tipDelay has passed
 	fire(m, cmd)
 
-	if out := checkWidths(t, m); !tip() || !strings.Contains(ansi.Strip(out), "│ fix: a") {
+	if out := ansi.Strip(checkWidths(t, m)); !tip() || !strings.Contains(out, "│ fix: a") || !strings.Contains(out, "│ "+strings.TrimSpace(h)+" · 20") {
 		t.Fatalf("no tip:\n%s", ansi.Strip(out))
 	}
 
@@ -2096,7 +2096,7 @@ func TestCompareDrawer(t *testing.T) {
 	one, two := short("HEAD~1"), short("HEAD")
 
 	m.st.Settings.GitPanes = map[string]proto.Pane{"Commits": {Open: true, H: 6}}
-	m.scm.drawers["Commits"] = []string{two + " 2026-10-05 two", one + " 2026-10-05 one"}
+	m.scm.drawers["Commits"] = []string{two + " 2026-10-05T10:00:00Z two", one + " 2026-10-05T10:00:00Z one"}
 	m.scm.build(m)
 
 	// update feeds key k and every message its commands bring back.
@@ -4344,6 +4344,79 @@ func TestSashHover(t *testing.T) {
 	checkWidths(t, m)
 }
 
+// TestCommitRows: a commit's row is its subject without its type and its age,
+// whole on the right; any other drawer's line shows as git prints it.
+func TestCommitRows(t *testing.T) {
+	m := gitModel(t)
+	ago := time.Now().Add(-3 * 24 * time.Hour).Format(time.RFC3339)
+	m.st.Settings.GitPanes = map[string]proto.Pane{"Commits": {Open: true}, "Remotes": {Open: true}}
+	m.scm.drawers["Commits"] = []string{
+		"0123abc " + ago + " feat(ui)!: a subject too long for the column",
+		"0123abd " + ago + " note: kept",
+		"0123abe " + ago + " ",
+	}
+	m.scm.drawers["Remotes"] = []string{"origin 2026 fix: x"}
+	m.scm.build(m)
+
+	var got []string
+
+	for i, r := range m.scm.rows {
+		if r.kind == rowLine {
+			got = append(got, ansi.Strip(m.scm.renderRow(m, i, 24, false)))
+		}
+	}
+
+	want := []string{"   a subject too lo… 3d ", "   note: kept        3d ", "                     3d ", "   origin 2026 fix: x   "}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rows %q, want %q", got, want)
+	}
+}
+
+// TestDrawerFillsBlank: an open drawer takes the rows the changes leave
+// blank, as many as it has lines for, and gives them back to more changes,
+// down to its own height.
+func TestDrawerFillsBlank(t *testing.T) {
+	m := gitModel(t)
+	m.st.Settings.GitPanes = map[string]proto.Pane{"Commits": {Open: true, H: 4}}
+	j := slices.IndexFunc(m.drawers(), func(d git.Drawer) bool { return d.Title == "Commits" })
+
+	// height of Commits with n commits and, files >= 0, that many changes.
+	height := func(n, files int) (drawer, blank int) {
+		m.scm.drawers["Commits"] = slices.Repeat([]string{"0123abc 2026-10-05T10:00:00Z a"}, n)
+
+		if files >= 0 {
+			st := git.Status{Branch: "main"}
+			for i := range files {
+				st.Changes = append(st.Changes, git.Entry{Path: fmt.Sprintf("f%02d", i), Letter: 'M'})
+			}
+
+			m.scm.status[m.scm.root()] = st
+		}
+
+		m.scm.build(m)
+		checkWidths(t, m)
+		ch, ds := m.scm.geometry(m, m.scm.paneH(m))
+
+		return ds[j].h, ch - m.scm.changesEnd()
+	}
+
+	if h, _ := height(2, -1); h != 4 {
+		t.Errorf("2 commits: %d rows, want its own 4", h)
+	}
+
+	if h, _ := height(7, 1); h != 7 {
+		t.Errorf("7 commits: %d rows, want 7", h)
+	}
+
+	if h, blank := height(200, 1); h <= 7 || blank != 1 {
+		t.Errorf("200 commits: %d rows over %d blank, want all but 1", h, blank)
+	}
+
+	if h, _ := height(200, 60); h != 4 {
+		t.Errorf("over 60 changes: %d rows, want its own 4", h)
+	}
+}
+
 // TestPaneSashHover lights an open Source Control drawer's header as the
 // panel's border lights: a rule across its free part once the pointer
 // rests, the accent while it is dragged. A folded drawer's header only folds.
@@ -4375,8 +4448,8 @@ func TestPaneSashHover(t *testing.T) {
 
 	m.sashSince = time.Now().Add(-sashDelay)
 
-	if h := head(); !strings.Contains(h, "Commits ━") || !strings.HasSuffix(strings.TrimRight(h, " "), "━ ⇕") {
-		t.Fatalf("the rested-on header draws a rule between its title and ⇕: %q", h)
+	if h := head(); !strings.Contains(h, "Commits ━") || !strings.HasSuffix(strings.TrimRight(h, " "), "━  main ⇕") {
+		t.Fatalf("the rested-on header draws a rule between its title and the branch: %q", h)
 	}
 
 	m.Update(tea.MouseClickMsg{X: 3, Y: y, Button: tea.MouseLeft})

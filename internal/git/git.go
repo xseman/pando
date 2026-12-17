@@ -937,6 +937,12 @@ func Message(root, rev string) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
+// Tip is the message of commit rev with its hash and date under it.
+func Tip(root, rev string) (string, error) {
+	out, err := Run(root, "show", "-s", "--date=format:%Y-%m-%d %H:%M", "--format=%B%n%h · %ad", rev)
+	return strings.TrimSpace(out), err
+}
+
 // Blame is who last changed a line: the commit, its author, when, and its
 // subject. Hash is "" for a line not committed yet.
 type Blame struct {
@@ -1125,7 +1131,7 @@ type Drawer struct {
 // Drawers are the history lists shown under the changes, one git command each.
 var Drawers = []Drawer{
 	{"Graph", []string{"log", "--graph", "--oneline", "--decorate=short", "-n", "200", "--all"}},
-	{"Commits", []string{"log", "--format=%h %ad %s", "--date=short", "-n", "200"}},
+	{"Commits", []string{"log", "--format=%h %aI %s", "-n", "200"}},
 	{"File History", nil},
 	{"Compare", nil},
 	{"Branches", []string{"branch", "-a", "--format=%(HEAD) %(refname:short) %(upstream:track)"}},
@@ -1178,7 +1184,7 @@ func StageChange(path string, a0, a1 int, old, lines []string) error {
 
 // FileHistory lists the commits that touched path, following renames.
 func FileHistory(root, path string) []string {
-	return Lines(root, "log", "--format=%h %ad %s", "--date=short", "--follow", "-n", "200", "--", path)
+	return Lines(root, "log", "--format=%h %aI %s", "--follow", "-n", "200", "--", path)
 }
 
 // Lines runs git and splits its stdout into lines; a failure comes back as

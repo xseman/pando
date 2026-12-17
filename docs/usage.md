@@ -356,8 +356,10 @@ it, its pando would stop with the last ssh session.
 
 Source Control (`ctrl+shift+g`) follows VS Code: Merge / Staged / Changes / Untracked,
 a message box, and drawers for the graph, commits, file history, branches,
-worktrees, remotes, stashes and tags. A commit in a drawer shows its whole
-message when the mouse rests on it; right click copies it. The header's
+worktrees, remotes, stashes and tags. Commits and file history show each
+commit's message and age; its whole message, hash and date show when the mouse
+rests on it; right click copies the message. An open drawer grows into the rows
+the changes leave blank. The header's
 Collapse All button closes the drawers with the tree. The drawers sit under
 a Tools strip: a click on it folds them into it, and
 another brings them back as they were. With the mouse over the drawers, ⊟ on
