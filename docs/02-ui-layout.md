@@ -133,6 +133,10 @@ take a message (`previewMsg`, `onScreen`, drafts).
 
 - A file or session lives in one group: opening one another group holds
   focuses that group (`holder`), otherwise it opens in the focused group.
+  An image file (`imageExts`) opened over a session, and any file ctrl+clicked
+  in it (`besideFor`), goes beside it instead
+  (`openBeside`): to the group holding it, else the one on the right, else a
+  new one there, the keyboard staying with the session.
 - Splitting: a tab dragged over a group's body (`gridDrop`) splits it on the
   edge it is near, a quarter of its width or height, and moves into a group
   of its own there; on a strip or the middle it moves into that group, whose

@@ -26,6 +26,7 @@ import (
 // copies it back here, as a session here goes to a host reached.
 func TestHostSessions(t *testing.T) {
 	m := testModelSized(t, 120, 30)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.st.Settings.Width = 60
 	m.st.Settings.Hosts = []string{"box", "beast"}
 	m.hosts = []proto.Host{{Name: "box", State: "connected"}, {Name: "beast", State: "unreachable"}}
@@ -35,8 +36,8 @@ func TestHostSessions(t *testing.T) {
 		proto.Workspace{Path: "box:/home/b/wt/feat", Project: "box:" + root, Branch: "feat"},
 		proto.Workspace{Path: "box:/srv/tool", Project: "box:/srv/tool", Branch: "main", Main: true})
 	m.sessions = append(m.sessions,
-		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Name: "remote-one", Workspace: "box:/home/b/wt/feat", Agent: "shell"}, Status: "idle"},
-		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r2", Name: "remote-two", Workspace: "box:/srv/tool", Agent: "shell"}, Status: "idle"})
+		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Name: "remote-one", Workspace: "box:/home/b/wt/feat", Agent: "codex"}, Status: "idle"},
+		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r2", Name: "remote-two", Workspace: "box:/srv/tool", Agent: "codex"}, Status: "idle"})
 	m.wss = append(m.wss, proto.Workspace{Path: "/srv/idle", Project: "/srv/idle", Branch: "main", Main: true}) // under Other Projects
 	m.st.Projects = append(m.st.Projects, "/srv/idle")
 	m.sessions[0].Name = "local-one"

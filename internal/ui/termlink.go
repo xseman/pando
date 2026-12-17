@@ -3,6 +3,7 @@ package ui
 import (
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -381,16 +382,49 @@ func resolveLink(bases []string, l termLink) string {
 }
 
 // followLink is a ctrl+click on h: a URL in the browser, a file in the
-// editor at its line and column, a path not found in quick open.
+// editor at its line and column, beside the session it is in, a path not
+// found in quick open.
 func (m *Model) followLink(h linkHover) tea.Cmd {
 	switch {
 	case h.search:
 		return m.searchLink(h.termLink)
 	case h.url != "" && !strings.HasPrefix(h.url, "file:"):
-		return openURL(h.url)
+		return m.openBrowser(h.url)
 	}
 
-	return m.openLine(h.target, h.line, h.col)
+	open := func() tea.Cmd { return m.openLine(h.target, h.line, h.col) }
+	if st, err := os.Stat(h.target); err != nil || st.IsDir() { // no group for a path that does not open
+		return open()
+	}
+
+	return m.besideFor(h.target, open)
+}
+
+// openBrowser opens link in a terminal beside the session, running a
+// browser: the browser preset under [agents], else terminal-browser. One
+// not installed here, a terminal that draws no images, or a worktree on a
+// host opens it in the system's.
+func (m *Model) openBrowser(link string) tea.Cmd {
+	browser := m.st.Agents["browser"]
+	if len(browser) == 0 {
+		browser = []string{"terminal-browser", "open"}
+	}
+
+	host, _ := proto.SplitHost(m.ws)
+	if _, err := exec.LookPath(browser[0]); err != nil || !m.kitty.on || m.ws == "" || host != "" {
+		return openURL(link)
+	}
+
+	spawn := m.newSession(m.ws, "browser", append(slices.Clip(browser), link))
+
+	return func() tea.Msg {
+		msg := spawn()
+		if s, ok := msg.(newSessionMsg); ok { // beside the session the link is in
+			return besideMsg(s)
+		}
+
+		return msg
+	}
 }
 
 // openLine opens path at a tool's line and column, 1-based, 0 for none: a
@@ -481,7 +515,9 @@ func (m *Model) openQuery(msg indexMsg) tea.Cmd {
 	}
 
 	if len(hits) == 1 {
-		return m.openLine(filepath.Join(msg.ws, hits[0]), msg.line, msg.col)
+		path := filepath.Join(msg.ws, hits[0])
+
+		return m.besideFor(path, func() tea.Cmd { return m.openLine(path, msg.line, msg.col) })
 	}
 
 	q := msg.query // quick open's own form, which its pick reads back

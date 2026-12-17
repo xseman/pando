@@ -104,7 +104,7 @@ boxes: `⏎` `↓` to the results, `tab` next box.
 - `esc` (`ctrl+f` in the box): close find; a click on the terminal keeps the matches
 - `pgup` `pgdn` (`shift` too): page the scrollback; the app's when it scrolls itself (the alternate screen, or it takes the mouse)
 - `alt+z`: Terminal panel: fit to the content width, scroll sideways
-- `ctrl+click` a URL or a `path:line`: open it, in the browser or the editor
+- `ctrl+click` a URL or a `path:line`: open it, in a terminal-browser session (the system's browser without it) or the editor
 
 ## In a file
 

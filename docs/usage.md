@@ -167,14 +167,21 @@ checkout.
   runs in a terminal that does (Ghostty, kitty), also over SSH. Inside tmux
   that needs `set -g allow-passthrough on`. Any other terminal tells the app
   it draws none. A preset makes a browser a kind of session `alt+s` offers:
-  `browser = ["terminal-browser", "open"]` under `[agents]`.
-- Each session is one tab; the sessions of a worktree share its Terminal
+  `browser = ["terminal-browser", "open"]` under `[agents]`. An image file
+  (PNG, JPEG, GIF) opened in the editor is drawn under its card there too.
+- A file ctrl+clicked in a session, and an image opened over one from
+  anywhere, opens in a group beside it, the keyboard staying with the session.
+- Sessions lists the agents only: a terminal (`alt+s` terminal, a browser)
+  is a tab and nothing more until an agent runs in it, and closing its tab
+  ends it. Each session is one tab; the sessions of a worktree share its Terminal
   panel's shells, which outlive them. `alt+t` picks a session (quick open's Sessions tab: the 3 sessions you had on screen last, the previous one selected, which All lists too, over the Sessions tree with every project open), `alt+a` goes to
   the next one waiting on you. An agent started in a shell, claude typed at its prompt,
   shows its state on the tab.
 - Drag over a terminal to select and copy; `ctrl+f` finds in its scrollback.
 - Ctrl+click a link in a terminal, as in VS Code's: a URL or an OSC 8
-  hyperlink opens in the browser, a path (`app.go:12:5`, `app.ts(12,5)`,
+  hyperlink opens in a new session of terminal-browser (`terminal-browser
+  open`, or the `browser` preset under `[agents]`), else in the system's
+  browser when that is not installed or the terminal draws no images, a path (`app.go:12:5`, `app.ts(12,5)`,
   Python's `"x.py", line 12`) in the editor at that line. A relative path
   starts from the directory of the program in front (on Linux), else from
   the worktree; one found in neither (`go test`'s `x_test.go:42`, `rg -l`'s

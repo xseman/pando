@@ -184,6 +184,8 @@ func withName(m *Model, id, name string) sessionsMsg {
 // the old one into the new, in Spaces as on its tab, then holds.
 func TestSessionRenameMorphs(t *testing.T) {
 	m := fxModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
+	settle(t, m)                  // its row in the look the rename compares against
 
 	_, cmd := m.Update(withName(m, "s1", "refactor-auth"))
 	if cmd == nil || !m.fx.ticking {
@@ -414,6 +416,7 @@ func TestShimmerWhileBusy(t *testing.T) {
 // TestAnimationsOff is animations = false: nothing starts, nothing ticks.
 func TestAnimationsOff(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	showView(m, viewAgents)
 	m.Update(nil)
 

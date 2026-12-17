@@ -1121,8 +1121,11 @@ func works(s proto.Session) bool {
 	return !plain || s.Program != "" && !slices.Contains(shells, s.Program)
 }
 
-// spinning reports a session whose ⠋ turns.
-func (m *Model) spinning() bool { return m.fx.on && slices.ContainsFunc(m.mainSessions(), works) }
+// spinning reports a session whose ⠋ turns: in Sessions or on a plain
+// terminal's tab.
+func (m *Model) spinning() bool {
+	return m.fx.on && slices.ContainsFunc(m.sessions, func(s proto.Session) bool { return s.Agent != termAgent && works(s) })
+}
 
 // spinLater sends the next spinMsg while a session works, one at a time, on
 // the clock's spinStep boundaries, so no frame is skipped.
@@ -1242,9 +1245,9 @@ func (m *Model) inView(id string) (in bool) {
 }
 
 // wantsBlink reports a session whose tint pulses: out of view, or on the
-// frame of a group without the keyboard.
+// frame of a group without the keyboard; a plain terminal's tab too.
 func (m *Model) wantsBlink() bool {
-	return slices.ContainsFunc(m.mainSessions(), m.pulses)
+	return slices.ContainsFunc(m.sessions, func(s proto.Session) bool { return s.Agent != termAgent && m.pulses(s) })
 }
 
 // blink starts the blink ticker when a tint wants one and none runs; the
@@ -2110,8 +2113,9 @@ func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
 	items = append(items, item{label: "terminal", hint: cmp.Or(m.st.Settings.Shell, strings.Join(m.st.Agents["shell"], " ")), run: start("shell")})
 
 	// The harnesses of the newest sessions come first, under their own
-	// heading, as quick open lists the files opened last.
-	ss := m.mainSessions()
+	// heading, as quick open lists the files opened last: a plain terminal
+	// too, which the picker offers as well.
+	ss := slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool { return s.Agent == termAgent })
 	slices.SortStableFunc(ss, func(a, b proto.Session) int { return b.Created.Compare(a.Created) })
 
 	var recent []item
@@ -4371,15 +4375,37 @@ type sessTab struct {
 	bg     color.Color // session_highlight's tint
 }
 
-// spaceSessions are the sessions of the workspace in view.
+// spaceSessions are the sessions of the workspace in view the main area
+// shows: its agents' and its plain terminals, which have tabs there too,
+// not the Terminal panel's shells.
 func (m *Model) spaceSessions() []proto.Session {
-	return slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool { return s.Workspace != m.ws })
+	return slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool { return s.Agent == termAgent || s.Workspace != m.ws })
 }
 
-// mainSessions are the sessions the Sessions tree lists and the main area
-// shows: all but the Terminal panel's shells.
+// mainSessions are the sessions the Sessions tree lists: the agents'
+// (harness), not a plain terminal, whose tab is all there is of it, nor the
+// Terminal panel's shells.
 func (m *Model) mainSessions() []proto.Session {
-	return slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool { return s.Agent == termAgent })
+	return slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool { return s.Agent == termAgent || !m.harness(s) })
+}
+
+// plainTerms are the [agents] presets that start a terminal, not an agent.
+var plainTerms = []string{"shell", termAgent, "browser"}
+
+// harness reports session s an agent's: started from an [agents] preset
+// other than plainTerms, or running one in its shell.
+func (m *Model) harness(s proto.Session) bool {
+	return !slices.Contains(plainTerms, s.Agent) && len(m.st.Agents[s.Agent]) > 0 || m.runsAgent(s)
+}
+
+// endTerm ends session id when it is a plain terminal, whose tab closing
+// is the end of it; an agent's runs on in Sessions.
+func (m *Model) endTerm(id string) tea.Cmd {
+	if s := m.session(id); s == nil || m.harness(*s) {
+		return nil
+	}
+
+	return do("session.kill", map[string]string{"id": id})
 }
 
 // termSessions are the shells of the Terminal panel: the workspace's, whichever
@@ -4530,9 +4556,10 @@ var shells = []string{"bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "nu", 
 // sessionName is what a session's tab says: its fullName, cut to 32 cells.
 func sessionName(s proto.Session) string { return ansi.Truncate(fullName(s), 32, "…") }
 
-// fullName is a session's whole name: the name it was renamed to, else what
-// runs in it, in the words of its terminal title (Claude Code titles the task
-// it works on), else its agent, or its shell's program. A title that starts
+// fullName is a session's whole name: the name it was renamed to, a
+// browser's page title or "browser", else what runs in it, in the words of
+// its terminal title (Claude Code titles the task it works on), else its
+// agent, or its shell's program. A title that starts
 // with the issue key the name ends in says the name, and more: it goes in the
 // name's place.
 func fullName(s proto.Session) string {
@@ -4543,6 +4570,9 @@ func fullName(s proto.Session) string {
 		if t := cleanTitle(s.Title); keyedBy(t, name) {
 			name = t
 		}
+
+	case s.Agent == "browser": // not its program, which is electron for terminal-browser
+		name = cmp.Or(cleanTitle(s.Title), s.Agent)
 
 	case s.Program != "" && !slices.Contains(shells, s.Program):
 		name = s.Program
@@ -4680,7 +4710,12 @@ func (m *Model) renameSession(id string) tea.Cmd {
 // always as the editor's are: maximize or restore the group while there are others,
 // and close.
 func (m *Model) sessionButtons() []rowAction {
-	acts := append(append(m.sideToggle(1), m.maxAct()...), rowAction{g: icClose, tip: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.hideSession() }})
+	tip := "Close (keeps running)"
+	if s := m.session(m.sess); s != nil && !m.harness(*s) {
+		tip = "Close"
+	}
+
+	acts := append(append(m.sideToggle(1), m.maxAct()...), rowAction{g: icClose, tip: tip, run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(m.sess), m.hideSession()) }})
 	layoutRight(acts, m.mainW(), 2)
 
 	return acts
@@ -4744,7 +4779,7 @@ func (m *Model) sessionHint() (string, lipgloss.Style) {
 // does an agent session's, so its state is worth a glyph.
 func (m *Model) runsAgent(s proto.Session) bool {
 	for name, cmd := range m.st.Agents {
-		if name != "shell" && name != "terminal" && len(cmd) > 0 && filepath.Base(cmd[0]) == s.Program {
+		if !slices.Contains(plainTerms, name) && len(cmd) > 0 && filepath.Base(cmd[0]) == s.Program {
 			return true
 		}
 	}

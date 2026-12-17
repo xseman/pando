@@ -158,7 +158,7 @@ func testModelSized(tb testing.TB, w, h int) *Model {
 	mustWrite(tb, filepath.Join(root, ".env"), "A=1\n")
 	st := proto.State{
 		Settings: proto.Settings{Width: 30, Icons: "ascii", Crumbs: true, Tips: true}, Projects: []string{root},
-		Agents: map[string][]string{"shell": {"sh"}},
+		Agents: map[string][]string{"shell": {"sh"}, "claude": {"claude"}, "codex": {"codex"}},
 	}
 	wss := []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}
 	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "shell"}, Status: "idle"}}
@@ -465,10 +465,11 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 
 func TestViewsModalsAndFocus(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	if v, _ := m.viewOn(0); v != viewAgents || !strings.Contains(out, "shell") || !strings.Contains(out, "main") {
+	if v, _ := m.viewOn(0); v != viewAgents || !strings.Contains(out, "codex") || !strings.Contains(out, "main") {
 		t.Fatalf("agents view:\n%s", out)
 	}
 
@@ -525,7 +526,7 @@ func TestViewsModalsAndFocus(t *testing.T) {
 	m.term = term{id: "s1", scr: proto.Screen{Lines: []string{"$ \x1b[31mred\x1b[m", "second"}, CursorVisible: true, CursorX: 2}}
 
 	out = checkWidths(t, m)
-	if !strings.Contains(out, "red") || !strings.Contains(out, "shell") {
+	if !strings.Contains(out, "red") || !strings.Contains(out, "codex") {
 		t.Fatalf("session view:\n%s", out)
 	}
 
@@ -1483,6 +1484,7 @@ func TestGitMultiRepo(t *testing.T) {
 
 func TestFilesAndAgentsFilter(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.index.ws, m.index.files, m.index.at = m.ws, []string{"README.md", "src/deep/x.go", ".env"}, time.Now()
 	press(m, "ctrl+f", "x")
 

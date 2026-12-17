@@ -410,18 +410,19 @@ func TestCommandPalette(t *testing.T) {
 
 func TestAgentNavigator(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "running", Shell: true, Title: "fix"})
 	_, cmd := m.Update(keyMsg("alt+t")) // ⌃t stays free for VS Code's Go to Symbol in Workspace
 	m.Update(cmd())                     // once the files are listed
 
 	head := "⠋ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
-	if got := labels(m); !slices.Equal(got, []string{head, "    ○ shell", "    ⠋ claude · fix"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ○ codex", "    ⠋ claude · fix"}) {
 		t.Fatalf("navigator %q", got)
 	}
 
 	press(m, "@", "i", "d", "l", "e")
 
-	if got := labels(m); !slices.Equal(got, []string{head, "    ○ shell"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ○ codex"}) {
 		t.Fatalf("@idle %q", got)
 	}
 
@@ -446,11 +447,12 @@ func TestAgentNavigator(t *testing.T) {
 
 func TestAgentsTreeAndSounds(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked", Attention: true})
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"▾ × " + filepath.Base(m.ws) + "  ⌂ main", "├─ ○ shell", "└─ × claude"} { // the project carries its most demanding session, and its only checkout
+	for _, want := range []string{"▾ × " + filepath.Base(m.ws) + "  ⌂ main", "├─ ○ codex", "└─ × claude"} { // the project carries its most demanding session, and its only checkout
 		if !strings.Contains(out, want) {
 			t.Fatalf("agents tree lacks %q:\n%s", want, out)
 		}
@@ -492,6 +494,8 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 func TestSessionHighlight(t *testing.T) {
 	m := testModel(t)
 	m.st.Settings.SessHi = "tint"
+	m.st.Agents["gemini"], m.st.Agents["opencode"] = []string{"gemini"}, []string{"opencode"} // harnesses, which the tree lists
+	m.sessions[0].Agent = "codex"
 	m.sessions = append(m.sessions,
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "b", Workspace: m.ws, Agent: "claude"}, Status: "blocked"},
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "d", Workspace: m.ws, Agent: "codex"}, Status: "idle", Attention: true},
@@ -612,6 +616,7 @@ func TestSessionHighlight(t *testing.T) {
 // rather than lighting up whatever row the pointer crosses behind the menu.
 func TestModalOwnsThePointer(t *testing.T) {
 	m := testModelSized(t, 100, 30)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	other := t.TempDir()
 	m.st.Projects = append(m.st.Projects, other)
 	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
@@ -645,10 +650,11 @@ func TestModalOwnsThePointer(t *testing.T) {
 // projects have nothing to separate, so they stack without one.
 func TestAgentsTreeGaps(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	other := t.TempDir()
 	m.st.Projects = append(m.st.Projects, other)
 	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: other, Agent: "shell"}, Status: "idle"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: other, Agent: "codex"}, Status: "idle"})
 	showView(m, viewAgents)
 	rows := m.ag.rows(m)
 
@@ -779,10 +785,11 @@ func TestSpacesPage(t *testing.T) {
 // out and stays open, and Collapse All Groups folds every heading.
 func TestSpacesViewOptions(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	now := time.Now()
 	m.sessions[0].Created, m.sessions[0].Updated = now.Add(-time.Minute), now.Add(-time.Minute)
 	m.sessions = append(m.sessions, proto.Session{
-		SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "shell", Created: now.AddDate(0, 0, -3)},
+		SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex", Created: now.AddDate(0, 0, -3)},
 		Status:      "exited", Updated: now,
 	})
 	showView(m, viewAgents)
@@ -892,8 +899,8 @@ func TestTimeBucket(t *testing.T) {
 // one holding the workspace it opens on, and a fold is saved.
 func TestSpacesFoldsRestored(t *testing.T) {
 	root := t.TempDir()
-	st := proto.State{Settings: proto.Settings{Width: 30, Icons: "ascii"}, Projects: []string{root}, Folded: []string{root}}
-	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "shell"}, Status: "idle"}} // with no session it is a row of No Sessions, no fold
+	st := proto.State{Settings: proto.Settings{Width: 30, Icons: "ascii"}, Projects: []string{root}, Folded: []string{root}, Agents: map[string][]string{"codex": {"codex"}}}
+	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "codex"}, Status: "idle"}} // with no session it is a row of No Sessions, no fold
 	m := New(st, []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}, ss, root, nil)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 
@@ -915,7 +922,7 @@ func TestSpacesDragReorder(t *testing.T) {
 	other := t.TempDir()
 	m.st.Projects = append(m.st.Projects, other)
 	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: other, Agent: "shell"}, Status: "idle"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: other, Agent: "codex"}, Status: "idle"})
 	first := m.ws
 	showView(m, viewAgents)
 	checkWidths(t, m) // the list settles its scroll offset when it draws
@@ -978,7 +985,7 @@ func TestSpacesProjectSort(t *testing.T) {
 	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
 	now := time.Now()
 	sess := func(id, ws string, ago time.Duration) proto.Session {
-		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: ws, Agent: "shell"}, Status: "idle", Updated: now.Add(-ago)}
+		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: ws, Agent: "codex"}, Status: "idle", Updated: now.Add(-ago)}
 	}
 	m.Update(sessionsMsg{sess("s1", first, time.Hour), sess("s2", other, time.Minute)})
 	showView(m, viewAgents)
@@ -1035,7 +1042,7 @@ func TestSpacesFoldedSink(t *testing.T) {
 	m.st.Projects = []string{third, first, second}
 	for _, p := range []string{second, third} {
 		m.wss = append(m.wss, proto.Workspace{Path: p, Project: p, Branch: "main", Main: true})
-		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: p, Workspace: p, Agent: "shell"}, Status: "idle"})
+		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: p, Workspace: p, Agent: "codex"}, Status: "idle"})
 	}
 
 	m.sess = ""
@@ -1140,13 +1147,14 @@ func dropRow(m *Model) int {
 // the last its last row is underlined.
 func TestSpacesDragProjectMark(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	first := m.ws
 
 	for range 2 {
 		p := t.TempDir()
 		m.st.Projects = append(m.st.Projects, p)
 		m.wss = append(m.wss, proto.Workspace{Path: p, Project: p, Branch: "main", Main: true})
-		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: p, Workspace: p, Agent: "shell"}, Status: "idle"})
+		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: p, Workspace: p, Agent: "codex"}, Status: "idle"})
 	}
 
 	showView(m, viewAgents)
@@ -1216,8 +1224,9 @@ func TestSpacesDragProjectMark(t *testing.T) {
 // session whose place it took, and a press that never moves still opens it.
 func TestSpacesDragSession(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	sess := func(id, parent string) proto.Session {
-		agent := "shell"
+		agent := "codex"
 		if parent != "" {
 			agent = termAgent
 		}
@@ -1317,7 +1326,7 @@ func TestSpacesSelectionFollowsSort(t *testing.T) {
 	m.st.Settings.SpSort = "updated"
 	now := time.Now()
 	sess := func(id string, ago time.Duration) proto.Session {
-		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "shell"}, Status: "idle", Updated: now.Add(-ago)}
+		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "codex"}, Status: "idle", Updated: now.Add(-ago)}
 	}
 	m.Update(sessionsMsg{sess("s1", time.Minute), sess("s2", time.Hour)})
 	showView(m, viewAgents)
@@ -1662,8 +1671,8 @@ func TestSpacesDragWorktree(t *testing.T) {
 	daemon := workspacesMsg{m.wss[0], {Path: wt, Project: root, Branch: "feat"}}
 	m.Update(daemon)
 	m.Update(sessionsMsg{
-		{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "shell"}, Status: "idle"},
-		{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: wt, Agent: "shell"}, Status: "idle"},
+		{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "codex"}, Status: "idle"},
+		{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: wt, Agent: "codex"}, Status: "idle"},
 	})
 	showView(m, viewAgents)
 	checkWidths(t, m)
@@ -2411,6 +2420,7 @@ func TestDragTabToOtherSide(t *testing.T) {
 
 func TestTerminalPanel(t *testing.T) {
 	m := testModelSized(t, 130, 30)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
 	drainInputs(m)
 
@@ -2648,7 +2658,7 @@ func TestNavigatorFocusesSession(t *testing.T) {
 	mustMkdir(t, api)
 	m.st.Projects = append(m.st.Projects, api)
 	m.wss = append(m.wss, proto.Workspace{Path: api, Project: api, Branch: "main", Main: true})
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: api, Agent: "shell"}, Status: "idle"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: api, Agent: "codex"}, Status: "idle"})
 	m.focus = 0
 	m.Update(m.agentNavigator()())
 	typeText(m, "api")
@@ -3799,6 +3809,7 @@ func TestSwitchKeepsShownSession(t *testing.T) {
 // its tab and takes the keyboard, as VS Code's Explorer does with an open file.
 func TestSessionRowKeepsTab(t *testing.T) {
 	m := testModelSized(t, 140, 30)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	showView(m, viewAgents)
 
 	rows := m.ag.rows(m)
@@ -3817,7 +3828,8 @@ func TestSessionRowKeepsTab(t *testing.T) {
 // Its ✕ closes the tab, the session running on.
 func TestSessionOverEditorTabs(t *testing.T) {
 	m := testModelSized(t, 140, 30)
-	m.sess = "" // nothing on screen
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
+	m.sess = ""                   // nothing on screen
 	rows := m.ag.rows(m)
 	k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession })
 	m.ag.activate(m, &rows[k])
@@ -4460,6 +4472,7 @@ func TestPanelTabPerWorkspace(t *testing.T) {
 // row under the pointer only, it asks to kill the session, as x does.
 func TestSpacesKillButton(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	showView(m, viewAgents)
 
 	rows := m.ag.rows(m)
@@ -4489,7 +4502,7 @@ func TestSpacesKillButton(t *testing.T) {
 	ss := []proto.Session{m.sessions[0]}
 
 	for k := range 2 * m.bodyH(viewAgents) {
-		ss = append(ss, proto.Session{SessionSpec: proto.SessionSpec{ID: fmt.Sprint("s", k+2), Workspace: m.ws, Agent: "shell"}, Status: "idle"})
+		ss = append(ss, proto.Session{SessionSpec: proto.SessionSpec{ID: fmt.Sprint("s", k+2), Workspace: m.ws, Agent: "codex"}, Status: "idle"})
 	}
 
 	m.Update(sessionsMsg(ss))
@@ -4506,6 +4519,7 @@ func TestSpacesKillButton(t *testing.T) {
 // past its subagents, the cadence and the prompt's first line.
 func TestSpacesSchedules(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	s1 := m.sessions[0]
 	s1.Subagents = []proto.Subagent{{Type: "Explore", Description: "Trace session tabs"}}
 	s1.Schedules = []proto.Schedule{{Every: "*/5 * * * *", Prompt: "Check the build\nand report"}}
@@ -4568,6 +4582,7 @@ func TestSpacesSchedules(t *testing.T) {
 // tree's guide, which ↑↓ walk past and a click takes for the session's.
 func TestSpacesSubagents(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	s1 := m.sessions[0]
 	s1.Subagents = []proto.Subagent{{Type: "Explore", Description: "Trace session tabs"}}
 	s2 := proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "idle"}
@@ -4703,6 +4718,7 @@ func TestKilledSessionClosesPanel(t *testing.T) {
 // warning's color over its tint, and waits on the user after a question.
 func TestSpacesLimit(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	showView(m, viewAgents)
 
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
@@ -4753,6 +4769,7 @@ func TestSpacesLimit(t *testing.T) {
 // its status, bypass aside.
 func TestSpacesMode(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	showView(m, viewAgents)
 
 	s1 := m.sessions[0]

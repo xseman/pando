@@ -362,6 +362,7 @@ func TestProfileRoom(t *testing.T) {
 	m.modal = nil
 	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}}
 	m.sessions[0].Conversation = &proto.Conversation{Agent: "claude", ID: "c1", Env: workEnv}
+	m.sessions[0].Program = "claude" // claude in its shell: the tree lists it
 
 	id := m.sessions[0].ID
 	m.moveProfile(id)
@@ -592,7 +593,8 @@ func TestUsageUseTip(t *testing.T) {
 func TestProfileShown(t *testing.T) {
 	m := usageModel(t)
 	s := &m.sessions[0]
-	s.Conversation = &proto.Conversation{Agent: "claude", ID: "c1"}
+	s.Conversation, s.Program = &proto.Conversation{Agent: "claude", ID: "c1"}, "claude" // claude in its shell: the tree lists it
+	s.Name = "mine"                                                                      // apart from the harness's own name
 	m.sess = s.ID
 
 	if got := m.profileOf(s); got != "" || strings.Contains(m.mainTitle(), "claude-work") {

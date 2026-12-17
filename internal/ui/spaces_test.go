@@ -24,7 +24,7 @@ func addProject(t *testing.T, m *Model, branch string, ids ...string) string {
 	m.wss = append(m.wss, proto.Workspace{Path: p, Project: p, Branch: branch, Main: true})
 
 	for _, id := range ids {
-		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: p, Agent: "shell"}, Status: "idle"})
+		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: p, Agent: "codex"}, Status: "idle"})
 	}
 
 	return p
@@ -37,6 +37,7 @@ func addProject(t *testing.T, m *Model, branch string, ids ...string) string {
 // A linked worktree splits them again.
 func TestSpacesMergedCheckout(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	other := addProject(t, m, "dev", "s2")
 	showView(m, viewAgents)
 
@@ -183,6 +184,7 @@ func TestSpacesIdleAge(t *testing.T) {
 	}
 
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sessions[0].Updated = time.Now().Add(-3 * time.Hour)
 	m.sessions = append(m.sessions,
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked", Updated: time.Now()},
@@ -204,6 +206,7 @@ func TestSpacesIdleAge(t *testing.T) {
 // and a switch into one opens it.
 func TestSpacesNoSessions(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	b1, b2 := addProject(t, m, "main"), addProject(t, m, "main")
 	showView(m, viewAgents)
 
@@ -295,7 +298,7 @@ func TestSpacesNoSessions(t *testing.T) {
 		t.Fatalf("a folded project over the caption leaves a blank over it: %+v", rows)
 	}
 
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: b2, Agent: "shell"}, Status: "idle"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: b2, Agent: "codex"}, Status: "idle"})
 
 	if got := m.ag.topProjects(m); !slices.Equal(got, []string{b1, b2}) { // the folded stays under the caption; b1, switched into, is picked unfolded
 		t.Fatalf("a session takes its project up on top: %v", got)
@@ -307,8 +310,10 @@ func TestSpacesNoSessions(t *testing.T) {
 // selection under it scrolls back into view.
 func TestSpacesSticky(t *testing.T) {
 	m := testModelSized(t, 100, 12)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
+
 	for _, id := range []string{"s2", "s3", "s4"} {
-		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "shell"}, Status: "idle"})
+		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "codex"}, Status: "idle"})
 	}
 
 	other := addProject(t, m, "main", "o1", "o2", "o3", "o4")
@@ -360,6 +365,7 @@ func TestSpacesSticky(t *testing.T) {
 // heading the state, and the line under it where it runs.
 func TestSpacesGroupByState(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	now := time.Now()
 	m.sessions[0].Updated = now.Add(-3 * time.Hour)
 	m.sessions = append(m.sessions,
@@ -395,7 +401,7 @@ func TestSpacesGroupByState(t *testing.T) {
 	}
 
 	s1 := slices.IndexFunc(rows, func(r agRow) bool { return r.s.ID == "s1" })
-	if l := ansi.Strip(lines[s1]); !strings.HasSuffix(l, "shell                                            3h ") {
+	if l := ansi.Strip(lines[s1]); !strings.HasSuffix(l, "codex                                            3h ") {
 		t.Fatalf("an idle row: its age alone: %q", l)
 	}
 
@@ -418,6 +424,7 @@ func TestSpacesGroupByState(t *testing.T) {
 // worktree no session runs in keeps its row, after them.
 func TestSpacesGroupByProject(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	root := m.wss[0].Project
 	feat, empty := t.TempDir(), t.TempDir()
 	m.wss = append(m.wss,
@@ -654,6 +661,8 @@ func TestSessionsSelectionSinks(t *testing.T) {
 // the selection, which stays on its session.
 func TestSessionsSinkScrolls(t *testing.T) {
 	m := testModelSized(t, 100, 16)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
+
 	for i := range 12 {
 		addProject(t, m, "main", fmt.Sprintf("x%d", i))
 	}

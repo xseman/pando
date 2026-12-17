@@ -820,7 +820,7 @@ func TestSplitSessions(t *testing.T) {
 
 	var ss []proto.Session
 	for _, id := range []string{"s1", "s2", "s3"} {
-		ss = append(ss, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "shell", Name: id}, Status: "idle"})
+		ss = append(ss, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "codex", Name: id}, Status: "idle"})
 	}
 
 	m.Update(sessionsMsg(ss))
@@ -888,6 +888,7 @@ func TestDragFileFromExplorer(t *testing.T) {
 // Spaces into a new group; one of another project's stays in Spaces.
 func TestDragSessionFromSpaces(t *testing.T) {
 	m := groupsModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	other := addProject(t, m, "dev", "s9")
 	m.focus = m.colOf(viewFiles)
 	showView(m, viewAgents) // Spaces in Explorer's place
@@ -925,7 +926,7 @@ func TestDragSessionFromSpaces(t *testing.T) {
 
 	// One that moves among its worktree's opens on the release instead, here
 	// in a group of its own under the right one.
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "shell"}, Status: "idle"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex"}, Status: "idle"})
 	o = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "s2" })
 	r := m.boxOf(m.cur)
 
@@ -955,8 +956,9 @@ func TestDragSessionFromSpaces(t *testing.T) {
 // the one in front keeps a tab even when it was shown without one.
 func TestDragSessionOntoSession(t *testing.T) {
 	m := testModelSized(t, 160, 40)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	drainInputs(m)
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "shell"}, Status: "idle"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex"}, Status: "idle"})
 	fire(m, m.switchSession("s2"))
 	fire(m, m.switchSession("s1"))
 	m.focus = m.colOf(viewFiles)
@@ -999,4 +1001,73 @@ func TestDragSessionOntoSession(t *testing.T) {
 	}
 
 	checkWidths(t, m)
+}
+
+// TestFileBesideSession: an image opened over a session opens in a group
+// right of it, the keyboard staying with the session; again, in that group;
+// a source file clicked in the session goes there too, one opened otherwise
+// in place.
+func TestFileBesideSession(t *testing.T) {
+	m := testModelSized(t, 160, 40)
+	m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "claude"}, Status: "idle"}}
+	m.sess, m.focus = "s1", onMain
+	m.sessTabs = map[string][]string{m.ws: {"s1"}}
+
+	pic := filepath.Join(m.ws, "shot.PNG")
+	mustWrite(t, pic, "\x89PNG\r\n\x1a\n")
+
+	m.openLine(pic, 0, 0)
+	m.openLine(pic, 0, 0)
+
+	ps := m.grid.leaves()
+	if len(ps) != 2 || m.cur != ps[0] || !m.showsSession() || m.sess != "s1" || ps[1].g.pv.path != pic || len(ps[1].g.editors) != 1 {
+		t.Fatalf("%d groups, the keyboard in the left %v showing %q, the right shows %q in %d tabs", len(ps), m.cur == ps[0], m.sess, ps[1].g.pv.path, len(ps[1].g.editors))
+	}
+
+	code := filepath.Join(m.ws, "main.go")
+	mustWrite(t, code, "package main\n")
+	m.followLink(linkHover{target: code, termLink: termLink{line: 1}})
+
+	ps = m.grid.leaves()
+	if len(ps) != 2 || m.cur != ps[0] || m.sess != "s1" || ps[1].g.pv.path != code || len(ps[1].g.editors) != 2 {
+		t.Fatalf("a clicked source file: %d groups, the keyboard in the left %v showing %q, the right shows %q in %d tabs", len(ps), m.cur == ps[0], m.sess, ps[1].g.pv.path, len(ps[1].g.editors))
+	}
+
+	text := filepath.Join(m.ws, "notes.txt")
+	mustWrite(t, text, "notes\n")
+	m.openLine(text, 0, 0)
+
+	if len(m.grid.leaves()) != 2 || m.cur != ps[0] || m.pv.path != text {
+		t.Fatalf("a text file opens in %d groups, in the left %v: %q", len(m.grid.leaves()), m.cur == ps[0], m.pv.path)
+	}
+}
+
+// TestBrowserBesideSession: a browser started from a link shows in a group
+// right of the agent's session, the keyboard staying there, and is no
+// session in Sessions; its tab closing ends it, an agent's runs on. Its tab
+// says browser, not its program.
+func TestBrowserBesideSession(t *testing.T) {
+	m := testModelSized(t, 160, 40)
+	m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "claude"}, Status: "idle"}}
+	m.sess, m.focus = "s1", onMain
+	m.sessTabs = map[string][]string{m.ws: {"s1"}}
+
+	m.Update(besideMsg{SessionSpec: proto.SessionSpec{ID: "b1", Workspace: m.ws, Agent: "browser"}, Status: "running"})
+
+	ps := m.grid.leaves()
+	if len(ps) != 2 || m.cur != ps[0] || m.sess != "s1" || ps[1].g.sess != "b1" || !slices.Contains(ps[1].g.tabs, "b1") {
+		t.Fatalf("%d groups, the keyboard in the left %v showing %q, the right shows %q", len(ps), m.cur == ps[0], m.sess, ps[1].g.sess)
+	}
+
+	if slices.ContainsFunc(m.mainSessions(), func(s proto.Session) bool { return s.ID == "b1" }) {
+		t.Fatal("the browser is listed in Sessions")
+	}
+
+	if m.endTerm("b1") == nil || m.endTerm("s1") != nil {
+		t.Fatal("closing the browser's tab leaves it running, or closing the agent's ends it")
+	}
+
+	if name := fullName(proto.Session{SessionSpec: proto.SessionSpec{Agent: "browser"}, Program: "electron"}); name != "browser" {
+		t.Fatalf("the browser's tab is named %q, not by its program", name)
+	}
 }

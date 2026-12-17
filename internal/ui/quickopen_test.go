@@ -42,6 +42,7 @@ func runQuick(m *Model, cmd tea.Cmd) {
 // its own kind; ctrl+p opens on All.
 func TestQuickOpenTabs(t *testing.T) {
 	m := testModelSized(t, 120, 30)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	send(m, keyMsg("ctrl+p"))
 
 	if m.modal == nil || m.modal.tabs == nil || m.modal.tab != qoAll {
@@ -60,7 +61,7 @@ func TestQuickOpenTabs(t *testing.T) {
 
 	press(m, "tab")
 
-	if got := labels(m); m.modal.tab != qoSessions || !slices.Equal(got, []string{"○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ shell"}) {
+	if got := labels(m); m.modal.tab != qoSessions || !slices.Equal(got, []string{"○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ codex"}) {
 		t.Fatalf("Sessions lists the Sessions tree: %q", got)
 	}
 
@@ -96,7 +97,8 @@ func TestQuickOpenTabs(t *testing.T) {
 // and the cap's row goes on to the group's tab with the query.
 func TestQuickOpenAll(t *testing.T) {
 	m := testModelSized(t, 120, 40)
-	m.sessions[0].Name = "shell" // what the tree's filter finds it by
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
+	m.sessions[0].Name = "shell"  // what the tree's filter finds it by
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked"})
 	m.files = []string{filepath.Join(m.ws, "f03.go")}
 
@@ -394,15 +396,16 @@ func TestExcerpt(t *testing.T) {
 // narrows to the sessions asleep.
 func TestQuickOpenSessionTree(t *testing.T) {
 	m := testModelSized(t, 120, 40)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	bare, c := addProject(t, m, "dev"), addProject(t, m, "main")
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "c1", Workspace: c, Agent: "claude", Name: "Zmazané pravidlá"}, Status: "asleep", Updated: time.Now().Add(-3 * time.Hour)})
 	m.sess = "s1"
 	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)
 
 	headA, headC := "○ "+filepath.Base(m.ws)+"  ⌂ main", "◌ "+filepath.Base(c)+"  ⌂ main"
-	want := []string{headA, "    ○ shell", "", headC, "    ◌ Zmazané pravidlá", "", "· " + filepath.Base(bare) + "  ⌂ dev"}
+	want := []string{headA, "    ○ codex", "", headC, "    ◌ Zmazané pravidlá", "", "· " + filepath.Base(bare) + "  ⌂ dev"}
 
-	if got := labels(m); !slices.Equal(got, want) || m.modal.disp[m.modal.l.sel].label != "    ○ shell" {
+	if got := labels(m); !slices.Equal(got, want) || m.modal.disp[m.modal.l.sel].label != "    ○ codex" {
 		t.Fatalf("the tree, the session on screen selected: %q, sel %d", got, m.modal.l.sel)
 	}
 
@@ -501,6 +504,7 @@ func TestQuickOpenRecentSessions(t *testing.T) {
 // which ⏎ unfolds with the first of them selected; a query finds them.
 func TestQuickOpenFoldsEmptyWorktrees(t *testing.T) {
 	m := testModelSized(t, 120, 40)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	wt := t.TempDir()
 	m.Update(workspacesMsg{m.wss[0], {Path: wt, Project: m.ws, Branch: "feat"}})
 	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)

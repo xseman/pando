@@ -467,7 +467,7 @@ func (m *Model) openFile(path string, transient bool) tea.Cmd {
 		return flash("cannot preview "+path, true)
 	}
 
-	return m.setPreview(preview{kind: pvFile, path: path, transient: transient})
+	return m.openBeside(preview{kind: pvFile, path: path, transient: transient})
 }
 
 // saveSpot remembers where the cursor is in the active editor and in the
@@ -1537,7 +1537,7 @@ func (m *Model) sessTabClick(t edTab, x int, mo tea.Mouse) tea.Cmd {
 	case mo.Button == tea.MouseRight:
 		return m.sessionMenu(t.id)
 	case mo.Button == tea.MouseMiddle || x >= t.x+t.w-tabCloseW:
-		return m.closeSessTab(t.id)
+		return tea.Batch(m.endTerm(t.id), m.closeSessTab(t.id))
 	case mo.Button == tea.MouseLeft: // held, it goes to another group
 		m.grabTab(stripEditor, t.id, x)
 	}
@@ -1568,7 +1568,7 @@ func (m *Model) openFileAt(path string, line, col, n int, transient bool) tea.Cm
 		p.anchor = &pos{line, col}
 	}
 
-	return m.setPreview(p)
+	return m.openBeside(p)
 }
 
 func (m *Model) openDiff(root string, e git.Entry, transient bool) tea.Cmd {

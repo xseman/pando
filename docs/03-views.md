@@ -184,7 +184,11 @@ A Commit with nothing staged is muted too, and a click on it does nothing.
 ## Sessions
 
 Sessions belong to worktrees, worktrees to projects. Switching a session
-re-roots Explorer and Source Control to its worktree.
+re-roots Explorer and Source Control to its worktree. The tree lists an
+agent's sessions only (`harness`: started from an `[agents]` preset other
+than `plainTerms` — shell, terminal, browser — or running one in its shell,
+`runsAgent`); a plain terminal is its tab alone, and closing that tab ends
+it (`endTerm`). The API still lists every session.
 
 ```text
 ▾ ⠋ repo +⎇ New Worktree ⊙  project: most demanding session's glyph (· none), button (hover), its pin at the right end (hover, lit once pinned; before a folded one's count)
@@ -192,7 +196,7 @@ re-roots Explorer and Source Control to its worktree.
    ├─ ⠋ claude · fix   running ⇆ ✕     ⇆ Move to Profile where it can move, ✕ kills it (hover)
    │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
    │  ∞ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
-   └─ ○ shell            3h   idle since (shortAgo); a shell says shell, other states their word
+   └─ ○ shell            3h   idle since (shortAgo); a shell running an agent says shell, other states their word
    └─ ○ work pr-737      2m   the profile it runs in off its agent's default (profileOf) in its color by its place in Usage, no fill (profileChip, profileColor), in a column before the name as wide as the longest profile among the sessions listed together, the default's name dimmed on an agent session beside them, none where they all run on the default (profileWidths); first letters with profile_initial or where the whole would leave a name under 12 cells
    ⑂ feat/x       1 ✕   linked worktree (dimmed), ✕ deletes it (hover)
    └─ ○ shell          idle   no Updated yet
@@ -442,7 +446,10 @@ hover before its `✕`, lists them by name in a dropdown under the pointer
   session's worktree (also without a diff's `a/` `b/`); one not
   there but with a line, or with a directory and an extension, is a search
   (`openQuery`: the one file ending in it, else quick open). Hover underlines it with VS Code's tip; ctrl+click
-  (`followLink`) goes ahead of a mouse app.
+  (`followLink`) goes ahead of a mouse app. A URL opens in a new session of
+  the `browser` preset under `[agents]`, else of `terminal-browser open`
+  (`openBrowser`); in the system's browser when that is not on `PATH`, the
+  terminal draws no kitty images (`kittyOut.on`) or the worktree is on a host.
 
 ## Search
 

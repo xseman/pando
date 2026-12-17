@@ -523,7 +523,7 @@ func TestEditorsPersist(t *testing.T) {
 	}
 
 	// With a session in the worktree the session shows; the tabs wait in the strip.
-	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "shell"}, Status: "idle"}}
+	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "codex"}, Status: "idle"}}
 	m3 := New(st, m.wss, ss, m.ws, nil)
 	m3.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 

@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
+	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -208,8 +211,8 @@ func TestTerminalLinks(t *testing.T) {
 
 	m.Update(tea.MouseClickMsg{X: x + 3, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
 
-	if m.pv.kind != pvFile || m.pv.path != filepath.Join(m.ws, "src", "deep", "x.go") || m.pv.cur != (pos{0, 2}) {
-		t.Fatalf("ctrl+click opened %s %q at %+v", m.pv.kind, m.pv.path, m.pv.cur)
+	if opened(m).kind != pvFile || opened(m).path != filepath.Join(m.ws, "src", "deep", "x.go") || opened(m).cur != (pos{0, 2}) {
+		t.Fatalf("ctrl+click opened %s %q at %+v", opened(m).kind, opened(m).path, opened(m).cur)
 	}
 
 	m.Update(focusSessionMsg("s1"))
@@ -224,8 +227,8 @@ func TestTerminalLinks(t *testing.T) {
 	mustWrite(t, filepath.Join(m.ws, "src", "deep", "x_test.go"), "package x\n")
 	m.Update(cmd())
 
-	if m.pv.path != filepath.Join(m.ws, "src", "deep", "x_test.go") {
-		t.Fatalf("the one file it names opens: %q", m.pv.path)
+	if opened(m).path != filepath.Join(m.ws, "src", "deep", "x_test.go") {
+		t.Fatalf("the one file it names opens: %q", opened(m).path)
 	}
 
 	// A path with a directory but no line, printed from elsewhere (rg -l, a
@@ -241,8 +244,8 @@ func TestTerminalLinks(t *testing.T) {
 	m.pv = preview{}
 	m.Update(cmd())
 
-	if m.pv.path != filepath.Join(m.ws, "src", "deep", "x_test.go") {
-		t.Fatalf("the one file it names opens: %q", m.pv.path)
+	if opened(m).path != filepath.Join(m.ws, "src", "deep", "x_test.go") {
+		t.Fatalf("the one file it names opens: %q", opened(m).path)
 	}
 
 	// A path the terminal wrapped is one link, on every row it covers.
@@ -264,8 +267,8 @@ func TestTerminalLinks(t *testing.T) {
 
 	m.Update(tea.MouseClickMsg{X: x + 2, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
 
-	if m.pv.path != filepath.Join(m.ws, "src", "deep", "x.go") || m.pv.cur != (pos{0, 1}) {
-		t.Fatalf("ctrl+click on the wrapped path opened %q at %+v", m.pv.path, m.pv.cur)
+	if opened(m).path != filepath.Join(m.ws, "src", "deep", "x.go") || opened(m).cur != (pos{0, 1}) {
+		t.Fatalf("ctrl+click on the wrapped path opened %q at %+v", opened(m).path, opened(m).cur)
 	}
 }
 
@@ -295,8 +298,8 @@ func TestTerminalLinkCwd(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
 	m.Update(tea.MouseReleaseMsg{X: x + 1, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
 
-	if m.pv.path != filepath.Join(m.ws, "sub", "main.go") || m.pv.cur.line != 2 {
-		t.Fatalf("the shell's directory first: opened %q at %+v", m.pv.path, m.pv.cur)
+	if opened(m).path != filepath.Join(m.ws, "sub", "main.go") || opened(m).cur.line != 2 {
+		t.Fatalf("the shell's directory first: opened %q at %+v", opened(m).path, opened(m).cur)
 	}
 
 	m.Update(focusSessionMsg("s1"))
@@ -313,8 +316,8 @@ func TestTerminalLinkCwd(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
 	m.Update(tea.MouseReleaseMsg{X: x + 1, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
 
-	if m.pv.path != filepath.Join(m.ws, "sub", "t.go") || m.pv.cur != (pos{3, 2 * tabW}) {
-		t.Fatalf("t.go:4:3 opened %q at %+v, want the cell after two tabs", m.pv.path, m.pv.cur)
+	if opened(m).path != filepath.Join(m.ws, "sub", "t.go") || opened(m).cur != (pos{3, 2 * tabW}) {
+		t.Fatalf("t.go:4:3 opened %q at %+v, want the cell after two tabs", opened(m).path, opened(m).cur)
 	}
 
 	// A search leaves the session where it is, under the release.
@@ -482,4 +485,122 @@ func TestReopenKeepsUnsaved(t *testing.T) {
 	if !m.pv.dirty() || m.pv.buf.text() != "package a\n\nxfunc A() {}" || m.pv.cur.line != 0 {
 		t.Fatalf("dirty %v, line %d, text %q", m.pv.dirty(), m.pv.cur.line, m.pv.buf.text())
 	}
+}
+
+// TestLinkInBrowserSession: a ctrl+clicked URL opens in a new session of
+// terminal-browser when it is installed, as no browser preset says
+// otherwise, and the terminal draws its images; else in the system's
+// browser.
+func TestLinkInBrowserSession(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "lb") //nolint:usetesting // a unix socket path caps at ~104 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("PANDO_RUNTIME_DIR", dir)
+
+	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = ln.Close() })
+
+	asked := make(chan proto.Request, 1)
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			var req proto.Request
+
+			_ = json.NewDecoder(conn).Decode(&req)
+			asked <- req
+
+			_ = json.NewEncoder(conn).Encode(proto.Response{Error: "seen"})
+			_ = conn.Close()
+		}
+	}()
+
+	bin, opened := t.TempDir(), filepath.Join(t.TempDir(), "opened")
+	mustWrite(t, filepath.Join(bin, "xdg-open"), "#!/bin/sh\nprintf %s \"$1\" > "+opened+"\n")
+	t.Setenv("PATH", bin) // no terminal-browser of this machine's
+
+	if err := os.Chmod(filepath.Join(bin, "xdg-open"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	m := testModel(t)
+	m.kitty.on = true
+	link := linkHover{termLink: termLink{url: "https://example.com/a"}}
+
+	runAll(m.followLink(link))
+
+	var got []byte
+
+	for start := time.Now(); len(got) == 0 && time.Since(start) < time.Second; time.Sleep(10 * time.Millisecond) {
+		got, _ = os.ReadFile(opened)
+	}
+
+	if string(got) != link.url || len(asked) > 0 {
+		t.Fatalf("without terminal-browser the system's browser opens %q, sessions asked %d", got, len(asked))
+	}
+
+	mustWrite(t, filepath.Join(bin, "terminal-browser"), "")
+
+	if err := os.Chmod(filepath.Join(bin, "terminal-browser"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	m.kitty.on = false
+	_ = os.Remove(opened)
+
+	runAll(m.followLink(link)) // a terminal without images: terminal-browser would only say so
+
+	got = nil
+	for start := time.Now(); len(got) == 0 && time.Since(start) < time.Second; time.Sleep(10 * time.Millisecond) {
+		got, _ = os.ReadFile(opened)
+	}
+
+	if string(got) != link.url || len(asked) > 0 {
+		t.Fatalf("a terminal that draws no images opens %q in the system's browser, sessions asked %d", got, len(asked))
+	}
+
+	m.kitty.on = true
+
+	runAll(m.followLink(link))
+
+	var req proto.Request
+
+	select {
+	case req = <-asked:
+	case <-time.After(time.Second):
+		t.Fatal("the link asked the daemon for no session")
+	}
+
+	var params struct {
+		Workspace, Agent string
+		Cmd              []string
+	}
+
+	_ = json.Unmarshal(req.Params, &params)
+
+	if want := []string{"terminal-browser", "open", link.url}; req.Method != "session.new" || params.Agent != "browser" || params.Workspace != m.ws || !slices.Equal(params.Cmd, want) {
+		t.Fatalf("the link asks %s %+v, want a browser session running %q in %s", req.Method, params, want, m.ws)
+	}
+}
+
+// opened is the editor of the group a link opened its file in, the one right
+// of the session where there is room.
+func opened(m *Model) *preview {
+	ps := m.grid.leaves()
+	if last := ps[len(ps)-1]; last != m.cur {
+		return &last.g.pv
+	}
+
+	return &m.pv
 }

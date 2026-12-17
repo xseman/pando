@@ -29,7 +29,7 @@ func machinesModel(t *testing.T) *Model {
 	}
 	there := "/home/b/" + filepath.Base(root)
 	m.wss = append(m.wss, proto.Workspace{Path: "box:" + there, Project: "box:" + there, Branch: "main", Main: true})
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Workspace: "box:" + there, Agent: "shell"}, Status: "running"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Workspace: "box:" + there, Agent: "codex"}, Status: "running"})
 	m.found = []proto.HostCandidate{{Name: "build", Addr: "me@build.lan", From: "ssh config"}, {Name: "nas", From: "Tailscale", Offline: true}}
 
 	return m
@@ -215,7 +215,7 @@ func TestMachinesPage(t *testing.T) {
 		}
 	}
 
-	if !regexp.MustCompile(`└─ \S+ shell`).MatchString(body) || !slices.Contains(keys(m.pv.mach.rows(m, 120)), "s:box:r1") {
+	if !regexp.MustCompile(`└─ \S+ codex`).MatchString(body) || !slices.Contains(keys(m.pv.mach.rows(m, 120)), "s:box:r1") {
 		t.Fatalf("box's session is not under its project:\n%s", body)
 	}
 

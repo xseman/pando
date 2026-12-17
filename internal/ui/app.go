@@ -1779,6 +1779,10 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 	}
 
 	end := []item{{label: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.hideSession() }}}
+	if s := m.session(id); s != nil && !m.harness(*s) {
+		end = []item{{label: "Close", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(id), m.hideSession()) }}}
+	}
+
 	if s := m.session(id); s != nil && canSleep(*s) {
 		end = append(end, item{label: "Sleep Session", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 	}
@@ -2811,6 +2815,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case newSessionMsg:
 		return m, m.onNewSession(proto.Session(msg))
+	case besideMsg:
+		return m, m.showBeside(proto.Session(msg))
 	case newWorkspaceMsg:
 		return m, m.onNewWorkspace(proto.Workspace(msg))
 	case sessionWorktreeMsg: // switched there first, then the harness of its session
@@ -5651,7 +5657,7 @@ func (m *Model) viewItems() []item {
 	}
 
 	if m.sess != "" {
-		items = append(items, item{label: "Close Session View", run: func(m *Model) tea.Cmd { return m.hideSession() }})
+		items = append(items, item{label: "Close Session View", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(m.sess), m.hideSession()) }})
 	}
 	// VS Code's editor groups: a tab moves, a group splits off.
 	items = append(items,

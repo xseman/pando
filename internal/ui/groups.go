@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"image/color"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -437,6 +438,94 @@ func (m *Model) moveTabTo(id string, dst *pane, side int) tea.Cmd {
 	m.focus = onMain
 
 	return tea.Batch(took, put, m.prune(), m.fetchScreen(), m.saveEditors())
+}
+
+// imageExts are the image files the editor draws, which open beside a session.
+var imageExts = []string{".png", ".jpg", ".jpeg", ".gif"}
+
+// openBeside opens file p, beside the session in view when it is an image
+// (besideFor), else here.
+func (m *Model) openBeside(p preview) tea.Cmd {
+	if !slices.Contains(imageExts, strings.ToLower(filepath.Ext(p.path))) {
+		return m.setPreview(p)
+	}
+
+	return m.besideFor(p.path, func() tea.Cmd { return m.setPreview(p) })
+}
+
+// besideFor runs open, which opens file path, in a group beside the session
+// in view: the group that has path open, else the one right of the session,
+// else a new one there, the keyboard staying with the session. With no
+// session in view, or no room for a group, open runs here.
+func (m *Model) besideFor(path string, open func() tea.Cmd) tea.Cmd {
+	if !m.showsSession() || m.maxed {
+		return open()
+	}
+
+	file := preview{kind: pvFile, path: path}
+
+	dst := m.holder(file.id())
+	if dst == nil {
+		dst = m.besideSession()
+	}
+
+	if dst == nil {
+		return open()
+	}
+
+	var cmd tea.Cmd
+
+	m.within(dst, func() { cmd = open() })
+
+	return tea.Batch(cmd, m.syncTabs(), m.fetchScreen(), m.saveEditors())
+}
+
+// besideMsg is a new session to show beside the one in view.
+type besideMsg proto.Session
+
+// showBeside shows new session s in the group beside the session in view,
+// the keyboard staying there; with none in view, as any new session.
+func (m *Model) showBeside(s proto.Session) tea.Cmd {
+	dst := m.besideSession()
+	if dst == nil {
+		return m.onNewSession(s)
+	}
+
+	if m.session(s.ID) == nil {
+		m.sessions = append(m.sessions, s)
+	}
+
+	m.within(dst, func() {
+		if m.sess != "" { // shown without a tab, as a worktree brings one back: it keeps one
+			m.openSessTab(m.sess)
+		}
+
+		m.term, m.sess, m.preview = term{}, s.ID, false
+		m.openSessTab(s.ID)
+	})
+
+	return tea.Batch(m.syncTabs(), m.fetchScreen(), m.saveEditors(), loadSessions())
+}
+
+// besideSession is the group for what opens beside the session the active
+// group shows: the one on its right, else a new one there; nil with no
+// session in view, a group maximized, or no room for another.
+func (m *Model) besideSession() *pane {
+	if !m.showsSession() || m.maxed {
+		return nil
+	}
+
+	if n := m.neighbour(sideRight); n != nil {
+		return n
+	}
+
+	dst := m.splitPane(m.cur, sideRight)
+	if !m.grid.fits(m.area()) {
+		m.dropPane(dst)
+		return nil
+	}
+
+	return dst
 }
 
 // moveEditor is VS Code's Move Editor into Left/Right/Above/Below Group: the

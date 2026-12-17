@@ -11,6 +11,7 @@ import (
 // opening one, or a key typed into it, wakes it once, and the strip says so.
 func TestAsleepSession(t *testing.T) {
 	m := testModelSized(t, 120, 30)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sessions[0].Name = "napper"
 	m.sessions[0].Status = "asleep"
 	m.st.Settings.Width = 40
