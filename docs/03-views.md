@@ -475,9 +475,11 @@ on its line.
   2 results in 1 file               tree  tree groups by folder; Searching… while it runs
  ─────────────────────────────────────
  ▾ main.go                             2
-   12: println("hello world")             the line number; ⏎ opens with the match selected
+     12 println("hello world")            the line number; ⏎ opens with the match selected
 ```
 
+A line too long for its row starts at most `matchLead` (5) cells before its
+first match, which shows whole (`matchSegs`); the text around it is dimmed.
 Matches are marked in `match_bg` (yellow on the light theme), their text
 in `match_fg` where a theme gives one (the terminal theme), as in the
 references peek.
