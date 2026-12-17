@@ -864,7 +864,7 @@ func (s *searchView) renderRow(m *Model, r srRow, w int, selected, hovered bool,
 		open := !s.closed["dir:"+r.dir]
 
 		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.dir), true, open), sg(r.label, base)),
-			badge(strconv.Itoa(r.count)), sg(" ", plain))
+			sg(" "+strconv.Itoa(r.count)+" ", dim))
 	}
 
 	f := s.files[r.file]
@@ -874,15 +874,15 @@ func (s *searchView) renderRow(m *Model, r srRow, w int, selected, hovered bool,
 			dir = ""
 		}
 
-		return row(w, bg, append(lead, sg(chevron(!s.closed[f.path]), dim), iconSeg(name, false, false), sg(name, base), sg(" "+dir, dim)),
-			badge(strconv.Itoa(f.count)), sg(" ", plain))
+		return row(w, bg, append(lead, sg(chevron(!s.closed[f.path]), dim), iconSeg(name, false, false), sg(name, base.Bold(true)), sg(" "+dir, dim)),
+			sg(" "+strconv.Itoa(f.count)+" ", dim))
 	}
 
 	ln := f.lines[r.line]
 	with, _ := s.replacing()
-	num := strconv.Itoa(ln.line) + ": " // the line, as the editor counts it
+	num := fmt.Sprintf("%4d ", ln.line) // the line, as the editor counts it
 
-	return row(w, bg, append(append(lead, sg("  ", plain), sg(num, dim)), matchSegs(ln, w-5-2*r.depth-len(num), base, s.replPreview(ln, with))...))
+	return row(w, bg, append(append(lead, sg(num, dim)), matchSegs(ln, w-1-2*r.level()-len(num), base, ifElse(bg == nil, dim, base), s.replPreview(ln, with))...))
 }
 
 // replPreview is what each match of ln becomes, nil when replace is off.
@@ -1023,24 +1023,31 @@ func (s *searchView) replaceRows(m *Model, r srRow, all bool) tea.Cmd {
 	return tea.Batch(flash(fmt.Sprintf("replaced %s in %s", plural(matches, "match"), plural(files, "file")), false), s.restart(m))
 }
 
+// matchLead is how many cells before its first match a result line too long
+// for its row keeps.
+const matchLead = 5
+
 // matchSegs is a result line without its indentation, the matches
-// highlighted; a match far to the right keeps a little context before it.
-func matchSegs(ln searchLine, w int, base lipgloss.Style, repl func(a, b int) string) []seg {
+// highlighted in base, the text around them in rest. A line longer than w
+// cells starts at most matchLead before its first match, less where w is too
+// short for both: the match is what the row is for.
+func matchSegs(ln searchLine, w int, base, rest lipgloss.Style, repl func(a, b int) string) []seg {
 	text := strings.ReplaceAll(ln.text, "\t", " ") // same byte offsets
 	start := len(text) - len(strings.TrimLeft(text, " "))
 
 	var segs []seg
 
-	if len(ln.ranges) > 0 && ln.ranges[0][0] > start && ansi.StringWidth(text[start:ln.ranges[0][0]]) > w/3 {
-		cut := ln.ranges[0][0]
-		for n := 0; n < 12 && cut > start; n++ {
-			_, size := utf8.DecodeLastRuneInString(text[:cut])
-			cut -= size
+	if len(ln.ranges) > 0 && ln.ranges[0][0] > start && strWidth(text[start:]) > w {
+		a, b := ln.ranges[0][0], ln.ranges[0][1]
+		room := max(min(matchLead, w-1-strWidth(text[a:b])), 0) // a cell for the … the row may end in
+
+		if over := strWidth(text[start:a]) - room; over > 0 {
+			if room > 0 {
+				segs = append(segs, sg(ansi.TruncateLeft(text[start:a], over+1, "…"), rest))
+			}
+
+			start = a
 		}
-
-		start = cut
-
-		segs = append(segs, sg("…", dim))
 	}
 
 	hl := matchStyle(base)
@@ -1053,7 +1060,7 @@ func matchSegs(ln searchLine, w int, base lipgloss.Style, repl func(a, b int) st
 		}
 
 		if a > at {
-			segs = append(segs, sg(text[at:a], base))
+			segs = append(segs, sg(text[at:a], rest))
 		}
 
 		segs = append(segs, sgOwn(text[a:b], hl.Strikethrough(repl != nil)))
@@ -1064,7 +1071,7 @@ func matchSegs(ln searchLine, w int, base lipgloss.Style, repl func(a, b int) st
 		at = b
 	}
 
-	return append(segs, sg(text[at:], base))
+	return append(segs, sg(text[at:], rest))
 }
 
 // items are the Search commands for the command palette.

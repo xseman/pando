@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestSearchEngines(t *testing.T) {
@@ -290,6 +291,40 @@ func TestSearchBatches(t *testing.T) {
 	}
 }
 
+// A result line too long for its row starts a little before its first match
+// and shows the match whole; one that fits is not cut.
+func TestMatchSegs(t *testing.T) {
+	find := func(text, match string) searchLine {
+		a := strings.Index(text, match)
+		return searchLine{text: text, ranges: [][2]int{{a, a + len(match)}}}
+	}
+
+	for _, c := range []struct {
+		ln   searchLine
+		w    int
+		want string
+	}{
+		{find("\t\treturn needle", "needle"), 21, "return needle"},
+		{find("\tfor _, s := range needle(x, y) {", "needle"), 21, "…nge needle(x, y) {"},
+		{find("\tfoo(needle, and so much more text)", "needle"), 21, "foo(needle, and so mu"},
+		{find("šššššššššššš needle šššššššš", "needle"), 12, "…ššš needle "},
+		{find("a long way to needle and on", "needle"), 9, "… needle "},
+		{find("a long way to needle and on", "needle"), 7, "needle "},
+		{find("a long way to needle and on", "needle"), 4, "need"},
+		{searchLine{text: "  x needle and more of it", ranges: [][2]int{{0, 1}, {4, 10}}}, 10, "x needle a"},
+		{searchLine{text: "  no ranges in this one"}, 9, "no ranges"},
+	} {
+		var b strings.Builder
+		for _, s := range matchSegs(c.ln, c.w, plain, dim, nil) {
+			b.WriteString(s.s)
+		}
+
+		if got := ansi.Truncate(b.String(), c.w, ""); got != c.want {
+			t.Errorf("%q in %d cells: %q, want %q", c.ln.text, c.w, got, c.want)
+		}
+	}
+}
+
 // A batch while the search runs keeps the selection on its line and the
 // search busy; the last one ends it.
 func TestSearchKeepsSelection(t *testing.T) {
@@ -314,7 +349,7 @@ func TestSearchKeepsSelection(t *testing.T) {
 
 	m.Update(searchMsg{gen: gen, files: []searchFile{a, b, c}, ch: ch})
 
-	if m.sr.busy || !strings.Contains(checkWidths(t, m), "3: x") {
+	if m.sr.busy || !strings.Contains(checkWidths(t, m), "   3 x") {
 		t.Fatalf("the last batch: busy %v\n%s", m.sr.busy, checkWidths(t, m))
 	}
 }
@@ -328,7 +363,7 @@ func TestSearchHeader(t *testing.T) {
 
 	rc, top := m.colRect(m.colOf(viewSearch)), m.bodyTop(viewSearch)
 
-	if out := checkWidths(t, m); !strings.Contains(out, "❱ pack") || !strings.Contains(out, "1: package x") {
+	if out := checkWidths(t, m); !strings.Contains(out, "❱ pack") || !strings.Contains(out, "   1 package x") {
 		t.Fatalf("header and match:\n%s", out)
 	}
 

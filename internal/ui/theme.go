@@ -107,7 +107,7 @@ var (
 		keycapBg: hex("#eaeaea"), keycapFg: hex("#3b3b3b"), twistieHoverBg: hex("#c3d8f2"),
 		// Matches in yellow, the one selected deeper. The word under the cursor
 		// keeps pando's blue: Simple Light's #d6ebff turns cyan in 256 colors.
-		textSelBg: hex("#bed6ed"), matchBg: hex("#ffdd00"), wordHiBg: hex("#d9e9f7"),
+		textSelBg: hex("#bed6ed"), matchBg: hex("#ffe9a8"), wordHiBg: hex("#d9e9f7"),
 		rangeHiBg: hex("#eaeaea"), findMatchBg: hex("#fff4b0"), findHitBg: hex("#ffdd00"), lineHiBg: hex("#f2f2f2"),
 		// pando's own diff colors, not Simple Light's.
 		diffDelBg: hex("#f3dada"), diffDelWordBg: hex("#e2a8a8"), diffAddBg: hex("#e6ecdb"), diffAddWordBg: hex("#c5d1aa"),
