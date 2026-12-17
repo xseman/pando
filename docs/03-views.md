@@ -162,9 +162,13 @@ A Commit with nothing staged is muted too, and a click on it does nothing.
 | a click off it                                | folds or unfolds them, as the view menu's _Fold Tools_ |
 | right click                                   | the drawers' menu (`drawerMenu`)                       |
 
-- A commit line (Graph, Commits, File History) shows its whole message in a
-  box by the mouse after `tipDelay` (`tipBox`); its right-click menu has
-  _Copy Commit Message_.
+- Commits and File History show a commit's subject without its Conventional
+  Commits type, its age on the right (`commitLine`).
+- The rows the changes leave blank go to the open drawers with more to list
+  than their height in `git_panes`, the first one first (`geometry`).
+- A commit line (Graph, Commits, File History) shows its whole message, hash
+  and date in a box by the mouse after `tipDelay` (`tipBox`, `git.Tip`); its
+  right-click menu has _Copy Commit Message_.
 - `Compare` lists, read-only, the files one git diff range changes
   (`scmView.cmp`, `git.Compare`), as a tree or a list like the changes; ⏎ on a
   file opens preview kind `cmp`. One comparison per project (`scmView.cmps`

@@ -989,6 +989,8 @@ func (s *scmView) paneH(m *Model) int { return m.bodyH(viewGit) }
 
 // geometry lays out a pane area of height h: drawers sit at the bottom in a
 // fixed order and the changes pane takes the rest, keeping at least 3 rows.
+// The rows the changes leave blank go to the open drawers with more to list
+// than their height, the first one first.
 func (s *scmView) geometry(m *Model, h int) (changesH int, ds []drawerGeom) {
 	drawers := m.drawers()
 	switch {
@@ -1017,6 +1019,16 @@ func (s *scmView) geometry(m *Model, h int) (changesH int, ds []drawerGeom) {
 		}
 
 		used += 1 + b2i(ds[i].sep) + ds[i].h
+	}
+
+	spare := h - used - s.changesEnd() - 1 // a blank row ends the changes
+
+	for i, d := range drawers[:min(len(drawers), len(s.heads))] {
+		if more := min(spare, s.drawerEnd(i)-s.heads[i]-1-ds[i].h); more > 0 && m.pane(d.Title).Open {
+			ds[i].h += more
+			used += more
+			spare -= more
+		}
 	}
 
 	changesH = max(h-used, 0)
@@ -1316,7 +1328,7 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 			s.tip = msg
 		default:
 			return func() tea.Msg {
-				text, _ := git.Message(msg.root, msg.hash) // no message, no tip
+				text, _ := git.Tip(msg.root, msg.hash) // no message, no tip
 				return tipMsg{root: msg.root, hash: msg.hash, msg: text, loaded: true}
 			}
 		}
@@ -1618,12 +1630,20 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 			right = []seg{sg(icClose.s()+" ", dim)} // closes the comparison: cmpCloseX
 		}
 
+		if p.Open && r.title == "Commits" {
+			right = append(right, sg(" "+s.head(s.root())+" ", dim))
+		}
+
 		if p.Open {
 			right = append(right, sg("⇕ ", dim)) // the header is the resize handle
 			left = append(left, m.sashRule(paneSash(viewGit, r.title), w, left, right)...)
 		}
 
 		return row(w, bg, left, right...)
+	}
+
+	if when, subject, ok := commitLine(r.text); ok {
+		return row(w, bg, []seg{sg("   "+subject, base)}, sg(" "+shortAgo(when, time.Now())+" ", dim))
 	}
 
 	st := base
@@ -2907,6 +2927,20 @@ func (s *scmView) createBranch(m *Model, root, name, from string) tea.Cmd {
 	})
 }
 
+// commitType is a Conventional Commits type and scope, "feat(ui): ".
+var commitType = regexp.MustCompile(`^(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([^)]*\))?!?: `)
+
+// commitLine is what a Commits or File History line shows, the commit's time
+// and its subject without its type, which its tip has with the hash; not ok
+// for any other drawer's line.
+func commitLine(text string) (when time.Time, subject string, ok bool) {
+	_, rest, _ := strings.Cut(text, " ")
+	at, subject, _ := strings.Cut(rest, " ")
+	when, err := time.Parse(time.RFC3339, at)
+
+	return when, commitType.ReplaceAllString(subject, ""), err == nil
+}
+
 var hashRe = regexp.MustCompile(`\b[0-9a-f]{7,40}\b`)
 
 // commit is the hash on a Graph, Commits or File History line, "" on any
@@ -2964,7 +2998,7 @@ func (s *scmView) hoverTip(m *Model, msg tea.MouseMsg) tea.Cmd {
 	return tea.Tick(tipDelay, func(time.Time) tea.Msg { return tip })
 }
 
-// tipBox is the hovered commit's whole message, in a box by the mouse.
+// tipBox is the hovered commit's whole message, its hash and date, in a box by the mouse.
 func (s *scmView) tipBox(m *Model) (box []string, x, y int, ok bool) {
 	if !s.tip.loaded || s.tip.msg == "" || s.commitAt(m, m.hoverRow(viewGit)) != s.tip.hash || !m.mouseAt.After(m.tipOff) {
 		return nil, 0, 0, false
