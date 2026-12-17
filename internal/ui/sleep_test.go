@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestAsleepSession: Spaces marks an asleep session ◌ and the Filter can
@@ -14,12 +15,13 @@ func TestAsleepSession(t *testing.T) {
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sessions[0].Name = "napper"
 	m.sessions[0].Status = "asleep"
+	m.sessions[0].Updated = time.Now().Add(-3 * time.Hour)
 	m.st.Settings.Width = 40
 	m.showView(viewAgents)
 	m.ag.openInPlace(m.ws) // every session asleep, it lists under Other Projects
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "◌ napper") || !strings.Contains(out, "asleep") {
+	if !strings.Contains(out, "◌ napper") || !strings.Contains(out, " 3h ") || strings.Contains(out, "asleep") {
 		t.Fatalf("Spaces:\n%s", out)
 	}
 

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -613,56 +614,58 @@ func TestProfileShown(t *testing.T) {
 		t.Fatalf("in a config no profile names it says %q", got)
 	}
 
-	if got := m.harnessOf(s); ansi.Strip(got) != "claude work" || got == ansi.Strip(got) {
-		t.Fatalf("its tip says %q, not in the row's color", got)
+	if got := m.harnessOf(s); got != "claude · work" {
+		t.Fatalf("its tip says %q", got)
 	}
 
 	if !strings.HasSuffix(m.mainTitle(), " · work") {
 		t.Fatalf("title %q", m.mainTitle())
 	}
 
-	if !strings.Contains(ansi.Strip(m.View().Content), "work  "+sessionName(*s)+" ") { // the profile, a blank, the name on its plate
-		t.Fatal("the session's row does not say its profile on a chip before its name")
+	line := func(name string) string {
+		for _, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+			if strings.Contains(l, name) {
+				return l
+			}
+		}
+
+		return ""
+	}
+	head := filepath.Base(m.projectOf(m.ws))
+
+	if !strings.Contains(line(head), " work ") || strings.Contains(line("mine"), "work") {
+		t.Fatalf("the project's usual profile goes on its heading alone: %q, %q", line(head), line("mine"))
+	}
+
+	// Only a session off the usual one says its own, in the heading's column.
+	other := *s
+	other.ID, other.Name, other.Env = "s2", "other", nil
+	third := *s
+	third.ID, third.Name = "s3", "third"
+	m.sessions, m.profileOn = append(m.sessions, other, third), nil
+
+	if strings.Contains(line("third"), "work") || !strings.Contains(line("other"), " default ") {
+		t.Fatalf("the rows say %q and %q", line("third"), line("other"))
+	}
+
+	end := func(l, word string) int { return ansi.StringWidth(l[:strings.LastIndex(l, word)+len(word)]) }
+	if a, b := end(line(head), " work"), end(line("other"), " default"); a != b {
+		t.Fatalf("the heading's profile ends at %d, the session's at %d", a, b)
 	}
 
 	// profile_initial, or a column a whole profile would leave a name too
-	// little room in, puts its first letter on the chip.
+	// little room in, puts its first letter there.
 	m.st.Settings.Initial = true
 
-	if !strings.Contains(ansi.Strip(m.View().Content), " w  "+sessionName(*s)+" ") {
-		t.Fatal("profile_initial does not cut the chip to a letter")
+	if l := line("other"); !strings.Contains(l, " d ") || strings.Contains(l, "default") {
+		t.Fatalf("profile_initial does not cut the profile to a letter: %q", l)
 	}
 
 	m.st.Settings.Initial, m.st.Settings.WidthR = false, 32
 	m.resize()
 
-	if !strings.Contains(ansi.Strip(m.View().Content), " w  "+sessionName(*s)+" ") {
-		t.Fatal("a narrow column keeps the whole profile")
-	}
-
-	// A session on its agent's default names it in the column: the names line up.
-	other := *s
-	other.ID, other.Name, other.Env = "s2", "other", nil
-	m.sessions, m.profileOn = append(m.sessions, other), nil
-	m.st.Settings.WidthR = 47
-	m.resize()
-
-	at := map[string]int{}
-
-	for _, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
-		for _, name := range []string{sessionName(*s), "other"} {
-			if i := strings.Index(l, " "+name+" "); i >= 0 {
-				at[name] = ansi.StringWidth(l[:i])
-			}
-		}
-	}
-
-	if at["other"]+1 != at[sessionName(*s)] { // the plate's blank where the other's name starts
-		t.Fatalf("names at %v", at)
-	}
-
-	if !strings.Contains(ansi.Strip(m.View().Content), " default other ") {
-		t.Fatal("the session on the default does not say default")
+	if l := line("other"); !strings.Contains(l, " d ") || strings.Contains(l, "default") {
+		t.Fatalf("a narrow column keeps the whole profile: %q", l)
 	}
 
 	s = &m.sessions[0]
@@ -854,26 +857,6 @@ func TestUsageModelRow(t *testing.T) {
 	}
 }
 
-// TestProfileChip holds a profile's chip on a session's row: its color by
-// its place among its agent's accounts in Usage, so two profiles differ and
-// a reorder moves the color.
-func TestProfileChip(t *testing.T) {
-	m := usageModel(t)
-	rocket := []string{"CLAUDE_CONFIG_DIR=/home/u/.claude-rocket"}
-	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "claude", Name: "rocket", Env: rocket})
-
-	work := m.profileColor("claude", ".claude-work")
-	if work == m.profileColor("claude", "rocket") {
-		t.Fatal("two profiles share a color")
-	}
-
-	m.reorderProfile(3, 1)
-
-	if m.profileColor("claude", "rocket") != work {
-		t.Fatal("the color does not follow the order in Usage")
-	}
-}
-
 // TestProfileRenamed holds a session's profile by the name Usage gave it,
 // the default's too.
 func TestProfileRenamed(t *testing.T) {
@@ -893,27 +876,25 @@ func TestProfileRenamed(t *testing.T) {
 	}
 }
 
-// TestProfileWidths holds the column of profiles before sessions' names: as
-// wide as the longest profile among the sessions listed together, "default"
-// included, none for a run of sessions on their agent's default.
-func TestProfileWidths(t *testing.T) {
+// TestUsualProfile holds the profile a project's heading says: the one most
+// of its agent sessions run in, the default where two have as many, nothing
+// of a shell's.
+func TestUsualProfile(t *testing.T) {
 	m := usageModel(t)
-	work := m.sessions[0]
-	work.Conversation, work.Env = &proto.Conversation{Agent: "claude", ID: "c1"}, workEnv
-	other := work
-	other.ID, other.Env = "s2", nil
+	project := m.projectOf(m.ws)
+	agent := func(id string, env []string) proto.Session {
+		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "claude", Env: env, Conversation: &proto.Conversation{Agent: "claude", ID: id}}}
+	}
+	shell := proto.Session{SessionSpec: proto.SessionSpec{ID: "sh", Workspace: m.ws, Agent: "shell"}}
 
-	rows := []agRow{
-		{kind: agProject},
-		{kind: agSession, s: work},
-		{kind: agSub},
-		{kind: agSession, s: other},
-		{kind: agProject},
-		{kind: agSession, s: other},
+	m.sessions = []proto.Session{shell, agent("a", workEnv), agent("b", nil)}
+	if got := m.usualProfile(project); got != "" {
+		t.Fatalf("one of each, the heading says %q", got)
 	}
 
-	if got := m.ag.profileWidths(m, rows, 60); !slices.Equal(got, []int{0, 7, 7, 7, 0, 0}) {
-		t.Fatalf("widths %v", got)
+	m.sessions = append(m.sessions, agent("c", workEnv))
+	if got := m.usualProfile(project); got != "work" {
+		t.Fatalf("two of three in work, the heading says %q", got)
 	}
 }
 

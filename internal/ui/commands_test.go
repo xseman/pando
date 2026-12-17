@@ -516,7 +516,7 @@ func TestSessionHighlight(t *testing.T) {
 		t.Fatalf("Sessions tints the row softly and says the state in its status:\n%s", spaces)
 	}
 
-	if !strings.Contains(spaces, fgParams(pal.ignored)+"mopencode") {
+	if !strings.Contains(spaces, fgParams(pal.ignored)+"m◌ ") || !strings.Contains(spaces, fgParams(pal.descFg)+"mopencode") {
 		t.Fatalf("a session asleep steps back in grey:\n%s", spaces)
 	}
 
@@ -1351,12 +1351,14 @@ func TestSpacesSelectionFollowsSort(t *testing.T) {
 // for the harness, a project's for the worktree first, a new one included.
 // Only installed harnesses are offered, and a terminal.
 //
-// TestSpacesActionsFit: a worktree's buttons that do not fit before its
-// session count are left out whole, never cut into it, nor clickable.
+// TestSpacesActionsFit: a worktree's buttons that do not fit on its row are
+// left out whole, never cut, nor clickable.
 func TestSpacesActionsFit(t *testing.T) {
 	m := testModel(t)
 	m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "claude", Cmd: []string{"claude"}}, Status: "idle"}}
-	m.wss = append(m.wss, proto.Workspace{Path: t.TempDir(), Project: m.ws, Branch: "feat"}) // the checkout keeps a row of its own
+	feat := t.TempDir()
+	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: m.ws, Branch: "feat"}) // with a session too, the checkout keeps a row of its own
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: feat, Agent: "claude"}, Status: "idle"})
 	showView(m, viewAgents)
 
 	rows := m.ag.rows(m)
@@ -1365,12 +1367,12 @@ func TestSpacesActionsFit(t *testing.T) {
 
 	for _, w := range []int{30, 34, 60} {
 		line := ansi.Strip(m.ag.lines(m, w, len(rows))[main])
-		if strings.Contains(line, "…") || !strings.HasSuffix(line, " 1 ") || !strings.Contains(line, "New Session ") ||
-			strings.Contains(line, "Resume") != (w == 60) {
+		if strings.Contains(line, "…") || !strings.Contains(line, "New Session ") ||
+			strings.Contains(line, "Resume") != (w > 30) {
 			t.Fatalf("width %d: %q", w, line)
 		}
 
-		if acts := m.ag.actions(m, rows[main], w); len(acts) != 1+b2i(w == 60) {
+		if acts := m.ag.actions(m, rows[main], w); len(acts) != 1+b2i(w > 30) {
 			t.Fatalf("width %d: buttons %+v", w, acts)
 		}
 	}
@@ -1406,6 +1408,7 @@ func TestSpacesNewSession(t *testing.T) {
 	root, wt := m.ws, t.TempDir()
 	m.st.Agents = map[string][]string{"shell": {"sh"}, "terminal": {"sh"}, "sh-agent": {"sh"}, "gone": {"pando-no-such-harness"}}
 	m.Update(workspacesMsg{m.wss[0], {Path: wt, Project: root, Branch: "feat"}})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: wt, Agent: "codex"}, Status: "idle"})
 	showView(m, viewAgents)
 
 	rows := m.ag.rows(m)
@@ -1539,7 +1542,9 @@ func TestSpacesResume(t *testing.T) {
 	m.st.Agents = map[string][]string{"shell": {"sh"}, "claude": {"sh"}, "codex": {"sh"}, "gemini": {"sh"}, "gone": {"pando-no-such-harness"}}
 	m.st.Resume = map[string][]string{"claude": {"claude", "--continue"}, "codex": {"codex", "resume", "--last"}, "gone": {"gone", "--continue"}}
 	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}}
-	m.wss = append(m.wss, proto.Workspace{Path: t.TempDir(), Project: m.ws, Branch: "feat"}) // the checkout keeps a row of its own
+	feat := t.TempDir()
+	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: m.ws, Branch: "feat"}) // with a session too, the checkout keeps a row of its own
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: feat, Agent: "claude"}, Status: "idle"})
 	showView(m, viewAgents)
 
 	rows := m.ag.rows(m) // the project, its checkout, s1
@@ -4673,8 +4678,8 @@ func TestSpacesWorktreeKillButton(t *testing.T) {
 	x, y := m.colRect(m.colOf(viewAgents)).x+kill.x+1, m.bodyTop(viewAgents)+i
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
-	if l := line(); !strings.HasSuffix(l, "1 "+icClose.s()) || m.tip != "Delete Worktree…  x" {
-		t.Fatalf("the hovered row ends in its count and ✕, its tip under the pointer: %q, tip %q", l, m.tip)
+	if l := line(); !strings.HasSuffix(l, " "+icClose.s()) || m.tip != "Delete Worktree…  x" {
+		t.Fatalf("the hovered row ends in its ✕, its tip under the pointer: %q, tip %q", l, m.tip)
 	}
 
 	click(m, x, y, tea.MouseLeft)

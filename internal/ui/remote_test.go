@@ -62,10 +62,6 @@ func TestHostSessions(t *testing.T) {
 		return -1
 	}
 
-	if line := strings.Split(out, "\n")[lineOf("local-one")-1]; !strings.Contains(line, " local") {
-		t.Fatalf("this machine's project does not say it is local beside a host's: %q", line)
-	}
-
 	// A host's heading has its buttons where they are drawn, after the
 	// host's name: the pointer over one lights that one.
 	m.focus = m.colOf(viewAgents)

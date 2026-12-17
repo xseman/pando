@@ -542,14 +542,9 @@ func (m *Model) noteFx() {
 		}
 	}
 
-	perWs := map[string]int{}
-	for _, s := range m.mainSessions() {
-		perWs[s.Workspace]++
-	}
-
 	for _, s := range m.sessions {
 		key := "sess:" + s.ID
-		track(key, sessionName(s), fxMorph, true)
+		track(key, fullName(s), fxMorph, true)
 
 		mood := ""
 		if s.Status == "blocked" || s.Attention && !watching(s) {
@@ -559,14 +554,13 @@ func (m *Model) noteFx() {
 		next["mood:"+s.ID] = mood
 		if old, ok := e.seen["mood:"+s.ID]; e.primed && ok && old != mood && mood != "" {
 			if _, _, busy := e.at(key); !busy {
-				e.start(key, fxSweep, "", sessionName(s))
+				e.start(key, fxSweep, "", fullName(s))
 			}
 		}
 	}
 
 	for _, w := range m.wss {
 		track("ws:"+w.Path, wsName(w), fxMorph, true)
-		track("wsn:"+w.Path, strconv.Itoa(perWs[w.Path]), fxRoll, false)
 	}
 
 	for root, st := range m.scm.status {
