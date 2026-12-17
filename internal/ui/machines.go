@@ -101,6 +101,33 @@ func machineState(mc machine) seg {
 	return sg(plural(len(mc.ss), "session"), dim)
 }
 
+// machineBrief is mc's state in a word for its row in Machines: how many
+// sessions are in the state its glyph shows, idle where that asks for nothing.
+func machineBrief(mc machine) seg {
+	if mc.h.State != "connected" {
+		return machineState(mc)
+	}
+
+	if len(mc.ss) == 0 {
+		return sg("idle", dim)
+	}
+
+	top := slices.MinFunc(mc.ss, func(a, b proto.Session) int { return sessionRank(a) - sessionRank(b) })
+	state, n := sessionState(top), 0
+
+	for _, s := range mc.ss {
+		n += b2i(sessionState(s) == state)
+	}
+
+	switch state {
+	case "blocked", "running", "limit", "done":
+		_, c := sessionGlyph(top)
+		return sg(strconv.Itoa(n)+" "+state, fg(c))
+	}
+
+	return sg("idle", dim)
+}
+
 // reason is why h is not reached, without what its row says already: ssh
 // says "ssh: connect to host ADDRESS port 22: …".
 func reason(h proto.Host) string {
@@ -145,6 +172,11 @@ func (m *Model) addHost(name string, install bool) tea.Cmd {
 	}
 }
 
+// addFound adds machine name, saying so: ssh may take a while to answer.
+func (m *Model) addFound(name string) tea.Cmd {
+	return tea.Batch(flash("adding "+name+"…", false), m.addHost(name, false))
+}
+
 // onAdded marks how adding a machine went: a machine with no pando offers
 // Install and Add next.
 func (m *Model) onAdded(msg addedMsg) tea.Cmd {
@@ -182,10 +214,6 @@ const addMachineTitle = "Add Machine"
 func (m *Model) addMachine() tea.Cmd {
 	var md *modal
 
-	add := func(name string) func(m *Model) tea.Cmd {
-		return func(m *Model) tea.Cmd { return tea.Batch(flash("adding "+name+"…", false), m.addHost(name, false)) }
-	}
-
 	other := item{label: "Other ssh destination…", hint: "what is typed, as user@host", always: true, run: func(m *Model) tea.Cmd {
 		q := strings.TrimSpace(md.input.Value())
 		if q == "" {
@@ -196,7 +224,7 @@ func (m *Model) addMachine() tea.Cmd {
 			m.found = append(m.found, proto.HostCandidate{Name: q, From: "typed"})
 		}
 
-		return add(q)(m)
+		return m.addFound(q)
 	}}
 
 	build := func(m *Model) []item {
@@ -208,7 +236,7 @@ func (m *Model) addMachine() tea.Cmd {
 				hint += ", offline"
 			}
 
-			items = append(items, item{label: c.Name, hint: hint, run: add(c.Name)})
+			items = append(items, item{label: c.Name, hint: hint, run: func(m *Model) tea.Cmd { return m.addFound(c.Name) }})
 		}
 
 		return items
@@ -500,18 +528,22 @@ type mcKind int
 const (
 	mcMachine mcKind = iota
 	mcProject        // a project on the machine above
+	mcIdle           // its projects with no session, in one row: it opens on them
 	mcReason         // why the machine above is not reached
 	mcGap
-	mcAdd       // + Add Machine…
+	mcAdd       // + Add Machine…, with none found
 	mcFoundHead // FOUND, over the machines that can be added
-	mcFound     // the machines that can be added, by name
+	mcFound     // a machine that can be added
 )
+
+// foundAdd ends a found machine's row: a click on it adds the machine.
+const foundAdd = " + Add "
 
 type mcRow struct {
 	kind mcKind
 	mc   machine
-	text string // a reason's, or the names found; a project's path
-	n    int    // a project's sessions
+	text string // a reason's, or the name found; a project's path
+	n    int    // a project's sessions; mcIdle: how many projects it stands for
 }
 
 func (r mcRow) inert() bool { return r.kind == mcReason || r.kind == mcGap || r.kind == mcFoundHead }
@@ -522,13 +554,18 @@ func (r mcRow) inert() bool { return r.kind == mcReason || r.kind == mcGap || r.
 type machinesView struct {
 	l    list
 	shut map[string]bool // the machines folded, by host
+	idle map[string]bool // the mcIdle rows opened, by host
 }
 
 func (v *machinesView) rows(m *Model) []mcRow {
 	var out []mcRow
 
 	by := m.sessionsByProject()
-	for _, mc := range m.machines() {
+	for i, mc := range m.machines() {
+		if i > 0 {
+			out = append(out, mcRow{kind: mcGap})
+		}
+
 		out = append(out, mcRow{kind: mcMachine, mc: mc})
 		if mc.h.State == "unreachable" && mc.h.Error != "" {
 			out = append(out, mcRow{kind: mcReason, mc: mc, text: reason(mc.h)})
@@ -538,20 +575,31 @@ func (v *machinesView) rows(m *Model) []mcRow {
 			continue
 		}
 
-		for _, p := range m.machineProjects(mc, by) {
-			out = append(out, mcRow{kind: mcProject, mc: mc, text: p, n: len(by[p])})
+		projects := m.machineProjects(mc, by) // those with no session last
+
+		idle := len(projects)
+		for idle > 0 && len(by[projects[idle-1]]) == 0 {
+			idle--
+		}
+
+		for i, p := range projects {
+			if i == idle {
+				out = append(out, mcRow{kind: mcIdle, mc: mc, n: len(projects) - idle})
+			}
+
+			if i < idle || v.idle[mc.host] {
+				out = append(out, mcRow{kind: mcProject, mc: mc, text: p, n: len(by[p])})
+			}
 		}
 	}
 
-	out = append(out, mcRow{kind: mcAdd})
-
-	var names []string
-	for _, c := range m.found {
-		names = append(names, c.Name)
+	if len(m.found) == 0 {
+		return append(out, mcRow{kind: mcGap}, mcRow{kind: mcAdd})
 	}
 
-	if len(names) > 0 {
-		out = append(out, mcRow{kind: mcGap}, mcRow{kind: mcFoundHead}, mcRow{kind: mcFound, text: strings.Join(names, " · ")})
+	out = append(out, mcRow{kind: mcGap}, mcRow{kind: mcFoundHead})
+	for _, c := range m.found {
+		out = append(out, mcRow{kind: mcFound, text: c.Name})
 	}
 
 	return out
@@ -595,12 +643,14 @@ func (v *machinesView) lines(m *Model, w, h int) []string {
 		case mcFoundHead:
 			return row(rw, nil, []seg{sg(" FOUND", dim.Bold(true))})
 		case mcFound:
-			return row(rw, bg, []seg{text("   "+ansi.Truncate(r.text, max(rw-5, 1), "…"), dim)})
+			return row(rw, bg, []seg{text("     "+r.text, plain)}, text(foundAdd, fg(pal.highlightFg)))
+		case mcIdle:
+			return row(rw, bg, []seg{sg("   "+chevron(v.idle[r.mc.host]), dim), text(plural(r.n, "project")+", no session", dim)})
 		case mcProject:
 			_, rest := proto.SplitHost(r.text)
 			st := ifElse(r.n > 0, plain, dim)
 
-			return row(rw, bg, []seg{text("     "+filepath.Base(rest), st)}, text(strconv.Itoa(r.n)+" ", dim))
+			return row(rw, bg, []seg{text("     "+filepath.Base(rest), st)}, text(ifElse(r.n > 0, strconv.Itoa(r.n)+" ", ""), dim))
 
 		case mcMachine:
 		}
@@ -610,12 +660,16 @@ func (v *machinesView) lines(m *Model, w, h int) []string {
 			mark.st = name.Bold(true)
 		}
 
-		state := machineState(r.mc)
-		state.s += " "
-
+		state := machineBrief(r.mc)
+		state.s = " " + state.s + " "
 		left := []seg{sg(" "+chevron(!v.shut[r.mc.host]), dim), m.machineGlyph(r.mc), mark}
-		if r.mc.host != "" && r.mc.h.Version != "" { // a host's pando may be another release than this one's
-			left = append(left, sg("  "+r.mc.h.Version, dim))
+
+		if segsWidth(left)+strWidth(state.s) > rw { // the name shows whole; the glyph says the state too
+			state.s = ""
+		}
+
+		if i == v.l.top+hover { // a host's pando may be another release than this one's
+			m.tip = mark.s + "\n" + strings.TrimSuffix(machineState(r.mc).s+" · "+r.mc.h.Version, " · ")
 		}
 
 		return row(rw, bg, left, state)
@@ -637,6 +691,15 @@ func (v *machinesView) move(m *Model, d, n, h int) {
 
 		v.l.move(s, n, h)
 	}
+}
+
+// foldIdle opens or shuts host's row of projects with no session.
+func (v *machinesView) foldIdle(host string, open bool) {
+	if v.idle == nil {
+		v.idle = map[string]bool{}
+	}
+
+	v.idle[host] = open
 }
 
 // fold folds or unfolds host's projects, the keyboard on its row.
@@ -671,7 +734,13 @@ func (v *machinesView) open(m *Model, r *mcRow) tea.Cmd {
 
 	case mcProject:
 		return m.switchWorkspace(r.text)
-	case mcReason, mcGap, mcAdd, mcFoundHead, mcFound:
+	case mcIdle:
+		v.foldIdle(r.mc.host, !v.idle[r.mc.host])
+		return nil
+
+	case mcFound:
+		return m.addFound(r.text)
+	case mcReason, mcGap, mcAdd, mcFoundHead:
 	}
 
 	return m.addMachine()
@@ -696,6 +765,8 @@ func (v *machinesView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		left := k.String() == "left" || k.String() == "h"
 		if r != nil && (r.kind == mcMachine || r.kind == mcProject && left) { // ← on a project folds its machine, as a tree's
 			v.fold(m, r.mc.host, left)
+		} else if r != nil && r.kind == mcIdle {
+			v.foldIdle(r.mc.host, !left)
 		}
 
 	case "a":
@@ -775,6 +846,7 @@ func (v *machinesView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			return m.menuOf(v.items(m), mo.X, mo.Y)
 		case mo.Button == tea.MouseLeft && rows[i].kind == mcMachine && x < 3: // its chevron
 			v.fold(m, rows[i].mc.host, !v.shut[rows[i].mc.host])
+		case rows[i].kind == mcFound && x < m.colRect(m.colOf(viewMachines)).w-strWidth(foundAdd): // only its + Add adds it
 		case mo.Button == tea.MouseLeft:
 			return v.open(m, &rows[i])
 		}

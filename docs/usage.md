@@ -287,10 +287,10 @@ a known host key), and with systemd there `loginctl enable-linger`: without
 it, its pando would stop with the last ssh session.
 
 - _Machines_, a view beside Explorer and Search (its chip in their bar),
-  lists each machine with its state, a host's pando version, why one is out
-  of reach, and its projects under it (`←` `→` fold them; a click on one
-  switches there), then `+ Add Machine…` and the machines found that can be
-  added. A click or `⏎` on a machine opens its page in the main area (also
+  lists each machine with its state, why one is out of reach, and its
+  projects under it (`←` `→` fold them; a click on one switches there), those
+  with no session in one row that opens, then the machines found, each with
+  `+ Add`. A click or `⏎` on a machine opens its page in the main area (also
   `F10` → Machines, `ctrl+p` → Open Machines; `esc` leaves it open): its
   system, pando version and sessions, _New Session_ (`n`) and `⋯` (`m`) for
   _Update pando_, _Reconnect_ and _Remove…_, over its projects with their
