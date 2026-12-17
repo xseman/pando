@@ -58,7 +58,7 @@ func TestMachinesView(t *testing.T) {
 	got := plainLines(m.mc.lines(m, 46, 14))
 	there := "     " + filepath.Base(m.wss[0].Path)
 
-	for _, want := range []string{"This Machine", "@ box  v1.2.0", "1 session · 1 running", there, "× ", "unreachable", "port 22: timed out", "+ Add Machine…", "FOUND", "build · nas"} {
+	for _, want := range []string{"This Machine", "@ box  ", " 1 running", "1 project, no session", there, "× ", "unreachable", "port 22: timed out", "FOUND", "build", "nas", "+ Add"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("Machines lacks %q:\n%s", want, got)
 		}
@@ -82,6 +82,8 @@ func TestMachinesView(t *testing.T) {
 
 	m.mc.key(m, tea.KeyPressMsg{Code: tea.KeyRight})
 
+	found := m.found
+	m.found = nil // with none to add, a row to type one
 	m.mc.l.sel = slices.IndexFunc(m.mc.rows(m), func(r mcRow) bool { return r.kind == mcAdd })
 	m.mc.key(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 
@@ -89,6 +91,7 @@ func TestMachinesView(t *testing.T) {
 		t.Fatal("← on Add Machine folds This Machine")
 	}
 
+	m.found = found
 	m.mc.l.sel = box
 	m.mc.key(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -101,6 +104,60 @@ func TestMachinesView(t *testing.T) {
 
 	if cmd := m.mc.key(m, tea.KeyPressMsg{Code: tea.KeyEnter}); cmd == nil {
 		t.Fatal("⏎ on box's project does nothing")
+	}
+}
+
+// TestMachinesNames: a machine's name shows whole in the narrowest column,
+// its state left out where both do not fit; the projects with no session are
+// in one row that opens on them; a machine found is added by ⏎ or a click on
+// its + Add, not by one on its name.
+func TestMachinesNames(t *testing.T) {
+	m := machinesModel(t)
+	root := m.wss[0].Path
+	m.hosts[1].Name = "me@build-server.example"
+	m.st.Projects = []string{root, root + "-b", root + "-c"}
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "codex"}, Status: "running"},
+		proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: root, Agent: "codex"}, Status: "blocked"})
+
+	runInto(m, m.showView(viewMachines))
+
+	got := plainLines(m.mc.lines(m, 30, 20))
+	for _, want := range []string{"This Machine   1 blocked", "me@build-server.example", "▸ 2 projects, no session"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("Machines lacks %q:\n%s", want, got)
+		}
+	}
+
+	if strings.Contains(got, "unreach") || strings.Contains(got, filepath.Base(root)+"-b") {
+		t.Fatalf("a state over a name, or a project with no session:\n%s", got)
+	}
+
+	at := func(kind mcKind) int {
+		return slices.IndexFunc(m.mc.rows(m), func(r mcRow) bool { return r.kind == kind })
+	}
+	listed := func() bool { return strings.Contains(plainLines(m.mc.lines(m, 30, 20)), filepath.Base(root)+"-b") }
+
+	for _, c := range []struct {
+		key  string
+		open bool
+	}{{"enter", true}, {"enter", false}, {"right", true}, {"left", false}} {
+		m.mc.l.sel = at(mcIdle)
+		m.mc.key(m, keyMsg(c.key))
+
+		if listed() != c.open {
+			t.Fatalf("%s on the projects with no session: open %v", c.key, !c.open)
+		}
+	}
+
+	y, w := at(mcFound), m.colRect(m.colOf(viewMachines)).w
+	m.mc.l.top = 0
+
+	if m.mc.mouse(m, tea.MouseClickMsg{Button: tea.MouseLeft}, 6, y) != nil || m.mc.l.sel != y {
+		t.Fatal("a click on a found machine's name does more than select it")
+	}
+
+	if m.mc.mouse(m, tea.MouseClickMsg{Button: tea.MouseLeft}, w-3, y) == nil || m.mc.key(m, keyMsg("enter")) == nil {
+		t.Fatal("+ Add or ⏎ adds no machine")
 	}
 }
 

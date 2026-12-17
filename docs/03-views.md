@@ -699,14 +699,17 @@ Explorer by default, there with no host yet since it is where one is
 added. A machine's page opens in the main area as Settings does
 (`pvMachines`, `openMachines`); `esc` does not close it.
 
-- The view (`machinesView`): a row per machine, _This Machine_ first, a
-  host's pando version after its name, its state or sessions on the right,
-  its projects under it with their sessions' count (`machineProjects`, the
-  busiest first), folded by `←` `→` or a click on its chevron (`shut`); an
-  unreachable one's reason under it without the part its row says
-  (`reason`); `+ Add Machine…`; under _FOUND_ the machines that can be
-  added. `⏎` or a click on a machine opens its page, the keyboard staying
-  here; on a project it switches there. `n` a session on the machine, `r`
+- The view (`machinesView`): a row per machine, _This Machine_ first, its
+  name whole, on the right how many of its sessions are in the state its
+  glyph shows (`machineBrief`), left out where the name needs the room; all
+  its sessions and a host's pando version are in the row's tip. Its projects
+  under it with their sessions' count (`machineProjects`, the busiest first),
+  those with no session in one row that opens on them (`mcIdle`), all folded
+  by `←` `→` or a click on its chevron (`shut`); an unreachable one's reason
+  under it without the part its row says (`reason`); under _FOUND_ a row per
+  machine that can be added, `⏎` or a click on its `+ Add` adding it, or
+  `+ Add Machine…` with none found. `⏎` or a click on a machine opens its
+  page, the keyboard staying here; on a project it switches there. `n` a session on the machine, `r`
   reconnect, `u` update pando, `del` remove, `a` add (`addMachine`: a picker
   of `host.find`'s machines, what is typed added as it is).
 - The page (`machinesPage`), at most `pgMaxW` wide: one machine (`←` `→`
