@@ -2409,7 +2409,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case uv.KittyGraphicsEvent, uv.CellSizeEvent:
 		if m.kitty.answered(msg) {
-			return m, m.fetchScreen()
+			cmd := m.fetchScreen()
+			m.eachGroup(func() { cmd = tea.Batch(cmd, m.pv.showImage(m)) }) // an image file opened before the terminal answered
+
+			return m, cmd
 		}
 
 		return m, nil
@@ -2771,13 +2774,25 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case scmMsg, drawerMsg, modalMsg, stageMsg, pastMsg, tipMsg, cmpMsg:
 		return m, m.scm.onMsg(m, msg)
 	case previewMsg:
+		var image tea.Cmd
+
 		m.eachGroup(func() { // the group showing it, which need not have the keyboard
 			if m.pv.id() == msg.key {
 				m.pv.onLoad(m, msg)
+				image = tea.Batch(image, m.pv.showImage(m))
 			}
 		})
 
-		return m, m.syncTabs() // a file opened for the first time tells its indentation now
+		return m, tea.Batch(m.syncTabs(), image) // a file opened for the first time tells its indentation now
+
+	case imageMsg:
+		m.eachGroup(func() {
+			if m.pv.kind == pvFile && m.pv.path == msg.path && m.pv.bin {
+				m.pv.img = msg.img
+			}
+		})
+
+		return m, tea.Raw(passthrough(msg.commands))
 
 	case indexMsg:
 		if msg.ws == m.ws {

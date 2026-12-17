@@ -43,7 +43,7 @@ func TestBinaryCard(t *testing.T) {
 	}
 
 	if out := open(pic); !strings.Contains(out, "pic.png") || !strings.Contains(out, "PNG image 3×2") ||
-		!strings.Contains(out, fileSize(int64(b.Len()))+" on disk") || !strings.Contains(out, "not drawn") {
+		!strings.Contains(out, fileSize(int64(b.Len()))+" on disk") || !strings.Contains(out, "kitty graphics") {
 		t.Fatalf("image card:\n%s", out)
 	}
 

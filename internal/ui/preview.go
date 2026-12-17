@@ -115,6 +115,7 @@ type preview struct {
 	raw     string
 	err     string
 	bin     bool       // err is a binaryCard, with its Open with Default App button
+	img     fileImage  // the image the binaryCard is about, as the terminal draws it; zero for none
 	binDown bool       // that button is held down: it opens on the release over it
 	lines   []string   // styled, one per source line
 	plain   [][]rune   // the same lines without styles
@@ -1915,6 +1916,10 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	}
 
 	if msg.err != nil {
+		if msg.err.Error() != p.err { // another file, or this one changed: its image goes again
+			p.img = fileImage{}
+		}
+
 		p.err, p.raw, p.keep = msg.err.Error(), "", nil
 		p.bin = errors.As(msg.err, new(binaryError))
 
@@ -3894,7 +3899,11 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 				st = lipgloss.NewStyle().Background(ifElse(p.binDown, pal.buttonHoverBg, pal.buttonBg)).Foreground(pal.buttonFg).Bold(p.binDown)
 			}
 
-			body = append(body, "", "  "+st.Render(openDefaultLabel)+dim.Render(" o"))
+			body = append(body, "", "  "+st.Render(openDefaultLabel)+dim.Render(" o"), "")
+		}
+
+		for _, row := range p.img.cells(w-2, h-len(body)) { // the image the card is about, none in a terminal that draws none
+			body = append(body, "  "+row)
 		}
 
 		return header, body, footer

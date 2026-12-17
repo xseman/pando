@@ -40,6 +40,11 @@ is a card instead (`binaryCard`, shown as an error is): its name, an image's
 format and size (`image.DecodeConfig`: PNG, JPEG, GIF) or the type
 `http.DetectContentType` sniffs, and its size on disk, over an Open with
 Default App button (`binaryError`; `o` too), as Explorer's `o` opens it.
+In a terminal that draws kitty images (`kittyOut`) an image file up to
+32 MiB is drawn under the button (`showImage`, `fileImage`): sent once per
+card as PNG (`f=100`, a JPEG or GIF re-encoded), its cells fitted to the
+editor when it loads, placeholders whose id's high byte (a third diacritic)
+keeps it apart from a session's images.
 
 A line longer than `maxTokenize` (20 000 bytes, VS Code's
 maxTokenizationLineLength) stays plain (`tokenizable`): chroma takes a

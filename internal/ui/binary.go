@@ -22,7 +22,7 @@ func binaryCard(path string, head []byte, size int64) []string {
 
 	switch c, format, err := image.DecodeConfig(bytes.NewReader(head)); {
 	case err == nil:
-		kind, why = fmt.Sprintf("%s image %d×%d", strings.ToUpper(format), c.Width, c.Height), "Images are shown as info, not drawn."
+		kind, why = fmt.Sprintf("%s image %d×%d", strings.ToUpper(format), c.Width, c.Height), "Images are drawn in a terminal with kitty graphics."
 	case strings.Contains(params, "utf-16"): // its byte order mark: text, NULs and all
 		kind, why = "UTF-16 "+strings.ToUpper(params[len(params)-2:])+" text", "Only UTF-8 text is shown and edited."
 	case t != "application/octet-stream" && !strings.HasPrefix(t, "text/"):
