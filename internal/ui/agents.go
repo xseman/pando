@@ -4913,15 +4913,21 @@ func (t *term) mouse(m *Model, id string, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return nil // ponytail: hover motion is not forwarded; apps using any-event mouse mode miss it
 	}
 
-	if _, click := msg.(tea.MouseClickMsg); click {
+	_, click := msg.(tea.MouseClickMsg)
+	if click {
 		t.followed = false // the last one's release may have gone to the editor it opened
+	}
 
-		if mo.Button == tea.MouseLeft && mo.Mod&(tea.ModCtrl|tea.ModSuper) != 0 {
-			if h := t.linkAt(m, id, x, y); h != nil {
-				t.followed = true // ahead of the app, as VS Code's terminal follows a link in a mouse app too
+	follow := click && mo.Button == tea.MouseLeft && mo.Mod&(tea.ModCtrl|tea.ModSuper) != 0
+	if follow || click && mo.Button == tea.MouseRight {
+		if h := t.linkAt(m, id, x, y); h != nil {
+			t.followed = true // ahead of the app, as VS Code's terminal follows a link in a mouse app too
 
+			if follow {
 				return m.followLink(*h)
 			}
+
+			return m.linkMenu(*h, mo.X, mo.Y)
 		}
 	}
 
@@ -5132,7 +5138,7 @@ func (m *Model) termPanelMouse(msg tea.MouseMsg, x, y int) tea.Cmd {
 		return cmd
 	}
 
-	if _, click := msg.(tea.MouseClickMsg); click && mo.Button == tea.MouseRight && y >= 0 {
+	if _, click := msg.(tea.MouseClickMsg); click && mo.Button == tea.MouseRight && y >= 0 && t.linkAt(m, t.id, x+t.left, y) == nil { // a link's menu is its own
 		return m.termMenu(mo.X, mo.Y)
 	}
 

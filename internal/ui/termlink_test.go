@@ -351,6 +351,51 @@ func TestTerminalLinkCwd(t *testing.T) {
 	}
 }
 
+// TestLinkMenu: a right click on a link, a hyperlink hidden behind its text
+// most of all, offers to follow it or to copy where it leads; the app that
+// takes the mouse gets neither the click nor its release.
+func TestLinkMenu(t *testing.T) {
+	board := fakeClipboard(t)
+	m := testModel(t)
+	m.Update(focusSessionMsg("s1"))
+	drainInputs(m)
+
+	m.term.id = "s1"
+	m.term.scr = proto.Screen{Lines: make([]string, m.sessH()), Mouse: true}
+	m.term.scr.Lines[2] = "see " + ansi.SetHyperlink("https://example.com/hidden") + "the docs" + ansi.ResetHyperlink()
+
+	var x, y int
+
+	for i, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+		if j := strings.Index(l, "the docs"); j >= 0 {
+			x, y = ansi.StringWidth(l[:j]), i
+		}
+	}
+
+	m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseRight})
+	m.Update(tea.MouseReleaseMsg{X: x + 1, Y: y, Button: tea.MouseRight})
+
+	if m.modal == nil {
+		t.Fatal("a right click on the link opens its menu")
+	}
+
+	if got := labels(m); !slices.Equal(got, []string{"Follow Link", "Copy Link"}) {
+		t.Fatalf("the link's menu: %q", got)
+	}
+
+	select {
+	case in := <-m.inputs:
+		t.Fatalf("the app got the right click's %+v", in.Mouse)
+	default:
+	}
+
+	runAll(m.modal.choose(m, 1))
+
+	if got := mustRead(t, board); got != "https://example.com/hidden" {
+		t.Fatalf("clipboard %q", got)
+	}
+}
+
 // splitLoc cuts what a compiler prints after a path; a name with nothing
 // to cut stays whole.
 // TestTerminalLinkOnHost: a host's session links no file, as the same path

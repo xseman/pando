@@ -456,7 +456,8 @@ hover before its `✕`, lists them by name in a dropdown under the pointer
   session's worktree (also without a diff's `a/` `b/`); one not
   there but with a line, or with a directory and an extension, is a search
   (`openQuery`: the one file ending in it, else quick open). Hover underlines it with VS Code's tip; ctrl+click
-  (`followLink`) goes ahead of a mouse app. A URL opens in a new session of
+  (`followLink`) goes ahead of a mouse app, and so does a right click: its menu
+  (`linkMenu`) follows it or copies the URL, a file's resolved path. A URL opens in a new session of
   the `browser` preset under `[agents]`, else of `terminal-browser open`
   (`openBrowser`); in the system's browser when that is not on `PATH`, the
   terminal draws no kitty images (`kittyOut.on`) or the worktree is on a host.

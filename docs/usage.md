@@ -187,7 +187,9 @@ checkout.
   starts from the directory of the program in front (on Linux), else from
   the worktree; one found in neither (`go test`'s `x_test.go:42`, `rg -l`'s
   `ui/app.go`) opens the one file whose path ends in it, else quick open
-  lists them. The pointer over a link underlines it.
+  lists them. The pointer over a link underlines it. A right click on one
+  offers to follow it or copy it: the URL a hyperlink hides behind its
+  text, a file's path.
 - The subagents a claude, codex, agy or grok session runs list under its row in
   Sessions while they work: their kind (codex: the name it gave the agent)
   and what they do. So does an agent one of its commands runs, any under

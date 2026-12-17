@@ -105,6 +105,7 @@ boxes: `⏎` `↓` to the results, `tab` next box.
 - `pgup` `pgdn` (`shift` too): page the scrollback; the app's when it scrolls itself (the alternate screen, or it takes the mouse)
 - `alt+z`: Terminal panel: fit to the content width, scroll sideways
 - `ctrl+click` a URL or a `path:line`: open it, in a terminal-browser session (the system's browser without it) or the editor
+- right click a link: Follow Link, Copy Link (the URL behind a hyperlink's text) or Copy Path
 
 ## In a file
 
