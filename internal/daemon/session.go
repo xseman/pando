@@ -81,6 +81,7 @@ type session struct {
 	back          []string // the scrollback, rendered, oldest first: at most scrollMax rows
 	cursorStyle   int      // DECSCUSR the app sent last: one for both screens, as in xterm
 	mouse         map[int]bool
+	pixelMouse    bool        // the app asked for the mouse in pixels (SGR-Pixels, 1016)
 	gfx           kittyImages // the images its app draws
 	status        string
 	screenAt      time.Time        // lastOutput when the screen was last classified
@@ -233,6 +234,8 @@ func (s *session) setMode(m ansi.Mode, on bool) {
 		switch d {
 		case ansi.ModeMouseX10, ansi.ModeMouseNormal, ansi.ModeMouseButtonEvent, ansi.ModeMouseAnyEvent:
 			s.mouse[int(d)] = on
+		case ansi.ModeMouseExtSgrPixel:
+			s.pixelMouse = on
 		}
 	}
 }
@@ -934,6 +937,13 @@ func (s *session) input(p proto.InputParams) error {
 
 	if m := p.Mouse; m != nil {
 		ev := uv.Mouse{X: m.X, Y: m.Y, Button: uv.MouseButton(m.Button), Mod: uv.KeyMod(m.Mod)}
+
+		// cvt encodes cells only, but tells the app the pixel mode it set is
+		// on: the middle of the cell, in the pixels windowReport gave a cell.
+		if cell, _ := kittyCell(); s.pixelMouse && cell[0] > 0 {
+			ev.X, ev.Y = m.X*cell[0]+cell[0]/2, m.Y*cell[1]+cell[1]/2
+		}
+
 		switch m.Kind {
 		case "click":
 			s.emu.SendMouse(uv.MouseClickEvent(ev))

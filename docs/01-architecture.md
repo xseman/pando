@@ -100,7 +100,10 @@ Events are notifications; the client re-reads what changed: `sessions` →
   app is told its images are drawn (`a=q`, and its cell by `CSI 14 t` and
   `16 t`) while a client asked that way within the last minute; the TUI asks
   every 30 s for the sessions on screen. Inline images shown at once only
-  (`a=T`, `t=d`): the ponytail note in `graphics.go` lists the rest.
+  (`a=T`, `t=d`): the ponytail note in `graphics.go` lists the rest. An app
+  that asks for the mouse in pixels (`?1016h`, terminal-browser) gets the
+  middle of the cell clicked, in the pixels `16 t` gave a cell: cvt says the
+  mode is on but encodes cells.
 - `session.wait` is the one call that blocks: it returns when the status is in
   `until` (default `idle`, `blocked`, `asleep`, `exited`: `proto.Settled`;
   dropped when only `match` is given), the screen matches `match`, or fails

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/cvt"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/xseman/pando/internal/proto"
@@ -306,4 +308,33 @@ func FuzzKittyFilter(f *testing.F) {
 			t.Fatalf("cut at %d: text %q, commands %q; whole: text %q, commands %q", cut, cutText, cutCommands, text, commands)
 		}
 	})
+}
+
+// TestPixelMouse sends an app that asked for the mouse in pixels (1016, as
+// terminal-browser does) the middle of the cell clicked, in the pixels it was
+// told a cell has, and cells again once it turns that off.
+func TestPixelMouse(t *testing.T) {
+	k := newKittySession(t, true)
+	k.emu.SetCallbacks(cvt.Callbacks{
+		EnableMode:  func(m ansi.Mode) { k.setMode(m, true) },
+		DisableMode: func(m ansi.Mode) { k.setMode(m, false) },
+	})
+
+	click := proto.InputParams{Mouse: &proto.Mouse{Kind: "click", X: 4, Y: 2, Button: int(uv.MouseLeft)}}
+
+	k.write("\x1b[?1003h\x1b[?1006h\x1b[?1016h")
+
+	if err := k.input(click); err != nil {
+		t.Fatal(err)
+	}
+
+	k.replied(t, "\x1b[<0;46;51M") // 4*10+5 and 2*20+10, one-based
+
+	k.write("\x1b[?1016l")
+
+	if err := k.input(click); err != nil {
+		t.Fatal(err)
+	}
+
+	k.replied(t, "\x1b[<0;5;3M")
 }
