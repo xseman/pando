@@ -87,6 +87,9 @@ Events are notifications; the client re-reads what changed: `sessions` →
   session sets placeholder cells (U+10EEEE, the image's id as a 256-color
   foreground, row and column as diacritics), so the image scrolls, clips and
   is overwritten as text is, in the session and in the TUI's cell renderer.
+  An app that sets the cells itself (`U=1`, terminal-browser) names its image
+  by its own id in true color: those cells get the image's id in the
+  client's terminal (`kittyPlaced`), and the session sets none.
   A client whose terminal draws kitty images asks `session.screen` with
   `graphics`, `cell_width`, `cell_height` and `graphics_from`; the reply's
   `graphics` is the commands that give its own terminal the images changed
@@ -113,7 +116,9 @@ driving the API.
 ## Sessions
 
 - Each session is a process on a `term` and a `cvt.Emulator`, one mutex each,
-  with `PANDO_SESSION=<id>` and `PANDO_RUNTIME_DIR` set and `NO_COLOR` dropped.
+  with `PANDO_SESSION=<id>` and `PANDO_RUNTIME_DIR` set and `NO_COLOR`
+  dropped, and `TMUX` and `TMUX_PANE` from a pando run in tmux: under them an
+  app wraps its kitty graphics for a tmux it does not run in.
   The `term` is a `creack/pty` pty (`os_unix.go`), on Windows a pseudo console
   (ConPTY, `os_windows.go`).
 - A pseudo console outlives its process: the daemon waits for the process and

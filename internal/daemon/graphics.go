@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -28,6 +29,10 @@ import (
 // them through. The image itself goes to the client with the screen
 // (Screen.Graphics), as the commands that give it to the client's own
 // terminal under that id.
+//
+// An app may set the placeholder cells itself (U=1), naming its image by its
+// own id in their true-color foreground; those cells get the client's id
+// (kittyPlaced).
 //
 // ponytail: an image sent inline and shown at once (a=T, t=d) only: not one
 // from a file or shared memory, which the query answers no to, nor one sent
@@ -198,6 +203,7 @@ type kittyImages struct {
 	filter kittyFilter
 	load   *kittyLoad             // the image whose chunks are coming
 	images map[string]*kittyImage // the app's images by its id, "#" and the client's id for one it gave none
+	placed bool                   // an image came whose cells the app sets itself (U=1)
 	seq    int                    // the changes so far: Screen.GraphicsNext
 }
 
@@ -362,6 +368,12 @@ func (s *session) kittyShow() {
 	image.seq, image.data = s.gfx.seq, data.String()
 	s.kittyTrim()
 
+	if keys["U"] == "1" { // the app sets the cells, and leaves the cursor where it was
+		s.gfx.placed = true
+
+		return
+	}
+
 	stay := keys["C"] == "1"
 	pos := s.emu.CursorPosition()
 	style := uv.Style{Fg: ansi.IndexedColor(image.id)} //nolint:gosec // 16 to 255
@@ -416,6 +428,48 @@ func kittyBox(keys map[string]string, first []byte, cell [2]int) (int, int) {
 	}
 
 	return cols, rows
+}
+
+// kittyPlaced gives the placeholder cells an app set itself (U=1) the id
+// their image has in the client's terminal, in place of the app's own in
+// their foreground. A cell given one is 256-color, which this passes over.
+//
+// shortcut: a true-color id only, as terminal-browser and icat write it, not
+// the 256-color one an app may write for an id under 256, nor an id's high
+// byte as a third diacritic: one would be read back as the client's id.
+func (s *session) kittyPlaced() {
+	if !s.gfx.placed {
+		return
+	}
+
+	for y := range s.emu.Height() {
+		for x := range s.emu.Width() {
+			cell := s.emu.CellAt(x, y)
+			if cell == nil || !strings.HasPrefix(cell.Content, string(kitty.Placeholder)) {
+				continue
+			}
+
+			var appID uint32
+
+			switch fg := cell.Style.Fg.(type) {
+			case nil, ansi.BasicColor, ansi.IndexedColor:
+				continue
+			default:
+				r, g, b, _ := fg.RGBA()
+				appID = r>>8<<16 | g>>8<<8 | b>>8
+			}
+
+			image := s.gfx.images[strconv.FormatUint(uint64(appID), 10)]
+			if image == nil {
+				continue
+			}
+
+			placed := *cell
+			placed.Content = string([]rune(cell.Content)[:min(3, utf8.RuneCountInString(cell.Content))]) // the placeholder, row, column
+			placed.Style.Fg = ansi.IndexedColor(image.id)                                                //nolint:gosec // 16 to 255
+			s.emu.SetCell(x, y, &placed)
+		}
+	}
 }
 
 // kittyDelete deletes the app's images, every one (d=a, as with no d) or the

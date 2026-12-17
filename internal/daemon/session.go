@@ -105,7 +105,10 @@ type session struct {
 func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*session, error) {
 	cmd := exec.Command(spec.Cmd[0], spec.Cmd[1:]...)
 	cmd.Dir = spec.Workspace
-	cmd.Env = append(append(proto.WithoutNoColor(os.Environ()), spec.Env...),
+	env := slices.DeleteFunc(proto.WithoutNoColor(os.Environ()), func(kv string) bool { // its terminal is pando's, not the tmux pando may run in
+		return strings.HasPrefix(kv, "TMUX=") || strings.HasPrefix(kv, "TMUX_PANE=")
+	})
+	cmd.Env = append(append(env, spec.Env...),
 		"TERM=xterm-256color", "COLORTERM=truecolor",
 		"PANDO_SESSION="+spec.ID, "PANDO_RUNTIME_DIR="+proto.Dir())
 
@@ -681,6 +684,8 @@ func (s *session) screen(p proto.ScreenParams) proto.Screen {
 			_ = s.pty.resize(p.Cols, p.Rows)
 		}
 	}
+
+	s.kittyPlaced()
 
 	lines := strings.Split(s.emu.Render(), "\n")
 	// The alternate screen has no scrollback of its own: what the emulator

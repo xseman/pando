@@ -153,6 +153,29 @@ func TestKittyImageMovesCursor(t *testing.T) {
 	}
 }
 
+// TestKittyImagePlaced has an app set the cells itself (U=1), as
+// terminal-browser does, naming its image by its own id in true color: the
+// cells name the client's id, and the daemon sets none of its own.
+func TestKittyImagePlaced(t *testing.T) {
+	k := newKittySession(t, true)
+
+	k.write("\x1b_Ga=T,f=32,o=z,s=30,v=40,t=d,i=2006630,U=1,c=3,r=2,q=2;AAAA\x1b\\")
+	k.write("\x1b[38;2;30;158;102m\x1b[1;1H" + placeholder(0, 0) + placeholder(0, 1) + placeholder(0, 2))
+	scr := k.screen(proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20})
+
+	if want := "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,o=z,s=30,v=40,m=0;AAAA\x1b\\"; scr.Graphics != want {
+		t.Errorf("the image for the client's terminal is %q, want %q", scr.Graphics, want)
+	}
+
+	if want := "\x1b[38;5;16m" + placeholder(0, 0) + placeholder(0, 1) + placeholder(0, 2); !strings.HasPrefix(scr.Lines[0], want) {
+		t.Errorf("the app's row is %q, want it to start with %q", scr.Lines[0], want)
+	}
+
+	if strings.ContainsRune(scr.Lines[1], kitty.Placeholder) || scr.CursorX != 3 || scr.CursorY != 0 {
+		t.Errorf("the daemon set cells or moved the cursor: row 2 %q, cursor %d,%d", scr.Lines[1], scr.CursorX, scr.CursorY)
+	}
+}
+
 func TestKittyQuery(t *testing.T) {
 	const inline, shared, cell = "\x1b_Gi=31,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\", "\x1b_Gi=32,a=q,t=s,f=32,s=1,v=1;L3g\x1b\\", "\x1b[16t\x1b[14t"
 
