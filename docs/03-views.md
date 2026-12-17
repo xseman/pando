@@ -192,29 +192,35 @@ it (`endTerm`). The API still lists every session.
 
 ```text
 ▾ ⠋ repo +⎇ New Worktree ⊙  project: most demanding session's glyph (· none), button (hover), its pin at the right end (hover, lit once pinned; before a folded one's count)
-   ⌂ main + New Session  ↺ Resume ▥ 2  the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit before the count is left out), session count
+   ⌂ main + New Session  ↺ Resume ▥    the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit is left out)
    ├─ ⠋ claude · fix   running ⇆ ✕     ⇆ Move to Profile where it can move, ✕ kills it (hover)
    │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
    │  ∞ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
    └─ ○ shell            3h   idle since (shortAgo); a shell running an agent says shell, other states their word
-   └─ ○ work pr-737      2m   the profile it runs in off its agent's default (profileOf) in its color by its place in Usage, no fill (profileChip, profileColor), in a column before the name as wide as the longest profile among the sessions listed together, the default's name dimmed on an agent session beside them, none where they all run on the default (profileWidths); first letters with profile_initial or where the whole would leave a name under 12 cells
-   ⑂ feat/x       1 ✕   linked worktree (dimmed), ✕ deletes it (hover)
+   └─ ○ pr-737     work  2m   the profile it runs in (profileOf), only where it is not the project's usual one (usualProfile), dimmed, in a column before the status (profileSeg); its first letter with profile_initial or on a row too narrow for a name's 12 cells
+   ⑂ feat/x         ✕   linked worktree, ✕ deletes it (hover)
    └─ ○ shell          idle   no Updated yet
+   ▸ 2 worktrees, no session   the ones nothing runs in, in one row (agEmpty): a click, ⏎ or space opens it on them
 ──────────────────────────  a rule over every open heading but the first (withGaps)
-▾ ○ other  ⌂ main + ↺ ⎇  its checkout alone: on the heading (merged), buttons as glyphs with tips
+▾ ○ other  ⌂ main + ↺ ⎇   work ⊙  one worktree with a session: on the heading (merged), buttons as glyphs with tips; the usual profile before the pin when it is not the default (headProfile)
    └─ ○ shell           12m
                           a blank, no rule; blanks sink what follows to the bottom edge (pinFolded)
 ▾ projects           24   a dim caption over the rest (bareHead), folds as a heading
 ▸ ◌ beratung          1   used last first (lastUsed), a tight list: every session asleep, or folded: not bold, no button, a session count
      dotfiles  + ⎇       no session (bare): dimmed, no glyph, no fold, buttons as a heading holding its checkout
 ▾ ◌ super.dental  ⌂ main  asleep and opened in place (opened): its sessions under it, in its place
-   └─ ◌ wails-v3     asleep
+   └─ ◌ wails-v3         3d   asleep since, all grey
 ▸ ⠋ templates         1   folded by hand, here though a session works
 ```
 
-- A project heading holds its own checkout when that is its only worktree
-  (`merged`): its row goes, `n` and `+` start in it, a click on its name or
-  `⌂ main` or `⏎` switches to it. A linked worktree splits them again.
+- A project heading holds its worktree when sessions run in one alone, a
+  linked one too, and its own checkout when that is its only worktree
+  (`merged`): its row goes, a click on its name or `⌂ main` or `⏎` switches
+  to it. `n`, `+` and Resume start in it, but ask which worktree while the
+  project has others (`asksWorktree`). A session in a second one splits them
+  again.
+- The worktrees no session runs in are one row under the rest (`agEmpty`,
+  `emptyRows`), open while the one in view is among them or a filter is on.
 - A project heading folds on a click on its chevron or `space` (`click`); a
   click elsewhere switches to its first worktree, opening it if folded. The
   project in view only selects, staying on its worktree. The chevron under
@@ -241,8 +247,8 @@ it (`endTerm`). The API still lists every session.
   starts a session as on a heading.
 - A host's projects are among this machine's, on top with a session awake,
   else under the _Projects_ caption, their heading followed by the host's
-  name in its color, `offline` after it while it is not reached, and this
-  machine's by a faint `local` once a host is set (`hostTag`, `hostColor`);
+  name in its color, `offline` after it while it is not reached (`hostTag`,
+  `hostColor`), and this machine's by nothing;
   the heading's buttons follow the tag. They do not move by hand. Grouped
   by Time or State a host's session says `@ box` before where it runs. Its
   menu has _Machine Details_.

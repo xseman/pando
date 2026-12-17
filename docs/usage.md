@@ -30,9 +30,10 @@ app                      project: pando ~/code/app, or `a` in Sessions
    └─ × claude           session: waits for you
 ```
 
-A project whose only worktree is its own checkout shows it on its line,
-`app  ⌂ main`, its sessions right under it; a click on the branch switches
-to it. An idle session says how long it has been idle (`3h`). On top are
+A project with sessions in one worktree shows it on its line, `app  ⌂ main`,
+the sessions right under it; a click on the branch switches to it. Worktrees
+with no session are one row, `▸ 2 worktrees, no session`, that opens on them.
+A session idle or asleep says since when (`3h`). On top are
 only the projects where something is awake, and the one on screen. The rest
 wait at the bottom under a dim _projects_ caption, the one used last
 first: folded, all
@@ -195,8 +196,7 @@ checkout.
   click on one opens the session. The pointer over one, or over its session,
   shows the model and effort it runs on: a claude, codex, grok, copilot, agy
   or gemini session, and the subagents of the first three. Above it the tip
-  names the agent and its profile in the color the session's row shows, or
-  `claude · default` on the agent's own.
+  names the agent and its profile, `claude · work`.
 - The recurring jobs a claude, copilot, grok or agy session set up for itself
   (`/loop`, `/every`, a cron) list under its row too, on `∞`: the cadence
   and the first line of the prompt, until the agent cancels them or its
@@ -322,8 +322,7 @@ it, its pando would stop with the last ssh session.
   in a list, cancels it. A host's pando older than this one has none of it: _Update
   pando_ on Machines, offered for any host reached.
 - Sessions lists a host's projects among this machine's, followed by the
-  host's name in its color, `offline` while it is not reached, and this
-  machine's by a faint `local`; grouped by Time or State, a host's session says `@ box`. Machines says
+  host's name in its color, `offline` while it is not reached; grouped by Time or State, a host's session says `@ box`. Machines says
   which host is out of reach.
 - _Move to box_ in a session's menu takes it there: its branch, staged and
   unstaged changes, untracked files (not ignored ones) and its claude
@@ -475,12 +474,12 @@ profile over the limit that you pick by hand stands until the limits are next
 asked for: opening the Usage tab, `r`, the 15-minute check, or a change of
 `profile_switch` or `profile_switch_at`.
 
-A session running in a profile other than its agent's default says which, in
-Sessions in a column before its name and in the terminal's title. Each
-profile has its own color, by its place among the agent's profiles in Usage;
-the column is there only where a session listed with others runs in a
-profile, and names the others' default there, dimmed. `profile_initial` (Settings, _Profile initial only_) shows only the
-profile's first letter; a narrow column does too.
+A project's line in Sessions names the profile most of its sessions run in,
+at its right end, when that is not the agent's default. A session names its
+own before its status only when it runs in another one; the tip of every
+session names it, and the terminal's title does when it is not the default.
+`profile_initial` (Settings, _Profile initial only_) shows only the profile's
+first letter; a narrow column does too.
 
 _Move to Profile…_ in a session's menu moves a running claude session: the
 agent ends and continues the same conversation under the other profile, whose

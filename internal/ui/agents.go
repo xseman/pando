@@ -25,6 +25,7 @@ import (
 
 const (
 	agProject = iota
+	agEmpty   // a project's worktrees no session runs in, in one row: it opens on them
 	agWorkspace
 	agSession
 	agSub   // a subagent the session above runs: seen, never selected; a click goes to its session
@@ -53,7 +54,8 @@ type agRow struct {
 	when    string // agTime: the heading
 	bare    bool   // a project with no session: one row under bareHead, dimmed, no fold
 	tail    bool   // a row under bareHead: a tight list, no rule between its projects
-	closed  bool   // a project heading that lists nothing under it
+	closed  bool   // a project heading that lists nothing under it, an agEmpty row shut
+	empty   int    // agEmpty: how many worktrees it stands for
 	sub     proto.Subagent
 	job     bool // agSub: a recurring job the session's agent set up, not a subagent
 }
@@ -63,7 +65,7 @@ type agents struct {
 	l         list
 	collapsed map[string]bool
 	folded    []string             // the collapsed keys, saved; the one folded last first
-	opened    map[string]bool      // projects under bareHead opened in place, until one of their sessions wakes
+	opened    map[string]bool      // projects under bareHead opened in place, until one of their sessions wakes; emptyKeys of the agEmpty rows opened
 	picked    map[string]time.Time // projects with no session switched into: on top till pickFor is up, or a session wakes
 }
 
@@ -310,20 +312,39 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 		return agRow{kind: agProject, project: p, bare: p != "" && !busy[p] && !held[p] && !top, tail: !top, closed: !all && (top && a.collapsed[p] || !top && (!busy[p] || !a.opened[p]))}
 	}
 
-	known := map[string]bool{}
+	known, inUse := map[string]bool{}, map[string]bool{}
+	for _, s := range m.sessions { // the ones the Filter leaves out too
+		inUse[s.Workspace] = inUse[s.Workspace] || s.Agent != termAgent
+	}
 
 	for _, p := range m.projects() {
-		var wts []proto.Workspace
+		var wts, empty []proto.Workspace
 
 		for _, w := range m.wss {
-			if w.Project == p {
-				wts, known[w.Path] = append(wts, w), true
+			if w.Project != p {
+				continue
 			}
+
+			known[w.Path] = true
+
+			if inUse[w.Path] || all || q != "" {
+				wts = append(wts, w)
+			} else {
+				empty = append(empty, w)
+			}
+		}
+
+		if len(wts)+len(empty) == 1 { // an only worktree, its checkout on the heading
+			wts, empty = append(wts, empty...), nil
 		}
 
 		rows := projectRows(head(p), wts, sessions, q)
 		if m.flat() {
 			rows = flatRows(rows)
+		}
+
+		if h := rows[0]; !h.bare && !h.closed && len(empty) > 0 {
+			rows = append(rows, a.emptyRows(m, h, empty)...)
 		}
 
 		add(rows)
@@ -383,11 +404,31 @@ func (m *Model) lastUsed() map[string]time.Time {
 	return used
 }
 
-// projectRows are project heading head, holding its checkout when that is
-// its only worktree (merged), and, open, its worktrees wts with their
+// emptyRows are the worktrees of project heading head no session runs in: a
+// row counting them, then, opened or with the one in view among them, each.
+func (a *agents) emptyRows(m *Model, head agRow, wts []proto.Workspace) []agRow {
+	open := a.opened[emptyKey(head.project)] || slices.ContainsFunc(wts, func(w proto.Workspace) bool { return w.Path == m.ws })
+	rows := []agRow{{kind: agEmpty, project: head.project, tail: head.tail, closed: !open, empty: len(wts)}}
+
+	if !open {
+		return rows
+	}
+
+	for _, w := range wts {
+		rows = append(rows, agRow{kind: agWorkspace, project: head.project, ws: w, tail: head.tail})
+	}
+
+	return rows
+}
+
+// emptyKey is the opened key of project p's agEmpty row.
+func emptyKey(p string) string { return "empty:" + p }
+
+// projectRows are project heading head, holding the one worktree it lists
+// (merged), and, open, its worktrees wts with their
 // sessions, each marked as head is: under bareHead or not.
 func projectRows(head agRow, wts []proto.Workspace, sessions []proto.Session, q string) []agRow {
-	if len(wts) == 1 && wts[0].Main && (!head.closed || q != "" || head.bare) {
+	if len(wts) == 1 && (!head.closed || q != "" || head.bare) {
 		head.ws = wts[0]
 	}
 
@@ -434,8 +475,8 @@ func flatRows(rows []agRow) []agRow {
 	return slices.Concat(rows[:1], sessions, empty)
 }
 
-// merged reports an open project heading that holds its own checkout, its
-// only worktree, in place of a row of the checkout's.
+// merged reports an open project heading that holds a worktree, the only one
+// it lists, in place of a row of the worktree's.
 func (r agRow) merged() bool { return r.kind == agProject && r.ws.Path != "" }
 
 // shows reports r the tree's row of worktree path: the worktree's own, or
@@ -679,17 +720,13 @@ func (m *Model) hostMark(path string) []seg {
 	return []seg{sg(icRemote.s()+" "+host+" ", fg(m.hostColor(host)))}
 }
 
-// hostTag is the machine of a project in Sessions once there are hosts:
-// local for this machine's, a host's name in its color, before the branch,
-// which a narrow row cuts first, and offline while it is not reached.
+// hostTag is the machine of a host's project in Sessions: the host's name in
+// its color, before the branch, which a narrow row cuts first, and offline
+// while it is not reached; nothing for this machine's.
 func (m *Model) hostTag(path string) []seg {
 	host, _ := proto.SplitHost(path)
-	if path == "" || host == "" && len(m.st.Settings.Hosts) == 0 {
-		return nil
-	}
-
 	if host == "" {
-		return []seg{sg(" local", dim)}
+		return nil
 	}
 
 	tag := []seg{sg(" "+host, fg(m.hostColor(host)).Bold(true))}
@@ -700,8 +737,7 @@ func (m *Model) hostTag(path string) []seg {
 	return tag
 }
 
-// hostColor is host's color, by its place in the hosts setting, as
-// profileColor tells profiles apart.
+// hostColor is host's color, by its place in the hosts setting.
 func (m *Model) hostColor(host string) color.Color {
 	colors := []color.Color{pal.highlightFg, pal.added, pal.attention, pal.modified} // hues in both themes: the light accent is black
 	i := max(slices.Index(m.st.Settings.Hosts, host), 0)
@@ -996,6 +1032,8 @@ func agLabel(r agRow) string {
 		return r.ws.Branch + " " + filepath.Base(r.ws.Path)
 	case agTime:
 		return r.when
+	case agEmpty:
+		return plural(r.empty, "worktree") + ", no session"
 	case agGap:
 		return ""
 	case agSub:
@@ -1311,8 +1349,8 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	a.l.bar = m.barState("list:agents")
 	every := m.mainSessions() // their tabs too, which roll up
 
-	widths := a.profileWidths(m, rows, w)
-	rule := false // the row the drop mark underlines
+	usual := map[string]string{} // per project drawn, usualProfile
+	rule := false                // the row the drop mark underlines
 
 	draw := func(i, y, rw int) string { // row i on line y
 		r := rows[i]
@@ -1419,7 +1457,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 			nameSt := base.Bold(open) // folded, a step under the open ones
 			if bg == nil && len(ss) > 0 && !slices.ContainsFunc(ss, func(s proto.Session) bool { return s.Status != "asleep" }) {
-				nameSt = fg(pal.ignored) // nothing awake in it: it steps back with its sessions
+				nameSt = dim // nothing awake in it: it steps back with its sessions
 			}
 
 			left := append([]seg{chev, sg(m.spin(glyph, ss...), fg(c)), sg(agLabel(r), nameSt)}, host...)
@@ -1431,17 +1469,23 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				return markedRow(rule, rw, bg, append(left, plus...), append(pin, sg(strconv.Itoa(len(ss))+" ", dim))...)
 			}
 
+			if profile := m.headProfile(r, rw); profile.s != "" {
+				if pin == nil { // the profiles line up, pinned or not
+					pin = []seg{sg("   ", plain)}
+				}
+
+				pin = append([]seg{profile}, pin...)
+			}
+
 			return markedRow(rule, rw, bg, append(left, plus...), pin...)
+
+		case agEmpty:
+			return markedRow(rule, rw, bg, []seg{sg("   "+chevron(!r.closed)+agLabel(r), fg(pal.ignored))})
 
 		case agWorkspace:
 			left := append([]seg{sg("   ", plain)}, m.wsSegs(r.ws, base)...)
 
-			right := wsRight(m, r)
-			if kill != nil {
-				right = strings.TrimSuffix(right, " ")
-			}
-
-			return markedRow(rule, rw, bg, append(left, plus...), append([]seg{sg(right, dim)}, kill...)...)
+			return markedRow(rule, rw, bg, append(left, plus...), kill...)
 
 		case agPlace: // under its session's name, on the tree's guide while sessions follow
 			guide := "   "
@@ -1507,24 +1551,26 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		// sits on its own, so it reads at a glance among the tinted rows. One
 		// that needs you has its name bold, its row in the soft shade of its
 		// tint and its status on a plate in its symbol's color, bold on the
-		// pulse's beat; one asleep steps back in the ignored grey. The
+		// pulse's beat; one asleep steps back, its name dimmed, the rest in
+		// the ignored grey. A title steps back behind its name. The
 		// selection and the row under the pointer keep their own colors.
 		tint, soft := sessionTint(r.s)
 		needs := tint != nil && m.st.Settings.SessHi != "off"
 		quiet := r.s.Status == "asleep" && bg == nil
 
-		nameSt, lead := base, []seg{gutter}
+		nameSt, titleSt, lead := base, dim, []seg{gutter}
 
 		switch {
 		case m.sess == r.s.ID:
 			nameSt = nameSt.Foreground(pal.headerAccent).Bold(true)
+			titleSt = nameSt
 			gutter.s = "  " // the bar takes the gutter's first cell
 			lead = []seg{sg("▎", fg(pal.headerAccent)), gutter}
 
 		case needs:
 			nameSt = nameSt.Bold(true)
 		case quiet:
-			nameSt = fg(pal.ignored)
+			nameSt, titleSt = dim, fg(pal.ignored)
 		}
 
 		if needs && bg == nil {
@@ -1543,7 +1589,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			status = fmt.Sprintf("exit %d", r.s.ExitCode)
 		case r.s.Shell:
 			status = "shell"
-		case state == "idle" && !r.s.Updated.IsZero(): // its glyph says idle: since when
+		case (state == "idle" || state == "asleep") && !r.s.Updated.IsZero(): // its glyph says which: since when
 			status = shortAgo(r.s.Updated, time.Now())
 		}
 
@@ -1566,24 +1612,20 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			status = m.runsAt(r, status)
 		}
 
-		// The profile it runs in, off its agent's default, in its color in a
-		// column before the name (profileWidths), the default's name dimmed,
-		// blank for a shell. Its tip names it whole.
-		var chip [2]seg
-
-		switch p := m.profileOf(&r.s); {
-		case widths[i] > 0 && p != "":
-			chip = m.profileChip(r.s.Conversation.Agent, p, widths[i])
-		case widths[i] > 0 && r.s.Conversation != nil:
-			chip = m.profileChip("", m.st.ProfileName(r.s.Conversation.Agent, nil, "default"), widths[i])
-		case widths[i] > 0:
-			chip = m.profileChip("", "", widths[i])
+		// The profile it runs in, before its status, where the project's
+		// heading does not say it: one other than its usual; with no project
+		// tree, one off its agent's default. Its tip names it on every row.
+		if _, ok := usual[r.project]; !ok && m.byWorkspace() {
+			usual[r.project] = m.usualProfile(r.project)
 		}
 
-		// A name the row cuts, at 32 cells or at the column's edge, shows
-		// whole in a tip, over the model its agent runs on.
+		profile := ""
+		if p := m.profileOf(&r.s); r.s.Conversation != nil && p != usual[r.project] {
+			profile = cmp.Or(p, m.st.ProfileName(r.s.Conversation.Agent, nil, "default"))
+		}
+
+		// A name the row cuts shows whole in a tip, over the model its agent runs on.
 		g, after, right := m.spin(glyph, r.s), titleAfter(r.s), " "+status+" "
-		chipW := segsWidth(chip[:])
 
 		// A permission mode other than its profile's goes before its status;
 		// not bypass, which the user knows they started.
@@ -1597,6 +1639,13 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			plate = " " + word + " "
 			right = " " + strings.TrimSuffix(status, word) + plate + " "
 		}
+
+		chip := m.profileSeg(profile, rw, ansi.StringWidth(pre+right))
+		if quiet {
+			chip.st = fg(pal.ignored)
+		}
+
+		chipW := ansi.StringWidth(chip.s)
 
 		if y == hover {
 			right, kill = strings.TrimSuffix(right, " "), drawActions(acts, mx)
@@ -1612,7 +1661,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				tip += "\n" + r.s.HitLimit.Message
 			}
 
-			if full := fullName(r.s); full != sessionName(r.s) || 3+chipW+ansi.StringWidth(conn+g+full+after+pre+right) > rw {
+			if full := fullName(r.s); 3+chipW+ansi.StringWidth(conn+g+full+after+pre+right) > rw {
 				tip = full + after + "\n" + tip
 			}
 
@@ -1624,7 +1673,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		on := m.sess == r.s.ID
 		nameplate := fg(pal.buttonFg).Background(pal.buttonBg).Bold(true)
 
-		name := m.fx.segs("sess:"+r.s.ID, sessionName(r.s), ifElse(on, nameplate, nameSt))
+		name := m.fx.segs("sess:"+r.s.ID, fullName(r.s), ifElse(on, nameplate, nameSt))
 		if on {
 			for i := range name {
 				name[i].ownBg = true
@@ -1633,7 +1682,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			name = append(append([]seg{sgOwn(" ", nameplate)}, name...), sgOwn(" ", nameplate))
 		}
 
-		left := append(append(append(lead, sg(conn, dim), sg(g, fg(c))), chip[:]...), name...)
+		left := append(append(lead, sg(conn, fg(pal.panelBorder)), sg(g, fg(c))), name...)
 
 		// The host it runs on, with no machine heading over it to say it,
 		// before all that says where; its status has its own space before it.
@@ -1672,25 +1721,28 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			}
 		}
 
-		ends := []seg{sg(right, statusSt)}
-		if at := strings.LastIndex(right, plate); plate != "" {
-			ends = []seg{sg(right[:at], dim), sg(plate, statusSt.Reverse(true)), sg(right[at+len(plate):], dim)}
+		ends := append(append(make([]seg, 0, 8), mark...), where...)
+		if chip.s != "" {
+			ends = append(ends, chip)
 		}
 
 		if pre != "" {
-			ends = append([]seg{sg(pre, dim)}, ends...)
+			ends = append(ends, sg(pre, dim))
+		}
+
+		if at := strings.LastIndex(right, plate); plate != "" {
+			ends = append(ends, sg(right[:at], dim), sg(plate, statusSt.Reverse(true)), sg(right[at+len(plate):], dim))
+		} else {
+			ends = append(ends, sg(right, statusSt))
 		}
 
 		ends = append(ends, kill...)
-		if where != nil {
-			ends = append(where, ends...)
+
+		if after != "" {
+			left = append(left, sg(after, titleSt))
 		}
 
-		if mark != nil {
-			ends = append(mark, ends...)
-		}
-
-		return markedRow(rule, rw, bg, append(left, sg(after, nameSt)), ends...)
+		return markedRow(rule, rw, bg, left, ends...)
 	}
 
 	stick := a.sticky(m, rows)
@@ -1971,6 +2023,13 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 
 		return saved
 
+	case agEmpty:
+		if a.opened == nil {
+			a.opened = map[string]bool{}
+		}
+
+		a.opened[emptyKey(r.project)] = r.closed
+
 	case agWorkspace:
 		a.unfilter(m)
 		return tea.Batch(m.switchWorkspace(r.ws.Path), m.refreshGit(), m.fetchScreen())
@@ -1987,11 +2046,15 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 }
 
 // click is a click on row r at column x: a project heading folds on its
-// chevron only; elsewhere it switches to its first worktree, and the project
-// in view stays on the worktree it shows.
+// chevron only; elsewhere it switches to the worktree it holds, else its
+// first, and the project in view stays on the worktree it shows.
 func (a *agents) click(m *Model, r *agRow, x int) tea.Cmd {
 	if r == nil || r.kind != agProject || r.bare || x < ansi.StringWidth(" "+chevron(true)) {
 		return a.activate(m, r)
+	}
+
+	if r.merged() && m.projectOf(m.ws) != r.project {
+		return a.activate(m, &agRow{kind: agWorkspace, project: r.project, ws: r.ws})
 	}
 
 	if wts := m.worktreesOf(r.project); len(wts) > 0 && m.projectOf(m.ws) != r.project {
@@ -2022,11 +2085,21 @@ func (m *Model) workspaceFor(r *agRow) string {
 	return r.ws.Path
 }
 
+// asksWorktree reports row r a project's with more than one worktree to pick
+// from: its heading, or the one its empty worktrees are in.
+func (m *Model) asksWorktree(r *agRow) bool {
+	if r == nil || r.project == "" || r.kind != agProject && r.kind != agEmpty {
+		return false
+	}
+
+	return !r.merged() || len(m.worktreesOf(r.project)) > 1
+}
+
 // newSession is n and a row's +: a project asks which of its worktrees, or a
 // new one, the session goes into; any other row, and a project heading that
-// holds its checkout, asks only for the harness.
+// holds its only worktree, asks only for the harness.
 func (a *agents) newSession(m *Model, r *agRow) tea.Cmd {
-	if r != nil && r.kind == agProject && r.project != "" && !r.merged() {
+	if m.asksWorktree(r) {
 		return m.worktreePicker(r.project, false)
 	}
 
@@ -2036,7 +2109,7 @@ func (a *agents) newSession(m *Model, r *agRow) tea.Cmd {
 // resume is the header's Resume: in row r's worktree, as newSession's; a
 // project asks which of its worktrees.
 func (a *agents) resume(m *Model, r *agRow) tea.Cmd {
-	if r != nil && r.kind == agProject && r.project != "" && !r.merged() {
+	if m.asksWorktree(r) {
 		return m.worktreePicker(r.project, true)
 	}
 
@@ -2400,9 +2473,8 @@ func (m *Model) profileOf(s *proto.Session) string {
 }
 
 // harnessOf is a tip's line of the agent session s runs and the profile it
-// runs in: the profile in its color as the session's row draws it, "claude
-// work", and "claude · default" on its agent's own; "" for a session that
-// runs none.
+// runs in, "claude · work", its agent's own by its name, "claude · default";
+// "" for a session that runs none.
 func (m *Model) harnessOf(s *proto.Session) string {
 	if s.Conversation == nil {
 		return ""
@@ -2410,121 +2482,50 @@ func (m *Model) harnessOf(s *proto.Session) string {
 
 	agent := s.Conversation.Agent
 
-	p := m.profileOf(s)
-	if p == "" {
-		return agent + " · " + m.st.ProfileName(agent, nil, "default")
-	}
-
-	chip := m.profileChip(agent, p, ansi.StringWidth(p))[0]
-
-	return agent + " " + chip.st.Render(chip.s)
+	return agent + " · " + cmp.Or(m.profileOf(s), m.st.ProfileName(agent, nil, "default"))
 }
 
-// profileColor is the color agent's profile name is drawn in on a session's
-// row: one per place among the agent's accounts as Usage orders them, its
-// default left out, so two profiles differ while the colors last; the
-// picker's order for a profile Usage does not list.
-func (m *Model) profileColor(agent, name string) color.Color {
-	var names []string
+// usualProfile is the profile most of project's agent sessions run in, as
+// profileOf names it: its heading says it, a session's row only another.
+func (m *Model) usualProfile(project string) string {
+	counts := map[string]int{}
 
-	for _, a := range m.usage.Accounts {
-		if a.Agent == agent && len(a.Env) > 0 {
-			names = append(names, a.Name)
+	for i := range m.sessions {
+		if s := &m.sessions[i]; s.Conversation != nil && m.projectOf(s.Workspace) == project {
+			counts[m.profileOf(s)]++
 		}
 	}
 
-	if !slices.Contains(names, name) {
-		names = nil
-		for _, p := range m.profiles(agent)[1:] {
-			names = append(names, p.name)
+	usual := ""
+	for name, n := range counts { // as many in two: the default, else by name
+		if n > counts[usual] || n == counts[usual] && name < usual {
+			usual = name
 		}
 	}
 
-	colors := []color.Color{pal.accent, pal.modified, pal.ok, pal.conflict}
-	i := max(slices.Index(names, name), 0)
-
-	return colors[i%len(colors)]
+	return usual
 }
 
-// chipKey is a profile's chip as profileChip keeps it: the agent, the
-// profile and the width of the column it stands in.
-type chipKey struct {
-	agent, name string
-	w           int
+// profileSeg is profile name on a row w cells wide, dimmed, in a column that
+// ends before what stands right of it, right cells wide, and clear of a
+// status plate. Its first letter with profile_initial or where the whole
+// would leave a name under 12 cells; nothing for no name.
+func (m *Model) profileSeg(name string, w, right int) seg {
+	if name == "" {
+		return seg{}
+	}
+
+	if m.st.Settings.Initial || w < 30+ansi.StringWidth(name) { // 30: the gutter, a connector, the glyph, a blank, a name's 12, a status's 9
+		name = string([]rune(cmp.Or(strings.TrimLeft(name, "."), name))[:1])
+	}
+
+	return sg(" "+name+blank(max(10-right, 0)), dim) // 10: an input plate and a blank either side, one more
 }
 
-// profileChip is agent's profile name on a session's row, in a column w
-// cells wide: in its color (profileColor), its first letter where the whole
-// is wider, then blanks to the column's end and one past it; dimmed for no
-// agent, an agent's default; the blanks alone for no name. Every frame asks: the answer is kept until state, sessions,
-// Usage or the background come again.
-func (m *Model) profileChip(agent, name string, w int) [2]seg {
-	key := chipKey{agent, name, w}
-	if chip, ok := m.chips[key]; ok {
-		return chip
-	}
-
-	text := name
-	if ansi.StringWidth(name) > w {
-		text = string([]rune(cmp.Or(strings.TrimLeft(name, "."), name))[:1])
-	}
-
-	label := sg(text, dim)
-	if agent != "" {
-		label.st = fg(m.profileColor(agent, name))
-	}
-
-	chip := [2]seg{label, sg(blank(w-ansi.StringWidth(text)+1), plain)}
-
-	if m.chips == nil {
-		m.chips = map[chipKey][2]seg{}
-	}
-
-	m.chips[key] = chip
-
-	return chip
-}
-
-// profileWidths is per row of rows the width of the column of profiles
-// before a session's name: the longest profile a session runs in among the
-// ones listed together (a run of session rows and the rows under them) or
-// the name of an agent's default among them where one does, 1
-// for first letters with profile_initial or where the whole would leave a
-// name under 12 cells in a column w wide; 0 where none of them runs in one.
-func (a *agents) profileWidths(m *Model, rows []agRow, w int) []int {
-	out := make([]int, len(rows))
-
-	for start := 0; start < len(rows); {
-		end, pw, dw := start, 0, 0
-
-		for end < len(rows) && slices.Contains([]int{agSession, agSub, agPlace}, rows[end].kind) {
-			if s := &rows[end].s; rows[end].kind == agSession && s.Conversation != nil {
-				if p := m.profileOf(s); p != "" {
-					pw = max(pw, ansi.StringWidth(p))
-				} else {
-					dw = max(dw, ansi.StringWidth(m.st.ProfileName(s.Conversation.Agent, nil, "default")))
-				}
-			}
-
-			end++
-		}
-
-		if pw > 0 {
-			pw = max(pw, dw)
-		}
-
-		if pw > 1 && (m.st.Settings.Initial || w < 30+pw) { // 30: the gutter, a connector, the glyph, a blank, a name's 12, a status's 9
-			pw = 1
-		}
-
-		for i := start; i < end; i++ {
-			out[i] = pw
-		}
-
-		start = max(end, start+1)
-	}
-
-	return out
+// headProfile is open project heading r's usualProfile on a row w cells
+// wide, over its sessions' own, before its pin; nothing on the default.
+func (m *Model) headProfile(r agRow, w int) seg {
+	return m.profileSeg(m.usualProfile(r.project), w, 3)
 }
 
 // runsIn is profileOf's answer, worked out.
@@ -2919,6 +2920,9 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 			cmp.Or(r.ws.Branch, filepath.Base(r.ws.Path)), r.ws.Path, killedText(len(kill)))
 		label, method, params = "Delete Worktree", "workspace.remove", map[string]string{"path": r.ws.Path}
 
+	case r.kind == agEmpty: // a count, nothing to close
+		return nil
+
 	case r.project != "": // the project row, or its own checkout: never deleted, only closed
 		var paths []string
 
@@ -2944,21 +2948,16 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 	return nil
 }
 
-// wsSegs are worktree w's glyph and name on a row whose text is base: the
-// project's own checkout, which only closes, in plain text; a linked
-// worktree, which can be deleted, dimmed; the one in view bold. Color is
+// wsSegs are worktree w's glyph and name on a row whose text is base:
+// dimmed, the sessions under it come first; the one in view bold. Color is
 // left to states.
 func (m *Model) wsSegs(w proto.Workspace, base lipgloss.Style) []seg {
-	glyphSt, nameSt := dim, dim
-	if w.Main {
-		glyphSt, nameSt = base, base
-	}
-
+	nameSt := dim
 	if w.Path == m.ws {
 		nameSt = base.Bold(true)
 	}
 
-	return append([]seg{sg(wtGlyph(w).s()+" ", glyphSt)}, m.fx.segs("ws:"+w.Path, wsName(w), nameSt)...)
+	return append([]seg{sg(wtGlyph(w).s()+" ", dim)}, m.fx.segs("ws:"+w.Path, wsName(w), nameSt)...)
 }
 
 // wtGlyph marks a project's own checkout apart from its linked worktrees.
@@ -2980,17 +2979,10 @@ func removeLabel(r *agRow) string {
 		return "Kill Session…"
 	case r.kind == agWorkspace && !r.ws.Main:
 		return "Delete Worktree…"
+	case r.kind == agEmpty:
+		return ""
 	case r.project != "":
 		return "Close Project…"
-	}
-
-	return ""
-}
-
-// wsRight is worktree row r's right end: its session count.
-func wsRight(m *Model, r agRow) string {
-	if n := m.sessionCount(r.ws.Path); n > 0 {
-		return m.fx.text("wsn:"+r.ws.Path, strconv.Itoa(n)) + " "
 	}
 
 	return ""
@@ -3002,8 +2994,7 @@ func wsRight(m *Model, r agRow) string {
 // either's Split Sessions with two sessions or more, and a project's pin
 // last, at the row's right end (projectPin); a
 // session's are its ✕ at the row's right end, x's kill, after Move to Profile where it can move (canMove),
-// as a linked worktree's ✕ is x's delete, last after
-// its session count. On a row w cells wide a
+// as a linked worktree's ✕ is x's delete, last. On a row w cells wide a
 // button that would run into the row's right end is left out, whole.
 func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 	if r.kind == agSession {
@@ -3066,20 +3057,20 @@ func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 
 	var end []rowAction // at the row's right end: a linked worktree's ✕, a project's pin
 
-	if r.kind == agWorkspace {
-		right := wsRight(m, r)
-		if !r.ws.Main {
-			end = []rowAction{a.killAction(r, w)}
-			right = strings.TrimSuffix(right, " ")
-			w -= end[0].w
-		}
-
-		w -= ansi.StringWidth(right)
+	if r.kind == agWorkspace && !r.ws.Main {
+		end = []rowAction{a.killAction(r, w)}
+		w -= end[0].w
 	}
 
 	if r.kind == agProject {
 		pin := a.projectPin(m, r, w)
-		end, w = []rowAction{pin}, pin.x
+		end = []rowAction{pin}
+
+		if !r.bare && !r.closed {
+			w -= ansi.StringWidth(m.headProfile(r, w).s)
+		}
+
+		w -= pin.w
 	}
 
 	x := ansi.StringWidth(head)
@@ -3273,9 +3264,9 @@ func (a *agents) items(m *Model) []item {
 		remove = []item{{label: label, hint: "x", run: func(m *Model) tea.Cmd { return a.remove(m, r) }}}
 	}
 
-	// Grouped by Project, a worktree a session runs in has no row of its
-	// own: its session's menu does what that row's buttons would.
-	if r != nil && r.kind == agSession && m.flat() && r.project != "" {
+	// A worktree with no row of its own: its session's menu grouped by
+	// Project, the heading's that holds it, does what that row's buttons would.
+	if r != nil && r.project != "" && (r.kind == agSession && m.flat() || r.merged() && !r.ws.Main) {
 		wt := agRow{kind: agWorkspace, project: r.project, ws: r.ws}
 
 		if m.sessionCount(wt.ws.Path) > 1 {
@@ -3803,6 +3794,11 @@ func (a *agents) workspaceAt(m *Model, y int) string {
 // it at once: the menu's and alt+↑↓'s half of the drag.
 func (a *agents) shiftWorkspace(m *Model, path string, d int) tea.Cmd {
 	wts := m.worktreesOf(m.projectOf(path))
+	if !m.flat() { // among the ones listed beside it: those with a session, or the empty ones
+		empty := m.sessionCount(path) == 0
+		wts = slices.DeleteFunc(wts, func(p string) bool { return (m.sessionCount(p) == 0) != empty })
+	}
+
 	i := slices.Index(wts, path)
 
 	to := i + d
@@ -3812,7 +3808,7 @@ func (a *agents) shiftWorkspace(m *Model, path string, d int) tea.Cmd {
 
 	a.moveWorkspace(m, path, wts[to])
 
-	return do("workspace.move", proto.MoveParams{Path: path, To: to})
+	return do("workspace.move", proto.MoveParams{Path: path, To: slices.Index(m.worktreesOf(m.projectOf(path)), path)})
 }
 
 // moveWorkspace puts worktree from where worktree to sits now, in the
@@ -4500,7 +4496,7 @@ func (m *Model) sessLabel(s proto.Session, closable bool, room int) (label, tip 
 		glyph += icRemote.s() + " "
 	}
 
-	name, end := m.fx.text("sess:"+s.ID, sessionName(s)), " "+tabClose(closable)
+	name, end := ansi.Truncate(m.fx.text("sess:"+s.ID, fullName(s)), 32, "…"), " "+tabClose(closable)
 	// A name too long for the strip on its own is cut, so every tab, the
 	// active one above all, can show; its tip has it whole.
 	frame := ansi.StringWidth(" "+glyph+end) + tabGap

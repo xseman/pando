@@ -34,7 +34,7 @@ func addProject(t *testing.T, m *Model, branch string, ids ...string) string {
 // checkout, on the project's heading: its sessions hang straight off it, its
 // buttons are the checkout's and the project's, n asks only for the harness,
 // a click on the branch or the name switches to it, on the chevron folds it.
-// A linked worktree splits them again.
+// A linked worktree with a session splits them again.
 func TestSpacesMergedCheckout(t *testing.T) {
 	m := testModel(t)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
@@ -96,6 +96,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	}
 
 	m.wss = append(m.wss, proto.Workspace{Path: t.TempDir(), Project: m.wss[0].Project, Branch: "feat"})
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s3", Workspace: m.wss[len(m.wss)-1].Path, Agent: "codex"}, Status: "idle"})
 
 	rows = m.ag.rows(m)
 	if rows[0].merged() || rows[1].kind != agWorkspace || rows[1].ws.Path != m.wss[0].Path {
@@ -123,6 +124,69 @@ func TestSpacesMergedCheckout(t *testing.T) {
 
 	if m.ws != other || m.ag.collapsed[other] {
 		t.Fatalf("a click on a folded project's name switches to it, opening it: ws %q", m.ws)
+	}
+}
+
+// TestSpacesEmptyWorktrees holds the worktrees no session runs in as one row
+// under their project: the one left with a session goes on the heading, a
+// linked one too, whose menu deletes it; the row opens on a click and stays
+// open while one of them is in view.
+func TestSpacesEmptyWorktrees(t *testing.T) {
+	m := testModel(t)
+	root, feat := m.ws, t.TempDir()
+	m.sessions[0].Agent, m.sessions[0].Workspace = "codex", feat
+	m.ws, m.sess = feat, "s1"
+	m.wss = append(m.wss,
+		proto.Workspace{Path: feat, Project: root, Branch: "feat"},
+		proto.Workspace{Path: t.TempDir(), Project: root, Branch: "old"})
+	showView(m, viewAgents)
+
+	kinds := func() (out []int) {
+		for _, r := range m.ag.rows(m) {
+			if r.kind != agGap {
+				out = append(out, r.kind)
+			}
+		}
+
+		return out
+	}
+
+	shut, open := []int{agProject, agSession, agEmpty}, []int{agProject, agSession, agEmpty, agWorkspace, agWorkspace}
+	if got := kinds(); !slices.Equal(got, shut) {
+		t.Fatalf("rows %v", got)
+	}
+
+	if out := checkWidths(t, m); !strings.Contains(out, "⑂ feat") || !strings.Contains(out, "▸ 2 worktrees, no session") {
+		t.Fatalf("Sessions:\n%s", out)
+	}
+
+	m.ag.l.sel = 0
+	if items := m.ag.items(m); !slices.ContainsFunc(items, func(it item) bool { return it.label == "Delete Worktree…" }) {
+		t.Fatal("the heading's menu does not delete the linked worktree it holds")
+	}
+
+	click(m, m.colRect(m.colOf(viewAgents)).x+6, m.bodyTop(viewAgents)+2, tea.MouseLeft)
+
+	if got := kinds(); !slices.Equal(got, open) {
+		t.Fatalf("clicked, rows %v", got)
+	}
+
+	press(m, "enter")
+
+	if got := kinds(); !slices.Equal(got, shut) {
+		t.Fatalf("⏎ on it again, rows %v", got)
+	}
+
+	press(m, "x")
+
+	if m.modal != nil {
+		t.Fatalf("x on it asks to remove something: %q", m.modal.title)
+	}
+
+	m.switchWorkspace(root)
+
+	if r := m.ag.selected(m); !slices.Equal(kinds(), open) || r == nil || r.ws.Path != root {
+		t.Fatalf("one of them in view, rows %v, selected %+v", kinds(), r)
 	}
 }
 
@@ -453,10 +517,12 @@ func TestSpacesGroupByProject(t *testing.T) {
 			got = append(got, r.s.ID)
 		case agWorkspace:
 			got = append(got, r.ws.Branch)
+		case agEmpty:
+			got = append(got, agLabel(r))
 		}
 	}
 
-	if want := []string{"s3", "s2", "s1", "feat/idle"}; !slices.Equal(got, want) || m.sessionsMovable() {
+	if want := []string{"s3", "s2", "s1", "1 worktree, no session"}; !slices.Equal(got, want) || m.sessionsMovable() {
 		t.Fatalf("rows %q, want %q: running, done, idle, then the empty worktree; no reorder", got, want)
 	}
 
