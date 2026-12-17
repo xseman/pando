@@ -294,9 +294,15 @@ func (m *Model) usageChip() ([]seg, string, func(m *Model) tea.Cmd) {
 		return nil, "", nil
 	}
 
-	agent := sessionAgent(m.session(m.sess))
-	if _, ok := m.account(agent, nil); !ok { // an agent nothing is known of
-		agent = m.usage.Accounts[0].Agent
+	agent := m.usage.Accounts[0].Agent // unless the session runs an agent with an account
+	if s := m.session(m.sess); s != nil {
+		for _, name := range []string{s.Program, s.Agent} { // claude started in a shell tab is claude
+			if _, ok := m.account(name, nil); ok {
+				agent = name
+
+				break
+			}
+		}
 	}
 
 	a, ok := m.account(agent, m.activeEnv(agent))

@@ -12,12 +12,10 @@ import (
 )
 
 // TestMain keeps the tests off the desktop's clipboard: a copy a test makes
-// would otherwise land where the person running them pastes. It also takes
-// away the agents behind Customizations, which CI's runners may have: every
-// layout would grow that view on a machine with them and not without; its
-// own tests put them back. No call reaches the person's own daemon either:
-// pando's directories are a temporary one's. With fakeLSPEnv set the binary
-// is a language server for the tests that start one.
+// would otherwise land where the person running them pastes. No call
+// reaches the person's own daemon either: pando's directories are a
+// temporary one's. With fakeLSPEnv set the binary is a language server for
+// the tests that start one.
 func TestMain(m *testing.M) {
 	if os.Getenv(fakeLSPEnv) != "" {
 		fakeLSP()
@@ -38,7 +36,6 @@ func TestMain(m *testing.M) {
 	}
 
 	motionGap = 0 // every motion draws, whatever the clock
-	hasCustom = func(proto.State) bool { return false }
 
 	code := m.Run()
 
@@ -69,6 +66,15 @@ func fakeClipboard(t *testing.T) string {
 	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
 
 	return board
+}
+
+// runInto runs cmd and hands the model what it answers.
+func runInto(m *Model, cmd tea.Cmd) {
+	for _, msg := range runAll(cmd) {
+		if msg != nil {
+			m.Update(msg)
+		}
+	}
 }
 
 // runAll runs cmd and every command a batch holds, the way the program would,

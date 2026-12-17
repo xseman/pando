@@ -6,8 +6,7 @@ geometry is in [02-ui-layout.md](02-ui-layout.md).
 Contents: [Shape](#shape) · [Explorer](#explorer) ·
 [Source Control](#source-control) · [Sessions](#sessions) ·
 [Terminal](#terminal) · [Search](#search) · [Quick open](#quick-open) ·
-[Customizations](#customizations) · [Usage](#usage) ·
-[Commands](#commands) · [Text effects](#text-effects)
+[Usage](#usage) · [Commands](#commands) · [Text effects](#text-effects)
 
 ## Shape
 
@@ -27,7 +26,6 @@ items(m) ──▶ context menu + command palette
 | Sessions       |                | `agents.go`   | project → worktree → session tree                                            |
 | Search         | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                                                 |
 | Terminal       | ``ctrl+` ``    | `agents.go`   | shells under the editor or in a sidebar                                      |
-| Customizations |                | `custom.go`   | a tab of Sessions: what one agent loads in the worktree; needs a known agent |
 | Usage          |                | `usage.go`    | a tab of Sessions: the agents' plan limits by sign-in; needs `usage` on      |
 
 A view with no key shows from its activity bar chip, its tab or the palette's
@@ -564,68 +562,13 @@ The tab's keys sit in the bottom edge (`qoHints`).
 - The box keeps one width whatever a tab lists: 2/3 of the screen, 60 to
   120 columns.
 
-## Customizations
-
-`custom.go`. VS Code's Customizations editor as a list: what one agent loads in
-this worktree, read from its files and never written. It is a tab beside
-Sessions in that view's header row (`headTabs`), not a column's view: `allCols`
-leaves it out wherever config lists it, so it costs Sessions no activity bar
-and no width, and moves with Sessions. `viewOn` stays the column's tab, for
-chips, menus and drags; `bodyOn` is what the column draws, `headTab` choosing.
-The tabs sit under the frame title Agents, a rule row below them, and keep
-their cells whichever shows; the one under the mouse lights, its label and
-the rule under it (`hotTab`), as a strip's tab does. Too narrow for every
-label, the tabs not shown keep only their icon, named by a tip. The header's hover
-actions that do not fit beside them stay on their keys.
-A section names its scope when it has entries in one, scope rows appear
-when it has both, and details line up in a column set by every entry, folded or
-not (`nameW`, at most 40%). `⏎` opens the file, on
-the entry's line where it shares a JSON file with others. `ensure` scans off
-the UI's goroutine (`scanCustom`) when the target changes and every `custTTL`
-while on screen. A scan reads files only: nothing starts the agent or its MCP
-servers, so connectors and live status are out of reach, and a skill a plugin
-or the agent bundles is not listed.
-
-| Agent    | Skills, User and Workspace                                                          | Instructions, User and Workspace                                                                  |
-| -------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `claude` | `$CONF/skills`, `.claude/skills`                                                    | `$CONF/CLAUDE.md`, `$CONF/rules/*.md`; `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, rules |
-| `codex`  | `~/.agents/skills`, `$CONF/skills`; `.agents/skills`                                | `$CONF/AGENTS.override.md`, `$CONF/AGENTS.md`; the same two in the worktree                       |
-| `grok`   | its own, `.agents` and `.claude` skills, at both levels                             | `$CONF/AGENTS.md`; `AGENTS.md`, `CLAUDE.md`                                                       |
-| `agy`    | its own three in `~/.gemini`, `~/.agents/skills`; `.agents/skills`, `.agent/skills` | `~/.gemini/GEMINI.md`; `GEMINI.md`, `AGENTS.md`, `.agents/rules/*.md`                             |
-
-`$CONF` is the agent's config directory: the session's own
-`CLAUDE_CONFIG_DIR` or `CODEX_HOME` first, a profile's, then pando's
-environment, then the default. Two skills of one name in a scope show the
-first one's. Only `claude` has the other sections:
-
-| Section | User                                                 | Workspace                                                                |
-| ------- | ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| Agents  | `$CONF/agents/*.md`                                  | `.claude/agents/*.md`                                                    |
-| Hooks   | `$CONF/settings.json`                                | `.claude/settings.json`, `.claude/settings.local.json`                   |
-| MCP     | `.claude.json`'s `mcpServers`                        | its `projects[worktree].mcpServers`, `.mcp.json`                         |
-| Plugins | `$CONF/plugins/installed_plugins.json`, `user` scope | the same file's entries of this worktree, `enabledPlugins` marking `off` |
-
-The agent shown (`target`) is the session's, by `Program` then `Agent`; a shell
-keeps the last one, and `a` or the top row picks another until the session
-changes. A row never holds a secret: MCP entries decode to their transport
-only, so `env` and `headers` stay unread, and a hook shows the file its command
-names, or its first word, never a word with `=`. The file itself opens whole.
-`printable` cleans what comes from a skill before it reaches a row. A file
-that does not parse, or a skill linking to nothing, is a row with a warning,
-as an empty section would say it holds nothing.
-
-`jsonKeys` walks to an object by `json.Decoder` tokens for the keys' lines, and
-`skillMeta` reads the two frontmatter fields without a YAML dependency; both
-take bytes and have a fuzz target.
-
 ## Usage
 
 `usage.go`. The agents' plan limits as the daemon measured them
 (`proto.Usage`, [01-architecture.md](01-architecture.md#usage)): the view asks
 for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
 `usage` event; showing the tab and `r` call `usage.refresh`. It is the tab
-after Sessions in its header, before Customizations (`headed`, `headTab`),
-there while `hasUsage`: `usage` on and an account known.
+after Sessions in its header (`headed`, `headTab`), there while `hasUsage`: `usage` on and an account known.
 
 Each account's limits together, as the profile picker draws them, in
 `Usage.Accounts`' order: a row per window, shortest first (`windowSpan`), the

@@ -16,6 +16,18 @@ import (
 // workEnv picks the work account in usageModel.
 var workEnv = []string{"CLAUDE_CONFIG_DIR=/home/u/.claude-work"}
 
+// bodyY is the screen row holding s.
+func bodyY(t *testing.T, m *Model, s string) int {
+	t.Helper()
+
+	i := slices.IndexFunc(strings.Split(checkWidths(t, m), "\n"), func(l string) bool { return strings.Contains(l, s) })
+	if i < 0 {
+		t.Fatalf("no %q", s)
+	}
+
+	return i
+}
+
 // usageModel is a test model with usage on and three accounts measured: two
 // of claude, the default active and work's limits stale, and codex's one.
 func usageModel(t *testing.T) *Model {
@@ -180,7 +192,6 @@ func TestUsageWide(t *testing.T) {
 // the body goes back to Sessions when the tab goes.
 func TestUsageTabs(t *testing.T) {
 	m := usageModel(t)
-	m.hasCustom = true
 
 	labels := func(w int) []string {
 		var out []string
@@ -198,15 +209,15 @@ func TestUsageTabs(t *testing.T) {
 		return out
 	}
 
-	if got := labels(40); !slices.Equal(got, []string{"Sessions", "Usage", "Customizations"}) {
+	if got := labels(40); !slices.Equal(got, []string{"Sessions", "Usage"}) {
 		t.Fatalf("tabs %q", got)
 	}
 
-	if got := labels(22); !slices.Equal(got, []string{"Sessions", "U", "C"}) { // the others by their icon
+	if got := labels(13); !slices.Equal(got, []string{"Sessions", "U"}) { // the other by its icon
 		t.Fatalf("narrow tabs %q", got)
 	}
 
-	if got := labels(11); !slices.Equal(got, []string{"Sess", "U", "C"}) { // narrower, the shown one is cut
+	if got := labels(8); !slices.Equal(got, []string{"Sess", "U"}) { // narrower, the shown one is cut
 		t.Fatalf("narrower tabs %q", got)
 	}
 
@@ -225,7 +236,7 @@ func TestUsageTabs(t *testing.T) {
 
 	m.onUsage(usageModel(t).usage)
 
-	if m.shown(viewUsage) || len(m.headTabs(viewAgents, 60)) != 3 {
+	if m.shown(viewUsage) || len(m.headTabs(viewAgents, 60)) != 2 {
 		t.Fatal("the tab came back in front on its own")
 	}
 
@@ -515,13 +526,12 @@ func segsText(ss []seg) string {
 // is.
 func TestHeadTabHover(t *testing.T) {
 	m := usageModel(t)
-	m.hasCustom = true
 	m.st.Settings.Right = proto.Columns{{Views: []string{"agents", "search"}, Width: 30}}
 	m.resize()
 
 	s := m.colOf(viewAgents)
 	rc := m.colRect(s)
-	top := bodyY(t, m, "Sessions  U  C")
+	top := bodyY(t, m, "Sessions  Usage")
 
 	for _, tb := range m.headTabs(viewAgents, rc.w) {
 		m.Update(tea.MouseMotionMsg{X: rc.x + tb.x, Y: top})
@@ -536,7 +546,7 @@ func TestHeadTabHover(t *testing.T) {
 			t.Fatalf("%q at %d: tinted %v, after %d cells", tb.label, rc.x+tb.x, hot, ansi.StringWidth(before))
 		}
 
-		if tb.v != viewAgents && m.tip != viewTitles[tb.v] { // its icon alone, named by the tip
+		if want := ifElse(tb.label == viewTitles[tb.v], "", viewTitles[tb.v]); m.tip != want { // an icon alone, named by the tip
 			t.Fatalf("%q tips %q", tb.label, m.tip)
 		}
 	}

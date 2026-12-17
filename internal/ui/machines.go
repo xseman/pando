@@ -632,7 +632,7 @@ func (v *machinesView) lines(m *Model, w, h int) []string {
 			return sg(s, st)
 		}
 
-		// A cell of air at either edge, as Customizations' rows have.
+		// A cell of air at either edge.
 		switch r.kind {
 		case mcGap:
 			return blank(rw)

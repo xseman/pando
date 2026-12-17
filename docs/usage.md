@@ -8,7 +8,6 @@ The user guide. Settings: [06-config.md](06-config.md); keys:
 - [Sessions](#sessions)
 - [Resume](#resume)
 - [Review and commit](#review-and-commit)
-- [Customizations](#customizations)
 - [Usage](#usage)
 - [Editor](#editor)
 - [Settings, keys, updates](#settings-keys-updates)
@@ -108,8 +107,8 @@ checkout.
 - `ctrl+]` cycles focus, through each editor group too; inside a session every
   other key goes to its program.
 - `ctrl+shift+e`, `ctrl+shift+g` and `ctrl+shift+f` open Explorer, Source
-  Control and Search; Sessions, Customizations and Usage open from the
-  activity bar or the palette.
+  Control and Search; Sessions and Usage open from the activity bar or the
+  palette.
 - ``ctrl+` `` or `ctrl+j` toggles the bottom panel; `ctrl+shift+↑`
   maximizes it. Its tabs: Terminal (`+` a new shell, the select beside it picks
   one or kills it),
@@ -349,10 +348,10 @@ it, its pando would stop with the last ssh session.
 - A file dropped into a host's session is copied to `~/.cache/pando/drop/<id>/`
   there, and that path is pasted. A path the host has too, one copied from
   its screen, is pasted as it is.
-- Other agents move without their conversation and start afresh. Explorer,
-  Source Control and Customizations do not show a host's files yet, and a
-  path in its session opens nothing on ctrl+click. Save as there writes under
-  this machine's home, and Edit in $EDITOR stays off.
+- Other agents move without their conversation and start afresh. Explorer and
+  Source Control do not show a host's files yet, and a path in its session
+  opens nothing on ctrl+click. Save as there writes under this machine's home,
+  and Edit in $EDITOR stays off.
 
 ## Review and commit
 
@@ -403,23 +402,6 @@ moves on, and a copy holds that half's lines only. The commit button turns into 
 merge, rebase or cherry-pick.
 
 ![a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message](demo/diff.gif)
-
-## Customizations
-
-A tab beside Sessions, in its header, when `claude`, `codex`, `grok` or
-`agy` is installed: what that agent loads in this worktree, its Skills and Instructions, and for `claude`
-its Agents, Hooks, MCP Servers and Plugins too. A section says `user` or
-`workspace` when all its entries are in one, and splits under both otherwise.
-`⏎` opens the file, on its line in a shared one such as `settings.json`.
-
-The list follows the session's agent. The top row or `a` picks another, which
-stands until you switch sessions; a shell session keeps the last one. pando
-only reads here: change an entry in its file, or ask the agent to.
-
-The list comes from the files alone. It does not start the agent, so it shows
-no live MCP status, no claude.ai connectors and no skills that a plugin or the
-agent itself brings. A file that does not parse and a skill linking to nothing
-show a warning.
 
 ## Usage
 

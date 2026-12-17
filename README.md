@@ -174,7 +174,6 @@ Laid out like VS Code: editor groups, a bottom panel, draggable views, VS Code's
 - **Explorer**: the worktree's files with git decorations.
 - **Search**: workspace search &amp; replace through `rg`.
 - **Revisions**: a file's history stepped through as diffs.
-- **Customizations**: an agent's skills, instructions, hooks, MCP servers and plugins in this worktree.
 - **CLI and API**: JSON over a unix socket; `pando skill` prints the guide an agent reads first.
 - **Instances**: `pando --instance work` runs a separate pando.
 - **Self-update**: verified against the release's checksums, on Linux and macOS.
