@@ -4463,11 +4463,12 @@ func (m *Model) ensureTerm() tea.Cmd {
 }
 
 // tabGlyph is session s's glyph in a tab and its color, as Sessions draws
-// them. A shell's screen says nothing about an agent's state: a server
-// printing logs would read as working. Only an agent shows a glyph, one
-// started by hand in a terminal too; a shell gets "".
+// them. A terminal's screen says nothing about an agent's state: a server
+// printing logs, or a browser drawing frames, would read as working, and a
+// browser shows its loading itself. Only an agent shows a glyph, one started
+// by hand in a terminal too; a terminal or a browser gets "".
 func (m *Model) tabGlyph(s proto.Session) (string, color.Color) {
-	if s.Agent == termAgent && !m.runsAgent(s) {
+	if (s.Agent == termAgent || s.Agent == "browser") && !m.runsAgent(s) {
 		return "", nil
 	}
 

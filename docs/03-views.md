@@ -296,7 +296,8 @@ dimmed; `bypass` is left out.
 - A tab strip draws the glyph on an agent's tab only, one started by hand
   in a Terminal panel tab too (`runsAgent`, its `Program`):
   a shell's screen reads like an agent's, so a server's logs would show as
-  working.
+  working. A browser's tab draws none either: its frames read as working,
+  and the page shows its own loading.
 - `session_highlight` tints blocked, exited, limit and done tabs (`sessionTint`),
   and their Sessions rows in the tint's soft shade, the status on a plate in
   the symbol's color; a row asleep, and a project with nothing awake, is grey;

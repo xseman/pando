@@ -412,6 +412,17 @@ func TestEditorRule(t *testing.T) {
 	}
 }
 
+// TestBrowserTabNoGlyph: a browser's tab shows no working spinner while it
+// draws frames, and none for seconds after: the page shows its loading.
+func TestBrowserTabNoGlyph(t *testing.T) {
+	m := testModel(t)
+	s := proto.Session{SessionSpec: proto.SessionSpec{ID: "b1", Workspace: m.ws, Agent: "browser", Cmd: []string{"terminal-browser", "open"}}, Status: "running", Program: "electron"}
+
+	if g, _ := m.tabGlyph(s); g != "" {
+		t.Errorf("a browser tab shows %q, want no glyph", g)
+	}
+}
+
 // TestSessionTabTint sets a session's tab apart from the files' tabs beside
 // it: its glyph in Spaces' color, on a much softer shade of it; active, on
 // the page's color, or white on the plate with no band.
