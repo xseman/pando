@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.18.0](https://github.com/xseman/pando/compare/v0.17.0...v0.18.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** The Customizations tab beside Sessions is gone.
+
+### Features
+
+* **daemon:** host files, upload limit and pando update over ssh ([c6b7f40](https://github.com/xseman/pando/commit/c6b7f406d21b175ec54a910a9177adc00703c6e2))
+* draw a session's kitty images in the TUI ([616bab7](https://github.com/xseman/pando/commit/616bab75ee6027dfaad56211611b8f24096798e4))
+* move sessions between machines over ssh ([#32](https://github.com/xseman/pando/issues/32)) ([e44c8f8](https://github.com/xseman/pando/commit/e44c8f8d9dca813e7b3751758aef934b8a8dbe45))
+* **ui:** draw an image file in the editor with kitty graphics ([ff6c939](https://github.com/xseman/pando/commit/ff6c939fab89e3cb905050435ce24662613f4e4d))
+* **ui:** drop the Customizations tab ([8ab0b6f](https://github.com/xseman/pando/commit/8ab0b6f332b80ea0d0d326b835fe5b0a4a619def))
+* **ui:** find text across separators in quick open ([cfe536e](https://github.com/xseman/pando/commit/cfe536edabedec6af154090245aad2fa8956fd89))
+* **ui:** fold a pinned project in place ([ed203ee](https://github.com/xseman/pando/commit/ed203ee5149a6c9240c4d430bccb5219685afd56))
+* **ui:** follow or copy a session's link from a right click ([0d9fac4](https://github.com/xseman/pando/commit/0d9fac4daccec6ecdbf239e183e26913a70ceea5))
+* **ui:** frame the editor group under the pointer ([00d13a4](https://github.com/xseman/pando/commit/00d13a4b3605625170f16b39ca52465000663410))
+* **ui:** keep machine names whole in Machines ([#36](https://github.com/xseman/pando/issues/36)) ([c73db18](https://github.com/xseman/pando/commit/c73db1806c5ea983685acd2719a696e17ea689e9))
+* **ui:** let a separator in a fuzzy query match any or none ([ef04efd](https://github.com/xseman/pando/commit/ef04efda9387dae43941791842325e228d3f0107))
+* **ui:** list commits by message and age ([#35](https://github.com/xseman/pando/issues/35)) ([6ee07e7](https://github.com/xseman/pando/commit/6ee07e72aabb9b3c24f2b5f83de676d68d3af0eb))
+* **ui:** list the settings keys on the welcome screen ([042e384](https://github.com/xseman/pando/commit/042e384a94fbc98d18e711f261fbbcabfe67a788))
+* **ui:** Machines in the side column, host files in the Explorer ([c99e237](https://github.com/xseman/pando/commit/c99e237bfad21f479be19b676cef78eb0641e066))
+* **ui:** one Projects caption over the rest, used last first ([18eac49](https://github.com/xseman/pando/commit/18eac49b11341bec6043766a531d2af30a51847f))
+* **ui:** open a file by its full path from quick open ([3f04367](https://github.com/xseman/pando/commit/3f04367ab0688ec6270a3862293eae87f1e03b94))
+* **ui:** open links and files from a session beside it ([ea7ecf7](https://github.com/xseman/pando/commit/ea7ecf7c2f36f162ab567b56bec18206ce603270))
+* **ui:** quieter Sessions, the name first ([#33](https://github.com/xseman/pando/issues/33)) ([529be14](https://github.com/xseman/pando/commit/529be1479458e8ff0d8e5843ec7e263ed697ca68))
+* **ui:** render HTML in the Markdown preview ([5c82dca](https://github.com/xseman/pando/commit/5c82dca665474c95f738bab98cb73e9767c8fd35))
+* **ui:** rule profiles apart in the picker as Usage does ([a9940d2](https://github.com/xseman/pando/commit/a9940d21b0fdfe9591539df5094ff929fe32486e))
+* **ui:** select several rows in the Explorer ([a7bf982](https://github.com/xseman/pando/commit/a7bf982fcf13b7e558958e539bc8333db06b8c25))
+* **ui:** show the whole match in Search ([#34](https://github.com/xseman/pando/issues/34)) ([f80798b](https://github.com/xseman/pando/commit/f80798bc9e84ecb2620ffd601ca6c9c3bdd60204))
+
+
+### Bug Fixes
+
+* **daemon:** draw kitty images whose cells the app sets itself ([0056b5c](https://github.com/xseman/pando/commit/0056b5c86c06b31af34cdbcf88c386ba80d030d3))
+* **daemon:** keep a claude conversation's history on a move back to a profile ([b79c70d](https://github.com/xseman/pando/commit/b79c70d97c0e46aa2adaef54084040f252c142ff))
+* **daemon:** send the mouse in pixels to an app that asked for them ([6942cf3](https://github.com/xseman/pando/commit/6942cf31b524aa4f240819745a74ad9168773a2d))
+* **ui:** find sessions whatever separator the query puts in a word ([1066130](https://github.com/xseman/pando/commit/1066130fe906229f6a28321ad26cc7d1b40346d3))
+* **ui:** show no working glyph on a browser's tab ([c6f718b](https://github.com/xseman/pando/commit/c6f718bd0bf6d841c56b660f87838223dc5c3c89))
+
+
+### Performance Improvements
+
+* **ui:** send session images to the terminal as files, one passthrough a frame ([0b22d25](https://github.com/xseman/pando/commit/0b22d25decb506a0499b556dc147a22f8bbb0b8d))
+
+
+### Documentation
+
+* **readme:** drop the shields.io badges ([51a81ac](https://github.com/xseman/pando/commit/51a81acf7c7810e58902525e0dca805b2e524990))
+* **skill:** open a page a person fills in as a session ([a161f3f](https://github.com/xseman/pando/commit/a161f3ffda1806f08d213dd700e9eadd91e0ff1a))
+
+
+### Build System
+
+* **deps:** bubbletea v2.3.0, and cvt in place of the x/vt fork ([878c8f9](https://github.com/xseman/pando/commit/878c8f9bbc719a6e57d8d50604684adda47b7af6))
+
 ## [0.17.0](https://github.com/xseman/pando/compare/v0.16.0...v0.17.0) (2026-12-09)
 
 
