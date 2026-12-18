@@ -43,15 +43,15 @@ Scrolled down, the project of the top row stays on the first line.
 A worktree with two sessions or more has a split button on hover: its
 sessions open side by side, a group each.
 
-| Key      | In Sessions                                                               |
-| -------- | ------------------------------------------------------------------------- |
-| `a`      | add a project from the folder picker: places, folders, a path             |
-| `w`      | add a worktree to the selected project                                    |
-| `n`      | start an agent or a terminal in the worktree, or a row's `+`              |
-| `x`      | kill a session, delete a worktree or close a project; a row's `✕` too     |
-| `/`      | find a project or session by words, accents optional; `⏎` opens it        |
-| `o`      | filter, sort and group the list                                           |
-| `alt+↑↓` | reorder sessions and worktrees                                            |
+| Key      | In Sessions                                                                   |
+| -------- | ----------------------------------------------------------------------------- |
+| `a`      | add a project from the folder picker: places, folders, a path                 |
+| `w`      | add a worktree to the selected project                                        |
+| `n`      | start an agent or a terminal in the worktree, or a row's `+`                  |
+| `x`      | kill a session, delete a worktree or close a project; a row's `✕` too         |
+| `/`      | find a project or session by words, accents and `-_./` optional; `⏎` opens it |
+| `o`      | filter, sort and group the list                                               |
+| `alt+↑↓` | reorder sessions and worktrees                                                |
 
 A session runs an agent: the picker lists the installed `[agents]` presets
 (claude, codex, gemini, agy, grok, opencode, …), then _terminal_, a plain shell. An

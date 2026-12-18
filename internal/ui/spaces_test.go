@@ -752,8 +752,8 @@ func TestSessionsSinkScrolls(t *testing.T) {
 	}
 }
 
-// TestSessionsFilter finds the rows holding every word typed, in any case and
-// without accents, never by the agent's name, so "ssd" no longer finds "Less
+// TestSessionsFilter finds the rows holding every word typed, in any case,
+// without accents and with any separator inside a word or none, never by the agent's name, so "ssd" no longer finds "Less
 // CSS": a project found brings all it holds, a project is found by its
 // folder's name too, and one under Other Projects stays there, under the
 // caption. ⏎ opens the first one found, a session before a heading, and
@@ -768,6 +768,10 @@ func TestSessionsFilter(t *testing.T) {
 		{"zmazane", "Zmazané pravidlá a konfigurácie", true},
 		{"PRAVIDLA zmaz", "Zmazané pravidlá", true},
 		{"pravidla web", "Zmazané pravidlá", false},
+		{"nikeidp", "nike-idp", true},
+		{"nike.idp", "nike_idp", true},
+		{"nike-idp", "nikeidp", true},
+		{"nikeidp", "nike idp", false},
 		{"claude", searchText(agRow{kind: agSession, s: proto.Session{SessionSpec: proto.SessionSpec{Agent: "claude"}, Program: "claude"}}), false},
 		{"shell", searchText(agRow{kind: agSession, s: proto.Session{SessionSpec: proto.SessionSpec{Agent: "shell"}, Title: "Pyenv"}}), false},
 		{"other", searchText(agRow{kind: agTime, when: bareHead}), false},

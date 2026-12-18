@@ -500,6 +500,29 @@ func TestQuickOpenRecentSessions(t *testing.T) {
 	checkWidths(t, m)
 }
 
+// Sessions and All find a session whatever separator the query puts inside
+// a word, or none, as Files does, and light its whole name: "nikeidp" once
+// found nothing in nike-idp.
+func TestQuickOpenSessionsLooseSeparators(t *testing.T) {
+	for _, q := range []string{"nikeidp", "nike.idp", "nike_idp"} {
+		for _, tab := range []int{qoSessions, qoAll} {
+			m := testModelSized(t, 120, 40)
+			m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "n1", Workspace: m.ws, Agent: "claude", Name: "nike-idp"}, Status: "idle"})
+			m.quickOpen(indexMsg{ws: m.ws}, tab)
+			typeText(m, q)
+
+			i := slices.IndexFunc(m.modal.disp, func(it item) bool { return strings.HasSuffix(it.label, "nike-idp") })
+			if i < 0 {
+				t.Fatalf("%q in %s: no nike-idp in %q", q, qoTabs[tab], labels(m))
+			}
+
+			if !slices.ContainsFunc(m.modal.disp[i].segs, func(x seg) bool { return x.s == "nike-idp" && x.st.GetBold() }) {
+				t.Errorf("%q in %s: nike-idp not lit whole: %#v", q, qoTabs[tab], m.modal.disp[i].segs)
+			}
+		}
+	}
+}
+
 // Browsing, a project's worktrees without a session fold into one row,
 // which ⏎ unfolds with the first of them selected; a query finds them.
 func TestQuickOpenFoldsEmptyWorktrees(t *testing.T) {
@@ -603,7 +626,7 @@ func TestQuickOpenAllRanksGroups(t *testing.T) {
 // FuzzWordRuns checks that what a row lights up is whole characters of the
 // label, in order, apart, and each one a word of the query as hits finds it.
 func FuzzWordRuns(f *testing.F) {
-	for _, s := range [][2]string{{"zmazane prav", "Zmazané pravidlá"}, {"a", "aaa"}, {"ss", "Less CSS"}, {"i", "İstanbul"}, {"x", "\xff\xfe"}, {"", "abc"}} {
+	for _, s := range [][2]string{{"zmazane prav", "Zmazané pravidlá"}, {"a", "aaa"}, {"ss", "Less CSS"}, {"i", "İstanbul"}, {"x", "\xff\xfe"}, {"", "abc"}, {"nikeidp -", "nike-idp"}} {
 		f.Add(s[0], s[1])
 	}
 
@@ -625,7 +648,7 @@ func FuzzWordRuns(f *testing.F) {
 				t.Fatalf("%q in %q: run %v cuts a character", q, s, r)
 			}
 
-			if !slices.ContainsFunc(strings.Fields(unaccented(q)), func(w string) bool { return strings.Contains(unaccented(s[r[0]:r[1]]), w) }) {
+			if !slices.ContainsFunc(strings.Fields(q), func(w string) bool { return strings.Contains(loose(s[r[0]:r[1]]), loose(w)) }) {
 				t.Fatalf("%q in %q: run %q is no word of the query", q, s, s[r[0]:r[1]])
 			}
 

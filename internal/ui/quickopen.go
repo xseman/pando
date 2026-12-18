@@ -1052,41 +1052,42 @@ func (m *Model) enterWorkspace(path string) tea.Cmd {
 }
 
 // wordRuns are the byte ranges of s the words of q take, compared as hits
-// compares them: case and accents ignored. What a row shows matched.
-func wordRuns(q, s string) [][2]int { return runsOf(strings.Fields(unaccented(q)), s) }
+// compares them: case, accents and separators ignored. What a row shows
+// matched.
+func wordRuns(q, s string) [][2]int {
+	var words []string
 
-// runsOf is wordRuns for the words of a query, folded: a list of rows folds
-// its query once.
+	for _, w := range strings.Fields(q) {
+		if w = loose(w); w != "" { // separators alone find nothing to light
+			words = append(words, w)
+		}
+	}
+
+	return runsOf(words, s)
+}
+
+// runsOf is wordRuns for the words of a query, folded by loose.
 func runsOf(words []string, s string) [][2]int {
 	if len(words) == 0 {
 		return nil
-	}
-
-	var runs [][2]int
-
-	if isASCII(s) { // folded, it is only lowered: its bytes stay where they are
-		ls := strings.ToLower(s)
-
-		for _, w := range words {
-			for k := 0; ; {
-				j := strings.Index(ls[k:], w)
-				if j < 0 {
-					break
-				}
-
-				j += k
-				k = j + len(w)
-				runs = append(runs, [2]int{j, k})
-			}
-		}
-
-		return mergeRuns(runs)
 	}
 
 	var b strings.Builder
 
 	from, till := make([]int, 0, len(s)), make([]int, 0, len(s)) // the character of s each folded byte comes from
 	for i := 0; i < len(s); {
+		if c := s[i]; c < utf8.RuneSelf { // ASCII is only lowered, a separator dropped as loose drops it
+			if c == ' ' || !isFuzzySep(c) {
+				b.WriteByte(lowerASCII(c))
+
+				from, till = append(from, i), append(till, i+1)
+			}
+
+			i++
+
+			continue
+		}
+
 		r, n := utf8.DecodeRuneInString(s[i:]) // a broken byte is one character
 		f := unaccented(string(r))
 		b.WriteString(f)
@@ -1099,6 +1100,8 @@ func runsOf(words []string, s string) [][2]int {
 	}
 
 	folded := b.String()
+
+	var runs [][2]int
 
 	for _, w := range words {
 		for k := 0; ; {

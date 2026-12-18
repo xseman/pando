@@ -222,17 +222,31 @@ func searchText(r agRow) string {
 	return agLabel(r)
 }
 
-// hits reports every word of query q in text s, ignoring case and accents:
-// "zmazane pravidla" finds "Zmazané pravidlá", "ssd" no longer "Less CSS".
+// hits reports every word of query q in text s, ignoring case, accents and
+// separators: "zmazane pravidla" finds "Zmazané pravidlá", "nikeidp" and
+// "nike.idp" find nike-idp, "ssd" no longer "Less CSS".
 func hits(q, s string) bool {
-	s = unaccented(s)
-	for _, w := range strings.Fields(unaccented(q)) {
-		if !strings.Contains(s, w) {
+	s = loose(s)
+	for _, w := range strings.Fields(q) {
+		if !strings.Contains(s, loose(w)) {
 			return false
 		}
 	}
 
 	return true
+}
+
+// loose is s as hits compares it: unaccented, without the fuzzySeps inside a
+// word, as quick open's files and Text match them. A space stays: it parts
+// the fields searchText joins, so a word is not found across two.
+func loose(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != ' ' && r < utf8.RuneSelf && isFuzzySep(byte(r)) {
+			return -1
+		}
+
+		return r
+	}, unaccented(s))
 }
 
 // accents maps the accented letters of Slovak and Czech to their base letter.

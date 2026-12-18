@@ -518,7 +518,8 @@ The tab's keys sit in the bottom edge (`qoHints`).
   none, the query's and the name's alike: `superdental` finds
   `super.dental`, `super-dental` finds `super_dental`. Names through
   `fuzzy` (`skipFuzzySeps`), so every picker and filter; Text through a regexp
-  (`looseQuery`); Search stays literal.
+  (`looseQuery`); Sessions and the Sessions tree's filter drop all but the
+  space from both (`loose`), a space keeping words apart; Search stays literal.
 - `:` line, `@` symbol and `path:12:5` work in All and Files only; `>` goes
   to Actions from any tab but Sessions and Text, and leaves the query.
 - A full path (`/…`, `~/…`) to a file, `:12:5` after it too, lists only
