@@ -7,7 +7,9 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -20,8 +22,18 @@ import (
 
 const (
 	// kittyProbe is the id of the query that asks the terminal whether it
-	// draws kitty images; its answer names it.
-	kittyProbe = 31
+	// draws kitty images, and kittyFileProbe of the one that asks whether it
+	// reads them from a file; their answers name them.
+	kittyProbe     = 31
+	kittyFileProbe = 32
+	// kittyFileKeep is how long an image file waits for the terminal to read
+	// and delete it: one it never reads (a tmux pane out of view drops the
+	// command) goes after it, so the files cannot fill the temporary
+	// directory.
+	kittyFileKeep = 5 * time.Second
+	// passthroughMax bounds one tmux passthrough, well under tmux's
+	// input-buffer-size (1 MiB by default), past which tmux drops it.
+	passthroughMax = 256 << 10
 	// fileImageHigh is the high byte of the ids an image file the editor
 	// shows gets, which a third diacritic names: a session's images (16 to
 	// 255) have none, so the two never take each other's id.
@@ -45,6 +57,9 @@ const (
 // shows the query once, under the first frame.
 type kittyOut struct {
 	on    bool           // the terminal answered the query: it draws kitty images
+	file  bool           // it reads an image from a temporary file of this machine too (t=t)
+	probe string         // the file the query for that names, until it answers
+	sent  []sentFile     // the image files written for it, until it surely read them
 	cell  [2]int         // its cell in pixels, once it said
 	from  map[string]int // the Screen.GraphicsNext drawn up to, by session
 	files int            // the image files sent, whose count picks the next one's id
@@ -57,12 +72,51 @@ func (k *kittyOut) ask() tea.Cmd {
 	return tea.Raw(passthrough("\x1b_Gi=31,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\") + "\x1b[16t")
 }
 
+// askFile asks a terminal that just said it draws kitty images whether it
+// reads one from a temporary file as well: one on this machine does, one
+// over SSH finds no such file. The answer is a uv.KittyGraphicsEvent too.
+// It asks anew with each resize, as ask does: a tmux client of another
+// machine that attaches resizes the TUI.
+func (k *kittyOut) askFile(msg tea.Msg) tea.Cmd {
+	event, ok := msg.(uv.KittyGraphicsEvent)
+	if !ok || event.Options.ID != kittyProbe || string(event.Payload) != "OK" || k.probe != "" { // one query at a time
+		return nil
+	}
+
+	path, err := writeImageFile([]byte{0, 0, 0}) // one pixel, f=24
+	if err != nil {
+		return nil
+	}
+
+	k.probe = path
+	query := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(path)))
+
+	return tea.Raw(passthrough(query))
+}
+
+// forgetProbe removes the file query's file: the terminal deleted it if it
+// read it, else it is left over.
+func (k *kittyOut) forgetProbe() {
+	if k.probe != "" {
+		_ = os.Remove(k.probe) // gone once the terminal read it
+	}
+
+	k.probe = ""
+}
+
 // answered takes the terminal's answer to ask, true when it changed what the
 // TUI asks of a session.
 func (k *kittyOut) answered(msg tea.Msg) bool {
 	switch msg := msg.(type) {
 	case uv.KittyGraphicsEvent:
-		k.on = k.on || (msg.Options.ID == kittyProbe && string(msg.Payload) == "OK")
+		switch msg.Options.ID {
+		case kittyProbe:
+			k.on = k.on || string(msg.Payload) == "OK"
+		case kittyFileProbe:
+			k.file = string(msg.Payload) == "OK"
+			k.forgetProbe()
+		}
+
 	case uv.CellSizeEvent:
 		k.cell = [2]int{msg.Width, msg.Height}
 	}
@@ -99,25 +153,165 @@ func (k *kittyOut) draw(msg *screenMsg) tea.Cmd {
 
 	msg.scr.Graphics = ""
 
-	return tea.Raw(passthrough(commands))
+	return tea.Raw(k.write(commands))
 }
 
-// passthrough wraps kitty commands for the terminal tmux runs in, each in a
-// passthrough of its own: tmux drops one longer than its input buffer. It
-// needs tmux's allow-passthrough on, and passes the placeholder cells on as
-// text.
+// write is kitty commands as the terminal gets them: each image from a file
+// where it reads one, through tmux in as few passthroughs as fit.
+func (k *kittyOut) write(commands string) string {
+	if k.file {
+		commands = k.viaFiles(commands)
+	}
+
+	return passthrough(commands)
+}
+
+// sentFile is an image file written for the terminal, and when.
+type sentFile struct {
+	path string
+	at   time.Time
+}
+
+// viaFiles has the terminal read each image commands send from a temporary
+// file (t=t), which it deletes once read, in place of the payload in the
+// commands: a frame of a browser is ~100 KB of base64 inline, which every
+// layer on the way (tmux, the terminal's parser) handles byte by byte, and
+// ~100 bytes this way, as the terminal gets it from terminal-browser with no
+// pando between. A command that sends no image, and an image whose file is
+// not written, go as they came.
+func (k *kittyOut) viaFiles(commands string) string {
+	k.forgetSent(time.Now().Add(-kittyFileKeep))
+
+	var out, inline, payload strings.Builder
+
+	keys := ""
+
+	for command := range strings.SplitAfterSeq(commands, "\x1b\\") {
+		body := strings.TrimSuffix(strings.TrimPrefix(command, "\x1b_G"), "\x1b\\")
+		control, data, _ := strings.Cut(body, ";")
+		fields := strings.Split(control, ",")
+
+		if keys == "" && !slices.Contains(fields, "a=T") {
+			out.WriteString(command)
+
+			continue
+		}
+
+		if keys == "" {
+			keys = control
+		}
+
+		inline.WriteString(command)
+		payload.WriteString(data)
+
+		if slices.Contains(fields, "m=1") { // more chunks follow
+			continue
+		}
+
+		out.WriteString(k.viaFile(keys, payload.String(), inline.String()))
+		keys = ""
+
+		inline.Reset()
+		payload.Reset()
+	}
+
+	out.WriteString(inline.String()) // an image whose last chunk did not come
+
+	return out.String()
+}
+
+// viaFile is the command that has the terminal read an image of the keys
+// from a file holding the payload, base64 in the commands inline, which it
+// falls back to.
+func (k *kittyOut) viaFile(keys, payload, inline string) string {
+	data, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		return inline
+	}
+
+	path, err := writeImageFile(data)
+	if err != nil {
+		return inline
+	}
+
+	k.sent = append(k.sent, sentFile{path, time.Now()})
+	fields := slices.DeleteFunc(strings.Split(keys, ","), func(field string) bool { return strings.HasPrefix(field, "m=") })
+	name := base64.StdEncoding.EncodeToString([]byte(path))
+
+	return "\x1b_G" + strings.Join(append(fields, "t=t"), ",") + ";" + name + "\x1b\\"
+}
+
+// forgetSent removes the image files written before cutoff: the terminal
+// deleted those it read.
+func (k *kittyOut) forgetSent(cutoff time.Time) {
+	kept := k.sent[:0]
+
+	for _, file := range k.sent {
+		if file.at.After(cutoff) {
+			kept = append(kept, file)
+
+			continue
+		}
+
+		_ = os.Remove(file.path) // gone once the terminal read it
+	}
+
+	k.sent = kept
+}
+
+// writeImageFile writes data to a new temporary file a terminal reads an
+// image from and deletes (t=t): kitty and Ghostty take one only in a
+// temporary directory and with tty-graphics-protocol in its name.
+func writeImageFile(data []byte) (string, error) {
+	f, err := os.CreateTemp("", "pando-tty-graphics-protocol-*")
+	if err != nil {
+		return "", err
+	}
+
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+
+	if err != nil {
+		_ = os.Remove(f.Name()) // half written: no terminal gets its name
+
+		return "", err
+	}
+
+	return f.Name(), nil
+}
+
+// passthrough wraps kitty commands for the terminal tmux runs in, as many in
+// one passthrough as passthroughMax lets: tmux resets the terminal's cursor
+// and mouse modes after each, outside a synchronized update, which shows as
+// flicker hundreds of times a second when every 4 KB chunk of a frame came
+// in its own. It needs tmux's allow-passthrough on, and passes the
+// placeholder cells on as text.
 func passthrough(commands string) string {
 	if os.Getenv("TMUX") == "" {
 		return commands
 	}
 
-	var wrapped strings.Builder
+	var wrapped, group strings.Builder
 
-	for command := range strings.SplitAfterSeq(commands, "\x1b\\") {
-		if command != "" {
-			wrapped.WriteString("\x1bPtmux;" + strings.ReplaceAll(command, "\x1b", "\x1b\x1b") + "\x1b\\")
+	flush := func() {
+		if group.Len() > 0 {
+			wrapped.WriteString("\x1bPtmux;" + group.String() + "\x1b\\")
+			group.Reset()
 		}
 	}
+
+	for command := range strings.SplitAfterSeq(commands, "\x1b\\") {
+		escaped := strings.ReplaceAll(command, "\x1b", "\x1b\x1b")
+		if group.Len()+len(escaped) > passthroughMax {
+			flush()
+		}
+
+		group.WriteString(escaped)
+	}
+
+	flush()
 
 	return wrapped.String()
 }

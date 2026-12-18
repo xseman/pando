@@ -95,8 +95,13 @@ Events are notifications; the client re-reads what changed: `sessions` →
   `graphics` is the commands that give its own terminal the images changed
   since (`a=T,U=1` under the placeholder's id, or a delete), `graphics_next`
   the next `graphics_from`. The TUI learns what its terminal draws from a
-  graphics query and `CSI 16 t` at its start, and writes the commands out as
-  they are, in a tmux passthrough under tmux (`allow-passthrough on`). An
+  graphics query and `CSI 16 t` at its start. A terminal that also reads an
+  image from a temporary file of this machine (a second query, `t=t`; none
+  over SSH) gets each image as a file it deletes once read, ~100 bytes of
+  output for a frame instead of its base64; files it never reads go after
+  5 s. Under tmux (`allow-passthrough on`) the commands go in as few
+  passthroughs as fit 256 KiB: tmux resets the cursor and mouse modes after
+  each. An
   app is told its images are drawn (`a=q`, and its cell by `CSI 14 t` and
   `16 t`) while a client asked that way within the last minute; the TUI asks
   every 30 s for the sessions on screen. Inline images shown at once only

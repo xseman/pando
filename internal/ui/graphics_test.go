@@ -7,9 +7,11 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -22,6 +24,7 @@ import (
 // draws them and how large its cell is, and passes on what comes, once.
 func TestKittyImages(t *testing.T) {
 	t.Setenv("TMUX", "")
+	t.Setenv("TMPDIR", t.TempDir()) // the file query's file, which no terminal reads here
 
 	m := testModel(t)
 	commands := "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,s=30,v=40,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\"
@@ -58,14 +61,83 @@ func TestKittyImages(t *testing.T) {
 		t.Errorf("the next screen asks from %d, want 4", asks.GraphicsFrom)
 	}
 
-	// tmux hands a command on only inside a passthrough, its ESCs doubled.
+	// tmux hands a command on only inside a passthrough, its ESCs doubled:
+	// one for a frame's chunks, as tmux resets the terminal after each.
 	t.Setenv("TMUX", "/tmp/tmux-1000/default,1,0")
 
 	msg = screenMsg{id: "s1", scr: proto.Screen{Graphics: commands, GraphicsNext: 5}}
 	raw, _ = m.kitty.draw(&msg)().(tea.RawMsg)
 
-	if want := "\x1bPtmux;\x1b\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,s=30,v=40,m=1;AAAA\x1b\x1b\\\x1b\\\x1bPtmux;\x1b\x1b_Gm=0;BBBB\x1b\x1b\\\x1b\\"; raw.Msg != want {
+	if want := "\x1bPtmux;\x1b\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,s=30,v=40,m=1;AAAA\x1b\x1b\\\x1b\x1b_Gm=0;BBBB\x1b\x1b\\\x1b\\"; raw.Msg != want {
 		t.Errorf("under tmux the terminal is written %q, want %q", raw.Msg, want)
+	}
+}
+
+// TestKittyImagesViaFiles: a terminal on this machine that answers the file
+// query reads each image from a temporary file, which it deletes, in place
+// of the payload inline; a delete, and an image with no file, go as they came.
+func TestKittyImagesViaFiles(t *testing.T) {
+	t.Setenv("TMUX", "")
+	t.Setenv("TMPDIR", t.TempDir())
+
+	m := testModel(t)
+	_, cmd := m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyProbe}, Payload: []byte("OK")})
+
+	var query string
+
+	for _, msg := range runAll(cmd) {
+		if raw, ok := msg.(tea.RawMsg); ok && strings.Contains(fmt.Sprint(raw.Msg), "a=q,t=t") {
+			query = fmt.Sprint(raw.Msg)
+		}
+	}
+
+	probe := m.kitty.probe
+	if want := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(probe))); query != want {
+		t.Fatalf("the terminal is asked %q, want %q", query, want)
+	}
+
+	if mustRead(t, probe) != "\x00\x00\x00" {
+		t.Fatal("the query's file holds no pixel")
+	}
+
+	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyFileProbe}, Payload: []byte("OK")})
+
+	if !m.kitty.file {
+		t.Fatal("a terminal that read the file gets images inline")
+	}
+
+	if _, err := os.Stat(probe); !os.IsNotExist(err) {
+		t.Errorf("the query's file is left over: %v", err)
+	}
+
+	frame := base64.StdEncoding.EncodeToString([]byte("pixels of one frame"))
+	remove := "\x1b_Ga=d,d=I,i=17,q=2\x1b\\"
+	commands := remove + "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,o=z,m=1;" + frame[:8] + "\x1b\\\x1b_Gm=0;" + frame[8:] + "\x1b\\"
+	msg := screenMsg{id: "s1", scr: proto.Screen{Graphics: commands}}
+	raw, _ := m.kitty.draw(&msg)().(tea.RawMsg)
+
+	rest, ok := strings.CutPrefix(fmt.Sprint(raw.Msg), remove+"\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,o=z,t=t;")
+	if !ok {
+		t.Fatalf("the terminal is written %q, want the delete and the image from a file", raw.Msg)
+	}
+
+	name, _ := base64.StdEncoding.DecodeString(strings.TrimSuffix(rest, "\x1b\\"))
+	if got := mustRead(t, string(name)); got != "pixels of one frame" {
+		t.Fatalf("the image's file holds %q, want the frame", got)
+	}
+
+	broken := "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,m=0;not base64!\x1b\\"
+	msg = screenMsg{id: "s1", scr: proto.Screen{Graphics: broken}}
+	raw, _ = m.kitty.draw(&msg)().(tea.RawMsg)
+
+	if raw.Msg != broken {
+		t.Errorf("an image whose payload decodes to no file is written %q, want it inline", raw.Msg)
+	}
+
+	m.kitty.forgetSent(time.Now())
+
+	if _, err := os.Stat(string(name)); !os.IsNotExist(err) {
+		t.Errorf("an image file the terminal did not read is left over: %v", err)
 	}
 }
 
@@ -74,6 +146,7 @@ func TestKittyImages(t *testing.T) {
 // file's format, and shown in placeholder cells fitted to the editor.
 func TestFileImage(t *testing.T) {
 	t.Setenv("TMUX", "")
+	t.Setenv("TMPDIR", t.TempDir()) // the file query's file, which no terminal reads here
 
 	m := testModelSized(t, 100, 30)
 

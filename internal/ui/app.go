@@ -417,6 +417,8 @@ func Run(dir, open string) error {
 	}()
 
 	_, err = tea.NewProgram(m, tea.WithEnvironment(proto.WithoutNoColor(os.Environ())), tea.WithOutput(defaultCursor{os.Stdout})).Run()
+	m.kitty.forgetSent(time.Now()) // the terminal read those it ever will
+	m.kitty.forgetProbe()
 
 	return err
 }
@@ -2399,14 +2401,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.fetchScreen(), m.kitty.ask()) // a new font size resizes the window too
 
 	case uv.KittyGraphicsEvent, uv.CellSizeEvent:
+		askFile := m.kitty.askFile(msg)
 		if m.kitty.answered(msg) {
-			cmd := m.fetchScreen()
+			cmd := tea.Batch(askFile, m.fetchScreen())
 			m.eachGroup(func() { cmd = tea.Batch(cmd, m.pv.showImage(m)) }) // an image file opened before the terminal answered
 
 			return m, cmd
 		}
 
-		return m, nil
+		return m, askFile
 
 	case tea.KeyboardEnhancementsMsg:
 		m.ambiguous = !msg.SupportsKeyDisambiguation()
@@ -2779,7 +2782,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		})
 
-		return m, tea.Raw(passthrough(msg.commands))
+		return m, tea.Raw(m.kitty.write(msg.commands))
 
 	case indexMsg:
 		if msg.ws == m.ws {
