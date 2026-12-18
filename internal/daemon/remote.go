@@ -520,7 +520,7 @@ func hereSession(host string, s proto.Session) proto.Session {
 // routed are the methods whose params name a session or a path that a
 // host's daemon answers for: id, to, parent, workspace, path, project.
 var routed = map[string]bool{
-	"session.get": true, "session.kill": true, "session.rename": true, "session.move": true, "session.sleep": true,
+	"session.get": true, "session.kill": true, "session.rename": true, "session.flag": true, "session.move": true, "session.sleep": true,
 	"session.wake": true, "session.profile": true, "session.input": true, "session.screen": true, "session.read": true,
 	"session.wait": true, "session.new": true,
 	"workspace.new": true, "workspace.remove": true, "workspace.move": true, "project.add": true, "project.remove": true,

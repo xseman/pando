@@ -120,7 +120,7 @@ func machineBrief(mc machine) seg {
 	}
 
 	switch state {
-	case "blocked", "running", "limit", "done":
+	case "blocked", "running", "limit", "done", "flag":
 		_, c := sessionGlyph(top)
 		return sg(strconv.Itoa(n)+" "+state, fg(c))
 	}

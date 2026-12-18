@@ -195,7 +195,7 @@ it (`endTerm`). The API still lists every session.
 ```text
 ▾ ⠋ repo +⎇ New Worktree ⊙  project: most demanding session's glyph (· none), button (hover), its pin at the right end (hover, lit once pinned; before a folded one's count)
    ⌂ main + New Session  ↺ Resume ▥    the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit is left out)
-   ├─ ⠋ claude · fix   running ⇆ ✕     ⇆ Move to Profile where it can move, ✕ kills it (hover)
+   ├─ ⠋ claude · fix running ⇆ ◆ ✕     ⇆ Move to Profile where it can move, ◆ flags it (f), ✕ kills it (hover)
    │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
    │  ∞ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
    └─ ○ shell            3h   idle since (shortAgo); a shell running an agent says shell, other states their word
@@ -282,7 +282,8 @@ table is in [usage.md](usage.md#sessions)). `limit` is `idle` with
 `HitLimit` (`limited`), shown as `limit` and when it resets (`limitWord`:
 the time within a day, else the date), its message in the row's tip;
 `done` is `idle` with
-`attention`, `watch` is `idle` with `Schedules`, whatever its `attention`; an `exited` row is a failure, shown as `exit N`.
+`attention`, `flag` is one the user flagged (`Flagged`, kept by the
+daemon), asleep too, until the flag comes off, `watch` is `idle` with `Schedules`, whatever its `attention`; an `exited` row is a failure, shown as `exit N`.
 A `Mode` (a permission mode not its profile's) goes before the status,
 dimmed; `bypass` is left out.
 
@@ -298,12 +299,12 @@ dimmed; `bypass` is left out.
   a shell's screen reads like an agent's, so a server's logs would show as
   working. A browser's tab draws none either: its frames read as working,
   and the page shows its own loading.
-- `session_highlight` tints blocked, exited, limit and done tabs (`sessionTint`),
+- `session_highlight` tints blocked, exited, limit, done and flag tabs (`sessionTint`),
   and their Sessions rows in the tint's soft shade, the status on a plate in
   the symbol's color; a row asleep, and a project with nothing awake, is grey;
   the tint pulses until the session is clicked or shown in the focused
   group (`pulses`); shown in another group it pulses on that group's frame.
-  The plate says `input`, `limit 15:00`, `done` or `exit N`, bold on the pulse's beat; the
+  The plate says `input`, `limit 15:00`, `done`, `flag` or `exit N`, bold on the pulse's beat; the
   selection and the row under the pointer keep their own background.
   `"steady"` drops the pulse, `"off"` the tint and the plate.
 - The session on screen has the accent's `▎` in its row's first cell and
@@ -364,7 +365,7 @@ dimmed; `bypass` is left out.
   in the first 30 s after a reconnect, a restarted daemon's agents coming back
   (`resumeGrace`).
 - `alt+t` opens quick open on its Sessions tab (`sessionTree`), with
-  `@blocked`, `@limit`, `@running`, `@shell`, `@done`, `@watch`, `@idle`, `@exited`, `@asleep`
+  `@blocked`, `@limit`, `@running`, `@shell`, `@done`, `@flag`, `@watch`, `@idle`, `@exited`, `@asleep`
   and `!agent` filters.
 - `alt+a` opens the next session waiting on you (`alarms`): blocked, then
   stopped at a plan limit, then ended with an error, then finished unseen,

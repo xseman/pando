@@ -3588,7 +3588,7 @@ func TestSessionNames(t *testing.T) {
 
 	m.Update(tea.MouseClickMsg{X: m.mainX() + tabs[0].x + 1, Y: 0, Button: tea.MouseRight})
 
-	if m.modal == nil || !slices.Equal(labels(m), []string{"Rename…", "", "Sleep Session", "Kill Session…"}) {
+	if m.modal == nil || !slices.Equal(labels(m), []string{"Rename…", "Flag to Come Back To", "", "Sleep Session", "Kill Session…"}) {
 		t.Fatalf("tab menu %+v", m.modal)
 	}
 
@@ -4562,11 +4562,12 @@ func TestSpacesKillButton(t *testing.T) {
 		t.Fatalf("no ✕ off the pointer: %q", l)
 	}
 
-	kill := m.ag.actions(m, rows[i], w)[0]
+	acts := m.ag.actions(m, rows[i], w)
+	kill := acts[len(acts)-1]
 	x, y := m.colRect(m.colOf(viewAgents)).x+kill.x+1, m.bodyTop(viewAgents)+i
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
-	if l := line(); !strings.HasSuffix(l, "idle "+icClose.s()) || m.tip != "Kill Session…  x" {
+	if l := line(); !strings.HasSuffix(l, "idle "+icFlag.s()+"  "+icClose.s()) || m.tip != "Kill Session…  x" {
 		t.Fatalf("the hovered row ends in its ✕, its tip under the pointer: %q, tip %q", l, m.tip)
 	}
 
@@ -4585,7 +4586,8 @@ func TestSpacesKillButton(t *testing.T) {
 
 	m.Update(sessionsMsg(ss))
 
-	kill = m.ag.actions(m, m.ag.rows(m)[i], w-1)[0]
+	acts = m.ag.actions(m, m.ag.rows(m)[i], w-1)
+	kill = acts[len(acts)-1]
 	click(m, m.colRect(m.colOf(viewAgents)).x+kill.x, y, tea.MouseLeft)
 
 	if m.modal == nil {
@@ -4653,6 +4655,62 @@ func TestSpacesSchedules(t *testing.T) {
 	s1.Status = "blocked"
 	if sessionState(s1) != "blocked" {
 		t.Fatal("a question it asks still does")
+	}
+}
+
+// TestSpacesFlag is a session flagged to come back to: tinted as done, opened
+// or asleep, until the flag comes off.
+func TestSpacesFlag(t *testing.T) {
+	m := testModel(t)
+	m.sessions[0].Agent = "claude"
+	s1 := m.sessions[0]
+	s1.Status, s1.Flagged = "idle", true
+	m.Update(sessionsMsg{s1})
+	showView(m, viewAgents)
+
+	rows := m.ag.rows(m)
+	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == "s1" })
+	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
+
+	if l := ansi.Strip(lines[i]); !strings.Contains(l, "◆ ") || !strings.HasSuffix(strings.TrimRight(l, " "), " flag") {
+		t.Fatalf("the flagged session's row: %q", l)
+	}
+
+	m.sess = ""
+	if tint, _ := sessionTint(s1); tint == nil || len(m.alarms()) != 0 {
+		t.Fatal("a flagged session is tinted, and alt+a passes it by: opening it does not unflag it")
+	}
+
+	s1.Status = "asleep"
+	m.Update(sessionsMsg{s1})
+
+	if sessionState(s1) != "flag" || !m.awake()[m.projectOf(s1.Workspace)] {
+		t.Fatal("asleep, it is still flagged and keeps its project on top")
+	}
+
+	s1.Status, s1.Schedules = "idle", []proto.Schedule{{Every: "5m", Prompt: "check"}}
+	if sessionState(s1) != "flag" {
+		t.Fatal("between a job's runs, it is still flagged")
+	}
+
+	s1.Schedules = nil
+	m.Update(sessionsMsg{s1})
+
+	s1.Status = "running"
+	if sessionState(s1) != "running" {
+		t.Fatal("at work, it shows working")
+	}
+
+	m.sessions[0].Status = "idle"
+
+	acts := m.ag.actions(m, m.ag.rows(m)[i], m.bodyW(viewAgents))
+	if len(acts) < 2 || acts[len(acts)-2].g != icFlag || acts[len(acts)-2].tip != "Remove Flag  f" {
+		t.Fatalf("the row's buttons: %+v", acts)
+	}
+
+	_ = acts[len(acts)-2].run(m) // the daemon call fails without one; the row turns at once
+	if m.sessions[0].Flagged || sessionState(m.sessions[0]) != "idle" {
+		t.Fatal("the flag comes off")
 	}
 }
 

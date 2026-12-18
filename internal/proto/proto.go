@@ -106,7 +106,7 @@ type Settings struct {
 	SpSort    string              `json:"spaces_sort" toml:"spaces_sort"`                 // sessions by "created" or "updated"
 	SpGroup   string              `json:"spaces_group" toml:"spaces_group"`               // Sessions rows: "workspace" (the project tree), "project" (a project's sessions in one list), "time" (Today, Yesterday, …) or "state" (Blocked, Working, …)
 	SpProj    string              `json:"spaces_project_sort" toml:"spaces_project_sort"` // Sessions projects in their "manual" order or by "updated" (their sessions' last output)
-	SpHide    []string            `json:"spaces_hide" toml:"spaces_hide"`                 // session states Sessions leaves out: blocked, limit, running, done, watch, idle, asleep, exited
+	SpHide    []string            `json:"spaces_hide" toml:"spaces_hide"`                 // session states Sessions leaves out: blocked, limit, running, done, flag, watch, idle, asleep, exited
 	Sleep     int                 `json:"sleep_after" toml:"sleep_after"`                 // minutes an idle session goes unused before it is put to sleep; 0 never
 	// Profiles is per agent preset what a new session of it can run with:
 	// profile name to KEY=VALUE, such as CLAUDE_CONFIG_DIR=~/.claude-work.
@@ -317,6 +317,9 @@ type SessionSpec struct {
 	// held, the spec kept so session.wake brings its agent back, as a restart
 	// would. A restarted daemon leaves it asleep.
 	Asleep bool `json:"asleep,omitempty"`
+	// Flagged is a session the user marked to come back to: Sessions tints
+	// it as one that needs them until the flag is taken off, opened or not.
+	Flagged bool `json:"flagged,omitempty"`
 	// Title and Program are Session's, as they were when it went to sleep:
 	// nothing runs to say them again after a restart, and they name it.
 	// Session's own fields hide these on the wire.

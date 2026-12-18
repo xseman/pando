@@ -423,14 +423,16 @@ func TestMoveHost(t *testing.T) {
 	mustWrite(t, filepath.Join(base, "projects", "-0copy", "conv-m.jsonl"), "stale\n") // a copy's, sorting first in C and en_US
 	mustWrite(t, filepath.Join(base, "projects", claudeProject(wt), "conv-m", "subagents", "x.json"), "{}\n")
 
+	call(t, "session.flag", map[string]any{"id": s.ID, "flagged": true}, nil)
+
 	var moved proto.Session
 	call(t, "session.host", proto.SessionHostParams{ID: s.ID, Host: "box"}, &moved)
 
 	host, rid := proto.SplitHost(moved.ID)
 	wtB := filepath.Join(homeB, "wt", "feat")
 
-	if host != "box" || moved.Workspace != "box:"+wtB || moved.Name != "mover" {
-		t.Fatalf("moved to %s in %s named %q", moved.ID, moved.Workspace, moved.Name)
+	if host != "box" || moved.Workspace != "box:"+wtB || moved.Name != "mover" || !moved.Flagged {
+		t.Fatalf("moved to %s in %s named %q, flagged %v", moved.ID, moved.Workspace, moved.Name, moved.Flagged)
 	}
 
 	waitFor(t, "the conversation to go on on box", func() bool {
@@ -607,6 +609,10 @@ sending:
 
 	if want := "mover" + strings.TrimPrefix(branch, "feat"); copied.Name != want { // the name stays the moved session's, for its way back
 		t.Fatalf("the copy is named %q, want %q", copied.Name, want)
+	}
+
+	if copied.Flagged {
+		t.Fatal("the copy took the flag: it stays on the session copied")
 	}
 
 	if got := gitOut(copied.Workspace, "status", "--porcelain"); got != "M  a.txt\n M b.txt\n?? new.txt" {

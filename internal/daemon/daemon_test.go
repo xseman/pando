@@ -334,6 +334,7 @@ func TestDaemon(t *testing.T) {
 	}
 
 	call(t, "session.rename", map[string]string{"id": s.ID, "name": " build "}, nil)
+	call(t, "session.flag", map[string]any{"id": s.ID, "flagged": true}, nil)
 
 	// Shifted letters arrive as text; OSC 11 queries get the client's colors.
 	// `read -d` and $'\a' are bash builtins, so this session names bash rather
@@ -402,7 +403,7 @@ func TestDaemon(t *testing.T) {
 	var ss []proto.Session
 	call(t, "session.list", nil, &ss)
 
-	if len(ss) != 1 || ss[0].ID != s.ID || ss[0].Workspace != ws.Path || ss[0].Name != "build" {
+	if len(ss) != 1 || ss[0].ID != s.ID || ss[0].Workspace != ws.Path || ss[0].Name != "build" || !ss[0].Flagged {
 		t.Fatalf("after restart sessions = %+v", ss)
 	}
 

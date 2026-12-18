@@ -1767,22 +1767,25 @@ func (m *Model) hideSession() tea.Cmd {
 // sessionTitleMenu is the session title's right click menu.
 func (m *Model) sessionTitleMenu() tea.Cmd {
 	id := m.sess
-	if id == "" {
+
+	s := m.session(id)
+	if s == nil {
 		return nil
 	}
 
 	end := []item{{label: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.hideSession() }}}
-	if s := m.session(id); s != nil && !m.harness(*s) {
+	if !m.harness(*s) {
 		end = []item{{label: "Close", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(id), m.hideSession()) }}}
 	}
 
-	if s := m.session(id); s != nil && canSleep(*s) {
+	if canSleep(*s) {
 		end = append(end, item{label: "Sleep Session", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 	}
 
 	return m.menuOf(menuGroups(
 		[]item{
 			{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
+			{label: flagLabel(*s), run: func(m *Model) tea.Cmd { return m.flagSession(id) }},
 		},
 		append(end,
 			item{label: "Kill Session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},

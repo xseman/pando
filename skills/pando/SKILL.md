@@ -46,7 +46,7 @@ pando help
 
 A command that answers prints JSON, except `pando session read` (the screen
 as text) and `pando project ls` (one path per line); one that only acts
-(`kill`, `sleep`, `rename`, `move`, `rm`, `switch`, `send`, `keys`) prints
+(`kill`, `sleep`, `rename`, `flag`, `move`, `rm`, `switch`, `send`, `keys`) prints
 nothing and fails with an error. Read ids and state out of those responses;
 never guess them.
 
@@ -315,8 +315,9 @@ by id. Hit exactly that session:
 
 1. **Find.** Join `session ls` (its `workspace` path) with `ws ls` (that
    path's `project`, shown by basename, and `branch`). Match the label against
-   `name`, `agent`, `program` and `title`; Sessions' done is `idle`, unseen, and its
-   watch is `idle` with `schedules`.
+   `name`, `agent`, `program` and `title`; Sessions' done is `idle`, unseen, its
+   watch is `idle` with `schedules`, and its flag is `flagged`: the user
+   marked it to come back to (`session flag`, `unflag`).
    From here on use the `id`.
 2. **Prove.** Exactly one candidate; not `$PANDO_SESSION`; `program` not a
    shell (`bash`, `zsh`, `fish`…), which would run the text as a command —
@@ -396,7 +397,7 @@ report written in this turn's text ahead of the call.
 
 ## Safety
 
-- Do not kill, rename, move, put to sleep or send input to a session you did
+- Do not kill, rename, flag, move, put to sleep or send input to a session you did
   not create, and to `$PANDO_SESSION` only as _Moving yourself_ and _Closing
   yourself_ say. Killing a session also kills the shells started with it as
   parent (`--agent terminal --parent ID`), so a kill can take more than one

@@ -977,7 +977,7 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 		c = pal.errc
 	case "limit":
 		c = pal.warn
-	case "done":
+	case "done", "flag":
 		c = pal.attention
 	default:
 		return nil, false

@@ -965,6 +965,17 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 
 		return nil, d.renameSession(p.ID, strings.TrimSpace(p.Name))
 
+	case "session.flag":
+		p, err := parse[struct {
+			ID      string
+			Flagged bool
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+
+		return nil, d.flagSession(p.ID, p.Flagged)
+
 	case "session.move":
 		p, err := parse[proto.SessionMoveParams](raw)
 		if err != nil {
@@ -1624,6 +1635,26 @@ func (d *Daemon) renameSession(id, name string) error {
 
 	s.mu.Lock()
 	s.spec.Name = name
+	s.mu.Unlock()
+
+	err = d.save()
+	d.mu.Unlock()
+	d.broadcast(proto.Event{Kind: "sessions"})
+
+	return err
+}
+
+// flagSession puts the user's flag on a session, or takes it off; it is kept
+// across restarts.
+func (d *Daemon) flagSession(id string, flagged bool) error {
+	s, err := d.session(id)
+	if err != nil {
+		return err
+	}
+
+	d.mu.Lock()
+	s.mu.Lock()
+	s.spec.Flagged = flagged
 	s.mu.Unlock()
 
 	err = d.save()

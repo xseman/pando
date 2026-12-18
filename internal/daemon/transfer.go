@@ -1028,6 +1028,10 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 		s.Name = name // a session there has the name already: this one goes without
 	}
 
+	if info.Flagged && !copied && to.call("session.flag", map[string]any{"id": s.ID, "flagged": true}, nil) == nil {
+		s.Flagged = true // a copy leaves the flag on the session it came from
+	}
+
 	if to.host != "" {
 		s = hereSession(to.host, s)
 	}

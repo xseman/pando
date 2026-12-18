@@ -68,7 +68,7 @@ Methods (`Daemon.dispatch`; `subscribe` in `Daemon.handle`):
 - projects: `project.add` `project.remove` `project.move`
 - worktrees: `workspace.list` `workspace.new` `workspace.remove` `workspace.move`
 - sessions: `session.new` `session.get` `session.list` `session.kill`
-  `session.rename` `session.move` `session.sleep` `session.wake`
+  `session.rename` `session.flag` `session.move` `session.sleep` `session.wake`
   `session.profile` `session.input` `session.screen` `session.read`
   `session.wait`
 - updates: `update.status` `update.check` `update.install`

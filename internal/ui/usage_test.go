@@ -383,15 +383,15 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("move picker %+v", m.modal)
 	}
 
-	// The session's row offers the same profiles on hover, before its ✕, as
-	// a dropdown at the pointer.
+	// The session's row offers the same profiles on hover, before its flag
+	// and its ✕, as a dropdown at the pointer.
 	m.modal = nil
 	rows := m.ag.rows(m)
 	sess := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
 	w := m.bodyW(viewAgents)
 
 	acts := m.ag.actions(m, rows[sess], w)
-	if len(acts) != 2 || acts[0].g != icProfile || acts[1].g != icClose || acts[0].x+acts[0].w != acts[1].x {
+	if len(acts) != 3 || acts[0].g != icProfile || acts[1].g != icFlag || acts[2].g != icClose || acts[0].x+acts[0].w != acts[1].x || acts[1].x+acts[1].w != acts[2].x {
 		t.Fatalf("a movable session's buttons %+v", acts)
 	}
 
@@ -437,7 +437,7 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatal("a session with no conversation known can be moved")
 	}
 
-	if acts := m.ag.actions(m, m.ag.rows(m)[sess], w); len(acts) != 1 || acts[0].g != icClose {
+	if acts := m.ag.actions(m, m.ag.rows(m)[sess], w); len(acts) != 2 || acts[0].g != icFlag || acts[1].g != icClose {
 		t.Fatalf("an unmovable session's buttons %+v", acts)
 	}
 }

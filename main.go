@@ -51,6 +51,7 @@ const usage = `pando — terminal sidebar with agent sessions
   pando session new [--agent NAME] [--ws PATH] [--name NAME] [--parent ID] [--wait] [-- CMD...]
   pando session ls | get ID | kill ID | switch ID | rename ID [NAME...] | move ID OTHER
   pando session sleep ID | wake ID   stop its process to free memory | bring its agent back
+  pando session flag ID | unflag ID  keep it tinted in Sessions to come back to | stop
   pando session profile ID NAME [--send TEXT]   move its agent to profile NAME, then submit TEXT
   pando session host ID HOST|local [--copy] [--check]
                                 move it to a machine in hosts, or back here, with its
@@ -82,7 +83,7 @@ guide to doing it well. Read it before the first call.
 API methods: ping state.get state.set draft.list draft.set project.add
 project.remove project.move workspace.list workspace.new workspace.remove
 workspace.move focus session.new session.get session.list session.kill
-session.rename session.move session.sleep session.wake session.profile
+session.rename session.flag session.move session.sleep session.wake session.profile
 session.host session.input session.screen session.read session.wait usage.get
 usage.refresh update.status update.check update.install host.list subscribe
 shutdown
@@ -609,6 +610,8 @@ func session(rest []string) error {
 
 		return printJSON("session.host", proto.SessionHostParams{ID: pos[0], Host: pos[1], Copy: *copySession, Check: *checkHost})
 
+	case "flag", "unflag":
+		return proto.Call("session.flag", map[string]any{"id": arg(pos, 0, ""), "flagged": rest[0] == "flag"}, nil)
 	case "rename": // no name: named by what runs in it again
 		return proto.Call("session.rename", map[string]string{"id": arg(pos, 0, ""), "name": strings.Join(pos[min(1, len(pos)):], " ")}, nil)
 	case "move", "mv":
@@ -700,7 +703,7 @@ func session(rest []string) error {
 		return nil
 	}
 
-	return errors.New("session new | ls | get | kill | sleep | wake | switch | rename | send | keys | wait | read")
+	return errors.New("session new | ls | get | kill | sleep | wake | switch | rename | flag | unflag | send | keys | wait | read")
 }
 
 func serve() error {

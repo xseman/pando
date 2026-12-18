@@ -517,7 +517,7 @@ func (m *Model) awake() map[string]bool {
 	out := map[string]bool{}
 
 	for _, s := range m.mainSessions() {
-		if s.Status != "asleep" || s.ID == m.sess {
+		if !dozing(s) || s.ID == m.sess {
 			out[m.projectOf(s.Workspace)] = true
 		}
 	}
@@ -1110,7 +1110,7 @@ func shortAgo(t, now time.Time) string {
 // running until it is opened.
 func sessionGlyph(s proto.Session) (string, color.Color) {
 	switch {
-	case s.Status == "asleep":
+	case dozing(s):
 		return "◌ ", pal.ignored
 	case s.Status == "blocked":
 		return "× ", pal.errc
@@ -1122,10 +1122,12 @@ func sessionGlyph(s proto.Session) (string, color.Color) {
 		return "✕ ", pal.ignored
 	case limited(s):
 		return "⊘ ", pal.warn
-	case watching(s):
+	case watching(s) && !s.Flagged:
 		return "∞ ", pal.accent
 	case s.Attention:
 		return "✓ ", pal.attention
+	case s.Flagged:
+		return "◆ ", pal.attention
 	}
 
 	return "○ ", pal.ok
@@ -1193,21 +1195,30 @@ func (m *Model) spinLater() tea.Cmd {
 
 // sessionState names what a session's symbol says: blocked, running,
 // asleep, exited, limit (stopped at a plan limit), watch (idle between the
-// runs of a recurring job), done (finished unseen) or idle.
+// runs of a recurring job), done (finished unseen), flag (flagged by the
+// user, asleep or between a job's runs too, so it keeps reminding) or idle.
 func sessionState(s proto.Session) string {
 	switch {
-	case s.Status == "blocked", s.Status == "running", s.Status == "asleep", s.Status == "exited":
+	case s.Status == "blocked", s.Status == "running", s.Status == "exited":
 		return s.Status
 	case limited(s):
 		return "limit"
-	case watching(s):
+	case watching(s) && !s.Flagged:
 		return "watch"
-	case s.Attention:
+	case s.Attention && s.Status != "asleep":
 		return "done"
+	case s.Flagged:
+		return "flag"
+	case s.Status == "asleep":
+		return s.Status
 	}
 
 	return "idle"
 }
+
+// dozing reports a session asleep with no flag on it: it steps back, grey,
+// and does not keep its project on top. A flagged one keeps reminding.
+func dozing(s proto.Session) bool { return s.Status == "asleep" && !s.Flagged }
 
 // watching reports a session between two runs of a recurring job its agent
 // set up: each run ends by itself, so its end is no news.
@@ -1240,7 +1251,7 @@ func sessionTint(s proto.Session) (tint, soft color.Color) {
 		return pal.blockedBg, pal.blockedSoftBg
 	case "limit":
 		return pal.limitBg, pal.limitSoftBg
-	case "done":
+	case "done", "flag":
 		return pal.doneBg, pal.doneSoftBg
 	}
 
@@ -1327,9 +1338,9 @@ func sessionRank(s proto.Session) int {
 		return 1
 	case s.Status == "running":
 		return 2
-	case watching(s):
+	case watching(s) && !s.Flagged:
 		return 4
-	case s.Attention:
+	case s.Attention, s.Flagged && s.Status != "exited":
 		return 3
 	case s.Status == "idle":
 		return 5
@@ -1470,7 +1481,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			}
 
 			nameSt := base.Bold(open) // folded, a step under the open ones
-			if bg == nil && len(ss) > 0 && !slices.ContainsFunc(ss, func(s proto.Session) bool { return s.Status != "asleep" }) {
+			if bg == nil && len(ss) > 0 && !slices.ContainsFunc(ss, func(s proto.Session) bool { return !dozing(s) }) {
 				nameSt = dim // nothing awake in it: it steps back with its sessions
 			}
 
@@ -1551,10 +1562,13 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		if m.flat() { // one list under its project: no worktree to hang off
 			conn = "  "
 		}
-		// The row under the pointer ends in its ✕.
-		acts := a.actions(m, r, rw)
+		// The row under the pointer ends in its ✕; no other row draws buttons.
+		var acts []rowAction
+		if y == hover {
+			acts = a.actions(m, r, rw)
+		}
+
 		btn, onButton := hit(acts, mx)
-		onButton = onButton && y == hover
 
 		gutter := sg("   ", plain)
 
@@ -1570,7 +1584,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		// selection and the row under the pointer keep their own colors.
 		tint, soft := sessionTint(r.s)
 		needs := tint != nil && m.st.Settings.SessHi != "off"
-		quiet := r.s.Status == "asleep" && bg == nil
+		quiet := dozing(r.s) && bg == nil
 
 		nameSt, titleSt, lead := base, dim, []seg{gutter}
 
@@ -1597,7 +1611,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			status = "input"
 		case state == "limit":
 			status = limitWord(r.s, time.Now())
-		case state == "done", state == "watch":
+		case state == "done", state == "watch", state == "flag":
 			status = state
 		case r.s.Status == "exited":
 			status = fmt.Sprintf("exit %d", r.s.ExitCode)
@@ -1792,7 +1806,7 @@ const resumeGrace = 30 * time.Second
 // lacks is picked, so it stays on top for pickFor.
 func (a *agents) unfoldRunning(m *Model, prev []proto.Session) tea.Cmd {
 	for _, s := range m.mainSessions() { // a session that wakes, not a pick: those expire
-		if s.Status != "asleep" || s.ID == m.sess {
+		if !dozing(s) || s.ID == m.sess {
 			delete(a.opened, m.projectOf(s.Workspace))
 			delete(a.picked, m.projectOf(s.Workspace))
 		}
@@ -1990,6 +2004,11 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "z":
 		if r != nil && r.kind == agSession {
 			return m.sleepSession(r.s.ID)
+		}
+
+	case "f":
+		if r != nil && r.kind == agSession {
+			return m.flagSession(r.s.ID)
 		}
 
 	case "r":
@@ -3007,21 +3026,26 @@ func removeLabel(r *agRow) string {
 // project heading holding its checkout all three, as glyphs with a tip, and
 // either's Split Sessions with two sessions or more, and a project's pin
 // last, at the row's right end (projectPin); a
-// session's are its ✕ at the row's right end, x's kill, after Move to Profile where it can move (canMove),
+// session's are its ✕ at the row's right end, x's kill, after its flag (f) and Move to Profile where it can move (canMove),
 // as a linked worktree's ✕ is x's delete, last. On a row w cells wide a
 // button that would run into the row's right end is left out, whole.
 func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
 	if r.kind == agSession {
 		kill := a.killAction(r, w)
+
+		flag := rowAction{g: icFlag, tip: flagLabel(r.s) + "  f", run: func(m *Model) tea.Cmd { return m.flagSession(r.s.ID) }}
+		flag.w = ansi.StringWidth(flag.label())
+		flag.x = kill.x - flag.w
+
 		if !m.canMove(&r.s) {
-			return []rowAction{kill}
+			return []rowAction{flag, kill}
 		}
 
 		move := rowAction{g: icProfile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveMenu(r.s.ID, m.mouseX, m.mouseY+1) }}
 		move.w = ansi.StringWidth(move.label())
-		move.x = kill.x - move.w
+		move.x = flag.x - move.w
 
-		return []rowAction{move, kill}
+		return []rowAction{move, flag, kill}
 	}
 
 	head := " " + chevron(!r.closed) + "· " + agLabel(r) // any status glyph is a cell and a space
@@ -3256,7 +3280,8 @@ func (a *agents) items(m *Model) []item {
 		id := r.s.ID
 
 		row = append(row,
-			item{label: "Rename Session…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameSession(id) }})
+			item{label: "Rename Session…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
+			item{label: flagLabel(r.s), hint: "f", run: func(m *Model) tea.Cmd { return m.flagSession(id) }})
 		if canSleep(r.s) {
 			row = append(row, item{label: "Sleep Session", hint: "z", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 		}
@@ -3299,7 +3324,7 @@ func (a *agents) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(a.items(m), 
 
 // sessionStates are the states the Filter can leave out, in sessionRank's order.
 var sessionStates = []struct{ state, label string }{
-	{"blocked", "Blocked"}, {"limit", "Limit"}, {"running", "Working"}, {"done", "Done"}, {"watch", "Watching"}, {"idle", "Idle"}, {"exited", "Exited"}, {"asleep", "Asleep"},
+	{"blocked", "Blocked"}, {"limit", "Limit"}, {"running", "Working"}, {"done", "Done"}, {"flag", "Flagged"}, {"watch", "Watching"}, {"idle", "Idle"}, {"exited", "Exited"}, {"asleep", "Asleep"},
 }
 
 // checked is a menu label with VS Code's check column: ✓ when on.
@@ -3962,7 +3987,7 @@ func (m *Model) sessionItems(ss []proto.Session) []item {
 		switch state := sessionState(s); {
 		case state == "limit":
 			status = limitWord(s, time.Now())
-		case state == "done", state == "watch":
+		case state == "done", state == "watch", state == "flag":
 			status = state
 		case s.Shell:
 			status = "shell"
@@ -4637,6 +4662,10 @@ func (m *Model) sessionMenu(id string) tea.Cmd {
 	}
 
 	top := []item{{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }}}
+	if s := m.session(id); s != nil {
+		top = append(top, item{label: flagLabel(*s), run: func(m *Model) tea.Cmd { return m.flagSession(id) }})
+	}
+
 	if m.canMove(m.session(id)) {
 		top = append(top, item{label: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
 	}
@@ -4696,6 +4725,28 @@ func (m *Model) wake(id string) tea.Cmd {
 	return func() tea.Msg {
 		return wokeMsg{id, proto.Call("session.wake", map[string]string{"id": id}, nil)}
 	}
+}
+
+// flagLabel is the menu item that puts session s's flag on or takes it off.
+func flagLabel(s proto.Session) string {
+	if s.Flagged {
+		return "Remove Flag"
+	}
+
+	return "Flag to Come Back To"
+}
+
+// flagSession puts session id's flag on, or takes it off: a flagged session
+// keeps its tint until then, opened or not.
+func (m *Model) flagSession(id string) tea.Cmd {
+	s := m.session(id)
+	if s == nil {
+		return nil
+	}
+
+	s.Flagged = !s.Flagged // at once; the daemon's list follows
+
+	return do("session.flag", map[string]any{"id": id, "flagged": s.Flagged})
 }
 
 // renameSession names a session's tab; an empty name goes back to naming it by
