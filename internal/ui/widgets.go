@@ -3447,14 +3447,16 @@ func fuzzyFrom(pattern, s string) (best, from int) {
 	best, from = -1, -1
 	// ponytail: greedy match from every occurrence of the first rune, O(n·m); fine for paths.
 	for start := index(0); start >= 0; {
-		score, pi, prev := 0, 0, -2
+		score, pi, prev, gap := 0, 0, -2, false
 		for i := start; i < len(ls) && pi < len(p); i++ {
 			if lowerASCII(ls[i]) != p[pi] {
 				continue
 			}
 
+			// A separator the pattern skipped still joins its letters where the
+			// name has one between them: store.go ranks the file of that name.
 			score += 10
-			if i == prev+1 {
+			if i == prev+1 || gap && i == prev+2 && isFuzzySep(ls[i-1]) {
 				score += 15
 			}
 
@@ -3462,7 +3464,8 @@ func fuzzyFrom(pattern, s string) (best, from int) {
 				score += 10
 			}
 
-			prev, pi = i, skipFuzzySeps(p, pi+1)
+			next := skipFuzzySeps(p, pi+1)
+			prev, pi, gap = i, next, next > pi+1
 		}
 
 		if pi < len(p) {

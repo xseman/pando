@@ -365,14 +365,14 @@ func fuzzyLowered(pattern, s string) (best, from int) {
 	best, from = -1, -1
 
 	for start := strings.IndexByte(ls, p[0]); start >= 0; {
-		score, pi, prev := 0, 0, -2
+		score, pi, prev, gap := 0, 0, -2, false
 		for i := start; i < len(ls) && pi < len(p); i++ {
 			if ls[i] != p[pi] {
 				continue
 			}
 
 			score += 10
-			if i == prev+1 {
+			if i == prev+1 || gap && i == prev+2 && strings.IndexByte("/_-. ", ls[i-1]) >= 0 {
 				score += 15
 			}
 
@@ -380,7 +380,8 @@ func fuzzyLowered(pattern, s string) (best, from int) {
 				score += 10
 			}
 
-			prev, pi = i, skipFuzzySeps(p, pi+1)
+			next := skipFuzzySeps(p, pi+1)
+			prev, pi, gap = i, next, next > pi+1
 		}
 
 		if pi < len(p) {

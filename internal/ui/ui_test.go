@@ -45,6 +45,10 @@ func TestFuzzy(t *testing.T) {
 		}
 	}
 
+	if named, inDir := fuzzy("store.go", "internal/store/store.go"), fuzzy("store.go", "internal/store/empty.go"); named <= inDir {
+		t.Errorf("store.go scored %d on store.go, %d on empty.go in store/; want the file it names first", named, inDir)
+	}
+
 	if hits := fuzzyHits("super.dental", "super_dental"); len(hits) != 11 {
 		t.Errorf("super.dental lights %v in super_dental, want its 11 letters", hits)
 	}
