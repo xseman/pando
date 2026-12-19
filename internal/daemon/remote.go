@@ -458,7 +458,12 @@ func (d *Daemon) remoteWorkspaces() []proto.Workspace {
 
 	for _, name := range d.hostOrder {
 		for _, w := range d.hosts[name].wss {
-			out = append(out, proto.Workspace{Path: proto.OnHost(name, w.Path), Project: proto.OnHost(name, w.Project), Branch: w.Branch, Main: w.Main})
+			w := proto.Workspace{Path: proto.OnHost(name, w.Path), Project: proto.OnHost(name, w.Project), Branch: w.Branch, Main: w.Main, Parent: w.Parent}
+			if w.Parent != "" {
+				w.Parent = proto.OnHost(name, w.Parent)
+			}
+
+			out = append(out, w)
 		}
 	}
 

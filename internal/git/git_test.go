@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -385,6 +386,65 @@ func TestFullDiff(t *testing.T) {
 				t.Errorf("%s full=%v: %v %q", name, full, err, d)
 			}
 		}
+	}
+}
+
+func TestForks(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "init")
+
+	dir := func(b string) string { return filepath.Join(filepath.Dir(root), filepath.Base(root)+"-"+b) }
+	add := func(from, b string, start ...string) {
+		mustGit(t, from, append([]string{"worktree", "add", "-q", "-b", b, dir(b)}, start...)...)
+	}
+
+	add(root, "a")
+	mustGit(t, dir("a"), "commit", "-q", "--allow-empty", "-m", "a1")
+	add(dir("a"), "b") // from HEAD in a: found by the commit it was made at
+	add(root, "c", "a")
+	mustGit(t, dir("b"), "commit", "-q", "--allow-empty", "-m", "b1")
+	add(dir("b"), "f")
+	add(dir("a"), "d")                                                // made at a1 like b and c, after f, which holds a1: a's, not theirs
+	mustGit(t, dir("a"), "commit", "-q", "--allow-empty", "-m", "a2") // a moving on keeps its children
+	mustGit(t, dir("b"), "rebase", "-q", "a")
+	add(dir("a"), "g") // made at a2, which b holds since its rebase: a's, as b never stood there
+	add(root, "e")
+	mustGit(t, dir("e"), "merge", "-q", "--ff-only", "a")
+	add(dir("a"), "h") // made at a2, where e came after a, by a fast-forward: a's
+
+	got := Forks(root, "main", []string{"e", "a", "b", "c", "d", "f", "g", "h"})
+
+	want := map[string]string{"b": "a", "c": "a", "d": "a", "f": "b", "g": "a", "h": "a"}
+	if !maps.Equal(got, want) {
+		t.Errorf("Forks = %v, want %v", got, want)
+	}
+
+	if got := Forks(root, "main", []string{"b", "e"}); len(got) != 0 {
+		t.Errorf("Forks without b's parent listed = %v, want none", got)
+	}
+}
+
+// TestForksMainBehindItsRemote keeps a branch made from the remote's main,
+// ahead of the local one, off a branch rebased onto it: both are on main.
+func TestForksMainBehindItsRemote(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "init")
+	mustGit(t, root, "branch", "fetched")
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "o1")
+
+	tip, err := Run(root, "rev-parse", "HEAD")
+	must(t, "rev-parse", err)
+	mustGit(t, root, "update-ref", "refs/remotes/origin/main", strings.TrimSpace(tip))
+	mustGit(t, root, "reset", "-q", "--hard", "fetched")
+
+	a, b := root+"-a", root+"-b"
+	mustGit(t, root, "worktree", "add", "-q", "-b", "a", a)
+	mustGit(t, a, "commit", "-q", "--allow-empty", "-m", "a1")
+	mustGit(t, a, "rebase", "-q", "origin/main")
+	mustGit(t, root, "worktree", "add", "-q", "-b", "b", b, "origin/main")
+
+	if got := Forks(root, "main", []string{"a", "b"}); len(got) != 0 {
+		t.Errorf("Forks = %v, want none", got)
 	}
 }
 

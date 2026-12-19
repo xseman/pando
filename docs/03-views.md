@@ -201,7 +201,9 @@ it (`endTerm`). The API still lists every session.
    └─ ○ shell            3h   idle since (shortAgo); a shell running an agent says shell, other states their word
    └─ ○ pr-737     work  2m   the profile it runs in (profileOf), only where it is not the project's usual one (usualProfile), dimmed, in a column before the status (profileSeg); its first letter with profile_initial or on a row too narrow for a name's 12 cells
    ⑂ feat/x         ✕   linked worktree, ✕ deletes it (hover)
-   └─ ○ shell          idle   no Updated yet
+   ├─ ○ shell          idle   no Updated yet
+   └─ ⑂ feat/x-tests      a worktree made from it (nested), after its sessions
+      └─ ○ claude      2m
    ▸ 2 worktrees, no session   the ones nothing runs in, in one row (agEmpty): a click, ⏎ or space opens it on them
 ──────────────────────────  a rule over every open heading but the first (withGaps)
 ▾ ○ other  ⌂ main + ↺ ⎇   work ⊙  one worktree with a session: on the heading (merged), buttons as glyphs with tips; the usual profile before the pin when it is not the default (headProfile)
@@ -221,6 +223,10 @@ it (`endTerm`). The API still lists every session.
   to it. `n`, `+` and Resume start in it, but ask which worktree while the
   project has others (`asksWorktree`). A session in a second one splits them
   again.
+- A worktree made from another one with a session (`Workspace.Parent`)
+  hangs under it, after its sessions, on the tree's guides, its sessions a
+  level deeper (`nested`); a drag of the parent carries it (`treeEnd`).
+  A filter, Group by Project and quick open list it as any other.
 - The worktrees no session runs in are one row under the rest (`agEmpty`,
   `emptyRows`), open while the one in view is among them or a filter is on.
 - A project heading folds on a click on its chevron or `space` (`click`); a

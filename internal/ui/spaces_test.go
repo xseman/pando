@@ -127,6 +127,58 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	}
 }
 
+// TestSpacesNestedWorktrees hangs a worktree made from another one with a
+// session under it, after its sessions, on the tree's guides; one whose
+// parent runs nothing stays where it was, and a drag of the parent carries
+// what hangs under it.
+func TestSpacesNestedWorktrees(t *testing.T) {
+	m := testModel(t)
+	root := m.ws
+	m.sessions[0].Agent = "codex"
+
+	add := func(branch, parent, session string) string {
+		path := filepath.Join(filepath.Dir(root), branch)
+		if parent != "" {
+			parent = filepath.Join(filepath.Dir(root), parent)
+		}
+
+		m.wss = append(m.wss, proto.Workspace{Path: path, Project: root, Branch: branch, Parent: parent})
+		if session != "" {
+			m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: session, Name: session, Workspace: path, Agent: "codex"}, Status: "idle"})
+		}
+
+		return path
+	}
+
+	feat := add("feat", "", "two")
+	add("tests", "feat", "three")
+	add("e2e", "tests", "four")
+	add("docs", "feat", "five")
+	add("idle", "", "")
+	add("orphan", "idle", "six")
+	showView(m, viewAgents)
+
+	want := []string{"⑂ feat", "├─ ○ two", "├─ ⑂ tests", "│  ├─ ○ three", "│  └─ ⑂ e2e", "│     └─ ○ four", "└─ ⑂ docs", "   └─ ○ five", "⑂ orphan", "└─ ○ six", "1 worktree, no session"}
+
+	k := 0
+	for line := range strings.SplitSeq(checkWidths(t, m), "\n") {
+		if k < len(want) && strings.Contains(line, want[k]) {
+			k++
+		}
+	}
+
+	if k < len(want) {
+		t.Fatalf("no line with %q after the ones before it:\n%s", want[k], checkWidths(t, m))
+	}
+
+	rows := m.ag.rows(m)
+	at := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == feat })
+
+	if end := treeEnd(rows, at); rows[end].s.ID != "five" {
+		t.Fatalf("feat's drag ends at %+v, want docs' session five", rows[end])
+	}
+}
+
 // TestSpacesEmptyWorktrees holds the worktrees no session runs in as one row
 // under their project: the one left with a session goes on the heading, a
 // linked one too, whose menu deletes it; the row opens on a click and stays

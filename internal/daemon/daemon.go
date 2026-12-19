@@ -1417,9 +1417,19 @@ func workspaces(projects []string, order map[string][]string) []proto.Workspace 
 			continue
 		}
 
+		paths, branches := map[string]string{}, []string{}
+
+		for _, w := range wts[1:] {
+			if w.Branch != "(detached)" {
+				paths[w.Branch], branches = w.Path, append(branches, w.Branch)
+			}
+		}
+
+		forks := git.Forks(p, wts[0].Branch, branches)
+
 		var ws []proto.Workspace
 		for i, w := range wts {
-			ws = append(ws, proto.Workspace{Path: w.Path, Project: p, Branch: w.Branch, Main: i == 0})
+			ws = append(ws, proto.Workspace{Path: w.Path, Project: p, Branch: w.Branch, Main: i == 0, Parent: paths[forks[w.Branch]]})
 		}
 
 		rank := func(w proto.Workspace) int {

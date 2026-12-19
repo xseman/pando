@@ -2469,7 +2469,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds := []tea.Cmd{tick(), m.blink(), m.tickGit(), m.ex.relist(m), m.scm.saveDraft(m), m.scm.tickDrawers(m), m.saveWorkspace(), m.saveEditors(), m.saveTerm(), m.saveDrafts()}
 		m.eachGroup(func() { cmds = append(cmds, m.pv.reloadIfLive(m)) }) // what every group shows
 		// ponytail: other projects' branches come back every 30 s, one git call
-		// per project; watch their HEADs if that lags.
+		// per project, three with two linked branches or more (git.Forks);
+		// watch their HEADs if that lags.
 		m.ticks++
 		if m.ticks%15 == 0 {
 			cmds = append(cmds, loadWorkspaces())

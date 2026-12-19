@@ -57,7 +57,9 @@ type agRow struct {
 	closed  bool   // a project heading that lists nothing under it, an agEmpty row shut
 	empty   int    // agEmpty: how many worktrees it stands for
 	sub     proto.Subagent
-	job     bool // agSub: a recurring job the session's agent set up, not a subagent
+	job     bool   // agSub: a recurring job the session's agent set up, not a subagent
+	child   bool   // agWorkspace: made from the worktree it hangs under (nested)
+	indent  string // the tree's guides before the row's own: a nested worktree's, its sessions' and theirs
 }
 
 // agents is the Project → Workspace → Session tree.
@@ -76,9 +78,12 @@ func (a *agents) rows(m *Model) []agRow {
 
 	var out []agRow
 
-	if m.byWorkspace() {
+	switch {
+	case m.byWorkspace() && q == "" && !m.flat():
+		out = nested(a.treeRows(m, sessions, q, false), m.wss)
+	case m.byWorkspace():
 		out = a.treeRows(m, sessions, q, false)
-	} else {
+	default:
 		out = a.groupRows(m, sessions, q)
 	}
 
@@ -123,12 +128,12 @@ func withSubagents(rows []agRow) []agRow {
 		}
 
 		for _, sub := range r.s.Subagents {
-			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: sub})
+			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: sub, indent: r.indent})
 		}
 
 		for _, job := range r.s.Schedules { // a subagent's row: its cadence for a kind, the prompt's first line for what it does
 			prompt, _, _ := strings.Cut(strings.TrimSpace(job.Prompt), "\n")
-			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: proto.Subagent{Type: job.Every, Description: prompt}, job: true})
+			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: proto.Subagent{Type: job.Every, Description: prompt}, job: true, indent: r.indent})
 		}
 	}
 
@@ -145,15 +150,18 @@ func (r agRow) ofSession() bool { return r.kind == agSub || r.kind == agPlace }
 // caption reports r one of the dim captions over the projects not on top.
 func (r agRow) caption() bool { return r.when == bareHead }
 
-// moreSessions reports whether another session follows row i's in its
-// worktree, past the subagents and the place under it.
+// moreSessions reports whether another row hangs off row i's worktree after
+// row i, a session or a worktree made from it (nested), past the subagents
+// and the place under row i and what hangs off a nested worktree.
 func moreSessions(rows []agRow, i int) bool {
+	depth := utf8.RuneCountInString(rows[i].indent)
+
 	j := i + 1
-	for j < len(rows) && rows[j].ofSession() {
+	for j < len(rows) && (rows[j].ofSession() || utf8.RuneCountInString(rows[j].indent) > depth) {
 		j++
 	}
 
-	return j < len(rows) && rows[j].kind == agSession
+	return j < len(rows) && rows[j].indent == rows[i].indent && (rows[j].kind == agSession || rows[j].child)
 }
 
 // matching are the rows that match q (hits), plus the heading and worktree
@@ -464,6 +472,110 @@ func projectRows(head agRow, wts []proto.Workspace, sessions []proto.Session, q 
 	}
 
 	return rows
+}
+
+// nested hangs each worktree an open project lists with its sessions under
+// the one it was made from (Parent), when that one is listed too: after its
+// sessions, on the tree's guides, its own sessions a level deeper. The
+// worktrees no session runs in stay as they are.
+func nested(rows []agRow, wss []proto.Workspace) []agRow {
+	parent := map[string]string{}
+	for _, w := range wss {
+		parent[w.Path] = w.Parent
+	}
+
+	out := make([]agRow, 0, len(rows))
+
+	for i := 0; i < len(rows); {
+		out = append(out, rows[i])
+		i++
+
+		if rows[i-1].kind != agProject {
+			continue
+		}
+
+		j := i
+		for j < len(rows) && (rows[j].kind == agWorkspace || rows[j].kind == agSession) {
+			j++
+		}
+
+		out = append(out, nestBlocks(rows[i:j], parent)...)
+		i = j
+	}
+
+	return out
+}
+
+// nestBlocks is nested for one project's worktree rows, each followed by its
+// sessions.
+func nestBlocks(rows []agRow, parent map[string]string) []agRow {
+	if len(rows) == 0 || rows[0].kind != agWorkspace { // a heading holding its only worktree
+		return rows
+	}
+
+	var blocks [][]agRow
+
+	listed := map[string]bool{}
+
+	for _, r := range rows {
+		if r.kind == agWorkspace {
+			blocks = append(blocks, nil)
+			listed[r.ws.Path] = true
+		}
+
+		blocks[len(blocks)-1] = append(blocks[len(blocks)-1], r)
+	}
+
+	kids := map[string][]int{}
+
+	var roots []int
+
+	for i, b := range blocks {
+		p := parent[b[0].ws.Path]
+		if listed[p] && p != b[0].ws.Path {
+			kids[p] = append(kids[p], i)
+		} else {
+			roots = append(roots, i)
+		}
+	}
+
+	out, done := make([]agRow, 0, len(rows)), make([]bool, len(blocks))
+
+	// put lists block i, nested when guide, its own sessions' guide, is set.
+	var put func(i int, indent, guide string)
+
+	put = func(i int, indent, guide string) {
+		if done[i] {
+			return
+		}
+
+		done[i] = true
+
+		head := blocks[i][0]
+		head.child, head.indent = guide != "", indent
+		out = append(out, head)
+
+		inner := indent + guide
+		for _, r := range blocks[i][1:] {
+			r.indent = inner
+			out = append(out, r)
+		}
+
+		ks := kids[head.ws.Path]
+		for n, k := range ks {
+			put(k, inner, ifElse(n < len(ks)-1, "│  ", "   "))
+		}
+	}
+
+	for _, i := range roots {
+		put(i, "", "")
+	}
+
+	for i := range blocks { // a cycle of parents, which git should never give
+		put(i, "", "")
+	}
+
+	return out
 }
 
 // flatRows are a project's rows, as projectRows has them, as Group by Project
@@ -1508,7 +1620,12 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			return markedRow(rule, rw, bg, []seg{sg("   "+chevron(!r.closed)+agLabel(r), fg(pal.ignored))})
 
 		case agWorkspace:
-			left := append([]seg{sg("   ", plain)}, m.wsSegs(r.ws, base)...)
+			left := []seg{sg("   ", plain)}
+			if r.child { // on the tree's guides, as a session of the one it hangs under
+				left = append(left, sg(r.indent+ifElse(moreSessions(rows, i), "├─ ", "└─ "), fg(pal.panelBorder)))
+			}
+
+			left = append(left, m.wsSegs(r.ws, base)...)
 
 			return markedRow(rule, rw, bg, append(left, plus...), kill...)
 
@@ -1518,7 +1635,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				guide = "│  "
 			}
 
-			segs := []seg{sg("   "+guide+"  ", dim), sg(wtGlyph(r.ws).s()+" "+wsName(r.ws), fg(m.wtColor(r.ws)))}
+			segs := []seg{sg("   "+r.indent+guide+"  ", dim), sg(wtGlyph(r.ws).s()+" "+wsName(r.ws), fg(m.wtColor(r.ws)))}
 			if r.ws.Project != "" {
 				segs = append(segs, sg(" · "+filepath.Base(r.ws.Project), dim))
 			}
@@ -1537,7 +1654,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 					tip = m.harnessOf(&r.s) + "\n" + tip
 				}
 
-				if label := agLabel(r); 8+ansi.StringWidth(label) > rw {
+				if label := agLabel(r); 8+ansi.StringWidth(r.indent+label) > rw {
 					tip = label + "\n" + tip
 				}
 
@@ -1551,7 +1668,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				mark = "∞ "
 			}
 
-			return markedRow(rule, rw, bg, []seg{sg("   "+guide+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)})
+			return markedRow(rule, rw, bg, []seg{sg("   "+r.indent+guide+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)})
 		}
 		// herdr's tree: sessions hang off their branch, the last one on └─.
 		conn := "├─ "
@@ -1559,6 +1676,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			conn = "└─ "
 		}
 
+		conn = r.indent + conn
 		if m.flat() { // one list under its project: no worktree to hang off
 			conn = "  "
 		}
@@ -3620,9 +3738,20 @@ func dragKey(d *drag, r agRow) string {
 	return ""
 }
 
-// treeEnd is the last row of row i with what hangs off it.
+// treeEnd is the last row of row i with what hangs off it, a worktree's
+// the worktrees made from it too (nested).
 func treeEnd(rows []agRow, i int) int {
-	for k := rows[i].kind; i+1 < len(rows) && rows[i+1].kind > k && rows[i+1].kind <= agSub; {
+	r := rows[i]
+
+	under := func(n agRow) bool {
+		if r.kind == agWorkspace && n.kind == agWorkspace {
+			return n.child && (!r.child || utf8.RuneCountInString(n.indent) > utf8.RuneCountInString(r.indent))
+		}
+
+		return n.kind > r.kind && n.kind <= agSub
+	}
+
+	for i+1 < len(rows) && under(rows[i+1]) {
 		i++
 	}
 

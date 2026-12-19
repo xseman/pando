@@ -40,6 +40,12 @@ the two compare equal.
 - `project.add` resolves a linked worktree to its project (`--git-common-dir`).
 - `workspace.list` is `git worktree list --porcelain` per project, in the
   order `workspace.move` saved, git's order for the rest.
+- A linked worktree's `parent` is the one its branch was made from
+  (`Forks`): the branch its reflog's creation names, else, for `HEAD` or a
+  commit, the branch whose reflog stood at that commit first, itself made
+  below it; one that came there by a fast-forward does not count. `git log -g` and `git log --not <main branch>` (its remotes' too)
+  once per project with two linked branches or more; a branch made on the
+  main branch has none, nor one made from a worktree before its first commit.
 - `workspace.new` takes a branch, or `RandomBranch`
   (`worktree/<adjective>-<noun>-<4 hex>`), creating it if missing.
 - `workspace.remove` refuses the main worktree and one with sessions.

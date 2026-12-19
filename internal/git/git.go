@@ -1251,6 +1251,144 @@ func Worktrees(root string) ([]Worktree, error) {
 	return wts, nil
 }
 
+// branchStart is where a branch started, from the oldest entry of its reflog.
+type branchStart struct {
+	commit string
+	from   string // the start point its creation names: a branch, HEAD or a commit
+}
+
+// arrival is when a branch came to stand at a commit, by its reflog.
+type arrival struct {
+	at   int64 // unix seconds
+	made bool  // by committing it, not moving onto it
+}
+
+// before reports whether x came first; in the same second, the one that
+// made the commit.
+func (x arrival) before(y arrival) bool { return x.at < y.at || x.at == y.at && x.made && !y.made }
+
+// Forks maps each of branches made from another of them to that one. A
+// branch's reflog says where it was made: the one of branches it names, or,
+// for HEAD or a commit, the one whose reflog stood at that commit first and
+// that was itself made below it, on base or on a commit before it. One made
+// at the same commit, or after it, is a sibling, not the parent; one that
+// came to the commit later, by a fast-forward, follows the one it came from.
+// base is the project's main branch: a branch made on it forks from none.
+func Forks(root, base string, branches []string) map[string]string {
+	forks := map[string]string{}
+	if len(branches) < 2 || base == "" || base == "(detached)" {
+		return forks
+	}
+
+	refs := make([]string, 0, len(branches))
+	for _, b := range branches {
+		refs = append(refs, "refs/heads/"+b)
+	}
+
+	out, err := Run(root, append([]string{"log", "-g", "--date=unix", "--format=%gD %H %gs"}, refs...)...)
+	if err != nil {
+		return forks
+	}
+
+	starts, stood := map[string]branchStart{}, map[string]map[string]arrival{}
+
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") { // newest first: a branch's last line is its creation
+		selector, rest, _ := strings.Cut(line, " ")
+		commit, subject, _ := strings.Cut(rest, " ")
+		ref, at, _ := strings.Cut(strings.TrimSuffix(selector, "}"), "@{")
+		branch := strings.TrimPrefix(ref, "refs/heads/")
+		unix, _ := strconv.ParseInt(at, 10, 64)
+
+		if stood[branch] == nil {
+			stood[branch] = map[string]arrival{}
+		}
+
+		made := strings.HasPrefix(subject, "commit") || strings.HasPrefix(subject, "merge ") && !strings.HasSuffix(subject, ": Fast-forward")
+		stood[branch][commit] = arrival{at: unix, made: made} // the oldest last
+
+		from, created := strings.CutPrefix(subject, "branch: Created from ")
+		if !created {
+			delete(starts, branch)
+			continue
+		}
+
+		starts[branch] = branchStart{commit: commit, from: from}
+	}
+
+	// The commits the branches hold that base does not, on any remote either
+	// (a fetch moves it there first), with their parents: what is not among
+	// them is on base.
+	out, err = Run(root, append(append([]string{"log", "--format=%H %P"}, refs...), "--not", "refs/heads/"+base, "--glob=refs/remotes/*/"+base, "--")...)
+	if err != nil {
+		return forks
+	}
+
+	parents := map[string][]string{}
+
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			parents[f[0]] = f[1:]
+		}
+	}
+
+	reached := map[string]map[string]bool{}
+	reach := func(from string) map[string]bool { // the commits off base from holds, itself too
+		if seen, ok := reached[from]; ok {
+			return seen
+		}
+
+		seen, todo := map[string]bool{}, []string{from}
+		for len(todo) > 0 {
+			c := todo[len(todo)-1]
+			todo = todo[:len(todo)-1]
+
+			if _, off := parents[c]; off && !seen[c] {
+				seen[c] = true
+				todo = append(todo, parents[c]...)
+			}
+		}
+
+		reached[from] = seen
+
+		return seen
+	}
+
+	for _, b := range branches {
+		start, ok := starts[b]
+		if !ok || start.from == base || len(reach(start.commit)) == 0 { // made on base
+			continue
+		}
+
+		if start.from != b && slices.Contains(branches, start.from) {
+			forks[b] = start.from
+			continue
+		}
+
+		var (
+			parent string
+			first  arrival
+		)
+
+		for _, h := range branches {
+			made := starts[h].commit
+			came, ok := stood[h][start.commit]
+
+			below := len(reach(made)) == 0 || reach(start.commit)[made] // on base, or a commit before b's start
+			if h == b || made == start.commit || !below || !ok || parent != "" && !came.before(first) {
+				continue
+			}
+
+			parent, first = h, came
+		}
+
+		if parent != "" {
+			forks[b] = parent
+		}
+	}
+
+	return forks
+}
+
 // RandomBranch names a new worktree's branch when none is given, as herdr
 // does: worktree/<adjective>-<noun>-<4 hex digits>.
 func RandomBranch() string {

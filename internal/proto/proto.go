@@ -343,6 +343,9 @@ type Workspace struct {
 	Project string `json:"project"`
 	Branch  string `json:"branch"`
 	Main    bool   `json:"main"`
+	// Parent is the linked worktree of the same project its branch was made
+	// from (git.Forks), "" for one made from the main branch.
+	Parent string `json:"parent,omitempty"`
 }
 
 // Session is a live session: its spec plus what the daemon sees of the

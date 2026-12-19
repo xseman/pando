@@ -32,6 +32,7 @@ app                      project: pando ~/code/app, or `a` in Sessions
 A project with sessions in one worktree shows it on its line, `app  ⌂ main`,
 the sessions right under it; a click on the branch switches to it. Worktrees
 with no session are one row, `▸ 2 worktrees, no session`, that opens on them.
+A worktree made from another one hangs under it, after its sessions.
 A session idle or asleep says since when (`3h`). On top are
 only the projects where something is awake, and the one on screen. The rest
 wait at the bottom under a dim _projects_ caption, the one used last

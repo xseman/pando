@@ -347,7 +347,7 @@ does not send back.
 ```sh
 pando ws new feat-x --project /path/to/repo   # a git worktree, prints its path
 pando ws new --project /path/to/repo          # no branch: a random worktree/… one
-pando ws ls
+pando ws ls                                   # "parent": the worktree its branch was made from
 pando session new --agent claude --ws <that path> --name feat-x --wait
 ```
 
