@@ -538,8 +538,6 @@ does not look: they read _signed out_ there.
 
 ![quick open listing changed files, then files and lines for a word, the lines under their files on the Text tab, the Sessions tree and the commands](demo/quickopen.gif)
 
-![a sloppy Go file typed into an untitled buffer, saved with path completion, and tidied by gofmt on the way to disk](demo/edit.gif)
-
 ![a README as source, rendered in place, then both side by side scrolling together](demo/markdown.gif)
 
 **Language servers.** `F12` definition, `shift+F12` references, `ctrl+.` code

@@ -186,9 +186,9 @@ GIF, [vhs#787](https://github.com/charmbracelet/vhs/issues/787)). Also needs
 
 ```text
 make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
-   ├─ PAR_TAPES, JOBS=4 at once    markdown lsp groups usage quickopen
+   ├─ PAR_TAPES, JOBS=4 at once    markdown lsp groups
    │    own /tmp/pando-<tape>/ repo and daemon
-   └─ SEQ_TAPES, one at a time     diff edit tui resume hero
+   └─ SEQ_TAPES, one at a time     diff quickopen usage tui resume hero
         share /tmp/pando-demo (claude trusts it; its path is on screen)
    after each tape: pando stop
 ```
@@ -198,9 +198,9 @@ make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
 
 | File            | Role                                                        |
 | --------------- | ----------------------------------------------------------- |
-| `settings.tape` | 1248×774 px, VS Code Light theme, `bg.png` (made by `make`) |
+| `settings.tape` | 1248×774 px, VS Code 2026 Dark, `bg.png` (made by `make`)   |
 | `setup.tape`    | hidden start: clean env, fresh repo, `source cfg.sh`        |
-| `cfg.sh`        | `cfg <width> [preset…] [key=command…]`; `mode=light`        |
+| `cfg.sh`        | `cfg <width> [preset…] [key=command…]`; `mode=dark`         |
 | `usage/`        | made-up plan limits for `usage.tape`: proxy, fake codex     |
 
 Tape rules:

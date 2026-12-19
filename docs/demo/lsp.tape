@@ -69,9 +69,9 @@ Type "28:14"
 Enter
 Sleep 600ms
 Ctrl+n
-Sleep 2s
+Sleep 1500ms
 Enter
-Sleep 2s
+Sleep 1000ms
 
 # F2 (ctrl+y here) renames the symbol everywhere the server knows it, in a box
 # over the symbol: main.go changes too.
@@ -86,7 +86,7 @@ Ctrl+u
 Type "Sum"
 Sleep 500ms
 Enter
-Sleep 2s
+Sleep 1500ms
 
 # Typing asks gopls: after "s." the list holds the store's methods, S picks Sum.
 Ctrl+g
@@ -97,19 +97,8 @@ Sleep 500ms
 Enter
 Tab
 Type "total := s."
-Sleep 2s
+Sleep 1500ms
 Type "S"
 Sleep 1200ms
 Enter
-Sleep 1500ms
-
-# Source Control: the rename changed main.go, the code action added
-# store_test.go; the rest was changed before the GIF starts.
-Ctrl+]
-Sleep 400ms
-Ctrl+p
-Sleep 300ms
-Type ">show source control"
-Sleep 300ms
-Enter
-Sleep 3s
+Sleep 2500ms

@@ -25,12 +25,12 @@ Sleep 300ms
 Show
 
 # A README opens as source.
-Sleep 1800ms
+Sleep 1200ms
 
 # ctrl+shift+v (ctrl+n here) renders it in place, in glow's layout: the title
 # as a chip, headings with their #s, code through the highlighter, tables.
 Ctrl+n
-Sleep 2500ms
+Sleep 1800ms
 
 # Side by side wants a wide main area: hide the sidebar, then both
 # halves, scrolling together, down to the task list and inline code as chips.
@@ -41,6 +41,6 @@ Sleep 300ms
 Type "b"
 Sleep 500ms
 Ctrl+o
-Sleep 2500ms
+Sleep 1500ms
 PageDown
 Sleep 3s

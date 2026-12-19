@@ -41,11 +41,11 @@ Sleep 2500ms
 # Close pando (q asks first), then stop the daemon: every session's program
 # goes with it.
 Type "q"
-Sleep 1500ms
+Sleep 1000ms
 Enter
 Sleep 600ms
 Type "pando stop" Enter
-Sleep 1200ms
+Sleep 1000ms
 
 # The next pando starts a daemon, which brings the session back: its shell,
 # and claude resumed on the same conversation by the command it typed there.
@@ -63,7 +63,7 @@ Enter
 Sleep 400ms
 Show
 Wait+Screen@60s /cortado/
-Sleep 2500ms
+Sleep 1800ms
 
 # Still the same conversation: ask it, ctrl+] focusing it from Sessions. (The
 # wait for the answer is cut.)

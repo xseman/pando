@@ -1,21 +1,28 @@
 # Quick open: ctrl+p over everything. Empty it lists the changed files and
 # the rest; a word finds files and the lines that hold it, Text the same
 # lines under their files; Sessions is the Sessions tree, and > the commands.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg and a Chrome)
+# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg, a Chrome and claude)
 Output docs/demo/quickopen.gif
 
 Require pando
 Require ttyd
+Require claude
 
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape
 Type `cfg 26` Enter
-# Two shell sessions, for the Sessions tab to list.
-Type "pando project add . >/dev/null && pando session new --ws . --name shop --wait -- bash --norc >/dev/null" Enter
-Type "pando session new --ws . --name api --wait -- bash --norc >/dev/null; clear" Enter
+# Two claude sessions, for the Sessions tab to list; they get no prompt.
+Type "pando project add . >/dev/null && pando session new --agent claude --ws . --name shop --wait >/dev/null" Enter
+Type "pando session new --agent claude --ws . --name api --wait >/dev/null; clear" Enter
 Type "pando" Enter
 Wait+Screen@30s /\^.p/
 Sleep 300ms
+# main.go in front, not the last claude session started.
+Ctrl+p
+Wait+Screen@5s /Files  Sessions  Text/
+Type "main.go"
+Enter
+Sleep 500ms
 Show
 Sleep 800ms
 
@@ -25,17 +32,17 @@ Wait+Screen@5s /Files  Sessions  Text/
 Sleep 1800ms
 
 # A word: the files it names, then the lines holding it.
-Type "store"
-Sleep 2500ms
+Type "main"
+Sleep 2000ms
 
 # Text (tab, tab, tab): every line under its file, numbered; ⏎ opens one there.
 Ctrl+u
 Type "total"
-Sleep 1200ms
+Sleep 800ms
 Tab
-Sleep 500ms
+Sleep 800ms
 Tab
-Sleep 500ms
+Sleep 800ms
 Tab
 Sleep 2s
 Down
@@ -53,7 +60,7 @@ Wait+Screen@5s /Files  Sessions  Text/
 Tab
 Sleep 400ms
 Tab
-Sleep 1500ms
+Sleep 1200ms
 Type "api"
 Sleep 1s
 Enter

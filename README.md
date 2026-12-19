@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-    <img src="docs/demo/hero.png" alt="pando with Explorer on the left and Sessions on the right, two projects and their claude sessions in it, one working, one waiting for a yes, one done; between them two editor groups side by side, store.go and the claude session that just changed it">
+    <img src="docs/demo/hero.png" alt="pando with Explorer on the left and Sessions on the right, two projects and their claude sessions in it, two working, one waiting for a yes, one done; between them two editor groups side by side, store.go and the claude session that just changed it">
 </p>
 
 ---
@@ -88,27 +88,13 @@ VS Code's Source Control beside the session: diffs inline or side by side with w
 
 ### Language servers
 
-An editor, not a pager: references, code actions, rename and completion from any language server you configure.
+An editor, not a pager: references, code actions, rename and completion from any language server you configure. Find &amp; replace, format on save, folding, git blame, and drafts that survive a restart.
 
 [Docs →](docs/usage.md#editor)
 
 </td>
 <td width="50%">
     <img src="docs/demo/lsp.gif" alt="the references peek, a code action, rename and completion, answered by gopls" width="100%">
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Untitled buffers
-
-Find &amp; replace, format on save, folding, git blame, and drafts that survive a restart.
-
-[Docs →](docs/usage.md#editor)
-
-</td>
-<td width="50%">
-    <img src="docs/demo/edit.gif" alt="a sloppy Go file typed into an untitled buffer, saved with path completion, and tidied by gofmt on the way to disk" width="100%">
 </td>
 </tr>
 <tr>
@@ -150,7 +136,7 @@ Laid out like VS Code: editor groups, a bottom panel, draggable views, VS Code's
 
 </td>
 <td width="50%">
-    <img src="docs/demo/groups.gif" alt="store.go split off into an editor group on the right, maximized and restored, then a shell session moved into a group under it, beside main.go" width="100%">
+    <img src="docs/demo/groups.gif" alt="store.go split off into an editor group on the right, maximized and restored, then the Terminal panel under them with the shell that ran the shop" width="100%">
 </td>
 </tr>
 <tr>

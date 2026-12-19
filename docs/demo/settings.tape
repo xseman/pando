@@ -19,8 +19,7 @@ Set TypingSpeed 40ms
 Set CursorBlink false
 Set Framerate 24
 
-# The palette: VS Code's light terminal colors on a white editor. Keep it in
-# step with `mode` in cfg.sh, since this paints the terminal while `mode`
-# paints pando and the claude session inside it; for the dark GIFs, drop this
-# line (vhs's own default is dark) and flip `mode`.
-Set Theme { "name": "VS Code Light", "background": "#ffffff", "foreground": "#3b3b3b", "selection": "#add6ff", "cursor": "#000000", "cursorAccent": "#ffffff", "black": "#000000", "red": "#cd3131", "green": "#107c10", "yellow": "#949800", "blue": "#0451a5", "magenta": "#bc05bc", "cyan": "#0598bc", "white": "#555555", "brightBlack": "#666666", "brightRed": "#cd3131", "brightGreen": "#14ce14", "brightYellow": "#b5ba00", "brightBlue": "#0451a5", "brightMagenta": "#bc05bc", "brightCyan": "#0598bc", "brightWhite": "#a5a5a5" }
+# The palette: VS Code's dark terminal colors on 2026 Dark's editor. Keep it
+# in step with `mode` in cfg.sh, since this paints the terminal while `mode`
+# paints pando and the claude session inside it.
+Set Theme { "name": "VS Code 2026 Dark", "background": "#121314", "foreground": "#bbbebf", "selection": "#276782", "cursor": "#bfbfbf", "cursorAccent": "#121314", "black": "#000000", "red": "#cd3131", "green": "#0dbc79", "yellow": "#e5e510", "blue": "#2472c8", "magenta": "#bc3fbc", "cyan": "#11a8cd", "white": "#e5e5e5", "brightBlack": "#666666", "brightRed": "#f14c4c", "brightGreen": "#23d18b", "brightYellow": "#f5f543", "brightBlue": "#3b8eea", "brightMagenta": "#d670d6", "brightCyan": "#29b8db", "brightWhite": "#e5e5e5" }

@@ -36,12 +36,12 @@ Sleep 1500ms
 Type "b"
 Sleep 400ms
 Type "s"
-Sleep 1800ms
+Sleep 1400ms
 
 # The cursor is a row of the diff, on the change: m reverts just the row it
 # is on, after asking.
 Down
-Sleep 1400ms
+Sleep 1000ms
 Type "m"
 Sleep 800ms
 Down
@@ -49,7 +49,7 @@ Sleep 400ms
 Enter
 Sleep 900ms
 Enter
-Sleep 1800ms
+Sleep 1200ms
 
 # ctrl+a selects what is left, m stages exactly what is selected.
 Ctrl+a
@@ -57,7 +57,7 @@ Sleep 900ms
 Type "m"
 Sleep 1s
 Enter
-Sleep 1500ms
+Sleep 1200ms
 
 # And commit what is staged: ctrl+] brings the sidebar back, c focuses the
 # message, enter commits.
@@ -68,7 +68,7 @@ Sleep 400ms
 Type "Add Discount"
 Sleep 500ms
 Enter
-Sleep 2000ms
+Sleep 1200ms
 
 # Committed, the diff is empty: ctrl+] goes to it, and ctrl+w closes it,
 # back to the sidebar.
@@ -85,20 +85,14 @@ Sleep 1200ms
 Type "feat"
 Sleep 600ms
 Enter
-Sleep 2500ms
+Sleep 1200ms
 
-# ⏎ on a file that still holds conflict markers asks first.
+# O on the conflicted file opens it: the sides are tinted and the <<<<<<<
+# line carries Accept Current | Incoming | Both. Accept Incoming Change
+# (ctrl+e here) on the block, then save (ctrl+k).
 Type "g"
 Down
-Sleep 600ms
-Enter
-Sleep 1500ms
-Escape
-Sleep 600ms
-
-# O opens the file itself: the sides are tinted and the <<<<<<< line carries
-# Accept Current | Incoming | Both. Accept Incoming Change (ctrl+e here) on the
-# block, then save (ctrl+k).
+Sleep 400ms
 Type "O"
 Sleep 600ms
 Ctrl+]
@@ -111,7 +105,7 @@ Sleep 800ms
 Ctrl+k
 Sleep 1200ms
 Show
-Sleep 1500ms
+Sleep 1200ms
 
 # Back in Source Control ⏎ stages the resolved file. The message box shows
 # the message git prepared ("Merge branch 'feat'"), and Continue (C) commits
@@ -121,4 +115,4 @@ Sleep 600ms
 Enter
 Sleep 2500ms
 Type "C"
-Sleep 3s
+Sleep 2s

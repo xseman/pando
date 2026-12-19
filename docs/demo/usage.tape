@@ -16,14 +16,11 @@ Source docs/demo/setup.tape
 Type "source $DEMO/usage/usage.sh" Enter
 Type `cfg 44 usage` Enter
 Type "serve_alone" Enter
-# A shell session, so Sessions holds one.
-Type "pando project add . >/dev/null && pando session new --ws . --name shop --wait -- bash --norc >/dev/null" Enter
-Type "pando session send shop 'go run .' --wait >/dev/null; clear" Enter
+Type "pando project add . >/dev/null; clear" Enter
 Type "pando" Enter
 Wait+Screen@30s /\^.p/
 Sleep 300ms
-# The Usage tab asks the daemon for the limits it measured; back on Sessions
-# once the status bar offers work.
+# The Usage tab asks the daemon for the limits it measured.
 Ctrl+p
 Sleep 300ms
 Type ">show usage"
@@ -34,23 +31,11 @@ Type "r"
 Wait+Screen@10s /use work/
 # The notice saying so goes before the recording starts: the status bar cuts it.
 Wait+Screen@15s / 0 {4,}pando-demo/
-Ctrl+p
-Sleep 300ms
-Type ">show sessions"
-Sleep 300ms
-Enter
-Sleep 500ms
 Show
-Sleep 1800ms
 
-# The Usage tab, after Sessions. Each account's windows together, a meter
-# per window, ┃ on one a model's own allowance; the default has used 96% of
-# its week.
-Ctrl+p
-Sleep 300ms
-Type ">show usage"
-Sleep 300ms
-Enter
+# Each account's windows together, a meter per window, ┃ on one a model's
+# own allowance; the default has used 96% of its week, and the status bar
+# offers work.
 Sleep 3s
 
 # ⏎ on work, past the default's 7d row: new claude sessions start with it,
@@ -60,11 +45,11 @@ Sleep 500ms
 Down
 Sleep 800ms
 Enter
-Sleep 2500ms
+Sleep 2000ms
 
 # s: the accounts by their fullest limit, the fullest first.
 Type "s"
-Sleep 2500ms
+Sleep 2000ms
 
 # A new claude session asks which profile, each with what it has left.
 Ctrl+p
@@ -78,6 +63,6 @@ Sleep 800ms
 Type "cl"
 Sleep 400ms
 Enter
-Sleep 3s
+Sleep 1500ms
 Escape
 Sleep 1s

@@ -11,8 +11,8 @@ GOLANGCI ?= go run $(GOLANGCI_PKG)
 # at once. A serial tape cannot: it either runs claude, and a second directory
 # would be a second one to trust by hand, or it shows the repository's path on
 # screen, where /tmp/pando-demo is what belongs in the GIF.
-PAR_TAPES ?= markdown lsp groups usage quickopen
-SEQ_TAPES ?= diff edit tui resume hero
+PAR_TAPES ?= markdown lsp groups
+SEQ_TAPES ?= diff quickopen usage tui resume hero
 JOBS ?= 4
 
 BENCHSTAT ?= go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e

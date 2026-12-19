@@ -29,7 +29,6 @@ Type "a=$(pando session new --agent claude --ws $REPO --wait | jq -r .id)" Enter
 Type "b=$(pando session new --agent ask --ws $wt/pando-demo/discount --wait | jq -r .id)" Enter
 Type "c=$(pando session new --agent claude --ws $wt/pando-demo/readme --wait | jq -r .id)" Enter
 Type "d=$(pando session new --agent claude --ws $wt/web/landing --wait | jq -r .id)" Enter
-Type "pando session new --ws $web --name 'dev server' -- python3 -m http.server 8731 >/dev/null" Enter
 Type "pando session send $b 'run go vet ./... and go run .' --wait --timeout 120000 >/dev/null" Enter
 # The session over the editor area once pando is up; the focus stays in the
 # sidebar. Claude lays its text out once, so it gets its prompt only when it

@@ -50,7 +50,7 @@ Sleep 2500ms
 
 # ⏎ on the finished one opens it in the editor area: what it did.
 Type "g"
-Down 3
+Down 2
 Sleep 400ms
 Enter
 Sleep 2500ms
@@ -72,7 +72,7 @@ Sleep 800ms
 
 # b hides the sidebar it was opened from, so the diff gets the room to be read.
 Type "b"
-Sleep 3s
+Sleep 2500ms
 
 # ctrl+b brings the sidebar back and ctrl+0 (ctrl+y here) focuses it; a stages
 # it all, c writes the message, ⏎ commits on the worktree's branch.
@@ -81,7 +81,7 @@ Sleep 300ms
 Ctrl+y
 Sleep 300ms
 Type "a"
-Sleep 600ms
+Sleep 1000ms
 Type "c"
 Sleep 300ms
 Type "Add Store.Count"
@@ -94,4 +94,4 @@ Sleep 2s
 Ctrl+]
 Sleep 300ms
 Ctrl+w
-Sleep 3s
+Sleep 2s
