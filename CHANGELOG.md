@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.19.0](https://github.com/xseman/pando/compare/v0.18.0...v0.19.0) (2026-12-19)
+
+
+### Features
+
+* flag a session to come back to ([82d6245](https://github.com/xseman/pando/commit/82d6245af5d80616003f8f96e11d590da49a7bad))
+
+
+### Bug Fixes
+
+* **ui:** rank the file a dotted query names first ([c1ba264](https://github.com/xseman/pando/commit/c1ba2647fdfbd0b1b177d96f57717b3de8bb1ebc))
+
+
+### Documentation
+
+* **demo:** record the demos in the dark theme ([06c14da](https://github.com/xseman/pando/commit/06c14da1c882d585a23c46b11c9a5ac6ad2c9cc2))
+
 ## [0.18.0](https://github.com/xseman/pando/compare/v0.17.0...v0.18.0) (2026-12-18)
 
 
