@@ -4,13 +4,13 @@ go 1.26.7
 
 require (
 	charm.land/bubbles/v2 v2.2.1
-	charm.land/bubbletea/v2 v2.3.0
-	charm.land/cvt v1.0.0
+	charm.land/bubbletea/v2 v2.4.1
+	charm.land/cvt v1.0.1
 	charm.land/lipgloss/v2 v2.0.6
 	github.com/BurntSushi/toml v1.6.0
 	github.com/alecthomas/chroma/v2 v2.27.0
-	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
-	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/creack/pty v1.1.24
 	github.com/yuin/goldmark v1.8.2
 	golang.org/x/sys v0.47.0
@@ -38,9 +38,4 @@ require (
 // ultraviolet: a fork until upstream takes it, it moves whole lines on a
 // scroll (docs/01-architecture.md). Pinned to the version required above, so a
 // go.work using local clones still wins.
-// cvt: main, which has the scrollback sink. Its v1.0.0 tag is off main, so a
-// pseudo-version of main sorts below it; drop this once a release has the sink.
-replace (
-	charm.land/cvt v1.0.0 => charm.land/cvt v0.0.0-20261211112236-b3bea771ae12
-	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 => github.com/xseman/ultraviolet v0.0.0-20261211113119-dab6c2df76dd
-)
+replace github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1 => github.com/xseman/ultraviolet v0.0.0-20261219135433-164e82d81edf

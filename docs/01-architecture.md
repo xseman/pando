@@ -190,8 +190,8 @@ cvt's 4 MiB OSC/DCS buffer per emulator to 64 KiB the same way
 (`TestParserBuffer`): it counted twice over toward the GC target.
 
 ultraviolet comes from a fork (`replace` in `go.mod`, upstream PR open): it
-moves whole lines on a full-width scroll instead of their cells. cvt is pinned
-to its main for the sink above. Output costs a sixth of the CPU it did.
+moves whole lines on a full-width scroll instead of their cells. Output costs a
+sixth of the CPU it did.
 
 ## Status
 
