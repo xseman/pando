@@ -258,7 +258,7 @@ func (f *dirForm) chosen() string {
 
 func (f *dirForm) size() (w, h, placed int) { return 72, dirListH + 6, dirListH + 6 }
 
-func (f *dirForm) lines(w int) []string {
+func (f *dirForm) lines(_ *Model, w, _ int) []string {
 	f.iw = w - 2
 	side := dim.Render("│")
 	title := ansi.Truncate(" "+f.title+" ", f.iw, "… ")

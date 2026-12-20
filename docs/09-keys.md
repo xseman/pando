@@ -40,7 +40,7 @@ T: also in a terminal; the rest are the shell's there.
 | `ctrl+shift+u`                                         | the panel's Output                                      |
 | ``ctrl+shift+` `` T                                    | new shell in the panel                                  |
 | `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                             |
-| `ctrl+b` T, `ctrl+,` T                                 | hide the sidebars, the Settings tab                     |
+| `ctrl+b` T, `ctrl+,` T                                 | hide the sidebars, Settings                             |
 | `ctrl+0` T, `ctrl+1`…`ctrl+9` T                        | focus sidebar, editor group N                           |
 | `ctrl+\`                                               | split: the active tab into a new group on the right     |
 | `alt+t` T                                              | quick open's Sessions (`@idle`, `!claude` narrow)       |
@@ -182,9 +182,9 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   places, folders, `⏎` go in (on the path: into the folder it names, ending
   in `/` pick it; on the button: pick it), `⌫` in the folders up, `esc`
   cancel.
-- The Settings tab: `↑` `↓` move, `space` `⏎` flip a checkbox or open a
-  dropdown, `←` `→` change the value, `tab` `]` `[` the section, `q` `esc`
-  close.
+- Settings: `↑` `↓` move, `space` `⏎` flip a checkbox or open a
+  dropdown (`↑` `↓` `⏎` pick, `esc` back), `←` `→` change the value, `tab`
+  `]` `[` the section, `q` `esc` `ctrl+,` close.
 - The indentation dialog: `↑` `↓` `tab` pick a row, `←` `→` its value, `1`–`8`
   the width, `a` Auto, `⏎` the button (else Apply), `esc` cancel.
 - Output (`ctrl+shift+u`): `j` `k` `b` `f` `g` `G` move, `h` `l` `←` `→`

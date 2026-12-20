@@ -450,8 +450,8 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 
 	choose(t, m, "Settings")
 
-	if m.pv.kind != pvSettings {
-		t.Fatal("Manage's Settings opens the Settings tab")
+	if settingsBox(m) == nil {
+		t.Fatal("Manage's Settings opens the Settings box")
 	}
 
 	checkWidths(t, m)
@@ -487,8 +487,8 @@ func TestViewsModalsAndFocus(t *testing.T) {
 
 	press(m, ",", "tab", "enter") // Settings, Explorer, Hidden files
 
-	if !m.st.Settings.Hidden || m.pv.kind != pvSettings || !strings.Contains(checkWidths(t, m), "[x]") {
-		t.Fatalf("settings toggle: hidden=%v kind=%q", m.st.Settings.Hidden, m.pv.kind)
+	if !m.st.Settings.Hidden || settingsBox(m) == nil || !strings.Contains(checkWidths(t, m), "[x]") {
+		t.Fatalf("settings toggle: hidden=%v modal %+v", m.st.Settings.Hidden, m.modal)
 	}
 
 	press(m, "esc")
@@ -1197,8 +1197,13 @@ func TestSuggestHover(t *testing.T) {
 	// The last row opens Settings on Message agent; → under it changes the style.
 	choose(t, m, "codex · conventional")
 
-	if s, ok := m.pv.set.selected(); m.pv.kind != pvSettings || !ok || s.label != "Message agent" {
-		t.Fatalf("the agent row opens %q on %+v", m.pv.kind, s)
+	sp := settingsBox(m)
+	if sp == nil {
+		t.Fatalf("the agent row opens %+v", m.modal)
+	}
+
+	if s, ok := sp.selected(); !ok || s.label != "Message agent" {
+		t.Fatalf("the agent row opens Settings on %+v", s)
 	}
 
 	if out := checkWidths(t, m); !strings.Contains(out, "Commit messages ─") || !strings.Contains(out, "❱ codex") {
@@ -2481,9 +2486,11 @@ func TestColumns(t *testing.T) {
 	click(m, acts[len(acts)-1].x, 0, tea.MouseLeft)
 	choose(t, m, "Settings")
 
-	if m.pv.kind != pvSettings {
-		t.Fatalf("the header gear opened %q", m.pv.kind)
+	if settingsBox(m) == nil {
+		t.Fatalf("the header gear opened %+v", m.modal)
 	}
+
+	m.modal = nil
 
 	m.focus = 0
 	for _, want := range []int{1, onMain, 0} {

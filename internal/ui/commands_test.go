@@ -2704,9 +2704,11 @@ func TestVSCodeKeys(t *testing.T) {
 
 	press(m, "ctrl+,")
 
-	if m.pv.kind != pvSettings || m.modal != nil {
-		t.Fatalf("ctrl+, opens the Settings tab: %q, modal %v", m.pv.kind, m.modal)
+	if settingsBox(m) == nil {
+		t.Fatalf("ctrl+, opens the Settings box: %+v", m.modal)
 	}
+
+	m.modal = nil
 
 	press(m, "ctrl+1")
 
@@ -3230,7 +3232,7 @@ func TestProjectPickerBlurredPath(t *testing.T) {
 		t.Fatalf("↓ moves to the folders: %+v", m.modal)
 	}
 
-	for _, l := range f.lines(72) {
+	for _, l := range f.lines(m, 72, 0) {
 		if strings.Contains(l, "\x1b[37m") || strings.Contains(l, ";37m") {
 			t.Fatalf("the picker draws in ANSI 7: %q", ansi.Strip(l))
 		}
@@ -3725,9 +3727,11 @@ func TestActivityBarAir(t *testing.T) {
 	click(m, rc.x+rc.w-ansi.StringWidth(gearLabel()), 0, tea.MouseLeft)
 	choose(t, m, "Settings")
 
-	if m.pv.kind != pvSettings {
-		t.Fatalf("gear at its left edge opened %q", m.pv.kind)
+	if settingsBox(m) == nil {
+		t.Fatalf("gear at its left edge opened %+v", m.modal)
 	}
+
+	m.modal = nil
 	// A narrow sidebar tightens the chips rather than run into the gear.
 	m.setColWidth(0, 22)
 

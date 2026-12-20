@@ -13,11 +13,6 @@ import (
 	"github.com/xseman/pando/internal/git"
 )
 
-// pvSettings is the Settings editor: a tab of its own, VS Code's settings
-// editor, its sections as chips across the top and each setting a
-// checkbox or a dropdown. A change applies at once, through the daemon.
-const pvSettings = "settings"
-
 // setting is one row of Settings: its section and group, its label (the
 // palette's "Preferences: label" too), the values a dropdown offers (nil
 // for a checkbox), its value as shown ("on" or "off" for a checkbox), and
@@ -267,12 +262,6 @@ func settingsItems(m *Model) []item {
 	return items
 }
 
-// settingsPage is the Settings tab's place: its section and the row with
-// the keyboard there.
-type settingsPage struct {
-	sec, at, top int
-}
-
 // settingsSections are the sections in the order the table has them.
 func settingsSections() []string {
 	var out []string
@@ -286,54 +275,70 @@ func settingsSections() []string {
 	return out
 }
 
-// openSettings shows the Settings tab, the one open if there is one.
-func (m *Model) openSettings() tea.Cmd {
-	m.modal = nil
-	if i := slices.IndexFunc(m.editors, func(e preview) bool { return e.kind == pvSettings }); i >= 0 {
-		if i == m.edIdx && m.pv.kind == pvSettings {
-			m.focus = onMain
-			return nil
-		}
-
-		cmd := m.showEditor(i)
-		m.focus = onMain
-
-		return cmd
-	}
-
-	cmd := m.setPreview(preview{kind: pvSettings, name: "Settings", set: &settingsPage{}})
-	m.focus = onMain
-
-	return cmd
+// settingsPage is the Settings box, a modal in the middle of the screen as
+// the desktop client's: its sections down the left, the section's groups
+// on the right, each setting a checkbox or a dropdown. A change applies at
+// once, through the daemon, and the frame under the box shows it.
+type settingsPage struct {
+	sec, at, top int // the section, its setting with the keyboard, the first row shown
+	hr, hx       int // the row and cell inside the frame under the mouse, hr -1 for none
+	drop         *settingsDrop
 }
 
-// settingsRow is one body row of the Settings tab: a group's heading or a
-// setting (i into the table), -1 for neither.
+// settingsDrop is a dropdown's values open under its control, sel with the
+// keyboard; x and y are where lines last drew its frame, inside the box's.
+type settingsDrop struct {
+	s    setting
+	sel  int
+	x, y int
+}
+
+// Layout of the box, in cells inside its frame: the sections' column, then
+// the rows, a setting's label 2 into them, its control at settingsCtrlX,
+// a dropdown's ▼ settingsDropW past it.
+const (
+	settingsNavW  = 18
+	settingsCtrlX = 30
+	settingsDropW = 22
+	settingsRowsW = settingsCtrlX + settingsDropW + 2
+	settingsTopH  = 1 // a blank over the rows
+)
+
+// openSettings shows the Settings box.
+func (m *Model) openSettings() tea.Cmd {
+	m.modal = &modal{form: &settingsPage{hr: -1}, x: -1, mid: true}
+
+	return nil
+}
+
+// openSetting shows the Settings box with the keyboard on the setting
+// labelled label.
+func (m *Model) openSetting(label string) tea.Cmd {
+	table := settingsTable()
+	i := slices.IndexFunc(table, func(s setting) bool { return s.label == label })
+	sp := &settingsPage{hr: -1, sec: slices.Index(settingsSections(), table[i].section)}
+	k := slices.IndexFunc(sp.rows(), func(r settingsRow) bool { return r.i == i })
+	sp.at = slices.Index(sp.settings(), k)
+	m.modal = &modal{form: sp, x: -1, mid: true}
+
+	return nil
+}
+
+// settingsRow is one row of a section: a group's heading or a setting (i
+// into the table), -1 for neither.
 type settingsRow struct {
 	group string
 	i     int
 }
 
-// openSetting shows the Settings tab with the keyboard on the setting
-// labelled label.
-func (m *Model) openSetting(label string) tea.Cmd {
-	cmd := m.openSettings()
-	table := settingsTable()
-	i := slices.IndexFunc(table, func(s setting) bool { return s.label == label })
-	sp := m.pv.set
-	sp.sec, sp.top = slices.Index(settingsSections(), table[i].section), 0
-	k := slices.IndexFunc(sp.rows(), func(r settingsRow) bool { return r.i == i })
-	sp.at = slices.Index(sp.settings(), k)
-
-	return cmd
-}
-
-// rows are the section's body rows: each group's heading, then its settings,
+// rows are the section's rows: each group's heading, then its settings,
 // a blank between groups.
-func (sp *settingsPage) rows() []settingsRow {
+func (sp *settingsPage) rows() []settingsRow { return sectionRows(sp.sec) }
+
+func sectionRows(sec int) []settingsRow {
 	var out []settingsRow
 
-	section, group := settingsSections()[sp.sec], ""
+	section, group := settingsSections()[sec], ""
 	for i, s := range settingsTable() {
 		if s.section != section {
 			continue
@@ -367,79 +372,21 @@ func (sp *settingsPage) settings() []int {
 	return out
 }
 
-// Layout of a Settings row: the label from settingsLabelX, the control from
-// settingsCtrlX, a dropdown's ▼ settingsDropW past it.
-const (
-	settingsLabelX = 4
-	settingsCtrlX  = 32
-	settingsDropW  = 22
-	settingsTopH   = 3 // the chips, a rule, a blank
-)
-
-// chips are the sections across the top and where each starts; hot is the
-// one under the mouse, -1 none.
-func (sp *settingsPage) chips(hot int) ([]seg, []int) {
-	var (
-		segs []seg
-		xs   []int
-	)
-
-	at := 1
-
-	for i, name := range settingsSections() {
-		st := dim
-
-		switch i {
-		case sp.sec:
-			st = bold
-		case hot:
-			st = plain
-		}
-
-		segs, xs = append(segs, sg(name, st), sg("  ", plain)), append(xs, at)
-		at += ansi.StringWidth(name) + 2
+// size is as tall as the longest section, so the box keeps its height
+// from section to section.
+func (sp *settingsPage) size() (w, h, placed int) {
+	n := 0
+	for i := range settingsSections() {
+		n = max(n, len(sectionRows(i)))
 	}
 
-	return segs, xs
+	h = n + settingsTopH + 3 // a blank under the rows, the frame
+
+	return settingsNavW + settingsRowsW + 2, h, h
 }
 
-// hover is the tab's cell under the mouse; ok is false while it is
-// elsewhere, or a modal is over it.
-func (sp *settingsPage) hover(m *Model) (x, y int, ok bool) {
-	x, y = m.mouseX-m.mainX(), m.mouseY-m.mainY()-m.headH()-m.stripH()
-
-	return x, y, m.modal == nil && m.pv.kind == pvSettings && x >= 0 && x < m.mainW() && y >= 0 && y < m.pvH()
-}
-
-// chipAt is the section whose chip is at cell x of the top row, -1 none.
-func (sp *settingsPage) chipAt(x int) int {
-	chips, xs := sp.chips(-1)
-	for i, cx := range xs {
-		if x >= cx && x < cx+ansi.StringWidth(chips[2*i].s) {
-			return i
-		}
-	}
-
-	return -1
-}
-
-// body draws the tab w cells wide, h rows: the row and the section chip
-// under the mouse lit, the chip marked as the panel's tabs are.
-func (sp *settingsPage) body(m *Model, w, h int) []string {
-	hx, hy, in := sp.hover(m)
-	hot := ifElse(in && hy == 0, sp.chipAt(hx), -1)
-	chips, xs := sp.chips(hot)
-
-	var marks []ruleMark
-
-	for i, x := range xs {
-		if i == sp.sec || i == hot {
-			marks = append(marks, ruleMark{x, ansi.StringWidth(chips[2*i].s), i == sp.sec, i == hot})
-		}
-	}
-
-	out := []string{row(w, nil, append([]seg{sg(" ", plain)}, chips...)), ruleRow(w, marks), blank(w)}
-
+func (sp *settingsPage) lines(m *Model, w, h int) []string {
+	iw, ih := w-2, max(h-2, 1)
 	rows, sel := sp.rows(), sp.settings()
 
 	at := -1
@@ -447,58 +394,143 @@ func (sp *settingsPage) body(m *Model, w, h int) []string {
 		at = sel[sp.at]
 	}
 
-	bh := max(h-settingsTopH, 1)
+	bh := max(ih-settingsTopH-1, 1)
 	if at >= 0 { // the row with the keyboard stays in view
 		sp.top = max(min(sp.top, at), at-bh+1)
 	}
 
 	sp.top = max(min(sp.top, len(rows)-bh), 0)
-	table := settingsTable()
-	ruleW := min(w-2, settingsCtrlX+settingsDropW+4)
+	table, rw := settingsTable(), max(iw-settingsNavW, 0)
+	inner := make([]string, ih)
 
-	for k := sp.top; k < len(rows) && len(out) < h; k++ {
-		r := rows[k]
+	for r := range ih {
+		nav := blank(settingsNavW)
 
-		switch {
-		case r.i < 0 && r.group == "":
-			out = append(out, blank(w))
-		case r.i < 0:
-			out = append(out, row(w, nil, []seg{sg("  "+r.group+" ", dim), sg(strings.Repeat("─", max(ruleW-ansi.StringWidth(r.group)-3, 0)), fg(pal.inputBorder))}))
-		default:
+		if i := r - settingsTopH; i >= 0 && i < len(settingsSections()) {
 			var bg color.Color
 
+			st := plain
+
 			switch {
-			case k == at && m.focus == onMain: // a shade deeper than the hover, as VS Code's focused row
-				bg = pal.selBg
-			case in && hy-settingsTopH+sp.top == k:
+			case i == sp.sec:
+				bg, st = pal.selBg, bold
+				if pal.selFg != nil {
+					st = st.Foreground(pal.selFg)
+				}
+
+			case r == sp.hr && sp.hx < settingsNavW:
 				bg = pal.hoverBg
 			}
 
-			s := table[r.i]
-			label := ansi.Truncate(s.label, settingsCtrlX-settingsLabelX-1, "…")
-			segs := []seg{sg(blank(settingsLabelX)+label, plain), sg(blank(max(settingsCtrlX-settingsLabelX-ansi.StringWidth(label), 1)), plain)}
+			nav = " " + row(settingsNavW-2, bg, []seg{sg(" "+ansi.Truncate(settingsSections()[i], settingsNavW-4, "…"), st)}) + " "
+		}
 
-			if s.opts == nil {
-				segs = append(segs, sg("[", dim), sg(ifElse(s.get(m) == "on", "x", " "), plain), sg("]", dim))
-			} else {
-				v := s.get(m)
-				if s.note != nil && s.note(v) != "" {
-					v += " · " + s.note(v)
-				}
+		body := blank(rw)
+		if k := sp.top + r - settingsTopH; r >= settingsTopH && r < settingsTopH+bh && k < len(rows) {
+			body = sp.row(m, table, rows[k], k == at, r == sp.hr && sp.hx >= settingsNavW, rw)
+		}
 
-				v = ansi.Truncate(v, settingsDropW-4, "…")
-				segs = append(segs, sg("❱ ", dim), sg(v, plain), sg(blank(max(settingsDropW-2-ansi.StringWidth(v), 1)), plain), sg("▼", dim))
-			}
+		inner[r] = nav + body
+	}
 
-			out = append(out, row(w, bg, segs))
+	if sp.drop != nil {
+		sp.drawDrop(m, inner, iw, at-sp.top+settingsTopH)
+	}
+
+	side := dim.Render("│")
+	title := ansi.Truncate(" Settings ", iw, "… ")
+	out := []string{dim.Render("╭") + bold.Render(title) + dim.Render(strings.Repeat("─", max(iw-ansi.StringWidth(title), 0))+"╮")}
+
+	for _, l := range inner {
+		out = append(out, side+l+side)
+	}
+
+	edge := strings.Repeat("─", iw)
+	if iw > 6 { // the keys in the bottom edge, as a picker's
+		hint := ansi.Truncate(fitHints(settingsHints(sp.drop != nil), iw-4), iw-4, "…")
+		edge = "─ " + hint + " " + strings.Repeat("─", iw-3-ansi.StringWidth(hint))
+	}
+
+	return append(out, dim.Render("╰"+edge+"╯"))
+}
+
+// row draws row r of the section w cells wide: lit has the keyboard, hot
+// the mouse.
+func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, lit, hot bool, w int) string {
+	switch {
+	case r.i < 0 && r.group == "":
+		return blank(w)
+	case r.i < 0:
+		return row(w, nil, []seg{sg(r.group+" ", dim), sg(strings.Repeat("─", max(min(settingsRowsW, w)-ansi.StringWidth(r.group)-3, 0)), fg(pal.inputBorder))})
+	}
+
+	var bg color.Color
+
+	switch {
+	case lit:
+		bg = pal.selBg
+	case hot:
+		bg = pal.hoverBg
+	}
+
+	s := table[r.i]
+	label := ansi.Truncate(s.label, settingsCtrlX-3, "…")
+	segs := []seg{sg("  "+label, plain), sg(blank(max(settingsCtrlX-2-ansi.StringWidth(label), 1)), plain)}
+
+	if s.opts == nil {
+		segs = append(segs, sg("[", dim), sg(ifElse(s.get(m) == "on", "x", " "), plain), sg("]", dim))
+	} else {
+		v := s.get(m)
+		if s.note != nil && s.note(v) != "" {
+			v += " · " + s.note(v)
+		}
+
+		v = ansi.Truncate(v, settingsDropW-4, "…")
+		segs = append(segs, sg("❱ ", dim), sg(v, plain), sg(blank(max(settingsDropW-2-ansi.StringWidth(v), 1)), plain), sg("▼", dim))
+	}
+
+	return row(w, bg, segs)
+}
+
+// drawDrop lays the open dropdown over the rows under its control, at
+// inner row y, or over it where the box has no room below.
+func (sp *settingsPage) drawDrop(m *Model, inner []string, iw, y int) {
+	d := sp.drop
+	dw := settingsDropW + 2
+	x := min(settingsNavW+settingsCtrlX-1, max(iw-dw, 0))
+
+	h := len(d.s.opts) + 2
+
+	d.y = y + 1
+	if d.y+h > len(inner) {
+		d.y = max(y-h, 0)
+	}
+
+	d.x = x
+	cur := d.s.get(m)
+	lines := []string{dim.Render("┌" + strings.Repeat("─", dw-2) + "┐")}
+
+	for i, v := range d.s.opts {
+		var bg color.Color
+		if i == d.sel {
+			bg = pal.selBg
+		}
+
+		segs := []seg{sg(" "+v, plain)}
+		if d.s.note != nil && d.s.note(v) != "" {
+			segs = append(segs, sg(" "+d.s.note(v), dim))
+		}
+
+		lines = append(lines, dim.Render("│")+row(dw-2, bg, segs, sg(ifElse(v == cur, "✓ ", "  "), plain))+dim.Render("│"))
+	}
+
+	lines = append(lines, dim.Render("└"+strings.Repeat("─", dw-2)+"┘"))
+
+	for i, l := range lines {
+		if r := d.y + i; r < len(inner) {
+			inner[r] = cutHead(inner[r], x) + "\x1b[m" + l + "\x1b[m" + cutTail(inner[r], x+dw)
 		}
 	}
-
-	for len(out) < h {
-		out = append(out, blank(w))
-	}
-
-	return out
 }
 
 // selected is the setting with the keyboard, false for none.
@@ -512,29 +544,41 @@ func (sp *settingsPage) selected() (setting, bool) {
 }
 
 // act is ⏎ or a click on a setting's control: a checkbox flips, a dropdown
-// opens its values under the control.
+// opens its values under the control, on the one it has, as VS Code's select.
 func (sp *settingsPage) act(m *Model, s setting) tea.Cmd {
 	if s.opts == nil {
 		return s.set(m, s.next(m))
 	}
 
-	items := make([]item, len(s.opts))
-	for i, v := range s.opts {
-		items[i] = item{label: v, hint: ifElse(v == s.get(m), "✓", ""), run: func(m *Model) tea.Cmd { return s.set(m, v) }}
-		if s.note != nil {
-			items[i].inline = s.note(v)
-		}
-	}
-
-	k := sp.settings()[sp.at] - sp.top
-	x, y := m.mainX()+settingsCtrlX, m.mainY()+m.headH()+m.stripH()+settingsTopH+k+1 // right under the control
-	m.menuOf(items, x, y)
-	m.modal.l.sel = max(slices.Index(s.opts, s.get(m)), 0) // on the value it has, as VS Code's select
+	sp.drop = &settingsDrop{s: s, sel: max(slices.Index(s.opts, s.get(m)), 0)}
 
 	return nil
 }
 
+// section shows section i from its first setting.
+func (sp *settingsPage) section(i int) {
+	n := len(settingsSections())
+	sp.sec, sp.at, sp.top, sp.drop = (i+n)%n, 0, 0, nil
+}
+
 func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
+	if d := sp.drop; d != nil {
+		switch k.String() {
+		case "up", "k":
+			d.sel = max(d.sel-1, 0)
+		case "down", "j":
+			d.sel = min(d.sel+1, len(d.s.opts)-1)
+		case "enter", "space":
+			sp.drop = nil
+			return d.s.set(m, d.s.opts[d.sel])
+
+		case "esc", "q", "ctrl+c":
+			sp.drop = nil
+		}
+
+		return nil
+	}
+
 	n := len(sp.settings())
 
 	switch k.String() {
@@ -547,9 +591,9 @@ func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "end", "G":
 		sp.at = n - 1
 	case "tab", "]":
-		sp.sec, sp.at, sp.top = (sp.sec+1)%len(settingsSections()), 0, 0
+		sp.section(sp.sec + 1)
 	case "shift+tab", "[":
-		sp.sec, sp.at, sp.top = (sp.sec+len(settingsSections())-1)%len(settingsSections()), 0, 0
+		sp.section(sp.sec - 1)
 	case "enter", "space":
 		if s, ok := sp.selected(); ok {
 			return sp.act(m, s)
@@ -569,50 +613,67 @@ func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		return s.set(m, s.opts[(i+len(s.opts))%len(s.opts)])
 
-	case "q", "esc", "ctrl+w":
-		return m.closeEditor(m.edIdx)
+	case "esc", "q", "ctrl+c", "ctrl+,":
+		m.modal = nil
 	}
 
 	return nil
 }
 
-// mouse takes a click on a section's chip, a setting (its control acts),
-// and the wheel; x and y count from the tab's body.
-func (sp *settingsPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
-	mo := msg.Mouse()
-	if _, wheel := msg.(tea.MouseWheelMsg); wheel {
-		sp.top = max(sp.top+wheelDelta(mo), 0)
-		return nil
-	}
+// click takes row r and cell cx inside the frame: a section, a setting (its
+// control acts), a dropdown's value; a click off an open dropdown closes it.
+func (sp *settingsPage) click(m *Model, r, cx int) tea.Cmd {
+	if d := sp.drop; d != nil {
+		sp.drop = nil
 
-	if c, click := msg.(tea.MouseClickMsg); !click || c.Button != tea.MouseLeft {
-		return nil
-	}
-
-	if y == 0 {
-		if i := sp.chipAt(x); i >= 0 {
-			sp.sec, sp.at, sp.top = i, 0, 0
+		if i := r - d.y - 1; cx > d.x && cx < d.x+settingsDropW+1 && i >= 0 && i < len(d.s.opts) {
+			return d.s.set(m, d.s.opts[i])
 		}
 
 		return nil
 	}
 
-	k := sp.top + y - settingsTopH
+	if cx < settingsNavW {
+		if i := r - settingsTopH; i >= 0 && i < len(settingsSections()) {
+			sp.section(i)
+		}
 
-	at := slices.Index(sp.settings(), k)
-	if y < settingsTopH || at < 0 {
 		return nil
 	}
 
-	sp.at, m.focus = at, onMain
-	if s, _ := sp.selected(); x >= settingsCtrlX && x < settingsCtrlX+ifElse(s.opts == nil, 3, settingsDropW) {
+	at := slices.Index(sp.settings(), sp.top+r-settingsTopH)
+	if r < settingsTopH || at < 0 {
+		return nil
+	}
+
+	sp.at = at
+	if s, _ := sp.selected(); cx-settingsNavW >= settingsCtrlX && cx-settingsNavW < settingsCtrlX+ifElse(s.opts == nil, 3, settingsDropW) {
 		return sp.act(m, s)
 	}
 
 	return nil
 }
 
-// settingsHints is the Settings tab's footer.
-func settingsHints() string {
-	return " ↑↓ move  ⏎ space set  ←→ change  tab ] [ section  q close"
+// hover is the row and cell under the mouse, r -1 off the box.
+func (sp *settingsPage) hover(r, cx int) { sp.hr, sp.hx = r, cx }
+
+// wheel moves the keyboard, a dropdown's while one is open.
+func (sp *settingsPage) wheel(_, d int) {
+	if dr := sp.drop; dr != nil {
+		dr.sel = max(min(dr.sel+d, len(dr.s.opts)-1), 0)
+		return
+	}
+
+	sp.at = max(min(sp.at+d, len(sp.settings())-1), 0)
+}
+
+func (sp *settingsPage) paste(tea.PasteMsg) tea.Cmd { return nil }
+
+// settingsHints are the Settings box's keys, a dropdown's while one is open.
+func settingsHints(drop bool) string {
+	if drop {
+		return "↑↓ move  ⏎ set  esc back"
+	}
+
+	return "↑↓ move  ⏎ space set  ←→ change  tab section  esc close"
 }

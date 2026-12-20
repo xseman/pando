@@ -26,7 +26,6 @@ editable, and `editable` also refuses a truncated file and a rendering.
 | `show`     | a whole commit, `git show`                     | a drawer line (hash)               |
 | `rev`      | what one revision changed in the open file     | header `←` `→`, `H`                |
 | `cmp`      | one file of a range, `git diff RANGE -- file`  | a Compare drawer file              |
-| `settings` | Settings: sections, checkboxes, dropdowns      | `ctrl+,`, ⚙ Settings, `,`          |
 
 `load` runs `fetch` and `render` in a `tea.Cmd` (chroma for files,
 `parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id`

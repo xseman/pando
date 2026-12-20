@@ -655,7 +655,7 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
 `machines.go`. A column's view as Search is, VS Code's Remote Explorer:
 `machines` in `left` or `right`, else in the innermost left column, beside
 Explorer by default, there with no host yet since it is where one is
-added. A machine's page opens in the main area as Settings does
+added. A machine's page opens in the main area as a tab of its own
 (`pvMachines`, `openMachines`); `esc` does not close it.
 
 - The view (`machinesView`): a row per machine, _This Machine_ first, its

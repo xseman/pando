@@ -110,8 +110,7 @@ type preview struct {
 	root    string
 	entry   git.Entry
 	rev     string
-	set     *settingsPage // pvSettings: its section and row, which the tab's copies share
-	mach    *machinesPage // pvMachines: its row, the same
+	mach    *machinesPage // pvMachines: its row, which the tab's copies share
 	raw     string
 	err     string
 	bin     bool       // err is a binaryCard, with its Open with Default App button
@@ -246,14 +245,14 @@ func (p *preview) id() string {
 // like any other, but ⌃s asks where to put it.
 func (p *preview) untitled() bool { return p.kind == pvFile && p.path == "" }
 
-// page reports a tab that is a page of pando's own, Settings or Machines:
-// no file, nothing to read or wrap.
-func (p *preview) page() bool { return p.kind == pvSettings || p.kind == pvMachines }
+// page reports a tab that is a page of pando's own, a machine's: no file,
+// nothing to read or wrap.
+func (p *preview) page() bool { return p.kind == pvMachines }
 
 // label is the header's name and dimmed context, VS Code style.
 func (p *preview) label(ws string) (name, context string) {
 	switch p.kind {
-	case pvSettings, pvMachines:
+	case pvMachines:
 		return p.name, ""
 	case pvFile:
 		if p.untitled() {
@@ -328,7 +327,7 @@ func sameFile(a, b preview) bool {
 func (p *preview) snapshot() preview {
 	return preview{
 		kind: p.kind, path: p.path, name: p.name, draft: p.draft, draftM: p.draftM,
-		root: p.root, entry: p.entry, rev: p.rev, set: p.set, mach: p.mach,
+		root: p.root, entry: p.entry, rev: p.rev, mach: p.mach,
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
 		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, used: p.used,
 		transient: p.transient, open: p.open, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
@@ -1025,8 +1024,6 @@ func (m *Model) layTabs(w int) []edTab {
 		var icon seg
 
 		switch {
-		case e.kind == pvSettings:
-			icon = sg(icGear.s()+" ", dim)
 		case e.kind == pvMachines:
 			icon = sg(icRemote.s()+" ", dim)
 		case e.kind != pvShow:
@@ -1593,7 +1590,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 	switch p.kind {
 	case "":
 		return nil
-	case pvSettings, pvMachines: // nothing to read: the page is the model's
+	case pvMachines: // nothing to read: the page is the model's
 		p.ready = true
 		return nil
 	}
@@ -3698,8 +3695,6 @@ func (p *preview) hints(m *Model) string {
 		return " esc close"
 	case p.gaps[p.at().line].n > 0:
 		return fmt.Sprintf(" ⏎ show %d hidden lines  ↑↓ move  ] [ change%s  q close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
-	case p.kind == pvSettings:
-		return settingsHints()
 	case p.kind == pvMachines:
 		return machinesHints()
 	case m.peekH() > 0: // the References inline have the keys
@@ -3844,8 +3839,6 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		left = []seg{sg(" "+icClose.s()+" ", dim)}
 
 		switch {
-		case p.kind == pvSettings:
-			left = append(left, sg(icGear.s()+" ", dim))
 		case p.kind == pvMachines:
 			left = append(left, sg(icRemote.s()+" ", dim))
 		case p.kind != pvShow:
@@ -3875,10 +3868,6 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 	if pr := p.probAtCursor(); pr != nil { // VS Code's hover, where the keyboard is: the problem under the cursor
 		g, st := sevMark(pr.sev)
 		footer = row(w, nil, []seg{sg(" "+g+" ", st), sg(pr.msg, dim)})
-	}
-
-	if p.kind == pvSettings && p.set != nil {
-		return header, p.set.body(m, w, h), footer
 	}
 
 	if p.kind == pvMachines && p.mach != nil {
@@ -5280,8 +5269,6 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		return nil
 
-	case p.kind == pvSettings && p.set != nil:
-		return p.set.key(m, k)
 	case p.kind == pvMachines && p.mach != nil:
 		return p.mach.key(m, k)
 	}
@@ -5580,10 +5567,6 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 				return a.run(m)
 			}
 		}
-	}
-
-	if p.kind == pvSettings && p.set != nil && y >= 0 {
-		return p.set.mouse(m, msg, x, y)
 	}
 
 	if p.kind == pvMachines && p.mach != nil && y >= 0 {

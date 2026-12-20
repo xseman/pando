@@ -19,8 +19,8 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// pvMachines is a machine's page: a tab of its own in the main area, as
-// Settings is, opened from the Machines view.
+// pvMachines is a machine's page: a tab of its own in the main area,
+// opened from the Machines view.
 const pvMachines = "machines"
 
 // machine is this one or a host, as the Machines view and page list it.

@@ -9,22 +9,40 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Settings is a tab: sections as chips, groups under their headings,
-// checkboxes and dropdowns, each change applied at once; opened again it
-// is the same tab.
-func TestSettingsTab(t *testing.T) {
+// settingsBox is the Settings box open, nil for none.
+func settingsBox(m *Model) *settingsPage {
+	if m.modal == nil {
+		return nil
+	}
+
+	sp, _ := m.modal.form.(*settingsPage)
+
+	return sp
+}
+
+// Settings is a box in the middle of the screen over the frame dimmed:
+// sections down the left, groups under their headings, checkboxes and
+// dropdowns, each change applied at once. It opens no tab.
+func TestSettingsBox(t *testing.T) {
 	m := testModelSized(t, 120, 30)
+	n := len(m.editors)
 	press(m, "ctrl+,")
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"Appearance  Explorer  Source Control  Editor  Sessions", "Theme ─", "Color theme", "❱ vscode", "▼", "Tooltips", "[x]"} {
-		if m.pv.kind != pvSettings || !strings.Contains(out, want) {
-			t.Fatalf("no %q in the Settings tab:\n%s", want, out)
+	for _, want := range []string{"╭ Settings ─", "Appearance", "Source Control", "Theme ─", "Color theme", "❱ vscode", "▼", "Tooltips", "[x]", "esc close"} {
+		if settingsBox(m) == nil || !strings.Contains(out, want) {
+			t.Fatalf("no %q in the Settings box:\n%s", want, out)
 		}
 	}
 
-	if strings.Count(out, "Settings") != 1 { // the tab names them; no header row repeats it
-		t.Fatalf("Settings named more than once:\n%s", out)
+	if len(m.editors) != n || !m.modal.dims() {
+		t.Fatalf("Settings opened a tab (%d, was %d) or left the frame lit", len(m.editors), n)
+	}
+
+	// Centered, and as tall in every section.
+	x, y, w, h, _ := m.modal.rect(m)
+	if x != (m.w-w)/2 || y != (m.h-h)/2 {
+		t.Fatalf("box at %d,%d size %dx%d on %dx%d", x, y, w, h, m.w, m.h)
 	}
 
 	// The keyboard: down to Tooltips, space flips it; tab to Explorer, ⏎ flips Hidden files.
@@ -36,8 +54,8 @@ func TestSettingsTab(t *testing.T) {
 
 	press(m, "tab", "enter")
 
-	if !m.st.Settings.Hidden || !strings.Contains(checkWidths(t, m), "Hidden files") {
-		t.Fatal("⏎ on Hidden files leaves it off")
+	if _, _, _, h2, _ := m.modal.rect(m); !m.st.Settings.Hidden || h2 != h {
+		t.Fatalf("⏎ on Hidden files: hidden %v, height %d was %d", m.st.Settings.Hidden, h2, h)
 	}
 
 	press(m, "down", "down", "right") // Sort files by: name → type
@@ -46,7 +64,7 @@ func TestSettingsTab(t *testing.T) {
 		t.Fatalf("→ on a dropdown: %q", m.st.Settings.ExSort)
 	}
 
-	// The mouse: the Editor chip, then Format on save's checkbox.
+	// The mouse: the Editor section, then Format on save's checkbox.
 	at := func(text string) (int, int) {
 		t.Helper()
 
@@ -60,45 +78,58 @@ func TestSettingsTab(t *testing.T) {
 
 		return 0, 0
 	}
-	x, y := at("Editor  Sessions")
-	click(m, x+1, y, tea.MouseLeft)
+	x, y = at(" Editor ")
+	click(m, x+2, y, tea.MouseLeft)
 
 	x, y = at("Format on save")
-	click(m, x-settingsLabelX+settingsCtrlX+1, y, tea.MouseLeft)
+	click(m, x-2+settingsCtrlX+1, y, tea.MouseLeft)
 
 	if !m.st.Settings.FmtSave {
 		t.Fatal("a click on Format on save's checkbox leaves it off")
 	}
 
-	// A dropdown opens its values under it, the current one ticked.
+	// A dropdown opens its values under it, on the current one, ticked.
 	press(m, "shift+tab", "shift+tab", "shift+tab", "enter") // Appearance, Color theme
 
-	if m.modal == nil || !slices.Contains(labels(m), "vscode-light") || m.modal.disp[0].hint != "✓" {
-		t.Fatalf("the theme's dropdown: %+v", m.modal)
+	sp := settingsBox(m)
+	if sp == nil || sp.drop == nil || sp.drop.s.opts[sp.drop.sel] != "vscode" || !strings.Contains(checkWidths(t, m), "vscode-light") {
+		t.Fatalf("the theme's dropdown: %+v", sp)
 	}
 
-	choose(t, m, "vscode-light")
-
-	if m.st.Settings.Theme != "vscode-light" || !strings.Contains(checkWidths(t, m), "❱ vscode-light") {
-		t.Fatalf("theme %q", m.st.Settings.Theme)
+	for sp.drop.s.opts[sp.drop.sel] != "vscode-light" {
+		press(m, "down")
 	}
 
-	// Opened again, right under its row, on the value it has.
 	press(m, "enter")
 
-	row := slices.IndexFunc(strings.Split(checkWidths(t, m), "\n"), func(l string) bool { return strings.Contains(l, "Color theme") })
-	if m.modal == nil || m.modal.y != row+1 || m.modal.disp[m.modal.l.sel].label != "vscode-light" {
-		t.Fatalf("reopened at y %d under row %d, on %+v", m.modal.y, row, m.modal.disp[m.modal.l.sel])
+	if out = checkWidths(t, m); m.st.Settings.Theme != "vscode-light" || sp.drop != nil || !strings.Contains(out, "❱ vscode-light") {
+		t.Fatalf("theme %q:\n%s", m.st.Settings.Theme, out)
 	}
 
-	m.modal = nil
+	// Opened again, right under its row, on the value it has; esc closes the dropdown alone.
+	press(m, "enter")
 
-	// Opened again it is the same tab; the palette still lists every setting.
-	n := len(m.editors)
+	lines := strings.Split(checkWidths(t, m), "\n")
+	r := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Color theme") })
+
+	if sp.drop == nil || !strings.Contains(lines[r+1], "┌") || !strings.Contains(lines[r+4], "vscode-light       ✓") {
+		t.Fatalf("reopened under row %d:\n%s", r, strings.Join(lines, "\n"))
+	}
+
+	press(m, "esc")
+
+	if settingsBox(m) == nil || sp.drop != nil {
+		t.Fatal("esc on a dropdown closes the box")
+	}
+
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
+	checkWidths(t, m)
+
+	// ctrl+, again closes it; the palette still lists every setting.
 	press(m, "ctrl+,")
 
-	if len(m.editors) != n || m.pv.kind != pvSettings {
-		t.Fatalf("ctrl+, again: %d tabs, was %d", len(m.editors), n)
+	if m.modal != nil {
+		t.Fatal("ctrl+, again leaves Settings open")
 	}
 
 	runCommand(t, m, "preferences.wordWrap")
@@ -107,35 +138,34 @@ func TestSettingsTab(t *testing.T) {
 		t.Fatal("Preferences: Word wrap from the palette")
 	}
 
-	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
-	checkWidths(t, m)
+	press(m, "ctrl+,", "q")
 
-	press(m, "q")
-
-	if m.pv.kind == pvSettings {
-		t.Fatal("q closes the Settings tab")
+	if m.modal != nil {
+		t.Fatal("q leaves Settings open")
 	}
 }
 
-// The row and the section chip under the mouse light, the chip marked on the
-// rule under it in the hover tint.
+// The section and the row under the mouse light in the hover tint, alone.
 func TestSettingsHover(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	press(m, "ctrl+,")
 
-	top := m.headH() + m.stripH()
-	_, xs := m.pv.set.chips(-1)
-	m.Update(tea.MouseMotionMsg{X: m.mainX() + xs[1] + 1, Y: top})
-
-	body := m.pv.set.body(m, m.mainW(), m.pvH())
-	if !strings.Contains(body[1], fgParams(pal.sashHover)) {
-		t.Fatalf("the chip under the mouse is not marked: %q", body[1])
+	x, y, _, _, _ := m.modal.rect(m)
+	box := func() []string {
+		lines, _, _ := m.modal.lines(m)
+		return lines
 	}
 
-	m.Update(tea.MouseMotionMsg{X: m.mainX() + 10, Y: top + settingsTopH + 2}) // Icons, under Color theme
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 1 + settingsTopH + 1}) // Explorer
 
-	body = m.pv.set.body(m, m.mainW(), m.pvH())
-	if !strings.Contains(body[settingsTopH+2], bgParams(pal.hoverBg)) || strings.Contains(body[settingsTopH+3], bgParams(pal.hoverBg)) {
-		t.Fatalf("the row under the mouse, alone:\n%s", strings.Join(body, "\n"))
+	if b := box(); !strings.Contains(b[1+settingsTopH+1], bgParams(pal.hoverBg)) {
+		t.Fatalf("the section under the mouse is not lit: %q", b[1+settingsTopH+1])
+	}
+
+	r := 1 + settingsTopH + 2                                           // Icons, under Color theme
+	m.Update(tea.MouseMotionMsg{X: x + 1 + settingsNavW + 4, Y: y + r}) // in the rows
+
+	if b := box(); !strings.Contains(b[r], bgParams(pal.hoverBg)) || strings.Contains(b[r+1], bgParams(pal.hoverBg)) {
+		t.Fatalf("the row under the mouse, alone:\n%s", strings.Join(b, "\n"))
 	}
 }

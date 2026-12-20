@@ -197,7 +197,7 @@ func TestAddMachine(t *testing.T) {
 		t.Fatalf("esc closed the page: %q", m.pv.kind)
 	}
 
-	_ = m.openSettings()
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
 	_ = m.openMachines("")
 	_ = m.splitEditor(sideRight) // in a group of its own beside another tab it still draws the page
 

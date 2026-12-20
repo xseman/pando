@@ -96,7 +96,7 @@ func (f *indentForm) rowX(r int) int {
 	return max((f.iw-w)/2, 0)
 }
 
-func (f *indentForm) lines(w int) []string {
+func (f *indentForm) lines(_ *Model, w, _ int) []string {
 	f.iw = w - 2
 	side := dim.Render("│")
 	title := ansi.Truncate(" "+f.title+" ", f.iw, "… ")

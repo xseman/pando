@@ -1381,6 +1381,7 @@ type modal struct {
 	l       list
 	x, y    int     // anchor; x < 0 centers
 	form    formBox // a form the box is instead of a list: the indentation
+	mid     bool    // the form in the middle of the screen, the frame under it dimmed and drawn anew for each key
 	w       int     // the widest the box has been: it does not narrow while open
 	rows    int     // a picker's list rows: it does not shrink while open either
 	// hits and groups are refilter's, kept for the next key.
@@ -1430,7 +1431,7 @@ type formBox interface {
 	// size is the box's width and rows, its frame included, and the rows it
 	// is placed for: a form that grows keeps its top where its tallest has it.
 	size() (w, h, placed int)
-	lines(w int) []string
+	lines(m *Model, w, h int) []string
 	key(m *Model, k tea.KeyPressMsg) tea.Cmd
 	click(m *Model, r, cx int) tea.Cmd // row r inside the frame, any of them; cell cx past it
 	paste(msg tea.PasteMsg) tea.Cmd
@@ -2327,15 +2328,15 @@ func (md *modal) hasInput() bool { return md.filter || md.submit != nil }
 // of the screen, not one at the thing it acts on, nor one that previews in
 // that frame (Go to Line, a theme).
 func (md *modal) dims() bool {
-	return md.x < 0 && md.form == nil && md.still()
+	return md.mid || md.x < 0 && md.form == nil && md.still()
 }
 
 // still reports whether a key leaves the frame under the box as it was: no
 // move or change hook (a theme's preview, Go to Line's) and no item run with
-// the box kept open. Quick open's change hook only ever swaps it for
-// another box.
+// the box kept open, nor a form that changes it (Settings). Quick open's
+// change hook only ever swaps it for another box.
 func (md *modal) still() bool {
-	return md.move == nil && (md.change == nil || md.tabs != nil) && !md.keep
+	return !md.mid && md.move == nil && (md.change == nil || md.tabs != nil) && !md.keep
 }
 
 // rect returns the box position and size, and how many item rows fit.
@@ -2345,6 +2346,11 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	if md.form != nil { // at the top of the area's body, as tall as it is: no widget above is cut
 		fw, fh, _ := md.form.size()
 		w, h = min(fw, x1-x0-2), fh
+
+		if md.mid {
+			h = min(h, m.h)
+			return x0 + (x1-x0-w)/2, (m.h - h) / 2, w, h, 0
+		}
 
 		return x0 + (x1-x0-w)/2, m.mainY() + m.headH() + m.stripH(), w, h, 0
 	}
@@ -2594,7 +2600,7 @@ func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
 
 // lines are the box's rows at x, y.
 func (md *modal) lines(m *Model) ([]string, int, int) {
-	x, y, w, _, rows := md.rect(m)
+	x, y, w, h, rows := md.rect(m)
 	iw := w - 2
 
 	if md.reveal {
@@ -2603,7 +2609,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 	}
 
 	if md.form != nil {
-		return md.form.lines(w), x, y
+		return md.form.lines(m, w, h), x, y
 	}
 
 	if md.dialog {
@@ -3313,6 +3319,13 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 	mo := msg.Mouse()
 	x, y, w, h, rows := md.rect(m)
 	inside := mo.X >= x && mo.X < x+w && mo.Y >= y && mo.Y < y+h
+
+	if hf, ok := md.form.(interface{ hover(r, cx int) }); ok {
+		if _, motion := msg.(tea.MouseMotionMsg); motion {
+			hf.hover(ifElse(inside, mo.Y-y-1, -1), mo.X-x-1)
+			return nil
+		}
+	}
 
 	if wf, ok := md.form.(interface{ wheel(cx, d int) }); ok && inside {
 		if _, wheel := msg.(tea.MouseWheelMsg); wheel {
