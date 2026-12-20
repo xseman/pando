@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.19.0](https://github.com/xseman/pando/compare/v0.18.0...v0.19.0) (2026-12-20)
+
+
+### Features
+
+* flag a session to come back to ([82d6245](https://github.com/xseman/pando/commit/82d6245af5d80616003f8f96e11d590da49a7bad))
+* **ui:** hang a worktree made from another one under it in Sessions ([7111218](https://github.com/xseman/pando/commit/7111218efdc54b5915a7cca30bad585bd4ee3dad))
+* **ui:** open Settings as a centered modal ([946fb2d](https://github.com/xseman/pando/commit/946fb2ddba1a0502ccee7caea14e7224adc0e7bf))
+* **ui:** reverse a Usage sort picked again ([c619260](https://github.com/xseman/pando/commit/c619260b5145d4f22da1358a4dd11e84aac1e552))
+* **ui:** search Settings ([e9c9a87](https://github.com/xseman/pando/commit/e9c9a87095f6da027742defa28097dbdf394c22f))
+* **ui:** sort Usage by room, recent use or soonest reset ([17c928a](https://github.com/xseman/pando/commit/17c928af0501785a9b1106a67503bf4101ab208d))
+
+
+### Bug Fixes
+
+* **ui:** rank the file a dotted query names first ([c1ba264](https://github.com/xseman/pando/commit/c1ba2647fdfbd0b1b177d96f57717b3de8bb1ebc))
+
+
+### Documentation
+
+* **demo:** put the GIFs on an apricot to coral gradient ([c7c469b](https://github.com/xseman/pando/commit/c7c469bc2a01f2297d0525bb9a512eb10c04e8e2))
+* **demo:** record the demos in the dark theme ([06c14da](https://github.com/xseman/pando/commit/06c14da1c882d585a23c46b11c9a5ac6ad2c9cc2))
+
+
+### Build System
+
+* **demo:** record every tape at once ([ac5acb2](https://github.com/xseman/pando/commit/ac5acb235d56127f85092abf1a97c6c858eabd14))
+* **demo:** record with vhs v2 ([#38](https://github.com/xseman/pando/issues/38)) ([49eaa36](https://github.com/xseman/pando/commit/49eaa3638d509a7f9ea472ec72df415bb357cadd))
+
 ## [0.18.0](https://github.com/xseman/pando/compare/v0.17.0...v0.18.0) (2026-12-18)
 
 
