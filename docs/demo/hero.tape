@@ -2,20 +2,19 @@
 # projects and their sessions, and between them two editor groups side by
 # side, the file and the claude session that just changed it. Only hero.png
 # is kept; the GIF vhs insists on writing, a few frames, is ignored by git.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg, jq, a Chrome, gopls and claude)
+# Record with: make demo   (needs vhs v2, ffmpeg, jq, gopls and claude)
 Output docs/demo/hero.gif
 
 Require pando
-Require ttyd
 Require jq
 Require gopls
 Require claude
 
 Source docs/demo/settings.tape
-# 200×48 cells: room for the file and the session side by side.
+# 193×48 cells of 10×21 px: room for the file and the session side by side.
 Set FontSize 16
-Set Width 2056
-Set Height 1120
+Set Width 2028
+Set Height 1104
 Source docs/demo/setup.tape
 # VHS cannot send a palette command: Move Editor into Left Group is ctrl+e here.
 Type `cfg 27 hero claude-edits claude-ask ctrl+e=view.moveEditorIntoLeftGroup` Enter

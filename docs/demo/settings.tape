@@ -3,19 +3,20 @@
 Set Shell bash
 Set FontFamily "JetBrainsMono Nerd Font Mono"
 Set FontSize 20
-# vhs subtracts padding and margin from these, so they carry both: the terminal
-# itself stays 1248x774, the size the tapes count columns against, panel borders
-# included (side by side wants a 90 column main area).
-Set Width 1344
-Set Height 870
-Set Padding 20
+# 101x29 cells of 12x26 px, the grid the tapes count columns against, panel
+# borders included (side by side wants a 90 column main area). vhs takes margin
+# and padding off the size and fits the grid as xterm.js did, in 25x10 px less
+# than is left; what the grid does not fill lands around it, so a padding of 8
+# gives an edge of 20.
+Set Width 1310
+Set Height 850
+Set Padding 8
 Set Margin 28
 # An apricot to coral gradient, which `make demo` builds (make docs/demo/bg.png for a bare vhs run).
 Set MarginFill "docs/demo/bg.png"
 Set BorderRadius 10
 Set TypingSpeed 40ms
-# The shell's cursor holds still. pando's editor asks for the terminal's
-# default cursor (DECSCUSR 0), which xterm.js blinks whatever this says.
+# The cursor holds still, the shell's and the editor's.
 Set CursorBlink false
 Set Framerate 24
 

@@ -6,11 +6,10 @@
 # left.
 # The limits are made up (usage/usage.sh): no account of the recording
 # machine's is asked, and nothing reaches the network.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg, a Chrome, python3 and openssl)
+# Record with: make demo   (needs vhs v2, ffmpeg, python3 and openssl)
 Output docs/demo/usage.gif
 
 Require pando
-Require ttyd
 
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape

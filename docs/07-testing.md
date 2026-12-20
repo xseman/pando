@@ -180,9 +180,8 @@ tmux capture-pane -p -t gv                          # -e keeps colors
 ## Demo recordings
 
 Each GIF in `docs/demo` is its `*.tape` run by
-[VHS](https://github.com/charmbracelet/vhs) v0.10 or v0.11 (v0.12 writes no
-GIF, [vhs#787](https://github.com/charmbracelet/vhs/issues/787)). Also needs
-`ttyd`, `ffmpeg`, Chrome, `jq`, `gopls`, `claude`.
+[VHS](https://github.com/charmbracelet/vhs) v2 (`go install
+charm.land/vhs/v2@latest`). Also needs `ffmpeg`, `jq`, `gopls`, `claude`.
 
 ```text
 make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
@@ -193,6 +192,8 @@ make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
 ```
 
 - `make demo-lsp` records one tape.
+- On a busy machine vhs drops frames and a GIF comes out short: `make demo
+  JOBS=3`.
 - Private build: `env PATH=$P/bin:$PATH make demo PREFIX=$P`, with `$P`
   outside `/tmp`: a tape does not see the real one.
 - What a tape does hidden is typed at `TypingSpeed 0ms` (`setup.tape`), so it
@@ -201,7 +202,7 @@ make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
 
 | File            | Role                                                        |
 | --------------- | ----------------------------------------------------------- |
-| `settings.tape` | 1248×774 px, VS Code 2026 Dark, `bg.png` (made by `make`)   |
+| `settings.tape` | 101×29 cells, VS Code 2026 Dark, `bg.png` (made by `make`)  |
 | `setup.tape`    | hidden start: clean env, fresh repo, `source cfg.sh`        |
 | `cfg.sh`        | `cfg <width> [preset…] [key=command…]`; `mode=dark`         |
 | `usage/`        | made-up plan limits for `usage.tape`: proxy, fake codex     |

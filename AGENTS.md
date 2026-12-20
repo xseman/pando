@@ -15,7 +15,7 @@ go test -short ./...    # skip the PTY end-to-end test (main_test.go)
 go test ./internal/ui -run TestName
 make bench-cmp          # benchmarks: working tree vs HEAD, through benchstat
 make profile PROF=ViewFile   # CPU + alloc profiles in prof/, flame graphs via pprof
-make demo               # re-record docs/demo/*.gif with vhs (slow, needs claude, gopls)
+make demo               # re-record docs/demo/*.gif with vhs v2 (needs claude, gopls)
 ```
 
 `make test` and `make lint` are what CI runs (`.github/workflows/ci.yml`),

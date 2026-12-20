@@ -2,11 +2,10 @@
 # by gopls. VHS cannot send F12, shift+F12, ctrl+. or F2, so the demo binds
 # those commands to ctrl letters in its config (the browser VHS records in eats
 # ctrl+r, so rename is ctrl+y).
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg, a Chrome and gopls)
+# Record with: make demo   (needs vhs v2, ffmpeg and gopls)
 Output docs/demo/lsp.gif
 
 Require pando
-Require ttyd
 Require gopls
 
 Source docs/demo/settings.tape

@@ -1,11 +1,10 @@
 # Markdown: source, rendered in place, and both side by side.
 # VHS cannot send ctrl+shift+v, so the demo binds the Markdown commands to ctrl
 # letters in its config.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg and a Chrome)
+# Record with: make demo   (needs vhs v2 and ffmpeg)
 Output docs/demo/markdown.gif
 
 Require pando
-Require ttyd
 
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape
