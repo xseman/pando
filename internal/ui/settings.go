@@ -276,13 +276,15 @@ func settingsSections() []string {
 }
 
 // settingsPage is the Settings box, a modal in the middle of the screen as
-// the desktop client's: its sections down the left, the section's groups
-// on the right, each setting a checkbox or a dropdown. A change applies at
+// the desktop client's: a search and its sections down the left, the
+// section's groups on the right, or every setting the search finds under
+// its section; each setting a checkbox or a dropdown. A change applies at
 // once, through the daemon, and the frame under the box shows it.
 type settingsPage struct {
 	sec, at, top int // the section, its setting with the keyboard, the first row shown
 	hr, hx       int // the row and cell inside the frame under the mouse, hr -1 for none
 	drop         *settingsDrop
+	q            textBox // the search; focused while it has the keyboard
 }
 
 // settingsDrop is a dropdown's values open under its control, sel with the
@@ -302,21 +304,35 @@ const (
 	settingsDropW = 22
 	settingsRowsW = settingsCtrlX + settingsDropW + 2
 	settingsTopH  = 1 // a blank over the rows
+	settingsFindY = 1 // the search's row in the left column
+	settingsSecY  = 3 // the first section's, a blank under the search
 )
 
 // openSettings shows the Settings box.
 func (m *Model) openSettings() tea.Cmd {
-	m.modal = &modal{form: &settingsPage{hr: -1}, x: -1, mid: true}
+	m.modal = &modal{form: newSettingsPage(m), x: -1, mid: true}
 
 	return nil
 }
+
+func newSettingsPage(m *Model) *settingsPage {
+	sp := &settingsPage{hr: -1, q: newTextBox()}
+	sp.q.Prompt, sp.q.Placeholder = "", "Search"
+	sp.q.SetStyles(inputStyles(m.dark))
+
+	return sp
+}
+
+// query is the search typed, "" for none.
+func (sp *settingsPage) query() string { return strings.TrimSpace(sp.q.Value()) }
 
 // openSetting shows the Settings box with the keyboard on the setting
 // labelled label.
 func (m *Model) openSetting(label string) tea.Cmd {
 	table := settingsTable()
 	i := slices.IndexFunc(table, func(s setting) bool { return s.label == label })
-	sp := &settingsPage{hr: -1, sec: slices.Index(settingsSections(), table[i].section)}
+	sp := newSettingsPage(m)
+	sp.sec = slices.Index(settingsSections(), table[i].section)
 	k := slices.IndexFunc(sp.rows(), func(r settingsRow) bool { return r.i == i })
 	sp.at = slices.Index(sp.settings(), k)
 	m.modal = &modal{form: sp, x: -1, mid: true}
@@ -332,8 +348,38 @@ type settingsRow struct {
 }
 
 // rows are the section's rows: each group's heading, then its settings,
-// a blank between groups.
-func (sp *settingsPage) rows() []settingsRow { return sectionRows(sp.sec) }
+// a blank between groups. Under a search they are what it finds, each
+// under its section's heading.
+func (sp *settingsPage) rows() []settingsRow {
+	q := sp.query()
+	if q == "" {
+		return sectionRows(sp.sec)
+	}
+
+	var (
+		out     []settingsRow
+		section string
+	)
+
+	for i, s := range settingsTable() {
+		if !hits(q, s.label) {
+			continue
+		}
+
+		if s.section != section {
+			if section != "" {
+				out = append(out, settingsRow{i: -1})
+			}
+
+			section = s.section
+			out = append(out, settingsRow{group: section, i: -1})
+		}
+
+		out = append(out, settingsRow{i: i})
+	}
+
+	return out
+}
 
 func sectionRows(sec int) []settingsRow {
 	var out []settingsRow
@@ -400,19 +446,23 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 	}
 
 	sp.top = max(min(sp.top, len(rows)-bh), 0)
-	table, rw := settingsTable(), max(iw-settingsNavW, 0)
+	table, rw, q := settingsTable(), max(iw-settingsNavW, 0), sp.query()
 	inner := make([]string, ih)
 
 	for r := range ih {
 		nav := blank(settingsNavW)
 
-		if i := r - settingsTopH; i >= 0 && i < len(settingsSections()) {
+		if r == settingsFindY {
+			nav = " " + sp.field(settingsNavW-2) + " "
+		}
+
+		if i := r - settingsSecY; i >= 0 && i < len(settingsSections()) {
 			var bg color.Color
 
 			st := plain
 
 			switch {
-			case i == sp.sec:
+			case i == sp.sec && q == "": // a search shows no section
 				bg, st = pal.selBg, bold
 				if pal.selFg != nil {
 					st = st.Foreground(pal.selFg)
@@ -426,8 +476,13 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 		}
 
 		body := blank(rw)
-		if k := sp.top + r - settingsTopH; r >= settingsTopH && r < settingsTopH+bh && k < len(rows) {
-			body = sp.row(m, table, rows[k], k == at, r == sp.hr && sp.hx >= settingsNavW, rw)
+
+		switch k := sp.top + r - settingsTopH; {
+		case r < settingsTopH || r >= settingsTopH+bh:
+		case k < len(rows):
+			body = sp.row(m, table, rows[k], q, k == at, r == sp.hr && sp.hx >= settingsNavW, rw)
+		case k == 0:
+			body = row(rw, nil, []seg{sg("No settings found", dim)})
 		}
 
 		inner[r] = nav + body
@@ -447,16 +502,34 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 
 	edge := strings.Repeat("─", iw)
 	if iw > 6 { // the keys in the bottom edge, as a picker's
-		hint := ansi.Truncate(fitHints(settingsHints(sp.drop != nil), iw-4), iw-4, "…")
+		hint := ansi.Truncate(fitHints(sp.hints(), iw-4), iw-4, "…")
 		edge = "─ " + hint + " " + strings.Repeat("─", iw-3-ansi.StringWidth(hint))
 	}
 
 	return append(out, dim.Render("╰"+edge+"╯"))
 }
 
-// row draws row r of the section w cells wide: lit has the keyboard, hot
-// the mouse.
-func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, lit, hot bool, w int) string {
+// field is the search w cells wide: its caret while it has the keyboard,
+// else "/" at its right end while empty, the key that goes to it.
+func (sp *settingsPage) field(w int) string {
+	icon := sg(" "+icFind.s()+" ", fg(pal.descFg))
+
+	if sp.q.Focused() {
+		sp.q.SetWidth(max(w-5, 1)) // a cell for the caret past the text
+
+		return row(w, pal.inputBg, []seg{icon, sgOwn(realCaret(sp.q.View()), plain)})
+	}
+
+	if v := sp.q.Value(); v != "" {
+		return row(w, pal.inputBg, []seg{icon, sg(v, plain)})
+	}
+
+	return row(w, pal.inputBg, []seg{icon, sg("Search", fg(pal.descFg))}, sg("/ ", fg(pal.descFg)))
+}
+
+// row draws row r of the section w cells wide, the words of q lit in its
+// label: lit has the keyboard, hot the mouse.
+func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, q string, lit, hot bool, w int) string {
 	switch {
 	case r.i < 0 && r.group == "":
 		return blank(w)
@@ -475,7 +548,8 @@ func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, lit, hot b
 
 	s := table[r.i]
 	label := ansi.Truncate(s.label, settingsCtrlX-3, "…")
-	segs := []seg{sg("  "+label, plain), sg(blank(max(settingsCtrlX-2-ansi.StringWidth(label), 1)), plain)}
+	segs := appendRuns([]seg{sg("  ", plain)}, label, wordRuns(q, label), plain)
+	segs = append(segs, sg(blank(max(settingsCtrlX-2-ansi.StringWidth(label), 1)), plain))
 
 	if s.opts == nil {
 		segs = append(segs, sg("[", dim), sg(ifElse(s.get(m) == "on", "x", " "), plain), sg("]", dim))
@@ -559,6 +633,43 @@ func (sp *settingsPage) act(m *Model, s setting) tea.Cmd {
 func (sp *settingsPage) section(i int) {
 	n := len(settingsSections())
 	sp.sec, sp.at, sp.top, sp.drop = (i+n)%n, 0, 0, nil
+	sp.q.SetValue("")
+	sp.q.Blur()
+}
+
+// find is a key while the search has the keyboard: ↑ ↓ ⏎ go to what it
+// found, tab and esc leave it (esc emptied), the rest edit it.
+func (sp *settingsPage) find(m *Model, k tea.KeyPressMsg) tea.Cmd {
+	switch k.String() {
+	case "up", "down":
+		n := len(sp.settings())
+		sp.at = max(min(sp.at+ifElse(k.String() == "up", -1, 1), n-1), 0)
+
+	case "enter":
+		if s, ok := sp.selected(); ok {
+			return sp.act(m, s)
+		}
+
+	case "tab", "shift+tab":
+		sp.q.Blur()
+	case "esc":
+		sp.q.SetValue("")
+		sp.q.Blur()
+
+	case "ctrl+,":
+		m.modal = nil
+	default:
+		before := sp.q.Value()
+
+		cmd := sp.q.Update(k)
+		if sp.q.Value() != before {
+			sp.at, sp.top = 0, 0
+		}
+
+		return cmd
+	}
+
+	return nil
 }
 
 func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
@@ -579,9 +690,15 @@ func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	if sp.q.Focused() {
+		return sp.find(m, k)
+	}
+
 	n := len(sp.settings())
 
 	switch k.String() {
+	case "/":
+		return sp.q.Focus()
 	case "up", "k":
 		sp.at = max(sp.at-1, 0)
 	case "down", "j":
@@ -614,6 +731,11 @@ func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return s.set(m, s.opts[(i+len(s.opts))%len(s.opts)])
 
 	case "esc", "q", "ctrl+c", "ctrl+,":
+		if k.String() == "esc" && sp.q.Value() != "" { // what was found goes first
+			sp.section(sp.sec)
+			return nil
+		}
+
 		m.modal = nil
 	}
 
@@ -634,7 +756,11 @@ func (sp *settingsPage) click(m *Model, r, cx int) tea.Cmd {
 	}
 
 	if cx < settingsNavW {
-		if i := r - settingsTopH; i >= 0 && i < len(settingsSections()) {
+		if r == settingsFindY {
+			return sp.q.Focus()
+		}
+
+		if i := r - settingsSecY; i >= 0 && i < len(settingsSections()) {
 			sp.section(i)
 		}
 
@@ -667,13 +793,26 @@ func (sp *settingsPage) wheel(_, d int) {
 	sp.at = max(min(sp.at+d, len(sp.settings())-1), 0)
 }
 
-func (sp *settingsPage) paste(tea.PasteMsg) tea.Cmd { return nil }
-
-// settingsHints are the Settings box's keys, a dropdown's while one is open.
-func settingsHints(drop bool) string {
-	if drop {
-		return "↑↓ move  ⏎ set  esc back"
+// paste goes into the search while it has the keyboard.
+func (sp *settingsPage) paste(msg tea.PasteMsg) tea.Cmd {
+	if !sp.q.Focused() {
+		return nil
 	}
 
-	return "↑↓ move  ⏎ space set  ←→ change  tab section  esc close"
+	sp.at, sp.top = 0, 0
+
+	return sp.q.Update(msg)
+}
+
+// hints are the box's keys: a dropdown's while one is open, the search's
+// while it has the keyboard.
+func (sp *settingsPage) hints() string {
+	switch {
+	case sp.drop != nil:
+		return "↑↓ move  ⏎ set  esc back"
+	case sp.q.Focused():
+		return "↑↓ move  ⏎ set  tab settings  esc clear"
+	}
+
+	return "↑↓ move  ⏎ space set  ←→ change  tab section  / search  esc close"
 }

@@ -156,10 +156,10 @@ func TestSettingsHover(t *testing.T) {
 		return lines
 	}
 
-	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 1 + settingsTopH + 1}) // Explorer
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 1 + settingsSecY + 1}) // Explorer
 
-	if b := box(); !strings.Contains(b[1+settingsTopH+1], bgParams(pal.hoverBg)) {
-		t.Fatalf("the section under the mouse is not lit: %q", b[1+settingsTopH+1])
+	if b := box(); !strings.Contains(ansi.Cut(b[1+settingsSecY+1], 0, settingsNavW), bgParams(pal.hoverBg)) {
+		t.Fatalf("the section under the mouse is not lit: %q", b[1+settingsSecY+1])
 	}
 
 	r := 1 + settingsTopH + 2                                           // Icons, under Color theme
@@ -167,5 +167,61 @@ func TestSettingsHover(t *testing.T) {
 
 	if b := box(); !strings.Contains(b[r], bgParams(pal.hoverBg)) || strings.Contains(b[r+1], bgParams(pal.hoverBg)) {
 		t.Fatalf("the row under the mouse, alone:\n%s", strings.Join(b, "\n"))
+	}
+}
+
+// The search finds settings in every section by the words of their label,
+// each under its section, its words lit; tab takes the keyboard to them,
+// esc empties it, a section clicked leaves it.
+func TestSettingsSearch(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	press(m, "ctrl+,", "/")
+
+	sp := settingsBox(m)
+	if sp == nil || !sp.q.Focused() || !strings.Contains(checkWidths(t, m), "tab settings") {
+		t.Fatal("/ does not go to the search")
+	}
+
+	for _, r := range "wrap" {
+		press(m, string(r))
+	}
+
+	out := checkWidths(t, m)
+	if !strings.Contains(out, "Editor ─") || !strings.Contains(out, "Word wrap") || strings.Contains(out, "Color theme") {
+		t.Fatalf("search for wrap:\n%s", out)
+	}
+
+	press(m, "enter") // ⏎ flips what it found, the search keeps the keyboard
+
+	if !m.st.Settings.Wrap || !sp.q.Focused() {
+		t.Fatalf("⏎ on Word wrap: %v, focused %v", m.st.Settings.Wrap, sp.q.Focused())
+	}
+
+	press(m, "tab", "space") // tab to the rows, space flips it back
+
+	if m.st.Settings.Wrap || sp.q.Focused() || sp.q.Value() != "wrap" {
+		t.Fatalf("tab and space: wrap %v, focused %v, query %q", m.st.Settings.Wrap, sp.q.Focused(), sp.q.Value())
+	}
+
+	press(m, "/", "z", "z", "z")
+
+	if out = checkWidths(t, m); !strings.Contains(out, "No settings found") {
+		t.Fatalf("no match:\n%s", out)
+	}
+
+	press(m, "esc")
+
+	if sp.q.Value() != "" || sp.q.Focused() || settingsBox(m) == nil || !strings.Contains(checkWidths(t, m), "Color theme") {
+		t.Fatal("esc in the search closes it or keeps its words")
+	}
+
+	// A section clicked leaves the search.
+	press(m, "/", "t", "a", "b")
+
+	x, y, _, _, _ := m.modal.rect(m)
+	click(m, x+3, y+1+settingsSecY+1, tea.MouseLeft) // Explorer
+
+	if sp.q.Value() != "" || sp.sec != 1 || !strings.Contains(checkWidths(t, m), "Hidden files") {
+		t.Fatalf("a section clicked: query %q section %d", sp.q.Value(), sp.sec)
 	}
 }
