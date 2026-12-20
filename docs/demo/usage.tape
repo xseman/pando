@@ -2,7 +2,8 @@
 # profile and codex's, each window with how much is used and when it resets.
 # The default is near its weekly limit, so the status bar offers work; ⏎ on
 # work makes it the profile new sessions start with, s sorts the accounts by
-# use, and the profile picker says how much room each one has left.
+# use from its menu, and the profile picker says how much room each one has
+# left.
 # The limits are made up (usage/usage.sh): no account of the recording
 # machine's is asked, and nothing reaches the network.
 # Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg, a Chrome, python3 and openssl)
@@ -47,9 +48,13 @@ Sleep 800ms
 Enter
 Sleep 2000ms
 
-# s: the accounts by their fullest limit, the fullest first.
+# s opens the sort menu: Most Used puts the fullest account first.
 Type "s"
-Sleep 2000ms
+Sleep 1000ms
+Down
+Sleep 600ms
+Enter
+Sleep 1800ms
 
 # A new claude session asks which profile, each with what it has left.
 Ctrl+p

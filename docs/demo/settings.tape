@@ -10,7 +10,7 @@ Set Width 1344
 Set Height 870
 Set Padding 20
 Set Margin 28
-# A blue gradient, which `make demo` builds (make docs/demo/bg.png for a bare vhs run).
+# An apricot to coral gradient, which `make demo` builds (make docs/demo/bg.png for a bare vhs run).
 Set MarginFill "docs/demo/bg.png"
 Set BorderRadius 10
 Set TypingSpeed 40ms
