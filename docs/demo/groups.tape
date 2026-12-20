@@ -4,11 +4,10 @@
 # VHS cannot send ctrl+\, ctrl+` or a palette command: the demo binds Split
 # Editor Right to ctrl+e, Toggle Maximized Editor Group to ctrl+y and Toggle
 # Terminal to ctrl+k.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg and a Chrome)
+# Record with: make demo   (needs vhs v2 and ffmpeg)
 Output docs/demo/groups.gif
 
 Require pando
-Require ttyd
 
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape

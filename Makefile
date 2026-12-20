@@ -66,8 +66,7 @@ profile:
 	@echo "go tool pprof -http=: prof/cpu.out"
 	@echo "go tool pprof -http=: -sample_index=alloc_space prof/mem.out"
 
-# Needs vhs v0.10 or v0.11 (v0.12 records but writes no GIF: vhs#787),
-# ttyd, ffmpeg, a Chrome, jq, gopls and claude. One tape: make demo-lsp.
+# Needs vhs v2, ffmpeg, jq, gopls and claude. One tape: make demo-lsp.
 demo: install docs/demo/bg.png
 	$(MAKE) -j$(JOBS) $(addprefix demo-,$(TAPES))
 

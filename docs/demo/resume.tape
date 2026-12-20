@@ -1,11 +1,10 @@
 # Resume: the daemon stops, and the claude conversation comes back with it.
 # pando respawns the session's shell and types the command that continues the
 # agent it held, by conversation id.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg, a Chrome and claude)
+# Record with: make demo   (needs vhs v2, ffmpeg and claude)
 Output docs/demo/resume.gif
 
 Require pando
-Require ttyd
 Require claude
 
 Source docs/demo/settings.tape

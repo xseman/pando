@@ -3,11 +3,10 @@
 # conflicts: Merge Changes, the conflict resolved in the editor, Continue.
 # VHS cannot send ctrl+s or a palette command: the demo binds save, Accept
 # Incoming Change and Merge Branch… to ctrl letters in its config.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg and a Chrome)
+# Record with: make demo   (needs vhs v2 and ffmpeg)
 Output docs/demo/diff.gif
 
 Require pando
-Require ttyd
 
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape

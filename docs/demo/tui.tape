@@ -2,11 +2,10 @@
 # as their prompts arrive, and the tree shows each one's state as it changes:
 # one finishes (✓), one waits for a yes (×, pulsing), one keeps working (◐).
 # The finished one's change is reviewed and committed without leaving pando.
-# Record with: make demo   (needs vhs v0.10 or v0.11, ttyd, ffmpeg, jq, a Chrome and claude)
+# Record with: make demo   (needs vhs v2, ffmpeg, jq and claude)
 Output docs/demo/tui.gif
 
 Require pando
-Require ttyd
 Require jq
 Require claude
 
