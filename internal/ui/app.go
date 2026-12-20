@@ -2068,7 +2068,9 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 	case viewTerm: // its buttons are in its tab strip
 
 	case viewUsage:
+		add(icSort, "Sort…  s", func(m *Model) tea.Cmd { return m.us.sortMenu(m, m.mouseX, m.mouseY+1) })
 		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return refreshUsage() })
+
 	case viewMachines:
 		add(icAdd, "Add Machine…  a", func(m *Model) tea.Cmd { return m.mc.open(m, &mcRow{kind: mcAdd}) })
 		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return tea.Batch(loadHosts(), loadFound()) })
@@ -5551,7 +5553,7 @@ var hotkeys = map[view][][2]string{
 	viewGit:      {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"A", "suggest"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"d", "discard"}, {"^f", "filter"}},
 	viewSearch:   {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents:   {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"o", "view options"}, {"^f", "filter"}},
-	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"s", "sort by use"}, {"r", "refresh"}, {"^f", "filter"}},
+	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"s", "sort"}, {"r", "refresh"}, {"^f", "filter"}},
 	viewMachines: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "page, project"}, {"n", "new session"}, {"r", "reconnect"}, {"u", "update pando"}, {"a", "add machine"}, {"del", "remove"}},
 }
 

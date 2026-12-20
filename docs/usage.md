@@ -440,9 +440,17 @@ one.
 
 Drag a profile by any of its rows, or `alt+↑` `alt+↓`, to reorder an agent's
 profiles; `alt+shift+↑` `alt+shift+↓` reorders the agents, and an agent with
-one profile moves by dragging its row and `alt+↑` `alt+↓` too. `s` sorts
-the profiles by use, the fullest limit first, and back (`usage_sort`, kept
-over a restart); sorted, nothing reorders.
+one profile moves by dragging its row and `alt+↑` `alt+↓` too. `s`, or the
+sort button in the header, sorts the profiles (`usage_sort`, kept over a
+restart); sorted, nothing reorders:
+
+| Sort             | First                                     |
+| ---------------- | ----------------------------------------- |
+| Profile Order    | the order you dragged them in             |
+| Most Used        | the fullest limit                         |
+| Most Room        | the emptiest, the one to switch to        |
+| Recently Used    | the one a session ran on last             |
+| Soonest Reset    | the one whose fullest limit resets first  |
 
 The active profile is the row a new session's profile picker opens on, and
 what `pando session new` starts an agent with. The picker shows each profile

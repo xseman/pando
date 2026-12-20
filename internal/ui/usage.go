@@ -477,8 +477,8 @@ func pools(a proto.Account) []string {
 }
 
 // rows are each account's limits together, as the profile picker draws
-// them: in Usage.Accounts' order, or sorted by use the fullest account
-// (Peak) first, a block per pool, the plan's own first, and in it a row per
+// them: in Usage.Accounts' order, or as usage_sort sorts them
+// (accountOrder), a block per pool, the plan's own first, and in it a row per
 // window, shortest first, under a heading that says the sort and the
 // switch. A model's own allowance is a tick on the row of its window it
 // shares, else a row of its own. The accounts with no limits known follow,
@@ -498,13 +498,8 @@ func (v *usageView) rows(m *Model) []usRow {
 		}
 	}
 
-	if m.byUse() {
-		slices.SortStableFunc(shown, func(x, y proto.Account) int {
-			px, _ := x.Peak()
-			py, _ := y.Peak()
-
-			return cmp.Compare(py, px)
-		})
+	if order := m.accountOrder(); order != nil {
+		slices.SortStableFunc(shown, order)
 	}
 
 	// The heading is there with no flag to say too: a drop before the first
@@ -634,8 +629,8 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 		case usHead:
 			var flags []string
 
-			if m.byUse() {
-				flags = append(flags, "by use")
+			if word := m.sortWord(); word != "" {
+				flags = append(flags, word)
 			}
 
 			if m.st.Settings.Switch == "auto" {
@@ -804,15 +799,128 @@ func (v *usageView) use(m *Model, r *usRow) tea.Cmd {
 	return m.useProfile(r.acct)
 }
 
-// byUse reports whether Usage sorts its accounts by their fullest limit
-// (Peak), the fullest first (usage_sort).
-func (m *Model) byUse() bool { return m.st.Settings.USort == "use" }
+// usageSort is one of usage_sort's orders: its value, its label in the sort
+// menu, and the word Usage's heading says while it sorts so.
+type usageSort struct{ value, label, word string }
 
-// toggleSort flips usage_sort between "profiles" and "use", the cursor
-// staying on its account.
-func (m *Model) toggleSort() tea.Cmd {
+// usageSorts are usage_sort's orders, as the sort menu lists them.
+var usageSorts = []usageSort{
+	{"profiles", "Sort by Profile Order", ""},
+	{"use", "Sort by Most Used", "by use"},
+	{"room", "Sort by Most Room", "by room"},
+	{"recent", "Sort by Recently Used", "by recent"},
+	{"reset", "Sort by Soonest Reset", "by reset"},
+}
+
+// sortWord is what Usage's heading says of usage_sort, "" for the profiles'
+// own order.
+func (m *Model) sortWord() string {
+	i := slices.IndexFunc(usageSorts, func(s usageSort) bool { return s.value == m.st.Settings.USort })
+	if i < 0 {
+		return ""
+	}
+
+	return usageSorts[i].word
+}
+
+// usageSorted reports whether Usage sorts its accounts (usage_sort): nothing
+// reorders them then.
+func (m *Model) usageSorted() bool { return m.sortWord() != "" }
+
+// accountOrder compares two accounts as usage_sort orders them, nil for the
+// profiles' own order: "use" the fullest limit (Peak) first, "room" the
+// emptiest first, "recent" the one a session ran on last first, "reset" the
+// one whose fullest limit resets soonest first.
+func (m *Model) accountOrder() func(x, y proto.Account) int {
+	peak := func(a proto.Account) float64 {
+		p, _ := a.Peak()
+		return p
+	}
+
+	switch m.st.Settings.USort {
+	case "use":
+		return func(x, y proto.Account) int { return cmp.Compare(peak(y), peak(x)) }
+	case "room":
+		return func(x, y proto.Account) int { return cmp.Compare(peak(x), peak(y)) }
+	case "recent":
+		used := m.accountsUsed()
+
+		return func(x, y proto.Account) int {
+			return used[[2]string{y.Agent, y.Name}].Compare(used[[2]string{x.Agent, x.Name}])
+		}
+
+	case "reset":
+		return func(x, y proto.Account) int {
+			tx, ty := freesAt(x), freesAt(y)
+			if tx.IsZero() != ty.IsZero() { // one that does not say goes last
+				return ifElse(tx.IsZero(), 1, -1)
+			}
+
+			return tx.Compare(ty)
+		}
+	}
+
+	return nil
+}
+
+// accountsUsed is when a session last ran on each account, by its agent and the
+// name Usage gives it: the profile it runs in (profileOf), its agent's
+// default's for none.
+func (m *Model) accountsUsed() map[[2]string]time.Time {
+	out := map[[2]string]time.Time{}
+
+	for i := range m.sessions {
+		s := &m.sessions[i]
+		if s.Conversation == nil {
+			continue
+		}
+
+		agent := s.Conversation.Agent
+		key := [2]string{agent, cmp.Or(m.profileOf(s), m.st.ProfileName(agent, nil, "default"))}
+
+		if s.Updated.After(out[key]) {
+			out[key] = s.Updated
+		}
+	}
+
+	return out
+}
+
+// freesAt is when a's fullest limit (Peak) resets, the soonest of those as
+// full; zero where none of them says.
+func freesAt(a proto.Account) time.Time {
+	peak, _ := a.Peak()
+
+	var at time.Time
+
+	for _, l := range a.Limits {
+		if l.Percent == peak && !l.Resets.IsZero() && (at.IsZero() || l.Resets.Before(at)) {
+			at = l.Resets
+		}
+	}
+
+	return at
+}
+
+// sortMenu picks usage_sort: the header's sort button and s.
+func (v *usageView) sortMenu(m *Model, x, y int) tea.Cmd {
+	return m.menuOf(sortItems(m), x, y)
+}
+
+// sortItems are usage_sort's orders as menu items, the one in use checked.
+func sortItems(m *Model) []item {
+	items := make([]item, len(usageSorts))
+	for i, s := range usageSorts {
+		items[i] = item{label: checked(cmp.Or(m.st.Settings.USort, "profiles") == s.value, s.label), run: func(m *Model) tea.Cmd { return m.setSort(s.value) }}
+	}
+
+	return items
+}
+
+// setSort makes usage_sort order, the cursor staying on its account.
+func (m *Model) setSort(order string) tea.Cmd {
 	r := m.us.selected(m)
-	cmd := m.setSettings(map[string]any{"usage_sort": ifElse(m.byUse(), "profiles", "use")})
+	cmd := m.setSettings(map[string]any{"usage_sort": order})
 
 	if r != nil {
 		m.us.selectAccount(m, r.acct)
@@ -875,7 +983,7 @@ func (v *usageView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "a":
 		return m.toggleAuto()
 	case "s":
-		return m.toggleSort()
+		return v.sortMenu(m, 0, h/2)
 	case "r", "ctrl+r":
 		return refreshUsage()
 	case "m":
@@ -898,9 +1006,13 @@ func (v *usageView) items(m *Model) []item {
 			separator())
 	}
 
-	return append(items,
+	items = append(items,
 		item{label: checked(m.st.Settings.Switch == "auto", "Switch Profiles Automatically"), hint: "a", run: (*Model).toggleAuto},
-		item{label: checked(m.byUse(), "Sort by Use"), hint: "s", run: (*Model).toggleSort},
+		separator())
+	items = append(items, sortItems(m)...)
+
+	return append(items,
+		separator(),
 		item{label: "Refresh", hint: "r", run: func(*Model) tea.Cmd { return refreshUsage() }})
 }
 
@@ -921,10 +1033,10 @@ func (v *usageView) mouse(m *Model, msg tea.MouseMsg, _, y int) tea.Cmd {
 		}
 
 		// An account drags among its agent's by any of its rows, an agent's
-		// only account its agent among the agents; sorted by use, the order
-		// is the shares'.
+		// only account its agent among the agents; sorted (usage_sort), the order
+		// is the sort's.
 		switch {
-		case mo.Button != tea.MouseLeft || i < 0 || rows[i].inert() || m.byUse():
+		case mo.Button != tea.MouseLeft || i < 0 || rows[i].inert() || m.usageSorted():
 		case rows[i].solo:
 			m.drag = &drag{kind: dragAgent, col: slices.Index(usageAgents(m.usage.Accounts), rows[i].acct.Agent), slot: -1, y0: mo.Y}
 		default:
@@ -1046,7 +1158,7 @@ func (v *usageView) dropSlots(m *Model, rows []usRow) []int {
 // only account its agent among the agents: alt+↑↓'s half of the drag.
 func (v *usageView) shift(m *Model, d int) tea.Cmd {
 	r := v.selected(m)
-	if r == nil || m.byUse() {
+	if r == nil || m.usageSorted() {
 		return nil
 	}
 
@@ -1089,7 +1201,7 @@ func (m *Model) reorderProfile(from, to int) tea.Cmd {
 // alt+shift+↑↓, as dragging an only account's row moves it.
 func (v *usageView) shiftAgent(m *Model, d int) tea.Cmd {
 	r := v.selected(m)
-	if r == nil || m.byUse() {
+	if r == nil || m.usageSorted() {
 		return nil
 	}
 

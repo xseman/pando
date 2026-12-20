@@ -628,10 +628,14 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
   place of marks the drop (`dropSlots`), the release moves it here and sends the agent's whole order
   as `state.set`'s `profile_order`, which the daemon sorts `Usage.Accounts` by
   (`ordered`).
-- `s`, or the menu's _Sort by Use_, sorts the accounts by their fullest
-  limit (`Peak`), the fullest first: `usage_sort = "use"` in config.toml (`byUse`), kept
-  over a restart. Sorted, nothing reorders: no drag, `alt+↑↓` and
-  `alt+shift+↑↓` do nothing.
+- `s`, the header's sort button (`icSort`) or the menu picks `usage_sort`,
+  kept over a restart (`usageSorts`, `accountOrder`): `profiles` their order,
+  `use` the fullest limit (`Peak`) first, `room` the emptiest first, `recent`
+  the account a session ran on last (`Updated`, by `profileOf`) first,
+  `reset` the one whose fullest limit resets soonest (`freesAt`) first, one
+  that does not say last. The heading says the order (`by room`). Sorted,
+  nothing reorders (`usageSorted`): no drag, `alt+↑↓` and `alt+shift+↑↓` do
+  nothing.
 - An agent with one account drags among the agents by any of its rows
   (`dragAgent`), `alt+shift+↑↓` too, `alt+↑↓` on an only
   account (`reorderAgent`): its accounts move with it, and `state.set`'s

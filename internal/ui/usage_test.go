@@ -908,8 +908,9 @@ func TestUsualProfile(t *testing.T) {
 	}
 }
 
-// TestUsageSortByUse holds s: the accounts by their fullest limit, the
-// fullest first, the heading saying so, and no reordering while sorted.
+// TestUsageSortByUse holds s's Sort by Most Used: the accounts by their
+// fullest limit, the fullest first, the heading saying so, and no reordering
+// while sorted.
 func TestUsageSortByUse(t *testing.T) {
 	m := usageModel(t)
 	m.usage.Accounts[0].Limits[0].Percent, m.usage.Accounts[0].Limits[1].Percent = 10, 10 // default's 5h and 7d under work's 30%
@@ -931,6 +932,7 @@ func TestUsageSortByUse(t *testing.T) {
 	}
 
 	press(m, "down", "down", "s") // on work's 7d row, the second
+	choose(t, m, "  Sort by Most Used")
 
 	if got := names(); !slices.Equal(got, []string{".claude-work", "default"}) || !strings.Contains(checkWidths(t, m), "by use") {
 		t.Fatalf("7d by use %v", got)
@@ -947,9 +949,70 @@ func TestUsageSortByUse(t *testing.T) {
 	}
 
 	press(m, "s")
+	choose(t, m, "  Sort by Profile Order")
 
 	if got := names(); !slices.Equal(got, []string{"default", ".claude-work"}) || strings.Contains(checkWidths(t, m), "by use") {
 		t.Fatalf("7d back in profile order %v", got)
+	}
+}
+
+// TestUsageSortOrders holds the header's sort button and each order it
+// offers: the most room first, the account a session ran on last first, and
+// the one whose fullest limit resets soonest first, one that does not say
+// last.
+func TestUsageSortOrders(t *testing.T) {
+	m := usageModel(t)
+	m.usage.Accounts[1].Name = "work"                                // as the daemon names the config, and profileOf the session on it
+	m.usage.Accounts[2].Limits[0].Resets = time.Now().Add(time.Hour) // codex's before default's 50h
+	m.sessions = []proto.Session{
+		{SessionSpec: proto.SessionSpec{ID: "a", Workspace: m.ws, Agent: "claude", Env: workEnv, Conversation: &proto.Conversation{Agent: "claude", ID: "a"}}, Updated: time.Now()},
+		{SessionSpec: proto.SessionSpec{ID: "b", Workspace: m.ws, Agent: "codex", Conversation: &proto.Conversation{Agent: "codex", ID: "b"}}, Updated: time.Now().Add(-time.Hour)},
+	}
+	showView(m, viewUsage)
+
+	order := func() (got []string) {
+		for _, r := range m.us.rows(m) {
+			if r.inert() || len(got) > 0 && got[len(got)-1] == r.acct.Agent+" "+r.acct.Name {
+				continue
+			}
+
+			got = append(got, r.acct.Agent+" "+r.acct.Name)
+		}
+
+		return got
+	}
+
+	s := m.colOf(viewAgents)
+	rc := m.colRect(s)
+	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: m.barH(s)})
+
+	acts := m.headerActions(s, viewUsage, rc.w)
+	if len(acts) == 0 || acts[0].tip != "Sort…  s" {
+		t.Fatalf("no sort button in Usage's header: %+v", acts)
+	}
+
+	for _, tc := range []struct {
+		label, word string
+		want        []string
+	}{
+		{"Sort by Most Room", "by room", []string{"codex default", "claude work", "claude default"}},
+		{"Sort by Recently Used", "by recent", []string{"claude work", "codex default", "claude default"}},
+		{"Sort by Soonest Reset", "by reset", []string{"codex default", "claude default", "claude work"}},
+	} {
+		acts[0].run(m)
+		choose(t, m, "  "+tc.label)
+
+		if got := order(); !slices.Equal(got, tc.want) || !strings.Contains(checkWidths(t, m), tc.word) {
+			t.Fatalf("%s: %v, want %v", tc.label, got, tc.want)
+		}
+
+		acts[0].run(m)
+
+		if !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "✓ "+tc.label }) {
+			t.Fatalf("%s is not checked: %+v", tc.label, m.modal.disp)
+		}
+
+		m.modal = nil
 	}
 }
 

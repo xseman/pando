@@ -272,7 +272,9 @@ func (c *config) encode() []byte {
 		"new sessions start with, \"off\" does neither. Running sessions stay where they are.", "profile_switch", s.Switch)
 	kv("", "profile_switch_at", s.SwitchAt)
 	kv("A session's profile in Sessions by its first letter only; its tip names it whole.", "profile_initial", s.Initial)
-	kv("Usage lists a window's rows in the \"profiles\" order (drag, alt+up/down) or by \"use\",\nthe fullest first.", "usage_sort", s.USort)
+	kv("Usage lists its profiles in the \"profiles\" order (drag, alt+up/down), by \"use\" the\n"+
+		"fullest first, \"room\" the emptiest first, \"recent\" the one a session ran on last first,\n"+
+		"or \"reset\" the one whose fullest limit resets soonest first.", "usage_sort", s.USort)
 	kv("Other machines whose pando this one follows, by the name ssh knows them by (~/.ssh/config,\n"+
 		"Tailscale), e.g. [\"beast\"]: their sessions list beside this machine's, marked with the\n"+
 		"machine, and a session moves between them with its worktree and its claude conversation.\n"+

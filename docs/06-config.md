@@ -88,7 +88,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `profile_switch`       | `notify`       | the active profile near a limit: `notify` (offer another), `auto`, `off`       |
 | `profile_switch_at`    | `95`           | percent of its fullest shared limit that counts as near, within 50 to 100      |
 | `profile_initial`      | `false`        | a session's profile in Sessions by its first letter only                       |
-| `usage_sort`           | `profiles`     | Usage's rows in a window: `profiles` (their order) or `use` (fullest first)    |
+| `usage_sort`           | `profiles`     | Usage's order: `profiles`, `use`, `room`, `recent`, `reset` (soonest)          |
 | `hosts`                | `[]`           | ssh destinations whose pando this one follows: `pando host add box`            |
 | `upload_limit`         | `10`           | most MB a drop sends to a host without asking, files together; `0` none        |
 | `sounds`               | `true`         | sound for a session out of view                                                |
