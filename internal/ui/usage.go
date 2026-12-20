@@ -812,32 +812,55 @@ var usageSorts = []usageSort{
 	{"reset", "Sort by Soonest Reset", "by reset"},
 }
 
-// sortWord is what Usage's heading says of usage_sort, "" for the profiles'
-// own order.
+// usageOrder is usage_sort's order and whether it is reversed, a "-" before
+// it ("-room"): the sort menu's second pick of an order.
+func (m *Model) usageOrder() (string, bool) {
+	order, reversed := strings.CutPrefix(m.st.Settings.USort, "-")
+
+	return cmp.Or(order, "profiles"), reversed
+}
+
+// sortWord is what Usage's heading says of usage_sort, ↑ after it reversed;
+// "" for the profiles' own order.
 func (m *Model) sortWord() string {
-	i := slices.IndexFunc(usageSorts, func(s usageSort) bool { return s.value == m.st.Settings.USort })
-	if i < 0 {
+	order, reversed := m.usageOrder()
+
+	i := slices.IndexFunc(usageSorts, func(s usageSort) bool { return s.value == order })
+	if i < 0 || usageSorts[i].word == "" {
 		return ""
 	}
 
-	return usageSorts[i].word
+	return usageSorts[i].word + ifElse(reversed, " ↑", "")
 }
 
 // usageSorted reports whether Usage sorts its accounts (usage_sort): nothing
 // reorders them then.
 func (m *Model) usageSorted() bool { return m.sortWord() != "" }
 
-// accountOrder compares two accounts as usage_sort orders them, nil for the
-// profiles' own order: "use" the fullest limit (Peak) first, "room" the
-// emptiest first, "recent" the one a session ran on last first, "reset" the
-// one whose fullest limit resets soonest first.
+// accountOrder compares two accounts as usage_sort orders them, turned
+// around when reversed; nil for the profiles' own order.
 func (m *Model) accountOrder() func(x, y proto.Account) int {
+	order, reversed := m.usageOrder()
+
+	by := m.accountsBy(order)
+	if by == nil || !reversed {
+		return by
+	}
+
+	return func(x, y proto.Account) int { return by(y, x) }
+}
+
+// accountsBy compares two accounts by order: "use" the fullest limit (Peak)
+// first, "room" the emptiest first, "recent" the one a session ran on last
+// first, "reset" the one whose fullest limit resets soonest first; nil for
+// any other.
+func (m *Model) accountsBy(order string) func(x, y proto.Account) int {
 	peak := func(a proto.Account) float64 {
 		p, _ := a.Peak()
 		return p
 	}
 
-	switch m.st.Settings.USort {
+	switch order {
 	case "use":
 		return func(x, y proto.Account) int { return cmp.Compare(peak(y), peak(x)) }
 	case "room":
@@ -907,11 +930,23 @@ func (v *usageView) sortMenu(m *Model, x, y int) tea.Cmd {
 	return m.menuOf(sortItems(m), x, y)
 }
 
-// sortItems are usage_sort's orders as menu items, the one in use checked.
+// sortItems are usage_sort's orders as menu items, the one in use checked,
+// ↑ after it reversed. Picked again, a sort turns around; the profiles' own
+// order stays as it is.
 func sortItems(m *Model) []item {
+	order, reversed := m.usageOrder()
 	items := make([]item, len(usageSorts))
+
 	for i, s := range usageSorts {
-		items[i] = item{label: checked(cmp.Or(m.st.Settings.USort, "profiles") == s.value, s.label), run: func(m *Model) tea.Cmd { return m.setSort(s.value) }}
+		on := order == s.value
+		label, value := checked(on, s.label), s.value
+
+		if on && s.word != "" {
+			label += ifElse(reversed, " ↑", "")
+			value = ifElse(reversed, s.value, "-"+s.value)
+		}
+
+		items[i] = item{label: label, run: func(m *Model) tea.Cmd { return m.setSort(value) }}
 	}
 
 	return items

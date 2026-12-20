@@ -959,7 +959,7 @@ func TestUsageSortByUse(t *testing.T) {
 // TestUsageSortOrders holds the header's sort button and each order it
 // offers: the most room first, the account a session ran on last first, and
 // the one whose fullest limit resets soonest first, one that does not say
-// last.
+// last; a sort picked again turns around, the profiles' own order does not.
 func TestUsageSortOrders(t *testing.T) {
 	m := usageModel(t)
 	m.usage.Accounts[1].Name = "work"                                // as the daemon names the config, and profileOf the session on it
@@ -1013,6 +1013,29 @@ func TestUsageSortOrders(t *testing.T) {
 		}
 
 		m.modal = nil
+	}
+
+	acts[0].run(m)
+	choose(t, m, "✓ Sort by Soonest Reset") // picked again, it turns around
+
+	if got := order(); !slices.Equal(got, []string{"claude work", "claude default", "codex default"}) || !strings.Contains(checkWidths(t, m), "by reset ↑") {
+		t.Fatalf("reversed: %v", got)
+	}
+
+	acts[0].run(m)
+	choose(t, m, "✓ Sort by Soonest Reset ↑")
+
+	if got := order(); !slices.Equal(got, []string{"codex default", "claude default", "claude work"}) || m.st.Settings.USort != "reset" {
+		t.Fatalf("turned back: %v %q", got, m.st.Settings.USort)
+	}
+
+	acts[0].run(m)
+	choose(t, m, "  Sort by Profile Order")
+	acts[0].run(m)
+	choose(t, m, "✓ Sort by Profile Order")
+
+	if m.st.Settings.USort != "profiles" {
+		t.Fatalf("the profiles' own order turned around: %q", m.st.Settings.USort)
 	}
 }
 

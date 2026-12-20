@@ -633,7 +633,9 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
   `use` the fullest limit (`Peak`) first, `room` the emptiest first, `recent`
   the account a session ran on last (`Updated`, by `profileOf`) first,
   `reset` the one whose fullest limit resets soonest (`freesAt`) first, one
-  that does not say last. The heading says the order (`by room`). Sorted,
+  that does not say last. Picked again, a sort turns around (`usageOrder`: a
+  `-` before it, `-room`), `↑` after it in the menu and the heading; the
+  profiles' own order does not. The heading says the order (`by room`). Sorted,
   nothing reorders (`usageSorted`): no drag, `alt+↑↓` and `alt+shift+↑↓` do
   nothing.
 - An agent with one account drags among the agents by any of its rows

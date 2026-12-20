@@ -442,7 +442,8 @@ Drag a profile by any of its rows, or `alt+↑` `alt+↓`, to reorder an agent's
 profiles; `alt+shift+↑` `alt+shift+↓` reorders the agents, and an agent with
 one profile moves by dragging its row and `alt+↑` `alt+↓` too. `s`, or the
 sort button in the header, sorts the profiles (`usage_sort`, kept over a
-restart); sorted, nothing reorders:
+restart); picked again, a sort turns around, `↑` after it; sorted, nothing
+reorders:
 
 | Sort             | First                                     |
 | ---------------- | ----------------------------------------- |
