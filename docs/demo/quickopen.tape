@@ -23,6 +23,7 @@ Wait+Screen@5s /Files  Sessions  Text/
 Type "main.go"
 Enter
 Sleep 500ms
+Set TypingSpeed 40ms
 Show
 Sleep 800ms
 

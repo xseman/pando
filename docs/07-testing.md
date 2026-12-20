@@ -186,15 +186,18 @@ GIF, [vhs#787](https://github.com/charmbracelet/vhs/issues/787)). Also needs
 
 ```text
 make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
-   ├─ PAR_TAPES, JOBS=4 at once    markdown lsp groups
-   │    own /tmp/pando-<tape>/ repo and daemon
-   └─ SEQ_TAPES, one at a time     diff quickopen usage tui resume hero
-        share /tmp/pando-demo (claude trusts it; its path is on screen)
+   └─ every tape at once           with bwrap (Linux); without it, one at a time
+        own /tmp, bound from /tmp/pando-rec/<tape>: each has the
+        /tmp/pando-demo claude trusts and the GIF shows, and /tmp/pando-state
    after each tape: pando stop
 ```
 
 - `make demo-lsp` records one tape.
-- Private build: `env PATH=$P/bin:$PATH make demo PREFIX=$P`.
+- Private build: `env PATH=$P/bin:$PATH make demo PREFIX=$P`, with `$P`
+  outside `/tmp`: a tape does not see the real one.
+- What a tape does hidden is typed at `TypingSpeed 0ms` (`setup.tape`), so it
+  waits on the screen (`Wait+Screen`), never on how long a line took to type;
+  the tape sets its speed again before `Show`.
 
 | File            | Role                                                        |
 | --------------- | ----------------------------------------------------------- |

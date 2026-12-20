@@ -20,6 +20,8 @@ echo '{}' > "$u/codex/auth.json"
 # from an earlier run holds the port with a CA that is gone.
 pkill -f '^python3 -I .*/usage/proxy[.]py' && while pgrep -f '^python3 -I .*/usage/proxy[.]py' >/dev/null; do sleep 0.1; done
 setsid timeout 600 python3 -I "$DEMO/usage/proxy.py" 18443 "$u/srv.pem" "$u/srv.key" >/dev/null 2>&1 < /dev/null &
+# The daemon asks for the limits as it starts: the proxy has to listen by then.
+until (exec 3<>/dev/tcp/127.0.0.1/18443) 2>/dev/null; do sleep 0.1; done
 export PATH=$DEMO/usage/bin:$PATH CODEX_HOME=$u/codex HTTPS_PROXY=http://127.0.0.1:18443 SSL_CERT_FILE=$u/ca.pem
 demo_claude_src=$u/claude
 

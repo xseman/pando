@@ -32,6 +32,7 @@ Type "r"
 Wait+Screen@10s /use work/
 # The notice saying so goes before the recording starts: the status bar cuts it.
 Wait+Screen@15s / 0 {4,}pando-demo/
+Set TypingSpeed 40ms
 Show
 
 # Each account's windows together, a meter per window, ┃ on one a model's

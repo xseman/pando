@@ -33,6 +33,7 @@ Sleep 300ms
 Enter
 Wait+Screen@30s /cortado/
 Sleep 500ms
+Set TypingSpeed 40ms
 Show
 
 # A conversation in progress.

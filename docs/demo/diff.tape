@@ -25,6 +25,7 @@ Enter
 Sleep 800ms
 Down Down Down
 Sleep 300ms
+Set TypingSpeed 40ms
 Show
 Sleep 800ms
 

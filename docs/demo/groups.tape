@@ -30,6 +30,7 @@ Type "store.go"
 Enter
 Wait+Screen@5s /› \S+ store\.go/
 Sleep 300ms
+Set TypingSpeed 40ms
 Show
 Sleep 1200ms
 

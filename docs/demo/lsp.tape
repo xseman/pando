@@ -37,6 +37,7 @@ Ctrl+g
 Type "1:1"
 Enter
 Sleep 500ms
+Set TypingSpeed 40ms
 Show
 Sleep 800ms
 

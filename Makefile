@@ -6,14 +6,13 @@ GOFUMPT ?= go run mvdan.cc/gofumpt@v0.12.0
 GOLANGCI_PKG ?= github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0
 GOLANGCI ?= go run $(GOLANGCI_PKG)
 
-# The tapes, split by whether a recording of one can be moved somewhere else.
-# A parallel tape gets a repository and a daemon of its own, so several record
-# at once. A serial tape cannot: it either runs claude, and a second directory
-# would be a second one to trust by hand, or it shows the repository's path on
-# screen, where /tmp/pando-demo is what belongs in the GIF.
-PAR_TAPES ?= markdown lsp groups
-SEQ_TAPES ?= diff quickopen usage tui resume hero
-JOBS ?= 4
+# Every tape records in /tmp/pando-demo, the path its GIF shows, with pando's
+# state in /tmp/pando-state. Where bwrap is (Linux) each tape gets a /tmp of
+# its own, /tmp/pando-rec/<tape>, so they all record at once; elsewhere they
+# share the real one and record one at a time.
+TAPES ?= markdown lsp groups diff quickopen usage tui resume hero
+BWRAP := $(shell command -v bwrap 2>/dev/null)
+JOBS ?= $(if $(BWRAP),$(words $(TAPES)),1)
 
 BENCHSTAT ?= go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
 BENCH_PKGS ?= ./internal/ui ./internal/daemon
@@ -22,7 +21,7 @@ BASE ?= HEAD
 PROF ?= ViewFile
 PROF_PKG ?= ./internal/ui
 
-.PHONY: build install test lint fmt bench bench-cmp profile clean demo $(addprefix demo-,$(PAR_TAPES) $(SEQ_TAPES))
+.PHONY: build install test lint fmt bench bench-cmp profile clean demo $(addprefix demo-,$(TAPES))
 
 build:
 	go build -ldflags "-X github.com/xseman/pando/internal/update.Version=$(VERSION)" -o pando .
@@ -70,8 +69,7 @@ profile:
 # Needs vhs v0.10 or v0.11 (v0.12 records but writes no GIF: vhs#787),
 # ttyd, ffmpeg, a Chrome, jq, gopls and claude. One tape: make demo-lsp.
 demo: install docs/demo/bg.png
-	$(MAKE) -j$(JOBS) $(addprefix demo-,$(PAR_TAPES))
-	$(MAKE) $(addprefix demo-,$(SEQ_TAPES))
+	$(MAKE) -j$(JOBS) $(addprefix demo-,$(TAPES))
 
 # A tape leaves its daemon running; each recipe stops it, pass or fail.
 # The apricot to coral gradient around every GIF (settings.tape's MarginFill),
@@ -81,13 +79,10 @@ docs/demo/bg.png:
 	ffmpeg -v error -y -f lavfi -i color=s=66x42 -frames:v 1 \
 		-vf "format=rgb24,geq=r='(255*(W-1-X)*(H-1-Y)+248*X*(H-1-Y)+248*(W-1-X)*Y+234*X*Y)/((W-1)*(H-1))':g='(223*(W-1-X)*(H-1-Y)+174*X*(H-1-Y)+174*(W-1-X)*Y+127*X*Y)/((W-1)*(H-1))':b='(192*(W-1-X)*(H-1-Y)+112*X*(H-1-Y)+112*(W-1-X)*Y+118*X*Y)/((W-1)*(H-1))'" $@
 
-$(addprefix demo-,$(PAR_TAPES)): demo-%: install docs/demo/bg.png
-	PANDO_DEMO_REPO=/tmp/pando-$*/pando-demo PANDO_DEMO_STATE=/tmp/pando-$*/state vhs docs/demo/$*.tape; \
-	s=$$?; PANDO_RUNTIME_DIR=/tmp/pando-$*/state/run pando stop >/dev/null 2>&1; exit $$s
-
-$(addprefix demo-,$(SEQ_TAPES)): demo-%: install docs/demo/bg.png
-	vhs docs/demo/$*.tape; \
-	s=$$?; PANDO_RUNTIME_DIR=/tmp/pando-state/run pando stop >/dev/null 2>&1; exit $$s
+$(addprefix demo-,$(TAPES)): demo-%: install docs/demo/bg.png
+	t=$(if $(BWRAP),/tmp/pando-rec/$*,/tmp); $(if $(BWRAP),rm -rf "$${t:?}" && mkdir -p $$t &&) \
+	$(if $(BWRAP),bwrap --dev-bind / / --bind $$t /tmp) vhs docs/demo/$*.tape; \
+	s=$$?; PANDO_RUNTIME_DIR=$$t/pando-state/run pando stop >/dev/null 2>&1; exit $$s
 
 clean:
 	rm -f pando

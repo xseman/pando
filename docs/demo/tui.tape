@@ -11,7 +11,6 @@ Require jq
 Require claude
 
 Source docs/demo/settings.tape
-Set TypingSpeed 50ms
 Source docs/demo/setup.tape
 # claude-edits for two of them, agent ask (claude-ask) for the one that has to
 # wait for a yes. VHS cannot send ctrl+0: Focus Sidebar is ctrl+y here.
@@ -33,6 +32,7 @@ Type ">show sessions"
 Sleep 300ms
 Enter
 Sleep 500ms
+Set TypingSpeed 50ms
 Show
 
 # Three worktrees, a claude in each, idle (○) until its prompt arrives: then

@@ -35,6 +35,7 @@ Type "pando session send $b 'run go vet ./... and go run .' --wait --timeout 120
 # stands beside the file, as wide as it is shown. Two start working as it ends,
 # one waits for a yes, and the one shown beside the file is done.
 Type `clear; (sleep 3; pando session switch $a >/dev/null; sleep 9; pando session send $a 'add a Count method to Store' --wait --timeout 180000 >/dev/null; pando session send $c 'document the store package in README.md, with an example' --enter >/dev/null; pando session send $d 'turn index.html into a landing page for the coffee shop' --enter >/dev/null) & pando .` Enter
+Wait+Screen@240s /\^.p/
 Sleep 5s
 
 # store.go in front of it, then into a group of its own on the left: the file

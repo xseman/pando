@@ -22,6 +22,7 @@ Enter
 Sleep 800ms
 Ctrl+]
 Sleep 300ms
+Set TypingSpeed 40ms
 Show
 
 # A README opens as source.
