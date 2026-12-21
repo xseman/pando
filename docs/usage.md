@@ -305,7 +305,7 @@ it, its pando would stop with the last ssh session.
   sessions, the busiest first, and _Add Project…_ on a host; a click on a
   project or session opens it; `←` `→` the other machines.
 - _Add Machine_ (`a`) asks in a picker of the machines Tailscale and
-  `~/.ssh/config` know; what is typed, as
+  `~/.ssh/config` know, each with the pando it has; what is typed, as
   `user@host`, is added as it is through _Other ssh destination…_. One
   without pando then asks to _Install and Add_, which copies this pando to
   its `~/.local/bin`, only to a machine of the same system.
@@ -313,7 +313,8 @@ it, its pando would stop with the last ssh session.
   on its page): after a yes its pando becomes this one where both run the same
   system, else its newest release, and restarts there. Its sessions restart
   with it, as a local update's do.
-  `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME`.
+  `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME`;
+  `find` gives each machine's system and pando.
 - A new session's picker has a tab per machine reached (`⇥`): the session
   starts in the same worktree there, else in its project's checkout there:
   one with the same `origin` wherever it is, else at the same place under the

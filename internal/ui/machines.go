@@ -206,6 +206,19 @@ func (m *Model) installHost(name string) tea.Cmd {
 	return nil
 }
 
+// FoundPando is what a machine host.find found says of its pando: "pando 1.2.3",
+// "no pando", or "" when ssh did not reach it.
+func FoundPando(c proto.HostCandidate) string {
+	switch c.Version {
+	case "":
+		return ""
+	case proto.NoVersion:
+		return "no pando"
+	}
+
+	return "pando " + c.Version
+}
+
 const addMachineTitle = "Add Machine"
 
 // addMachine asks which machine to add: one Tailscale or ~/.ssh/config
@@ -234,6 +247,10 @@ func (m *Model) addMachine() tea.Cmd {
 			hint := strings.TrimPrefix(c.Addr+" · "+c.From, " · ")
 			if c.Offline {
 				hint += ", offline"
+			}
+
+			if p := FoundPando(c); p != "" {
+				hint += " · " + p
 			}
 
 			items = append(items, item{label: c.Name, hint: hint, run: func(m *Model) tea.Cmd { return m.addFound(c.Name) }})
@@ -543,6 +560,7 @@ type mcRow struct {
 	kind mcKind
 	mc   machine
 	text string // a reason's, or the name found; a project's path
+	note string // a machine found's pando (FoundPando)
 	n    int    // a project's sessions; mcIdle: how many projects it stands for
 }
 
@@ -599,7 +617,7 @@ func (v *machinesView) rows(m *Model) []mcRow {
 
 	out = append(out, mcRow{kind: mcGap}, mcRow{kind: mcFoundHead})
 	for _, c := range m.found {
-		out = append(out, mcRow{kind: mcFound, text: c.Name})
+		out = append(out, mcRow{kind: mcFound, text: c.Name, note: FoundPando(c)})
 	}
 
 	return out
@@ -643,7 +661,7 @@ func (v *machinesView) lines(m *Model, w, h int) []string {
 		case mcFoundHead:
 			return row(rw, nil, []seg{sg(" FOUND", dim.Bold(true))})
 		case mcFound:
-			return row(rw, bg, []seg{text("     "+r.text, plain)}, text(foundAdd, fg(pal.highlightFg)))
+			return row(rw, bg, []seg{text("     "+r.text, plain), text(strings.TrimRight("  "+r.note, " "), dim)}, text(foundAdd, fg(pal.highlightFg)))
 		case mcIdle:
 			return row(rw, bg, []seg{sg("   "+chevron(v.idle[r.mc.host]), dim), text(plural(r.n, "project")+", no session", dim)})
 		case mcProject:

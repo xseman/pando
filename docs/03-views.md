@@ -666,7 +666,8 @@ added. A machine's page opens in the main area as a tab of its own
   those with no session in one row that opens on them (`mcIdle`), all folded
   by `←` `→` or a click on its chevron (`shut`); an unreachable one's reason
   under it without the part its row says (`reason`); under _FOUND_ a row per
-  machine that can be added, `⏎` or a click on its `+ Add` adding it, or
+  machine that can be added, with the pando it has (`FoundPando`), `⏎` or a
+  click on its `+ Add` adding it, or
   `+ Add Machine…` with none found. `⏎` or a click on a machine opens its
   page, the keyboard staying here; on a project it switches there. `n` a session on the machine, `r`
   reconnect, `u` update pando, `del` remove, `a` add (`addMachine`: a picker

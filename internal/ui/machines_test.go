@@ -30,7 +30,7 @@ func machinesModel(t *testing.T) *Model {
 	there := "/home/b/" + filepath.Base(root)
 	m.wss = append(m.wss, proto.Workspace{Path: "box:" + there, Project: "box:" + there, Branch: "main", Main: true})
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Workspace: "box:" + there, Agent: "codex"}, Status: "running"})
-	m.found = []proto.HostCandidate{{Name: "build", Addr: "me@build.lan", From: "ssh config"}, {Name: "nas", From: "Tailscale", Offline: true}}
+	m.found = []proto.HostCandidate{{Name: "build", Addr: "me@build.lan", From: "ssh config", Version: "1.2.0"}, {Name: "nas", From: "Tailscale", Offline: true}}
 
 	return m
 }
@@ -58,7 +58,7 @@ func TestMachinesView(t *testing.T) {
 	got := plainLines(m.mc.lines(m, 46, 14))
 	there := "     " + filepath.Base(m.wss[0].Path)
 
-	for _, want := range []string{"This Machine", "@ box  ", " 1 running", "1 project, no session", there, "× ", "unreachable", "port 22: timed out", "FOUND", "build", "nas", "+ Add"} {
+	for _, want := range []string{"This Machine", "@ box  ", " 1 running", "1 project, no session", there, "× ", "unreachable", "port 22: timed out", "FOUND", "build  pando 1.2.0", "nas", "+ Add"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("Machines lacks %q:\n%s", want, got)
 		}

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xseman/pando/internal/proto"
@@ -266,8 +268,59 @@ func (d *Daemon) hostFind() []proto.HostCandidate {
 	}
 
 	slices.SortStableFunc(out, func(a, b proto.HostCandidate) int { return cmp.Compare(a.Name, b.Name) })
+	d.findPandos(out)
 
 	return out
+}
+
+// findWait is how long host.find waits for a machine's pando to answer.
+var findWait = 3 * time.Second
+
+// pandoScript prints the system there, uname -sm's, and its pando's
+// release, proto.NoVersion for none.
+const pandoScript = `uname -sm; command -v pando >/dev/null || { echo ` + proto.NoVersion + `; exit; }; pando version`
+
+// findPandos asks each candidate Tailscale does not call off, all at once,
+// what system it runs and which pando it has. One ssh does not reach within
+// findWait keeps both "".
+func (d *Daemon) findPandos(cs []proto.HostCandidate) {
+	var wg sync.WaitGroup
+
+	for i := range cs {
+		if cs[i].Offline {
+			continue
+		}
+
+		var out bytes.Buffer
+
+		cmd := d.link.shell(cs[i].Name, pandoScript)
+		cmd.Stdout = &out
+		cmd.WaitDelay = 100 * time.Millisecond // what it started may hold its stdout past the kill
+
+		wg.Go(func() {
+			if cmd.Start() != nil {
+				return
+			}
+
+			timer := time.AfterFunc(findWait, func() { _ = cmd.Process.Kill() })
+			defer timer.Stop()
+
+			if cmd.Wait() != nil {
+				return
+			}
+
+			uname, version, _ := strings.Cut(strings.TrimSpace(out.String()), "\n")
+
+			version, ok := strings.CutPrefix(strings.TrimSpace(version), "pando ")
+			if !ok && version != proto.NoVersion { // a git host's greeting: no shell runs the script there
+				return
+			}
+
+			cs[i].System, cs[i].Version = goSystem(uname), version
+		})
+	}
+
+	wg.Wait()
 }
 
 // tailscalePeers are the peers tailscale status --json lists that can run

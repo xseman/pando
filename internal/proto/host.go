@@ -65,7 +65,12 @@ type HostCandidate struct {
 	Addr    string `json:"addr,omitempty"`
 	From    string `json:"from"`              // "Tailscale", "ssh config" or both
 	Offline bool   `json:"offline,omitempty"` // Tailscale says it is off
+	System  string `json:"system,omitempty"`  // GOOS/GOARCH by its uname -sm, "" when ssh did not reach it at once
+	Version string `json:"version,omitempty"` // its pando's release, dev for a build of its own, NoVersion for none; "" as System
 }
+
+// NoVersion is a HostCandidate's Version when the machine has no pando.
+const NoVersion = "none"
 
 // ProjectHostParams is project.host: the project at Path, a checkout on
 // this machine or HOST:/path, on Host ("" for this machine) at the same

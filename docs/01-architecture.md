@@ -471,7 +471,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   with `errOlder` (`proto.Host.Old`), which the UI offers it for.
   `host.remove`, `host.reconnect` (a kick to `follow`), and `host.find`:
   `tailscale status --json` and `~/.ssh/config` (no `Include`), less the hosts
-  and this machine.
+  and this machine, each one not offline asked `uname -sm` and `pando version`
+  over ssh, all at once, within `findWait` (`findPandos`): `System` and
+  `Version`, `none` for no pando, both `""` for one that did not answer.
 - `project.host` finds the project on the other machine first: one it lists
   with the same `origin`, wherever it is checked out there (`existing`).
   Else it makes it as a move does (`repo`, `bring` with no branch) at the same

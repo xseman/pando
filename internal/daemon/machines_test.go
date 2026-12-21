@@ -319,18 +319,57 @@ func TestProjectHost(t *testing.T) {
 	}
 }
 
+// pathLink is localLink with a PATH of each host's own, which says what
+// pando it has.
+type pathLink struct {
+	localLink
+	path map[string]string
+}
+
+func (l pathLink) shell(host, script string, args ...string) *exec.Cmd {
+	cmd := l.localLink.shell(host, script, args...)
+	cmd.Env = append(os.Environ(), "PATH="+l.path[host])
+
+	return cmd
+}
+
 // TestHostFind: a machine both know is one row, with ssh's address and
-// Tailscale's word on whether it is up; hosts' own are left out.
+// Tailscale's word on whether it is up; hosts' own are left out. Each one
+// up says which pando it has, one that does not answer at once nothing.
 func TestHostFind(t *testing.T) {
 	home, bin := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
-	mustWrite(t, filepath.Join(home, ".ssh", "config"), "Host build box\n  HostName build.lan\n  User me\n")
+	mustWrite(t, filepath.Join(home, ".ssh", "config"), "Host build box bare slow git\n  HostName build.lan\n  User me\n")
 	mustWrite(t, filepath.Join(bin, "tailscale"), `#!/bin/sh
 echo '{"Peer":{"a":{"DNSName":"build.ts.net.","OS":"linux","Online":false},"b":{"DNSName":"nas.ts.net.","OS":"linux","Online":true}}}'
 `)
 
-	if err := os.Chmod(filepath.Join(bin, "tailscale"), 0o755); err != nil {
+	nas, slow, bare, git := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	mustWrite(t, filepath.Join(nas, "pando"), "#!/bin/sh\necho pando 1.2.3\n")
+	mustWrite(t, filepath.Join(slow, "pando"), "#!/bin/sh\nexec sleep 30\n")
+	mustWrite(t, filepath.Join(git, "pando"), "#!/bin/sh\necho shell access is disabled\n")
+
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip(err)
+	}
+
+	if err := os.Symlink(sleep, filepath.Join(slow, "sleep")); err != nil {
 		t.Fatal(err)
+	}
+
+	for _, dir := range []string{nas, slow, bare, git} {
+		mustWrite(t, filepath.Join(dir, "uname"), "#!/bin/sh\necho Linux aarch64\n")
+
+		if err := os.Chmod(filepath.Join(dir, "uname"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, p := range []string{filepath.Join(bin, "tailscale"), filepath.Join(nas, "pando"), filepath.Join(slow, "pando"), filepath.Join(git, "pando")} {
+		if err := os.Chmod(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
@@ -342,12 +381,27 @@ echo '{"Peer":{"a":{"DNSName":"build.ts.net.","OS":"linux","Online":false},"b":{
 	d.state.Settings.Hosts = []string{"box"}
 	d.mu.Unlock()
 
+	d.link = pathLink{path: map[string]string{"nas": nas, "slow": slow, "bare": bare, "build": nas, "git": git}}
+	findWait = time.Second
+
+	t.Cleanup(func() { findWait = 3 * time.Second })
+
 	var got []proto.HostCandidate
+
+	began := time.Now()
+
 	call(t, "host.find", nil, &got)
 
+	if took := time.Since(began); took > 2*time.Second {
+		t.Fatalf("host.find took %v", took)
+	}
+
 	want := []proto.HostCandidate{
+		{Name: "bare", Addr: "me@build.lan", From: "ssh config", System: "linux/arm64", Version: proto.NoVersion},
 		{Name: "build", Addr: "me@build.lan", From: "ssh config · Tailscale", Offline: true},
-		{Name: "nas", Addr: "nas.ts.net", From: "Tailscale"},
+		{Name: "git", Addr: "me@build.lan", From: "ssh config"},
+		{Name: "nas", Addr: "nas.ts.net", From: "Tailscale", System: "linux/arm64", Version: "1.2.3"},
+		{Name: "slow", Addr: "me@build.lan", From: "ssh config"},
 	}
 
 	if !slices.Equal(got, want) {
