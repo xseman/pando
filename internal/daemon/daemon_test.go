@@ -1072,9 +1072,9 @@ func TestResumeConversation(t *testing.T) {
 
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 
-	conversations["myagent"] = claudeSource{}
+	conversations["myagent"], nameFlags["myagent"] = claudeSource{}, "--name"
 
-	t.Cleanup(func() { delete(conversations, "myagent") })
+	t.Cleanup(func() { delete(conversations, "myagent"); delete(nameFlags, "myagent") })
 
 	boot := start(t)
 	d := boot()
@@ -1134,12 +1134,27 @@ func TestResumeConversation(t *testing.T) {
 			return prog == "myagent"
 		})
 
-		fakeClaude(t, pid, conv)
+		// The first conversation the user named, the last its agent did:
+		// the sessions take both names, snake_case.
+		p := claudeProcess{PID: pid, SessionID: conv}
+
+		switch i {
+		case 0:
+			p.Name, p.NameSource = "Code Review", "user"
+		case len(convs) - 1:
+			p.Name, p.NameSource = "Fix the Login", "auto"
+		}
+
+		fakeClaudeProc(t, p)
 
 		want := proto.Conversation{Agent: "myagent", ID: conv}
 		if got := remembered(d, sess); got.Conversation == nil || !reflect.DeepEqual(*got.Conversation, want) || !reflect.DeepEqual(got.Resume, []string{"echo", "RESUMED", conv}) {
 			t.Fatalf("remembered %v %v, want %v", got.Resume, got.Conversation, want)
 		}
+	}
+
+	if a, b := d.sessions[ids[0]].info(), d.sessions[ids[len(ids)-1]].info(); a.Name != "code_review" || a.NameAuto || b.Name != "fix_the_login" || !b.NameAuto {
+		t.Fatalf("named %q %v and %q %v", a.Name, a.NameAuto, b.Name, b.NameAuto)
 	}
 
 	d.mu.Lock()
@@ -1198,10 +1213,15 @@ func TestResumeConversation(t *testing.T) {
 		t.Fatalf("sessions after restart: %+v", ss)
 	}
 
-	waitFor(t, "conversation one to be resumed", func() bool { return strings.Contains(screen(ss[0].ID), "RESUMED one") })
+	// Its agent is told the name the user gave, not one it made up.
+	waitFor(t, "conversation one to be resumed", func() bool { return strings.Contains(screen(ss[0].ID), "RESUMED one --name code_review") })
 	waitFor(t, "the empty one to start afresh", func() bool { return strings.Contains(screen(ss[3].ID), "$ echo FRESH") })
 
 	waitFor(t, "the orphan's conversation to be resumed", func() bool { return strings.Contains(screen(ss[4].ID), "RESUMED three") })
+
+	if strings.Contains(screen(ss[4].ID), "--name") {
+		t.Errorf("an agent's own name went back to it:\n%s", screen(ss[4].ID))
+	}
 
 	for _, ch := range []chan struct{}{gone, orphanGone} {
 		select {
@@ -1211,7 +1231,7 @@ func TestResumeConversation(t *testing.T) {
 		}
 	}
 
-	for i, want := range map[int]string{1: "session " + ss[0].ID + " continues", 2: "process " + strconv.Itoa(other.Process.Pid) + " has"} {
+	for i, want := range map[int]string{1: "session code_review continues", 2: "process " + strconv.Itoa(other.Process.Pid) + " has"} {
 		if got := screen(ss[i].ID); !strings.Contains(got, want) || strings.Contains(got, "$ echo") {
 			t.Errorf("session %d after restart:\n%s\nwant %q", i, got, want)
 		}
@@ -1430,6 +1450,79 @@ func TestSessionByNameAndPrefix(t *testing.T) {
 	if err := proto.Call("session.get", map[string]string{"id": ""}, nil); err == nil {
 		t.Fatal("an empty id resolved to a session")
 	}
+	// Names are snake_case, and answer to the words they were given as.
+	call(t, "session.rename", map[string]string{"id": b.ID, "name": "Code Review – fáza 2"}, nil)
+	call(t, "session.get", map[string]string{"id": "code review – fáza 2"}, &got)
+
+	if got.ID != b.ID || got.Name != "code_review_faza_2" {
+		t.Fatalf("renamed %q, want code_review_faza_2", got.Name)
+	}
+}
+
+// adoptName takes a name the user gives the conversation in the agent each
+// time it changes, and the agent's own only while the session has no name of
+// its own.
+func TestAdoptName(t *testing.T) {
+	s, other := &session{}, &session{spec: proto.SessionSpec{Name: "watcher"}}
+	d := &Daemon{sessions: map[string]*session{"a": s, "b": other}}
+
+	steps := []struct {
+		name   string
+		byUser bool
+		want   string
+		auto   bool
+	}{
+		{"Fix the Login", false, "fix_the_login", true}, // nameless: the agent's
+		{"Fix login, again", false, "fix_login_again", true},
+		{"Watcher", true, "watcher_2", false}, // the user's, numbered off the other session's
+		{"Something else", false, "watcher_2", false},
+		{"watcher", true, "watcher_2", false}, // the same name seen again changes nothing
+		{"Deploy", true, "deploy", false},
+	}
+	for _, st := range steps {
+		d.adoptName(s, st.name, st.byUser)
+
+		if got := s.info(); got.Name != st.want || got.NameAuto != st.auto {
+			t.Fatalf("after %q (user %v): %q %v, want %q %v", st.name, st.byUser, got.Name, got.NameAuto, st.want, st.auto)
+		}
+	}
+	// A rename in pando stands until the user names it in the agent again.
+	s.spec.Name = "release"
+
+	if d.adoptName(s, "Deploy", true) || s.spec.Name != "release" {
+		t.Fatalf("the agent's unchanged name took over: %q", s.spec.Name)
+	}
+	// A session first seen with a name keeps it over what the agent says.
+	fresh := &session{spec: proto.SessionSpec{Name: "release"}}
+	if d.adoptName(fresh, "Old Name", true) || fresh.spec.Name != "release" {
+		t.Fatalf("first look renamed it %q", fresh.spec.Name)
+	}
+	// A background job resumed under the session's name has it from pando
+	// (claude's "peer"): the user's rename after it is a change.
+	job := &session{spec: proto.SessionSpec{Name: "release"}}
+	d.adoptName(job, "release", false)
+
+	if !d.adoptName(job, "Hotfix", true) || job.spec.Name != "hotfix" {
+		t.Fatalf("a rename in the agent after a resume: %q", job.spec.Name)
+	}
+}
+
+// FuzzSnakeName checks a name comes out snake_case and stays as it is.
+func FuzzSnakeName(f *testing.F) {
+	for _, s := range []string{"Code Review", "  DEV-43739 CZ export ", "Duplicitné názvy session", "a__b", "ﬁ", "Ⅻ"} {
+		f.Add(s)
+	}
+
+	f.Fuzz(func(t *testing.T, in string) {
+		got := snakeName(in)
+		if again := snakeName(got); again != got {
+			t.Fatalf("snakeName(%q) = %q, then %q", in, got, again)
+		}
+
+		if strings.HasPrefix(got, "_") || strings.HasSuffix(got, "_") || strings.Contains(got, "__") {
+			t.Fatalf("snakeName(%q) = %q", in, got)
+		}
+	})
 }
 
 func TestSessionReadLines(t *testing.T) {
@@ -1494,8 +1587,8 @@ func TestMoveSession(t *testing.T) {
 		call(t, "session.new", map[string]any{"workspace": ws, "name": name, "cmd": stay}, nil)
 	}
 
-	call(t, "session.new", map[string]any{"workspace": ws, "agent": "tab", "parent": "a", "name": "a-tab", "cmd": stay}, nil)
-	call(t, "session.new", map[string]any{"workspace": ws, "agent": "tab", "parent": "a", "name": "a-tab2", "cmd": stay}, nil)
+	call(t, "session.new", map[string]any{"workspace": ws, "agent": "tab", "parent": "a", "name": "a_tab", "cmd": stay}, nil)
+	call(t, "session.new", map[string]any{"workspace": ws, "agent": "tab", "parent": "a", "name": "a_tab2", "cmd": stay}, nil)
 	call(t, "session.new", map[string]any{"workspace": elsewhere, "name": "far", "cmd": stay}, nil)
 
 	order := func() string {
@@ -1512,49 +1605,49 @@ func TestMoveSession(t *testing.T) {
 
 	call(t, "session.move", proto.SessionMoveParams{ID: "a", To: "b"}, nil)
 
-	if got := order(); got != "b a a-tab a-tab2 c far" {
+	if got := order(); got != "b a a_tab a_tab2 c far" {
 		t.Fatalf("moved down past b = %q", got)
 	}
 
 	call(t, "session.move", proto.SessionMoveParams{ID: "c", To: "b"}, nil)
 
-	if got := order(); got != "c b a a-tab a-tab2 far" {
+	if got := order(); got != "c b a a_tab a_tab2 far" {
 		t.Fatalf("moved up to the top = %q", got)
 	}
 
 	call(t, "session.move", proto.SessionMoveParams{ID: "b", To: "a"}, nil)
 
-	if got := order(); got != "c a a-tab a-tab2 b far" {
+	if got := order(); got != "c a a_tab a_tab2 b far" {
 		t.Fatalf("moved past a and its tabs = %q", got)
 	}
 
-	call(t, "session.move", proto.SessionMoveParams{ID: "a-tab2", To: "a-tab"}, nil)
+	call(t, "session.move", proto.SessionMoveParams{ID: "a_tab2", To: "a_tab"}, nil)
 
-	if got := order(); got != "c a a-tab2 a-tab b far" {
+	if got := order(); got != "c a a_tab2 a_tab b far" {
 		t.Fatalf("a tab moved before its sibling = %q", got)
 	}
 
 	// A worktree's shells share one panel, whatever session each is killed with.
-	call(t, "session.new", map[string]any{"workspace": ws, "agent": "terminal", "parent": "a", "name": "a-sh", "cmd": stay}, nil)
-	call(t, "session.new", map[string]any{"workspace": ws, "agent": "terminal", "parent": "b", "name": "b-sh", "cmd": stay}, nil)
-	call(t, "session.move", proto.SessionMoveParams{ID: "b-sh", To: "a-sh"}, nil)
+	call(t, "session.new", map[string]any{"workspace": ws, "agent": "terminal", "parent": "a", "name": "a_sh", "cmd": stay}, nil)
+	call(t, "session.new", map[string]any{"workspace": ws, "agent": "terminal", "parent": "b", "name": "b_sh", "cmd": stay}, nil)
+	call(t, "session.move", proto.SessionMoveParams{ID: "b_sh", To: "a_sh"}, nil)
 
-	if got := order(); got != "c a a-tab2 a-tab b far b-sh a-sh" {
+	if got := order(); got != "c a a_tab2 a_tab b far b_sh a_sh" {
 		t.Fatalf("shells of two sessions swapped = %q", got)
 	}
 
-	call(t, "session.kill", map[string]string{"id": "a-sh"}, nil)
-	call(t, "session.kill", map[string]string{"id": "b-sh"}, nil)
+	call(t, "session.kill", map[string]string{"id": "a_sh"}, nil)
+	call(t, "session.kill", map[string]string{"id": "b_sh"}, nil)
 
 	if err := proto.Call("session.move", proto.SessionMoveParams{ID: "far", To: "a"}, nil); err == nil {
 		t.Fatal("a session of another worktree is refused")
 	}
 
-	if err := proto.Call("session.move", proto.SessionMoveParams{ID: "a-tab", To: "c"}, nil); err == nil {
+	if err := proto.Call("session.move", proto.SessionMoveParams{ID: "a_tab", To: "c"}, nil); err == nil {
 		t.Fatal("a tab past its session is refused: it moves with it")
 	}
 
-	if err := proto.Call("session.move", proto.SessionMoveParams{ID: "a-tab", To: "a"}, nil); err == nil {
+	if err := proto.Call("session.move", proto.SessionMoveParams{ID: "a_tab", To: "a"}, nil); err == nil {
 		t.Fatal("a tab before its own session is refused: the session stays in front")
 	}
 }

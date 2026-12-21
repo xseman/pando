@@ -852,7 +852,7 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 
 		case agSession:
 			glyph, c := sessionGlyph(r.s)
-			name := sessionName(r.s) + titleAfter(r.s)
+			name := sessionName(r.s)
 			it.segs = append([]seg{sg("    ", plain), sg(glyph, fg(c))}, markRuns(name, wordRuns(q, name), plain)...)
 			it.right = []seg{qoStatus(r.s, c, now)}
 			it.sess = true
@@ -914,7 +914,7 @@ func (m *Model) recentSessions(now time.Time, skip []proto.Session) []item {
 
 	nameW := 0
 	for _, s := range shown {
-		nameW = max(nameW, strWidth(sessionName(s)+titleAfter(s)))
+		nameW = max(nameW, strWidth(sessionName(s)))
 	}
 
 	nameW = min(nameW, quickSessionsName)
@@ -922,7 +922,7 @@ func (m *Model) recentSessions(now time.Time, skip []proto.Session) []item {
 
 	for _, s := range shown {
 		glyph, c := sessionGlyph(s)
-		name := ansi.Truncate(sessionName(s)+titleAfter(s), nameW, "…")
+		name := ansi.Truncate(sessionName(s), nameW, "…")
 		it := item{always: true, sess: true}
 		it.segs = []seg{sg(glyph, fg(c)), sg(name+strings.Repeat(" ", nameW-strWidth(name)), plain)}
 		it.right = []seg{qoStatus(s, c, now)}

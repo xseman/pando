@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1698,25 +1697,24 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		// that needs you has its name bold, its row in the soft shade of its
 		// tint and its status on a plate in its symbol's color, bold on the
 		// pulse's beat; one asleep steps back, its name dimmed, the rest in
-		// the ignored grey. A title steps back behind its name. The
-		// selection and the row under the pointer keep their own colors.
+		// the ignored grey. The selection and the row under the pointer keep
+		// their own colors.
 		tint, soft := sessionTint(r.s)
 		needs := tint != nil && m.st.Settings.SessHi != "off"
 		quiet := dozing(r.s) && bg == nil
 
-		nameSt, titleSt, lead := base, dim, []seg{gutter}
+		nameSt, lead := base, []seg{gutter}
 
 		switch {
 		case m.sess == r.s.ID:
 			nameSt = nameSt.Foreground(pal.headerAccent).Bold(true)
-			titleSt = nameSt
 			gutter.s = "  " // the bar takes the gutter's first cell
 			lead = []seg{sg("▎", fg(pal.headerAccent)), gutter}
 
 		case needs:
 			nameSt = nameSt.Bold(true)
 		case quiet:
-			nameSt, titleSt = dim, fg(pal.ignored)
+			nameSt = dim
 		}
 
 		if needs && bg == nil {
@@ -1771,7 +1769,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		}
 
 		// A name the row cuts shows whole in a tip, over the model its agent runs on.
-		g, after, right := m.spin(glyph, r.s), titleAfter(r.s), " "+status+" "
+		g, right := m.spin(glyph, r.s), " "+status+" "
 
 		// A permission mode other than its profile's goes before its status;
 		// not bypass, which the user knows they started.
@@ -1807,8 +1805,8 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				tip += "\n" + r.s.HitLimit.Message
 			}
 
-			if full := fullName(r.s); 3+chipW+ansi.StringWidth(conn+g+full+after+pre+right) > rw {
-				tip = full + after + "\n" + tip
+			if full := fullName(r.s); 3+chipW+ansi.StringWidth(conn+g+full+pre+right) > rw {
+				tip = full + "\n" + tip
 			}
 
 			if tip = strings.Trim(tip, "\n"); tip != "" {
@@ -1883,10 +1881,6 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		}
 
 		ends = append(ends, kill...)
-
-		if after != "" {
-			left = append(left, sg(after, titleSt))
-		}
 
 		return markedRow(rule, rw, bg, left, ends...)
 	}
@@ -4127,7 +4121,7 @@ func (m *Model) sessionItems(ss []proto.Session) []item {
 			where = w.Branch
 		}
 
-		label := glyph + sessionName(s) + titleAfter(s)
+		label := glyph + sessionName(s)
 		id := s.ID
 		items = append(items, item{
 			label: label, hint: where + " · " + status,
@@ -4721,20 +4715,14 @@ var shells = []string{"bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "nu", 
 // sessionName is what a session's tab says: its fullName, cut to 32 cells.
 func sessionName(s proto.Session) string { return ansi.Truncate(fullName(s), 32, "…") }
 
-// fullName is a session's whole name: the name it was renamed to, a
-// browser's page title or "browser", else what runs in it, in the words of
-// its terminal title (Claude Code titles the task it works on), else its
-// agent, or its shell's program. A title that starts
-// with the issue key the name ends in says the name, and more: it goes in the
-// name's place.
+// fullName is a session's whole name: its own, a browser's page title or
+// "browser", else what runs in it, in the words of its terminal title, else
+// its agent, or its shell's program.
 func fullName(s proto.Session) string {
 	name := s.Agent
 	switch {
 	case s.Name != "":
 		name = s.Name
-		if t := cleanTitle(s.Title); keyedBy(t, name) {
-			name = t
-		}
 
 	case s.Agent == "browser": // not its program, which is electron for terminal-browser
 		name = cmp.Or(cleanTitle(s.Title), s.Agent)
@@ -4750,32 +4738,6 @@ func fullName(s proto.Session) string {
 	}
 
 	return name
-}
-
-// issueKey is the issue key a title starts with: DEV-43739.
-var issueKey = regexp.MustCompile(`^[A-Za-z]+-\d+\b`)
-
-// keyedBy reports title t starting with the issue key name ends in, as
-// "DEV-43739 CZ export" does for jira-dev-43739.
-func keyedBy(t, name string) bool {
-	k, n := strings.ToLower(issueKey.FindString(t)), strings.ToLower(name)
-	if k == "" || !strings.HasSuffix(n, k) {
-		return false
-	}
-
-	r, _ := utf8.DecodeLastRuneInString(n[:len(n)-len(k)]) // none, or no letter or digit: the key is a word of its own
-
-	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-}
-
-// titleAfter is " · title" for a title the session's name does not already say.
-func titleAfter(s proto.Session) string {
-	t := cleanTitle(s.Title)
-	if t == "" || strings.HasPrefix(t, strings.TrimSuffix(sessionName(s), "…")) {
-		return ""
-	}
-
-	return " · " + s.Title
 }
 
 // cleanTitle drops the status glyphs a program puts before its terminal title.

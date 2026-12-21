@@ -24,8 +24,9 @@ type conversationSource interface {
 	// open is the conversation process pid has open, "" when it does not
 	// say; job is the background job it runs in when pid only attaches to
 	// it, worker that job's own process, and name the conversation's name,
-	// as the agent shows it. title is the terminal title pid set.
-	open(pid int, title string) (id, job, name string, worker int)
+	// as the agent shows it, byUser when the user gave it rather than the
+	// agent. title is the terminal title pid set.
+	open(pid int, title string) (id, job, name string, byUser bool, worker int)
 	// holder is a live process that has conversation c open, 0 when none;
 	// job is set when that process is a background job, which outlives pando
 	// and is attached to again rather than resumed.
@@ -49,6 +50,22 @@ var conversations = map[string]conversationSource{"claude": claudeSource{}}
 // conversation as a new one, keeping the old as it was: a copied session's.
 // An agent with none has its copy start afresh.
 var forkArgs = map[string][]string{"claude": {"--fork-session"}}
+
+// nameFlags are what an agent takes to name the conversation it starts or
+// continues, so it shows the session's name too.
+// ponytail: claude only; copilot has --name, but pando reads no name back from it.
+var nameFlags = map[string]string{"claude": "--name"}
+
+// withName is agent's argv naming its conversation name, when the session
+// has a name of its own and the agent takes one.
+func withName(argv []string, agent string, spec proto.SessionSpec) []string {
+	flag := nameFlags[agent]
+	if flag == "" || len(argv) == 0 || spec.Name == "" || spec.NameAuto {
+		return argv
+	}
+
+	return append(slices.Clip(argv), flag, shellWord(spec.Name))
+}
 
 // claudeDir is Claude Code's config directory, where it keeps
 // sessions/<pid>.json for every running process.
@@ -91,6 +108,19 @@ type claudeProcess struct {
 	Kind      string `json:"kind"`      // "interactive", or "bg" for a background session its daemon runs
 	JobID     string `json:"jobId"`     // a background session's job, what `claude attach` takes
 	Name      string `json:"name"`      // the conversation's name, the one claude puts in its terminal title
+	// NameSource is who gave Name: "user" (/rename, --name), "auto" (claude
+	// from the conversation), "derived" (a made-up host-adjective-noun).
+	NameSource string `json:"nameSource"`
+}
+
+// name is p's Name and whether the user gave it; "" for a made-up one, which
+// says nothing of the conversation.
+func (p claudeProcess) name() (string, bool) {
+	if p.NameSource == "derived" {
+		return "", false
+	}
+
+	return p.Name, p.NameSource == "user"
 }
 
 // bgJob is the background job p runs, "" for a process in a terminal.
@@ -152,14 +182,16 @@ const (
 // sessions/<pid>.json. `claude attach JOB` and `claude agents` write none:
 // the conversation is the background session whose job id JOB begins, or
 // the one whose name the agents view puts in its title while it shows it.
-func (claudeSource) open(pid int, title string) (id, job, name string, worker int) {
+func (claudeSource) open(pid int, title string) (id, job, name string, byUser bool, worker int) {
 	dir := envOf(pid, "CLAUDE_CONFIG_DIR")
 	if dir == "" {
 		dir = claudeDir()
 	}
 
 	if p, ok := readClaude(filepath.Join(dir, "sessions", strconv.Itoa(pid)+".json")); ok && p.PID == pid {
-		return p.SessionID, p.bgJob(), p.Name, 0
+		name, byUser = p.name()
+
+		return p.SessionID, p.bgJob(), name, byUser, 0
 	}
 
 	argv := cmdline(pid)
@@ -174,7 +206,7 @@ func (claudeSource) open(pid int, title string) (id, job, name string, worker in
 	case slices.Index(argv, "agents") >= 1 && title != "":
 		shows = func(p claudeProcess) bool { return strings.TrimLeftFunc(strings.TrimSpace(p.Name), glyph) == title }
 	default:
-		return "", "", "", 0
+		return "", "", "", false, 0
 	}
 
 	var found []claudeProcess
@@ -186,10 +218,12 @@ func (claudeSource) open(pid int, title string) (id, job, name string, worker in
 	}
 
 	if len(found) != 1 { // none, or a prefix too short or a name too common to say which
-		return "", "", "", 0
+		return "", "", "", false, 0
 	}
 
-	return found[0].SessionID, found[0].JobID, found[0].Name, found[0].PID
+	name, byUser = found[0].name()
+
+	return found[0].SessionID, found[0].JobID, name, byUser, found[0].PID
 }
 
 // holder prefers a background job to any other process with c open: the

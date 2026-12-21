@@ -146,6 +146,15 @@ driving the API.
   yields to the next. A kill is no failure: the session stays gone.
 - Sessions resolve by id, by name (unique among live sessions), or an
   unambiguous prefix. Shells given a `parent` die with that session.
+- A name is snake_case (`snakeName`): `session.new`, `session.rename` and
+  `state.json` at load write it so, a lookup also matches the words it was
+  given as. `adoptName` takes a name from the agent's conversation each tick
+  (`conversationSource.open`): the user's (`/rename`, claude's `nameSource`
+  `user`) each time it changes, the agent's own (`auto`) while the session has
+  none or only that one (`NameAuto`), a taken one numbered `_2`. A name of the
+  session's own goes back as `--name` when the agent starts or resumes
+  (`nameFlags`). Claude only; an asleep session takes its transcript's title
+  at load.
 - `xtermKey` encodes modified special keys cvt drops (`ctrl+←`).
 - A DECSCUSR the app sends is kept as sent, 0 included (cvt reads it as 1),
   one for both screens as in xterm: `Screen.CursorStyle`.

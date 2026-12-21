@@ -24,6 +24,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/xseman/pando/internal/font"
 	"github.com/xseman/pando/internal/git"
@@ -161,8 +164,18 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 			continue
 		}
 
+		spec.Name = snakeName(spec.Name) // named before names were snake_case
+
 		if spec.Asleep { // it stays so until session.wake
-			d.add(dormant(spec, 0, 0))
+			s := dormant(spec, 0, 0)
+			d.add(s)
+
+			if c := spec.Conversation; spec.Name == "" && c != nil && conversations[c.Agent] != nil { // asleep since before names came from its agent
+				d.mu.Lock()
+				d.adoptName(s, conversations[c.Agent].title(*c), false)
+				d.mu.Unlock()
+			}
+
 			continue
 		}
 
@@ -292,14 +305,16 @@ func (d *Daemon) remember(s *session, pid int, prog string) (dirty, saw bool) {
 	env := s.ownEnv(pid, agentEnv(pid, d.state.ResumeEnv[prog])) // the config it runs in, which the shell does not set
 	own := pid == s.cmd.Process.Pid                              // no shell under it: a restart runs its resume instead
 	saw = d.see(prog, env)
+	named := false
 
 	if src, t := conversations[prog], d.state.ResumeID[prog]; src != nil && len(t) > 0 && pid > 0 {
-		id, job, name, worker := src.open(pid, title)
+		id, job, name, byUser, worker := src.open(pid, title)
 		if job != "" && (name == "" || name == job || strings.HasPrefix(id, name)) { // a job without a name goes by its id
 			name = src.title(proto.Conversation{Agent: prog, ID: id, Env: env})
 		}
 
 		s.setJob(job != "", name, worker) // an attach sets no title: the job's name stands in
+		named = d.adoptName(s, name, byUser)
 
 		if id != "" {
 			c := &proto.Conversation{Agent: prog, ID: id, Job: job, Env: env}
@@ -309,13 +324,13 @@ func (d *Daemon) remember(s *session, pid int, prog string) (dirty, saw bool) {
 				argv = withID(jt, job)
 			}
 
-			return s.setResume(withEnv(c.Env, argv), c, own) || saw, saw
+			return s.setResume(withEnv(c.Env, argv), c, own) || saw || named, saw
 		}
 	}
 
 	s.setJob(false, "", 0)
 
-	return s.setResume(withEnv(env, d.state.Resume[prog]), nil, own) || saw, saw
+	return s.setResume(withEnv(env, d.state.Resume[prog]), nil, own) || saw || named, saw
 }
 
 // see records env, the [resume_env] variables program prog runs with, in
@@ -406,7 +421,7 @@ func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []st
 		by[key] = cmp.Or(spec.Name, spec.ID)
 	}
 
-	return argv, leftover, nil
+	return withName(argv, c.Agent, spec), leftover, nil
 }
 
 // ours reports whether process pid is a leftover of this daemon's sessions:
@@ -457,6 +472,7 @@ func (d *Daemon) Serve(ln net.Listener) error {
 				changed = s.setProgram(prog) || changed
 				r, seen := d.remember(s, pid, prog)
 				dirty, saw = r || dirty, seen || saw
+				changed = r || changed // a name taken from its conversation, clients show
 				changed = s.setSubagents(pid, prog, cmds, now) || changed
 			}
 
@@ -881,7 +897,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 			p.Env = d.activeEnv(p.Agent)
 		}
 
-		spec := proto.SessionSpec{Workspace: realPath(p.Workspace), Agent: p.Agent, Name: strings.TrimSpace(p.Name), Parent: p.Parent, Cmd: p.Cmd, Env: p.Env, FG: p.FG, BG: p.BG}
+		spec := proto.SessionSpec{Workspace: realPath(p.Workspace), Agent: p.Agent, Name: snakeName(p.Name), Parent: p.Parent, Cmd: p.Cmd, Env: p.Env, FG: p.FG, BG: p.BG}
 
 		return d.newSession(spec, p.Cols, p.Rows)
 
@@ -963,7 +979,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 
-		return nil, d.renameSession(p.ID, strings.TrimSpace(p.Name))
+		return nil, d.renameSession(p.ID, snakeName(p.Name))
 
 	case "session.flag":
 		p, err := parse[struct {
@@ -1613,8 +1629,6 @@ func (d *Daemon) hasSessions(ws string) bool {
 	return false
 }
 
-// renameSession gives a session's tab a name of its own, kept across restarts;
-// an empty name drops it.
 // nameTaken reports whether a live session other than except already answers
 // to name. Names are handles session() resolves by, so they stay unique.
 func (d *Daemon) nameTaken(name string, except *session) bool {
@@ -1631,6 +1645,73 @@ func (d *Daemon) nameTaken(name string, except *session) bool {
 	return false
 }
 
+// snakeName is name as session names are written: snake_case, its accents
+// dropped, every run of what is no letter or digit one underscore.
+func snakeName(name string) string {
+	var b strings.Builder
+
+	gap := false
+
+	for _, r := range norm.NFD.String(strings.ToValidUTF8(name, " ")) { // NFD leaves the letter after a bad byte whole
+		switch {
+		case unicode.Is(unicode.Mn, r): // the accent NFD took off its letter
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if gap && b.Len() > 0 {
+				b.WriteByte('_')
+			}
+
+			gap = false
+
+			b.WriteRune(unicode.ToLower(r))
+
+		default:
+			gap = true
+		}
+	}
+
+	return b.String()
+}
+
+// adoptName names session s after the name its agent's conversation has: one
+// the user gave it there when it changes, the agent's own while s has no name
+// or only the agent's. A name another session has gets a number. It reports
+// a change; d.mu is held.
+func (d *Daemon) adoptName(s *session, name string, byUser bool) bool {
+	s.mu.Lock()
+	named := s.spec.Name != "" && !s.spec.NameAuto
+	seen, has := s.agentName, s.spec.Name != ""
+	s.agentName = name
+	s.mu.Unlock()
+
+	switch {
+	case name == "", name == seen && has: // nothing new from the agent
+		return false
+	case named && (!byUser || seen == ""): // its own name stands; first seen, the agent's is the one pando started it under
+		return false
+	}
+
+	if name = snakeName(name); name == "" {
+		return false
+	}
+
+	for i, base := 2, name; d.nameTaken(name, s); i++ {
+		name = base + "_" + strconv.Itoa(i)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.spec.Name == name && s.spec.NameAuto == !byUser {
+		return false
+	}
+
+	s.spec.Name, s.spec.NameAuto = name, !byUser
+
+	return true
+}
+
+// renameSession gives a session a name of its own, kept across restarts; an
+// empty name drops it, for its agent's to name it again.
 func (d *Daemon) renameSession(id, name string) error {
 	s, err := d.session(id)
 	if err != nil {
@@ -1644,7 +1725,7 @@ func (d *Daemon) renameSession(id, name string) error {
 	}
 
 	s.mu.Lock()
-	s.spec.Name = name
+	s.spec.Name, s.spec.NameAuto = name, false
 	s.mu.Unlock()
 
 	err = d.save()
@@ -1752,6 +1833,7 @@ func (d *Daemon) session(id string) (*session, error) {
 	var (
 		hit     *session
 		matches []string
+		snake   = snakeName(id) // a name as it was given, before it was snake_case
 	)
 
 	for _, sid := range d.order {
@@ -1761,7 +1843,7 @@ func (d *Daemon) session(id string) (*session, error) {
 		}
 
 		name := s.name()
-		if name == id {
+		if name == id || name == snake {
 			return s, nil
 		}
 
@@ -1873,8 +1955,11 @@ func (d *Daemon) newSession(spec proto.SessionSpec, cols, rows int) (proto.Sessi
 		spec.Cmd = shells[0]
 	}
 
+	var preset []string // the agent's, which its name goes after
+
 	if len(spec.Cmd) == 0 {
-		spec.Cmd = d.state.Agents[spec.Agent]
+		preset = d.state.Agents[spec.Agent]
+		spec.Cmd = withName(preset, spec.Agent, spec)
 	}
 	d.mu.Unlock()
 
@@ -1918,6 +2003,12 @@ func (d *Daemon) newSession(spec proto.SessionSpec, cols, rows int) (proto.Sessi
 	s, err := start(spec, cols, rows)
 	if err != nil {
 		return proto.Session{}, err
+	}
+
+	if preset != nil {
+		s.mu.Lock()
+		s.spec.Cmd = preset // a restart names it by the name it has then
+		s.mu.Unlock()
 	}
 
 	d.mu.Lock()

@@ -73,20 +73,24 @@ pando session new --agent claude --ws /path/to/worktree --name reviewer --wait
 ```
 
 Names are unique among live sessions; a second `reviewer` is refused rather
-than shadowed. A name is not reused after the session is gone.
+than shadowed. A name is not reused after the session is gone. Names are
+snake_case: `--name "Code Review"` names it `code_review`, which `session get`
+answers to either way. A claude session's name follows `/rename` inside
+claude, and until it is named, claude's own name for the conversation: take
+it from `session ls` or the call's result, not from what you typed.
 
 Pick the name so the user recognizes the work in Sessions:
 
 - **Follow the house style.** Read `session ls` first and name yours the way
-  the existing ones are named: the same separator, case, order and length.
+  the existing ones are named: the same order and length.
 - **Say what it works on.** Put in the branch it works on, or, when the work
   comes from a task in an issue tracker or project tool, that task's number
   or key.
 - **Mark where the task lives.** Next to the number, a short marker of the
   tool it came from, the one the existing names use or a plain abbreviation
   of the tool, so the same number from two tools never reads alike.
-- Short and stable: lowercase words joined the way the others are, no spaces,
-  nothing that changes as the work goes on (a status, a date).
+- Short and stable: lowercase words joined by `_`, nothing that changes as
+  the work goes on (a status, a date).
 
 Read the live list, or one session, with:
 
@@ -348,7 +352,7 @@ does not send back.
 pando ws new feat-x --project /path/to/repo   # a git worktree, prints its path
 pando ws new --project /path/to/repo          # no branch: a random worktree/… one
 pando ws ls                                   # "parent": the worktree its branch was made from
-pando session new --agent claude --ws <that path> --name feat-x --wait
+pando session new --agent claude --ws <that path> --name feat_x --wait
 ```
 
 Create a worktree only when the user asked for isolated work. Otherwise start

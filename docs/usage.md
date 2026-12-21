@@ -178,6 +178,11 @@ checkout.
   panel's shells, which outlive them. `alt+t` picks a session (quick open's Sessions tab: the 3 sessions you had on screen last, the previous one selected, which All lists too, over the Sessions tree with every project open), `alt+a` goes to
   the next one waiting on you. An agent started in a shell, claude typed at its prompt,
   shows its state on the tab.
+- A session has one name, snake_case: `--name`, `R` in Sessions or a tab's
+  Rename… gives it, and so does `/rename` inside claude, each time it changes.
+  Until you name it, it takes claude's own name for the conversation. Claude
+  is started and resumed with `--name`, so its prompt box and `/resume` say the
+  same; a rename in pando reaches a running claude at its next start.
 - Drag over a terminal to select and copy; `ctrl+f` finds in its scrollback.
 - Ctrl+click a link in a terminal, as in VS Code's: a URL or an OSC 8
   hyperlink opens in a new session of terminal-browser (`terminal-browser

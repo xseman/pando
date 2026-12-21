@@ -112,13 +112,13 @@ func TestOpenAgentsViewByTitle(t *testing.T) {
 	fakeClaudeProc(t, claudeProcess{PID: b, SessionID: "conv-b", Kind: "bg", JobID: "job-b", Name: "add search"})
 	fakeClaudeProc(t, claudeProcess{PID: c, SessionID: "conv-c", Kind: "bg", JobID: "job-c", Name: "add search"})
 
-	id, job, name, worker := (claudeSource{}).open(view.Process.Pid, "✳ #12 fix login")
-	if id != "conv-a" || job != "job-a" || name != "#12 fix login" || worker != a {
-		t.Fatalf("open %q %q %q %d, want job-a", id, job, name, worker)
+	id, job, name, byUser, worker := (claudeSource{}).open(view.Process.Pid, "✳ #12 fix login")
+	if id != "conv-a" || job != "job-a" || name != "#12 fix login" || byUser || worker != a {
+		t.Fatalf("open %q %q %q %v %d, want job-a", id, job, name, byUser, worker)
 	}
 
 	for _, title := range []string{"add search", "Claude Code", ""} {
-		if id, _, _, _ := (claudeSource{}).open(view.Process.Pid, title); id != "" {
+		if id, _, _, _, _ := (claudeSource{}).open(view.Process.Pid, title); id != "" {
 			t.Fatalf("title %q opened %q, want none", title, id)
 		}
 	}

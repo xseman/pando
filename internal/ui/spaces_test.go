@@ -847,7 +847,7 @@ func TestSessionsFilter(t *testing.T) {
 		}
 	}
 	sess := func(id, title, status string) proto.Session {
-		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Agent: "claude"}, Title: title, Status: status}
+		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Agent: "claude"}, Program: "claude", Title: title, Status: status}
 	}
 
 	project("ssd.stengl.sk", sess("pr", "PR 422 ssd.stengl.sk optimalizcia", "idle"), sess("map", "orchestrator_mapa", "idle"))

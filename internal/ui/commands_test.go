@@ -416,7 +416,7 @@ func TestAgentNavigator(t *testing.T) {
 	m.Update(cmd())                     // once the files are listed
 
 	head := "⠋ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
-	if got := labels(m); !slices.Equal(got, []string{head, "    ○ codex", "    ⠋ claude · fix"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ○ codex", "    ⠋ claude"}) {
 		t.Fatalf("navigator %q", got)
 	}
 
@@ -428,7 +428,7 @@ func TestAgentNavigator(t *testing.T) {
 
 	press(m, "backspace", "backspace", "backspace", "backspace", "s", "h", "e", "l", "l")
 
-	if got := labels(m); !slices.Equal(got, []string{head, "    ⠋ claude · fix"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ⠋ claude"}) {
 		t.Fatalf("@shell %q", got)
 	}
 
@@ -3551,8 +3551,9 @@ func TestTerminalMenu(t *testing.T) {
 	}
 }
 
-// TestSessionNames names tabs by what runs in them, Claude Code's title
-// included, and by a rename from the tab's right click or R in Agents.
+// TestSessionNames names tabs by their own name alone, else by what runs in
+// them, Claude Code's title included, and by a rename from the tab's right
+// click or R in Agents.
 func TestSessionNames(t *testing.T) {
 	sh := proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Agent: "shell", Cmd: []string{"bash"}}, Program: "bash", Title: "~/c/shop"}
 	claude := sh
@@ -3562,19 +3563,13 @@ func TestSessionNames(t *testing.T) {
 	named := claude
 	named.Name = "deploy"
 	keyed := claude
-	keyed.Name, keyed.Title = "jira-dev-43739", "✳ DEV-43739 CZ export"
-	unkeyed := keyed
-	unkeyed.Name = "jiradev-43739"
+	keyed.Name, keyed.Title = "jira_dev_43739", "✳ DEV-43739 CZ export"
 
 	panel := proto.Session{SessionSpec: proto.SessionSpec{Agent: termAgent, Cmd: []string{"/bin/zsh"}}, Program: "zsh"}
-	for want, s := range map[string]proto.Session{"shell": sh, "Add a Count method": claude, "claude": bare, "deploy": named, "zsh": panel, "DEV-43739 CZ export": keyed, "jiradev-43739": unkeyed} {
+	for want, s := range map[string]proto.Session{"shell": sh, "Add a Count method": claude, "claude": bare, "deploy": named, "zsh": panel, "jira_dev_43739": keyed} {
 		if got := sessionName(s); got != want {
 			t.Errorf("sessionName(%+v) = %q, want %q", s, got, want)
 		}
-	}
-
-	if titleAfter(claude) != "" || titleAfter(sh) != " · ~/c/shop" || titleAfter(keyed) != "" {
-		t.Fatalf("titles after names: %q %q %q", titleAfter(claude), titleAfter(sh), titleAfter(keyed))
 	}
 
 	m := testModelSized(t, 120, 30)

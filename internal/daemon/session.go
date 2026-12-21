@@ -60,6 +60,7 @@ type session struct {
 	title      string
 	program    string // the foreground program, as last reported
 	sentTitle  string // the title as last reported, status glyphs aside
+	agentName  string // its conversation's name in the agent, as last seen (adoptName)
 	// held is set while the user has scrolled the app's own view, a wheel
 	// up sent to an app that takes the mouse: what its screen shows is
 	// history, and a scrolled app may draw nothing while it works, so the
@@ -835,8 +836,7 @@ func (s *session) text(scrollback bool, lines int) string {
 	return strings.Join(all[max(0, len(all)-lines):], "\n")
 }
 
-// name is the name a rename gave the session, "" for one still named by what
-// runs in it.
+// name is the session's name, "" for one still named by what runs in it.
 func (s *session) name() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
