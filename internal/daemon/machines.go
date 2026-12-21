@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/xseman/pando/internal/proto"
+	"github.com/xseman/pando/internal/update"
 )
 
 // hostAdd is host.add: p.Name joins hosts once ssh reaches it without asking
@@ -64,16 +65,33 @@ func goSystem(uname string) string {
 	return osName + "/" + arch
 }
 
-// install copies this pando to ~/.local/bin on host, which runs system, the
-// same one: it never replaces one that is there.
+// keepPando refuses an install over the pando ~/.local/bin has already.
+const keepPando = `bin="$HOME/.local/bin"
+[ -e "$bin/pando" ] && { echo "$bin/pando is there already" >&2; exit 1; }
+`
+
+// installScript runs install.sh from $1 for release $2, as curl gives it.
+const installScript = keepPando + `s=$(curl -fsSL "$1") && PANDO_VERSION="$2" PANDO_INSTALL_DIR="$bin" sh -c "$s"`
+
+// install puts pando in ~/.local/bin on host, which runs system: this one
+// copied there if it is the same system, else this release, by the
+// install.sh it was tagged with. It never replaces one that is there.
 func (d *Daemon) install(host, system string) error {
-	if here := runtime.GOOS + "/" + runtime.GOARCH; system != here {
-		return fmt.Errorf("%s runs %s and this pando is built for %s: install pando there yourself", host, system, here)
+	here := runtime.GOOS + "/" + runtime.GOARCH
+	if system == here {
+		return d.sendPando(host, keepPando+`mkdir -p "$bin" && cat >"$bin/pando.new" && chmod 755 "$bin/pando.new" && mv "$bin/pando.new" "$bin/pando"`)
 	}
 
-	return d.sendPando(host, `bin="$HOME/.local/bin"
-[ -e "$bin/pando" ] && { echo "$bin/pando is there already" >&2; exit 1; }
-mkdir -p "$bin" && cat >"$bin/pando.new" && chmod 755 "$bin/pando.new" && mv "$bin/pando.new" "$bin/pando"`)
+	if update.Version == update.Dev { // no release is this build: another would run there
+		return fmt.Errorf("%s runs %s and this pando is a build of its own for %s: install pando there yourself", host, system, here)
+	}
+
+	url := "https://raw.githubusercontent.com/" + update.Repo + "/v" + update.Version + "/install.sh"
+	if _, err := stdout(d.link.shell(host, installScript, url, update.Version)); err != nil {
+		return fmt.Errorf("installing pando %s on %s: %w", update.Version, host, err)
+	}
+
+	return nil
 }
 
 // executable is the pando sendPando copies: a test's own binary would run

@@ -308,7 +308,8 @@ it, its pando would stop with the last ssh session.
   `~/.ssh/config` know, each with the pando it has; what is typed, as
   `user@host`, is added as it is through _Other ssh destination…_. One
   without pando then asks to _Install and Add_, which copies this pando to
-  its `~/.local/bin`, only to a machine of the same system.
+  its `~/.local/bin`, or on another system installs this release there with
+  `install.sh` (Linux and macOS; a build of your own installs nothing).
 - A host whose pando is too old to follow offers _Update pando_ (`u`, or `⋯`
   on its page): after a yes its pando becomes this one where both run the same
   system, else its newest release, and restarts there. Its sessions restart

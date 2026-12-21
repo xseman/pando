@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/xseman/pando/internal/proto"
+	"github.com/xseman/pando/internal/update"
 )
 
 func TestSSHHosts(t *testing.T) {
@@ -158,6 +159,73 @@ func TestHostAdd(t *testing.T) {
 
 	if got := mustRead(t, installed); got != "#!/bin/sh\n" {
 		t.Fatal("the pando there was replaced")
+	}
+}
+
+// TestHostAddRelease: a machine of another system gets this release by the
+// install.sh tagged with it; a build of its own installs nothing there.
+func TestHostAddRelease(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("sh")
+	}
+
+	home, bin := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+
+	d := start(t)()
+	t.Cleanup(d.Close)
+
+	d.link = localLink{}
+
+	for _, prog := range []string{"sh", "mkdir", "chmod"} {
+		p, err := exec.LookPath(prog)
+		if err != nil {
+			t.Skip(prog, err)
+		}
+
+		if err := os.Symlink(p, filepath.Join(bin, prog)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	other := map[string]string{"linux": "Darwin arm64", "darwin": "Linux x86_64"}[runtime.GOOS]
+	mustWrite(t, filepath.Join(bin, "uname"), "#!/bin/sh\necho "+other+"\n")
+	mustWrite(t, filepath.Join(bin, "curl"), `#!/bin/sh
+echo "$2" >"$HOME/fetched"
+echo 'mkdir -p "$PANDO_INSTALL_DIR" && echo "$PANDO_VERSION" >"$PANDO_INSTALL_DIR/pando" && chmod 755 "$PANDO_INSTALL_DIR/pando"'
+`)
+
+	for _, prog := range []string{"uname", "curl"} {
+		if err := os.Chmod(filepath.Join(bin, prog), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Setenv("PATH", bin)
+
+	installed := filepath.Join(home, ".local", "bin", "pando")
+
+	err := proto.Call("host.add", proto.HostAddParams{Name: "mac", Install: true}, nil)
+	if err == nil || !strings.Contains(err.Error(), "build of its own") {
+		t.Fatalf("a dev build installed on another system: %v", err)
+	}
+
+	if _, err := os.Stat(installed); !os.IsNotExist(err) {
+		t.Fatalf("a dev build left %s: %v", installed, err)
+	}
+
+	update.Version = "1.2.3"
+
+	t.Cleanup(func() { update.Version = update.Dev })
+
+	call(t, "host.add", proto.HostAddParams{Name: "mac", Install: true}, nil)
+
+	if got := mustRead(t, installed); got != "1.2.3\n" {
+		t.Fatalf("pando installed there reads %q", got)
+	}
+
+	if got := mustRead(t, filepath.Join(home, "fetched")); got != "https://raw.githubusercontent.com/xseman/pando/v1.2.3/install.sh\n" {
+		t.Fatalf("install.sh fetched from %q", got)
 	}
 }
 

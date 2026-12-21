@@ -197,9 +197,9 @@ func (m *Model) onAdded(msg addedMsg) tea.Cmd {
 	return flash(msg.name+": "+msg.err.Error(), true)
 }
 
-// installHost asks before copying this pando to name.
+// installHost asks before putting pando on name.
 func (m *Model) installHost(name string) tea.Cmd {
-	m.modal = newDialog("Copy this pando to "+name+":~/.local/bin and add "+name+"?",
+	m.modal = newDialog("Install pando in "+name+":~/.local/bin and add "+name+"?",
 		item{label: "Install and Add", run: func(m *Model) tea.Cmd { return m.addHost(name, true) }},
 		item{label: "Cancel"})
 

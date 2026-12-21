@@ -61,8 +61,9 @@ const usage = `pando — terminal sidebar with agent sessions
   pando host ls                 the machines in hosts: reached or why not
   pando host find               machines Tailscale and ~/.ssh/config know, not in hosts yet,
                                 with their system and pando
-  pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install copies
-                                this pando to its ~/.local/bin when it has none
+  pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install puts
+                                this pando in its ~/.local/bin when it has none: copied
+                                on the same system, else this release by install.sh
   pando host rm NAME | reconnect NAME
   pando host update NAME        its pando becomes this one (same system) or the newest
                                 release, and restarts: its sessions restart with it

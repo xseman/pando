@@ -186,7 +186,7 @@ func TestAddMachine(t *testing.T) {
 
 	_ = m.onAdded(addedMsg{name: "me@lab", err: errors.New(proto.NoPando)})
 
-	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Copy this pando to me@lab") {
+	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Install pando in me@lab") {
 		t.Fatalf("no pando there: %+v", m.modal)
 	}
 

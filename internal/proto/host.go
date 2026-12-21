@@ -47,8 +47,9 @@ type Host struct {
 }
 
 // HostAddParams is host.add: Name joins hosts once ssh reaches it without
-// asking and pando is there. Install copies this pando there first when
-// none is, to ~/.local/bin, if both run the same system.
+// asking and pando is there. Install puts pando in its ~/.local/bin first
+// when none is: this one copied there if both run the same system, else
+// this release, by install.sh there.
 type HostAddParams struct {
 	Name    string `json:"name"`
 	Install bool   `json:"install,omitempty"`

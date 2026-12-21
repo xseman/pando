@@ -463,7 +463,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
 - `host.add` (`machines.go`) asks the machine `command -v pando; uname -sm`
   over ssh; without pando it fails with `proto.NoPando`, and with `install`
   copies this binary there through stdin (`~/.local/bin/pando.new`, then
-  `mv`), refused for another system or over a pando already there.
+  `mv`), never over a pando already there. Another system gets this release
+  instead, by the `install.sh` of its tag run there (`installScript`); a `dev`
+  build is refused, no other release put there in its place.
   `host.update` sends this binary over the pando `command -v` finds there
   (`pando.new`, then `mv`) when `uname -sm` matches this system, else runs
   `pando update` there, then `pando stop`, and kicks `follow`: the next
