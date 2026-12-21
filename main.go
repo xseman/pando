@@ -22,6 +22,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/xseman/pando/internal/daemon"
 	"github.com/xseman/pando/internal/proto"
 	"github.com/xseman/pando/internal/ui"
@@ -67,6 +69,7 @@ const usage = `pando — terminal sidebar with agent sessions
   pando host rm NAME | reconnect NAME
   pando host update NAME        its pando becomes this one (same system) or the newest
                                 release, and restarts: its sessions restart with it
+                                add and update with no NAME, in a terminal, ask which
   pando project host DIR HOST|local the project on that machine, made there from its branch
   pando session send ID TEXT... [--enter] [--wait]
   pando session keys ID KEY...  named keys, e.g. esc ctrl+c shift+tab
@@ -402,6 +405,7 @@ func ifLocal(host string) string {
 
 func host(rest []string) error {
 	name := arg(rest, 1, "")
+	install := slices.Contains(rest, "--install")
 
 	switch arg(rest, 0, "ls") {
 	case "ls":
@@ -409,17 +413,137 @@ func host(rest []string) error {
 	case "find":
 		return printJSON("host.find", nil)
 	case "add":
-		if name != "" {
-			return proto.Call("host.add", proto.HostAddParams{Name: name, Install: slices.Contains(rest, "--install")}, nil)
+		if name == "--install" {
+			name = arg(rest, 2, "")
 		}
 
-	case "rm", "reconnect", "update":
+		switch {
+		case name != "":
+			return proto.Call("host.add", proto.HostAddParams{Name: name, Install: install}, nil)
+		case terminal():
+			return pickHostsToAdd(install)
+		}
+
+	case "update":
+		switch {
+		case name != "":
+			return proto.Call("host.update", map[string]string{"name": name}, nil)
+		case terminal():
+			return pickHostsToUpdate()
+		}
+
+	case "rm", "reconnect":
 		if name != "" {
-			return proto.Call(map[string]string{"rm": "host.remove", "reconnect": "host.reconnect", "update": "host.update"}[rest[0]], map[string]string{"name": name}, nil)
+			return proto.Call(map[string]string{"rm": "host.remove", "reconnect": "host.reconnect"}[rest[0]], map[string]string{"name": name}, nil)
 		}
 	}
 
 	return errors.New("host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME")
+}
+
+// terminal is whether stdin and stdout are both a terminal, where a picker
+// can ask.
+func terminal() bool {
+	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
+}
+
+// pickHostsToAdd is pando host add with no name in a terminal: the machines
+// host.find knows, each ticked added, pando installed where it is missing
+// when that is ticked too.
+func pickHostsToAdd(install bool) error {
+	var found []proto.HostCandidate
+	if err := proto.Call("host.find", nil, &found); err != nil {
+		return err
+	}
+
+	if len(found) == 0 {
+		return errors.New("no machine Tailscale or ~/.ssh/config knows is outside hosts: pando host add NAME")
+	}
+
+	rows := make([]ui.HostRow, 0, len(found))
+
+	for _, c := range found {
+		pando := ui.FoundPando(c)
+		if c.Offline {
+			pando = "offline"
+		}
+
+		rows = append(rows, ui.HostRow{Name: c.Name, System: c.System, Pando: pando})
+	}
+
+	names, err := ui.PickHosts("Add Machines", rows, &install)
+	if err != nil {
+		return err
+	}
+
+	return eachHost(names, "added", func(name string) error {
+		return proto.Call("host.add", proto.HostAddParams{Name: name, Install: install}, nil)
+	})
+}
+
+// pickHostsToUpdate is pando host update with no name in a terminal: the
+// hosts whose pando is older than this one, each ticked updated.
+func pickHostsToUpdate() error {
+	var hosts []proto.Host
+	if err := proto.Call("host.list", nil, &hosts); err != nil {
+		return err
+	}
+
+	var rows []ui.HostRow
+
+	for _, h := range hosts {
+		if behind(h) {
+			rows = append(rows, ui.HostRow{Name: h.Name, System: h.System, Pando: "pando " + cmp.Or(h.Version, "–")})
+		}
+	}
+
+	if len(rows) == 0 {
+		fmt.Println("no host has an older pando than this one:", update.Version)
+
+		return nil
+	}
+
+	names, err := ui.PickHosts("Update pando", rows, nil)
+	if err != nil {
+		return err
+	}
+
+	return eachHost(names, "updated", func(name string) error {
+		return proto.Call("host.update", map[string]string{"name": name}, nil)
+	})
+}
+
+// behind is whether host's pando is older than this one: too old to
+// follow, an older release, or any release where this is a build of its
+// own, which host.update copies there.
+func behind(h proto.Host) bool {
+	switch {
+	case h.Old:
+		return true
+	case h.Version == "":
+		return false
+	case update.Version == update.Dev:
+		return h.Version != update.Dev
+	}
+
+	return update.Compare(h.Version, update.Version) < 0
+}
+
+// eachHost runs do on each of names in turn, saying how each went.
+func eachHost(names []string, done string, do func(string) error) error {
+	var errs []error
+
+	for _, name := range names {
+		if err := do(name); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+
+			continue
+		}
+
+		fmt.Println(name, done)
+	}
+
+	return errors.Join(errs...)
 }
 
 func project(rest []string) error {

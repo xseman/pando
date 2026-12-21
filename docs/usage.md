@@ -315,7 +315,9 @@ it, its pando would stop with the last ssh session.
   system, else its newest release, and restarts there. Its sessions restart
   with it, as a local update's do.
   `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME`;
-  `find` gives each machine's system and pando.
+  `find` gives each machine's system and pando. `add` and `update` with no
+  name, in a terminal, ask which: `space` ticks, `i` installs pando where it
+  is missing, `⏎` adds or updates those ticked.
 - A new session's picker has a tab per machine reached (`⇥`): the session
   starts in the same worktree there, else in its project's checkout there:
   one with the same `origin` wherever it is, else at the same place under the

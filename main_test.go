@@ -20,6 +20,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
+	"github.com/xseman/pando/internal/update"
 )
 
 // The test binary doubles as pando, so the TUI can autostart `pando serve`.
@@ -366,4 +367,29 @@ func TestNested(t *testing.T) {
 	if err := run(nil); err == nil || !strings.Contains(err.Error(), "already inside pando") {
 		t.Fatalf("pando in a session: %v", err)
 	}
+}
+
+// TestBehind: host update offers a host too old to follow, an older release,
+// and with a build of its own here any release; never a newer one.
+func TestBehind(t *testing.T) {
+	for _, c := range []struct {
+		here string
+		h    proto.Host
+		want bool
+	}{
+		{"0.19.0", proto.Host{Version: "0.18.2"}, true},
+		{"0.19.0", proto.Host{Version: "0.19.0"}, false},
+		{"0.19.0", proto.Host{Version: "0.20.0"}, false},
+		{"0.19.0", proto.Host{Old: true}, true},
+		{"0.19.0", proto.Host{}, false},
+		{update.Dev, proto.Host{Version: "0.20.0"}, true},
+		{update.Dev, proto.Host{Version: update.Dev}, false},
+	} {
+		update.Version = c.here
+		if got := behind(c.h); got != c.want {
+			t.Errorf("behind(%+v) with %s here = %v", c.h, c.here, got)
+		}
+	}
+
+	update.Version = update.Dev
 }

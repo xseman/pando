@@ -476,6 +476,11 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   and this machine, each one not offline asked `uname -sm` and `pando version`
   over ssh, all at once, within `findWait` (`findPandos`): `System` and
   `Version`, `none` for no pando, both `""` for one that did not answer.
+- `pando host add` and `pando host update` with no name, when stdin and
+  stdout are a terminal, ask in `ui.PickHosts`, an inline Bubble Tea list:
+  `host.find`'s machines (with _Install_) or `host.list`'s whose pando is
+  `behind` this one; each ticked then goes through `host.add` or
+  `host.update` in turn. Without a terminal they fail with the usage.
 - `project.host` finds the project on the other machine first: one it lists
   with the same `origin`, wherever it is checked out there (`existing`).
   Else it makes it as a move does (`repo`, `bring` with no branch) at the same
