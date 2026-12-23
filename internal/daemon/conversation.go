@@ -57,10 +57,10 @@ var forkArgs = map[string][]string{"claude": {"--fork-session"}}
 var nameFlags = map[string]string{"claude": "--name"}
 
 // withName is agent's argv naming its conversation name, when the session
-// has a name of its own and the agent takes one.
+// has one and the agent takes it.
 func withName(argv []string, agent string, spec proto.SessionSpec) []string {
 	flag := nameFlags[agent]
-	if flag == "" || len(argv) == 0 || spec.Name == "" || spec.NameAuto {
+	if flag == "" || len(argv) == 0 || spec.Name == "" {
 		return argv
 	}
 

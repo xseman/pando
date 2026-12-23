@@ -109,6 +109,49 @@ func Root(dir string) (string, error) {
 	return filepath.FromSlash(strings.TrimSpace(out)), err
 }
 
+// CommonDir is the git directory the worktrees of the repository containing
+// dir share, "" outside one. It reads git's own files rather than run git, so
+// the daemon can ask while it holds its lock.
+func CommonDir(dir string) string {
+	for ; ; dir = filepath.Dir(dir) {
+		dotGit := filepath.Join(dir, ".git")
+
+		st, err := os.Stat(dotGit)
+		if err != nil {
+			if filepath.Dir(dir) == dir {
+				return ""
+			}
+
+			continue
+		}
+
+		if st.IsDir() {
+			return dotGit
+		}
+
+		b, _ := os.ReadFile(dotGit) // a linked worktree's: "gitdir: <its directory in the repository>"
+
+		gitDir := under(dir, strings.TrimPrefix(string(b), "gitdir:"))
+
+		b, err = os.ReadFile(filepath.Join(gitDir, "commondir"))
+		if err != nil { // a submodule's, which shares none
+			return gitDir
+		}
+
+		return under(gitDir, string(b))
+	}
+}
+
+// under is path as git wrote it in a file, relative to dir unless absolute.
+func under(dir, path string) string {
+	path = filepath.FromSlash(strings.TrimSpace(path))
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+
+	return filepath.Join(dir, path)
+}
+
 // MainRoot returns the main worktree of the repository containing dir, so a
 // linked worktree resolves to the project it belongs to.
 func MainRoot(dir string) (string, error) {

@@ -32,9 +32,9 @@ only when the user names another one (`pando --instance work session ls`);
 
 `PANDO_SESSION` is set inside a session pando started. If it is set, you are
 running **inside** one of pando's own sessions — that id is your own terminal.
-You act on it only when the user asks you to: to move it to another profile
-(_Moving yourself_) or to close it (_Closing yourself_); never rename it or
-send input to it.
+You name it once while it has no name (_Naming yourself_). Beyond that you act
+on it only when the user asks you to: to move it to another profile (_Moving
+yourself_) or to close it (_Closing yourself_); never send input to it.
 
 ## Learn the current CLI
 
@@ -72,25 +72,27 @@ any unambiguous prefix of either, so name the sessions you create:
 pando session new --agent claude --ws /path/to/worktree --name reviewer --wait
 ```
 
-Names are unique among live sessions; a second `reviewer` is refused rather
-than shadowed. A name is not reused after the session is gone. Names are
-snake_case: `--name "Code Review"` names it `code_review`, which `session get`
-answers to either way. A claude session's name follows `/rename` inside
-claude, and until it is named, claude's own name for the conversation: take
-it from `session ls` or the call's result, not from what you typed.
+Names are unique among a project's live sessions, its worktrees included; a
+second `reviewer` there is refused rather than shadowed. Another project may
+have its own `reviewer`: the name alone is then refused as ambiguous, so use
+the id. Names are snake_case: `--name "Code Review"` names it `code_review`,
+which `session get` answers to either way. A claude session's name follows
+`/rename` inside claude: take it from `session ls` or the call's result, not
+from what you typed.
 
-Pick the name so the user recognizes the work in Sessions:
+Give every session you create a name, shaped like a Conventional Commit
+subject, `type_scope_description`:
 
-- **Follow the house style.** Read `session ls` first and name yours the way
-  the existing ones are named: the same order and length.
-- **Say what it works on.** Put in the branch it works on, or, when the work
-  comes from a task in an issue tracker or project tool, that task's number
-  or key.
-- **Mark where the task lives.** Next to the number, a short marker of the
-  tool it came from, the one the existing names use or a plain abbreviation
-  of the tool, so the same number from two tools never reads alike.
-- Short and stable: lowercase words joined by `_`, nothing that changes as
-  the work goes on (a status, a date).
+| Work                    | Name                                                |
+| ----------------------- | --------------------------------------------------- |
+| a change                | `feat_usage_reset_time`, `fix_login_redirect`       |
+| a task from a tracker   | `fix_gh_115_empty_iban`: tool and number as scope   |
+| no commit type fits     | `review_gh_42`, `research_pdf_export`               |
+| a standing role         | `watcher`, `orchestrator`: the role alone           |
+
+- A role aside, two to five words, 32 characters at most: a tab cuts the rest.
+- Leave out the project, which Sessions shows above it, and anything that
+  changes as the work goes on (a status, a date).
 
 Read the live list, or one session, with:
 
@@ -98,6 +100,28 @@ Read the live list, or one session, with:
 pando session ls
 pando session get reviewer
 ```
+
+### Naming yourself
+
+Once the user's first task is clear, check whether your own session has a
+name:
+
+```sh
+pando session ls | jq --arg c "$CLAUDE_CODE_SESSION_ID" '.[] | select(.conversation.id == $c) | {id, name}'
+```
+
+That is claude finding itself by its conversation: `$PANDO_SESSION` can be
+another session's id once a conversation moved or runs as a background job.
+Another agent takes `pando session get "$PANDO_SESSION"` and checks that the
+workspace and program are its own. When exactly one session is you and its
+`name` is null, name it once, in the shape above, by the id you found:
+
+```sh
+pando session rename ID fix_login_redirect
+```
+
+A name that is there stays, whoever gave it and wherever the work goes next;
+change it only when the user asks.
 
 ## Lifecycle states
 
@@ -285,8 +309,7 @@ you send anything yourself.
 
 ### Moving yourself
 
-Only when the user asked you to change profile, and it is the one thing you
-do to `$PANDO_SESSION`:
+Only when the user asked you to change profile:
 
 ```sh
 pando session profile "$PANDO_SESSION" work --send 'You moved to the work profile. Continue: <what is left>.'
@@ -352,7 +375,7 @@ does not send back.
 pando ws new feat-x --project /path/to/repo   # a git worktree, prints its path
 pando ws new --project /path/to/repo          # no branch: a random worktree/… one
 pando ws ls                                   # "parent": the worktree its branch was made from
-pando session new --agent claude --ws <that path> --name feat_x --wait
+pando session new --agent claude --ws <that path> --name feat_x_export --wait
 ```
 
 Create a worktree only when the user asked for isolated work. Otherwise start
@@ -370,7 +393,7 @@ pando session host box:ID local      # and back; refused over changes made here 
 pando session host ID box --copy     # leave it running, start a copy on a branch of its own
 pando session host ID box --check    # what the move would meet: blocks refuse it, warns are its cost
 pando project host DIR box           # make the project there from this machine's; prints its box:/path
-pando session new --agent claude --ws box:/path   # a session there, as here
+pando session new --agent claude --ws box:/path --name fix_login_redirect   # a session there, as here
 ```
 
 `pando host find` lists machines from Tailscale and `~/.ssh/config` that are
@@ -405,8 +428,8 @@ report written in this turn's text ahead of the call.
 ## Safety
 
 - Do not kill, rename, flag, move, put to sleep or send input to a session you did
-  not create, and to `$PANDO_SESSION` only as _Moving yourself_ and _Closing
-  yourself_ say. Killing a session also kills the shells started with it as
+  not create, and to `$PANDO_SESSION` only as _Naming yourself_, _Moving
+  yourself_ and _Closing yourself_ say. Killing a session also kills the shells started with it as
   parent (`--agent terminal --parent ID`), so a kill can take more than one
   terminal, and stops a claude's background job: the conversation is kept,
   the turn it was on is not.

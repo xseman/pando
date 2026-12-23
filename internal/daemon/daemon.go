@@ -167,14 +167,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 		spec.Name = snakeName(spec.Name) // named before names were snake_case
 
 		if spec.Asleep { // it stays so until session.wake
-			s := dormant(spec, 0, 0)
-			d.add(s)
-
-			if c := spec.Conversation; spec.Name == "" && c != nil && conversations[c.Agent] != nil { // asleep since before names came from its agent
-				d.mu.Lock()
-				d.adoptName(s, conversations[c.Agent].title(*c), false)
-				d.mu.Unlock()
-			}
+			d.add(dormant(spec, 0, 0))
 
 			continue
 		}
@@ -310,7 +303,7 @@ func (d *Daemon) remember(s *session, pid int, prog string) (dirty, saw bool) {
 	if src, t := conversations[prog], d.state.ResumeID[prog]; src != nil && len(t) > 0 && pid > 0 {
 		id, job, name, byUser, worker := src.open(pid, title)
 		if job != "" && (name == "" || name == job || strings.HasPrefix(id, name)) { // a job without a name goes by its id
-			name = src.title(proto.Conversation{Agent: prog, ID: id, Env: env})
+			name, byUser = src.title(proto.Conversation{Agent: prog, ID: id, Env: env}), false // may be one the agent made up
 		}
 
 		s.setJob(job != "", name, worker) // an attach sets no title: the job's name stands in
@@ -1630,19 +1623,32 @@ func (d *Daemon) hasSessions(ws string) bool {
 }
 
 // nameTaken reports whether a live session other than except already answers
-// to name. Names are handles session() resolves by, so they stay unique.
-func (d *Daemon) nameTaken(name string, except *session) bool {
+// to name in the project workspace belongs to: two projects may each have a
+// watcher.
+func (d *Daemon) nameTaken(name, workspace string, except *session) bool {
 	if name == "" {
 		return false
 	}
 
 	for _, s := range d.sessions {
-		if s != except && s.name() == name {
+		if s != except && s.name() == name && sameProject(s.spec.Workspace, workspace) {
 			return true
 		}
 	}
 
 	return false
+}
+
+// sameProject reports whether two workspaces are one directory or worktrees
+// of one repository.
+func sameProject(a, b string) bool {
+	if a == b {
+		return true
+	}
+
+	repo := git.CommonDir(a)
+
+	return repo != "" && realPath(repo) == realPath(git.CommonDir(b))
 }
 
 // snakeName is name as session names are written: snake_case, its accents
@@ -1672,21 +1678,20 @@ func snakeName(name string) string {
 	return b.String()
 }
 
-// adoptName names session s after the name its agent's conversation has: one
-// the user gave it there when it changes, the agent's own while s has no name
-// or only the agent's. A name another session has gets a number. It reports
-// a change; d.mu is held.
+// adoptName names session s after the name the user gave its conversation in
+// the agent, each time that changes; one the agent made up itself is only
+// remembered as seen. A name another session of the project has gets a
+// number. It reports a change; d.mu is held.
 func (d *Daemon) adoptName(s *session, name string, byUser bool) bool {
 	s.mu.Lock()
-	named := s.spec.Name != "" && !s.spec.NameAuto
-	seen, has := s.agentName, s.spec.Name != ""
+	seen, named := s.agentName, s.spec.Name != ""
 	s.agentName = name
 	s.mu.Unlock()
 
 	switch {
-	case name == "", name == seen && has: // nothing new from the agent
+	case !byUser, name == seen && named: // nothing new from the user
 		return false
-	case named && (!byUser || seen == ""): // its own name stands; first seen, the agent's is the one pando started it under
+	case named && seen == "": // first seen, the agent's is the one pando started it under
 		return false
 	}
 
@@ -1694,24 +1699,24 @@ func (d *Daemon) adoptName(s *session, name string, byUser bool) bool {
 		return false
 	}
 
-	for i, base := 2, name; d.nameTaken(name, s); i++ {
+	for i, base := 2, name; d.nameTaken(name, s.spec.Workspace, s); i++ {
 		name = base + "_" + strconv.Itoa(i)
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.spec.Name == name && s.spec.NameAuto == !byUser {
+	if s.spec.Name == name {
 		return false
 	}
 
-	s.spec.Name, s.spec.NameAuto = name, !byUser
+	s.spec.Name = name
 
 	return true
 }
 
 // renameSession gives a session a name of its own, kept across restarts; an
-// empty name drops it, for its agent's to name it again.
+// empty name drops it, for the one the user gave in the agent to stand.
 func (d *Daemon) renameSession(id, name string) error {
 	s, err := d.session(id)
 	if err != nil {
@@ -1719,13 +1724,13 @@ func (d *Daemon) renameSession(id, name string) error {
 	}
 
 	d.mu.Lock()
-	if d.nameTaken(name, s) {
+	if d.nameTaken(name, s.spec.Workspace, s) {
 		d.mu.Unlock()
-		return fmt.Errorf("another session is named %q", name)
+		return fmt.Errorf("another session of the project is named %q", name)
 	}
 
 	s.mu.Lock()
-	s.spec.Name, s.spec.NameAuto = name, false
+	s.spec.Name = name
 	s.mu.Unlock()
 
 	err = d.save()
@@ -1816,8 +1821,9 @@ func (d *Daemon) moveSession(id, to string) error {
 }
 
 // session resolves what a caller named: an id, the name a rename gave the
-// session, or an unambiguous prefix of either. Two matches are an error, not
-// a guess, so a script never drives the wrong agent.
+// session, or an unambiguous prefix of either; a whole name goes before a
+// prefix. Two matches are an error, not a guess, so a script never drives the
+// wrong agent.
 func (d *Daemon) session(id string) (*session, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -1833,6 +1839,7 @@ func (d *Daemon) session(id string) (*session, error) {
 	var (
 		hit     *session
 		matches []string
+		exact   bool            // matches are whole names
 		snake   = snakeName(id) // a name as it was given, before it was snake_case
 	)
 
@@ -1843,11 +1850,11 @@ func (d *Daemon) session(id string) (*session, error) {
 		}
 
 		name := s.name()
-		if name == id || name == snake {
-			return s, nil
-		}
 
-		if strings.HasPrefix(sid, id) || (name != "" && strings.HasPrefix(name, id)) {
+		switch whole := name != "" && (name == id || name == snake); {
+		case whole && !exact:
+			hit, matches, exact = s, []string{sid}, true
+		case whole, !exact && (strings.HasPrefix(sid, id) || (name != "" && strings.HasPrefix(name, id))):
 			hit, matches = s, append(matches, sid)
 		}
 	}
@@ -1972,11 +1979,11 @@ func (d *Daemon) newSession(spec proto.SessionSpec, cols, rows int) (proto.Sessi
 	}
 
 	d.mu.Lock()
-	taken := d.nameTaken(spec.Name, nil)
+	taken := d.nameTaken(spec.Name, spec.Workspace, nil)
 	d.mu.Unlock()
 
 	if taken {
-		return proto.Session{}, fmt.Errorf("another session is named %q", spec.Name)
+		return proto.Session{}, fmt.Errorf("another session of the project is named %q", spec.Name)
 	}
 
 	if spec.Parent != "" { // a name or a prefix resolves to the id it is kept by

@@ -144,17 +144,16 @@ driving the API.
   session with it. Without systemd-run or a user bus it starts as before.
 - A shell session tries `shellCandidates` in order; one failing within 2 s
   yields to the next. A kill is no failure: the session stays gone.
-- Sessions resolve by id, by name (unique among live sessions), or an
-  unambiguous prefix. Shells given a `parent` die with that session.
+- Sessions resolve by id, by name (unique among a project's live
+  sessions, `nameTaken`), or an unambiguous prefix; a name two projects have
+  is an error naming both ids. Shells given a `parent` die with that session.
 - A name is snake_case (`snakeName`): `session.new`, `session.rename` and
   `state.json` at load write it so, a lookup also matches the words it was
-  given as. `adoptName` takes a name from the agent's conversation each tick
-  (`conversationSource.open`): the user's (`/rename`, claude's `nameSource`
-  `user`) each time it changes, the agent's own (`auto`) while the session has
-  none or only that one (`NameAuto`), a taken one numbered `_2`. A name of the
-  session's own goes back as `--name` when the agent starts or resumes
-  (`nameFlags`). Claude only; an asleep session takes its transcript's title
-  at load.
+  given as. `adoptName` takes the name the user gives the conversation in the
+  agent (`/rename`, claude's `nameSource` `user`) each time it changes, one
+  taken in the project numbered `_2`; claude's own (`auto`) never names a
+  session. The name goes back as `--name` when the agent starts or resumes
+  (`nameFlags`). Claude only.
 - `xtermKey` encodes modified special keys cvt drops (`ctrl+←`).
 - A DECSCUSR the app sends is kept as sent, 0 included (cvt reads it as 1),
   one for both screens as in xterm: `Screen.CursorStyle`.

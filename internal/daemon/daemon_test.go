@@ -1135,7 +1135,7 @@ func TestResumeConversation(t *testing.T) {
 		})
 
 		// The first conversation the user named, the last its agent did:
-		// the sessions take both names, snake_case.
+		// only the user's names the session, snake_case.
 		p := claudeProcess{PID: pid, SessionID: conv}
 
 		switch i {
@@ -1153,8 +1153,8 @@ func TestResumeConversation(t *testing.T) {
 		}
 	}
 
-	if a, b := d.sessions[ids[0]].info(), d.sessions[ids[len(ids)-1]].info(); a.Name != "code_review" || a.NameAuto || b.Name != "fix_the_login" || !b.NameAuto {
-		t.Fatalf("named %q %v and %q %v", a.Name, a.NameAuto, b.Name, b.NameAuto)
+	if a, b := d.sessions[ids[0]].info(), d.sessions[ids[len(ids)-1]].info(); a.Name != "code_review" || b.Name != "" {
+		t.Fatalf("named %q and %q", a.Name, b.Name)
 	}
 
 	d.mu.Lock()
@@ -1460,8 +1460,7 @@ func TestSessionByNameAndPrefix(t *testing.T) {
 }
 
 // adoptName takes a name the user gives the conversation in the agent each
-// time it changes, and the agent's own only while the session has no name of
-// its own.
+// time it changes, and never one the agent made up.
 func TestAdoptName(t *testing.T) {
 	s, other := &session{}, &session{spec: proto.SessionSpec{Name: "watcher"}}
 	d := &Daemon{sessions: map[string]*session{"a": s, "b": other}}
@@ -1470,20 +1469,18 @@ func TestAdoptName(t *testing.T) {
 		name   string
 		byUser bool
 		want   string
-		auto   bool
 	}{
-		{"Fix the Login", false, "fix_the_login", true}, // nameless: the agent's
-		{"Fix login, again", false, "fix_login_again", true},
-		{"Watcher", true, "watcher_2", false}, // the user's, numbered off the other session's
-		{"Something else", false, "watcher_2", false},
-		{"watcher", true, "watcher_2", false}, // the same name seen again changes nothing
-		{"Deploy", true, "deploy", false},
+		{"Fix the Login", false, ""},   // the agent's: it stays nameless
+		{"Watcher", true, "watcher_2"}, // the user's, numbered off the other session's
+		{"Something else", false, "watcher_2"},
+		{"watcher", true, "watcher_2"}, // the same name seen again changes nothing
+		{"Deploy", true, "deploy"},
 	}
 	for _, st := range steps {
 		d.adoptName(s, st.name, st.byUser)
 
-		if got := s.info(); got.Name != st.want || got.NameAuto != st.auto {
-			t.Fatalf("after %q (user %v): %q %v, want %q %v", st.name, st.byUser, got.Name, got.NameAuto, st.want, st.auto)
+		if got := s.info(); got.Name != st.want {
+			t.Fatalf("after %q (user %v): %q, want %q", st.name, st.byUser, got.Name, st.want)
 		}
 	}
 	// A rename in pando stands until the user names it in the agent again.
@@ -1504,6 +1501,56 @@ func TestAdoptName(t *testing.T) {
 
 	if !d.adoptName(job, "Hotfix", true) || job.spec.Name != "hotfix" {
 		t.Fatalf("a rename in the agent after a resume: %q", job.spec.Name)
+	}
+}
+
+// A name is one session's in its project, worktrees included; another project
+// may have the same, and then it alone names neither.
+func TestSessionNamePerProject(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	repo, tree, other := t.TempDir(), filepath.Join(t.TempDir(), "tree"), t.TempDir()
+	bare, one, two := filepath.Join(t.TempDir(), "repo.git"), filepath.Join(t.TempDir(), "one"), filepath.Join(t.TempDir(), "two")
+	mustGit(t, repo, "init", "-q")
+	mustGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgSign=false", "commit", "-q", "--allow-empty", "-m", "x")
+	mustGit(t, repo, "worktree", "add", "-q", tree)
+	mustGit(t, repo, "clone", "-q", "--bare", ".", bare)
+	mustGit(t, bare, "worktree", "add", "-q", "-b", "one", one)
+	mustGit(t, bare, "worktree", "add", "-q", "-b", "two", two)
+
+	named := func(dir, name string) map[string]any {
+		return map[string]any{"workspace": dir, "name": name, "cmd": []string{"sh", "-c", "sleep 5"}}
+	}
+
+	var a, b, got proto.Session
+	call(t, "session.new", named(repo, "watcher"), &a)
+	call(t, "session.new", named(other, "watcher"), &b)
+
+	if a.Name != "watcher" || b.Name != "watcher" {
+		t.Fatalf("named %q and %q, want watcher in both projects", a.Name, b.Name)
+	}
+
+	if err := proto.Call("session.new", named(tree, "watcher"), nil); err == nil {
+		t.Fatal("two sessions of one project named watcher")
+	}
+
+	call(t, "session.new", named(one, "builder"), nil)
+
+	if err := proto.Call("session.new", named(two, "builder"), nil); err == nil {
+		t.Fatal("two worktrees of a bare repository with a session named builder")
+	}
+
+	if err := proto.Call("session.get", map[string]string{"id": "watcher"}, &got); err == nil || !strings.Contains(err.Error(), a.ID) || !strings.Contains(err.Error(), b.ID) {
+		t.Fatalf("a name two projects have: %q %v, want an error with both ids", got.ID, err)
+	}
+
+	// A whole name goes before one it only begins.
+	call(t, "session.new", named(tree, "watch"), &a)
+	call(t, "session.get", map[string]string{"id": "watch"}, &got)
+
+	if got.ID != a.ID {
+		t.Fatalf("watch: %q, want %q", got.ID, a.ID)
 	}
 }
 
@@ -2081,7 +2128,7 @@ func TestResumeBackgroundJob(t *testing.T) {
 			name, transcript = job, `{"type":"ai-title","aiTitle":"Generated title","sessionId":"x"}`+"\n{}\n"
 		}
 
-		fakeClaudeProc(t, claudeProcess{PID: bg.Process.Pid, SessionID: "conv-" + job, Kind: "bg", JobID: job, Name: name})
+		fakeClaudeProc(t, claudeProcess{PID: bg.Process.Pid, SessionID: "conv-" + job, Kind: "bg", JobID: job, Name: name, NameSource: "user"})
 		mustWrite(t, filepath.Join(claudeDir(), "projects", "-ws", "conv-"+job+".jsonl"), transcript)
 
 		call(t, "session.input", proto.InputParams{ID: s.ID, Text: "./myagent attach " + job[:4] + "\r"}, nil)
@@ -2102,6 +2149,12 @@ func TestResumeBackgroundJob(t *testing.T) {
 		wantTitle := map[string]string{"aaaa1111": "Job aaaa1111", "bbbb2222": "Generated title"}[job]
 		if title := sess.info().Title; title != wantTitle {
 			t.Fatalf("title %q, want %q", title, wantTitle)
+		}
+		// Only the name the user gave is the session's, not the title that
+		// stands in for the job's id.
+		wantName := map[string]string{"aaaa1111": "job_aaaa1111"}[job]
+		if name := sess.info().Name; name != wantName {
+			t.Fatalf("name %q, want %q", name, wantName)
 		}
 		// Its tools run in the job's process, not the attach client: the
 		// shells under that one keep the session working.

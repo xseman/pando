@@ -305,14 +305,11 @@ type SessionSpec struct {
 	// Conversation is the agent conversation the session had open, when the
 	// agent says which: a restart continues it once, not the latest one.
 	Conversation *Conversation `json:"conversation,omitempty"`
-	Name         string        `json:"name,omitempty"` // snake_case, from --name, a rename, or its agent's conversation
-	// NameAuto is a Name its agent gave the conversation itself, which the
-	// session follows until someone names it.
-	NameAuto bool      `json:"name_auto,omitempty"`
-	Parent   string    `json:"parent,omitempty"` // the session this shell is killed with
-	FG       string    `json:"fg,omitempty"`     // host terminal colors, #rrggbb
-	BG       string    `json:"bg,omitempty"`
-	Created  time.Time `json:"created,omitzero"` // when session.new made it; zero for sessions older than the field
+	Name         string        `json:"name,omitempty"`   // snake_case, from --name or a rename, in pando or in its agent
+	Parent       string        `json:"parent,omitempty"` // the session this shell is killed with
+	FG           string        `json:"fg,omitempty"`     // host terminal colors, #rrggbb
+	BG           string        `json:"bg,omitempty"`
+	Created      time.Time     `json:"created,omitzero"` // when session.new made it; zero for sessions older than the field
 	// Active is the last time anyone typed into it, looked at it or saw its
 	// status change, kept over a restart: what sleep_after counts from.
 	Active time.Time `json:"active,omitzero"`

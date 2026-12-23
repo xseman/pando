@@ -180,8 +180,9 @@ checkout.
   shows its state on the tab.
 - A session has one name, snake_case: `--name`, `R` in Sessions or a tab's
   Rename… gives it, and so does `/rename` inside claude, each time it changes.
-  Until you name it, it takes claude's own name for the conversation. Claude
-  is started and resumed with `--name`, so its prompt box and `/resume` say the
+  The name claude makes up for a conversation never becomes the session's; an
+  unnamed one shows its terminal title. Two sessions of one project cannot
+  share a name, two projects can each have a `watcher`. Claude is started and resumed with `--name`, so its prompt box and `/resume` say the
   same; a rename in pando reaches a running claude at its next start.
 - Drag over a terminal to select and copy; `ctrl+f` finds in its scrollback.
 - Ctrl+click a link in a terminal, as in VS Code's: a URL or an OSC 8
