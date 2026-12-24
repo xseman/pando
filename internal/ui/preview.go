@@ -1651,22 +1651,13 @@ func (p *preview) load(m *Model) tea.Cmd {
 		msg := previewMsg{key: key, read: read}
 
 		if cp.kind == pvRev && cp.revs == nil {
-			root, err := git.Root(filepath.Dir(cp.path))
-			if err == nil {
-				rel, _ := filepath.Rel(root, cp.path)
-
-				cp.revs, err = git.Revisions(root, rel)
-				if err == nil && len(cp.revs) == 0 {
-					err = fmt.Errorf("%s has no git history", filepath.Base(cp.path))
-				}
-			}
-
+			root, revs, err := revisions(cp.path)
 			if err != nil {
 				msg.err = err
 				return msg
 			}
 
-			cp.repo, msg.repo, msg.revs = root, root, cp.revs
+			cp.repo, cp.revs, msg.repo, msg.revs = root, revs, root, revs
 		}
 
 		var raw string
@@ -3814,32 +3805,70 @@ func (p *preview) stepRev(m *Model, d int) tea.Cmd {
 		return flash("no older revision", false)
 	}
 
-	return m.revAt(p.revIdx + d)
+	return m.revAt(p.path, p.repo, p.revs, p.revIdx+d)
 }
 
-func (m *Model) revAt(i int) tea.Cmd {
-	return m.setPreview(preview{kind: pvRev, path: m.pv.path, repo: m.pv.repo, revs: m.pv.revs, revIdx: i, rev: strconv.Itoa(i)})
+func (m *Model) revAt(path, repo string, revs []git.Revision, i int) tea.Cmd {
+	return m.setPreview(preview{kind: pvRev, path: path, repo: repo, revs: revs, revIdx: i, rev: strconv.Itoa(i)})
 }
 
-// pickRev lists the file's revisions to jump to, like GitLens' Open Changes with Revision.
+// revisions are the revisions of the file at path, and its repository.
+func revisions(path string) (repo string, revs []git.Revision, err error) {
+	repo, err = git.Root(filepath.Dir(path))
+	if err != nil {
+		return "", nil, err
+	}
+
+	rel, _ := filepath.Rel(repo, path)
+
+	revs, err = git.Revisions(repo, rel)
+	if err == nil && len(revs) == 0 {
+		err = fmt.Errorf("%s has no git history", filepath.Base(path))
+	}
+
+	return repo, revs, err
+}
+
+// pickRev lists the revisions of the file shown, or whose diff is, to jump
+// to, like GitLens' Open Changes with Revision.
 func (p *preview) pickRev(m *Model) tea.Cmd {
-	if p.kind != pvRev || p.revs == nil {
+	path := p.path
+
+	switch {
+	case p.untitled():
+		return flash("save the file first", true)
+	case p.kind == pvRev && p.revs != nil:
+		m.modal = revPicker(p.path, p.repo, p.revs)
+		return nil
+
+	case p.kind == pvDiff:
+		path = filepath.Join(p.root, p.path)
+	case p.kind != pvFile:
 		return nil
 	}
 
-	items := make([]item, len(p.revs))
-	for i, r := range p.revs {
+	return func() tea.Msg {
+		repo, revs, err := revisions(path)
+		if err != nil {
+			return flashMsg{err.Error(), true}
+		}
+
+		return modalMsg{revPicker(path, repo, revs)}
+	}
+}
+
+func revPicker(path, repo string, revs []git.Revision) *modal {
+	items := make([]item, len(revs))
+	for i, r := range revs {
 		label := r.Short + "  " + r.Subject
 		if r.Hash == "" {
 			label = "Uncommitted changes"
 		}
 
-		items[i] = item{label: label, hint: r.When, run: func(m *Model) tea.Cmd { return m.revAt(i) }}
+		items[i] = item{label: label, hint: r.When, run: func(m *Model) tea.Cmd { return m.revAt(path, repo, revs, i) }}
 	}
 
-	m.modal = newPicker("Open Changes with Revision", items)
-
-	return nil
+	return newPicker("Open Changes with Revision", items)
 }
 
 func (p *preview) view(m *Model, w, h int) (header string, body []string, footer string) {
@@ -4934,6 +4963,10 @@ func (p *preview) keyItems(_ *Model) []item {
 			item{label: "Go to Previous Change", hint: "⇧alt+F5", run: func(m *Model) tea.Cmd { return m.gotoFileChange(-1) }},
 			item{label: "Show Next Change", hint: "alt+F3", run: func(m *Model) tea.Cmd { return m.showChange(m.pv.stepChange(m.pv.at().line, 1)) }},
 			item{label: "Show Previous Change", hint: "⇧alt+F3", run: func(m *Model) tea.Cmd { return m.showChange(m.pv.stepChange(m.pv.at().line, -1)) }})
+	}
+
+	if p.kind == pvFile && !p.untitled() || p.kind == pvDiff || p.kind == pvRev {
+		items = append(items, item{label: "Show File History", hint: ifElse(p.editable(), "", "H"), run: func(m *Model) tea.Cmd { return m.pv.pickRev(m) }})
 	}
 
 	if p.foldable() {

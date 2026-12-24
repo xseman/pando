@@ -248,7 +248,8 @@ inline                                side by side (diff_view = "split")
   cursor, its deletion with its additions, as VS Code's; side by side, whose
   cursor is a row, the cursor's row), then
   `git.ApplyLines` ([05-git.md](05-git.md)).
-- `←`/`→` in the header walk the file's history, `H` picks a revision. Each
+- `←`/`→` in the header walk the file's history; `H` in a diff or a revision,
+  and _Show File History_ anywhere, picks a revision (`pickRev`). Each
   step is a `rev` diff, entry 0 the uncommitted change.
 
 ## Markdown

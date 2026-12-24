@@ -169,7 +169,7 @@ func TestFileRevisions(t *testing.T) {
 		}
 	}
 
-	fire(m, m.pv.stepRev(m, 1)) // the header's ← button; revisions have no key
+	fire(m, m.pv.stepRev(m, 1)) // the header's ← button
 	check("uncommitted changes  1/3", "+ three")
 	fire(m, m.pv.stepRev(m, 1))
 	check("set two  2/3", "+ two")
@@ -185,6 +185,18 @@ func TestFileRevisions(t *testing.T) {
 	if m.pv.kind != pvFile || m.pv.path != f {
 		t.Fatalf("newer than the newest is the file: %+v", m.pv.kind)
 	}
+
+	fireCommand(t, m, "editor.showFileHistory") // with no revision open yet
+	press(m, "end", "enter")
+	fire(m, m.pv.load(m))
+	check("set one  3/3", "+ one")
+
+	m.pv = preview{kind: pvDiff, root: m.ws, path: filepath.Base(f), ready: true}
+
+	pressFire(m, "H") // a diff takes the key, an editor types it
+	press(m, "down", "enter")
+	fire(m, m.pv.load(m))
+	check("set two  2/3", "+ two")
 }
 
 // markdown_width caps the rendering, glow's -w: a wide panel wraps it there

@@ -390,7 +390,8 @@ drawer's header clears it. Each project keeps its own comparison.
 `H` lists the commits on the branch, `⏎` on one opens its diff, and `H`
 again goes on from there; typing filters. On a branch made from the main one
 the first row, _Everything since main_, opens one diff of all the branch
-committed.
+committed. A single file's history is on `H` in its diff, or _Show File
+History_ in the command palette.
 
 A diff shows the changes with three lines around them and the rest as `N
 hidden lines` rows: ⏎ on one or a click shows those lines in place, and they
