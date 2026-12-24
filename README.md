@@ -189,11 +189,10 @@ installs it to `~/.local/bin` (`PANDO_VERSION` pins a release,
 Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
 `agy`, `grok`, `opencode`) or a shell. Optional, each for one feature:
 
-| Tool                                            | For             |
-| ----------------------------------------------- | --------------- |
-| `rg`                                            | search          |
-| `gopls` or another language server              | the editor      |
-| a Nerd Font; _Symbols Nerd Font Mono_ is enough | icons           |
+| Tool                               | For        |
+| ---------------------------------- | ---------- |
+| `rg`                               | search     |
+| `gopls` or another language server | the editor |
 
 ## Quick start
 

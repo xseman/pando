@@ -48,7 +48,7 @@ func defaultConfig() config {
 			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, QuickView: "name",
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
-			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
+			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95,
 			Drawers: []string{"Commits", "Graph", "Branches", "Stashes", "Remotes"},
 			Right:   proto.Columns{{Views: []string{"agents"}}},
@@ -92,12 +92,17 @@ func loadConfig(path string) (config, error) {
 			"animations",
 			"commit_agent",
 			"commit_style",
+			"nerd_font_offer",
 			"session_position",
 			"usage_sort",
 			"vim_mode",
 		}, k.String()) && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
 			fmt.Fprintf(os.Stderr, "%s: unknown key %s\n", path, k)
 		}
+	}
+
+	if c.Icons == "emoji" { // gone: pando brings the font "nerd" needs
+		c.Icons = "nerd"
 	}
 
 	if c.Agents == nil {
@@ -203,7 +208,7 @@ func (c *config) encode() []byte {
 		"# or through `pando set KEY VALUE`; comments other than these are not kept.\n" +
 		"# Edits made here apply to running pando windows within a few seconds.\n")
 	kv("Color theme: \"vscode\" follows the terminal background, \"vscode-dark\",\n\"vscode-light\", or \"terminal\" for the terminal profile's ANSI colors.", "color_theme", s.Theme)
-	kv("Icons: \"nerd\" needs a Nerd Font as the terminal font, \"emoji\" and \"ascii\" work everywhere.", "icons", s.Icons)
+	kv("Icons: \"nerd\", which pando adds to your fonts when no Nerd Font is there, or \"ascii\", plain\ntext for a terminal that does not draw them.", "icons", s.Icons)
 	kv("Diffs: \"inline\" or \"split\" (side by side when the main area has 90 columns).", "diff_view", s.DiffView)
 	kv("A file's diff shows the whole file, not only the changes and three lines around\nthem. z in a diff toggles it.", "diff_full", s.DiffFull)
 	kv("Show dotfiles in Files.", "hidden", s.Hidden)
@@ -240,8 +245,6 @@ func (c *config) encode() []byte {
 	kv("", "sound_done", s.SoundDone)
 	kv("", "sound_request", s.SoundReq)
 	kv("Check GitHub once a day for a newer pando and offer it in the status bar.\nThe update replaces the pando binary; restart pando to run it.", "update_check", s.Updates)
-	kv("Offer Symbols Nerd Font Mono, the icons alone, in the status bar while no Nerd Font is\n"+
-		"installed, for icons = \"nerd\"; not over SSH, nor in kitty, WezTerm or Ghostty, which bring them.", "nerd_font_offer", s.FontOffer)
 	kv("An icon button the pointer rests on names itself and its key in a box by the pointer,\n"+
 		"as VS Code's hovers do.", "tooltips", s.Tips)
 	kv("In a split, the editor group under the pointer is framed thin, the focused one heavy.", "group_hover", s.GroupHov)

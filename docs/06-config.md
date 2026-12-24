@@ -52,7 +52,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | Key                    | Default        | Meaning                                                                        |
 | ---------------------- | -------------- | ------------------------------------------------------------------------------ |
 | `color_theme`          | `vscode`       | `vscode` (by background), `vscode-dark`, `vscode-light`, `terminal` (ANSI)     |
-| `icons`                | `ascii`        | `ascii`, `nerd` (needs a Nerd Font, first run picks it if installed), `emoji`  |
+| `icons`                | `nerd`         | `nerd`, `ascii` (plain text; the default on Windows and over SSH without them) |
 | `panel_borders`        | `true`         | titled border around each panel                                                |
 | `tooltips`             | `true`         | an icon button's name and key, or a cut session name, in a box by the pointer  |
 | `group_hover`          | `true`         | in a split, a thin frame around the editor group under the pointer             |
@@ -91,7 +91,6 @@ config.toml edited ───────────┘  └─ "state" event �
 | `sound_done`           | desktop        | file on finish; `""`: bell                                                     |
 | `sound_request`        | desktop        | file on a question; `""`: bell                                                 |
 | `update_check`         | `true`         | ask GitHub daily for a newer pando                                             |
-| `nerd_font_offer`      | `true`         | status bar offers Symbols Nerd Font Mono while no Nerd Font is installed       |
 | `claude_background`    | `true`         | resume claude in the background (`pando claude`)                               |
 | `word_wrap`            | `false`        | wrap long lines; off, a horizontal scrollbar                                   |
 | `tab_size`             | `4`            | cells a tab draws, spaces per indent, unless the file says its own (below)     |

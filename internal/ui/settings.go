@@ -62,11 +62,6 @@ func settingsTable() []setting {
 			get: func(m *Model) string { return cmp.Or(m.st.Settings.Theme, "vscode") },
 			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"color_theme": v}) },
 		},
-		{
-			section: "Appearance", group: "Theme", label: "Icons", opts: iconSets,
-			get: func(m *Model) string { return m.st.Settings.Icons },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"icons": v}) },
-		},
 		checkbox("Appearance", "Window", "Panel borders", "panel_borders", func(m *Model) bool { return m.st.Settings.Borders }, screen),
 		checkbox("Appearance", "Window", "Tooltips", "tooltips", func(m *Model) bool { return m.st.Settings.Tips }),
 		checkbox("Appearance", "Window", "Frame group on hover", "group_hover", func(m *Model) bool { return m.st.Settings.GroupHov }),

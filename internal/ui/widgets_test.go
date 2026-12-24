@@ -602,7 +602,7 @@ func TestItemRowParts(t *testing.T) {
 		{label: "+ 3 more", hint: "Files ⇥", always: true, run: run},
 	}
 
-	for _, icons := range []string{"ascii", "nerd", "emoji"} {
+	for _, icons := range []string{"ascii", "nerd"} {
 		applyLook("vscode", true, icons, nil)
 
 		for _, view := range []int{qvPath, qvName, qvTree} {

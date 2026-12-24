@@ -1,51 +1,64 @@
 package ui
 
 import (
-	"errors"
-	"strings"
+	"encoding/binary"
+	"os"
 	"testing"
+	"unicode/utf8"
 )
 
-func TestFontChip(t *testing.T) {
-	m := testModel(t)
-	m.st.Settings.FontOffer = true
+// cmap12 is the code points a TrueType font draws, by its format 12 table.
+func cmap12(b []byte) map[rune]bool {
+	u16 := func(at int) int { return int(binary.BigEndian.Uint16(b[at:])) }
+	u32 := func(at int) int { return int(binary.BigEndian.Uint32(b[at:])) }
+	has := map[rune]bool{}
 
-	if out := checkWidths(t, m); strings.Contains(out, "Nerd Font") {
-		t.Fatalf("an offer before font.Offer answered:\n%s", out)
+	for i := range u16(4) { // the font's tables
+		entry := 12 + 16*i
+		if string(b[entry:entry+4]) != "cmap" {
+			continue
+		}
+
+		cmap := u32(entry + 8)
+		for j := range u16(cmap + 2) {
+			sub := cmap + u32(cmap+8+8*j)
+			if u16(sub) != 12 {
+				continue
+			}
+
+			for g := range u32(sub + 12) {
+				from, to := u32(sub+16+12*g), u32(sub+20+12*g)
+				for c := from; c <= to; c++ {
+					has[rune(c)] = true
+				}
+			}
+		}
 	}
 
-	m.onFont(fontMsg(true))
+	return has
+}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "Nerd Font") {
-		t.Fatalf("no Nerd Font offer in the status bar:\n%s", out)
+// TestIconsCovered finds every icon pando draws in the font it adds: one that
+// joined theme.go without a run of internal/font/icons.py would be a box.
+func TestIconsCovered(t *testing.T) {
+	b, err := os.ReadFile("../font/PandoIcons.ttf")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	// A click installs it; the chip says so and offers no ×, so a click
-	// meant for it does not dismiss the offer mid-download.
-	clickStatus(m, "Nerd Font")
-
-	if out := checkWidths(t, m); m.nf != "installing" || strings.Contains(out, " × ") {
-		t.Fatalf("nf = %q after the click:\n%s", m.nf, out)
+	icons := map[string]string{}
+	for _, g := range allGlyphs {
+		icons[g.name] = g.nerd
 	}
 
-	// A failed install offers it again, one that worked switches the icons.
-	if m.onFont(fontDoneMsg{errors.New("offline")}) == nil || m.nf != "offer" {
-		t.Fatalf("a failed install: nf = %q, want the offer back and a flash", m.nf)
+	for name, k := range fileKinds {
+		icons["file "+name] = k.glyph
 	}
 
-	m.onFont(fontDoneMsg{})
-
-	if m.nf != "" || m.st.Settings.Icons != "nerd" {
-		t.Fatalf("after the install: nf = %q, icons = %q", m.nf, m.st.Settings.Icons)
-	}
-
-	// The × turns the offer off for good.
-	m.st.Settings.Icons = "ascii"
-	m.look()
-	m.onFont(fontMsg(true))
-	clickStatus(m, " × ")
-
-	if out := checkWidths(t, m); m.st.Settings.FontOffer || strings.Contains(out, "Nerd Font") {
-		t.Fatalf("the × left the offer on (%v):\n%s", m.st.Settings.FontOffer, out)
+	has := cmap12(b)
+	for name, icon := range icons {
+		if r, _ := utf8.DecodeRuneInString(icon); !has[r] {
+			t.Errorf("%s, U+%04X, is not in PandoIcons.ttf", name, r)
+		}
 	}
 }

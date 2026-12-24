@@ -141,7 +141,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv
 
 	if errors.Is(err, os.ErrNotExist) {
-		if font.Installed() { // a first config: icons the installed fonts can draw
+		if font.Ready() { // a first config: icons where they show
 			d.state.Settings.Icons = "nerd"
 		}
 

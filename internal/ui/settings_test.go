@@ -46,7 +46,7 @@ func TestSettingsBox(t *testing.T) {
 	}
 
 	// The keyboard: down to Tooltips, space flips it; tab to Explorer, ⏎ flips Hidden files.
-	press(m, "down", "down", "down", "space")
+	press(m, "down", "down", "space")
 
 	if m.st.Settings.Tips {
 		t.Fatal("space on Tooltips leaves it on")
@@ -162,7 +162,7 @@ func TestSettingsHover(t *testing.T) {
 		t.Fatalf("the section under the mouse is not lit: %q", b[1+settingsSecY+1])
 	}
 
-	r := 1 + settingsTopH + 2                                           // Icons, under Color theme
+	r := 1 + settingsTopH + 1                                           // Color theme
 	m.Update(tea.MouseMotionMsg{X: x + 1 + settingsNavW + 4, Y: y + r}) // in the rows
 
 	if b := box(); !strings.Contains(b[r], bgParams(pal.hoverBg)) || strings.Contains(b[r+1], bgParams(pal.hoverBg)) {

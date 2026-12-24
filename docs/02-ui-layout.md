@@ -94,7 +94,7 @@ per view (`barPad`, icon, `barPad`). The mark (`markColor`) is
 icon and the mark under the mouse. Where the chips would run into ⚙ the bar
 tightens them (`tabs`): one cell of air (word labels to their initials), no
 gap between chips, then the icon alone, so every view keeps its chip down to
-the 20-cell column (emoji, two cells each, need a wider one).
+the 20-cell column.
 
 ```text
 activityBar, actH = 2 rows

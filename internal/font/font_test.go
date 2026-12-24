@@ -1,6 +1,7 @@
 package font
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,9 +35,11 @@ func TestNerdFontIn(t *testing.T) {
 	}
 }
 
-func TestOfferSkipsSSHAndTerminalsWithTheIcons(t *testing.T) {
+// TestEnsure writes the icons once, again when they are another version's,
+// and nowhere the terminal would not use them.
+func TestEnsure(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Skip("Install is for Linux and macOS")
+		t.Skip("Ensure is for Linux and macOS")
 	}
 
 	home := t.TempDir()
@@ -51,27 +54,40 @@ func TestOfferSkipsSSHAndTerminalsWithTheIcons(t *testing.T) {
 		t.Skip("this machine has a Nerd Font installed system-wide")
 	}
 
-	if !Offer() {
-		t.Fatal("no offer in a local terminal without a Nerd Font")
+	ensure := func(want bool, when string) {
+		t.Helper()
+
+		if wrote, err := Ensure(); err != nil || wrote != want {
+			t.Errorf("%s: wrote %v, %v, want %v", when, wrote, err, want)
+		}
 	}
 
 	t.Setenv("SSH_TTY", "/dev/pts/1")
+	ensure(false, "over SSH")
 
-	if Offer() {
-		t.Error("an offer over SSH")
+	if Ready() {
+		t.Error("the icons are ready over SSH, without a font")
 	}
 
 	t.Setenv("SSH_TTY", "")
 	t.Setenv("KITTY_WINDOW_ID", "1")
+	ensure(false, "in kitty")
 
-	if Offer() {
-		t.Error("an offer in kitty")
+	if !Ready() {
+		t.Error("kitty brings the icons")
 	}
 
 	t.Setenv("KITTY_WINDOW_ID", "")
-	mustWrite(t, filepath.Join(dirs()[0], "SymbolsNerdFontMono-Regular.ttf"), "") // the user's own font directory, per platform
+	ensure(true, "a local terminal without a Nerd Font")
+	ensure(false, "the icons are there")
+	mustWrite(t, own(), "an older version's")
+	ensure(true, "another version's icons")
 
-	if Offer() {
-		t.Error("an offer with a Nerd Font installed")
+	if b, err := os.ReadFile(own()); err != nil || !bytes.Equal(b, icons) || !Installed() {
+		t.Errorf("%s: %d bytes, %v", own(), len(b), err)
 	}
+
+	mustWrite(t, own(), "an older version's")
+	mustWrite(t, filepath.Join(dirs()[0], "SymbolsNerdFontMono-Regular.ttf"), "")
+	ensure(false, "with a Nerd Font installed")
 }

@@ -61,27 +61,20 @@ func TestPickerKeepsItsTop(t *testing.T) {
 	checkWidths(t, m)
 }
 
-func TestEmojiIcons(t *testing.T) {
+// TestIcons is `icons` in config.toml: the font's, or plain text.
+func TestIcons(t *testing.T) {
 	m := gitModel(t)
 
 	defer applyLook("vscode", true, "ascii", nil)
 
-	m.setSettings(map[string]any{"icons": "emoji"})
+	m.setSettings(map[string]any{"icons": "nerd"})
 
-	if iconsNerd || !iconsEmoji || !strings.Contains(m.View().Content, icGit.emoji) {
-		t.Fatal("emoji icons in the activity bar")
+	if !strings.Contains(m.View().Content, icGit.nerd) || icSearch.short() != icSearch.nerd {
+		t.Fatal("the font's icons in the activity bar")
 	}
 
-	if got := iconSeg("main.rs", false, false).s; got != "🦀 " {
+	if got := iconSeg("main.rs", false, false).s; got != fileKinds["rust"].glyph+" " {
 		t.Fatalf("rust file icon: %q", got)
-	}
-
-	if got := iconSeg("src", true, true).s; got != "📂 " {
-		t.Fatalf("open directory icon: %q", got)
-	}
-
-	if got := icSearch.short(); got != icSearch.emoji {
-		t.Fatalf("short glyph in emoji mode: %q", got)
 	}
 
 	checkWidths(t, m)
@@ -91,7 +84,7 @@ func TestEmojiIcons(t *testing.T) {
 		t.Fatal("a hidden side leaves its toggle in the strip")
 	}
 
-	applyLook("vscode", true, "ascii", nil)
+	m.setSettings(map[string]any{"icons": "ascii"})
 
 	if got := icFiles.short(); got != "F" || iconSeg("a.go", false, false).s != "" {
 		t.Fatalf("ascii icons: short=%q", got)

@@ -175,7 +175,7 @@ func (p *preview) conflictSuffix(line, tw int) (plain []rune, styled string, act
 		which := i
 
 		acts = append(acts, rowAction{
-			g: glyph{"", label, label, ""}, x: x, w: ansi.StringWidth(label),
+			g: glyph{"", label, label}, x: x, w: ansi.StringWidth(label),
 			run: func(m *Model) tea.Cmd { return m.pv.acceptConflict(m, c, which) },
 		})
 		b.WriteString(label)

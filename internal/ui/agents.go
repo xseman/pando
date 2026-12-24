@@ -5312,7 +5312,7 @@ func (m *Model) termButtons() []rowAction {
 	if m.ptab == ptTerm { // VS Code's: a new shell, and the shell shown as a select
 		acts = append(acts, rowAction{g: icAdd, tip: newTermTip, run: func(m *Model) tea.Cmd { return m.newTerm() }})
 		if sel := m.termSelect(); sel != "" {
-			acts = append(acts, rowAction{g: glyph{"select", sel, sel, sel}, tip: "Terminals", run: func(m *Model) tea.Cmd { return m.termPick() }})
+			acts = append(acts, rowAction{g: glyph{"select", sel, sel}, tip: "Terminals", run: func(m *Model) tea.Cmd { return m.termPick() }})
 		}
 	}
 

@@ -1,0 +1,32 @@
+PandoIcons.ttf is cut from Symbols Nerd Font Mono 3.5.1
+(https://github.com/ryanoasis/nerd-fonts), whose license is below. The icons
+in it keep the licenses of their sets:
+
+Codicons                 CC BY 4.0     https://github.com/microsoft/vscode-codicons
+Font Awesome Free        SIL OFL 1.1   https://fontawesome.com
+Material Design Icons    Apache 2.0    https://pictogrammers.com
+Octicons                 MIT           https://github.com/primer/octicons
+Devicons                 MIT           https://github.com/vorillaz/devicons
+Seti-UI                  MIT           https://github.com/jesseweed/seti-ui
+
+The MIT License (MIT)
+
+Copyright (c) 2014 Ryan L McIntyre
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

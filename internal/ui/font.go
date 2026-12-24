@@ -1,66 +1,26 @@
 package ui
 
 import (
-	"context"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/xseman/pando/internal/font"
 )
 
-// fontMsg is font.Offer's answer, asked once at startup: the file system walk
-// stays off the first frame.
-type fontMsg bool
+// checkFont adds pando's icons to the user's fonts where nothing else draws
+// them, and says so: a terminal already open may need a restart to see them.
+// A command, for the walk over the fonts to stay off the first frame.
+func checkFont() tea.Cmd {
+	return func() tea.Msg {
+		wrote, err := font.Ensure()
 
-// fontDoneMsg is how installing the Nerd Font went.
-type fontDoneMsg struct{ err error }
-
-func checkFont() tea.Cmd { return func() tea.Msg { return fontMsg(font.Offer()) } }
-
-// onFont takes the offer's answer and the install's outcome. An install that
-// failed offers it again; one that worked switches the icons to it.
-func (m *Model) onFont(msg tea.Msg) tea.Cmd {
-	switch msg := msg.(type) {
-	case fontMsg:
-		m.nf = ifElse(bool(msg), "offer", "")
-	case fontDoneMsg:
-		if msg.err != nil {
-			m.nf = "offer"
-			return flash("Nerd Font: "+msg.err.Error(), true)
+		switch fam := terminalFont(); {
+		case err != nil:
+			return flashMsg{"icons: " + err.Error(), true}
+		case wrote:
+			return flashMsg{"pando's icons are among your fonts now · restart the terminal if they show as boxes", false}
+		case fam != "" && !nerdFamily(fam) && !font.Installed(): // an installed one is the fallback
+			return flashMsg{"terminal font lacks Nerd Font icons · pando doctor", true}
 		}
 
-		m.nf = ""
-
-		return tea.Batch(m.setSettings(map[string]any{"icons": "nerd"}),
-			flash("Nerd Font installed · icons set to nerd · restart the terminal if they show as boxes", false))
+		return nil
 	}
-
-	return nil
-}
-
-// fontChip is the status bar's offer of Symbols Nerd Font Mono while no Nerd
-// Font is installed: a click installs it.
-func (m *Model) fontChip() ([]seg, func(m *Model) tea.Cmd) {
-	if m.nf == "" || !m.st.Settings.FontOffer {
-		return nil, nil
-	}
-
-	accent := fg(pal.headerAccent)
-	if m.nf == "installing" {
-		return []seg{sg(" installing Nerd Font… ", accent)}, nil
-	}
-
-	return []seg{sg(" "+icDown.s()+" Nerd Font ", accent)}, (*Model).installFont
-}
-
-func (m *Model) installFont() tea.Cmd {
-	m.nf = "installing" // the chip changes before the download ends
-
-	return func() tea.Msg { return fontDoneMsg{font.Install(context.Background())} }
-}
-
-// dismissFont is the offer's ×: it is not made again, nor on another start.
-func (m *Model) dismissFont() tea.Cmd {
-	m.nf = ""
-
-	return m.setSettings(map[string]any{"nerd_font_offer": false})
 }

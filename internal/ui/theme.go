@@ -165,17 +165,12 @@ var (
 
 	themeNames = []string{"vscode", "vscode-dark", "vscode-light", "terminal"}
 
-	// iconSets is the Settings cycle order: Nerd Font glyphs, herdr-sidebar's
-	// emoji, or plain text labels.
-	iconSets = []string{"nerd", "emoji", "ascii"}
-
 	// blankModes is the Settings cycle order of render_whitespace, VS Code's.
 	blankModes = []string{"none", "boundary", "selection", "trailing", "all"}
 
-	pal        = vscodeDark
-	iconsNerd  bool   // glyphs from a Nerd Font
-	iconsEmoji bool   // emoji, which any font draws
-	lookDark   = true // the theme is dark, which VS Code shades a staged change's gutter mark darker on
+	pal       = vscodeDark
+	iconsNerd bool   // glyphs from a Nerd Font
+	lookDark  = true // the theme is dark, which VS Code shades a staged change's gutter mark darker on
 
 	plain  = lipgloss.NewStyle()
 	dim    = fg(pal.descFg) // a color, not SGR faint: not every terminal draws faint
@@ -257,7 +252,7 @@ func applyLook(theme string, dark bool, icons string, colors map[string]string) 
 		}
 	}
 
-	iconsNerd, iconsEmoji = icons == "nerd", icons == "emoji"
+	iconsNerd = icons == "nerd"
 	accent = lipgloss.NewStyle().Foreground(pal.headerAccent).Bold(true)
 	dim = fg(pal.descFg)
 }
@@ -369,15 +364,12 @@ func badge(s string) seg {
 
 // glyph is a Nerd Font icon, named after its VS Code codicon (or its Font
 // Awesome / devicon name where herdr-sidebar picks one of those), with the
-// emoji herdr-sidebar draws in its place and the text shown with neither.
-type glyph struct{ name, nerd, text, emoji string }
+// text shown without one.
+type glyph struct{ name, nerd, text string }
 
 func (g glyph) s() string {
-	switch {
-	case iconsNerd:
+	if iconsNerd {
 		return g.nerd
-	case iconsEmoji && g.emoji != "":
-		return g.emoji
 	}
 
 	return g.text
@@ -386,8 +378,8 @@ func (g glyph) s() string {
 // short is the glyph at its narrowest, for a chip one cell wide: the icon, or
 // the first letter of the label without one.
 func (g glyph) short() string {
-	if iconsNerd || (iconsEmoji && g.emoji != "") {
-		return g.s()
+	if iconsNerd {
+		return g.nerd
 	}
 
 	r, _ := utf8.DecodeRuneInString(g.text) // a one-rune label is a symbol, not a word
@@ -396,72 +388,72 @@ func (g glyph) short() string {
 }
 
 var (
-	icFiles      = glyph{"folder", "\uea83", "Files", "📁"}
-	icGit        = glyph{"code-fork (fa)", "\uf126", "Git", "🔀"}
-	icSpaces     = glyph{"multiple-windows", "\ueb23", "Sessions", "🪟"}
-	icTerminal   = glyph{"terminal", "", "Term", "💻"}
-	icDot        = glyph{"circle-filled", "\ueabc", "•", ""}
-	icGear       = glyph{"gear", "", "⚙", "⚙"}
-	icNewFile    = glyph{"new-file", "", "+f", "📄"}
-	icNewDir     = glyph{"new-folder", "", "+d", "📁"}
-	icRefresh    = glyph{"refresh", "", "⟳", "⟳"}
-	icCollapse   = glyph{"collapse-all", "", "-", "⊟"}
-	icTree       = glyph{"list-tree", "", "tree", ""}
-	icList       = glyph{"list-flat", "", "list", ""}
-	icAdd        = glyph{"add", "", "+", ""}
-	icRemove     = glyph{"remove", "", "−", ""}
-	icDiscard    = glyph{"discard", "", "↶", ""}
-	icWorktree   = glyph{"repo-forked", "", "+⎇", ""}
-	icCheck      = glyph{"check", "", "✓", ""}
-	icChevron    = glyph{"chevron-down", "", "∨", ""}
-	icTwistyR    = glyph{"chevron-right (twistie)", "\ueab6", "▸", ""} // a folded tree node's, VS Code's twistie
-	icTwistyD    = glyph{"chevron-down (twistie)", "\ueab4", "▾", ""}  // an open one's
-	icClose      = glyph{"close", "", "✕", ""}
-	icMax        = glyph{"screen-full", "\ueb4c", "□", ""}
-	icSideL      = glyph{"layout-sidebar-left", "\uebf3", "◧", ""}  // shows the left sidebar folded away
-	icSideR      = glyph{"layout-sidebar-right", "\uebf4", "◨", ""} // shows the right one
-	icRestore    = glyph{"screen-normal", "\ueb4d", "❐", ""}
-	icBranch     = glyph{"git-branch (dev)", "\ue725", "⎇", "⎇"}
-	icPublish    = glyph{"cloud-upload", "\ueac3", "☁", ""}
-	icSync       = glyph{"sync", "\uea77", "⇅", ""}
-	icError      = glyph{"error", "\uea87", "✖", ""}
-	icWarning    = glyph{"warning", "\uea6c", "⚠", ""}
-	icSplit      = glyph{"split-horizontal", "", "split", ""}
-	icSplitAll   = glyph{"split-horizontal (sessions)", "\ueb56", "▥", ""} // Sessions' Split Sessions: one cell without the font
-	icInline     = glyph{"diff", "", "inline", ""}
-	icUnfold     = glyph{"unfold", "\ueb73", "full", ""}
-	icFold       = glyph{"fold", "\ueaf5", "changes", ""}
-	icSearch     = glyph{"search", "\uea6d", "Search", "🔍"}
-	icFind       = glyph{"search", "\uea6d", "⌕", ""} // icSearch for a header button: one cell without the font
-	icCase       = glyph{"case-sensitive", "\ueab1", "Aa", ""}
-	icWord       = glyph{"whole-word", "\ueb7e", "ab", ""}
-	icRegex      = glyph{"regex", "\ueb38", ".*", ""}
-	icEllipsis   = glyph{"ellipsis", "\uea7c", "⋯", ""}
-	icClearAll   = glyph{"clear-all", "\ueabf", "✕", ""}
-	icOptions    = glyph{"settings", "\ueb52", "☰", ""} // VS Code's view options: sliders, not the gear
-	icPreview    = glyph{"open-preview", "\ueb28", "md", ""}
-	icSource     = glyph{"go-to-file", "\uea94", "src", ""}
-	icPrevRev    = glyph{"arrow-left", "\uea9b", "←", ""}
-	icUp         = glyph{"arrow-up", "\ueaa1", "↑", ""}
-	icDown       = glyph{"arrow-down", "\uea9a", "↓", ""}
-	icNextRev    = glyph{"arrow-right", "\uea9c", "→", ""}
-	icHistory    = glyph{"history", "\uea82", "rev", ""}
-	icWrap       = glyph{"word-wrap", "\ueb80", "wrap", ""}
-	icReplace    = glyph{"replace", "\ueb3d", "↹", ""}
-	icPreserve   = glyph{"preserve-case", "\ueb2e", "AB", ""}
-	icReplaceAll = glyph{"replace-all", "\ueb3c", "⇄", ""}
-	icTag        = glyph{"tag", "\uea66", "#", ""}
-	icDetach     = glyph{"debug-disconnect", "\uead0", "◇", ""}
-	icMainWt     = glyph{"home", "\ueb06", "⌂", ""}           // a project's own checkout
-	icLinkedWt   = glyph{"source-control", "\uea68", "⑂", ""} // a linked worktree of it
-	icResume     = glyph{"comment-discussion", "\ueac7", "↺", ""}
-	icPin        = glyph{"pin", "\ueb2b", "⊙", ""}      // a project's pin button
-	icPinned     = glyph{"pinned", "\ueba0", "⊙", ""}   // a pinned project's
-	icProfile    = glyph{"account", "\ueb99", "⇆", ""}  // a session's Move to Profile button
-	icFlag       = glyph{"bookmark", "\ueaa5", "◆", ""} // a session's flag button
-	icRemote     = glyph{"remote", "\ueb3a", "@", ""}   // what runs on a host, before its name, as VS Code's remote indicator
-	icUsage      = glyph{"pulse", "\ueb31", "Usage", "📊"}
-	icMachines   = glyph{"remote-explorer", "\ueb3a", "Machines", "🖥"}
+	icFiles      = glyph{"folder", "\uea83", "Files"}
+	icGit        = glyph{"code-fork (fa)", "\uf126", "Git"}
+	icSpaces     = glyph{"multiple-windows", "\ueb23", "Sessions"}
+	icTerminal   = glyph{"terminal", "", "Term"}
+	icDot        = glyph{"circle-filled", "\ueabc", "•"}
+	icGear       = glyph{"gear", "", "⚙"}
+	icNewFile    = glyph{"new-file", "", "+f"}
+	icNewDir     = glyph{"new-folder", "", "+d"}
+	icRefresh    = glyph{"refresh", "", "⟳"}
+	icCollapse   = glyph{"collapse-all", "", "-"}
+	icTree       = glyph{"list-tree", "", "tree"}
+	icList       = glyph{"list-flat", "", "list"}
+	icAdd        = glyph{"add", "", "+"}
+	icRemove     = glyph{"remove", "", "−"}
+	icDiscard    = glyph{"discard", "", "↶"}
+	icWorktree   = glyph{"repo-forked", "", "+⎇"}
+	icCheck      = glyph{"check", "", "✓"}
+	icChevron    = glyph{"chevron-down", "", "∨"}
+	icTwistyR    = glyph{"chevron-right (twistie)", "\ueab6", "▸"} // a folded tree node's, VS Code's twistie
+	icTwistyD    = glyph{"chevron-down (twistie)", "\ueab4", "▾"}  // an open one's
+	icClose      = glyph{"close", "", "✕"}
+	icMax        = glyph{"screen-full", "\ueb4c", "□"}
+	icSideL      = glyph{"layout-sidebar-left", "\uebf3", "◧"}  // shows the left sidebar folded away
+	icSideR      = glyph{"layout-sidebar-right", "\uebf4", "◨"} // shows the right one
+	icRestore    = glyph{"screen-normal", "\ueb4d", "❐"}
+	icBranch     = glyph{"git-branch (dev)", "\ue725", "⎇"}
+	icPublish    = glyph{"cloud-upload", "\ueac3", "☁"}
+	icSync       = glyph{"sync", "\uea77", "⇅"}
+	icError      = glyph{"error", "\uea87", "✖"}
+	icWarning    = glyph{"warning", "\uea6c", "⚠"}
+	icSplit      = glyph{"split-horizontal", "", "split"}
+	icSplitAll   = glyph{"split-horizontal (sessions)", "\ueb56", "▥"} // Sessions' Split Sessions: one cell without the font
+	icInline     = glyph{"diff", "", "inline"}
+	icUnfold     = glyph{"unfold", "\ueb73", "full"}
+	icFold       = glyph{"fold", "\ueaf5", "changes"}
+	icSearch     = glyph{"search", "\uea6d", "Search"}
+	icFind       = glyph{"search", "\uea6d", "⌕"} // icSearch for a header button: one cell without the font
+	icCase       = glyph{"case-sensitive", "\ueab1", "Aa"}
+	icWord       = glyph{"whole-word", "\ueb7e", "ab"}
+	icRegex      = glyph{"regex", "\ueb38", ".*"}
+	icEllipsis   = glyph{"ellipsis", "\uea7c", "⋯"}
+	icClearAll   = glyph{"clear-all", "\ueabf", "✕"}
+	icOptions    = glyph{"settings", "\ueb52", "☰"} // VS Code's view options: sliders, not the gear
+	icPreview    = glyph{"open-preview", "\ueb28", "md"}
+	icSource     = glyph{"go-to-file", "\uea94", "src"}
+	icPrevRev    = glyph{"arrow-left", "\uea9b", "←"}
+	icUp         = glyph{"arrow-up", "\ueaa1", "↑"}
+	icDown       = glyph{"arrow-down", "\uea9a", "↓"}
+	icNextRev    = glyph{"arrow-right", "\uea9c", "→"}
+	icHistory    = glyph{"history", "\uea82", "rev"}
+	icWrap       = glyph{"word-wrap", "\ueb80", "wrap"}
+	icReplace    = glyph{"replace", "\ueb3d", "↹"}
+	icPreserve   = glyph{"preserve-case", "\ueb2e", "AB"}
+	icReplaceAll = glyph{"replace-all", "\ueb3c", "⇄"}
+	icTag        = glyph{"tag", "\uea66", "#"}
+	icDetach     = glyph{"debug-disconnect", "\uead0", "◇"}
+	icMainWt     = glyph{"home", "\ueb06", "⌂"}           // a project's own checkout
+	icLinkedWt   = glyph{"source-control", "\uea68", "⑂"} // a linked worktree of it
+	icResume     = glyph{"comment-discussion", "\ueac7", "↺"}
+	icPin        = glyph{"pin", "\ueb2b", "⊙"}      // a project's pin button
+	icPinned     = glyph{"pinned", "\ueba0", "⊙"}   // a pinned project's
+	icProfile    = glyph{"account", "\ueb99", "⇆"}  // a session's Move to Profile button
+	icFlag       = glyph{"bookmark", "\ueaa5", "◆"} // a session's flag button
+	icRemote     = glyph{"remote", "\ueb3a", "@"}   // what runs on a host, before its name, as VS Code's remote indicator
+	icUsage      = glyph{"pulse", "\ueb31", "Usage"}
+	icMachines   = glyph{"remote-explorer", "\ueb3a", "Machines"}
 	allGlyphs    = []glyph{
 		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
 		icAdd, icRemove, icDiscard, icWorktree, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
@@ -473,8 +465,8 @@ var (
 
 // The bell of the sessions that ask for attention.
 var (
-	icBell    = glyph{"bell", "\ueaa2", "!", ""}
-	icBellDot = glyph{"bell-dot", "\ueb9a", "!", ""}
+	icBell    = glyph{"bell", "\ueaa2", "!"}
+	icBellDot = glyph{"bell-dot", "\ueb9a", "!"}
 )
 
 // viewIcon is a view's tab and rail icon.
@@ -496,16 +488,16 @@ func Doctor(w io.Writer) {
 			}
 		}
 
-		_, _ = fmt.Fprintf(w, "%-16s U+%04X  %s  %-2s  %-6s  %s\n", g.name, r, g.nerd, g.emoji, g.text, font)
+		_, _ = fmt.Fprintf(w, "%-16s U+%04X  %s  %-6s  %s\n", g.name, r, g.nerd, g.text, font)
 	}
 
 	switch fam := terminalFont(); {
 	case fam == "":
-		_, _ = fmt.Fprintln(w, "\nThis terminal does not report its font (Alacritty does). The icons above need a\nNerd Font set as the terminal font; otherwise run `pando set icons emoji`.")
+		_, _ = fmt.Fprintln(w, "\nThis terminal does not report its font (Alacritty does). The icons above need a\nNerd Font set as the terminal font; otherwise run `pando set icons ascii`.")
 	case !nerdFamily(fam):
 		_, _ = fmt.Fprintf(w, "\nTerminal font %q is not a Nerd Font, so icons show as boxes or random glyphs.\n"+
 			"Set a Nerd Font in the terminal config and restart the terminal (a running terminal\n"+
-			"may have missed the config change), or run `pando set icons emoji`.\n", fam)
+			"may have missed the config change), or run `pando set icons ascii`.\n", fam)
 
 	default:
 		_, _ = fmt.Fprintf(w, "\nTerminal font: %s\n", fam)
@@ -559,24 +551,24 @@ func nerdFamily(family string) bool {
 	return false
 }
 
-type fileKind struct{ glyph, emoji, rgb string }
+type fileKind struct{ glyph, rgb string }
 
 var fileKinds = map[string]fileKind{
-	"dir": {"", "📁", "#90a4ae"}, "dirOpen": {"", "📂", "#90a4ae"}, "rust": {"", "🦀", "#dea584"},
-	"python": {"", "🐍", "#3572a5"}, "js": {"", "🟨", "#f1e05a"}, "ts": {"", "🔷", "#3178c6"},
-	"react": {"", "🟦", "#61dafb"}, "json": {"", "🧾", "#cbcb41"}, "markdown": {"", "📝", "#519aba"},
-	"html": {"", "🌐", "#e34c26"}, "css": {"", "🎨", "#42a5f5"}, "config": {"", "🔧", "#6d8086"},
-	"xml": {"", "📰", "#e37933"}, "shell": {"", "🐚", "#4eaa25"}, "powershell": {"\U000f0a0a", "💻", "#5391fe"},
-	"c": {"", "🔩", "#f34b7d"}, "csharp": {"\U000f031b", "🟣", "#178600"}, "go": {"", "🐹", "#00add8"},
-	"ruby": {"", "💎", "#701516"}, "php": {"", "🐘", "#4f5d95"}, "java": {"", "☕", "#b07219"},
-	"kotlin": {"", "🟪", "#a97bff"}, "swift": {"", "🐦", "#f05138"}, "lua": {"", "🌙", "#51a0cf"},
-	"sql": {"", "💾", "#f29111"}, "data": {"", "📊", "#33a852"}, "text": {"", "📄", "#9e9e9e"},
-	"log": {"", "📋", "#757575"}, "pdf": {"", "📕", "#e53935"}, "image": {"", "📷", "#26a69a"},
-	"audio": {"", "🎵", "#ec407a"}, "video": {"", "🎬", "#ff7043"}, "archive": {"", "🧳", "#afb42b"},
-	"lock": {"", "🔒", "#ffd54f"}, "binary": {"", "⚡", "#ef5350"}, "font": {"", "🔤", "#b0bec5"},
-	"notebook": {"", "📓", "#f57c00"}, "git": {"", "🙈", "#f14e32"}, "docker": {"", "🐳", "#0db7ed"},
-	"package": {"", "📦", "#8d6e63"}, "build": {"", "🔨", "#6d8086"}, "readme": {"", "📖", "#42a5f5"},
-	"license": {"", "📜", "#ffd54f"}, "env": {"", "🔑", "#ffd54f"}, "file": {"", "📄", "#90a4ae"},
+	"dir": {"", "#90a4ae"}, "dirOpen": {"", "#90a4ae"}, "rust": {"", "#dea584"},
+	"python": {"", "#3572a5"}, "js": {"", "#f1e05a"}, "ts": {"", "#3178c6"},
+	"react": {"", "#61dafb"}, "json": {"", "#cbcb41"}, "markdown": {"", "#519aba"},
+	"html": {"", "#e34c26"}, "css": {"", "#42a5f5"}, "config": {"", "#6d8086"},
+	"xml": {"", "#e37933"}, "shell": {"", "#4eaa25"}, "powershell": {"\U000f0a0a", "#5391fe"},
+	"c": {"", "#f34b7d"}, "csharp": {"\U000f031b", "#178600"}, "go": {"", "#00add8"},
+	"ruby": {"", "#701516"}, "php": {"", "#4f5d95"}, "java": {"", "#b07219"},
+	"kotlin": {"", "#a97bff"}, "swift": {"", "#f05138"}, "lua": {"", "#51a0cf"},
+	"sql": {"", "#f29111"}, "data": {"", "#33a852"}, "text": {"", "#9e9e9e"},
+	"log": {"", "#757575"}, "pdf": {"", "#e53935"}, "image": {"", "#26a69a"},
+	"audio": {"", "#ec407a"}, "video": {"", "#ff7043"}, "archive": {"", "#afb42b"},
+	"lock": {"", "#ffd54f"}, "binary": {"", "#ef5350"}, "font": {"", "#b0bec5"},
+	"notebook": {"", "#f57c00"}, "git": {"", "#f14e32"}, "docker": {"", "#0db7ed"},
+	"package": {"", "#8d6e63"}, "build": {"", "#6d8086"}, "readme": {"", "#42a5f5"},
+	"license": {"", "#ffd54f"}, "env": {"", "#ffd54f"}, "file": {"", "#90a4ae"},
 }
 
 var extKinds = func() map[string]string {
@@ -647,19 +639,15 @@ func kindOf(name string, dir, open bool) string {
 	return "file"
 }
 
-// iconSeg is a file's tinted Nerd Font icon or its emoji, and a space; empty
-// with text icons. Emoji carry their own colors and are two cells wide.
+// iconSeg is a file's tinted icon and a space; empty with text icons.
 func iconSeg(name string, dir, open bool) seg {
-	k := fileKinds[kindOf(name, dir, open)]
-
-	switch {
-	case iconsNerd:
-		return sg(k.glyph+" ", fg(tint(k.rgb)))
-	case iconsEmoji:
-		return sg(k.emoji+" ", plain)
+	if !iconsNerd {
+		return sg("", plain)
 	}
 
-	return sg("", plain)
+	k := fileKinds[kindOf(name, dir, open)]
+
+	return sg(k.glyph+" ", fg(tint(k.rgb)))
 }
 
 // tint darkens bright icon colors on a light background so they stay legible.

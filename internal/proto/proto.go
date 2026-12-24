@@ -58,7 +58,7 @@ type Settings struct {
 	Hidden    bool            `json:"hidden" toml:"hidden"`
 	ExSort    string          `json:"explorer_sort" toml:"explorer_sort"` // Explorer files by "name" or "type" (extension, then name), folders first
 	Reveal    bool            `json:"auto_reveal" toml:"auto_reveal"`     // Explorer selects the file the editor shows, its folders unfolded
-	Icons     string          `json:"icons" toml:"icons"`                 // "nerd" | "emoji" | "ascii"
+	Icons     string          `json:"icons" toml:"icons"`                 // "nerd" | "ascii"
 	Width     int             `json:"width" toml:"width"`                 // left sidebar
 	WidthR    int             `json:"width_right" toml:"width_right"`
 	GitDeco   bool            `json:"git_deco" toml:"git_deco"`
@@ -97,7 +97,6 @@ type Settings struct {
 	Updates   bool                `json:"update_check" toml:"update_check"`           // ask GitHub once a day whether a newer pando was released
 	Tips      bool                `json:"tooltips" toml:"tooltips"`                   // an icon button the pointer rests on names itself and its key in a box
 	GroupHov  bool                `json:"group_hover" toml:"group_hover"`             // in a split, the editor group under the pointer is framed thin
-	FontOffer bool                `json:"nerd_font_offer" toml:"nerd_font_offer"`     // the status bar offers to install Symbols Nerd Font Mono while no Nerd Font is installed
 	SoundDone string              `json:"sound_done" toml:"sound_done"`               // the files played, "" for the terminal bell
 	SoundReq  string              `json:"sound_request" toml:"sound_request"`
 	SpSort    string              `json:"spaces_sort" toml:"spaces_sort"`                 // sessions by "created" or "updated"

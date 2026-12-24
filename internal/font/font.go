@@ -1,35 +1,91 @@
-// Package font finds a Nerd Font among the installed fonts and installs
-// Symbols Nerd Font Mono when there is none.
+// Package font finds a Nerd Font among the installed fonts and adds pando's
+// own icons when there is none.
 package font
 
 import (
+	"bytes"
+	_ "embed"
+	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 )
 
-// Installed reports whether a Nerd Font is installed where the system and
-// the user keep fonts.
-func Installed() bool { return nerdFontIn(dirs()...) }
+// icons are the icons internal/ui draws, cut out of Symbols Nerd Font Mono by
+// icons.py: a terminal falls back on them whatever font it is set to.
+//
+//go:embed PandoIcons.ttf
+var icons []byte
 
-// Offer reports whether to offer Install: on Linux or macOS, in a terminal
-// on this machine (over SSH the font would land on the server) that does not
-// bring the icons itself, as kitty, WezTerm and Ghostty do, while no Nerd Font
-// is installed.
-func Offer() bool {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		return false
+// Installed reports whether a Nerd Font, or pando's icons, are installed
+// where the system and the user keep fonts.
+func Installed() bool {
+	_, err := os.Stat(own())
+
+	return err == nil || nerdFontIn(dirs()...)
+}
+
+// Ready reports whether the icons show here: installed, brought by the
+// terminal, or for Ensure to add.
+func Ready() bool { return Installed() || bundled() || local() }
+
+// Ensure writes pando's icons among the user's fonts, or the newer ones of
+// this version, and reports that it did. It leaves alone a machine with a Nerd
+// Font, a terminal that brings the icons, and a server reached over SSH, where
+// the terminal would not see them.
+func Ensure() (bool, error) {
+	if !local() || bundled() || nerdFontIn(dirs()...) {
+		return false, nil
 	}
 
-	for _, v := range []string{"SSH_CONNECTION", "SSH_TTY", "KITTY_WINDOW_ID", "WEZTERM_PANE", "GHOSTTY_RESOURCES_DIR"} {
-		if os.Getenv(v) != "" {
-			return false
-		}
+	have, err := os.ReadFile(own())
+	if err == nil && bytes.Equal(have, icons) {
+		return false, nil
 	}
 
-	return !Installed()
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+
+	dir := filepath.Dir(own())
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false, err
+	}
+
+	// Renamed into place: a running terminal has the old file mapped, and
+	// writing over that one would crash it.
+	tmp := own() + ".new"
+	if err := os.WriteFile(tmp, icons, 0o644); err != nil {
+		return false, err
+	}
+
+	if err := os.Rename(tmp, own()); err != nil {
+		return false, err
+	}
+
+	if runtime.GOOS == "linux" {
+		_ = exec.Command("fc-cache", dir).Run() // without fontconfig there is no cache to refresh
+	}
+
+	return true, nil
+}
+
+// own is where pando keeps its icons: among the user's fonts.
+func own() string { return filepath.Join(dirs()[0], "PandoIcons.ttf") }
+
+// local reports a terminal on this machine, of a system that takes a font
+// from a file in a directory: Windows wants it in the registry too.
+func local() bool {
+	return (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && os.Getenv("SSH_CONNECTION") == "" && os.Getenv("SSH_TTY") == ""
+}
+
+// bundled reports a terminal that brings the icons itself: kitty, WezTerm or
+// Ghostty.
+func bundled() bool {
+	return os.Getenv("KITTY_WINDOW_ID") != "" || os.Getenv("WEZTERM_PANE") != "" || os.Getenv("GHOSTTY_RESOURCES_DIR") != ""
 }
 
 // dirs are where the system and the user install fonts; the user's own comes
