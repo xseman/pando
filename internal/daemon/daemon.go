@@ -28,7 +28,6 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/xseman/pando/internal/font"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
 	"github.com/xseman/pando/internal/update"
@@ -145,10 +144,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 	}
 
 	if errors.Is(err, os.ErrNotExist) {
-		if font.Ready() { // a first config: icons where they show
-			d.state.Settings.Icons = "nerd"
-		}
-
+		d.state.Settings.Icons = firstIcons()
 		if err := d.saveConfig(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
@@ -1862,7 +1858,7 @@ func (d *Daemon) session(id string) (*session, error) {
 
 	switch len(matches) {
 	case 0:
-		return nil, fmt.Errorf("unknown session %q", id)
+		return nil, fmt.Errorf(proto.ErrUnknownSession+" %q", id)
 	case 1:
 		return hit, nil
 	}

@@ -193,7 +193,7 @@ tick, on leaving the workspace and on quitting.
 | `editors`         | per workspace, the editor groups; `null`, nothing open, gone    |
 | `terminals`       | per workspace, panel `open`, `tab`, `max`, `panel`; `null`/gone |
 | `last_workspace`  | reopened when pando starts outside a repository                 |
-| `spaces_folded`   | folded Sessions headings, paths, `time:…`; sent whole           |
+| `spaces_folded`   | folded Sessions headings, paths; sent whole                     |
 | `spaces_pinned`   | pinned project paths, in order; sent whole                      |
 | `seen_env`        | per program, the configs seen or found; never, edit it out      |
 | `panel_width`     | columns of the left panel, 40 unless dragged                    |

@@ -97,6 +97,7 @@ func TestInputNobodyReads(t *testing.T) {
 		call(t, "session.new", map[string]any{"workspace": t.TempDir(), "cmd": []string{"sh", "-c", script}}, &s)
 		waitFor(t, "the program to stop reading", func() bool {
 			var text string
+
 			call(t, "session.get", map[string]string{"id": s.ID}, &s)
 			call(t, "session.read", proto.ReadParams{ID: s.ID}, &text)
 

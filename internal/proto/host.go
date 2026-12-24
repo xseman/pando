@@ -35,6 +35,10 @@ type FileChange struct {
 // ErrChanged is fs.write's refusal of a file written since it was read.
 const ErrChanged = "the file changed on disk"
 
+// ErrUnknownSession starts what a call about a session answers when there is
+// none, one that ended among them.
+const ErrUnknownSession = "unknown session"
+
 // Host is a machine in hosts, as host.list reports it.
 type Host struct {
 	Name    string `json:"name"`

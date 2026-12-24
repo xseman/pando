@@ -695,6 +695,29 @@ func TestConfigStaysPrivate(t *testing.T) {
 	}
 }
 
+// TestEmojiIcons: a config left from the emoji icons gets a new config's, in a
+// terminal over ssh the ones no font is needed for.
+func TestEmojiIcons(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+
+	for _, k := range []string{"SSH_TTY", "KITTY_WINDOW_ID", "WEZTERM_PANE", "GHOSTTY_RESOURCES_DIR"} {
+		t.Setenv(k, "")
+	}
+
+	path := filepath.Join(home, "config.toml")
+	mustWrite(t, path, "icons = \"emoji\"\n")
+
+	for conn, want := range map[string]string{"": "nerd", "1 2 3 4": "ascii"} {
+		t.Setenv("SSH_CONNECTION", conn)
+
+		if c, err := loadConfig(path); err != nil || c.Icons != want {
+			t.Errorf("ssh %q: icons %q, want %q: %v", conn, c.Icons, want, err)
+		}
+	}
+}
+
 func TestConfig(t *testing.T) {
 	cfg := t.TempDir()
 	path := filepath.Join(cfg, "config.toml")
