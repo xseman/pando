@@ -21,19 +21,17 @@ Sessions is a tree: projects you added, their worktrees, and the
 sessions in each worktree.
 
 ```text
-app                      project: pando ~/code/app, or `a` in Sessions
-├─ ⌂ main                its own checkout
-│  ├─ ○ shell            session: idle
-│  └─ ⠋ claude           session: working
-└─ ⑂ feat-login          linked worktree, `w`
-   └─ × claude           session: waits for you
+app               ⌂ main    project: pando ~/code/app, or `a` in Sessions
+  ○ login_form       12m    session in its own checkout, idle since
+  ⠋ cart_badge   running    session: working
+  ⎇ feat-login              linked worktree, `w`
+    × fix_tests    input    session: waits for you
+  ▸ 2 more worktrees        the ones with no session
 ```
 
-A project with sessions in one worktree shows it on its line, `app  ⌂ main`,
-the sessions right under it; a click on the branch switches to it. Worktrees
-with no session are one row, `▸ 2 more worktrees`, that opens on them.
-A worktree made from another one hangs under it, after its sessions.
-A session idle or asleep says since when (`3h`).
+A click or `⏎` on a project opens its own checkout, on a session the session;
+`←` `→` fold a project. A worktree made from another one hangs under it, after
+its sessions. The session on screen has its name on a plate.
 
 What waits for you comes first, a project, a worktree and a session alike:
 blocked, stopped at a limit, ended with an error, done, then flagged. After
@@ -46,17 +44,18 @@ asleep (`◌` and a count; the chevron opens one in place), or with no session
 While the pointer is over the list or the keyboard in it nothing changes
 places.
 Scrolled down, the project of the top row stays on the first line.
-A worktree with two sessions or more has a split button on hover: its
-sessions open side by side, a group each.
+A worktree with two sessions or more has _Split Sessions_ in its menu: they
+open side by side, a group each.
 
 | Key      | In Sessions                                                                   |
 | -------- | ----------------------------------------------------------------------------- |
 | `a`      | add a project from the folder picker: places, folders, a path                 |
 | `w`      | add a worktree to the selected project                                        |
-| `n`      | start an agent or a terminal in the worktree, or a row's `+`                  |
-| `x`      | kill a session, delete a worktree or close a project; a row's `✕` too         |
+| `n`      | start an agent or a terminal in the worktree                                  |
+| `x`      | kill a session, delete a worktree or close a project                          |
 | `/`      | find a project or session by words, accents and `-_./` optional; `⏎` opens it |
 | `alt+↑↓` | move a project, as dragging its row does                                      |
+| `m`      | everything else, as a right click                                             |
 
 A session runs an agent: the picker lists the installed `[agents]` presets
 (claude, codex, gemini, agy, grok, opencode, …), then _terminal_, a plain shell. An
@@ -88,7 +87,7 @@ work = ["CLAUDE_CONFIG_DIR=~/.claude-work"]
 client = ["CODEX_HOME=~/codex-client"]
 ```
 
-A project's `+` asks for one of its worktrees, or a new one, first. The
+`n` on a project with several worktrees asks for one, or a new one, first. The
 agent exiting closes its session; a failure stays listed as `exit N`.
 
 Deleting a worktree keeps its branch; closing a project never removes its
@@ -97,74 +96,71 @@ checkout.
 ## The screen
 
 ```text
-┌────────┬────────────────┬──────────────────────┬──────────────────┐
-│ SPACES │ Files Git ⌕    │ main.go │ notes.md   │ claude           │
-│ ▾ app  │ ▾ src          │                      │                  │
-│  ⌂ main│    main.go   M │   editor or diff     │   session        │
-│   ⠋ fix│                │                      │   (its own PTY)  │
-│  ⑂ feat│                ├──────────────────────┴──────────────────┤
-│   × ui │                │ Terminal panel                          │
-├────────┴────────────────┴─────────────────────────────────────────┤
-│ status bar: branch, sync, agents waiting, updates                 │
-└───────────────────────────────────────────────────────────────────┘
+╭─ Sessions ─ Files ─ Changes 5 ─╮┏━ ⠋ cart_badge ━ main.go ━━━━━━━━━━━━━━━━━━━┓
+│                                │┃                                            ┃
+│ app                     ⌂ main │┃                                            ┃
+│   ⠋ cart_badge         running │┃   session, file, diff or page              ┃
+│   ⎇ feat-login                 │┃                                            ┃
+│     × fix_tests          input │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                                │╭─ bash ─ Problems ──────────────────────────╮
+│                                ││ $                                          │
+╰────────────────────────────────╯╰────────────────────────────────────────────╯
+ app  ⎇ main*                      alt+e files   alt+g changes        × fix_tests
 ```
 
-- `ctrl+]` cycles focus, through each editor group too; inside a session every
-  key but [pando's own chords](09-keys.md#everywhere) goes to its program.
-- `alt+e` goes from a session to the files, `alt+g` to the changes. The same key
-  again, or `esc`, goes back with the sidebar as it was; `⏎` on a file goes into
-  it, and `esc` there closes it and is back at the session.
-- `ctrl+shift+e`, `ctrl+shift+g` and `ctrl+shift+f` open Explorer, Source
-  Control and Search to stay; Sessions opens from the activity bar or the
-  palette.
-- ``ctrl+` `` or `ctrl+j` toggles the bottom panel; `ctrl+shift+↑`
-  maximizes it. Its tabs: Terminal (`+` a new shell, the select beside it picks
-  one or kills it) and
-  Problems (`ctrl+shift+m`).
+The panel with the keyboard has the heavy frame. The bottom row says where you
+are, the keys that work there, and which session waits for you the longest: a
+click on it, or `alt+a`, goes there.
+
+| Key                       | Goes to                                                             |
+| ------------------------- | ------------------------------------------------------------------- |
+| `alt+e`, `alt+g`          | the files, the changes; the same key again or `esc` goes back       |
+| `alt+t`                   | a session by its name                                               |
+| `ctrl+p`                  | anything: a file, a command, a session, a line of text              |
+| `ctrl+shift+f`            | a search in the place of the files, `esc` back to them              |
+| ``ctrl+` ``               | the bottom panel: shells and Problems; again closes it              |
+| `ctrl+]`                  | the next panel, through each editor group                           |
+| `ctrl+b`                  | hides the left panel, or brings it back                             |
+
+- `⏎` on a file goes into it, a tab beside the session; `esc` there closes it and
+  is back at the session.
+- Inside a session every key but [pando's own chords](09-keys.md#everywhere)
+  goes to its program.
+- In the bottom panel each shell is a tab: ``ctrl+shift+` `` starts one,
+  `ctrl+shift+↑` maximizes the panel, `ctrl+shift+m` shows Problems.
 - Editor groups, as VS Code's: drag a file's or a session's tab to a group's
-  edge to split it there, onto its middle or tab strip to move the tab in.
+  edge to split it there, onto its middle or tabs to move the tab in.
   With two groups or more side by side, the very bottom of the editor
   area's middle puts it in a new row under them all.
-  A file dragged from Explorer, or a session of the worktree in view from
+  A file dragged from Files, or a session of the worktree in view from
   Sessions, goes the same way.
   `ctrl+\` moves the active tab into a new group on the right; the palette
-  moves it into the group left, right, above or below. `ctrl+1`…`ctrl+9`
-  focus group N, the button at the right end of a group's tab strip maximizes
-  it. Adding or closing a group shares the room out evenly again; a double
-  click on a divider evens the two groups beside it. In a split the focused
-  group's frame is drawn in the accent's shade, the one under the pointer
-  thin (`group_hover`); a group whose session waits
-  for you or failed is framed red, one that finished in the attention color,
-  pulsing until you focus it. A group left empty closes; one showing nothing
-  closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its groups, a restart
-  too.
-- Drag a view's tab to move it, a divider to resize. A second click on the
-  open view's icon hides its sidebar; `ctrl+b` hides both. ◧ or ◨ at the end
-  of the editor's tabs brings a hidden one back.
-- Drag any tab of the bottom panel to a sidebar's tabs and the whole panel moves
-  there, or to the sidebar's outer half for a column of its own; its tab dragged
-  to the bottom of the editor brings it back. Nothing else goes there. Closed
-  in a sidebar it keeps its tab, which opens it.
-- Rest the pointer on an icon button for its name and key, or on a session
-  whose name is cut for the whole of it (Settings' _Tooltips_ turns that
-  off). A view's header buttons show for a few seconds after the pointer
-  moves over the view.
+  moves it into the group left, right, above or below, and maximizes a group.
+  `ctrl+1`…`ctrl+9` focus group N. Adding or closing a group shares the room out
+  evenly again; a double click on a divider evens the two groups beside it. A
+  group whose session waits for you or failed is framed red, one that finished
+  in the attention color, pulsing until you focus it. A group left empty closes;
+  one showing nothing closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its
+  groups, a restart too.
+- A divider drags to resize. Under 80 columns the left panel gives the main area
+  its room: `alt+e`, `alt+g` or `ctrl+0` open it over the session.
+- Rest the pointer on a tab, an item of the bottom row or a session whose name is
+  cut for the whole of it.
 
 ## Sessions
 
-- A session opens as a tab in the focused editor group, beside your files'
+- A session opens as a tab in the focused editor group, before your files'
   tabs, or shows the group that has it already. Drag its tab to a group's
-  edge to put it beside a file, or along the strip to put it between files'
-  tabs (`ctrl+shift+pgup`/`pgdn` too). Its ✕ hides it; it keeps running. A
+  edge to put it beside a file, or along the tabs to put it between files'
+  (`ctrl+shift+pgup`/`pgdn` too). The `✕` it ends in under the pointer, or
+  `ctrl+w`, hides it; it keeps running. A
   session on screen keeps its tab when you switch to another or open a file,
   also one a worktree switch or a restart brought back.
-- The `+` after a group's last tab, or `alt+n`, opens a file (as `ctrl+p`), one of the
-  space's sessions, a new session, or a resumed one; `alt+s` goes straight to a
-  new session.
-  The empty editor area has the `+` too, and lists which keys work from
-  anywhere and which need it focused; a double click on the strip past the
-  tabs brings it up with tabs open.
-- A session re-roots Explorer and Source Control to its worktree; Explorer
+- `alt+n` opens a file (as `ctrl+p`), one of the worktree's sessions, a new
+  session, or a resumed one; `alt+s` goes straight to a new session. The empty
+  screen lists its keys; a double click past the tabs brings it up with tabs
+  open.
+- A session re-roots Files and Changes to its worktree; Files
   selects the file its editor shows, as for any file or change
   opened, or tab picked, behind the view in front.
 - An app that draws images by the kitty graphics protocol (terminal-browser,
@@ -213,9 +209,8 @@ checkout.
   (`/loop`, `/every`, a cron) list under its row too, on `∞`: the cadence
   and the first line of the prompt, until the agent cancels them or its
   process ends.
-- `p` on a project in Sessions, the `⊙` at the right end of its row or its
-  menu pins it: Sessions keeps it on top, asleep or not; folded, it stays
-  there with its worktrees and sessions hidden.
+- `p` on a project in Sessions, or its menu, pins it: Sessions keeps it on top,
+  asleep or not; folded, it stays there with its worktrees and sessions hidden.
 
 | Mark | State     | Means                                                      |
 | ---- | --------- | ---------------------------------------------------------- |
@@ -257,8 +252,7 @@ aider = ["aider", "--restore-chat-history"]
   included. `pando claude` starts claude as a Claude Code background session,
   which outlives the restart; with `claude_background` (the default) every
   resumed claude comes back that way.
-- By hand: _Resume_ in Sessions (a worktree's row under the pointer, its menu,
-  or `↺` in the header) lists that worktree's claude conversations
+- By hand: _Resume_ in the menu of a project or worktree in Sessions lists that worktree's claude conversations
   (`claude --resume`); an agent without such a list continues its last. Esc
   in the list closes the session.
 
@@ -299,11 +293,10 @@ needs pando on its `PATH` or in `~/.local/bin`, ssh that asks nothing (a key,
 a known host key), and with systemd there `loginctl enable-linger`: without
 it, its pando would stop with the last ssh session.
 
-- _Open Machines_ (`ctrl+p`, or `F10` → Machines) opens a page: on top every
-  machine with its state and how many sessions it has, `←` `→` or a click
-  going to one, `+ add` at the end. Under them the machine shown: its system,
-  pando version and sessions, _New Session_ (`n`) and `⋯` (`m`) for
-  _Update pando_, _Reconnect_ and _Remove…_, over its projects with their
+- _Open Machines_ (`ctrl+p`) opens a page: on top every machine with its state
+  and how many sessions it has, `←` `→` or a click going to one, `+ add` at the
+  end. Under them the machine shown: its system, pando version and sessions,
+  _New Session_ (`n`) and more on `m`, over its projects with their
   sessions, the busiest first, and _Add Project…_ on a host; a click on a
   project or session opens it. One out of reach says why. `esc` closes.
 - _Add Machine_ (`a`, `+ add`) asks in a picker of the machines Tailscale and
@@ -312,8 +305,8 @@ it, its pando would stop with the last ssh session.
   without pando then asks to _Install and Add_, which copies this pando to
   its `~/.local/bin`, or on another system installs this release there with
   `install.sh` (Linux and macOS; a build of your own installs nothing).
-- A host whose pando is too old to follow offers _Update pando_ (`u`, or `⋯`
-  on its page): after a yes its pando becomes this one where both run the same
+- A host whose pando is too old to follow offers _Update pando_ (`u` on
+  its page): after a yes its pando becomes this one where both run the same
   system, else its newest release, and restarts there. Its sessions restart
   with it, as a local update's do.
   `pando host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME`;
@@ -327,17 +320,17 @@ it, its pando would stop with the last ssh session.
   (`pando project host DIR box`), between this machine and a host only. A
   checkout pando does not find goes in with _Add Project…_ on the host's
   Machines page.
-- The Explorer of a host's worktree lists its files; they open, edit and save
+- Files of a host's worktree lists them; they open, edit and save
   as files here do, and New File, New Folder, Rename and Delete work there.
   What changes there shows within two seconds, open files reload. Files
-  dropped on the Explorer from the desktop are copied into the selected
+  dropped on Files from the desktop are copied into the selected
   folder, here or on the host; a drop to a host over `upload_limit` (10 MB)
-  asks first. The status bar shows it on its way; a click there, or `esc`
+  asks first. The bottom row shows it on its way; a click there, or `esc`
   in a list, cancels it. A host's pando older than this one has none of it: _Update
   pando_ on Machines, offered for any host reached.
 - Sessions lists a host's projects among this machine's, followed by the
-  host's name in its color, `offline` while it is not reached; grouped by Time or State, a host's session says `@ box`. Machines says
-  which host is out of reach.
+  host's name in its color, `offline` while it is not reached. Machines says
+  why.
 - _Move to box_ in a session's menu takes it there: its branch, staged and
   unstaged changes, untracked files (not ignored ones) and its claude
   conversation, which goes on there. The session here ends; its worktree stays.
@@ -361,15 +354,15 @@ it, its pando would stop with the last ssh session.
 - A file dropped into a host's session is copied to `~/.cache/pando/drop/<id>/`
   there, and that path is pasted. A path the host has too, one copied from
   its screen, is pasted as it is.
-- Other agents move without their conversation and start afresh. Explorer and
-  Source Control do not show a host's files yet, and a path in its session
+- Other agents move without their conversation and start afresh. Changes does
+  not show a host's files yet, and a path in its session
   opens nothing on ctrl+click. Save as there writes under this machine's home,
   and Edit in $EDITOR stays off.
 
 ## Review and commit
 
-Source Control (`ctrl+shift+g`) follows VS Code: Merge / Staged / Changes / Untracked,
-a message box and a commit button.
+Changes (`alt+g`) is a tree of what is staged and what is not, with a message
+box over it: `⏎` stages a file, `c` goes to the message, `⏎` there commits.
 
 `H` lists the commits on the branch, `⏎` on one opens its diff, and `H`
 again goes on from there; typing filters. On a branch made from the main one
@@ -380,42 +373,42 @@ History_ in the command palette.
 A diff shows the changes with three lines around them and the rest as `N
 hidden lines` rows: ⏎ on one or a click shows those lines in place, and they
 stay shown while the tab is open; find (`ctrl+f`) looks in them too and
-unfolds the one with the match. `z` (or the header's fold button) shows a
-file's whole diff, for every file until toggled back. `]` and `[` (VS Code's
-`alt+F5`, `shift+alt+F5`, or the header's `↓` `↑`) go to the next and previous
-change, `}` and `{` to the next and previous file: of a commit, or of Source
-Control from a file's diff; a file's diff opens on its first change. The
+unfolds the one with the match. `z` shows a file's whole diff and back. `]` and
+`[` (VS Code's `alt+F5`, `shift+alt+F5`) go to the next and previous
+change, `}` and `{` to the next and previous file: of a commit, or of Changes
+from a file's diff; a file's diff opens on its first change. The
 scrollbar marks every change: green added, red deleted, yellow changed lines
 (blue on the light theme); a click on a mark goes there, again to the next one
 in the same cell.
 
-| Key       | In Source Control                                          |
+| Key       | In Changes                                                 |
 | --------- | ---------------------------------------------------------- |
-| `⏎`       | stage or unstage the file; `o` opens its diff              |
+| `⏎`       | stage or unstage the file; `o` goes into its diff          |
 | `a` / `u` | stage / unstage all; `U` stages the untracked              |
-| `d`       | discard the file, folder or section, after asking          |
+| `d`       | discard the file, folder or group, after asking            |
 | `c`       | focus the message box                                      |
 | `↑` / `↓` | in the message box: older / newer commit messages          |
-| `C`       | commit                                                     |
+| `C`       | commit; amend, and commit and push, are in the menu (`m`)  |
 | `H`       | the commits, and everything the branch changed             |
 | `S`       | sync, or publish a branch with no upstream                 |
 
 In a diff, `s` switches inline and side by side, and selected lines stage,
 unstage or revert (`m`). Side by side, a click picks the half the cursor
-moves on, and a copy holds that half's lines only. The commit button turns into _Continue_ during a
-merge, rebase or cherry-pick.
+moves on, and a copy holds that half's lines only. During a merge, rebase or
+cherry-pick the commit continues it, with git's own message when yours is
+empty.
 
 When a commit, push, pull or checkout fails, a window shows all it printed,
 its hooks' output too, and says what became of it: a commit a hook stopped
 made nothing and keeps your message. `y` copies the output, `esc` closes. An
-error of one line stays in the status bar; a click on it, or the palette's
+error of one line stays in the bottom row; a click on it, or the palette's
 _Show Last Error_, shows the last one again.
 
 ![a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message](demo/diff.gif)
 
 ## Usage
 
-_Open Usage_ in the palette, or a click on the limits in the status bar, while
+_Open Usage_ in the palette, or a click on the limits in the bottom row, while
 `usage` is on and `claude`, `codex`, `agy`, `copilot` or `grok` is installed: a
 page with a block per sign-in, the one whose fullest limit resets first on top.
 Its name after the agent's mark (`✳` claude, `◎` codex, `✦` agy, `⬡` copilot,
@@ -454,22 +447,20 @@ as a block: its name over its plan beside a row per window, claude's `5h`
 over `7d`, each a meter, the share and the reset, a model's own allowance a
 `┃` on the meter, a blank between two profiles; `●` marks the
 active profile, and the footer says what the selected one runs where. The
-status bar names the active profile with its fullest limit every model draws
-from, a click opening Usage and a second one closing it; it is yellow from 75% and red from 90%: a model's own limit at its end leaves
-the others room.
+bottom row has the active profile's limits every model draws from (`5h 62%  week
+31%`), yellow from 75% and red from 90%; a click opens Usage, a second one closes
+it.
 
 Once the active profile has used `profile_switch_at` percent of a limit (95),
-pando looks for the one with the most room. `notify` offers it in the status
-bar, one click to take it; `auto` makes it the active one; `off` does neither.
+pando looks for the one with the most room. `notify` offers it in the bottom
+row, one click to take it; `auto` makes it the active one; `off` does neither.
 Sessions already running stay on their profile either way. Under `auto` a
 profile over the limit that you pick by hand stands until the limits are next
 asked for: opening Usage, `r`, the 15-minute check, or a change of
 `profile_switch` or `profile_switch_at`.
 
-A project's line in Sessions names the profile most of its sessions run in,
-at its right end, when that is not the agent's default. A session names its
-own before its status only when it runs in another one; the tip of every
-session names it, and the terminal's title does when it is not the default.
+A session's row in Sessions names its profile when that is not the agent's
+default; the tip of every session names it, and the terminal's title does when it is not the default.
 A column too narrow for both leaves the profile out.
 
 _Move to Profile…_ in a session's menu moves a running claude session: the
@@ -521,9 +512,10 @@ does not look: they read _signed out_ there.
 - Indent guides as VS Code draws them: a `│` at each indent level, the block
   around the cursor's lit (`indent_guide`), a file indented by 2 spaces
   getting one every 2 cells.
-- A file's path shows under its tab (`breadcrumbs`).
+- A file's folder stands at the right end of the frame's top edge, its whole path
+  in the tab's tip.
 - `ctrl+shift+v` renders Markdown, `alt+v` beside the source.
-- A file opened from Explorer, Search or Source Control takes the preview
+- A file opened from Files, Search or Changes takes the preview
   tab, in italics, which the next one replaces; an edit or a double click
   (on the file or the tab) keeps it, as in VS Code.
 - Code folds by indentation: `▾` beside every block while the pointer is
@@ -534,7 +526,7 @@ does not look: they read _signed out_ there.
 - `ctrl+shift+i` formats, `ctrl+s` too with `format_on_save`. Go uses `gofmt`,
   a file with no `[format]` tool its language server.
 - Indentation follows the file: its `.editorconfig`, else what its lines show,
-  else `tab_size` and `insert_spaces`; the status bar says which.
+  else `tab_size` and `insert_spaces`.
 
 ![quick open listing changed files, then files and lines for a word, the lines under their files on the Text tab, the Sessions tree and the commands](demo/quickopen.gif)
 
@@ -550,14 +542,13 @@ the `PATH`; others go in `[lsp]` and `[format]`
 **Problems.** With `lsp_diagnostics` (on by default) a file's server starts as
 the file opens, and its errors and warnings show as VS Code shows them: wavy
 underlines in the editor and in a working-tree diff, the one under the cursor
-in the editor's footer, the one under the pointer in a tip, `✖ 2 ⚠ 5` in the
-status bar, red or yellow names with a count in Explorer and Source Control,
-marks on a file's scrollbar. `F8` / `shift+F8` go to the next and previous
-problem; `ctrl+shift+m` (or a click on the counts) lists them all, worst
+in the bottom row, the one under the pointer in a tip, red or yellow names with
+a count in Files and Changes, marks on a file's scrollbar. `F8` / `shift+F8` go
+to the next and previous problem; `ctrl+shift+m` lists them all, worst
 first, information and hints too, and keeps up while open; `ctrl+.` on a
-squiggle offers its server's quick fixes. Source Control's changed files are
+squiggle offers its server's quick fixes. The changed files are
 checked without being opened, 50 at most. A file whose server would not start
-says `⚠ no diagnostics` in the status bar (its tip says why, a click shows the server's last lines); a project with
+says `⚠ no diagnostics` in the bottom row (its tip says why, a click shows the server's last lines); a project with
 no TypeScript of its own uses a TypeScript 7 `tsc` on the `PATH`. A daemon
 started before this setting existed needs `pando stop` to know it.
 
@@ -565,11 +556,10 @@ started before this setting existed needs `pando stop` to know it.
 
 ## Settings, keys, updates
 
-Settings live in `config.toml`, commented in the file. `ctrl+,` (or ⚙ →
-Settings; ⚙ and `F10` open the Manage menu, every command by category)
-opens them in a box in the middle of the screen, its sections Appearance,
-Explorer, Source Control, Editor and Sessions down the left under a search
-(`/`) over every setting, each a checkbox or a dropdown that applies at once,
+Settings live in `config.toml`, commented in the file. `ctrl+,` opens them in a
+box in the middle of the screen, its sections Appearance, Files, Git, Sessions
+and Usage down the left under a search (`/`) over every setting, each a switch or
+a dropdown that applies at once,
 `pando set KEY VALUE` changes one from a shell, and every change applies live
 in every attached TUI. Keys remap in its `[keys]` table, by command id
 ([06-config.md](06-config.md#keys)); every default key:
@@ -579,7 +569,7 @@ The cursor's shape and blink are your terminal's, so set them there; an app in
 a session may change them, as it would outside pando.
 
 The daemon checks GitHub once a day (`update_check`). A newer version shows
-in the status bar; a click or `pando update` installs it, verified, for the
+in the bottom row; a click or `pando update` installs it, verified, for the
 next start.
 
 The icons need no font of yours: where no Nerd Font is installed, pando adds
@@ -617,7 +607,7 @@ open a second TUI in the first; `pando FILE[:LINE]` opens the file in it.
 
 `pando --instance work` opens a separate pando: a daemon, projects and
 sessions of its own, the same `config.toml` and data directory. The first
-start creates it; the status bar names it.
+start creates it; the bottom row names it.
 
 ```sh
 pando --instance work                # the TUI, in instance work

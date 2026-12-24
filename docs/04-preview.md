@@ -21,10 +21,10 @@ editable, and `editable` also refuses a truncated file and a rendering.
 
 | kind       | Content                                        | Opened by                          |
 | ---------- | ---------------------------------------------- | ---------------------------------- |
-| `file`     | a file, chroma-highlighted; or an untitled one | Explorer ⏎, quick open, search hit |
-| `diff`     | working tree or index diff of one file         | Source Control ⏎ / `o`             |
-| `show`     | a commit, or a range of them (`git.Show`)      | `H`'s list, the blame              |
-| `rev`      | what one revision changed in the open file     | header `←` `→`, `H`                |
+| `file`     | a file, chroma-highlighted; or an untitled one | Files ⏎, quick open, search hit    |
+| `diff`     | working tree or index diff of one file         | Changes: a click, `o`              |
+| `show`     | a commit, or a range of them (`git.Show`)      | `H`'s list                         |
+| `rev`      | what one revision changed in the open file     | `H` in a diff, _Show File History_ |
 
 `load` runs `fetch` and `render` in a `tea.Cmd` (chroma for files,
 `parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id`
@@ -37,7 +37,7 @@ with a NUL in its first 8000 bytes
 is a card instead (`binaryCard`, shown as an error is): its name, an image's
 format and size (`image.DecodeConfig`: PNG, JPEG, GIF) or the type
 `http.DetectContentType` sniffs, and its size on disk, over an Open with
-Default App button (`binaryError`; `o` too), as Explorer's `o` opens it.
+Default App button (`binaryError`; `o` too), as `o` in Files opens it.
 In a terminal that draws kitty images (`kittyOut`) an image file up to
 32 MiB is drawn under the button (`showImage`, `fileImage`): sent once per
 card as PNG (`f=100`, a JPEG or GIF re-encoded), its cells fitted to the
@@ -90,8 +90,8 @@ vrow{line, from, to}   screen rows; wrapped when wrap is on
   before the load renders, so a tab coming back draws at its own width.
 - A file's own indentation (`p.ind`, `indent.go`) is read in the load's
   command, with the render: `editorConfig` over `detectIndent`, field by
-  field; `indentOf` puts it over `insert_spaces` and `tab_size`. The status
-  bar says it (`indentLabel`); the tab key inserts spaces or a tab by it.
+  field; `indentOf` puts it over `insert_spaces` and `tab_size`. The tab key
+  inserts spaces or a tab by it.
 - A selection shows its blanks: `blankMarks` picks `·`/`→` per rune,
   `markBlanks` paints them over the styled line. Files only.
 - The cursor's line is lit the whole width, its number bold, in
@@ -122,7 +122,7 @@ vrow{line, from, to}   screen rows; wrapped when wrap is on
 - Indent guides (`indentGuides`, set as view draws): a line has as many as
   its indentation takes units, rounded up, a blank line VS Code's
   `getLinesIndentGuides` count from the lines around it; the unit is the step
-  most lines indent by, else `tabW`. `activeGuide`, the Explorer's, lights
+  most lines indent by, else `tabW`. `activeGuide`, the trees', lights
   the cursor's block; `paintGuides` draws `│` in `whitespace` and
   `indent_guide` on the cell `guideRoom` clears of a selection's mark,
   a tab's arrow moving to its next cell. A wrapped line's later rows start
@@ -138,9 +138,9 @@ vrow{line, from, to}   screen rows; wrapped when wrap is on
 
 ## Editors and editing
 
-The strip above the main area lists open editors (`●` unsaved).
-A `transient` editor (VS Code's preview editor, italic) is what Explorer,
-Search and Source Control open: `setPreview` puts the next transient one in
+The top edge of the main area lists the open editors after the sessions (`●`
+unsaved). A `transient` editor (VS Code's preview editor, italic) is what Files,
+Search and Changes open: `setPreview` puts the next transient one in
 its tab. `pin` keeps it: `editRaw`, or a double click on the tab or the row.
 Quick open, F12 and menus open pinned; `groupSpec` drops the flag.
 Every jump is a history entry with cursor and scroll for Go Back;
@@ -202,7 +202,7 @@ inline                                side by side (diff_view = "split")
   `gapLines`, so a reload, even with a new change inside them, leaves them
   shown); Go to Line into a gap unfolds it, and find looks in the rows a
   gap hides (`findHit.hidden`), unfolding it for the match selected. With
-  `full` a file's diff shows whole; `z`, the header's unfold/fold button and
+  `full` a file's diff shows whole; `z` and
   Toggle Collapse Unchanged Regions flip it for that diff (`refull`) and fold
   every gap again.
 - A diff over `maxPreviewLines` or a merge's combined diff (`foldable`) is
@@ -214,13 +214,12 @@ inline                                side by side (diff_view = "split")
   change's first line, mid view, around the ends as VS Code. `}` `{`
   (`stepFile`) go to the next file of a commit's diff, its
   name on the top row and the cursor on its first change, or open the next
-  file of Source Control and select it.
+  file of Changes and select it.
 - `s` keeps the cursor's line on its screen row (`scrollTo`). `z` and the
   2 s reload of a live diff note the cursor's and the selection's line
   numbers and screen row (`keepPlace`); `onLoad` finds them again
   (`findPlace`: the same row, else the next one shown), unless the cursor
-  moved meanwhile. The status bar's Ln and Go to Line count the file's lines
-  (`lineNo`).
+  moved meanwhile. Go to Line counts the file's lines (`lineNo`).
 - The scrollbar marks changes (`barChanges`, `vbar.marked`): a cell is
   eight slots (`barSlots`), row r of the wrapped or side-by-side rows lands
   on slot r·8h/n, so none is too short. A change is a deletion
@@ -243,9 +242,10 @@ inline                                side by side (diff_view = "split")
   cursor, its deletion with its additions, as VS Code's; side by side, whose
   cursor is a row, the cursor's row), then
   `git.ApplyLines` ([05-git.md](05-git.md)).
-- `←`/`→` in the header walk the file's history; `H` in a diff or a revision,
-  and _Show File History_ anywhere, picks a revision (`pickRev`). Each
-  step is a `rev` diff, entry 0 the uncommitted change.
+- `H` in a diff or a revision, and _Show File History_ anywhere, lists the
+  file's revisions on the one shown (`pickRev`). Each is a `rev` diff, entry 0
+  the uncommitted change. In a commit's diff, which names each of its files,
+  `H` is the list of commits instead.
 
 ## Markdown
 
@@ -260,7 +260,7 @@ rendering is cached per width, and per top-level block (`mdBlocks`) by its
 source lines, the width, the colours and the document's link labels: an edit
 parses the file again but lays out only the blocks it changed
 (`FuzzMarkdownBlocks`). It is read, not edited, so it shows no cursor
-(`cursor`), as the status bar shows no Ln/Col.
+(`cursor`).
 
 ## Folding
 
@@ -310,7 +310,9 @@ text asks; Close All Editors skips dirty tabs.
 from the text alone, using VS Code's rules (`parseConflicts`, on every
 `rehit`); a marker line is drawn in one color, not lexed. `conflictSuffix` puts Accept Current / Incoming / Both on the header
 line, short labels without the `(Current Change)` note when the full ones do
-not fit; an accept builds `resolved` and applies it with `setText`, one undo step.
+not fit; the menu (`shift+F10`) has them for the conflict under the cursor, and
+Accept All and Next Conflict. An accept builds `resolved` and applies it with
+`setText`, one undo step.
 
 ## Suggestions and formatting
 
@@ -362,7 +364,7 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
   closed server still reports, or reported with nobody taking it yet, is
   the workspace left's and dropped (`gen`, `sinkFor`, `dropDiags`); a server
   done starting after the switch closes. A server
-  that would not start for a file is `diagFailed`, which the status bar
+  that would not start for a file is `diagFailed`, which the status row
   shows while that file does. Turned off (`noteDiags`), the servers go
   (`reset("")`, so a sync still running starts none) and so does the
   Problems list; turned on again (`reset(ws)`) they start fresh and report
@@ -373,8 +375,8 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
   (a truncated file's) moves to the last line's end (`inText`), a point at a
   line's end onto its last character; `paintProbs` squiggles
   them (SGR 4:3 and 58, re-emitted after each SGR inside), `probAtCursor`
-  feeds the footer, `probTip` the pointer's tip, `barProbs` the scrollbar
-  (`probMarks`), `decorateDiags` Explorer and Source Control; `gotoProblem`
+  feeds the status row, `probTip` the pointer's tip, `barProbs` the scrollbar
+  (`probMarks`), `decorateDiags` Files and Changes; `gotoProblem`
   is F8, `showProblems` the panel's Problems built in a command, built again
   (`problems(true)`, `peek.follow`) on each change while there is a list.
 - Code actions carry the server's own diagnostics under the range (`near`,
@@ -392,7 +394,7 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
   at its start so the match shows. They have the keys while open;
   ⏎ goes there and closes them, `o` keeps them, `esc` or ✕ closes.
 - A server that stops, or would not start, says so with the last 20 lines of
-  its stderr (`Client.fail`, `stderrTail`): the status bar shows the first
+  its stderr (`Client.fail`, `stderrTail`): the status row shows the first
   line, _Show Last Error_ all of them.
 - Hover (`hover.go`): a pointer resting `tipDelay` on a word (with `tips`)
   asks through `lspPool.background`, `ctrl+k` through `get`; `seq` drops a

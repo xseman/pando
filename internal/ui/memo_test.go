@@ -109,9 +109,9 @@ func TestFrameMemos(t *testing.T) {
 					press(m, "ctrl+shift+p", "g")
 
 				case r < 26:
-					c := m.sideRect() // the activity bar
-					x, y := c.x+rng.IntN(max(c.w, 1)), rng.IntN(actH+1)
-					op = fmt.Sprintf("bar hover %d,%d", x, y)
+					c := m.sideRect() // the panel's tabs
+					x, y := c.x+rng.IntN(max(c.w, 1)), rng.IntN(2)
+					op = fmt.Sprintf("tab hover %d,%d", x, y)
 					m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 				case r < 27:
@@ -215,8 +215,8 @@ func TestFrameMemosExplorer(t *testing.T) {
 
 // dropMemos forgets every row and line kept from the frames drawn before.
 func dropMemos(m *Model) {
-	m.pv.rowsNow, m.pv.rowsWas, m.bar = nil, nil, barDrawn{}
-	m.fits, m.cuts, m.ex.rows = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, memo[exRow, string]{}
+	m.pv.rowsNow, m.pv.rowsWas = nil, nil
+	m.fits, m.cuts, m.onBgs, m.ex.rows = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, memo[bgKey, string]{}, memo[exRow, string]{}
 }
 
 // TestFrameMemosLook: rows and bars kept from a frame in another look are

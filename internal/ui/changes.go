@@ -200,7 +200,7 @@ func findPlace(meta []lineMeta, k lineMeta) int {
 
 // stepFile goes to the next (d 1) or previous (d -1) file: in a commit's or
 // a pull request's diff to the next file's name, on the top row; in one
-// file's, to the diff of the next file in Source Control, selected there
+// file's, to the diff of the next file in Changes, selected there
 // too. Both go around the ends.
 func (m *Model) stepFile(d int) tea.Cmd {
 	p := &m.pv

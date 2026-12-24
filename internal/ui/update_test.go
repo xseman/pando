@@ -12,7 +12,7 @@ import (
 )
 
 // statusY is the row the status bar draws on, under the panel frame.
-func statusY(m *Model) int { return m.h - 1 + m.bord() }
+func statusY(m *Model) int { return m.h - 1 }
 
 // clickStatus clicks the status bar where text starts.
 func clickStatus(m *Model, text string) {

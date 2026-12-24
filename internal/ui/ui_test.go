@@ -185,8 +185,8 @@ func checkWidths(t *testing.T, m *Model) string {
 	content := m.View().Content
 
 	lines := strings.Split(content, "\n")
-	if len(lines) != m.termH {
-		t.Fatalf("view has %d lines, want %d", len(lines), m.termH)
+	if len(lines) != m.h {
+		t.Fatalf("view has %d lines, want %d", len(lines), m.h)
 	}
 
 	for i, l := range lines {
@@ -281,16 +281,20 @@ func TestMouseReportSpilledByTmux(t *testing.T) {
 	}
 }
 
-// tabAt is a screen column inside view v's activity chip.
-func tabAt(m *Model, v view) int {
-	for _, t := range m.tabs() {
-		if t.v == v {
-			return m.sideRect().x + t.x + 1
+// sideTab is a screen column inside view v's tab, in row 0.
+func sideTab(m *Model, v view) int {
+	for _, t := range m.sideTabs() {
+		if t.id == viewKeys[v] {
+			return m.sideRect().x - 1 + firstTab + t.x + 1
 		}
 	}
 
 	return -1
 }
+
+// topEdge is the top edge of the group with the keyboard: its tabs and what
+// it says at its right end.
+func topEdge(m *Model) string { return ansi.Strip(m.paneLines(m.cur)[0]) }
 
 func click(m *Model, x, y int, b tea.MouseButton) {
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: b})
@@ -343,36 +347,30 @@ func TestExplorerAndLayout(t *testing.T) {
 	}
 }
 
-func TestActivityBarHeaderFooter(t *testing.T) {
+// TestPanelTabsRootRowAndStatus: the panel's views are tabs in its frame's top
+// line, the tree stands under the project's own row, and the status row names
+// the project.
+func TestPanelTabsRootRowAndStatus(t *testing.T) {
 	m := testModel(t)
 	lines := strings.Split(checkWidths(t, m), "\n")
 	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
-	l := m.sideRect()
 
-	if !strings.Contains(lines[0], "Sessions   Files   Git") || !strings.Contains(raw[0], fgParams(pal.headerAccent)) || !strings.Contains(lines[1], "───") {
-		t.Fatalf("activity bar is the chips with the active one underlined:\n%s\n%s", lines[0], lines[1])
+	if !strings.HasPrefix(lines[0], "┏━ Sessions ━ Files ━ Changes ━") || !strings.Contains(raw[0], bgParams(pal.focusBorder)) {
+		t.Fatalf("the views are tabs, the one in front on a plate:\n%s", lines[0])
 	}
 
-	if want := strings.ToUpper(filepath.Base(m.ws)); !strings.Contains(lines[actH], want) {
-		t.Fatalf("header %q lacks %q", lines[actH], want)
+	if root := lines[m.bodyTop(viewFiles)-1]; !strings.HasPrefix(root, "┃ "+m.projectName()+" ") {
+		t.Fatalf("root row %q lacks %q", root, m.projectName())
 	}
 
-	if status := lines[len(lines)-1]; !strings.Contains(status, strings.ToUpper(filepath.Base(m.ws))[:3]) || !strings.Contains(status, "^⇧p") {
-		t.Fatalf("status bar = %q", status)
-	}
-	// Mouse activity over the sidebar shows the header actions; +f creates a file.
-	m.Update(tea.MouseMotionMsg{X: 5, Y: 8})
-
-	header := strings.Split(checkWidths(t, m), "\n")[actH]
-	if !strings.Contains(header, "+f") {
-		t.Fatalf("hover header = %q", header)
+	if status := lines[len(lines)-1]; !strings.HasPrefix(status, " "+m.projectName()+" ") {
+		t.Fatalf("status row = %q", status)
 	}
 
-	acts := m.headerActions(viewFiles, l.w)
-	click(m, acts[0].x, actH, tea.MouseLeft)
+	press(m, "n")
 
 	if m.modal == nil || !strings.HasPrefix(m.modal.title, "New file") {
-		t.Fatalf("new file action: %+v", m.modal)
+		t.Fatalf("n creates a file: %+v", m.modal)
 	}
 
 	m.modal = nil
@@ -382,9 +380,9 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 	if !strings.Contains(m.View().Content, bgParams(pal.hoverBg)) {
 		t.Fatal("hovered row is not highlighted")
 	}
-	// Files' chip gives the tree back from a search in its place.
+	// Files' tab gives the tree back from a search in its place.
 	press(m, "ctrl+shift+f")
-	click(m, tabAt(m, viewFiles), 0, tea.MouseLeft)
+	click(m, sideTab(m, viewFiles), 0, tea.MouseLeft)
 
 	if m.side != viewFiles || m.focus != onSide {
 		t.Fatalf("a click on Files: view %d, focus %d", m.side, m.focus)
@@ -403,7 +401,7 @@ func TestViewsModalsAndFocus(t *testing.T) {
 		t.Fatalf("agents view:\n%s", out)
 	}
 
-	click(m, tabAt(m, viewGit), 0, tea.MouseLeft)
+	click(m, sideTab(m, viewGit), 0, tea.MouseLeft)
 
 	if v := m.side; v != viewGit {
 		t.Fatalf("tab click: view = %d", v)
@@ -411,10 +409,17 @@ func TestViewsModalsAndFocus(t *testing.T) {
 
 	checkWidths(t, m)
 
-	press(m, ",", "tab", "enter") // Settings, Explorer, Hidden files
+	press(m, ",", "tab", "enter") // Settings, Files, Hidden files
 
-	if !m.st.Settings.Hidden || settingsBox(m) == nil || !strings.Contains(checkWidths(t, m), "[x]") {
+	if !m.st.Settings.Hidden || settingsBox(m) == nil {
 		t.Fatalf("settings toggle: hidden=%v modal %+v", m.st.Settings.Hidden, m.modal)
+	}
+
+	_, y := at(t, m, "Hidden files")
+
+	x, _, w, _, _ := m.modal.rect(m)
+	if row := ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y], x+1, x+w-1); !strings.HasSuffix(strings.TrimRight(row, " "), " on") {
+		t.Fatalf("the setting does not read on: %q", row)
 	}
 
 	press(m, "esc")
@@ -435,7 +440,7 @@ func TestViewsModalsAndFocus(t *testing.T) {
 	lines, plainLines, meta, numW := render(pvFile, "x.go", "package x\n", true)
 	m.pv.onLoad(m, previewMsg{key: m.pv.id(), raw: "package x\n", lines: lines, plain: plainLines, meta: meta, numW: numW})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "package x") || !strings.Contains(out, "^w close") {
+	if out := checkWidths(t, m); !strings.Contains(out, "package x") || !strings.Contains(topEdge(m), " x.go ") {
 		t.Fatalf("preview content:\n%s", out)
 	}
 
@@ -460,8 +465,8 @@ func TestViewsModalsAndFocus(t *testing.T) {
 		t.Fatalf("session view:\n%s", out)
 	}
 
-	if v := m.View(); v.Cursor == nil || v.Cursor.X != m.mainX()+2 || v.Cursor.Y != 2 {
-		t.Fatalf("cursor sits under the session strip and its rule: %+v", v.Cursor)
+	if v := m.View(); v.Cursor == nil || v.Cursor.X != m.mainX()+2 || v.Cursor.Y != m.mainY() {
+		t.Fatalf("cursor sits on the session's first row: %+v", v.Cursor)
 	}
 
 	press(m, "l")
@@ -481,15 +486,15 @@ func TestViewsModalsAndFocus(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestPanelLayout: the panel has the left of the screen with a divider the
+// TestPanelLayout: the panel has the left of the screen with a border the
 // mouse drags, down to its least width and never past the editor's; ⌃] goes
 // round the parts of the screen.
 func TestPanelLayout(t *testing.T) {
 	m := testModel(t)
 
 	side, c := m.layout()
-	if side != (rect{0, 30}) || c != (rect{31, 69}) {
-		t.Fatalf("panel %+v main %+v", side, c)
+	if side != (rect{0, 32}) || c != (rect{32, 68}) || m.sideRect() != (rect{1, 30}) {
+		t.Fatalf("panel %+v main %+v inside %+v", side, c, m.sideRect())
 	}
 
 	for _, want := range []int{onMain, onSide} {
@@ -500,13 +505,16 @@ func TestPanelLayout(t *testing.T) {
 		}
 	}
 
-	for _, d := range []struct{ to, want int }{{24, 24}, {90, 100 - 1 - minEditor}, {3, minSideW}} {
-		x := m.sideRect().w
+	// The pointer holds the panel's right edge, so the panel is one narrower
+	// than the column it is dragged to.
+	for _, d := range []struct{ to, want int }{{25, 24}, {90, 100 - minEditor - 2}, {3, minSideW}} {
+		x := m.sideRect().w + 1
 		m.Update(tea.MouseClickMsg{X: x, Y: 5, Button: tea.MouseLeft})
 		m.Update(tea.MouseMotionMsg{X: d.to, Y: 5, Button: tea.MouseLeft})
 
-		if m.drag == nil || !strings.Contains(m.View().Content, "┃") {
-			t.Fatal("dragging highlights the divider")
+		edge := ansi.Cut(strings.Split(m.View().Content, "\n")[5], m.sideRect().w+1, m.sideRect().w+2)
+		if m.drag == nil || !strings.Contains(edge, fgParams(pal.accent)) {
+			t.Fatalf("dragging highlights the divider: %q", edge)
 		}
 
 		checkWidths(t, m)
@@ -528,33 +536,34 @@ func TestNarrowScreen(t *testing.T) {
 	m.focus = onMain
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
 
-	at := func(when string, open bool) {
+	check := func(when string, open bool) {
 		t.Helper()
 
-		if m.sideRect().w > 0 != open || m.mainW() != 60 {
-			t.Fatalf("%s: panel %+v, main %d wide", when, m.sideRect(), m.mainW())
+		if side, c := m.layout(); side.w > 0 != open || c.w != 60 {
+			t.Fatalf("%s: panel %+v, main %+v", when, side, c)
 		}
 
 		checkWidths(t, m)
 	}
 
-	at("in the session", false)
+	check("in the session", false)
 
 	for _, keys := range [][2]string{{"alt+e", "esc"}, {"alt+g", "alt+g"}, {"ctrl+b", "ctrl+b"}, {"ctrl+0", "b"}} {
 		press(m, keys[0])
-		at(keys[0], true)
+		check(keys[0], true)
 
-		if out := checkWidths(t, m); !strings.Contains(out, ansi.Strip(m.sidebar(30)[2])) {
+		side, _ := m.layout()
+		if out := checkWidths(t, m); !strings.Contains(out, ansi.Strip(m.sidebar(side.w)[2])) {
 			t.Fatalf("%s: the panel is not drawn:\n%s", keys[0], out)
 		}
 
 		press(m, keys[1])
-		at(keys[1], false)
+		check(keys[1], false)
 	}
 
 	press(m, "alt+e")
 	click(m, 50, 10, tea.MouseLeft)
-	at("a click beside it", false)
+	check("a click beside it", false)
 
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 
@@ -637,7 +646,7 @@ func rowIndex(s *scmView, kind int, root string) int {
 	return -1
 }
 
-func TestGitTreeColoursOnlyLettersAndDots(t *testing.T) {
+func TestGitTreeColoursOnlyLetters(t *testing.T) {
 	m := gitModel(t)
 
 	row := func(text string) string {
@@ -657,68 +666,47 @@ func TestGitTreeColoursOnlyLettersAndDots(t *testing.T) {
 	if got := row("b.go"); strings.Count(got, fgParams(pal.modified)) != 1 || !strings.HasSuffix(ansi.Strip(got), " M ") {
 		t.Fatalf("b.go row %q", got)
 	}
-	// A directory's dot takes its first file's colour, as VS Code's does.
-	if got := row("x/y"); !strings.Contains(got, fgParams(pal.modified)) || !strings.HasSuffix(ansi.Strip(got), " ● ") {
+	// A directory has no status of its own.
+	if got := row("x/y"); strings.Contains(got, fgParams(pal.modified)) || strings.TrimRight(ansi.Strip(got), " ") != " ▾ x/y" {
 		t.Fatalf("x/y row %q", got)
-	}
-
-	rows := treeRows("r", "Changes", []git.Entry{{Path: "c/index.tsx", Letter: 'M'}, {Path: "c/build.tsx", Letter: 'A'}, {Path: "c/d/e.go", Letter: 'D'}}, nil)
-	if rows[0].kind != rowDir || rows[0].entry.Letter != 'A' || rows[1].kind != rowDir || rows[1].entry.Letter != 'D' {
-		t.Fatalf("dir letters %+v", rows[:2])
-	}
-}
-
-// TestGitHeaderBranch: a branch that does not fit in the header goes with its
-// separator, the repository named whole.
-func TestGitHeaderBranch(t *testing.T) {
-	m := gitModel(t)
-	repo := filepath.Base(m.scm.repos[0])
-	w := ansi.StringWidth(" SOURCE CONTROL") + 3 + ansi.StringWidth(repo) + 3
-
-	if got := ansi.Strip(m.viewHeader(viewGit, w)); !strings.HasSuffix(got, " "+repo+" ") {
-		t.Fatalf("header %q", got)
-	}
-
-	if got := ansi.Strip(m.viewHeader(viewGit, 80)); !strings.Contains(got, repo+" · ") {
-		t.Fatalf("wide header %q", got)
 	}
 }
 
 func TestGitLayoutTreeAndPanes(t *testing.T) {
 	m := gitModel(t)
 	out := checkWidths(t, m)
-	// A 30-column sidebar leaves no room for the branch in the placeholder.
-	for _, want := range []string{"SOURCE CONTROL", "Message (⏎ to commit)", "✓ Commit", "Changes", " 3 ", "Untracked Changes", " 1 "} {
+
+	for _, want := range []string{"Changes 4", "Message, nothing staged"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("git view lacks %q:\n%s", want, out)
 		}
 	}
 
-	if k := []int{m.scm.rows[0].kind, m.scm.rows[1].kind, m.scm.rows[2].kind, m.scm.rows[3].kind, m.scm.rows[4].kind}; !slices.Equal(k, []int{rowGap, rowMsg, rowGap, rowCommit, rowGap}) {
-		t.Fatalf("blank rows around the message box and Commit: %v", k)
+	if k := []int{m.scm.rows[0].kind, m.scm.rows[1].kind, m.scm.rows[2].kind}; !slices.Equal(k, []int{rowMsg, rowGap, rowSection}) {
+		t.Fatalf("the message box, a blank, the group: %v", k)
 	}
-	// Keyboard navigation skips the message box and buttons.
+	// Keyboard navigation skips the message box.
 	press(m, "down")
 
 	if r := m.scm.selected(); r == nil || r.kind != rowSection {
 		t.Fatalf("first selectable row = %+v", r)
 	}
 
-	want := []string{"Changes:3", "a", "b.go", "x/y", "z.go", "d.go", "Untracked Changes:1", "a", "c.go"}
+	want := []string{"Changes:4", "a", "b.go", "c.go", "x/y", "z.go", "d.go"}
 	if got := rowTexts(&m.scm); !slices.Equal(got, want) {
 		t.Fatalf("tree rows = %v, want %v", got, want)
 	}
 
 	checkWidths(t, m)
-	// Indent guides run under the section's and each open folder's chevron,
-	// the selection's folder's lit.
+	// Indent guides run under each open folder's chevron, the selection's
+	// folder's lit.
 	m.scm.sel = slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.kind == rowFile && filepath.Base(r.entry.Path) == "b.go" })
 
 	lines := m.scm.lines(m, 40, 30)
 	for name, want := range map[string]struct {
 		lead string
 		lit  int
-	}{"b.go": {" │ │ ", 1}, "x/y": {" │ ▾ ", -1}, "z.go": {" │ │ ", -1}, "d.go": {" │ ", -1}} {
+	}{"b.go": {" │ ", 0}, "x/y": {" ▾ ", -1}, "z.go": {" │ ", -1}, "d.go": {" ", -1}} {
 		if got, lit := treeLead(t, lines, name); !strings.HasPrefix(got, want.lead) || strings.Count(got, "│") != strings.Count(want.lead, "│") || lit != want.lit {
 			t.Errorf("%s: %q lit %d, want %q lit %d", name, got, lit, want.lead, want.lit)
 		}
@@ -731,19 +719,23 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 		t.Fatalf("collapsed a still shows its files: %v", got)
 	}
 
-	// Clicking Commit with nothing staged does nothing.
-	top := m.bodyTop(viewGit)
-	click(m, 10, top+rowIndex(&m.scm, rowCommit, ""), tea.MouseLeft)
+	// C with nothing staged commits nothing.
+	m.scm.input.SetValue("x")
 
-	if m.scm.busy != "" || m.scm.input.Focused() || m.msg != "" {
-		t.Fatalf("unstaged commit: busy=%q focused=%v msg=%q", m.scm.busy, m.scm.input.Focused(), m.msg)
+	_, cmd := m.Update(keyMsg("C"))
+	fire(m, cmd)
+
+	if m.scm.busy != "" || m.msg != "nothing staged (a stages all)" {
+		t.Fatalf("unstaged commit: busy=%q msg=%q", m.scm.busy, m.msg)
 	}
-	// ∨ opens the commit menu.
-	l := m.sideRect()
-	click(m, l.w-2, top+rowIndex(&m.scm, rowCommit, ""), tea.MouseLeft)
+	// m opens the menu, the commits in it.
+	m.scm.input.SetValue("")
+	press(m, "m")
 
-	if m.modal == nil || len(m.modal.disp) != 3 || m.modal.disp[1].label != "Commit (Amend)" || m.modal.disp[2].label != "Commit & Push" {
-		t.Fatalf("commit menu: %+v", m.modal)
+	for _, want := range []string{"Commit", "Commit (Amend)", "Commit & Push"} {
+		if m.modal == nil || !slices.Contains(labels(m), want) {
+			t.Fatalf("no %q in the menu: %+v", want, m.modal)
+		}
 	}
 
 	m.modal = nil
@@ -777,15 +769,15 @@ func TestCommitMessageLines(t *testing.T) {
 		t.Fatalf("value %q in %d rows", v, msgRows())
 	}
 
-	out := ansi.Strip(checkWidths(t, m))
-	if !strings.Contains(out, "▏ fix") || !strings.Contains(out, "▏ body") || !strings.Contains(out, "▏ end") {
-		t.Fatalf("three lines drawn:\n%s", out)
-	}
+	checkWidths(t, m)
 
-	top, w := m.bodyTop(viewGit)+rowIndex(&m.scm, rowMsg, m.ws), m.sideRect().w
-	for i := range 3 {
-		if got := ansi.Strip(ansi.Cut(strings.Split(m.View().Content, "\n")[top+i], w-5, w)); got != "   ▕ " {
-			t.Fatalf("line %d ends %q", i, got)
+	top, rc := m.bodyTop(viewGit)+rowIndex(&m.scm, rowMsg, m.ws), m.sideRect()
+	for i, text := range []string{"fix", "body", "end"} {
+		raw := ansi.Cut(strings.Split(m.View().Content, "\n")[top+i], rc.x, rc.x+rc.w)
+
+		got := ansi.Strip(raw)
+		if strings.TrimRight(got, " ") != "  "+text || !strings.Contains(raw, bgParams(pal.inputBg)) {
+			t.Fatalf("line %d is %q", i, got)
 		}
 	}
 
@@ -884,7 +876,7 @@ func TestCommitMessageSelect(t *testing.T) {
 	m.scm.fit(m)
 
 	top := m.bodyTop(viewGit) + rowIndex(&m.scm, rowMsg, m.ws)
-	x := m.sideRect().x + 3
+	x := m.sideRect().x + msgText
 
 	m.Update(tea.MouseClickMsg{X: x + 1, Y: top, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x + 1, Y: top + 1, Button: tea.MouseLeft})
@@ -897,52 +889,10 @@ func TestCommitMessageSelect(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestCommitSplitHover darkens only the half of the split Commit button
-// under the mouse: the label or the ∨ with the ▏ before it, also from the
-// button's edges in the blank rows around it.
-func TestCommitSplitHover(t *testing.T) {
-	m := gitModel(t)
-	m.scm.onGit(m, gitMsg{ws: m.ws, repos: []string{m.ws}, status: map[string]git.Status{m.ws: {Branch: "main", Staged: []git.Entry{{Path: "a.go", Letter: 'M', Staged: true}}}}})
-	top := m.bodyTop(viewGit) + rowIndex(&m.scm, rowCommit, m.ws)
-	rc := m.sideRect()
-	hot := bgParams(pal.buttonHoverBg)
-	line := func() string { return strings.Split(m.View().Content, "\n")[top] }
-	// The hover color is the one the label's or the ∨'s text is drawn on.
-	label := func() bool { return strings.Contains(line(), hot+"m        "+icCheck.s()) }
-	menu := func() bool { return strings.Contains(line(), hot+"m▏") }
-
-	m.Update(tea.MouseMotionMsg{X: rc.x + 5, Y: top})
-
-	if !label() || menu() {
-		t.Fatalf("the label alone darkens under the mouse: %q", line())
-	}
-
-	m.Update(tea.MouseMotionMsg{X: rc.x + rc.w - 3, Y: top})
-
-	if label() || !menu() {
-		t.Fatalf("the ∨ alone darkens under the mouse: %q", line())
-	}
-	// The row above is the message box's frame; the one below is the
-	// button's taller edge, a sliver in its colors that hovers with it.
-	rows := strings.Split(m.View().Content, "\n")
-	if !strings.Contains(rows[top-1], "▔") || strings.Contains(rows[top-1], "▁") || !strings.Contains(rows[top+1], "▔") {
-		t.Fatalf("no edges around the button:\n%s\n%s\n%s", rows[top-1], line(), rows[top+1])
-	}
-
-	m.Update(tea.MouseMotionMsg{X: rc.x + 5, Y: top + 1})
-
-	if !label() {
-		t.Fatalf("the label does not darken with the mouse on its edge: %q", line())
-	}
-
-	checkWidths(t, m)
-}
-
-// TestGitActionButton is VS Code's SCM action button: Commit while there is
-// something to commit, else Publish Branch without an upstream, else Sync
-// Changes when ahead or behind, else a muted Commit. Publish and Sync have no
-// ∨ menu; a click runs the shown action.
-func TestGitActionButton(t *testing.T) {
+// TestGitSyncAndPublish: the status row carries what sync would move and names
+// a push still running; S or a click on the counts syncs, and publishes a
+// branch without an upstream.
+func TestGitSyncAndPublish(t *testing.T) {
 	m := gitModel(t)
 	root := m.ws
 	show := func(st git.Status) string {
@@ -951,79 +901,62 @@ func TestGitActionButton(t *testing.T) {
 		m.scm.busy, m.scm.busyRoot = "", ""
 		m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: st}})
 
-		return checkWidths(t, m)
+		lines := strings.Split(checkWidths(t, m), "\n")
+
+		return lines[len(lines)-1]
 	}
 
 	cases := []struct {
-		st   git.Status
-		want string
-		menu bool
+		st    git.Status
+		moves string
 	}{
-		{git.Status{Branch: "main", Changes: []git.Entry{{Path: "a.go", Letter: 'M'}}}, "✓ Commit", true},
-		{git.Status{Branch: "main", Upstream: "origin/main", Ahead: 2, Staged: []git.Entry{{Path: "a.go", Letter: 'M', Staged: true}}}, "✓ Commit", true},
-		{git.Status{Branch: "feat"}, "☁ Publish Branch", false},
-		{git.Status{Branch: "main", Upstream: "origin/main", Ahead: 2, Behind: 1}, "⇅ Sync Changes 1↓ 2↑", false},
-		{git.Status{Branch: "main", Upstream: "origin/main", Ahead: 1}, "⇅ Sync Changes 1↑", false},
-		{git.Status{Branch: "main", Upstream: "origin/main"}, "✓ Commit", true},
-		{git.Status{Branch: "feat", NoRemote: true}, "✓ Commit", true},
-		{git.Status{Upstream: "", Branch: ""}, "✓ Commit", true}, // detached HEAD: nothing to publish
+		{git.Status{Branch: "feat"}, ""},
+		{git.Status{Branch: "main", Upstream: "origin/main", Ahead: 2, Behind: 1}, "1↓ 2↑"},
+		{git.Status{Branch: "main", Upstream: "origin/main", Ahead: 1}, "1↑"},
+		{git.Status{Branch: "main", Upstream: "origin/main"}, ""},
+		{git.Status{Branch: "feat", NoRemote: true}, ""},
 	}
 	for _, c := range cases {
-		out := show(c.st)
-		if !strings.Contains(out, c.want) || strings.Contains(out, "Sync Changes") != strings.HasPrefix(c.want, "⇅") {
-			t.Fatalf("%+v: want %q:\n%s", c.st, c.want, out)
-		}
-
-		_, button, _ := strings.Cut(out, c.want)
-		button, _, _ = strings.Cut(button, "\n")
-
-		if strings.Contains(button, "▏∨") != c.menu {
-			t.Fatalf("%+v: menu shown = %v", c.st, !c.menu)
-		}
-
-		if n := slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.kind == rowCommit }); n < 0 || strings.Count(out, "✓ Commit") > 1 {
-			t.Fatalf("%+v: one action row:\n%s", c.st, out)
+		status := show(c.st)
+		if strings.ContainsAny(status, "↓↑") != (c.moves != "") || !strings.Contains(status, c.st.Branch+" ") || !strings.Contains(status, c.moves) {
+			t.Fatalf("%+v: status row %q, want %q", c.st, status, c.moves)
 		}
 	}
-	// Nothing to commit and nothing to push: the Commit button is muted.
-	show(git.Status{Branch: "main", Upstream: "origin/main"})
-
-	if !strings.Contains(m.View().Content, bgParams(pal.mutedButtonBg)) {
-		t.Fatal("an idle Commit button is muted")
+	// Nothing to commit: no message box until c asks for it.
+	if out := checkWidths(t, m); rowIndex(&m.scm, rowMsg, root) >= 0 || !strings.Contains(out, "No changes") {
+		t.Fatalf("clean tree:\n%s", out)
 	}
 
-	show(git.Status{Branch: "main", Changes: []git.Entry{{Path: "a.go", Letter: 'M'}}})
+	status := show(git.Status{Branch: "main", Upstream: "origin/main", Behind: 1})
+	before, _, _ := strings.Cut(status, "1↓")
+	click(m, ansi.StringWidth(before), m.h-1, tea.MouseLeft)
 
-	if !strings.Contains(m.View().Content, bgParams(pal.mutedButtonBg)) {
-		t.Fatal("a Commit button with nothing staged is muted")
+	lines := strings.Split(checkWidths(t, m), "\n")
+	if m.scm.busy != "syncing" || !strings.Contains(lines[len(lines)-1], "syncing…") {
+		t.Fatalf("clicking the counts: busy=%q %q", m.scm.busy, lines[len(lines)-1])
+	}
+	// Only a commit or a push is worth a word, staging is not.
+	for _, c := range []struct {
+		busy  string
+		shown bool
+	}{{"staging", false}, {"switching", false}, {"committing", true}} {
+		m.scm.busy = c.busy
+
+		if status, _ := m.statusLine(m.w); strings.Contains(ansi.Strip(status), c.busy+"…") != c.shown {
+			t.Fatalf("%s: status row %q", c.busy, ansi.Strip(status))
+		}
 	}
 
-	show(git.Status{Branch: "main", Staged: []git.Entry{{Path: "a.go", Letter: 'M', Staged: true}}})
-
-	if strings.Contains(m.View().Content, bgParams(pal.mutedButtonBg)) {
-		t.Fatal("a Commit button with staged changes is not muted")
-	}
-	// Clicking the button runs what it shows; the in-flight label follows.
-	show(git.Status{Branch: "main", Upstream: "origin/main", Behind: 1})
-
-	top := m.bodyTop(viewGit)
-	click(m, 10, top+rowIndex(&m.scm, rowCommit, root), tea.MouseLeft)
-
-	if m.scm.busy != "syncing" || !strings.Contains(checkWidths(t, m), "Syncing…") {
-		t.Fatalf("clicking Sync Changes: busy=%q", m.scm.busy)
-	}
-	// Publish first lists the remotes; S without an upstream does the same.
+	// Publish first lists the remotes.
 	show(git.Status{Branch: "feat"})
 
-	for _, run := range []func() tea.Cmd{func() tea.Cmd { return m.scm.press(m) }, func() tea.Cmd { return m.scm.key(m, keyMsg("S")) }} {
-		cmd := run()
-		if cmd == nil {
-			t.Fatal("publish returned no command")
-		}
+	cmd := m.scm.key(m, keyMsg("S"))
+	if cmd == nil {
+		t.Fatal("publish returned no command")
+	}
 
-		if msg, ok := cmd().(remotesMsg); !ok || msg.root != root {
-			t.Fatalf("publish command = %#v", msg)
-		}
+	if msg, ok := cmd().(remotesMsg); !ok || msg.root != root {
+		t.Fatalf("publish command = %#v", msg)
 	}
 }
 
@@ -1038,7 +971,7 @@ func TestPublishFlow(t *testing.T) {
 
 	m.scm.onRemotes(m, remotesMsg{root: root, remotes: []git.Remote{{Name: "origin", URL: "git@x:a.git"}}})
 
-	if m.scm.busy != "publishing" || m.modal != nil || !strings.Contains(checkWidths(t, m), "Publishing…") {
+	if m.scm.busy != "publishing" || m.modal != nil || !strings.Contains(checkWidths(t, m), "publishing…") {
 		t.Fatalf("one remote: busy=%q modal=%v", m.scm.busy, m.modal != nil)
 	}
 
@@ -1079,7 +1012,7 @@ func TestGitMultiRepo(t *testing.T) {
 	}})
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "child") || !strings.Contains(out, "dev* 1↑ 0↓") || !strings.Contains(out, "Staged Changes") {
+	if !strings.Contains(out, "child") || !strings.Contains(out, "dev* 1↑") || !strings.Contains(out, "Staged") {
 		t.Fatalf("multi repo view:\n%s", out)
 	}
 
@@ -1088,10 +1021,6 @@ func TestGitMultiRepo(t *testing.T) {
 
 	if m.scm.root() != child || !m.scm.input.Focused() {
 		t.Fatalf("clicking a message box activates its repo: active=%s", m.scm.root())
-	}
-
-	if !strings.Contains(m.View().Content, bgParams(pal.mutedButtonBg)) {
-		t.Fatal("the inactive repository's Commit button is muted")
 	}
 	// Selecting a file in the other repository makes that one active.
 	m.scm.input.Blur()
@@ -1240,12 +1169,10 @@ func TestPreviewCursorAndSelection(t *testing.T) {
 		t.Fatalf("keyboard selection = %q", got)
 	}
 
-	out := strings.Split(checkWidths(t, m), "\n")
-	if status := out[len(out)-1]; !strings.Contains(status, "(13 selected)") || !strings.Contains(status, "Ln 2, Col 3") {
-		t.Fatalf("status bar:\n%s", status)
-	}
+	checkWidths(t, m)
 
-	if v := m.View(); v.Cursor == nil || v.Cursor.X != m.mainX()+2 || v.Cursor.Y != 2 {
+	c, top := m.mainX(), m.mainY()
+	if v := m.View(); v.Cursor == nil || v.Cursor.X != c+2 || v.Cursor.Y != top+1 {
 		t.Fatalf("cursor = %+v", v.Cursor)
 	}
 
@@ -1255,10 +1182,9 @@ func TestPreviewCursorAndSelection(t *testing.T) {
 		t.Fatal("esc clears the selection before closing")
 	}
 
-	c := m.mainX()
-	m.Update(tea.MouseClickMsg{X: c, Y: 1, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: c + 5, Y: 1, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: c + 5, Y: 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: c, Y: top, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: c + 5, Y: top, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: c + 5, Y: top, Button: tea.MouseLeft})
 
 	if got := m.pv.selectedText(); got != "hello" {
 		t.Fatalf("mouse selection = %q", got)
@@ -1276,21 +1202,21 @@ func TestPreviewCursorAndSelection(t *testing.T) {
 		t.Fatalf("ctrl+a = %q", got)
 	}
 
-	click(m, c+3, 3, tea.MouseLeft)
+	click(m, c+3, top+2, tea.MouseLeft)
 
 	if m.pv.anchor != nil || m.pv.at() != (pos{2, 3}) {
 		t.Fatalf("click: anchor=%v cur=%v", m.pv.anchor, m.pv.at())
 	}
 
-	click(m, c+1, 0, tea.MouseLeft) // ✕ in the header
+	press(m, "esc")
 
 	if m.preview {
-		t.Fatal("clicking ✕ closes the preview")
+		t.Fatal("esc with nothing selected closes the preview")
 	}
 }
 
 func TestPreviewWrapAndGutter(t *testing.T) {
-	long := strings.Repeat("abcdefghij", 12) // 120 cells, wider than the main area
+	long := strings.Repeat("abcdefghij", 12) + "abcde" // wider than the main area, its last row not full
 
 	m := previewModel(t, "file", "short", long)
 	if gw := m.pv.gutter(); gw != 5 { // a blank, the digit, a blank, the change mark's lane, a blank
@@ -1323,7 +1249,7 @@ func TestPreviewWrapAndGutter(t *testing.T) {
 // The cursor's line number is lit, the others gray.
 func TestPreviewClickSelect(t *testing.T) {
 	m := previewModel(t, "file", "hello world", "  x := y.z", "last")
-	x, y := m.mainX()+m.pv.gutter(), 1+m.stripH()
+	x, y := m.mainX()+m.pv.gutter(), m.mainY()
 
 	click(m, x+7, y, tea.MouseLeft)
 	click(m, x+7, y, tea.MouseLeft)
@@ -1367,20 +1293,25 @@ func TestPreviewClickSelect(t *testing.T) {
 }
 
 func TestDiffPreview(t *testing.T) {
-	m := diffModel(t, 100, 20)
-	out := checkWidths(t, m)
+	m := testModel(t)
+	m.openDiff(m.ws, git.Entry{Path: "src/app.ts", Letter: 'M'}, false)
 
-	body := strings.Split(out, "\n")
-	if !strings.Contains(body[0], "app.ts") || !strings.Contains(body[0], "src — working tree diff") {
-		t.Fatalf("diff header = %q", body[0])
+	lines, plain, meta, numW := render(pvDiff, "src/app.ts", sampleDiff, true)
+	m.pv.onLoad(m, previewMsg{key: m.pv.id(), raw: sampleDiff, lines: lines, plain: plain, meta: meta, numW: numW})
+	m.pv.cur, m.pv.top, m.focus = pos{}, 0, onMain
+
+	out := checkWidths(t, m)
+	if head := topEdge(m); !strings.Contains(head, "app.ts") || !strings.Contains(head, " src  working tree  1 change ") {
+		t.Fatalf("diff header = %q", head)
 	}
 
-	if !strings.Contains(body[2], " 2    - console.log") || !strings.Contains(body[3], "    2 + console.log") {
-		t.Fatalf("diff gutters:\n%s\n%s", body[2], body[3])
+	body, top := strings.Split(out, "\n"), m.mainY()
+	if !strings.Contains(body[top+1], " 2    - console.log") || !strings.Contains(body[top+2], "    2 + console.log") {
+		t.Fatalf("diff gutters:\n%s\n%s", body[top+1], body[top+2])
 	}
 	// Tinted rows fill the main area to its right edge.
-	row := strings.Split(m.View().Content, "\n")[3]
-	if tail := ansi.Cut(row, m.w-3, m.w); !strings.Contains(tail, bgParams(pal.diffAddBg)) {
+	row, end := strings.Split(m.View().Content, "\n")[top+2], m.mainX()+m.mainW()
+	if tail := ansi.Cut(row, end-3, end); !strings.Contains(tail, bgParams(pal.diffAddBg)) {
 		t.Fatalf("row tint stops early: %q", tail)
 	}
 	// Copying a selection copies code, not gutters or marks.
@@ -1479,17 +1410,18 @@ func FuzzWcSafe(f *testing.F) {
 }
 
 func TestGlyphs(t *testing.T) {
-	names := map[string]bool{}
+	names := map[string]string{}
 
 	for _, g := range allGlyphs {
 		rs := []rune(g.nerd)
 
 		pua := len(rs) == 1 && (rs[0] >= 0xe000 && rs[0] <= 0xf8ff || rs[0] >= 0xf0000)
-		if !pua || ansi.StringWidth(g.nerd) != 1 || g.text == "" || names[g.name] {
+		// One codicon may serve two places, but a name stands for one codepoint.
+		if !pua || ansi.StringWidth(g.nerd) != 1 || g.text == "" || names[g.name] != "" && names[g.name] != g.nerd {
 			t.Errorf("glyph %s: nerd %q (%U) text %q", g.name, g.nerd, rs, g.text)
 		}
 
-		names[g.name] = true
+		names[g.name] = g.nerd
 	}
 }
 
@@ -1499,12 +1431,6 @@ func scmRowAt(m *Model, kind int, title, file string) int {
 	return slices.IndexFunc(m.scm.rows, func(r scmRow) bool {
 		return r.kind == kind && r.title == title && (file == "" || r.entry.Path == file)
 	})
-}
-
-// sidebarRow is row i of the Source Control body as drawn in the first column.
-func sidebarRow(t *testing.T, m *Model, i int) string {
-	t.Helper()
-	return ansi.Cut(strings.Split(checkWidths(t, m), "\n")[m.bodyTop(viewGit)+i], 0, m.sideRect().w)
 }
 
 // TestPickerMatches marks a picker query's matched characters in the accent
@@ -1558,7 +1484,7 @@ func TestInstanceChip(t *testing.T) {
 		t.Fatalf("no instance chip: %q", ansi.Strip(status))
 	}
 
-	m.Update(tea.MouseMotionMsg{X: 1, Y: m.h - 1 + m.bord()})
+	m.Update(tea.MouseMotionMsg{X: 1, Y: m.h - 1})
 	elapse(m, tipDelay)
 
 	if out := checkWidths(t, m); !strings.Contains(out, "│ Instance  pando --instance nike │") {
@@ -1566,27 +1492,21 @@ func TestInstanceChip(t *testing.T) {
 	}
 }
 
-// TestStatusAndDialogHover lights a status bar item under the pointer and
+// TestStatusAndDialogHover lights a status row item under the pointer and
 // names it in a tip above it, and lights a dialog's button under the pointer
 // without moving the focus off the primary one; a click still runs it.
 func TestStatusAndDialogHover(t *testing.T) {
 	m := testModel(t)
-	palette := func() int {
-		status, _ := m.statusLine(m.w)
-		before, _, _ := strings.Cut(ansi.Strip(status), "^⇧p")
 
-		return ansi.StringWidth(before)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: palette(), Y: m.h - 1 + m.bord()})
+	m.Update(tea.MouseMotionMsg{X: 1, Y: m.h - 1})
 	elapse(m, tipDelay)
 
 	if lit, _ := m.statusLine(m.w); !strings.Contains(lit, bgParams(pal.keycapBg)) {
-		t.Fatalf("^⇧p under the pointer is not lit: %q", lit)
+		t.Fatalf("the project under the pointer is not lit: %q", lit)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "│ Show All Commands │") {
-		t.Fatalf("no tip over the status bar:\n%s", out)
+	if out := checkWidths(t, m); !strings.Contains(out, "│ Open Project… │") {
+		t.Fatalf("no tip over the status row:\n%s", out)
 	}
 
 	ran := ""
@@ -1596,9 +1516,11 @@ func TestStatusAndDialogHover(t *testing.T) {
 
 	box, bx, by := m.modal.view(m)
 	rows := strings.Split(ansi.Strip(box), "\n")
-	cx := bx + strings.Index(rows[len(rows)-2], "Cancel")
+	r := slices.IndexFunc(rows, func(l string) bool { return strings.Contains(l, "Cancel") })
+	before, _, _ := strings.Cut(rows[r], "Cancel")
+	cx, cy := bx+ansi.StringWidth(before), by+r
 
-	m.Update(tea.MouseMotionMsg{X: cx, Y: by + len(rows) - 2})
+	m.Update(tea.MouseMotionMsg{X: cx, Y: cy})
 
 	if m.modal.hover != 1 || m.modal.l.sel != 0 {
 		t.Fatalf("hover %d, focus %d: want Cancel lit, Delete focused", m.modal.hover, m.modal.l.sel)
@@ -1608,31 +1530,10 @@ func TestStatusAndDialogHover(t *testing.T) {
 		t.Fatal("the hovered Cancel is not lit")
 	}
 
-	click(m, cx, by+len(rows)-2, tea.MouseLeft)
+	click(m, cx, cy, tea.MouseLeft)
 
 	if ran != "cancel" {
 		t.Fatalf("a click on the lit button ran %q", ran)
-	}
-}
-
-// TestCommitButtonBusy keeps the Commit button as it is while other work
-// runs in its repository, staging or switching; its own work names itself in
-// its place.
-func TestCommitButtonBusy(t *testing.T) {
-	m := gitModel(t)
-	root, w := m.scm.root(), m.sideRect().w
-	idle := m.scm.commitRow(m, root, w, false, -1, "")
-
-	for _, label := range []string{"staging", "switching"} {
-		m.scm.busy, m.scm.busyRoot = label, root
-		if got := m.scm.commitRow(m, root, w, false, -1, ""); got != idle {
-			t.Fatalf("%s changes the button: %q, want %q", label, ansi.Strip(got), ansi.Strip(idle))
-		}
-	}
-
-	m.scm.busy = "committing"
-	if got := ansi.Strip(m.scm.commitRow(m, root, w, false, -1, "")); !strings.Contains(got, "Committing…") {
-		t.Fatalf("committing: %q", got)
 	}
 }
 
@@ -1647,12 +1548,11 @@ func TestFlashOneLine(t *testing.T) {
 	}
 }
 
-// TestTips names the button under the pointer, and its key, in a box under
-// it once the pointer has rested tipDelay, and takes the box down at
-// actionsLinger with the header buttons: a view header's, an activity bar
-// chip, a Source Control row's, the editor strip's and the find widget's.
-// A key or a click puts it away; moving on shows the next one at once, and
-// the wake for it goes out before the last tip's time is up.
+// TestTips names the tab, the status item or the find widget's button under
+// the pointer, and its key, in a box once the pointer has rested tipDelay, and
+// takes the box down at tipLinger. A key or a click puts it away; moving on
+// shows the next one at once, and the wake for it goes out before the last
+// tip's time is up.
 func TestTips(t *testing.T) {
 	m := gitModel(t)
 	tip := func(text string) bool { return strings.Contains(ansi.Strip(m.View().Content), "│ "+text+" │") }
@@ -1660,27 +1560,25 @@ func TestTips(t *testing.T) {
 		m.Update(tea.MouseMotionMsg{X: x, Y: y})
 		elapse(m, tipDelay)
 	}
+	files, sessions := viewTip(viewFiles), viewTip(viewAgents)
+	x := sideTab(m, viewFiles)
 
-	top, rc := m.bodyTop(viewGit), m.sideRect()
-	ch := scmRowAt(m, rowSection, "Changes", "")
-	x := rc.x + m.scm.actions(m.scm.rows[ch], rc.w)[0].x
+	m.Update(tea.MouseMotionMsg{X: x, Y: 0})
 
-	m.Update(tea.MouseMotionMsg{X: x, Y: top + ch})
-
-	if tip("Discard All Changes…  d") {
+	if tip(files) {
 		t.Fatal("the tip waits for the pointer to rest")
 	}
 
-	rest(x, top+ch)
+	rest(x, 0)
 
-	if out := checkWidths(t, m); !tip("Discard All Changes…  d") {
-		t.Fatalf("no tip on the section's discard:\n%s", out)
+	if out := checkWidths(t, m); !tip(files) {
+		t.Fatalf("no tip on Files' tab:\n%s", out)
 	}
 
-	m.mouseAt = time.Now().Add(-actionsLinger)
+	m.mouseAt = time.Now().Add(-tipLinger)
 
-	if tip("Discard All Changes…  d") {
-		t.Fatal("the tip goes with the header buttons")
+	if tip(files) {
+		t.Fatal("the tip goes after tipLinger")
 	}
 
 	m.tipDue, m.mouseAt = time.Time{}, time.Now()
@@ -1688,152 +1586,84 @@ func TestTips(t *testing.T) {
 		t.Fatal("a pointer that moved wakes View once")
 	}
 
-	m.tipDue = time.Now().Add(actionsLinger)
+	m.tipDue = time.Now().Add(tipLinger)
 	if m.tipLater() == nil {
 		t.Fatal("moving on wakes View before the last tip's time is up")
 	}
 
-	m.tipDue, m.mouseAt = time.Time{}, time.Now().Add(-actionsLinger)
+	m.tipDue, m.mouseAt = time.Time{}, time.Now().Add(-tipLinger)
 	if m.tipLater() != nil {
-		t.Fatal("past actionsLinger nothing is left to wake for")
+		t.Fatal("past tipLinger nothing is left to wake for")
 	}
 
 	// A key puts a tip away; moving on from it shows the next one at once.
-	rest(x, top+ch)
+	rest(x, 0)
 
-	if !tip("Discard All Changes…  d") {
+	if !tip(files) {
 		t.Fatal("no tip after resting again")
 	}
 
 	press(m, "j")
 
-	if tip("Discard All Changes…  d") {
+	if tip(files) {
 		t.Fatal("a key puts the tip away")
 	}
 
-	m.Update(tea.MouseMotionMsg{X: rc.x + m.scm.actions(m.scm.rows[ch], rc.w)[1].x, Y: top + ch})
+	m.Update(tea.MouseMotionMsg{X: sideTab(m, viewAgents), Y: 0})
 
-	if out := checkWidths(t, m); !tip("Stage All Changes") {
+	if out := checkWidths(t, m); !tip(sessions) {
 		t.Fatalf("the next tip waits:\n%s", out)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: actH})
+	rest(1, m.h-1)
 
-	commit := m.headerActions(viewGit, rc.w)[1]
-	rest(rc.x+commit.x+1, actH)
-
-	if out := checkWidths(t, m); !tip("Commit  C") {
-		t.Fatalf("no tip on the header's Commit:\n%s", out)
+	if out := checkWidths(t, m); !tip("Open Project…") {
+		t.Fatalf("no tip on the status row's project:\n%s", out)
 	}
 
-	rest(tabAt(m, viewFiles), 0)
-
-	if out := checkWidths(t, m); !tip("Explorer  alt+e") {
-		t.Fatalf("no tip on Explorer's chip:\n%s", out)
-	}
-
-	click(m, tabAt(m, viewFiles), 0, tea.MouseLeft)
+	rest(sideTab(m, viewFiles), 0)
+	click(m, sideTab(m, viewFiles), 0, tea.MouseLeft)
 	elapse(m, tipDelay)
 
-	if tip("Explorer  alt+e") {
+	if tip(files) {
 		t.Fatal("a click puts the tip away, its release too")
 	}
 
 	fire(m, m.openFile(filepath.Join(m.ws, "src", "deep", "x.go"), false))
 
-	bs := m.pv.buttons(m, m.mainW())
-	rest(m.mainX()+bs[len(bs)-1].x+1, 0)
-
-	if out := checkWidths(t, m); !tip("Toggle Word Wrap  alt+z") {
-		t.Fatalf("no tip on the editor's wrap button:\n%s", out)
-	}
-
 	m.focus = onMain
 	press(m, "ctrl+f")
+	checkWidths(t, m)
 
 	x0, bw, ok := m.pv.findRect(m)
 	_, fa := m.pv.findActs(bw)
-	rest(m.mainX()+x0+fa[0].x, m.headH()+m.stripH()+1)
+	rest(m.mainX()+x0+fa[0].x, m.mainY()+1)
 
 	if out := checkWidths(t, m); !ok || !tip("Match Case  alt+c") {
 		t.Fatalf("no tip on the find widget's match case:\n%s", out)
 	}
 }
 
-func TestSectionActions(t *testing.T) {
+// TestChangesDiscardAndStage: d asks before it throws anything away, on the
+// group or on a file; the untracked files left alone are deleted, and U stages
+// them.
+func TestChangesDiscardAndStage(t *testing.T) {
 	m := gitModel(t)
-	top := m.bodyTop(viewGit)
+	root := m.ws
 
-	l := m.sideRect()
-	if !strings.Contains(m.View().Content, bgParams(pal.sectionBg)) || !strings.Contains(m.View().Content, bgParams(pal.badgeBg)) {
-		t.Fatal("section headers are shaded with a grey count badge")
-	}
-
-	// Hovering a section shows its buttons before the count badge.
-	ch := scmRowAt(m, rowSection, "Changes", "")
-	m.Update(tea.MouseMotionMsg{X: 3, Y: top + ch})
-
-	if got := sidebarRow(t, m, ch); !strings.Contains(got, "↶  +  3  ") {
-		t.Fatalf("hovered Changes header = %q", got)
-	}
-
-	acts := m.scm.actions(m.scm.rows[ch], l.w)
-	click(m, acts[1].x, top+ch, tea.MouseLeft)
-
-	if m.scm.busy != "staging" {
-		t.Fatalf("+ on Changes stages tracked files: busy=%q", m.scm.busy)
-	}
-
-	m.scm.busy = ""
-	click(m, acts[0].x, top+ch, tea.MouseLeft)
+	m.scm.sel = scmRowAt(m, rowSection, secChanges, "")
+	press(m, "d")
 
 	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Discard all changes") {
-		t.Fatalf("↶ on Changes asks first: %+v", m.modal)
+		t.Fatalf("d on Changes asks first: %+v", m.modal)
 	}
 
 	m.modal = nil
-
-	// The untracked section deletes its files, asking first: they are in no
-	// commit. d does what the row's ↶ does.
-	un := scmRowAt(m, rowSection, "Untracked Changes", "")
-	m.Update(tea.MouseMotionMsg{X: 3, Y: top + un})
-
-	if got := sidebarRow(t, m, un); !strings.Contains(got, "↶  +  1  ") {
-		t.Fatalf("hovered Untracked Changes header = %q", got)
-	}
-
-	mustWrite(t, filepath.Join(m.ws, "a", "c.go"), "package a\n")
-	click(m, m.scm.actions(m.scm.rows[un], l.w)[0].x, top+un, tea.MouseLeft)
-
-	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Delete the untracked file a/c.go?") || m.modal.items[0].label != "Delete File" {
-		t.Fatalf("↶ on Untracked Changes asks first: %+v", m.modal)
-	}
-
-	m.modal, m.scm.sel = nil, un
+	m.scm.sel = scmRowAt(m, rowFile, secChanges, "a/b.go")
 	press(m, "d")
 
-	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Delete the untracked file") {
-		t.Fatalf("d on the section: %+v", m.modal)
-	}
-
-	fire(m, m.modal.choose(m, 0))
-
-	if _, err := os.Stat(filepath.Join(m.ws, "a", "c.go")); !os.IsNotExist(err) {
-		t.Fatalf("Delete File deletes it: %v", err)
-	}
-
-	// File rows: discard and stage; the untracked section stages with U too.
-	f := scmRowAt(m, rowFile, "Changes", "a/b.go")
-	m.Update(tea.MouseMotionMsg{X: 3, Y: top + f})
-
-	if got := sidebarRow(t, m, f); !strings.Contains(got, "src  ↶  +  M ") {
-		t.Fatalf("hovered file row = %q", got)
-	}
-
-	click(m, m.scm.actions(m.scm.rows[f], l.w)[1].x, top+f, tea.MouseLeft)
-
 	if m.modal == nil || m.modal.title != "Discard changes in a/b.go?" {
-		t.Fatalf("↶ on a file: %+v", m.modal)
+		t.Fatalf("d on a file: %+v", m.modal)
 	}
 
 	m.modal = nil
@@ -1842,10 +1672,29 @@ func TestSectionActions(t *testing.T) {
 	if m.scm.busy != "staging" {
 		t.Fatalf("U stages untracked files: busy=%q", m.scm.busy)
 	}
+
+	// With only untracked files left, d on the group deletes them, asking
+	// first: they are in no commit.
+	m.scm.busy = ""
+
+	mustWrite(t, filepath.Join(root, "a", "c.go"), "package a\n")
+	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Changes: []git.Entry{{Path: "a/c.go", Letter: 'U'}}}}})
+	m.scm.sel = scmRowAt(m, rowSection, secChanges, "")
+	press(m, "d")
+
+	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Delete the untracked file a/c.go?") || m.modal.items[0].label != "Delete File" {
+		t.Fatalf("d on untracked files asks first: %+v", m.modal)
+	}
+
+	fire(m, m.modal.choose(m, 0))
+
+	if _, err := os.Stat(filepath.Join(root, "a", "c.go")); !os.IsNotExist(err) {
+		t.Fatalf("Delete File deletes it: %v", err)
+	}
 }
 
-// TestDiscardFolder: a folder in Changes has a ↶ beside its +, which asks
-// first and puts back every tracked file under it.
+// TestDiscardFolder: d on a folder in Changes asks first and puts back every
+// tracked file under it.
 func TestDiscardFolder(t *testing.T) {
 	m := gitModel(t)
 	for _, a := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}} {
@@ -1856,20 +1705,12 @@ func TestDiscardFolder(t *testing.T) {
 	mustGit(t, m.ws, "add", "-A")
 	mustGit(t, m.ws, "commit", "-qm", "init")
 	mustWrite(t, filepath.Join(m.ws, "a", "b.go"), "package b\n")
-	press(m, "t")
 
-	top := m.bodyTop(viewGit)
-	d := slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.kind == rowDir && r.title == "Changes" && r.path == "a" })
-	m.Update(tea.MouseMotionMsg{X: 3, Y: top + d})
-
-	if got := sidebarRow(t, m, d); !strings.Contains(got, "↶  +  ") {
-		t.Fatalf("hovered folder row = %q", got)
-	}
-
-	click(m, m.scm.actions(m.scm.rows[d], m.sideRect().w)[0].x, top+d, tea.MouseLeft)
+	m.scm.sel = slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.kind == rowDir && r.title == secChanges && r.path == "a" })
+	press(m, "d")
 
 	if m.modal == nil || m.modal.title != "Discard changes in a?" {
-		t.Fatalf("↶ on a folder: %+v", m.modal)
+		t.Fatalf("d on a folder: %+v", m.modal)
 	}
 
 	fire(m, m.modal.choose(m, 0))
@@ -1898,12 +1739,12 @@ func TestSplitDiff(t *testing.T) {
 
 	out := strings.Split(checkWidths(t, m), "\n")
 
-	c, lw := m.mainX(), (m.pvW()-1)/2
-	if l, r := ansi.Cut(out[2], c, c+lw), ansi.Cut(out[2], c+lw+1, m.w); !strings.HasPrefix(l, " 2 - console.log(\"scm-playground") || !strings.HasPrefix(r, " 2 + console.log(\"scm oh yeah") {
+	c, lw, top := m.mainX(), (m.pvW()-1)/2, m.mainY()
+	if l, r := ansi.Cut(out[top+1], c, c+lw), ansi.Cut(out[top+1], c+lw+1, m.w); !strings.HasPrefix(l, " 2 - console.log(\"scm-playground") || !strings.HasPrefix(r, " 2 + console.log(\"scm oh yeah") {
 		t.Fatalf("paired row:\n%q\n%q", l, r)
 	}
 
-	if l, r := ansi.Cut(out[3], c, c+lw), ansi.Cut(out[3], c+lw+1, m.w); strings.TrimSpace(l) != "" || !strings.HasPrefix(r, " 3 + // TODO") {
+	if l, r := ansi.Cut(out[top+2], c, c+lw), ansi.Cut(out[top+2], c+lw+1, m.w); strings.TrimSpace(l) != "" || !strings.HasPrefix(r, " 3 + // TODO") {
 		t.Fatalf("addition without a deletion:\n%q\n%q", l, r)
 	}
 
@@ -1911,8 +1752,8 @@ func TestSplitDiff(t *testing.T) {
 		t.Fatal("the side-by-side view has no text cursor")
 	}
 
-	if !strings.Contains(out[0], "inline") || !strings.Contains(out[m.panelH()-1], "s inline") {
-		t.Fatalf("header/footer:\n%s\n%s", out[0], out[m.panelH()-1])
+	if !strings.Contains(out[len(out)-1], "s inline") {
+		t.Fatalf("status row: %s", out[len(out)-1])
 	}
 
 	// A narrow main area falls back to inline and keeps the setting.
@@ -1923,10 +1764,10 @@ func TestSplitDiff(t *testing.T) {
 	}
 
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 20})
-	click(m, m.w-2, 0, tea.MouseLeft) // the header toggle
+	press(m, "s")
 
 	if m.st.Settings.DiffView != "inline" {
-		t.Fatalf("header toggle: diff_view = %q", m.st.Settings.DiffView)
+		t.Fatalf("s again: diff_view = %q", m.st.Settings.DiffView)
 	}
 }
 
@@ -1936,15 +1777,16 @@ func TestMenuHover(t *testing.T) {
 	m.modal = newMenu("Settings", -1, 0, heading("Appearance"), item{label: "Theme", run: none}, item{label: "Icons", run: none},
 		item{}, heading("Hotkeys"), item{label: "Keys", run: none})
 	x, y, _, _, _ := m.modal.rect(m)
+	y += m.modal.head() // the rows over the list
 	icons := slices.IndexFunc(m.modal.disp, func(it item) bool { return it.label == "Icons" })
-	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 1 + icons})
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + icons})
 
 	if m.modal.l.sel != icons {
 		t.Fatalf("hover selects the row under the mouse: sel=%d want %d", m.modal.l.sel, icons)
 	}
 
 	heading := slices.IndexFunc(m.modal.disp, func(it item) bool { return strings.Contains(it.label, "Hotkeys") })
-	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 1 + heading})
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + heading})
 
 	if m.modal.l.sel != icons {
 		t.Fatal("hovering a heading keeps the selection")
@@ -2017,8 +1859,8 @@ func choose(t *testing.T, m *Model, label string) {
 	m.modal.choose(m, i)
 }
 
-// TestGitSticky keeps the message box, Commit and the section header of the
-// top rows in place while the changes scroll under them.
+// TestGitSticky keeps the message box and the header of the top rows' group in
+// place while the changes scroll under them.
 func TestGitSticky(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 	root := m.ws
@@ -2034,44 +1876,44 @@ func TestGitSticky(t *testing.T) {
 
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Staged: staged, Changes: changes}}})
 	press(m, "ctrl+shift+g")
-	// Rows: 0-4 gap, message, gap, Commit, gap; 5 Staged Changes, 6-20 staged
-	// files; 21 Changes, 22-61 changes.
-	if m.scm.rows[5].kind != rowSection || m.scm.rows[21].title != "Changes" {
+	// Rows: 0 message, 1 gap; 2 Staged, 3-17 staged files; 18 gap, 19 Changes,
+	// 20-59 changes.
+	if m.scm.rows[2].kind != rowSection || m.scm.rows[19].title != secChanges {
 		t.Fatalf("rows: %v", rowTexts(&m.scm))
 	}
 
-	top := m.bodyTop(viewGit)
+	top, rc := m.bodyTop(viewGit), m.sideRect()
 
 	ch := m.scm.paneH(m)
 	if ch < 16 {
 		t.Fatalf("changes pane of %d rows is too short for the test", ch)
 	}
 
-	raw := func(y int) string { // row y of the column, colors and all
+	raw := func(y int) string { // row y of the panel, colors and all
 		t.Helper()
 		checkWidths(t, m)
 
-		return ansi.Cut(strings.Split(m.View().Content, "\n")[top+y], 0, m.sideRect().w)
+		return ansi.Cut(strings.Split(m.View().Content, "\n")[top+y], rc.x, rc.x+rc.w)
 	}
 
 	line := func(y int) string { return ansi.Strip(raw(y)) }
-	if p := m.scm.pinned(0, ch); p != nil || !strings.Contains(line(6), "s00.go") {
-		t.Fatalf("unscrolled: pinned %v, row 6 %q", p, line(6))
+	if p := m.scm.pinned(0, ch); p != nil || !strings.Contains(line(3), "s00.go") {
+		t.Fatalf("unscrolled: pinned %v, row 3 %q", p, line(3))
 	}
-	// The scrollbar runs beside the files, not beside the message box and Commit.
+	// The scrollbar runs beside the files, not beside the message box.
 	slider := func(y int) bool {
 		return strings.Contains(raw(y), bgParams(pal.sliderBg)) || strings.Contains(raw(y), bgParams(pal.trackBg))
 	}
 	bar := func() {
 		t.Helper()
 
-		for y := range 6 {
+		for y := range 3 {
 			if slider(y) {
 				t.Fatalf("top %d: scrollbar beside row %d %q", m.scm.top, y, line(y))
 			}
 		}
 
-		for y := 6; y < ch; y++ {
+		for y := 3; y < ch; y++ {
 			if slider(y) {
 				return
 			}
@@ -2081,77 +1923,70 @@ func TestGitSticky(t *testing.T) {
 	}
 	bar()
 	// A wheel step hides three files under the sticky rows, nothing else moves.
-	m.Update(tea.MouseWheelMsg{X: 5, Y: top + 8, Button: tea.MouseWheelDown})
+	m.Update(tea.MouseWheelMsg{X: 5, Y: top + 5, Button: tea.MouseWheelDown})
 
-	if m.scm.top != 3 || !strings.Contains(line(1), "Message") || !strings.Contains(line(3), "Commit") ||
-		!strings.Contains(line(5), "Staged Changes") || !strings.Contains(line(6), "s03.go") {
-		t.Fatalf("scrolled 3: top %d\n%q\n%q\n%q\n%q", m.scm.top, line(1), line(3), line(5), line(6))
+	if m.scm.top != 3 || !strings.Contains(line(0), "Message") || !strings.Contains(line(2), "Staged") || !strings.Contains(line(3), "s03.go") {
+		t.Fatalf("scrolled 3: top %d\n%q\n%q\n%q", m.scm.top, line(0), line(2), line(3))
 	}
 	// The next section header scrolls up to the sticky line, then takes it.
-	m.scm.top = 15
-
-	if !strings.Contains(line(5), "Staged Changes") || !strings.Contains(line(6), "Changes") {
-		t.Fatalf("top 15: %q / %q", line(5), line(6))
-	}
-
 	m.scm.top = 16
 
-	if l := line(5); !strings.Contains(l, "Changes") || strings.Contains(l, "Staged") || !strings.Contains(line(6), "c00.go") {
-		t.Fatalf("top 16: %q / %q", l, line(6))
+	if !strings.Contains(line(2), "Staged") || !strings.Contains(line(3), "Changes") {
+		t.Fatalf("top 16: %q / %q", line(2), line(3))
+	}
+
+	m.scm.top = 17
+
+	if l := line(2); !strings.Contains(l, "Changes") || strings.Contains(l, "Staged") || !strings.Contains(line(3), "c00.go") {
+		t.Fatalf("top 17: %q / %q", l, line(3))
 	}
 
 	bar()
-	// With no scrollbar beside them, the message box and Commit keep the same
-	// one-cell margin on both sides, and the ∨ has room inside the button.
-	w := m.sideRect().w
-	if l := line(1); ansi.Cut(l, 1, 2) != "▏" || ansi.Cut(l, w-2, w-1) != "▕" {
-		t.Fatalf("message box edges in %q", l)
+	// With no scrollbar beside it, the message box keeps the same margin on
+	// both sides.
+	if l := line(0); ansi.Cut(l, 0, msgText) != "  " || ansi.Cut(l, rc.w-msgText, rc.w) != "  " {
+		t.Fatalf("message box margins in %q", l)
 	}
+	// The sticky rows answer clicks as themselves: the message box takes the
+	// keyboard, the section header folds its section.
+	click(m, 10, top, tea.MouseLeft)
 
-	commit := strings.Split(m.View().Content, "\n")[top+3]
-	if l := line(3); ansi.Cut(l, w-3, w-2) != "∨" || !strings.Contains(commit, icChevron.s()+" \x1b[m ") {
-		t.Fatalf("Commit button edge in %q (raw %q)", l, commit)
-	}
-	// The sticky rows answer clicks as themselves: Commit with no message
-	// focuses the box, the section header folds its section.
-	click(m, 10, top+3, tea.MouseLeft)
-
-	if !m.scm.input.Focused() || m.scm.top != 16 {
-		t.Fatalf("sticky Commit: focused=%v top=%d", m.scm.input.Focused(), m.scm.top)
+	if !m.scm.input.Focused() || m.scm.top != 17 {
+		t.Fatalf("sticky message box: focused=%v top=%d", m.scm.input.Focused(), m.scm.top)
 	}
 
 	m.scm.input.Blur()
 	m.side, m.focus = viewGit, onSide
 	// ↑ onto a row under the sticky ones scrolls it out from under them.
-	m.scm.sel = 22
+	m.scm.sel = 20
 	press(m, "up")
 
-	if m.scm.sel != 21 || m.scm.top != 16 {
+	if m.scm.sel != 19 || m.scm.top != 17 {
 		t.Fatalf("up onto the sticky header: sel %d top %d", m.scm.sel, m.scm.top)
 	}
 
 	press(m, "up")
 
-	if m.scm.sel != 20 || m.scm.under(20, m.scm.top, ch) || !strings.Contains(line(20-m.scm.top), "s14.go") {
+	if m.scm.sel != 17 || m.scm.under(17, m.scm.top, ch) || !strings.Contains(line(17-m.scm.top), "s14.go") {
 		t.Fatalf("up under the sticky rows: sel %d top %d", m.scm.sel, m.scm.top)
 	}
 
 	m.scm.sel = -1
-	m.scm.top = 16
-	click(m, 3, top+5, tea.MouseLeft)
+	m.scm.top = 17
+	click(m, 3, top+2, tea.MouseLeft)
 
-	if !m.scm.closed[sectionKey(root, "Changes")] {
+	if !m.scm.closed[sectionKey(root, secChanges)] {
 		t.Fatal("a click on the sticky header folds Changes")
 	}
 	// A pane too short for them just scrolls.
-	if p := m.scm.pinned(16, 10); p != nil {
+	if p := m.scm.pinned(17, 5); p != nil {
 		t.Fatalf("short pane pins %v", p)
 	}
 }
 
 // TestMergeChanges is VS Code's Merge Changes group: conflicted files above
-// Staged Changes, stage-only buttons, a question before staging a file that
-// still holds markers, and a Commit button that waits as Continue.
+// the staged ones, stage-only, a question before staging a file that still
+// holds markers, and a message box that offers to continue.
 func TestMergeChanges(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 	root := m.ws
@@ -2167,42 +2002,37 @@ func TestMergeChanges(t *testing.T) {
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: st}})
 	press(m, "ctrl+shift+g")
 
-	if got := rowTexts(&m.scm); !slices.Equal(got, []string{"Merge Changes:3", "lib", "gone.go", "a.go", "ok.go", "Staged Changes:1", "s.go", "Changes:1", "c.go"}) {
+	if got := rowTexts(&m.scm); !slices.Equal(got, []string{"Conflicts:3", "lib", "gone.go", "a.go", "ok.go", "Staged:1", "s.go", "Changes:1", "c.go"}) {
 		t.Fatalf("rows = %q", got)
 	}
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"✓ Continue", "main*!"} {
+	for _, want := range []string{"Message, ⏎ continues", "main*!"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}
 	}
 
-	if !hasCommand(m, "git.stageAllMergeChanges") {
-		t.Fatal("Stage All Merge Changes is a command")
+	if !hasCommand(m, "git.stageAllConflicts") {
+		t.Fatal("Stage All Conflicts is a command")
 	}
 
-	top := m.bodyTop(viewGit)
-	sec := scmRowAt(m, rowSection, "Merge Changes", "")
-	m.Update(tea.MouseMotionMsg{X: 3, Y: top + sec})
+	// No discard on a conflicted file or its group.
+	f := scmRowAt(m, rowFile, secConflicts, "a.go")
+	for _, i := range []int{scmRowAt(m, rowSection, secConflicts, ""), f} {
+		m.scm.sel = i
+		press(m, "m")
 
-	if got := sidebarRow(t, m, sec); !strings.Contains(got, "+  3  ") || strings.Contains(got, "↶") {
-		t.Fatalf("hovered Merge Changes header = %q", got)
-	}
+		if m.modal == nil || slices.ContainsFunc(labels(m), func(l string) bool { return strings.HasPrefix(l, "Discard") }) {
+			t.Fatalf("menu of row %d: %+v", i, m.modal)
+		}
 
-	f := scmRowAt(m, rowFile, "Merge Changes", "a.go")
-	m.Update(tea.MouseMotionMsg{X: 3, Y: top + f})
+		m.modal = nil
+		press(m, "d")
 
-	if got := sidebarRow(t, m, f); !strings.Contains(got, "src  +  ! ") || strings.Contains(got, "↶") {
-		t.Fatalf("hovered conflict row = %q", got)
-	}
-
-	// No discard on the merge group; Commit refuses while it has entries.
-	m.scm.sel = f
-	press(m, "d")
-
-	if m.modal != nil {
-		t.Fatalf("d on a conflict: %+v", m.modal)
+		if m.modal != nil {
+			t.Fatalf("d on a conflict: %+v", m.modal)
+		}
 	}
 
 	run := func(cmd tea.Cmd) {
@@ -2213,6 +2043,8 @@ func TestMergeChanges(t *testing.T) {
 		m.Update(cmd())
 	}
 
+	// Commit refuses while the group has entries.
+	m.scm.sel = f
 	m.scm.input.SetValue("merge feat")
 	_, cmd := m.Update(keyMsg("C"))
 	run(cmd)
@@ -2230,7 +2062,7 @@ func TestMergeChanges(t *testing.T) {
 	}
 
 	m.modal = nil
-	m.scm.sel = scmRowAt(m, rowFile, "Merge Changes", "ok.go")
+	m.scm.sel = scmRowAt(m, rowFile, secConflicts, "ok.go")
 	_, cmd = m.Update(keyMsg("enter"))
 	run(cmd)
 
@@ -2241,7 +2073,7 @@ func TestMergeChanges(t *testing.T) {
 	m.scm.busy = ""
 
 	// A deletion conflict asks which side to keep.
-	m.scm.sel = scmRowAt(m, rowFile, "Merge Changes", "lib/gone.go")
+	m.scm.sel = scmRowAt(m, rowFile, secConflicts, "lib/gone.go")
 	press(m, "enter")
 
 	if m.modal == nil || !strings.Contains(m.modal.title, "deleted by them and modified by us") || m.modal.items[0].label != "Keep Our Version" {
@@ -2250,25 +2082,26 @@ func TestMergeChanges(t *testing.T) {
 
 	m.modal = nil
 
-	// Stage All Merge Changes counts the files that still hold markers.
+	// Stage All Conflicts counts the files that still hold markers.
 	run(m.scm.stageConflicts(m, root, ""))
 
 	if m.modal == nil || m.modal.title != "Stage a.go with merge conflicts?" {
-		t.Fatalf("stage all merge changes: %+v", m.modal)
+		t.Fatalf("stage all conflicts: %+v", m.modal)
 	}
 
 	m.modal = nil
 
-	// Once the group is empty the button continues the merge.
+	// Once the group is empty the message box still offers to continue.
+	m.scm.input.SetValue("")
+
 	st.Conflicts = nil
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: st}})
 
-	if !strings.Contains(checkWidths(t, m), "✓ Continue") {
-		t.Fatal("Continue stays while the merge is open")
+	if out := checkWidths(t, m); !strings.Contains(out, "Message, ⏎ continues") {
+		t.Fatalf("continue stays while the merge is open:\n%s", out)
 	}
 
 	// An empty message box has nothing to commit without git's message …
-	m.scm.input.SetValue("")
 	_, cmd = m.Update(keyMsg("C"))
 	run(cmd)
 
@@ -2419,8 +2252,8 @@ func TestOverlayBoxWideRunes(t *testing.T) {
 	}
 }
 
-// An editable file's context menu groups its items as VS Code's does, in
-// square corners at the pointer; its Copy copies rather than types a y.
+// An editable file's context menu groups its items as VS Code's does, in a
+// thin frame at the pointer; its Copy copies rather than types a y.
 func TestEditorMenuGroups(t *testing.T) {
 	m, _ := editorModel(t, "a.txt", "one\ntwo\n")
 	m.pv.menu(m, 50, 5)
@@ -2433,8 +2266,8 @@ func TestEditorMenuGroups(t *testing.T) {
 		t.Fatalf("menu %q", got)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "┌") || !strings.Contains(out, "┘") {
-		t.Fatalf("a context menu's corners:\n%s", out)
+	if box, _, _ := m.modal.view(m); !strings.HasPrefix(ansi.Strip(box), "╭") {
+		t.Fatalf("a context menu's frame is thin:\n%s", ansi.Strip(box))
 	}
 
 	choose(t, m, "Copy")
@@ -2444,10 +2277,12 @@ func TestEditorMenuGroups(t *testing.T) {
 	}
 
 	m.modal = nil
-	runCommand(t, m, "editor.goToLine") // a centered box keeps its round corners
+	runCommand(t, m, "editor.goToLine") // a centered box has the heavy frame
 
-	if out := checkWidths(t, m); !strings.Contains(out, "╭") {
-		t.Fatalf("a picker's corners:\n%s", out)
+	checkWidths(t, m)
+
+	if box, _, _ := m.modal.view(m); !strings.HasPrefix(ansi.Strip(box), "┏") {
+		t.Fatalf("a picker's frame:\n%s", ansi.Strip(box))
 	}
 }
 

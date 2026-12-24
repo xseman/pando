@@ -70,7 +70,7 @@ func (b *diagBox) waitDiags() tea.Cmd {
 	}
 }
 
-// onDiags takes the servers' latest lists: Explorer, Source Control and an
+// onDiags takes the servers' latest lists: Files, Changes and an
 // open Problems list follow, and the box is waited on again.
 func (m *Model) onDiags(msg diagMsg) tea.Cmd {
 	if m.st.Settings.Diags {
@@ -221,7 +221,7 @@ type diagFile struct {
 }
 
 // diagFiles are the files diagnostics are for: the editors' files, then the
-// changed files of Source Control in the workspace, deleted ones aside, at
+// changed files of Changes in the workspace, deleted ones aside, at
 // most maxDiagFiles.
 func (m *Model) diagFiles() []diagFile {
 	var out []diagFile
@@ -375,8 +375,8 @@ func (m *Model) diagCounts() (errs, warns int) {
 }
 
 // decorateDiags is each file's worst problem and its count, its folders'
-// worst too, as VS Code's Explorer colors them: what Explorer and Source
-// Control draw.
+// worst too, as VS Code's Explorer colors them: what Files and Changes
+// draw.
 func (m *Model) decorateDiags() {
 	deco := map[string]probDeco{}
 
@@ -720,8 +720,8 @@ type problemsMsg struct {
 	live bool
 }
 
-// probDecoFor is the problem decoration of a path for Explorer and Source
-// Control: its color and, for a file, its count.
+// probDecoFor is the problem decoration of a path for Files and Changes:
+// its color and, for a file, its count.
 func (m *Model) probDecoFor(path string) (color.Color, string) {
 	d, ok := m.probDeco[path]
 	if !ok {

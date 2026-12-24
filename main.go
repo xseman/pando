@@ -94,7 +94,7 @@ usage.refresh update.status update.check update.install host.list subscribe
 shutdown
 
 The API covers sessions, workspaces, projects and settings — everything a
-script needs to drive pando. Explorer, Source Control, Search and the editor
+script needs to drive pando. Files, Changes, Search and the editor
 are TUI surfaces over git and the filesystem; use git and your own tools for
 those.
 `

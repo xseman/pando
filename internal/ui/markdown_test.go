@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -119,7 +118,7 @@ func TestMarkdownPreview(t *testing.T) {
 	press(m, "ctrl+shift+v") // a source file types letters now; ⌃⇧v renders it
 
 	out := strings.Split(checkWidths(t, m), "\n")
-	if m.pv.gutter() != 0 || !strings.HasPrefix(ansi.Cut(out[1], m.mainX(), m.w), "   Title ") || !strings.Contains(out[m.panelH()-1], "p source") {
+	if m.pv.gutter() != 0 || !strings.HasPrefix(ansi.Cut(out[m.mainY()], m.mainX(), m.w), "   Title ") || !strings.Contains(out[m.panelH()], "p source") {
 		t.Fatalf("rendered:\n%s", strings.Join(out, "\n"))
 	}
 
@@ -131,15 +130,8 @@ func TestMarkdownPreview(t *testing.T) {
 	out = strings.Split(checkWidths(t, m), "\n")
 
 	c, lw := m.mainX(), (m.pvW()-1)/2
-	if l, r := ansi.Cut(out[1], c, c+lw), ansi.Cut(out[1], c+lw+1, m.w); !strings.Contains(l, "# Title") || !strings.HasPrefix(r, "    Title ") || m.View().Cursor != nil {
+	if l, r := ansi.Cut(out[m.mainY()], c, c+lw), ansi.Cut(out[m.mainY()], c+lw+1, m.w); !strings.Contains(l, "# Title") || !strings.HasPrefix(r, "    Title ") || m.View().Cursor != nil {
 		t.Fatalf("side by side:\n%q\n%q", l, r)
-	}
-
-	press(m, "alt+v") // side by side off, so the button has something to toggle
-	click(m, m.mainX()+m.pv.buttons(m, m.mainW())[0].x+1, 0, tea.MouseLeft)
-
-	if m.pv.md != 1 {
-		t.Fatalf("the first header button shows the rendering: md = %d", m.pv.md)
 	}
 }
 
@@ -169,22 +161,37 @@ func TestFileRevisions(t *testing.T) {
 		}
 	}
 
-	fire(m, m.pv.stepRev(m, 1)) // the header's ← button
+	// older lists the revisions on the one shown and goes one back, as far as
+	// there is one.
+	older := func(shown int) {
+		t.Helper()
+
+		fire(m, m.pv.pickRev(m))
+
+		if m.modal == nil || m.modal.l.sel != shown {
+			t.Fatalf("the list opens on revision %d: %+v", shown, m.modal)
+		}
+
+		press(m, "down", "enter")
+		fire(m, m.pv.load(m))
+	}
+
+	fire(m, m.pv.pickRev(m)) // of the file itself
+	choose(t, m, "Uncommitted changes")
+	fire(m, m.pv.load(m))
 	check("uncommitted changes  1/3", "+ three")
-	fire(m, m.pv.stepRev(m, 1))
+	older(0)
 	check("set two  2/3", "+ two")
-	fire(m, m.pv.stepRev(m, 1))
-	fire(m, m.pv.stepRev(m, 1)) // there is nothing older
+	older(1)
+	check("set one  3/3", "+ one")
+	older(2) // there is nothing older
 	check("set one  3/3", "+ one")
 	m.pv.pickRev(m)
 	choose(t, m, "Uncommitted changes")
 	fire(m, m.pv.load(m))
 	check("1/3", "three")
-	fire(m, m.pv.stepRev(m, -1))
 
-	if m.pv.kind != pvFile || m.pv.path != f {
-		t.Fatalf("newer than the newest is the file: %+v", m.pv.kind)
-	}
+	m.pv = preview{kind: pvFile, path: f}
 
 	fireCommand(t, m, "editor.showFileHistory") // with no revision open yet
 	press(m, "end", "enter")

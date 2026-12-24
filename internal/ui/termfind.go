@@ -333,15 +333,15 @@ func (m *Model) termFindBoxes() (boxes [][]string, xs, ys []int) {
 	}
 
 	if m.showsSession() {
-		add(&m.term, m.sess, m.mainX(), m.mainY()+m.headH()+m.stripH(), m.mainW(), m.sessH())
+		add(&m.term, m.sess, m.mainX(), m.mainY(), m.mainW(), m.mainH())
 	}
 
 	if !m.termOpen() || m.ptab != ptTerm {
 		return boxes, xs, ys
 	}
 
-	w, h := m.termBody()
-	add(&m.tv.term, m.tv.id, m.area().x, m.areaH()+m.panelTop(), w, h)
+	in := m.panelInner()
+	add(&m.tv.term, m.tv.id, in.x, in.y, in.w, in.h)
 
 	return boxes, xs, ys
 }

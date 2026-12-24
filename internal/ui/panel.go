@@ -2,8 +2,6 @@ package ui
 
 import (
 	"cmp"
-	"fmt"
-	"slices"
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,8 +9,8 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// The panel under the editor, VS Code's: tabs for the Terminal and the Problems.
-// The Terminal's shells are a select in its strip, VS Code's, a + before it.
+// The panel under the editor, VS Code's: a tab for each of the Terminal's
+// shells, then the Problems.
 
 // panelTab is one of the panel's tabs.
 type panelTab int
@@ -22,104 +20,41 @@ const (
 	ptProblems
 )
 
-var (
-	panelTitles = []string{"Terminal", "Problems"}
-	panelShort  = []string{"Term", "Probs"} // a strip too narrow for the titles
-	panelIDs    = []string{"", "problems"}  // the tab a workspace keeps, proto.Terminal's Panel
+// panelIDs are the tabs as a workspace keeps the one it shows, proto.Terminal's
+// Panel.
+var panelIDs = []string{"", "problems"}
+
+// The panel's tabs that are no shell's: the Terminal before it has one, and
+// the Problems.
+const (
+	noShellTab  = "terminal"
+	problemsTab = "problems"
 )
 
-// panelChip is a tab's label in the panel's strip, x cells from its start.
-type panelChip struct {
-	tab   panelTab
-	label string
-	x, w  int
-}
+// termTabs are the panel's tabs in its top edge.
+func (m *Model) termTabs() []frameTab {
+	var tabs []frameTab
 
-// panelChips are the panel's tabs as a strip w cells wide draws them, from
-// x0: the Problems with their count; short titles where the full ones do
-// not fit before the buttons.
-func (m *Model) panelChips(x0, w int) []panelChip {
-	chips := func(titles []string, gap int) ([]panelChip, int) {
-		out, at := make([]panelChip, len(titles)), x0
+	onTerm := m.ptab == ptTerm
+	icon := icShell.s()
 
-		for i, t := range titles {
-			if panelTab(i) == ptProblems {
-				if errs, warns := m.diagCounts(); errs+warns > 0 {
-					t += " " + strconv.Itoa(errs+warns)
-				}
-			}
-
-			out[i] = panelChip{panelTab(i), t, at, ansi.StringWidth(t)}
-			at += out[i].w + gap
-		}
-
-		return out, at - gap
+	for _, s := range m.termSessions() {
+		tabs = append(tabs, frameTab{
+			id: s.ID, i: -1, icon: icon, name: ansi.Truncate(shellName(s), 16, "…"), mark: tabEnd(s.ID == m.overTab, false),
+			active: onTerm && s.ID == m.tv.id, closes: true, tip: ifElse(s.ID == m.overX, "Kill Terminal…", ""),
+		})
 	}
 
-	if out, end := chips(panelTitles, 3); end <= w-m.termBtnW() {
-		return out
+	if len(tabs) == 0 {
+		tabs = append(tabs, frameTab{id: noShellTab, i: -1, icon: icon, name: "Terminal", mark: " ", active: onTerm})
 	}
 
-	out, _ := chips(panelShort, 2)
-
-	return out
-}
-
-// panelStrip is the strip row: the tabs, the active one bold, then the
-// buttons; x0 is where the tabs start, sx and sy where the row is on screen.
-func (m *Model) panelStrip(w, x0, sx, sy int) string {
-	var left []seg
-
-	at := 0
-	for _, c := range m.panelChips(x0, w) {
-		left = append(left, sg(blank(c.x-at), plain))
-
-		st := dim
-
-		switch {
-		case c.tab == m.ptab:
-			st = bold
-		case m.overChip(c, sx, sy):
-			st = plain
-		}
-
-		left, at = append(left, sg(c.label, st)), c.x+c.w
+	name := "Problems"
+	if errs, warns := m.diagCounts(); errs+warns > 0 {
+		name += " " + strconv.Itoa(errs+warns)
 	}
 
-	btns, _ := m.actSegs(m.termButtons(), sx, sy)
-
-	return row(w, nil, left, btns...)
-}
-
-// overChip reports the mouse on chip c of a strip on screen row sy, from sx.
-func (m *Model) overChip(c panelChip, sx, sy int) bool {
-	return m.modal == nil && m.mouseY == sy && m.mouseX >= sx+c.x && m.mouseX < sx+c.x+c.w
-}
-
-// panelRule is the line under the strip, of the strip at sx, sy: marked
-// under the active tab, in a tint under the one the mouse is on, as the
-// activity bar's.
-func (m *Model) panelRule(w, x0, sx, sy int) string {
-	var marks []ruleMark
-
-	for _, c := range m.panelChips(x0, w) {
-		if hot := m.overChip(c, sx, sy); c.tab == m.ptab || hot {
-			marks = append(marks, ruleMark{c.x, c.w, c.tab == m.ptab, hot})
-		}
-	}
-
-	return ruleRow(w, marks)
-}
-
-// panelTabAt is the tab under cell x of a strip w cells wide, false for none.
-func (m *Model) panelTabAt(x, x0, w int) (panelTab, bool) {
-	for _, c := range m.panelChips(x0, w) {
-		if x >= c.x && x < c.x+c.w {
-			return c.tab, true
-		}
-	}
-
-	return 0, false
+	return layTabsOut(append(tabs, frameTab{id: problemsTab, i: -1, name: name, mark: " ", active: !onTerm}), tabRoom(m.area().w))
 }
 
 // showPanel opens the panel on tab with the keyboard in it; the Terminal
@@ -142,135 +77,85 @@ func (m *Model) showPanel(tab panelTab) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// panelStripClick is a left click at cell x of the bottom panel's strip, w
-// wide: a button runs, a tab shows.
-func (m *Model) panelStripClick(x, w int) tea.Cmd {
-	if a, ok := hit(m.termButtons(), x); ok {
-		return a.run(m)
-	}
+// panelStripMouse is a click on the panel's top edge, x cells from its first
+// tab: a tab shows, a shell's ✕ or the middle button ends it, and held it
+// moves; the right button opens the panel's menu.
+func (m *Model) panelStripMouse(x int, mo tea.Mouse) tea.Cmd {
+	t, onMark := tabAt(m.termTabs(), x)
 
-	if tab, ok := m.panelTabAt(x, panelTabX, w); ok {
-		return m.pickPanelTab(tab)
-	}
+	switch {
+	case mo.Button == tea.MouseRight:
+		return m.panelMenu()
+	case t == nil:
+		return nil
+	case t.id == problemsTab: // the list as the problems are now, which then follows them
+		m.ptab = ptProblems
 
-	return nil
-}
-
-// pickPanelTab shows tab, a click on its label: the Terminal's shell, or
-// one started.
-func (m *Model) pickPanelTab(tab panelTab) tea.Cmd {
-	m.ptab = tab
-
-	switch tab {
-	case ptTerm:
-		return m.startTerm()
-	case ptProblems: // the list as the problems are now, which then follows them
 		return m.showProblems()
+
+	case t.closes && (onMark || mo.Button == tea.MouseMiddle):
+		return m.confirmKill(t.id)
 	}
 
-	return nil
+	m.ptab = ptTerm
+	if !t.closes {
+		return m.startTerm()
+	}
+
+	m.tv.id, m.tv.scroll = t.id, 0
+	if mo.Button == tea.MouseLeft {
+		m.grabTab(stripTerm, t.id, x)
+	}
+
+	return m.fetchScreen()
 }
 
-// shellName is what runs in shell s, as the Terminal's select names it.
+// shellName is what runs in shell s, as its tab names it.
 func shellName(s proto.Session) string { return cmp.Or(s.Program, sessionName(s)) }
 
-// termSelect is the Terminal's select, VS Code's: the shell shown, as
-// "N: name ▾", "N ▾" in a strip too narrow for the name; "" with none.
-func (m *Model) termSelect() string {
-	ts := m.termSessions()
-
-	i := slices.IndexFunc(ts, func(s proto.Session) bool { return s.ID == m.tv.id })
-	if i < 0 {
-		return ""
-	}
-
-	if m.termW() < 60 {
-		return fmt.Sprintf("%d ▾", i+1)
-	}
-
-	return fmt.Sprintf("%d: %s ▾", i+1, ansi.Truncate(shellName(ts[i]), 16, "…"))
-}
-
-// termPick is the select's list at the pointer: every shell, the one shown
-// checked, then a new one and killing the one shown.
-func (m *Model) termPick() tea.Cmd {
-	var items []item
-
-	for i, s := range m.termSessions() {
-		id := s.ID
-		items = append(items, item{
-			label: fmt.Sprintf("%d: %s", i+1, shellName(s)), hint: ifElse(id == m.tv.id, "✓", ""),
-			run: func(m *Model) tea.Cmd { m.tv.id, m.tv.scroll = id, 0; return m.fetchScreen() },
-		})
-	}
-
-	return m.menuOf(menuGroups(items, []item{
-		{label: "New Terminal", hint: "^⇧`", run: func(m *Model) tea.Cmd { return m.newTerm() }},
-		{label: "Kill Terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(m.tv.id) }},
-	}), m.mouseX, m.mouseY+1)
-}
-
-// panelOrigin is the screen cell of the panel body's top left, and its size;
-// ok is false while the panel is not shown.
-func (m *Model) panelOrigin() (x, y, w, h int, ok bool) {
-	n := m.termRows()
-	if n == 0 {
-		return 0, 0, 0, 0, false
-	}
-
+// termBox is where the panel is, its frame included.
+func (m *Model) termBox() box {
 	a := m.area()
 
-	return a.x, a.h + m.panelTop(), a.w, n - m.panelTop(), true
+	return box{a.x, a.h, a.w, m.termRows()}
 }
+
+// panelInner is what the panel shows, inside its frame: a shell keeps a blank
+// column before it, as a session does.
+func (m *Model) panelInner() box { return m.termBox().inside(b2i(m.ptab == ptTerm)) }
 
 // panelHover is the panel body's cell under the mouse; ok is false while it
 // is elsewhere, or a modal is over it.
 func (m *Model) panelHover() (x, y int, ok bool) {
-	x0, y0, w, h, shown := m.panelOrigin()
-	x, y = m.mouseX-x0, m.mouseY-y0
+	in := m.panelInner()
+	x, y = m.mouseX-in.x, m.mouseY-in.y
 
-	return x, y, shown && m.modal == nil && x >= 0 && x < w && y >= 0 && y < h
+	return x, y, m.termRows() > 0 && m.modal == nil && x >= 0 && x < in.w && y >= 0 && y < in.h
 }
 
 // panelBody is the panel's body for its tab, w by h.
 func (m *Model) panelBody(w, h int) []string {
-	switch m.ptab {
-	case ptProblems:
-		return m.peekBody(m.probs, "No problems have been detected in the workspace.", w, h)
-	case ptTerm:
+	switch {
+	case m.ptab == ptTerm:
+		return m.termScreen(w, h)
+	case m.probs != nil:
+		return m.probs.view(m, w, h)
 	}
 
-	return m.termScreen(w, h)
-}
-
-// peekBody is a peek's list in the panel, or what says there is none.
-func (m *Model) peekBody(pk *peek, none string, w, h int) []string {
-	if pk == nil {
-		out := []string{row(w, nil, []seg{sg("  "+none, dim)})}
-		for len(out) < h {
-			out = append(out, blank(w))
-		}
-
-		return out[:max(h, 0)]
-	}
-
-	return pk.view(m, w, h)
+	return []string{row(w, nil, []seg{sg("  No problems have been detected in the workspace.", dim)})}
 }
 
 // panelMouse is a mouse event at body cell (x, y) of the panel.
 func (m *Model) panelMouse(msg tea.MouseMsg, x, y int) tea.Cmd {
-	switch m.ptab {
-	case ptProblems:
-		if m.probs != nil {
-			return m.probs.mouse(m, msg, x, y)
-		}
-
-		return nil
-
-	case ptTerm:
+	if m.ptab == ptTerm {
+		return m.termPanelMouse(msg, x, y)
 	}
 
-	return m.termPanelMouse(msg, x, y)
+	if m.probs == nil {
+		return nil
+	}
+
+	return m.probs.mouse(m, msg, x, y)
 }
 
 // panelKey is a key with the keyboard in the panel: the shell's on the
@@ -292,7 +177,8 @@ func (m *Model) panelKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// panelMenu is the strip's ⋮: what the tab offers, then the panel.
+// panelMenu is a right click on the panel's tabs: what the one in front
+// offers, then the panel.
 func (m *Model) panelMenu() tea.Cmd {
 	var tab []item
 

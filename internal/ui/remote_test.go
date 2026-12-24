@@ -62,17 +62,6 @@ func TestHostSessions(t *testing.T) {
 		return -1
 	}
 
-	// A host's heading has its buttons where they are drawn, after the
-	// host's name: the pointer over one lights that one.
-	m.side, m.focus = viewAgents, onSide
-	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agProject && r.project == "box:/srv/tool" })
-	acts := m.ag.actions(m, m.ag.rows(m)[m.ag.l.sel], m.st.Width)
-	line := strings.Split(checkWidths(t, m), "\n")[lineOf("remote-two")-1]
-
-	if at := strings.Index(line, acts[0].label()); at < 0 || ansi.StringWidth(line[:at]) != acts[0].x {
-		t.Fatalf("the first button is drawn apart from where it is hit, x %d: %q", acts[0].x, line)
-	}
-
 	if strings.Contains(out, thisMachine) {
 		t.Fatalf("a host's sessions are not among this machine's, on top:\n%s", out)
 	}
@@ -86,7 +75,7 @@ func TestHostSessions(t *testing.T) {
 	}
 
 	m.wss = append(m.wss, proto.Workspace{Path: "box:/srv/idle", Project: "box:/srv/idle", Branch: "main", Main: true}) // no session: not on top
-	m.ag.reveal(m, "box:/srv/idle")
+	m.ag.reveal(m, m.ag.selected(m), "box:/srv/idle")
 
 	if r := m.ag.selected(m); r == nil || r.ws.Path != "box:/srv/idle" {
 		t.Fatalf("a switch to a host's project with no session selects %+v", r)
@@ -382,8 +371,8 @@ func TestMovedSessionFollowed(t *testing.T) {
 }
 
 // TestHostSessionMarked: a host's session says its machine outside Sessions
-// too, where its project's name would be this machine's as well: the frame
-// title, its tab, quick open's Sessions tree and its recent sessions.
+// too, where its project's name would be this machine's as well: its tab,
+// quick open's Sessions tree and its recent sessions.
 func TestHostSessionMarked(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	m.st.Settings.Hosts = []string{"box"}
@@ -394,16 +383,16 @@ func TestHostSessionMarked(t *testing.T) {
 
 	_ = m.switchSession("box:r1")
 
-	if title := m.mainTitle(); !strings.HasSuffix(title, " · @ box") {
-		t.Fatalf("the frame title of box's session: %q", title)
+	if edge := topEdge(m); !strings.Contains(edge, "@ remote-one") {
+		t.Fatalf("box's session's tab on the top edge: %q", edge)
 	}
 
-	if label, _ := m.sessLabel(m.sessions[len(m.sessions)-1], false, 40); !strings.Contains(label, "@ remote-one") {
-		t.Fatalf("box's session's tab: %q", label)
+	if tab := m.sessTab(m.sessions[len(m.sessions)-1], false, 40); !strings.Contains(tab.label(), "@ remote-one") {
+		t.Fatalf("box's session's tab: %q", tab.label())
 	}
 
-	if label, _ := m.sessLabel(m.sessions[0], false, 40); strings.Contains(label, "@") {
-		t.Fatalf("a session here is marked: %q", label)
+	if tab := m.sessTab(m.sessions[0], false, 40); strings.Contains(tab.label(), "@") {
+		t.Fatalf("a session here is marked: %q", tab.label())
 	}
 
 	t.Chdir(t.TempDir())
@@ -416,8 +405,8 @@ func TestHostSessionMarked(t *testing.T) {
 
 	_ = m.switchSession(m.sessions[0].ID)
 
-	if title := m.mainTitle(); strings.Contains(title, "@") {
-		t.Fatalf("the frame title of a session here: %q", title)
+	if edge := topEdge(m); strings.Contains(edge, "@") {
+		t.Fatalf("the top edge of a session here: %q", edge)
 	}
 
 	var projects []string

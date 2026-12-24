@@ -44,8 +44,8 @@ func refreshUsage() tea.Cmd {
 }
 
 // hasUsage reports limits to show: usage is on and the daemon knows an
-// account. The palette opens the Usage page then, and the status bar has its
-// chip.
+// account. The palette opens the Usage page then, and the status row has its
+// limits.
 func (m *Model) hasUsage() bool { return m.st.Settings.Usage && len(m.usage.Accounts) > 0 }
 
 // accountAt is the index in Usage.Accounts of agent's account that env
@@ -261,9 +261,10 @@ func until(t, now time.Time) string {
 	return fmt.Sprintf("%dm", mins)
 }
 
-// usageChip is the status bar's account new sessions start with, of the agent
-// in view or else the first known: its name and fullest limit, colored as the
-// limit nears. agent is whose it is, for offerChip.
+// usageChip is what the status bar says of the account new sessions start
+// with, of the agent in view or else the first known: how much of each of the
+// plan's limits is used, colored as it nears. agent is whose it is, for
+// offerChip.
 func (m *Model) usageChip() (chip []seg, agent string) {
 	if !m.hasUsage() {
 		return nil, ""
@@ -287,7 +288,17 @@ func (m *Model) usageChip() (chip []seg, agent string) {
 		return nil, ""
 	}
 
-	return []seg{sg(fmt.Sprintf(" %s %s %.0f%% ", agent, a.Name, peak), levelStyle(peak, fg(pal.descFg)))}, agent
+	limits := slices.DeleteFunc(slices.Clone(a.Limits), func(l proto.Limit) bool { return l.Model != "" || l.Pool != "" })
+	if len(limits) == 0 { // agy's pools: the fullest of them stands for all
+		limits = []proto.Limit{{Window: agent, Percent: peak}}
+	}
+
+	for _, l := range limits {
+		window := ifElse(l.Window == "7d", "week", l.Window)
+		chip = append(chip, sg(fmt.Sprintf(" %s %.0f%% ", window, l.Percent), levelStyle(l.Percent, dim)), sg(" ", dim))
+	}
+
+	return chip[:len(chip)-1], agent
 }
 
 // offerChip is the profile of agent with room the daemon offers, which a
@@ -535,33 +546,45 @@ func planOf(a proto.Account) string {
 	return strings.TrimSpace(cmp.Or(planNames[a.Agent], a.Agent) + " " + a.Plan)
 }
 
-// rows are the page's, and the cells they take of w: when the limits were
-// measured, then a block per account, a blank line between two.
-func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
-	accounts := u.accounts(m)
-	if len(accounts) == 0 || !m.st.Settings.Usage {
-		return []pgRow{{}, {left: []seg{sg("  No plan limits known: usage is off, or no agent with a plan is signed in.", dim)}}}, w
-	}
-
-	count, solo := map[string]int{}, map[string]bool{}
-
+// title is when the limits were measured last, and whether a session at one
+// goes on in another account.
+func (u *usagePage) title(m *Model) string {
 	var checked time.Time
 
-	for _, a := range accounts {
-		count[a.Agent]++
-		solo[a.Agent] = count[a.Agent] == 1
-
+	for _, a := range u.accounts(m) {
 		if a.Checked.After(checked) {
 			checked = a.Checked
 		}
 	}
 
+	auto := ifElse(m.st.Settings.Switch == "auto", "switches automatically", "")
+	if checked.IsZero() {
+		return auto
+	}
+
+	return strings.TrimSpace(auto + "  updated " + ago(checked))
+}
+
+// rows are the page's, and the cells they take of w: a block per account, a
+// blank line between two.
+func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
+	accounts := u.accounts(m)
+	if len(accounts) == 0 || !m.st.Settings.Usage {
+		return []pgRow{{left: []seg{sg("  No plan limits known: usage is off, or no agent with a plan is signed in.", dim)}}}, w
+	}
+
+	count, solo := map[string]int{}, map[string]bool{}
+
+	for _, a := range accounts {
+		count[a.Agent]++
+		solo[a.Agent] = count[a.Agent] == 1
+	}
+
 	c := u.cols(accounts, solo, w)
 	cw := min(4+c.nameW+4+c.poolW+c.windowW+2+c.meterW+usRight, w)
 
-	head := []string{ifElse(m.st.Settings.Switch == "auto", "switches automatically", ""), strings.TrimSuffix("updated "+ago(checked), "updated ")}
-	head = slices.DeleteFunc(head, func(s string) bool { return s == "" })
-	rows := []pgRow{{right: []seg{sg(strings.Join(head, " · "), dim)}}}
+	var rows []pgRow
+
 	ticks := false
 
 	for i, a := range accounts {
@@ -620,7 +643,7 @@ func (u *usagePage) block(m *Model, a proto.Account, solo bool, c usCols, cw int
 			}
 
 			r.left = append(r.left, sg(pad(name, c.poolW, false), plain), sg(pad(l.lim.Window, c.windowW, false)+"  ", dim))
-			r.left = append(r.left, limitMeter(c.meterW, l.lim.Percent, l.ticks, fg(pal.accent))...)
+			r.left = append(r.left, limitMeter(c.meterW, l.lim.Percent, l.ticks, plain)...)
 			r.right = []seg{
 				sg(fmt.Sprintf("%6.0f%%", l.lim.Percent), levelStyle(l.lim.Percent, plain)),
 				sg(pad(until(l.lim.Resets, now), usReset, true), dim),
@@ -778,7 +801,7 @@ func (u *usagePage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 }
 
 func (u *usagePage) hints() string {
-	return " ⏎ use for new sessions  a switch automatically  r refresh  esc close"
+	return "⏎ use for new sessions  a switch automatically  r refresh  esc close"
 }
 
 // usageItems are the palette's Usage commands.

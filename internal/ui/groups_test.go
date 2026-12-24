@@ -149,10 +149,6 @@ func TestEvenPair(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestGroupFrame: the active group's content is framed in a shade of the
-// accent, from the rule under its strip to the row under the group, by the
-// dividers and a column's edge beside it; a click moves the frame, and a group
-// drawn alone has none.
 // TestScreenEventFetchesEveryGroup: a session in a group without the keyboard
 // goes on drawing; a session in no group asks for nothing.
 func TestScreenEventFetchesEveryGroup(t *testing.T) {
@@ -172,101 +168,75 @@ func TestScreenEventFetchesEveryGroup(t *testing.T) {
 	}
 }
 
-// TestGroupHoverFrame: in a split the group under the pointer is framed
-// thin, the focused one keeping its heavy frame, the corners they share
-// joining the two.
-func TestGroupHoverFrame(t *testing.T) {
-	m := groupsModel(t)
-	press(m, `ctrl+\`) // .env on the right, with the keyboard
-
-	ps := m.grid.leaves()
-	l, r := ps[0].boxIn(m.area()), ps[1].boxIn(m.area())
-	corners := func() string { // the left group's frame: its corners, the rule under its strip
-		frame := strings.Split(ansi.Strip(m.View().Content), "\n")
-		top, bottom := l.y+m.stripH()-1, l.y+l.h
-
-		return ansi.Cut(frame[top], l.x-1, l.x) + ansi.Cut(frame[top], r.x-1, r.x) + ansi.Cut(frame[bottom], l.x-1, l.x) + ansi.Cut(frame[bottom], r.x-1, r.x) + ansi.Cut(frame[top], r.x-3, r.x-2)
-	}
-
-	if c := corners(); strings.ContainsAny(c, "┌└") {
-		t.Fatalf("the left group is framed before the pointer is over it: %q", c)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: l.x + 2, Y: l.y + 5})
-
-	if c := corners(); c != "┌┲└┺─" {
-		t.Fatalf("the hovered group is framed thin, joined to the focused one's heavy frame: %q", c)
-	}
-
-	checkWidths(t, m)
-
-	m.Update(tea.MouseMotionMsg{X: r.x + 2, Y: r.y + 5})
-
-	if c := corners(); strings.ContainsAny(c, "┌└") {
-		t.Fatalf("the left group stays framed after the pointer left it: %q", c)
-	}
-}
-
+// TestGroupFrame: each group is framed, the one with the keyboard heavy in
+// the focus color and the others thin; a click moves the heavy frame, the
+// terminal panel takes it under them, and a group drawn alone keeps it.
 func TestGroupFrame(t *testing.T) {
 	m := groupsModel(t)
 	press(m, `ctrl+\`) // .env on the right, with the keyboard
 
 	ps := m.grid.leaves()
 	l, r := ps[0].boxIn(m.area()), ps[1].boxIn(m.area())
-	framedFrom := func(y int) int { // the first column of the frame in row y, -1 for none
+	lit := func(y int) int { // the first column in the focus color in row y, -1 for none
 		line := strings.Split(m.View().Content, "\n")[y]
 
-		i := strings.Index(line, fgParams(pal.sashHover))
+		i := strings.Index(line, fgParams(pal.focusBorder))
 		if i < 0 {
 			return -1
 		}
 
 		return ansi.StringWidth(line[:strings.LastIndex(line[:i], "\x1b")])
 	}
+	glyphs := func(b box) string { // the frame's corners, then its sides and bottom
+		rows := strings.Split(ansi.Strip(m.View().Content), "\n")
+		cell := func(x, y int) string { return ansi.Cut(rows[y], x, x+1) }
+		right, bottom := b.x+b.w-1, b.y+b.h-1
 
-	if x, d := framedFrom(r.y+1), framedFrom(r.y+5); x != r.x-1 || d != r.x-1 {
-		t.Fatalf("the right group framed from the divider: rule from %d, divider at %d, want %d", x, d, r.x-1)
+		return cell(b.x, b.y) + cell(right, b.y) + cell(b.x, bottom) + cell(right, bottom) + cell(b.x, b.y+5) + cell(right, b.y+5) + cell(b.x+1, bottom)
 	}
 
-	frame := strings.Split(ansi.Strip(m.View().Content), "\n")
-	if rule, div := ansi.Cut(frame[r.y+1], r.x+1, r.x+2), ansi.Cut(frame[r.y+5], r.x-1, r.x); rule != "━" || div != "┃" {
-		t.Fatalf("the frame is heavy: rule %q, divider %q", rule, div)
+	const heavy, thin = "┏┓┗┛┃┃━", "╭╮╰╯││─"
+
+	if a, b := glyphs(l), glyphs(r); a != thin || b != heavy {
+		t.Fatalf("the focused group alone is framed heavy: left %q, right %q", a, b)
 	}
 
-	bottom := r.y + r.h
-
-	corners := []string{ansi.Cut(frame[r.y+1], r.x-1, r.x), ansi.Cut(frame[bottom], r.x-1, r.x), ansi.Cut(frame[bottom], r.x+1, r.x+2)}
-	if strip := ansi.Cut(frame[r.y], r.x-1, r.x); strings.Join(corners, "") != "┏┗━" || strip != "│" {
-		t.Fatalf("the frame closes around the content, under the strip: %q, beside the strip %q", corners, strip)
+	if x := lit(r.y + 5); x != r.x {
+		t.Fatalf("the focus color starts at the right group's frame: %d, want %d", x, r.x)
 	}
 
 	checkWidths(t, m)
 
-	press(m, "ctrl+`") // the same bottom on the panel's border
+	press(m, "ctrl+`") // the panel under the groups takes the keyboard
 	checkWidths(t, m)
 
 	if m.termRows() == 0 {
 		t.Fatal("no panel opened")
 	}
 
-	frame = strings.Split(ansi.Strip(m.View().Content), "\n")
-	if bottom = m.areaH(); ansi.Cut(frame[bottom], r.x-1, r.x) != "┗" || ansi.Cut(frame[bottom], r.x+1, r.x+2) != "━" {
-		t.Fatalf("the panel's border closes the frame: %q", frame[bottom])
+	r = ps[1].boxIn(m.area())
+	if got, term := glyphs(r), ansi.Cut(strings.Split(ansi.Strip(m.View().Content), "\n")[m.areaH()], r.x-r.w, r.x-r.w+1); got != thin || term != "┏" {
+		t.Fatalf("both groups thin over the panel's heavy frame: right %q, the panel's corner %q", got, term)
 	}
 
 	press(m, "ctrl+`")
 
+	r = ps[1].boxIn(m.area())
 	click(m, l.x+5, l.y+5, tea.MouseLeft)
 
-	if x := framedFrom(l.y + 1); x != l.x-1 {
-		t.Fatalf("a click frames the left group from the Explorer's edge: rule from %d, want %d", x, l.x-1)
+	if a, b := glyphs(l), glyphs(r); a != heavy || b != thin {
+		t.Fatalf("a click moves the heavy frame left: left %q, right %q", a, b)
+	}
+
+	if x := lit(l.y + 5); x != l.x {
+		t.Fatalf("a click frames the left group: focus color from %d, want %d", x, l.x)
 	}
 
 	fire(m, m.toggleMaxGroup())
 	checkWidths(t, m)
 
-	if x := framedFrom(l.y + 1); x != -1 {
-		t.Fatalf("a group drawn alone has no frame: from %d", x)
+	if got := glyphs(m.area()); got != heavy {
+		t.Fatalf("a group drawn alone is framed over the whole area: %q", got)
 	}
 }
 
@@ -279,9 +249,9 @@ func TestDragTabToGroup(t *testing.T) {
 
 	ps := m.grid.leaves()
 	left, right := ps[0].boxIn(m.area()), ps[1].boxIn(m.area())
-	tab := m.editorTabs(m.mainW())[0]
+	tab := m.editorTabs()[0]
 
-	m.Update(tea.MouseClickMsg{X: right.x + tab.x + 1, Y: right.y, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: right.y, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: left.x + left.w/2, Y: left.y + left.h/2, Button: tea.MouseLeft})
 
 	out := checkWidths(t, m)
@@ -301,13 +271,13 @@ func TestDragTabToGroup(t *testing.T) {
 
 	// Onto the bottom edge: a group under it.
 	a := m.area()
-	tab = m.editorTabs(m.mainW())[1]
-	m.Update(tea.MouseClickMsg{X: a.x + tab.x + 1, Y: a.y, Button: tea.MouseLeft})
+	tab = m.editorTabs()[1]
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: a.x + a.w/2, Y: a.y + a.h - 2, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: a.x + a.w/2, Y: a.y + a.h - 2, Button: tea.MouseLeft})
 
-	if ps := m.grid.leaves(); len(ps) != 2 || m.grid.row || m.cur != ps[1] || m.mainY() == 0 {
-		t.Fatalf("split down: %d groups, row %v, below %v", len(ps), m.grid.row, m.mainY())
+	if ps := m.grid.leaves(); len(ps) != 2 || m.grid.row || m.cur != ps[1] || m.stripY() == 0 {
+		t.Fatalf("split down: %d groups, row %v, below %v", len(ps), m.grid.row, m.stripY())
 	}
 
 	checkWidths(t, m)
@@ -351,8 +321,8 @@ func TestDragTabUnderAllGroups(t *testing.T) {
 	// README.md, its group's only tab: the group goes, the row stays.
 	fire(m, m.focusGroupN(0))
 
-	tab := m.editorTabs(m.mainW())[0]
-	m.Update(tea.MouseClickMsg{X: m.mainX() + tab.x + 1, Y: m.mainY(), Button: tea.MouseLeft})
+	tab := m.editorTabs()[0]
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseLeft})
 
 	if out := checkWidths(t, m); !strings.Contains(out, "New Row") || m.drag.drop.rc != (rect{a.x, a.w}) {
@@ -378,13 +348,13 @@ func TestDragTabUnderAllGroups(t *testing.T) {
 func TestMotionFrames(t *testing.T) {
 	m := groupsModel(t)
 	a := m.area()
-	tab := m.editorTabs(m.mainW())[0]
+	tab := m.editorTabs()[0]
 
 	defer func(g time.Duration) { motionGap = g }(motionGap)
 
 	motionGap = time.Hour
 
-	m.Update(tea.MouseClickMsg{X: a.x + tab.x + 1, Y: a.y, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	before := checkWidths(t, m)
 
 	_, cmd := m.Update(tea.MouseMotionMsg{X: a.x + a.w/2, Y: a.y + a.h/2, Button: tea.MouseLeft})
@@ -416,9 +386,9 @@ func TestMotionFrames(t *testing.T) {
 func TestDragBase(t *testing.T) {
 	m := groupsModel(t)
 	a := m.area()
-	tab := m.editorTabs(m.mainW())[0]
+	tab := m.editorTabs()[0]
 
-	m.Update(tea.MouseClickMsg{X: a.x + tab.x + 1, Y: a.y, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	checkWidths(t, m)
 
 	b := m.base
@@ -478,8 +448,8 @@ func TestDragOnlyTab(t *testing.T) {
 	m := groupsModel(t)
 	fire(m, m.closeEditor(0)) // .env alone
 
-	a, tab := m.area(), m.editorTabs(m.mainW())[0]
-	m.Update(tea.MouseClickMsg{X: a.x + tab.x + 1, Y: a.y, Button: tea.MouseLeft})
+	a, tab := m.area(), m.editorTabs()[0]
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: a.x + a.w - 2, Y: a.y + a.h/2, Button: tea.MouseLeft})
 
 	if out := checkWidths(t, m); strings.Contains(out, "Split Right") || m.drag.drop != nil {
@@ -546,22 +516,18 @@ func TestGroupsRestore(t *testing.T) {
 		t.Fatalf("restored: %d groups, front %q", len(ps), m.pv.path)
 	}
 
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 40})
+	m.Update(tea.WindowSizeMsg{Width: 39, Height: 40})
 
-	if m.tiled() || m.mainW() != m.area().w {
-		t.Fatalf("too narrow for two: the focused group alone, %d of %d", m.mainW(), m.area().w)
+	if m.tiled() || m.boxOf(m.cur) != m.area() {
+		t.Fatalf("too narrow for two: the focused group alone, %+v of %+v", m.boxOf(m.cur), m.area())
 	}
 
 	checkWidths(t, m)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	fire(m, m.toggleMaxGroup())
 
-	if m.tiled() || !m.maxed || !m.st.Editors[m.ws].Max {
+	if m.tiled() || !m.maxed || !m.st.Editors[m.ws].Max || m.boxOf(m.cur) != m.area() {
 		t.Fatal("maximized: the focused group alone, saved")
-	}
-
-	if strip := ansi.Strip(m.editorStrip(m.mainW())); !strings.Contains(strip, icRestore.s()) {
-		t.Fatalf("the strip restores: %q", strip)
 	}
 }
 
@@ -598,14 +564,13 @@ func TestSessionInGroup(t *testing.T) {
 	}
 }
 
-// TestGroupAlert: a group whose session waits for an answer is framed in the
-// error's color, the Explorer's edge beside it too; without the keyboard the
-// frame pulses until the group is focused, then stays steady.
+// TestGroupAlert: a group whose session waits for an answer is framed heavy
+// in the error's color; without the keyboard the frame pulses until the group is focused, then stays steady.
 func TestGroupAlert(t *testing.T) {
 	m := groupsModel(t)
 	m.st.Settings.SessHi = "tint"
 	m.switchSession("s1")
-	fire(m, m.moveEditor(sideLeft)) // s1 on the left, beside the Explorer
+	fire(m, m.moveEditor(sideLeft)) // s1 on the left
 
 	ps := m.grid.leaves()
 	l := ps[0].boxIn(m.area())
@@ -620,17 +585,20 @@ func TestGroupAlert(t *testing.T) {
 
 	m.Update(sessionsMsg(ss))
 
-	red := fgParams(pal.errc)
-	framed := func() (edge, div bool) {
-		rows := strings.Split(m.View().Content, "\n")
-		at := func(x int) bool {
-			pre := ansi.Cut(rows[5], 0, x+1)
-			i := strings.LastIndex(pre, "\x1b[3")
+	edge := "\x1b[" + fgParams(pal.errc) + "m" + heavyEdges.side
+	framed := func() (left, right bool) {
+		line := strings.Split(m.View().Content, "\n")[5]
 
-			return i >= 0 && strings.HasPrefix(pre[i+2:], red)
+		for x, rest := 0, line; ; {
+			before, after, ok := strings.Cut(rest, edge)
+			if !ok {
+				return left, right
+			}
+
+			x += ansi.StringWidth(before)
+			left, right = left || x == l.x, right || x == l.x+l.w-1
+			x, rest = x+1, after
 		}
-
-		return at(l.x - 1), at(l.x + l.w)
 	}
 
 	if !m.blinking {
@@ -641,7 +609,7 @@ func TestGroupAlert(t *testing.T) {
 		m.Update(blinkMsg{})
 
 		if e, d := framed(); e != on || d != on {
-			t.Fatalf("beat %d: the Explorer's edge red %v, the divider red %v, want %v", i, e, d, on)
+			t.Fatalf("beat %d: the left edge red %v, the right one %v, want %v", i, e, d, on)
 		}
 	}
 
@@ -649,7 +617,7 @@ func TestGroupAlert(t *testing.T) {
 	m.Update(blinkMsg{})
 
 	if e, d := framed(); !e || !d || m.blinking {
-		t.Fatalf("focused, the frame stays red, steady: edge %v, divider %v, pulsing %v", e, d, m.blinking)
+		t.Fatalf("focused, the frame stays red, steady: left %v, right %v, pulsing %v", e, d, m.blinking)
 	}
 }
 
@@ -677,7 +645,7 @@ func TestSessionBehindFiles(t *testing.T) {
 	}
 }
 
-// TestSessionTabBesideFile: a session's tab stays on a strip its name is too
+// TestSessionTabBesideFile: a session's tab stays on a top edge its name is too
 // long for: the name is cut, the tip keeps it whole, short names keep their
 // width, and the files give way only when the cut would leave too little.
 func TestSessionTabBesideFile(t *testing.T) {
@@ -685,6 +653,8 @@ func TestSessionTabBesideFile(t *testing.T) {
 
 	m := testModelSized(t, 200, 40)
 	drainInputs(m)
+
+	m.hidden, m.focus = true, onMain // the tabs have the whole window
 
 	m.Update(sessionsMsg{
 		{SessionSpec: proto.SessionSpec{ID: "long", Workspace: m.ws, Agent: "shell", Name: long}, Status: "idle"},
@@ -697,7 +667,7 @@ func TestSessionTabBesideFile(t *testing.T) {
 		files  []string
 		active string // a file or a session
 		sess   []string
-		first  bool // the sessions moved before the files
+		first  bool // the sessions before the files, as opened; else moved behind them
 		want   []string
 	}{
 		{name: "beside the file", room: 32, files: []string{"README.md"}, active: "README.md", sess: []string{"long"}, want: []string{"README.md", "long"}},
@@ -726,11 +696,19 @@ func TestSessionTabBesideFile(t *testing.T) {
 				m.sess, m.preview = tt.active, false
 			}
 
-			if tt.first {
-				m.sessAfter = map[string][]string{tt.sess[0]: {}}
+			if !tt.first {
+				for _, id := range tt.sess {
+					m.moveSessTab(id, m.editors)
+				}
 			}
 
-			tabs := m.editorTabs(tt.room + ifElse(m.showsSession(), m.sessBtnW(), m.stripBtnW()) + tabPlusW)
+			m.Update(tea.WindowSizeMsg{Width: tt.room + 2*firstTab, Height: 40})
+
+			if got := tabRoom(m.boxOf(m.cur).w); got != tt.room {
+				t.Fatalf("the top edge has %d cells for tabs, want %d", got, tt.room)
+			}
+
+			tabs := m.editorTabs()
 
 			var got []string
 
@@ -741,16 +719,16 @@ func TestSessionTabBesideFile(t *testing.T) {
 					got = append(got, x.id)
 				}
 
-				if x.x+x.w+tabGap > tt.room {
-					t.Fatalf("%q ends past the strip's %d: %d+%d", x.label, tt.room, x.x, x.w)
+				if x.x+x.w > tt.room {
+					t.Fatalf("%q ends past the tabs' %d: %d+%d", x.name, tt.room, x.x, x.w)
 				}
 
-				if x.id == "short" && !strings.Contains(x.label, "ab") {
-					t.Fatalf("a short name is not cut: %q", x.label)
+				if x.id == "short" && !strings.Contains(x.name, "ab") {
+					t.Fatalf("a short name is not cut: %q", x.name)
 				}
 
-				if whole := strings.Contains(x.label, long); x.id == "long" && whole != (tt.active == "long") {
-					t.Fatalf("whole only in front, %q: %q", tt.active, x.label)
+				if whole := strings.Contains(x.name, long); x.id == "long" && whole != (tt.active == "long") {
+					t.Fatalf("whole only in front, %q: %q", tt.active, x.name)
 				}
 
 				if x.id == "long" && tt.active != "long" && x.tip != long {
@@ -763,8 +741,8 @@ func TestSessionTabBesideFile(t *testing.T) {
 			}
 
 			if tt.name == "beside the file" || tt.name == "a short name stays" {
-				if last := tabs[len(tabs)-1]; last.x+last.w+tabGap != tt.room {
-					t.Fatalf("the long name takes what is left: ends at %d of %d", last.x+last.w+tabGap, tt.room)
+				if last := tabs[len(tabs)-1]; last.x+last.w != tt.room {
+					t.Fatalf("the long name takes what is left: ends at %d of %d", last.x+last.w, tt.room)
 				}
 			}
 		})
@@ -790,7 +768,7 @@ func TestCloseIdleGroup(t *testing.T) {
 	}
 }
 
-// TestSplitSessions: a worktree's Split Sessions in Spaces puts each of its
+// TestSplitSessions: a worktree's Split Sessions in Sessions' menu puts each of its
 // sessions in a group of its own, side by side and as wide as each other,
 // the files of both groups open before in the first, which takes the keyboard.
 func TestSplitSessions(t *testing.T) {
@@ -807,14 +785,20 @@ func TestSplitSessions(t *testing.T) {
 
 	rows := m.ag.rows(m)
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.shows(m.ws) })
-	acts := m.ag.actions(m, rows[i], 40)
+	m.ag.l.sel = i
+	items := m.ag.items(m)
 
-	j := slices.IndexFunc(acts, func(a rowAction) bool { return a.g == icSplitAll })
+	j := slices.IndexFunc(items, func(it item) bool { return it.label == "Split Sessions" })
 	if j < 0 {
-		t.Fatalf("the worktree with three sessions has Split Sessions: %+v", acts)
+		var labels []string
+		for _, it := range items {
+			labels = append(labels, it.label)
+		}
+
+		t.Fatalf("row %+v of the worktree with three sessions has Split Sessions: %q", rows[i].kind, labels)
 	}
 
-	fire(m, acts[j].run(m))
+	fire(m, items[j].run(m))
 
 	ps := m.grid.leaves()
 
@@ -969,9 +953,9 @@ func TestDragSessionOntoSession(t *testing.T) {
 
 	ps[0].g.tabs = nil
 	l, r := ps[0].boxIn(m.area()), ps[1].boxIn(m.area())
-	tab := m.editorTabs(m.mainW())[0]
+	tab := m.editorTabs()[0]
 
-	m.Update(tea.MouseClickMsg{X: r.x + tab.x + 1, Y: r.y, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: r.y, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: l.x + l.w/2, Y: l.y + l.h/2, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: l.x + l.w/2, Y: l.y + l.h/2, Button: tea.MouseLeft})
 

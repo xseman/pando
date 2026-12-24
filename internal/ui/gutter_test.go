@@ -170,7 +170,7 @@ func TestQuickDiff(t *testing.T) {
 	}
 	gutter()
 
-	x, y := m.mainX(), 1+m.stripH()+1 // the mark of line 2, B, in the gutter's first column
+	x, y := m.mainX(), m.mainY()+1 // the mark of line 2, B, in the gutter's first column
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if !strings.Contains(ansi.Strip(m.View().Content), "▌2   B") {
@@ -259,7 +259,7 @@ func TestFileScrollbarChanges(t *testing.T) {
 	b, vis := m.pv.bar(m), m.pv.rows(m.pvW())
 	y := b.slotOf(slices.IndexFunc(vis, func(vr vrow) bool { return vr.line == 90 })) / barSlots
 	cell := func() string { // the scrollbar's cell on row y
-		row := strings.Split(m.View().Content, "\n")[1+m.stripH()+y]
+		row := strings.Split(m.View().Content, "\n")[m.mainY()+y]
 		return ansi.Cut(row, m.mainX()+m.pvW(), m.mainX()+m.pvW()+1)
 	}
 
@@ -271,7 +271,7 @@ func TestFileScrollbarChanges(t *testing.T) {
 		t.Fatalf("the change is marked on the scrollbar: %q", cell())
 	}
 
-	click(m, m.mainX()+m.pvW(), 1+m.stripH()+y, tea.MouseLeft)
+	click(m, m.mainX()+m.pvW(), m.mainY()+y, tea.MouseLeft)
 
 	if m.pv.at().line != 90 {
 		t.Fatalf("a click on its mark goes to the change: line %d", m.pv.at().line)

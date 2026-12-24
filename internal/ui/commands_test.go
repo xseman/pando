@@ -87,13 +87,13 @@ func TestBranchPicker(t *testing.T) {
 	// The selected ref shows its detail row, which keeps it selected under the mouse.
 	feat := slices.IndexFunc(got, func(l string) bool { return strings.HasSuffix(l, " feat") })
 	x, y, _, _, _ := m.modal.rect(m)
-	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 2 + feat})
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + m.modal.head() + feat})
 
 	if got := labels(m); m.modal.l.sel != feat || !strings.HasPrefix(got[feat+1], "Ann • ") {
 		t.Fatalf("hovering feat: sel=%d want %d, %v", m.modal.l.sel, feat, got)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 2 + feat + 1})
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + m.modal.head() + feat + 1})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 
@@ -448,12 +448,24 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked", Attention: true})
 	showView(m, viewAgents)
 
-	out := checkWidths(t, m)
-	for _, want := range []string{"▾ × " + filepath.Base(m.ws) + "  ⌂ main", "├─ × claude", "└─ ○ codex"} { // the project carries its most demanding session, and its only checkout
-		if !strings.Contains(out, want) {
-			t.Fatalf("agents tree lacks %q:\n%s", want, out)
-		}
+	row := func(i int) string {
+		checkWidths(t, m)
+		return strings.TrimRight(ansi.Strip(m.ag.lines(m, 30, 3)[i]), " ")
 	}
+
+	name := " " + filepath.Base(m.ws) + " "
+	if head, asks, idle := row(0), row(1), row(2); !strings.HasPrefix(head, name) || !strings.HasSuffix(head, " ⌂ main") ||
+		!strings.HasPrefix(asks, "   × claude ") || !strings.HasSuffix(asks, " input") || !strings.HasPrefix(idle, "   ○ codex ") {
+		t.Fatalf("the project with its only checkout, its sessions under it: %q %q %q", head, asks, idle)
+	}
+	// Folded, the project carries its most demanding session and their count.
+	m.ag.fold(m.ws, true)
+
+	if head := row(0); !strings.HasSuffix(head, " × 2") {
+		t.Fatalf("folded heading: %q", head)
+	}
+
+	m.ag.fold(m.ws, false)
 	// A background session that starts waiting plays the request cue once,
 	// one that finishes unseen the done cue; the visible session is silent.
 	var played []string
@@ -538,12 +550,17 @@ func TestSessionHighlight(t *testing.T) {
 		t.Fatal("a running session is not waiting for anyone")
 	}
 
-	var tabBgs []color.Color
-	for _, tab := range m.tabsFor(100, m.spaceSessions(), "") {
-		tabBgs = append(tabBgs, tab.bg)
+	for _, s := range m.sessions[:4] {
+		m.openSessTab(s.ID)
 	}
 
-	if tabBgs[1] == nil || tabBgs[2] == nil || tabBgs[0] != nil || tabBgs[3] != nil {
+	tabBgs := map[string]color.Color{}
+	for _, tab := range m.editorTabs() {
+		tabBgs[tab.id] = tab.bg
+	}
+
+	if len(tabBgs) != 4 || tabBgs["b"] == nil || tabBgs["d"] == nil || tabBgs["s1"] != nil || tabBgs["r"] != nil ||
+		!strings.Contains(m.paneLines(m.cur)[0], bgParams(tabBgs["b"])) {
 		t.Fatalf("tab tints = %v", tabBgs)
 	}
 
@@ -580,10 +597,11 @@ func TestSessionHighlight(t *testing.T) {
 	m.st.Projects = append(m.st.Projects, other)
 	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
 	m.ag.collapsed = map[string]bool{m.ws: true}
-	m.ag.l.sel = 0 // other's row: the folded project sank below it
+	m.ag.l.sel = -1 // the selection's color would cover the tint
 
-	if f, s := shades(); !f && !s {
-		t.Fatal("a folded project hides its failed session's tint")
+	head := m.ag.lines(m, 40, 20)[0]
+	if !strings.Contains(head, bgParams(pal.blockedBg)) && !strings.Contains(head, bgParams(pal.blockedSoftBg)) {
+		t.Fatalf("a folded project hides its failed session's tint: %q", head)
 	}
 
 	m.ag.collapsed = nil
@@ -665,14 +683,10 @@ func TestAgentsTreeGaps(t *testing.T) {
 	}
 
 	lines := strings.Split(checkWidths(t, m), "\n")
+	top, rc := m.bodyTop(viewAgents), m.sideRect()
 
-	top := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(ansi.Strip(l), " SESSIONS") }) + 1
-	if top <= 0 {
-		t.Fatalf("no Spaces header:\n%s", strings.Join(lines, "\n"))
-	}
-
-	if body := ansi.Strip(ansi.Cut(lines[top+gap], 1, 30)); strings.Trim(body, "─") != "" {
-		t.Fatalf("the gap row draws a rule over the project: %q", body)
+	if body := ansi.Strip(ansi.Cut(lines[top+gap], rc.x, rc.x+rc.w)); strings.TrimSpace(body) != "" {
+		t.Fatalf("the gap row is blank: %q", body)
 	}
 	// ↓ from the last row of the first project lands on the second project.
 	m.ag.l.sel = gap - 1
@@ -704,41 +718,21 @@ func TestAgentsTreeGaps(t *testing.T) {
 	}
 
 	m.ag.l.sel = gap - 1
-	// A click on the rule keeps the selection where it was.
+	// A click on the gap keeps the selection where it was.
 	click(m, m.sideRect().x+1, top+gap, tea.MouseLeft)
 
 	if m.ag.l.sel != gap-1 {
 		t.Fatalf("click on the gap moved the selection to %d", m.ag.l.sel)
 	}
-	// Two projects asleep are two rows under the caption, no gap between them,
-	// pinned to the panel's bottom edge by the blank rows above them: no rule
-	// over either, and no New Worktree on them.
+	// Two projects asleep are two rows under the caption, no gap between them.
 	m.sessions[0].Status, m.sessions[1].Status = "asleep", "asleep"
 	m.sess, m.ag.picked = "", nil
 	openMore(m)
 	leaveList(m)
 
 	folded := m.ag.rows(m)
-	if n := len(folded); n != m.bodyH(viewAgents) || folded[n-3].kind != agMore || folded[n-2].kind != agProject || folded[n-1].kind != agProject ||
-		slices.ContainsFunc(folded[:n-3], func(r agRow) bool { return r.kind != agGap }) {
-		t.Fatalf("projects asleep stack without a gap at the bottom: %+v", folded)
-	}
-
-	for i, l := range m.ag.lines(m, 30, len(folded))[:len(folded)-3] {
-		if strings.TrimSpace(ansi.Strip(l)) != "" {
-			t.Fatalf("padding line %d draws %q", i, ansi.Strip(l))
-		}
-	}
-
-	if acts := m.ag.actions(m, folded[len(folded)-1], m.bodyW()); len(acts) != 1 || acts[0].g != icPin {
-		t.Fatalf("a project asleep shows its pin alone: %+v", acts)
-	}
-	// ↑ and home off the bottom walk the padding back to a project.
-	m.ag.l.sel = len(folded) - 1
-	press(m, "home")
-
-	if r := m.ag.selected(m); r == nil || r.kind == agGap {
-		t.Fatalf("home over the padding: sel %d", m.ag.l.sel)
+	if len(folded) != 3 || folded[0].kind != agMore || folded[1].kind != agProject || folded[2].kind != agProject {
+		t.Fatalf("projects asleep stack without a gap under the caption: %+v", folded)
 	}
 	// Switched into, the first one goes back on top, a blank before the
 	// caption over the second.
@@ -757,9 +751,12 @@ func TestAgentsTreeGaps(t *testing.T) {
 // so its scrollbar) and never parks on a gap.
 func TestSpacesPage(t *testing.T) {
 	m := testModelSized(t, 100, 8)
-	other := t.TempDir()
-	m.st.Projects = append(m.st.Projects, other)
-	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
+	for range 2 {
+		other := t.TempDir()
+		m.st.Projects = append(m.st.Projects, other)
+		m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
+	}
+
 	showView(m, viewAgents)
 	openMore(m)
 
@@ -795,8 +792,8 @@ func TestSpacesFoldsRestored(t *testing.T) {
 		t.Fatalf("the project opens folded: %v", m.ag.collapsed)
 	}
 
-	if m.ag.l.sel != -1 {
-		t.Fatalf("no row of the folded project is selected: %d", m.ag.l.sel)
+	if r := m.ag.selected(m); r == nil || r.kind != agProject {
+		t.Fatalf("the heading is selected for the session it hides: %+v", r)
 	}
 
 	if cmd := m.ag.activate(m, &agRow{kind: agProject, project: root}); cmd == nil || m.ag.collapsed[root] {
@@ -1077,37 +1074,6 @@ func TestSpacesSelectionFollowsSort(t *testing.T) {
 	}
 }
 
-// TestSpacesNewSession starts a session from a row's +: a worktree's asks
-// for the harness, a project's for the worktree first, a new one included.
-// Only installed harnesses are offered, and a terminal.
-//
-// TestSpacesActionsFit: a worktree's buttons that do not fit on its row are
-// left out whole, never cut, nor clickable.
-func TestSpacesActionsFit(t *testing.T) {
-	m := testModel(t)
-	m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "claude", Cmd: []string{"claude"}}, Status: "idle"}}
-	feat := t.TempDir()
-	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: m.ws, Branch: "feat"}) // with a session too, the checkout keeps a row of its own
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: feat, Agent: "claude"}, Status: "idle"})
-	showView(m, viewAgents)
-
-	rows := m.ag.rows(m)
-	main := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == m.ws })
-	m.ag.l.sel = main
-
-	for _, w := range []int{30, 34, 60} {
-		line := ansi.Strip(m.ag.lines(m, w, len(rows))[main])
-		if strings.Contains(line, "…") || !strings.Contains(line, "New Session ") ||
-			strings.Contains(line, "Resume") != (w > 30) {
-			t.Fatalf("width %d: %q", w, line)
-		}
-
-		if acts := m.ag.actions(m, rows[main], w); len(acts) != 1+b2i(w > 30) {
-			t.Fatalf("width %d: buttons %+v", w, acts)
-		}
-	}
-}
-
 func TestHarnessPickerRecent(t *testing.T) {
 	m := testModel(t)
 	m.st.Agents = map[string][]string{"shell": {"sh"}, "a": {"sh"}, "b": {"sh"}, "c": {"sh"}}
@@ -1120,7 +1086,7 @@ func TestHarnessPickerRecent(t *testing.T) {
 
 	m.harnessPicker(m.ws)
 
-	want := []string{"recently opened", "terminal", "b", "", "harnesses", "a", "c"}
+	want := []string{"Recently opened", "terminal", "b", "", "Harnesses", "a", "c"}
 	if got := labels(m); !slices.Equal(got, want) {
 		t.Fatalf("recent harnesses first, newest first: %q", got)
 	}
@@ -1133,6 +1099,10 @@ func TestHarnessPickerRecent(t *testing.T) {
 	}
 }
 
+// TestSpacesNewSession starts a session with n: a worktree's row asks for the
+// harness, a project's for the worktree first, a new one included. w asks for
+// a new worktree's branch. Only installed harnesses are offered, and a
+// terminal.
 func TestSpacesNewSession(t *testing.T) {
 	m := testModel(t)
 	root, wt := m.ws, t.TempDir()
@@ -1147,30 +1117,19 @@ func TestSpacesNewSession(t *testing.T) {
 	m.ag.l.sel = feat
 	press(m, "n")
 
-	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(wt) || !slices.Equal(labels(m), []string{"recently opened", "terminal", "", "harnesses", "sh-agent"}) {
+	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(wt) || !slices.Equal(labels(m), []string{"Recently opened", "terminal", "", "Harnesses", "sh-agent"}) {
 		t.Fatalf("n on a worktree offers the installed harnesses and a terminal: %v", labels(m))
 	}
 
 	m.modal = nil
 	checkWidths(t, m)
 
-	// The project row's New Worktree under the pointer asks for the branch, not a drag.
-	acts := m.ag.actions(m, rows[0], m.bodyW())
-	x, y := m.sideRect().x+acts[0].x+1, m.bodyTop(viewAgents)
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
+	// w on the project row asks for the branch.
+	m.ag.l.sel = 0
+	press(m, "w")
 
-	if line := ansi.Strip(m.ag.lines(m, 40, len(rows))[0]); !strings.Contains(line, filepath.Base(root)+" +⎇ New Worktree") {
-		t.Fatalf("the hovered project row shows its button after its name: %q", line)
-	}
-
-	click(m, x, y, tea.MouseLeft)
-
-	if m.drag != nil || m.modal == nil || !strings.HasPrefix(m.modal.title, "New worktree branch in ") {
-		t.Fatalf("the project's button asks for the branch: drag %+v, %+v", m.drag, m.modal)
-	}
-
-	if acts := m.ag.actions(m, rows[feat], 80); len(acts) != 3 || acts[0].text != "New Session" || acts[1].text != "Resume" || acts[1].x != acts[0].x+acts[0].w || acts[2].x != 80-acts[2].w {
-		t.Fatalf("a worktree's buttons start a session and, right after, resume one; its ✕ ends the row: %+v", acts)
+	if m.modal == nil || !strings.HasPrefix(m.modal.title, "New worktree branch in ") {
+		t.Fatalf("w on the project asks for the branch: %+v", m.modal)
 	}
 
 	// n on the project row asks which worktree.
@@ -1184,7 +1143,7 @@ func TestSpacesNewSession(t *testing.T) {
 
 	m.modal.choose(m, 2)
 
-	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(wt) || !slices.Equal(labels(m), []string{"recently opened", "terminal", "", "harnesses", "sh-agent"}) {
+	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(wt) || !slices.Equal(labels(m), []string{"Recently opened", "terminal", "", "Harnesses", "sh-agent"}) {
 		t.Fatalf("a worktree picked, the harness next: %v", labels(m))
 	}
 
@@ -1226,7 +1185,7 @@ func TestNewSessionProfile(t *testing.T) {
 		showView(m, viewAgents)
 		press(m, "n")
 
-		if m.modal == nil || !slices.Equal(labels(m), []string{"recently opened", "terminal", "", "harnesses", "claude"}) {
+		if m.modal == nil || !slices.Equal(labels(m), []string{"Recently opened", "terminal", "", "Harnesses", "claude"}) {
 			t.Fatalf("the harness picker: %v", labels(m))
 		}
 
@@ -1261,10 +1220,9 @@ func TestNewSessionProfile(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestSpacesResume resumes from a worktree's Resume: an installed agent runs
-// its [resume_id] without the id, claude's picker, else its [resume]. One
-// agent alone goes straight to its profile; none says so. The menu offers it
-// on the rows that name a worktree.
+// TestSpacesResume resumes from the menu of a row that names a worktree: an
+// installed agent runs its [resume_id] without the id, claude's picker, else
+// its [resume]. One agent alone goes straight to its profile; none says so.
 func TestSpacesResume(t *testing.T) {
 	m := testModel(t)
 	m.st.Agents = map[string][]string{"shell": {"sh"}, "claude": {"sh"}, "codex": {"sh"}, "gemini": {"sh"}, "gone": {"pando-no-such-harness"}}
@@ -1275,8 +1233,15 @@ func TestSpacesResume(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: feat, Agent: "claude"}, Status: "idle"})
 	showView(m, viewAgents)
 
-	rows := m.ag.rows(m) // the project, its checkout, s1
-	resume := m.ag.actions(m, rows[1], 80)[1].run
+	offered := func() func(*Model) tea.Cmd {
+		for _, it := range m.ag.items(m) {
+			if it.label == "Resume Session…" {
+				return it.run
+			}
+		}
+
+		return nil
+	}
 	hints := func() []string {
 		var out []string
 		for _, it := range m.modal.disp {
@@ -1286,11 +1251,11 @@ func TestSpacesResume(t *testing.T) {
 		return out
 	}
 
-	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 1, Y: m.bodyTop(viewAgents) + 1})
-	checkWidths(t, m)
+	m.ag.l.sel = 0 // the project, holding its checkout
+	resume := offered()
 
-	if line := ansi.Strip(m.ag.lines(m, 40, len(rows))[1]); !strings.Contains(line, "main + New Session  ↺ Resume ") {
-		t.Fatalf("the hovered checkout shows Resume after New Session: %q", line)
+	if resume == nil {
+		t.Fatalf("the project's menu lacks Resume Session…: %+v", m.ag.items(m))
 	}
 
 	resume(m)
@@ -1317,79 +1282,24 @@ func TestSpacesResume(t *testing.T) {
 		t.Fatalf("nothing installed resumes: %+v %q", m.modal, m.msg)
 	}
 
-	for i, want := range []bool{false, true, true} {
+	rows := m.ag.rows(m)
+	for i, r := range rows {
+		if r.inert() {
+			continue
+		}
+
 		m.ag.l.sel = i
-		if got := slices.ContainsFunc(m.ag.items(m), func(it item) bool { return it.label == "Resume Session…" }); got != want {
-			t.Errorf("row %d (%+v) offers Resume Session…: %v", i, rows[i], got)
+		if offered() == nil {
+			t.Errorf("row %d (%+v) does not offer Resume Session…", i, r)
 		}
 	}
-}
-
-// TestSpacesHeaderResume is Resume in Spaces' header, right after New
-// Session: in the selected row's worktree, a project asking which one first.
-func TestSpacesHeaderResume(t *testing.T) {
-	m := testModel(t)
-	m.st.Agents = map[string][]string{"shell": {"sh"}, "claude": {"sh"}, "codex": {"sh"}}
-	m.st.Resume = map[string][]string{"codex": {"codex", "resume", "--last"}}
-	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}}
-	showView(m, viewAgents)
-
-	rc := m.sideRect()
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: actH})
-
-	acts := m.headerActions(viewAgents, rc.w)
-	if len(acts) < 2 || acts[0].tip != "New Session…  n" || acts[1].tip != "Resume Session…" {
-		t.Fatalf("Resume follows New Session in the header: %+v", acts)
-	}
-
-	m.ag.l.sel = 0 // the project, holding its only checkout
-	acts[1].run(m)
-
-	if m.modal == nil || m.modal.title != "Resume in "+filepath.Base(m.ws) || !slices.Equal(labels(m), []string{"claude", "codex"}) {
-		t.Fatalf("the selected project holding its checkout resumes in it: %+v %v", m.modal, labels(m))
-	}
-
-	m.modal = nil
-	m.wss = append(m.wss, proto.Workspace{Path: t.TempDir(), Project: m.ws, Branch: "feat"})
+	// A folded project names no worktree.
+	m.ag.fold(m.ws, true)
 	m.ag.l.sel = 0
-	acts[1].run(m)
 
-	if m.modal == nil || len(labels(m)) != 2 || labels(m)[0] != "⌂ main" {
-		t.Fatalf("the selected project asks which worktree, no new one: %v", labels(m))
+	if offered() != nil {
+		t.Error("a folded project offers Resume Session…")
 	}
-
-	m.modal.choose(m, 0)
-
-	if m.modal == nil || !slices.Equal(labels(m), []string{"claude", "codex"}) {
-		t.Fatalf("the worktree picked, the agent next: %v", labels(m))
-	}
-
-	checkWidths(t, m)
-}
-
-// TestSpacesHeaderSearch clicks the search button in Spaces' header: it
-// opens the list's filter, ready to type, as ctrl+f does.
-func TestSpacesHeaderSearch(t *testing.T) {
-	m := testModel(t)
-	showView(m, viewAgents)
-
-	rc := m.sideRect()
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: actH})
-
-	acts := m.headerActions(viewAgents, rc.w)
-
-	i := slices.IndexFunc(acts, func(a titleAction) bool { return a.tip == "Search  ^f" })
-	if i < 0 {
-		t.Fatal("Spaces' header has a search button")
-	}
-
-	click(m, rc.x+acts[i].x, actH, tea.MouseLeft)
-
-	if f := m.filters[viewAgents]; !f.on || !f.editing || m.focus != onSide {
-		t.Fatalf("the click opens the filter and focuses Spaces: on=%v editing=%v focus=%d", f.on, f.editing, m.focus)
-	}
-
-	checkWidths(t, m)
 }
 
 // TestSpacesNoHandSorting: the state and the last use order sessions, their
@@ -1432,25 +1342,36 @@ func TestSpacesNoHandSorting(t *testing.T) {
 
 func TestStatusBar(t *testing.T) {
 	m := gitModel(t)
-	// The active session is not counted: you are looking at it.
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "running", Attention: true})
-	lines := strings.Split(checkWidths(t, m), "\n")
-
-	status := lines[len(lines)-1]
-	if !strings.Contains(status, "⎇ main*") || !strings.HasSuffix(strings.TrimRight(status, " "), icBellDot.s()+" 1") {
-		t.Fatalf("status bar = %q", status)
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "blocked", Attention: true})
+	status := func() string {
+		lines := strings.Split(checkWidths(t, m), "\n")
+		return strings.TrimRight(lines[len(lines)-1], " ")
 	}
 
-	if _, cmd := m.Update(tea.MouseClickMsg{X: 3, Y: m.h - 1, Button: tea.MouseLeft}); cmd == nil {
+	// The one on screen waits for nobody: you are looking at it.
+	m.sess = "s2"
+
+	if s := status(); !strings.Contains(s, "⎇ main*") || strings.Contains(s, "claude") {
+		t.Fatalf("status bar = %q", s)
+	}
+
+	m.sess = ""
+	raw, _ := m.statusLine(m.w)
+
+	if s := status(); !strings.HasSuffix(s, " × claude") || !strings.Contains(raw, bgParams(pal.errc)) {
+		t.Fatalf("the session waiting is at the right end, on a red plate: %q", raw)
+	}
+
+	if _, cmd := m.Update(tea.MouseClickMsg{X: 8, Y: m.h - 1, Button: tea.MouseLeft}); cmd == nil {
 		t.Fatal("clicking the branch loads the refs")
 	}
 
 	_, zones := m.statusLine(m.w)
-	bell := slices.MaxFunc(zones, func(a, b rowAction) int { return a.x - b.x })
-	m.Update(tea.MouseClickMsg{X: bell.x, Y: m.h - 1, Button: tea.MouseLeft})
+	plate := slices.MaxFunc(zones, func(a, b rowAction) int { return a.x - b.x })
+	m.Update(tea.MouseClickMsg{X: plate.x, Y: m.h - 1, Button: tea.MouseLeft})
 
-	if m.modal == nil || m.modal.tabs == nil || m.modal.tab != qoSessions {
-		t.Fatalf("clicking the agent count opens the navigator: %+v", m.modal)
+	if m.sess != "s2" {
+		t.Fatalf("clicking the waiting session opens it: %q", m.sess)
 	}
 }
 
@@ -1629,7 +1550,7 @@ func TestTerminalPanel(t *testing.T) {
 
 	// Shut by default; ⌃` opens it under the editor and focuses it. Most
 	// terminals send NUL for ⌃`, which arrives as ctrl+space.
-	if m.termRows() != 0 || m.mainH() != m.panelH() {
+	if m.termRows() != 0 || m.mainH() != m.panelH()-frameRows {
 		t.Fatal("the terminal starts shut")
 	}
 
@@ -1643,7 +1564,7 @@ func TestTerminalPanel(t *testing.T) {
 	m.focus = 0 // from a sidebar
 	press(m, "ctrl+`")
 
-	if m.termRows() == 0 || m.focus != onPanel || m.mainH() != m.panelH()-m.termRows() {
+	if m.termRows() == 0 || m.focus != onPanel || m.mainH() != m.panelH()-m.termRows()-frameRows {
 		t.Fatalf("⌃` opens the panel under the editor: rows=%d focus=%d", m.termRows(), m.focus)
 	}
 
@@ -1652,32 +1573,35 @@ func TestTerminalPanel(t *testing.T) {
 	}
 
 	out := strings.Split(checkWidths(t, m), "\n")
-	if !strings.Contains(out[m.mainH()+1], "Terminal   Problems ") || strings.Trim(ansi.Strip(out[m.mainH()]), "│─ ") != "" ||
-		!strings.Contains(out[m.mainH()+1], "1: bash ▾") {
-		t.Fatalf("the panel's tabs sit under its border, the shell shown in a select: %q", out[m.mainH():m.mainH()+panelTopH+2])
+	b := m.termBox()
+
+	if top, under := out[b.y], ansi.Cut(out[b.y+1], b.x+1, b.x+b.w-1); !strings.Contains(top, "bash ━ Problems ━") || strings.TrimSpace(under) != "" {
+		t.Fatalf("the panel's tabs are set into its frame, a blank row under them: %q %q", top, under)
 	}
 	// Terminal sessions stay out of the Agents view and the main strip.
 	if len(m.mainSessions()) != 1 || m.mainSessions()[0].ID == "t1" {
 		t.Fatalf("agent sessions = %+v", m.mainSessions())
 	}
 
-	// The + before the select opens a shell.
-	plus, _ := hit(m.termButtons(), 0)
-	for _, a := range m.termButtons() {
-		if a.g == icAdd {
-			plus = a
-		}
+	// A right click on the tabs offers another shell.
+	m.mouse(tea.MouseClickMsg{X: m.termBox().x + 30, Y: m.termBox().y, Button: tea.MouseRight})
+
+	if m.modal == nil {
+		t.Fatal("a right click on the panel's tabs opens its menu")
 	}
 
-	if cmd := m.mouse(tea.MouseClickMsg{X: m.mainX() + plus.x + 1, Y: m.mainH() + 1, Button: tea.MouseLeft}); cmd == nil {
-		t.Fatal("clicking + in the bottom panel opens a shell")
+	k := slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == "New Terminal" })
+	if k < 0 || m.modal.items[k].run(m) == nil {
+		t.Fatalf("New Terminal opens a shell: %v", labels(m))
 	}
+
+	m.modal = nil
 
 	// ⌃⇧↑ gives it the whole editor area, ⌃⇧↓ hands it back.
 	press(m, "ctrl+shift+up")
 
-	if m.termRows() != m.panelH() || m.mainH() != 0 {
-		t.Fatalf("maximized rows=%d mainH=%d", m.termRows(), m.mainH())
+	if m.termRows() != m.panelH() || m.areaH() != 0 {
+		t.Fatalf("maximized rows=%d areaH=%d", m.termRows(), m.areaH())
 	}
 
 	checkWidths(t, m)
@@ -1733,7 +1657,7 @@ func TestVSCodeKeys(t *testing.T) {
 	m := testModelSized(t, 130, 30)
 	press(m, "ctrl+b")
 
-	if m.sideRect().w != 0 || m.mainW() != m.w {
+	if m.sideRect().w != 0 || m.boxOf(m.cur).w != m.w {
 		t.Fatal("ctrl+b folds the panel away")
 	}
 
@@ -1917,12 +1841,12 @@ func TestKeyCommands(t *testing.T) {
 
 	m.st.Settings.Keys = nil
 
-	// Explorer's Collapse All has C; Source Control's commit variants are commands.
+	// Files' Collapse All has C; Source Control's commit variants are commands.
 	m.focus = 0
 	m.ex.expanded = map[string]bool{filepath.Join(m.ws, "src"): true}
 	press(m, "C")
 
-	if len(m.ex.expanded) != 0 || !hasCommand(m, "explorer.collapseAll") {
+	if len(m.ex.expanded) != 0 || !hasCommand(m, "files.collapseAll") {
 		t.Fatalf("C collapses the explorer: %v", m.ex.expanded)
 	}
 
@@ -2042,20 +1966,21 @@ func TestLastWorkspace(t *testing.T) {
 	}
 }
 
-// TestTerminalResize drags the bottom panel's title row, VS Code's sash: up
-// grows it, the height is saved on release, and it stops short of the top.
+// TestTerminalResize drags the edge over the bottom panel's tabs, VS Code's
+// sash: up grows it, the height is saved on release, and it stops short of the
+// top.
 func TestTerminalResize(t *testing.T) {
 	m := testModelSized(t, 130, 30)
 	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
 	drainInputs(m)
 	press(m, "ctrl+j")
-	rows, y := m.termRows(), m.mainH()
+	rows, y := m.termRows(), m.termBox().y-1
 	_, c := m.layout()
-	x := c.x + c.w - 8 // past the tabs, before the ✕
+	x := c.x + c.w - 8
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x, Y: y - 4, Button: tea.MouseLeft})
 
-	if m.termRows() != rows+4 || m.mainH() != y-4 {
+	if m.termRows() != rows+4 || m.termBox().y-1 != y-4 {
 		t.Fatalf("dragged up 4: rows %d → %d", rows, m.termRows())
 	}
 
@@ -2069,35 +1994,35 @@ func TestTerminalResize(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: x, Y: 0, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: x, Y: 0, Button: tea.MouseLeft})
 
-	if m.termRows() != m.panelH()-3 || m.st.TermH != m.panelH()-3 {
+	if m.termRows() != m.panelH()-minGroupH || m.st.TermH != m.panelH()-minGroupH {
 		t.Fatalf("dragged to the top: %d rows of %d", m.termRows(), m.panelH())
 	}
 
 	checkWidths(t, m)
 }
 
-// TestStatusSyncAndProblems lays the status bar out as VS Code's: the
-// branch, then sync with the counts behind and ahead (Publish Branch's cloud
-// without an upstream), then the problems, zero too, each a button.
-func TestStatusSyncAndProblems(t *testing.T) {
+// TestStatusSync puts what sync would move after the branch, the counts behind
+// and ahead, as a button. With nothing to move there is nothing, and problems
+// are counted on the panel's tab alone.
+func TestStatusSync(t *testing.T) {
 	m := gitModel(t)
 	root := m.ws
 	status := func() (string, []rowAction) { s, z := m.statusLine(m.w); return ansi.Strip(s), z }
 
-	if s, _ := status(); !strings.Contains(s, "main*  "+icPublish.s()+" ") || strings.Contains(s, icError.s()) {
-		t.Fatalf("no upstream: publish, no problems without lsp_diagnostics: %q", s)
+	if s, z := status(); strings.ContainsAny(s, "↓↑") || len(z) != 2 {
+		t.Fatalf("no upstream, the project and the branch are the only buttons: %q %+v", s, z)
 	}
 
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Upstream: "origin/main", Ahead: 1, Behind: 2}}})
 	m.st.Settings.Diags = true
 
 	s, zones := status()
-	if want := " " + icSync.s() + " 2↓ 1↑  " + icError.s() + " 0 " + icWarning.s() + " 0 "; !strings.Contains(s, want) {
-		t.Fatalf("status = %q, want %q", s, want)
+	if !strings.Contains(s, "main  2↓ 1↑ ") {
+		t.Fatalf("status = %q", s)
 	}
 
-	before, _, _ := strings.Cut(s, " "+icSync.s())
-	if len(zones) < 4 || zones[1].x != ansi.StringWidth(before) {
+	before, _, _ := strings.Cut(s, " 2↓")
+	if len(zones) != 3 || zones[2].x != ansi.StringWidth(before) {
 		t.Fatalf("sync is the button after the branch: %+v", zones)
 	}
 }
@@ -2304,10 +2229,17 @@ func TestProjectPicker(t *testing.T) {
 	}
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"Add Project", "❱ " + dir + "/.", ".hidden", "Home", "Cancel", "Add"} {
+	for _, want := range []string{"Add Project", " " + dir + "/.", ".hidden", "Home", "Cancel", "Add"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("no %q in the picker:\n%s", want, out)
 		}
+	}
+
+	lines := strings.Split(out, "\n")
+	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, dir+"/.") })
+
+	if !strings.Contains(lines[at+1], "┃"+strings.Repeat("─", f.iw)+"┃") {
+		t.Fatalf("a rule under the path:\n%s", out)
 	}
 
 	press(m, "backspace", "down", "enter") // ↓ is on alpha, past ..: in
@@ -2324,15 +2256,15 @@ func TestProjectPicker(t *testing.T) {
 
 	// The mouse: a place goes there, a folder clicked twice goes in.
 	x, y, _, _, _ := m.modal.rect(m)
-	click(m, x+1+2, y+1+2, tea.MouseLeft) // the first place, Home
+	click(m, x+1+2, y+1+3, tea.MouseLeft) // the first place, Home
 
 	if home, _ := os.UserHomeDir(); f.in.Value() != home+"/" {
 		t.Fatalf("a click on Home: %q", f.in.Value())
 	}
 
 	f.goTo(dir)
-	click(m, x+1+dirPlacesW+3, y+1+2+1, tea.MouseLeft) // alpha
-	click(m, x+1+dirPlacesW+3, y+1+2+1, tea.MouseLeft)
+	click(m, x+1+dirPlacesW+3, y+1+3+1, tea.MouseLeft) // alpha
+	click(m, x+1+dirPlacesW+3, y+1+3+1, tea.MouseLeft)
 
 	if got := f.in.Value(); got != filepath.Join(dir, "alpha")+"/" {
 		t.Fatalf("alpha clicked twice: %q", got)
@@ -2360,7 +2292,7 @@ func TestProjectPicker(t *testing.T) {
 		t.Fatalf("wheeled up: top %d, place %d", f.ptop, f.place)
 	}
 
-	click(m, x+1+2, y+1+2, tea.MouseLeft)
+	click(m, x+1+2, y+1+3, tea.MouseLeft)
 
 	if f.place != f.ptop {
 		t.Fatalf("a click on the first place shown: %d, top %d", f.place, f.ptop)
@@ -2529,7 +2461,7 @@ func TestTerminalMenu(t *testing.T) {
 	drain()
 
 	_, c := m.layout()
-	y := m.mainH() + 3
+	y := m.panelInner().y + 1
 	m.Update(tea.MouseClickMsg{X: c.x + 5, Y: y, Button: tea.MouseRight}) // on the screen
 
 	if m.modal == nil || !slices.Equal(labels(m), []string{"Copy All", "Paste", "", "Clear", "", "Rename…", "Kill Terminal…", "", "Toggle Size to Content Width"}) {
@@ -2604,9 +2536,9 @@ func TestSessionNames(t *testing.T) {
 	m.focus = onMain
 	m.switchSession("s1")
 
-	tabs := m.editorTabs(m.mainW())
-	if !strings.Contains(tabs[0].label, "Add a Count method") {
-		t.Fatalf("tab %q", tabs[0].label)
+	tabs := m.editorTabs()
+	if !strings.Contains(tabs[0].name, "Add a Count method") {
+		t.Fatalf("tab %q", tabs[0].name)
 	}
 
 	m.Update(tea.MouseClickMsg{X: m.mainX() + tabs[0].x + 1, Y: 0, Button: tea.MouseRight})
@@ -2623,7 +2555,7 @@ func TestSessionNames(t *testing.T) {
 
 	press(m, "enter")
 
-	if s := m.session("s1"); s.Name != "deploy" || !strings.Contains(m.editorTabs(m.mainW())[0].label, "deploy") {
+	if s := m.session("s1"); s.Name != "deploy" || !strings.Contains(m.editorTabs()[0].name, "deploy") {
 		t.Fatalf("renamed: %+v", s)
 	}
 
@@ -2636,7 +2568,7 @@ func TestSessionNames(t *testing.T) {
 	}
 }
 
-// TestSessionNameTips shows a session's whole name in a tip where its Spaces
+// TestSessionNameTips shows a session's whole name in a tip where its Sessions
 // row or its tab cuts it, and none where it fits.
 func TestSessionNameTips(t *testing.T) {
 	m := testModel(t)
@@ -2669,18 +2601,17 @@ func TestSessionNameTips(t *testing.T) {
 	m.focus = onMain
 	m.switchSession("s1")
 
-	tabs := m.editorTabs(m.mainW())
-	rest(m.mainX()+tabs[0].x+2, 0)
+	tabs := m.editorTabs()
+	rest(m.stripX()+tabs[0].x+2, m.stripY())
 
 	if out := checkWidths(t, m); !tip(long) {
 		t.Fatalf("no tip on the cut tab:\n%s", out)
 	}
 
-	btns := m.sessionButtons()
-	rest(m.mainX()+btns[len(btns)-1].x+1, 0)
+	rest(m.stripX()+tabs[0].x+tabs[0].w-1, m.stripY())
 
 	if !tip("Close (keeps running)") {
-		t.Fatal("past the tabs a button keeps its tip")
+		t.Fatal("the tab's ✕ says what it does")
 	}
 }
 
@@ -2705,47 +2636,9 @@ func TestWorkspaceBranchRefresh(t *testing.T) {
 	}
 }
 
-// TestActivityBarAir centers Nerd Font icons with two cells of air each side
-// and marks the open view's chip and the one under the mouse.
-func TestActivityBarAir(t *testing.T) {
-	m := testModelSized(t, 120, 30)
-
-	applyLook("vscode", true, "nerd", nil)
-	defer applyLook("vscode", true, "ascii", nil)
-
-	tabs := m.tabs()
-	if len(tabs) < 2 || !strings.HasPrefix(tabs[0].label, "  ") || !strings.HasSuffix(tabs[0].label, "  ") || tabs[0].w != 5 || tabs[1].x != tabs[0].x+tabs[0].w+1 {
-		t.Fatalf("chips %+v", tabs)
-	}
-
-	active := m.side
-
-	other := tabs[1]
-	if other.v == active {
-		other = tabs[0]
-	}
-
-	rc := m.sideRect()
-	// The row under the icons is a line across the column, parting the bar
-	// from the view; the active chip's stretch of it takes the accent.
-	bar := m.activityBar(rc.w)
-	if len(bar) != actH || !strings.Contains(bar[0], fgParams(pal.headerAccent)) ||
-		!strings.Contains(bar[1], fgParams(pal.headerAccent)) || strings.Trim(ansi.Strip(bar[1]), "─") != "" || ansi.StringWidth(bar[1]) != rc.w {
-		t.Fatalf("the active chip is underlined on the rule, nothing behind it: %q", bar)
-	}
-	// The one under the mouse takes a tint of the accent, icon and mark.
-	m.Update(tea.MouseMotionMsg{X: rc.x + other.x + 1, Y: 0})
-
-	if bar = m.activityBar(rc.w); !strings.Contains(bar[1], fgParams(pal.headerAccent)) ||
-		!strings.Contains(bar[1], fgParams(pal.sashHover)) || !strings.Contains(bar[0], fgParams(pal.sashHover)) {
-		t.Fatalf("the chip under the mouse is marked, not filled: %q", bar)
-	}
-}
-
-// TestActivityBarNarrowest keeps every view's chip down to the narrowest
-// panel, the open one underlined under its own icon; a search is in the
-// Files one.
-func TestActivityBarNarrowest(t *testing.T) {
+// TestSideTabsNarrowest keeps every view's tab down to the narrowest panel,
+// the open one in front on the accent's plate; a search is in the Files one.
+func TestSideTabsNarrowest(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 
 	applyLook("vscode", true, "nerd", nil)
@@ -2757,21 +2650,21 @@ func TestActivityBarNarrowest(t *testing.T) {
 		m.setWidth(w)
 		rc := m.sideRect()
 
-		tabs := m.tabs()
-		if last := tabs[len(tabs)-1]; rc.w != w || len(tabs) != 3 || last.x+last.w > rc.w {
-			t.Fatalf("width %d: chips %+v", rc.w, tabs)
+		tabs := m.sideTabs()
+		if last := tabs[len(tabs)-1]; rc.w != w || len(tabs) != 3 || last.x+last.w > tabRoom(rc.w+2) {
+			t.Fatalf("width %d: tabs %+v", rc.w, tabs)
 		}
 
-		bar, open := m.activityBar(rc.w), tabs[1]
-		if !strings.Contains(ansi.Strip(bar[0]), viewIcon(viewFiles).s()) || strings.Contains(ansi.Strip(bar[0]), "…") ||
-			!strings.Contains(ansi.Cut(bar[1], open.x, open.x+open.chipW), fgParams(pal.headerAccent)) {
-			t.Fatalf("width %d: bar %q", rc.w, bar)
+		open := tabs[1]
+		top := m.sidebar(rc.w + 2)[0]
+
+		if !open.active || open.name != "Files" || !strings.Contains(ansi.Strip(top), viewIcon(viewFiles).nerd) || strings.Contains(ansi.Strip(top), "…") ||
+			!strings.Contains(ansi.Cut(top, firstTab+open.x, firstTab+open.x+open.w), bgParams(pal.focusBorder)) {
+			t.Fatalf("width %d: top edge %q", rc.w, top)
 		}
 	}
 }
 
-// Closing a session tab hands focus to a neighbour; only the last one closing
-// leaves the strip empty.
 func TestClosingTabKeepsAnotherFocused(t *testing.T) {
 	m := testModel(t)
 	m.sessions = append(m.sessions,
@@ -2835,8 +2728,8 @@ func TestSessionRowKeepsTab(t *testing.T) {
 }
 
 // TestSessionOverEditorTabs: a session opens over the editor area as a tab
-// beside the files'. Opening a file keeps its tab; a click shows it again.
-// Its ✕ closes the tab, the session running on.
+// before the files'. Opening a file keeps its tab where it is; a click shows it
+// again. Its ✕ closes the tab, the session running on.
 func TestSessionOverEditorTabs(t *testing.T) {
 	m := testModelSized(t, 140, 30)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
@@ -2845,14 +2738,26 @@ func TestSessionOverEditorTabs(t *testing.T) {
 	k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession })
 	m.ag.activate(m, &rows[k])
 
-	tab := func(id string) (edTab, bool) {
-		for _, t := range m.editorTabs(m.mainW()) {
+	tab := func(id string) (frameTab, bool) {
+		for _, t := range m.editorTabs() {
 			if t.id == id {
 				return t, true
 			}
 		}
 
-		return edTab{}, false
+		return frameTab{}, false
+	}
+	fileTab := func() frameTab {
+		tabs := m.editorTabs()
+		return tabs[slices.IndexFunc(tabs, func(t frameTab) bool { return t.i >= 0 })]
+	}
+	clickTab := func(t frameTab, x int) { click(m, m.stripX()+t.x+x, m.stripY(), tea.MouseLeft) }
+	ids := func() (out []string) {
+		for _, t := range m.editorTabs() {
+			out = append(out, ifElse(t.i < 0, t.id, "file"))
+		}
+
+		return out
 	}
 
 	if st, ok := tab("s1"); !m.showsSession() || !ok || !st.active {
@@ -2866,15 +2771,18 @@ func TestSessionOverEditorTabs(t *testing.T) {
 		t.Fatalf("a file opens in front, the session's tab beside it: tab %+v", st)
 	}
 
+	if got := ids(); !slices.Equal(got, []string{"s1", "file"}) {
+		t.Fatalf("the session's tab stays before the file's: %v", got)
+	}
+
 	st, _ := tab("s1")
-	click(m, m.mainX()+st.x+1, 0, tea.MouseLeft)
+	clickTab(st, 1)
 
 	if !m.showsSession() || m.pv.kind == "" {
 		t.Fatal("a click on its tab shows the session, the file waiting in its tab")
 	}
 
-	ft := m.editorTabs(m.mainW())[0]
-	click(m, m.mainX()+ft.x+1, 0, tea.MouseLeft)
+	clickTab(fileTab(), 1)
 
 	if m.showsSession() || !m.showsPreview() {
 		t.Fatal("a click on the file's tab shows the file again")
@@ -2884,25 +2792,26 @@ func TestSessionOverEditorTabs(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "idle"})
 	m.openSessTab("s2")
 
-	if _, ok := tab("s2"); !ok {
-		t.Fatal("a second session's tab")
+	if got := ids(); !slices.Equal(got, []string{"s1", "s2", "file"}) {
+		t.Fatalf("a second session's tab follows the first: %v", got)
 	}
 
-	strip := ansi.Strip(m.editorStrip(m.mainW()))
+	strip := topEdge(m)
 
-	for _, et := range m.editorTabs(m.mainW()) {
-		if got := ansi.Cut(strip, et.x, et.x+et.w); got != ansi.Strip(et.label) {
-			t.Fatalf("tab drawn at %d: %q, want %q", et.x, got, ansi.Strip(et.label))
+	for _, et := range m.editorTabs() {
+		want := strings.TrimSuffix(et.label(), " ") + et.mark
+		if got := ansi.Cut(strip, firstTab+et.x, firstTab+et.x+et.w); got != want {
+			t.Fatalf("tab drawn at %d: %q, want %q", et.x, got, want)
 		}
 	}
 
-	ft = m.editorTabs(m.mainW())[0]
-	click(m, m.mainX()+ft.x+1, 0, tea.MouseLeft)
+	clickTab(fileTab(), 1)
+
 	m.sess = "s1"
 	m.preview = true
 
 	st, _ = tab("s1")
-	click(m, m.mainX()+st.x+1, 0, tea.MouseLeft)
+	clickTab(st, 1)
 
 	checkWidths(t, m)
 
@@ -2912,35 +2821,22 @@ func TestSessionOverEditorTabs(t *testing.T) {
 		t.Fatalf("shown: tab %+v", st)
 	}
 
-	click(m, m.mainX()+st.x+st.w-2, 0, tea.MouseLeft)
+	clickTab(st, st.w-1)
 
 	if _, ok := tab("s1"); ok || m.sess != "" || !m.showsPreview() || m.session("s1") == nil {
 		t.Fatalf("✕: tab %v, session %q, file shown %v", ok, m.sess, m.showsPreview())
 	}
 }
 
-// TestWelcomeHeaderPath cuts a long worktree path from its start, keeping the
-// end that names the worktree.
-func TestWelcomeHeaderPath(t *testing.T) {
+// The empty main area offers the keys that fill it.
+func TestWelcomeOffersKeys(t *testing.T) {
 	m := testModelSized(t, 140, 30)
-	m.sess = ""
-	m.ws = "/tmp/pando-state/data/worktrees/" + strings.Repeat("deep/", 20) + "pando-demo/work-branch"
+	out := checkWidths(t, m)
 
-	for _, w := range []int{40, 200} {
-		got := ansi.Strip(m.editorLines(w)[m.stripH()])
-		if want := " pando  " + m.ws; w == 200 && !strings.HasPrefix(got, want) || w == 40 && (!strings.HasPrefix(got, " pando  …") || !strings.HasSuffix(got, "/pando-demo/work-branch") || ansi.StringWidth(got) != w) {
-			t.Fatalf("width %d: header %q", w, got)
+	for _, want := range []string{"n        New session", "w        New worktree", "a        Add project", "alt+e    Files", "alt+g    Changes", "^p       Anything", "?        Keys"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the empty main area lacks %q:\n%s", want, out)
 		}
-	}
-}
-
-// The empty main area names what is missing there.
-func TestWelcomeNamesWhatIsMissing(t *testing.T) {
-	m := testModelSized(t, 140, 30)
-	m.sess = ""
-
-	if out := checkWidths(t, m); !strings.Contains(out, "No session in this workspace.") {
-		t.Fatal("no session: the main area should say so")
 	}
 }
 
@@ -3075,7 +2971,7 @@ func TestTerminalDragSelectsAndCopies(t *testing.T) {
 
 	tv := &m.tv
 	tv.term.id, tv.scr = "t1", proto.Screen{Lines: []string{"\x1b[31mhello world\x1b[m", "second line", "third"}}
-	x, y := m.mainX(), m.mainH()+panelTopH // the panel's first screen row, under its border, strip and rule
+	x, y := m.panelInner().x, m.panelInner().y
 
 	m.Update(tea.MouseClickMsg{X: x + 6, Y: y, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x + 2, Y: y + 1, Button: tea.MouseLeft})
@@ -3119,11 +3015,10 @@ func TestSessionDragSelects(t *testing.T) {
 	m.Update(focusSessionMsg("s1"))
 
 	m.term.id, m.term.scr = "s1", proto.Screen{Lines: []string{"agent says hi"}}
-	_, c := m.layout()
-	y := m.stripH() // the session's screen under its tabs
+	x, y := m.mainX(), m.mainY()
 
-	m.Update(tea.MouseClickMsg{X: c.x + 6, Y: y, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: c.x + 9, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: x + 6, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 9, Y: y, Button: tea.MouseLeft})
 
 	if got := m.term.selText(); got != "says" {
 		t.Fatalf("selected %q", got)
@@ -3152,13 +3047,12 @@ func TestSessionSelectionScrolls(t *testing.T) {
 		return out
 	}
 
-	h := m.sessH()
+	h := m.mainH()
 	m.term.id, m.term.scr = "s1", proto.Screen{Lines: screen(100, h), Scrollback: 100}
-	_, c := m.layout()
-	y := m.stripH()
+	x, y := m.mainX(), m.mainY()
 
-	m.Update(tea.MouseClickMsg{X: c.x, Y: y + 2, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: c.x + 7, Y: y + 3, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: x, Y: y + 2, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 7, Y: y + 3, Button: tea.MouseLeft})
 
 	if got := m.term.selText(); got != "line 102\nline 103" {
 		t.Fatalf("selected %q", got)
@@ -3224,21 +3118,19 @@ func TestSpacesCloseOrDelete(t *testing.T) {
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"   ⌂ main", "   ⑂ feat"} {
+	for _, want := range []string{" ⌂ main ", "   ⑂ feat "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("Spaces lacks %q:\n%s", want, out)
 		}
 	}
 
-	var project, main, linked agRow
+	var project, linked agRow
 
 	for _, r := range m.ag.rows(m) {
-		switch {
-		case r.kind == agProject:
+		switch r.kind {
+		case agProject:
 			project = r
-		case r.kind == agWorkspace && r.ws.Main:
-			main = r
-		case r.kind == agWorkspace:
+		case agWorkspace:
 			linked = r
 		}
 	}
@@ -3248,7 +3140,6 @@ func TestSpacesCloseOrDelete(t *testing.T) {
 		label, title string
 	}{
 		{project, "Close Project…", "Close project " + filepath.Base(m.ws) + "? It leaves Sessions, nothing on disk changes. Its 2 sessions are killed."},
-		{main, "Close Project…", "Close project " + filepath.Base(m.ws) + "? It leaves Sessions, nothing on disk changes. Its 2 sessions are killed."},
 		{linked, "Delete Worktree…", "Delete worktree feat? The checkout " + wt + " is removed, the branch stays. Its session is killed."},
 	} {
 		if got := removeLabel(&c.r); got != c.label {
@@ -3274,13 +3165,15 @@ func TestSpacesCloseOrDelete(t *testing.T) {
 
 // TestSashHover lights a divider once the pointer has rested on it, VS
 // Code's sash.hoverBorder after its hover delay, in a shade apart from the
-// accent it drags in: the side panel's edge and the Terminal's title row.
+// accent it drags in: the side panel's edge and the edge over the Terminal's
+// tabs.
 func TestSashHover(t *testing.T) {
 	m := testModelSized(t, 130, 30)
 	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
 	drainInputs(m)
 
-	x, y := m.sideRect().w, 5 // the panel's edge
+	_, c := m.layout()
+	x, y := c.x, 5 // the main frame's edge, facing the panel's
 	hover := fgParams(pal.sashHover)
 
 	if _, cmd := m.Update(tea.MouseMotionMsg{X: x, Y: y}); m.sashAt != sideSash || cmd == nil {
@@ -3293,7 +3186,7 @@ func TestSashHover(t *testing.T) {
 
 	m.sashSince = time.Now().Add(-sashDelay)
 
-	if view := m.View().Content; !strings.Contains(view, hover) || !strings.Contains(ansi.Strip(view), "┃") {
+	if view := m.View().Content; !strings.Contains(view, hover) || !strings.Contains(view, hover+"m┃┃") {
 		t.Fatal("a divider the pointer rests on lights")
 	}
 
@@ -3313,27 +3206,26 @@ func TestSashHover(t *testing.T) {
 	checkWidths(t, m)
 	press(m, "ctrl+j")
 
-	_, c := m.layout()
-	x, y = c.x+c.w/2+20, m.mainH() // the border over the strip
+	x, y = c.x+c.w/2+20, m.termBox().y-1 // the edge over the panel's tabs
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if m.sashAt != termSash {
-		t.Fatalf("the border over the panel is a sash: %v", m.sashAt)
+		t.Fatalf("the edge over the panel is a sash: %v", m.sashAt)
 	}
 
 	m.sashSince = time.Now().Add(-sashDelay)
 
-	lines := m.termPanelLines(c.w, m.termRows())
-	if top, head, rule := ansi.Strip(lines[0]), ansi.Strip(lines[1]), ansi.Strip(lines[2]); !strings.Contains(top, "━") || strings.Contains(head, "━") || strings.Contains(rule, "━") {
-		t.Fatalf("the rested-on border lights, the strip and its rule stay:\n%q\n%q\n%q", top, head, rule)
+	lines := strings.Split(m.View().Content, "\n")
+	if edge, tabs, under := lines[y], lines[y+1], lines[y+2]; !strings.Contains(edge, hover+"m━") || strings.Contains(tabs, hover) || strings.Contains(under, hover) {
+		t.Fatalf("the rested-on edge lights, the panel's tabs stay:\n%q\n%q\n%q", edge, tabs, under)
 	}
 
-	// The strip and the rule are not the sash, as nothing in a sidebar but its edge is.
-	for _, y := range []int{m.mainH() + 1, m.mainH() + 2} {
-		m.Update(tea.MouseMotionMsg{X: x + m.bord(), Y: y + m.bord()})
+	// The panel's tabs and the blank under them are not the sash.
+	for _, y := range []int{m.termBox().y, m.termBox().y + 1} {
+		m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 		if m.sashAt == termSash {
-			t.Fatalf("row %d of the panel is the sash", y-m.mainH())
+			t.Fatalf("row %d of the panel is the sash", y-m.termBox().y)
 		}
 	}
 
@@ -3424,55 +3316,6 @@ func TestPanelTabPerWorkspace(t *testing.T) {
 	}
 }
 
-// TestSpacesKillButton is a session row's ✕: shown at its right end on the
-// row under the pointer only, it asks to kill the session, as x does.
-func TestSpacesKillButton(t *testing.T) {
-	m := testModel(t)
-	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
-	showView(m, viewAgents)
-
-	rows := m.ag.rows(m)
-	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession })
-	w := m.bodyW()
-	line := func() string { return strings.TrimRight(ansi.Strip(m.ag.lines(m, w, m.bodyH(viewAgents))[i]), " ") }
-
-	if l := line(); strings.Contains(l, icClose.s()) {
-		t.Fatalf("no ✕ off the pointer: %q", l)
-	}
-
-	acts := m.ag.actions(m, rows[i], w)
-	kill := acts[len(acts)-1]
-	x, y := m.sideRect().x+kill.x+1, m.bodyTop(viewAgents)+i
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
-
-	if l := line(); !strings.HasSuffix(l, "idle "+icFlag.s()+"  "+icClose.s()) || m.tip != "Kill Session…  x" {
-		t.Fatalf("the hovered row ends in its ✕, its tip under the pointer: %q, tip %q", l, m.tip)
-	}
-
-	click(m, x, y, tea.MouseLeft)
-
-	if m.modal == nil || m.modal.items[0].label != "Kill Session" {
-		t.Fatalf("the ✕ asks to kill the session: %+v", m.modal)
-	}
-	// With a scrollbar the row is a cell narrower, its ✕ too.
-	m.modal = nil
-	ss := []proto.Session{m.sessions[0]}
-
-	for k := range 2 * m.bodyH(viewAgents) {
-		ss = append(ss, proto.Session{SessionSpec: proto.SessionSpec{ID: fmt.Sprint("s", k+2), Workspace: m.ws, Agent: "codex"}, Status: "idle"})
-	}
-
-	m.Update(sessionsMsg(ss))
-
-	acts = m.ag.actions(m, m.ag.rows(m)[i], w-1)
-	kill = acts[len(acts)-1]
-	click(m, m.sideRect().x+kill.x, y, tea.MouseLeft)
-
-	if m.modal == nil {
-		t.Fatal("the ✕'s first cell left of the scrollbar asks to kill too")
-	}
-}
-
 // TestSpacesSchedules is a session's recurring jobs: a row each under it,
 // past its subagents, the cadence and the prompt's first line.
 func TestSpacesSchedules(t *testing.T) {
@@ -3505,7 +3348,7 @@ func TestSpacesSchedules(t *testing.T) {
 		t.Fatalf("the watching session's row: %q", l)
 	}
 
-	if tint, _ := sessionTint(s1); tint != nil || m.attentionCount() != 0 || len(m.alarms()) != 0 {
+	if tint, _ := sessionTint(s1); tint != nil || len(m.alarms()) != 0 {
 		t.Fatal("a watching session asks for nobody")
 	}
 
@@ -3581,19 +3424,22 @@ func TestSpacesFlag(t *testing.T) {
 
 	m.sessions[0].Status = "idle"
 
-	acts := m.ag.actions(m, m.ag.rows(m)[i], m.bodyW())
-	if len(acts) < 2 || acts[len(acts)-2].g != icFlag || acts[len(acts)-2].tip != "Remove Flag  f" {
-		t.Fatalf("the row's buttons: %+v", acts)
+	m.ag.l.sel = i
+	items := m.ag.items(m)
+
+	k := slices.IndexFunc(items, func(it item) bool { return it.label == "Remove Flag" && it.hint == "f" })
+	if k < 0 {
+		t.Fatalf("the row's menu lacks Remove Flag: %+v", items)
 	}
 
-	_ = acts[len(acts)-2].run(m) // the daemon call fails without one; the row turns at once
+	_ = items[k].run(m) // the daemon call fails without one; the row turns at once
 	if m.sessions[0].Flagged || sessionState(m.sessions[0]) != "idle" {
 		t.Fatal("the flag comes off")
 	}
 }
 
-// TestSpacesSubagents is a session's subagents: a row each under it, on the
-// tree's guide, which ↑↓ walk past and a click takes for the session's.
+// TestSpacesSubagents is a session's subagents: a row each under it, one step
+// in, which ↑↓ walk past and a click takes for the session's.
 func TestSpacesSubagents(t *testing.T) {
 	m := testModel(t)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
@@ -3611,11 +3457,11 @@ func TestSpacesSubagents(t *testing.T) {
 	}
 
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
-	if l := ansi.Strip(lines[i]); !strings.HasPrefix(l, "   ├─ ") {
-		t.Fatalf("s1 stays on the guide past its subagent: %q", l)
+	if l := ansi.Strip(lines[i]); !strings.HasPrefix(l, "   ○ codex ") {
+		t.Fatalf("s1's row: %q", l)
 	}
 
-	if l := strings.TrimRight(ansi.Strip(lines[i+1]), " "); l != "   │  ↪ Explore · Trace session tabs" {
+	if l := strings.TrimRight(ansi.Strip(lines[i+1]), " "); l != "     ↪ Explore · Trace session tabs" {
 		t.Fatalf("the subagent's row: %q", l)
 	}
 
@@ -3656,49 +3502,6 @@ func TestSpacesSubagents(t *testing.T) {
 	if got := tip(i + 2); got != "" {
 		t.Fatalf("a session that does not say has no tip: %q", got)
 	}
-}
-
-// TestSpacesWorktreeKillButton is a linked worktree row's ✕: after its
-// session count on the row under the pointer only, it asks to delete the
-// worktree, as x does. The project's own checkout has none.
-func TestSpacesWorktreeKillButton(t *testing.T) {
-	m := testModel(t)
-	wt := t.TempDir()
-	m.Update(workspacesMsg{m.wss[0], {Path: wt, Project: m.ws, Branch: "feat"}})
-	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s9", Workspace: wt, Agent: "shell"}, Status: "idle"})
-	showView(m, viewAgents)
-
-	rows := m.ag.rows(m)
-	main := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Main })
-	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == wt })
-	w := m.bodyW()
-	line := func() string { return strings.TrimRight(ansi.Strip(m.ag.lines(m, w, m.bodyH(viewAgents))[i]), " ") }
-
-	if acts := m.ag.actions(m, rows[main], w); slices.ContainsFunc(acts, func(a rowAction) bool { return a.g == icClose }) {
-		t.Fatalf("the project's own checkout has no ✕: %+v", acts)
-	}
-
-	if l := line(); strings.Contains(l, icClose.s()) {
-		t.Fatalf("no ✕ off the pointer: %q", l)
-	}
-
-	acts := m.ag.actions(m, rows[i], w)
-	kill := acts[len(acts)-1]
-	x, y := m.sideRect().x+kill.x+1, m.bodyTop(viewAgents)+i
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
-
-	if l := line(); !strings.HasSuffix(l, " "+icClose.s()) || m.tip != "Delete Worktree…  x" {
-		t.Fatalf("the hovered row ends in its ✕, its tip under the pointer: %q, tip %q", l, m.tip)
-	}
-
-	leaveList(m)
-	click(m, x, y, tea.MouseLeft)
-
-	if m.modal == nil || m.modal.items[0].label != "Delete Worktree" {
-		t.Fatalf("the ✕ asks to delete the worktree: %+v", m.modal)
-	}
-
-	checkWidths(t, m)
 }
 
 // TestKilledSessionClosesPanel: a session killed with a panel shell of its

@@ -3,11 +3,12 @@
 How the TUI runs as a daemon client, and how its screen is divided, sized,
 hit-tested and dragged. The views themselves are in [03-views.md](03-views.md).
 
-[Client](#client) · [Screen](#screen) · [Cursor](#cursor) · [Columns](#columns) ·
-[Activity bar](#activity-bar) · [Editor groups](#editor-groups) ·
+[Client](#client) · [Screen](#screen) · [Frames](#frames) ·
+[Status row](#status-row) · [Cursor](#cursor) · [Panel](#panel) ·
+[Editor groups](#editor-groups) · [Tabs](#tabs) ·
 [Terminal panel](#terminal-panel) · [Short of room](#short-of-room) ·
 [Dragging](#dragging) · [Rows](#rows) · [Mouse](#mouse) ·
-[Scrollbars](#scrollbars) · [Tab strips](#tab-strips) · [Modals](#modals)
+[Scrollbars](#scrollbars) · [Boxes](#boxes)
 
 ## Client
 
@@ -30,33 +31,65 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 ## Screen
 
 ```text
- left columns            main                      right columns
-┌──────────────┬──────────────────────────────┬──────────────┐
-│ activity bar │ editor tabs                  │ activity bar │
-│ view header  │ preview / editor / session   │ view header  │
-│ rows…        ├──────────────────────────────┤ rows…        │
-│              │ terminal panel (bottom)      │              │
-├──────────────┴──────────────────────────────┴──────────────┤
-│────────────────────────────────────────────────────────────│ rule
-│ ⎇ main* ⇅ 0↓ 1↑ ✖ 0 ⚠ 0 flash  Ln 3, Col 7  repo  ^⇧p  ! 1 │ status bar
-└────────────────────────────────────────────────────────────┘
+ side                            main
+╭─ Sessions ─ Files ─ Changes 5 ─╮┏━ ○ scroll_bug ━ app.go ━━━━━━ internal/ui ━┓
+│                                │┃                                            ┃
+│ pando                 ⌂ master │┃ session / editor / diff / page             ┃
+│   ○ scroll_bug              4m │┃                                            ┃
+│   ⎇ feat/tabs                  │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│     ◌ tab_bar              11h │╭─ bash ─ Problems 2 ────────────────────────╮
+│                                │││                                            │
+│                                ││ $                                          │
+╰────────────────────────────────╯╰────────────────────────────────────────────╯
+ pando  ⎇ master*                  alt+e files   alt+g changes      × deploy_staging
 ```
 
-- `layout` places the columns, split by a one-cell divider (facing frame
-  edges with `borders`).
-- Status bar: VS Code's, on `bar_bg` in `description`'s grey, under a rule
-  (`ruled`, `statusRule`: an underlined row in `panel_border`, the
-  border right on the bar; with `borders` the frame's edge is it). Left, the
-  workspace: the branch opens the branch picker, sync (behind↓ ahead↑)
-  syncs, or publishes a branch without an upstream, the problems (with
-  `lsp_diagnostics`, zero too) list them. Right, the results open Search,
-  Ln/Col go to line, the project a project switcher, `^⇧p` the palette, the
-  update installs or restarts, and the bell at the end, VS Code's, the agents
-  waiting on you (dotted, counted), the navigator. Each lights under the
-  pointer and has a tip; the indentation is text only. A click on an error
-  opens it in full.
-- Focus is a column index, `onMain` or `onPanel`; `ctrl+]` cycles left →
-  main → panel → right (`cycleFocus`).
+- `layout` places two things side by side: the panel and the main area, frames
+  included. The terminal takes its rows (`termRows`) off the main area
+  (`areaH`), the status row is the last one.
+- `Model.focus` says where the keyboard is: `onSide`, `onMain` or `onPanel`.
+  `ctrl+]` goes panel → editor groups → terminal (`cycleFocus`).
+
+## Frames
+
+Every panel has a frame of its own (`frame.go`), its tabs set into the top edge.
+
+| Panel                | Frame                                | Tab in front                        |
+| -------------------- | ------------------------------------ | ----------------------------------- |
+| with the keyboard    | heavy `┏━┓`, `focus_border`          | `focus_fg` on `focus_border`, bold  |
+| any other            | thin `╭─╮`, `panel_border`           | bold on `bar_active_bg`             |
+| box in the middle    | heavy, the frame under it dimmed     | its title or tabs, the same way     |
+| box at what it is for | thin                                | no title                            |
+
+- `frameOf` picks the look, `panelFrame.top` draws the top edge from
+  `frameTab`s: the first tab after two cells (`firstTab`), one cell of the line
+  between two (`tabGap`), and at the right end what the panel says about the
+  tab in front. `around` puts the edges and the blank first row around rows.
+- `frameTop` (2) is the rows over what a panel shows, `frameRows` (3) all that a
+  frame takes of its height. `box.inside` is what is left.
+- The panel and the status row are on `bar_bg`, everything else on the
+  terminal's own background (`onBg`). The theme `terminal` has no `bar_bg`, and
+  256 colors round it away: there the frames alone set the panel apart. The
+  cool greys of the light theme are picked so that 256 colors keep them grey.
+- `plate` is the accent's pair; a palette without `focus_fg` takes the
+  terminal's background for the text.
+
+## Status row
+
+`statusLine` (`status.go`) lays out three parts and the cells a click acts on:
+
+| Part   | Holds                                                                                                                                                                          |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| left   | a named instance; the project (switcher); the branch (branch picker), what sync would move (sync)                                                                              |
+| middle | from the main area's first column: what just happened, a running commit or sync (`committing…`), the problem under the cursor, else the keys that work here (`hints`)          |
+| right  | an upload (click cancels), a file without diagnostics, an update, the plan's limits (Usage), a profile to use, the session waiting longest on a plate, `+2` for those after it |
+
+- Short of room the plan's limits go first, then the last keys. Under
+  `narrowW` the left part goes too.
+- A note stays 5 s; a click on an error opens the whole of it
+  ([Boxes](#boxes)).
+- `hints` is one string per place, "key does" two blanks apart, the ones worth
+  most first; `keySegs` draws the key bold and drops what does not fit.
 
 ## Cursor
 
@@ -75,61 +108,42 @@ One terminal cursor, styled by the terminal unless an app asks otherwise:
   in the frame and puts the cursor there. Bubbles' own real cursor counts
   runes from the value's start, not cells from where the box scrolled to.
 
-## Columns
+## Panel
 
-- `left` / `right` in `config.toml` list columns of views (tabs), built by
-  `cols()`. A view in neither joins the left column next to main.
-- Widths come from `wants`: the column's `width`, else the side default,
-  else 32; at least 20.
-- A column shows its most recently shown tab (`recent`, `viewOn`).
-- A one-tab column has no activity bar; ⚙ moves into its header. ⚙ opens
-  the Manage menu (`manageMenu`, see `03-views.md` Commands).
-- Move a view by dragging its tab or header title, or from its tab menu
-  (`moveView`, `splitView`, `mergeView`, _Hide Sidebar_).
+One panel on the left holds the views, a tab each: Sessions, Files, Changes
+(`m.side` is the one it shows). Search has no tab: it takes the tree's place in
+Files (`viewSearch`) until `esc` gives it back.
 
-## Activity bar
-
-Each column with more than one view has an activity bar over it: one chip
-per view (`barPad`, icon, `barPad`). The mark (`markColor`) is
-`header_accent` for the open view, `sash_hover`, a tint of the accent, for the
-icon and the mark under the mouse. Where the chips would run into ⚙ the bar
-tightens them (`tabs`): one cell of air (word labels to their initials), no
-gap between chips, then the icon alone, so every view keeps its chip down to
-the 20-cell column.
-
-```text
-activityBar, actH = 2 rows
-
-  files    git    spaces       ⚙        icons row
-──────────────────────────────────      mark row: ─ mid-row, air either side;
-         └ mark: the accent         the open view's stretch in the accent
-```
-
-- A one-tab column has no bar (`barH` 0).
-- A hidden side takes no room. VS Code's layout control brings it back
-  (`sideToggle`), only while that side is hidden: ◧ at the editor strip's
-  left end, before the tabs (`stripLead`), ◨ first among its buttons on the
-  right (_Show Sidebar_, `showSide`). A waiting session still shows in the status bar's bell. Hide
-  with `b`, `ctrl+b`, _Hide Sidebar_, or a second click on the open view's
-  chip (on release, `drag.hide`, so it still drags).
+- Its width is `panel_width` in `state.json` (40 until dragged, at least 20),
+  its place fixed.
+- `showView` makes a view stay. `alt+e` and `alt+g` only visit one
+  (`visitView`): `visit` keeps the view, the hidden panel and the focus it found, and `back`
+  (`esc`, or the same key again) puts them back. A file opened from a visit
+  closes into the same place.
+- `ctrl+b` hides the panel (`m.hidden`).
+- Top to bottom inside the frame: the filter and a blank row while `/` is on
+  (`field`), in Files the project's own row (`rootRow`), then the list from
+  `bodyTop(v)`, `bodyH(v)` rows of it.
 
 ## Editor groups
 
 The editor area is a tree of groups (`groups.go`), VS Code's: a `pane` is a
 group or two panes side by side (`row`) or stacked, the first taking `ratio`
-of the room, a one-cell divider between them. A group is one strip of files
-and sessions and the one it shows. The focused group's state lives in `Model`
+of the room, each in its own frame. A group is its tabs, sessions and files,
+and the one it shows. The focused group's state lives in `Model`
 (`pv`, `editors`, `edIdx`, `sess`, `term`, the session tabs); the others wait
 in their `group` and are swapped in (`within`) to draw, fetch a screen, or
 take a message (`previewMsg`, `onScreen`, drafts).
 
 ```text
- main.go  store.go   □ ✕ │ claude                 □ ✕
- ───────                 │ ──────
-  editor                 │  session
-                         ├──────────────────────────
-                         │ notes.md               □ ✕
-                         │  editor
+┏━ main.go ━ store.go ━━━━┓╭─ ○ scroll_bug ──────────╮
+┃                         ┃│                         │
+┃ editor                  ┃│ session                 │
+┃                         ┃╰─────────────────────────╯
+┃                         ┃╭─ notes.md ──────────────╮
+┃                         ┃│                         │
+┃                         ┃│ editor                  │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━┛╰─────────────────────────╯
 ```
 
 - A file or session lives in one group: opening one another group holds
@@ -156,136 +170,79 @@ take a message (`previewMsg`, `onScreen`, drafts).
   or `ctrl+d` (`idleGroup`, `closeGroup`), its neighbour taking the keyboard.
 - `ctrl+1`…`ctrl+9` focus group N, `ctrl+]` walks the groups, a click focuses
   the one under it; the wheel scrolls a group without moving the focus. A
-  group without the keyboard draws its active tab off the plate and its
-  cursor unlit (`offMain`). In a split the focused group's content is framed heavy in
-  `sash_hover`, its strip above the frame: the rule under the strip on top, the
-  divider, the panel's border or the status rule below, the dividers and
-  column edges beside it, with corners (`frames`, `paneLines`, `editorRule`,
-  `termPanelLines`, `statusRule`, `baseFrame`); the group under the pointer
-  is framed thin in the same color (`group_hover`). A group showing a
-  session that waits or failed is framed in `error` instead, one that
-  finished unseen in `attention` (`alert`), pulsing until the group is
-  focused; `session_highlight` `steady` keeps it still, `off` drops it. The
-  status bar follows the focused group.
-- A divider drags (`dragSplit`), each group keeping `minGroupW` × `minGroupH`
+  group without the keyboard draws its cursor unlit (`offMain`). Beside other
+  groups, one showing a session that waits or failed is framed heavy in
+  `error`, one that finished unseen in `attention` (`alert`, `groupFrame`),
+  pulsing until the group is focused; `session_highlight` `steady` keeps it
+  still, `off` drops it.
+- The two edges facing each other drag (`dragSplit`), each group keeping `minGroupW` × `minGroupH`
   (20 × 5); a double click shares the room of the two beside it evenly, the
   others kept (`evenPair`). A split is refused without room; an area too
   small for every group draws the focused one alone, the tree kept.
-- The strip's □ (`maxAct`, _Toggle Maximized Editor Group_) draws the focused
-  group alone until pressed again.
+- _Toggle Maximized Editor Group_ draws the focused group alone until chosen
+  again.
 - Each worktree keeps its tree, ratios, tabs (sessions' too), the focused
   group and maximize in `state.json` (`editors`, `gridSpec`, `restoreGrid`).
-- A session's tab has no header row: the tab names the session, the frame
-  title (`mainTitle`) the project and worktree, the strip carries the hint
-  (exited, scrollback, where `ctrl+]` goes; `sessionHint`) and the buttons.
-  Its ✕ (`closeSessTab`) closes the tab, the session running on. The
-  strip's empty part or the session's tab, right-clicked, is its menu
-  (`sessionTitleMenu`). Terminal panel shells stay in the panel.
+- A group's top edge says at its right end what is in front (`mainRight`): a
+  file's folder, a diff's folder, revision and count of changes, a page's
+  summary, a session's state worth a word (exited, scrollback; `sessionHint`).
 
 ## Terminal panel
 
-`terminal_position = "bottom"` puts it under main: `termRows()` comes off
-`mainH()`, and the border over its strip is a sash for `terminal_height`, as a
-sidebar's edge is for its width: it lights heavy while the mouse rests on it or
-drags. `panelTopH` counts the border, the strip and its rule. With `borders` the
-panel is framed apart from the editor: the editor's bottom edge, then its own top
-edge, both the sash and lit whole, as a sidebar's facing edges are, so `panelTop`
-is four; maximized it takes the screen's frame and spends two. Edges drawn in the
-cells' middle are a whole row apart, so the panel's is a scan line (`⎻`), a few
-pixels higher, stepping down to its corners. `panelStripY` is the strip's row. Its frame has no title, in a column either: the tabs under it say
-what it is.
+Under the editor groups, in its own frame: a tab for each shell, then the
+Problems with their count (`panel.go`, `termTabs`).
 
-`left` or `right` makes it `viewTerm`, one tab of that side's sidebar, its tabs
-inside it (`panelRect`). A `terminal` listed alone in
-a column keeps a column of its own, and with no column it gets one.
+| Tab      | Body                                        | Opened by                              |
+| -------- | ------------------------------------------- | -------------------------------------- |
+| a shell  | its screen (`termScreen`)                   | ``ctrl+` ``, `ctrl+j`                  |
+| Problems | every file's problems (`m.probs`, a `peek`) | `ctrl+shift+m`, the palette            |
 
-- Any tab of its strip (`pressPanelTab`), or `viewTerm`'s chip, drags the whole
-  panel as a view's tab drags (`dragTab`, `dock` saves `terminal_position` with
-  the columns). The panel alone also drops under the editor (`underDrop`): its
-  own rows, or the lowest quarter of main.
-- Shut, it keeps its tab in a shared column and `viewOn` passes over it, the
-  column showing the view before it; the tab opens it (`showView`). Shut in a
-  column of its own, the column goes. ``ctrl+` `` brings it up from behind
-  another tab, then closes it.
-
-The strip holds the panel's tabs (`panel.go`, `panelChips`: Terminal,
-Problems with their count; short titles in a strip too
-narrow for them), the active one bold and marked on the rule under it, then
-the buttons (`termButtons`: on the Terminal `+` and the select, then ⋮ the
-tab's menu and where the panel goes,
-maximize under the editor, ✕ closing the panel), always
-shown, `termStripH` rows over the body; a column has no header row and
-keeps the tabs. Each worktree keeps its panel open or shut, maximized or
-not, on the tab it showed, a restart too (`terminals`' `open`, `max`,
-`panel`); one never visited takes the last open or shut, on the Terminal.
-
-```text
- Terminal   Problems 3                       +  1: fish ▾  ⋯  □  ✕
- ────────                                          └ the select: every shell,
- ~ $ make test                                       New Terminal, Kill Terminal…
- ok   ./...
-```
-
-| Tab        | Body                                                   | Opened by                      |
-| ---------- | ------------------------------------------------------ | ------------------------------ |
-| Terminal   | the shell shown, the others behind the select          | ``ctrl+` ``, `ctrl+j`          |
-| Problems   | every file's problems (`m.probs`, a `peek`)            | `ctrl+shift+m`, the status bar |
-
-- `ptab` is the tab; `showPanel` opens the panel on one, focused. On the
-  Terminal the keyboard is the shell's (`termFocused`); on the Problems it is
-  the list's, and pando's keys work (`panelKey`).
-- The shells are VS Code's select (`termSelect`: `N: name ▾`, `N ▾` in a
-  strip under 60 cells; `termPick` its list, the one shown checked), the
-  screen the panel's whole width. The last shell gone shuts the panel only
-  on the Terminal tab.
-- A row under the mouse lights in the Problems (`panelHover`, `hover_bg`).
-- Problems take the whole width, no source beside them. The References
-  open inline in the editor instead (`04-preview.md`).
+- `ptab` is the tab, `m.tv.id` the shell; `showPanel` opens the panel with the
+  keyboard in it. A shell has the keys (`termFocused`), the Problems list keeps
+  pando's (`panelKey`).
+- Its height is `terminal_height` in `state.json`, dragged by the edge over it;
+  maximized (`ctrl+shift+↑`) it takes the main area. New Terminal, Clear, Kill and the
+  rest are keys and the menu a right click on its tabs opens (`panelMenu`).
+- Each worktree keeps its panel open or shut, maximized or not, on the tab it
+  showed, a restart too (`terminals`' `open`, `max`, `panel`); one never
+  visited has it shut. The last shell gone shuts it, not while the Problems
+  show.
+- The References open inline in the editor instead (`04-preview.md`).
 
 ## Short of room
 
 Nothing is saved; a wider screen undoes it.
 
-```text
-editor < minEditor (40)?
-  1. columns ─────────▶ narrow to 20, outermost first
-  2. other side ──────▶ folds away (folds)
-  3. Sessions ────────▶ narrows to 20
-editor < 20?
-  4. editor ──────────▶ gives up all but 20 cells
-  5. columns ─────────▶ drop, outermost first, Sessions last
-```
-
-A side opened from its toggle stays open until the next resize (`unfold`). A
-dragged divider stops at `minEditor`. Groups that no longer fit draw the
-focused one alone ([Editor groups](#editor-groups)).
+| Screen                             | What gives way                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------- |
+| main area under `minEditor` (40)   | the panel narrows to 20 cells                                                       |
+| under `narrowW` (80 columns)       | the panel leaves; with the keyboard in it, it lies over the main area (`m.narrow`)  |
+| groups that do not fit             | the focused one alone ([Editor groups](#editor-groups))                             |
 
 ## Dragging
 
-| Drag                                    | Effect                                     |
-| --------------------------------------- | ------------------------------------------ |
-| column divider                          | width, saved on release                    |
-| editor group divider                    | the groups' ratio, saved                   |
-| editor or session tab over a group      | split it or move in (`gridDrop`)           |
-| Explorer file, session over one         | the same (`dragOpen`)                      |
-| the border over the bottom panel        | `terminal_height`                          |
-| tab onto a bar, or the half facing main | slot between chips (`slotAt`, `placeView`) |
-| tab below a bar, toward the screen edge | a new column                               |
-| Sessions project row                    | a hairline between rows (`dropSlot`)       |
+| Drag                             | Effect                                 |
+| -------------------------------- | -------------------------------------- |
+| the edges between panel and main | the panel's width, saved on release    |
+| the edges between two groups     | their ratio, saved                     |
+| the edge over the terminal       | its height, saved on release           |
+| editor or session tab            | its place among the tabs (`stripSlot`) |
+| the same over a group            | split it or move in (`gridDrop`)       |
+| Files row, session over a group  | the same (`dragOpen`)                  |
+| Sessions project row             | a hairline between rows (`dropSlot`)   |
 
-`dropAt` picks the target, `dropBox` draws it. A Sessions project moves only on
+`dropBox` draws where a tab would land. A Sessions project moves only on
 release (`dropOn`): it goes above a project's upper half, below its lower half, and into a gap
 between projects (`projectDrop`). Let go anywhere else, it stays.
-A file pressed in Explorer opens in the preview tab, a session of the
+A file pressed in Files opens in the preview tab, a session of the
 worktree in view in Sessions opens as a click opens it, and held on, its tab
 goes over the editor area as one off its strip (`dragOpenTo`), the tab it
 opens in riding under the pointer (`dragGhost`). Another
 worktree's session has no group to go to: the groups are the worktree in
 view's.
 
-A sash lights after `sashDelay` (300 ms) in
-`sash_hover`, the accent while dragged (`trackSash`, `sashUnder`,
-`sashRule`).
+An edge that drags lights after `sashDelay` (300 ms) in `sash_hover`, in the
+accent while dragged (`trackSash`, `sashUnder`, `drawSash`).
 
 ## Rows
 
@@ -303,34 +260,33 @@ Every row is segments padded to the exact width (`row` in `widgets.go`);
   `⚠️` → `⚠ `, `👍🏽` → `👍`. Left in, the renderer would place the rest of
   the row a cell off and its next partial redraw would land there.
 - Pure work on a line is kept for the frame and the next (`memo`): fitting
-  rows to a width (`Model.fit`), cutting a row around an overlay
-  (`cutAround`). The activity bar (`barKey`, its tips set again on a kept
-  bar) and Explorer's rows (`exRow`) are drawn from a key of what they read,
-  the row the last frame drew for the same key taken again.
+  rows to a width (`Model.fit`), putting them on a background (`onBg`), cutting
+  a row around an overlay (`cutAround`). Files' rows (`exRow`) are drawn from a
+  key of what they read, the row the last frame drew for the same key taken
+  again.
 
 ```text
-row(w, bg, left…, right…)   " ▾ Changes            ↶ + [3] "
-                              │ │                  │   └ count badge
-                              │ └ label            └ hover actions
-                              └ chevron
+row(w, bg, left…, right…)   " ▾ internal/ui                 2 "
+                              │ │                            └ right-aligned
+                              │ └ label
+                              └ twistie
 ```
 
 ## Mouse
 
 ```text
 Model.mouse
-  modal open?      → modal.mouse
-  status bar row   → statusMouse
-  column rect      → sideMouse: side strip, y < barH tabs, y == barH header
-  divider gap      → drag divider
-  main rect        → preview / session / terminal panel
+  modal open?       → modal.mouse
+  status row        → statusMouse
+  divider           → grabSash
+  the panel         → sideMouse     its top edge: the tabs
+  the bottom panel  → termMouse     its top edge: shells, Problems
+  a group           → groupMouse    its top edge: sessions, files
 ```
 
-- Hit tests reuse the renderer's geometry (`toggles`, `actions`, `buttons`),
-  minus the scrollbar column.
-- All-motion mouse mode: the row under the pointer paints `hoverBg`; header
-  actions linger `actionsLinger` (3 s), since terminals never report "mouse
-  left".
+- Hit tests reuse the renderer's geometry (`sideTabs`, `editorTabs`,
+  `bodyTop`), minus the scrollbar column.
+- All-motion mouse mode: the row under the pointer paints `hoverBg`.
 - Motion draws a frame per `motionGap` (1/60 s, the renderer's rate): one
   sooner gets the last frame again (`motionFrame`, `still`) and a
   `redrawMsg` draws where the pointer stopped. Drawn per motion, a fast drag
@@ -343,17 +299,13 @@ Model.mouse
   may change what is under it: a `move` or `change` hook, `keep`. `wcSafe` goes
   line by line, a line the last frame had taking its answer again
   (`wcSafeLines`).
-- An icon button names itself and its key in a box under the pointer once
-  it has rested `tipDelay`, until `actionsLinger` (`tipShown`, `hoverBox`):
-  header actions, activity bar chips, strip buttons, the Terminal's `+` and `✕`, Source
-  Control rows and ∨, Search's toggles, ▸ and ⋯, find widgets, status bar
-  items. A session name its Sessions row or its tab cuts, at 32 cells
-  (`sessionName`) or at the edge, shows whole the same way (`fullName`,
-  `sessTab.tip`). Moving on from a tip shows the next at once (`tipSeen`);
-  a key, a click or the wheel puts it away until the pointer moves
-  (`tipOff`). The frame notes the `tip` of the button it draws under the
-  mouse (`Model.tip`); `tipWakeMsg` wakes View at both moments, the sooner
-  one first (`tipLater`).
+- What the pointer rests on for `tipDelay` says the rest of itself in a box
+  under it (`Model.tip`, noted by the frame that draws it; `hoverBox`): a
+  status row item its name and key, a tab its whole name or path, a session's
+  row what it cuts and runs on. `tipWakeMsg` wakes View when it is due, and
+  when it goes (`tipLinger`). Moving on from a tip shows the next at once
+  (`tipSeen`); a key, a click or the wheel puts it away until the pointer
+  moves (`tipOff`).
 
 ## Scrollbars
 
@@ -362,7 +314,7 @@ Model.mouse
 | editor, session, Terminal | `vbar` in the last column, always reserved                     |
 | editor, word wrap off     | `hbar` row under the text while a line overflows (`hbarH`)     |
 | table                     | a row under the rows while one overflows                       |
-| sidebar lists             | the same `vbar` cells (`listBar`); one per Source Control pane |
+| the panel's lists         | the same `vbar` cells (`listBar`)                              |
 
 - Colors `scrollbar_slider`, `scrollbar_slider_hover`,
   `scrollbar_slider_active` over a solid `scrollbar_track` column (a thin
@@ -380,54 +332,40 @@ Model.mouse
   wheel and `pgup`/`pgdn` go to it. What pando kept of a mouse app's
   scrollback is what scrolled off its redraws, no history.
 
-## Tab strips
+## Tabs
 
-Editors, session tabs and Terminal shells share `strip.go`. The editor
-group has one strip, the files' tabs then the sessions'.
+The tabs of a frame's top edge are `frameTab`s: the panel's views
+(`sideTabs`), a group's sessions and files (`editorTabs`), the shells and
+Problems (`termTabs`). `layTabsOut` places them, `tabAt` finds the one a click
+is on; the groups' and the shells' move (`strip.go`).
 
-- `tabChip`: active bold, others dim, neither on a fill (`hover_bg` under
-  the mouse, `overTab`), each followed by a blank (`tabGap`). The editor
-  strip is VS Code's: on `bar_bg`'s band, the active tab in the page's color
-  between `tab_border` hairlines (`▕`, `▏` in the blanks), the rule under it
-  the band's edge (`▔`) with a gap under the active tab, so it opens to the
-  page (`editorRule`); a tab under the mouse takes `bar_active_bg`, a file's
-  tip its path from home. With no band (the `terminal` theme) the active tab
-  sits on a plate in `button_bg`, as herdr's, while its group has the
-  keyboard, and the rule is heavy, marked under the tab the mouse is on.
-  Room for `✕` is always kept (`tabClose`), so activating moves nothing. The
-  active tab shows its `✕`, any other only under the mouse (unsaved, its `●`
-  turns into it), in any group; a click on it closes that tab. It raises like
-  a button while the mouse is on it (`overX`, `closeHot`).
-- A session's tab in the editor strip shows its glyph in Sessions' color and
-  sits on a much softer shade of it (`tint`), so it reads apart from the
-  files'; a session_highlight tint, `hover_bg` or the active tab's plate
-  takes its place; the active one is the page's color. On the plate the glyph
-  turns `button_fg`.
+- A tab is a blank, its icon, its name and a last cell that says `●` for unsaved
+  changes and `✕` under the mouse (`tabEnd`), which closes it, so none changes
+  its width. The middle button closes too, a double click keeps a file's.
+- A session's glyph has its state's color, as in Sessions, and its tab
+  `session_highlight`'s tint while it waits.
 - Press picks a tab up (`grabTab`, `dragStrip`), an accent `│` marks the slot
   (`stripSlot`), release moves it. While held, the tab rides a row under the
-  pointer, as VS Code's drag image (`dragGhost`, `sel_bg`, an accent `▎`); off its own strip it goes to a group
-  ([Editor groups](#editor-groups)). `ctrl+shift+pgup`/`pgdn` move it
-  (`moveTab`). A session's own tab stays first in the Terminal's strip.
-- The editor strip's session tabs follow the files' until one is moved
-  among them (`stripMove`): it keeps the files that were before it
-  (`sessAfter`) and sits after the last of them still open (`sessPos`), so
-  the preview tab showing another file (`renameTab`), a file opened or one
-  closed leaves it in place. `session_at` keeps it over a restart. The
-  group's own session, one a worktree switch or a restart showed without a
-  tab, keeps a tab behind the files too (`stripSessions`). Sessions share what
-  the files leave, short names whole and long ones cut, the tip whole
-  (`sessRoom`), so a long name does not drop off the end. Under `minSessTab`
-  each, tabs left of the active one give way; a tab that does not fit is
-  skipped, the ones after it still shown.
-- The editor strip's `+`, right after its last tab (`tabPlus`, `tabPlusW` kept
-  free in `editorTabs`) or `alt+n`, opens `newTabMenu` under it: _Open File…_
-  (quick open), _Open Session…_ (a picker of `spaceSessions`, when it has any) and
-  _New Session…_ (`harnessPicker`, or `alt+s` straight to it) and _Resume
-  Session…_ (`resumePicker`). The empty main area has the strip too (`stripH`),
-  so the `+` is there with no tab. A double click past the tabs shows it with
-  tabs open (`showWelcome`): no tab is active (`edIdx` -1) until one is clicked.
+  pointer, as VS Code's drag image (`dragGhost`, `sel_bg`, an accent `▎`); off
+  its own strip it goes to a group ([Editor groups](#editor-groups)).
+  `ctrl+shift+pgup`/`pgdn` move it (`moveTab`).
+- A group's sessions stand before its files until one is moved among them
+  (`stripMove`): it keeps the files that were before it (`sessAfter`) and sits
+  after the last of them still open (`sessPos`), so the preview tab showing
+  another file (`renameTab`), a file opened or one closed leaves it in place.
+  `session_at` keeps it over a restart. The session a worktree switch or a
+  restart showed without a tab has one too (`stripSessions`). The session in
+  front keeps its whole name, its panel's title; the others share what the files
+  leave, short names whole and long ones cut, the tip whole (`sessRoom`). Under
+  `minSessTab` each, tabs left of the active one give way, files first; a tab
+  that does not fit is skipped, the ones after it still shown.
+- `alt+n` opens `newTabMenu` under the last tab: _Open File…_ (quick open),
+  _Open Session…_ (a picker of `spaceSessions`, when it has any), _New
+  Session…_ (`harnessPicker`, or `alt+s` straight to it) and _Resume Session…_
+  (`resumePicker`). A double click past the tabs shows the empty screen with
+  them open (`showWelcome`): none is active (`edIdx` -1) until one is clicked.
 
-## Modals
+## Boxes
 
 One at a time (`Model.modal`): menu, picker (fuzzy), prompt, dialog
 (`newDialog`), or a form (`modal.form`, a `formBox`: the
@@ -449,7 +387,8 @@ escapes of the few styles they use, worked out once (`roleSides`,
 `rowParts`), and joined into the frame's rows as the frame is written
 (`joinRows`); under a modal the frame and the box are made `wcSafe` apart.
 A menu at the
-pointer has square corners, a centered box round ones. A context menu's
+pointer has a thin frame, a box in the middle a heavy one with its title or its
+tabs on a plate in the top edge (`modal.head`). A context menu's
 groups are `menuGroups`, a rule between them; the editor's go as VS Code's:
 the code (definition, references, symbol, rename, quick fix, hover),
 formatting, undo, the clipboard, Select All, find, then the file's own.
@@ -461,20 +400,22 @@ line wider than the screen wrapped; `y` copies it. `gitFailed` opens it by
 itself when a git command the user ran printed more than one line or a hook
 stopped it, unless another box is open. Everything else (a refresh, a
 language server, the daemon) only flashes; the palette's _Show Last Error_ and
-a click on the error in the status bar open it.
+a click on the error in the status row open it.
 
 A hint row too long for its width drops whole hints from its end, the
 closing one kept last (`fitHints`), rather than cut one.
 
 ```text
-╭ Select a branch or tag to checkout ─────────╮
-│›                                            │  input
-│ + Create new branch…                        │  always
-│                                             │
-│ branches                                    │  group heading
-│ ⎇ feat/one 42 seconds ago                   │  selected, inline note
-│   Ann • 059c60c • first commit              │  detail, selected only
-╰─────────────────────────────────────────────╯
+┏━ Select a branch or tag to checkout ━━━━━━━━┓
+┃                                             ┃
+┃ Search                                      ┃  input
+┃─────────────────────────────────────────────┃
+┃ + Create new branch…                        ┃  always
+┃                                             ┃
+┃ branches                                    ┃  group heading
+┃ ⎇ feat/one 42 seconds ago                   ┃  selected, inline note
+┃   Ann • 059c60c • first commit              ┃  detail, selected only
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
 | Item field | Meaning                                                  |
@@ -486,7 +427,7 @@ closing one kept last (`fitHints`), rather than cut one.
 | `hint`     | right-aligned, a heading's too                           |
 | `detail`   | row under the selection only                             |
 
-Tabs (`modal.tabs`, quick open's) take the title's place: `tab`
+Tabs (`modal.tabs`, quick open's, Settings' sections aside) take the title's place: `tab`
 `shift+tab` or a click go to one through `setTab`; `note` sits dim at the
 right end. Under a query `caps` cut a group short with a `+ N more` row
 that goes to the tab named like the group (`modal.more`). A box with tabs

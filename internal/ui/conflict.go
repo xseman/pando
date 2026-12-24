@@ -379,17 +379,12 @@ func (p *preview) conflictItems() []item {
 		item{label: "Previous Conflict", run: func(m *Model) tea.Cmd { return m.pv.gotoConflict(m, -1) }})
 }
 
-// conflictHint is the footer while the file holds conflicts.
+// conflictHint is the status row while the file holds conflicts: its menu
+// accepts a side of the one under the cursor.
 func (p *preview) conflictHint() string {
-	n := len(p.conf)
-	if n == 0 {
+	if len(p.conf) == 0 {
 		return ""
 	}
 
-	s := fmt.Sprintf(" %d merge conflict", n)
-	if n > 1 {
-		s += "s"
-	}
-
-	return s + "  accept on <<<<<<< or in the menu"
+	return "⇧F10 resolve " + plural(len(p.conf), "merge conflict")
 }

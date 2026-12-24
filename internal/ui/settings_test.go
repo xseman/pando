@@ -21,7 +21,7 @@ func settingsBox(m *Model) *settingsPage {
 }
 
 // Settings is a box in the middle of the screen over the frame dimmed:
-// sections down the left, groups under their headings, checkboxes and
+// sections down the left, groups under their headings, on/off and
 // dropdowns, each change applied at once. It opens no tab.
 func TestSettingsBox(t *testing.T) {
 	m := testModelSized(t, 120, 30)
@@ -29,7 +29,7 @@ func TestSettingsBox(t *testing.T) {
 	press(m, "ctrl+,")
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"╭ Settings ─", "Appearance", "Files", "Git", "Sessions", "Usage", "Theme ─", "Color theme", "❱ vscode", "▼", "esc close"} {
+	for _, want := range []string{"┏━ Settings ━", "Appearance", "Files", "Git", "Sessions", "Usage", "Theme", "Color theme", "vscode", "esc close"} {
 		if settingsBox(m) == nil || !strings.Contains(out, want) {
 			t.Fatalf("no %q in the Settings box:\n%s", want, out)
 		}
@@ -48,8 +48,8 @@ func TestSettingsBox(t *testing.T) {
 	// The keyboard: tab to Files, ⏎ flips Hidden files, space Word wrap, twice.
 	press(m, "tab", "enter")
 
-	if !strings.Contains(checkWidths(t, m), "[ ]") {
-		t.Fatal("no checkbox that is off")
+	if !strings.Contains(checkWidths(t, m), "  off  ") {
+		t.Fatal("no setting that reads off")
 	}
 
 	if _, _, _, h2, _ := m.modal.rect(m); !m.st.Settings.Hidden || h2 != h {
@@ -68,7 +68,7 @@ func TestSettingsBox(t *testing.T) {
 		t.Fatalf("→ on a dropdown: %d", m.st.Settings.TabSize)
 	}
 
-	// The mouse: the Git section and back, then Format on save's checkbox.
+	// The mouse: the Git section and back, then Format on save's row.
 	at := func(text string) (int, int) {
 		t.Helper()
 
@@ -88,13 +88,13 @@ func TestSettingsBox(t *testing.T) {
 	}
 
 	fx, fy := at("Format on save")
-	click(m, fx-2+settingsCtrlX+1, fy, tea.MouseLeft)
+	click(m, fx, fy, tea.MouseLeft)
 
 	if !m.st.Settings.FmtSave {
-		t.Fatal("a click on Format on save's checkbox leaves it off")
+		t.Fatal("a click on Format on save's row leaves it off")
 	}
 
-	// A dropdown opens its values under it, on the current one, ticked.
+	// A dropdown opens its values under its row, on the current one, ticked.
 	press(m, "shift+tab", "enter") // Appearance, Color theme
 
 	sp := settingsBox(m)
@@ -108,7 +108,7 @@ func TestSettingsBox(t *testing.T) {
 
 	press(m, "enter")
 
-	if out = checkWidths(t, m); m.st.Settings.Theme != "vscode-light" || sp.drop != nil || !strings.Contains(out, "❱ vscode-light") {
+	if out = checkWidths(t, m); m.st.Settings.Theme != "vscode-light" || sp.drop != nil || !strings.Contains(out, " vscode-light  ") {
 		t.Fatalf("theme %q:\n%s", m.st.Settings.Theme, out)
 	}
 
@@ -118,7 +118,7 @@ func TestSettingsBox(t *testing.T) {
 	lines := strings.Split(checkWidths(t, m), "\n")
 	r := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Color theme") })
 
-	if sp.drop == nil || !strings.Contains(lines[r+1], "┌") || !strings.Contains(lines[r+4], "vscode-light       ✓") {
+	if sp.drop == nil || !strings.Contains(lines[r+1], "╭") || !strings.Contains(lines[r+4], "vscode-light       ✓") {
 		t.Fatalf("reopened under row %d:\n%s", r, strings.Join(lines, "\n"))
 	}
 
@@ -195,7 +195,13 @@ func TestSettingsSearch(t *testing.T) {
 	}
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "Files ─") || !strings.Contains(out, "Word wrap") || strings.Contains(out, "Color theme") {
+	_, y := at(t, m, "Word wrap")
+
+	lines, _, _ := m.modal.lines(m)
+	_, by, _, _, _ := m.modal.rect(m)
+	above := ansi.Strip(ansi.Cut(lines[y-by-1], settingsNavW+1, ansi.StringWidth(lines[0])))
+
+	if !strings.HasPrefix(strings.TrimSpace(above), "Files") || strings.Contains(out, "Color theme") {
 		t.Fatalf("search for wrap:\n%s", out)
 	}
 

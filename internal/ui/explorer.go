@@ -17,6 +17,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
 )
@@ -53,12 +54,12 @@ type explorer struct {
 	listing bool // a relist is under way
 }
 
-// exRow is what an Explorer row is drawn from: a row drawn from the same is
+// exRow is what a row of Files is drawn from: a row drawn from the same is
 // the one drawn last.
 type exRow struct {
 	n                 exNode
 	open, faded       bool // a folder unfolded; a file cut, faded until pasted
-	letter            byte // its Source Control letter
+	letter            byte // its git status's
 	pc                color.Color
 	pn                string // its problems' color and count
 	sel, focus, hover bool
@@ -122,7 +123,7 @@ func (e *explorer) walk(m *Model, dir string, depth int) {
 	}
 }
 
-// hostWait is how long a host's folder is waited for before the Explorer
+// hostWait is how long a host's folder is waited for before Files
 // draws without it.
 const hostWait = 3 * time.Second
 
@@ -201,7 +202,7 @@ func (e *explorer) relist(m *Model) tea.Cmd {
 	}
 }
 
-// relistedMsg is what relist read, begun at the Explorer's gen.
+// relistedMsg is what relist read, begun at Files' gen.
 type relistedMsg struct {
 	gen  int
 	dirs map[string][]proto.DirEntry
@@ -432,13 +433,26 @@ func (e *explorer) reveal(m *Model, path string) {
 	}
 }
 
-// autoReveal selects path in Explorer, its folders unfolded, as VS Code's
+// autoReveal selects path in Files, its folders unfolded, as VS Code's
 // explorer.autoReveal. The view in front stays:
 // alt+e finds the file selected.
 func (m *Model) autoReveal(path string) {
 	if n := m.ex.selected(); n == nil || n.path != path { // shown already: arrowing through previews rebuilds nothing
 		m.ex.reveal(m, path)
 	}
+}
+
+// rootRow heads the file tree: the project, and the checkout the tree is of.
+func (m *Model) rootRow(w int) string {
+	name := m.projectName()
+	left := []seg{sg(" "+name, bold)}
+
+	ws, room := m.workspace(m.ws), w-ansi.StringWidth(name)-6 // as headRow's
+	if ws == nil || ws.Branch == "" || room < 4 {
+		return row(w, nil, left)
+	}
+
+	return row(w, nil, left, sg(wtGlyph(*ws).s()+" "+ansi.Truncate(ws.Branch, room, "…")+" ", dim))
 }
 
 func (e *explorer) lines(m *Model, w, h int) []string {
@@ -467,7 +481,7 @@ func (e *explorer) lines(m *Model, w, h int) []string {
 	})
 }
 
-// drawExRow draws an Explorer row from k.
+// drawExRow draws a row of Files from k.
 func (m *Model) drawExRow(k exRow) string {
 	n := k.n
 	bg, name := m.rowColors(viewFiles, k.sel, k.hover)
@@ -629,7 +643,7 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// hostActions are the Explorer's actions on a host's files, through its
+// hostActions are Files' actions on a host's files, through its
 // pando (hostfs.go); the rest say they are not there yet.
 var hostActions = []string{"n", "N", "R", "f2", "D", "delete", "c", "y", "Y"}
 
@@ -887,7 +901,7 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 	return nil
 }
 
-// items are the Explorer commands for the selection, in VS Code's groups;
+// items are Files commands for the selection, in VS Code's groups;
 // with nothing selected (a right click below the tree) they act on the root.
 func (e *explorer) items(m *Model) []item {
 	n := e.selected()
@@ -1027,7 +1041,7 @@ func (e *explorer) mouse(m *Model, msg tea.MouseMsg, y int) tea.Cmd {
 	return nil
 }
 
-// drop copies files dropped on the Explorer into the selected folder, a
+// drop copies files dropped on Files into the selected folder, a
 // host's in one tar stream over ssh (sendFiles), as VS Code's drop from the
 // desktop.
 func (e *explorer) drop(m *Model, paths []string) tea.Cmd {
@@ -1245,7 +1259,7 @@ func (m *Model) spawn(ws, agent string, cmd []string, typed string, env []string
 	fg, bg := m.sessionColors()
 
 	env = append([]string{}, env...)
-	p := map[string]any{"workspace": ws, "agent": agent, "cmd": cmd, "env": env, "cols": max(m.mainW()-1, 1), "rows": m.sessH(), "fg": fg, "bg": bg}
+	p := map[string]any{"workspace": ws, "agent": agent, "cmd": cmd, "env": env, "cols": max(m.mainW()-1, 1), "rows": m.mainH(), "fg": fg, "bg": bg}
 
 	return func() tea.Msg {
 		var s proto.Session

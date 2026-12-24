@@ -45,8 +45,8 @@ func plainLines(lines []string) string {
 	return strings.Join(out, "\n")
 }
 
-// TestMachinesStrip: the page's top lists every machine with its state and how
-// many sessions it has; a click on one shows it, one on + add lists what can
+// TestMachinesStrip: the page's top lists every machine by name, the one shown
+// bold and × before one not reached; a click on one shows it, one on + add lists what can
 // be added, and in a narrow editor they take more rows, each name whole.
 func TestMachinesStrip(t *testing.T) {
 	m := machinesModel(t)
@@ -55,10 +55,12 @@ func TestMachinesStrip(t *testing.T) {
 
 	strip := func(w int) string { return ansi.Strip(m.mp.body(m, w, 40)[0]) }
 
-	for _, want := range []string{"This Machine", "⠋ @ box 1 ", "× @ me@build-server.example ", "+ add"} {
-		if !strings.Contains(strip(120), want) {
-			t.Fatalf("the strip lacks %q: %q", want, strip(120))
-		}
+	if got, want := strings.TrimSpace(strip(120)), "This Machine   box   × me@build-server.example   + add"; got != want {
+		t.Fatalf("the strip is %q, want %q", got, want)
+	}
+
+	if top := m.mp.body(m, 120, 40)[0]; !strings.Contains(top, bold.Render(thisMachine)) || strings.Contains(top, bold.Render("box")) {
+		t.Fatalf("the machine shown alone is bold: %q", top)
 	}
 
 	clickOn := func(text string) {
@@ -67,7 +69,7 @@ func TestMachinesStrip(t *testing.T) {
 		m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: ansi.StringWidth(before), Y: y})
 	}
 
-	clickOn("@ box 1")
+	clickOn("box   ×")
 
 	if m.mp.host != "box" || !strings.Contains(checkWidths(t, m), "linux/arm64") {
 		t.Fatalf("a click on box shows %q", m.mp.host)
@@ -82,14 +84,11 @@ func TestMachinesStrip(t *testing.T) {
 	m.modal = nil
 	narrow := plainLines(m.mp.body(m, 40, 40)[:4])
 
-	if strings.Contains(strip(40), "example") || !strings.Contains(narrow, "@ me@build-server.example") || !strings.Contains(narrow, "+ add") {
+	if strings.Contains(strip(40), "example") || !strings.Contains(narrow, "× me@build-server.example") || !strings.Contains(narrow, "+ add") {
 		t.Fatalf("in 40 cells:\n%s", narrow)
 	}
 }
 
-// TestMachinesPage: the page's table, the selected machine's projects and
-// buttons, and a machine found that turns out to have no pando offering
-// Install and Add.
 // TestAddMachine: adding asks in a picker of what was found, anything typed
 // added as it is; one without pando asks to install next; esc closes the
 // page.
@@ -127,7 +126,7 @@ func TestAddMachine(t *testing.T) {
 	_ = m.openMachines("")
 	_ = m.splitEditor(sideRight) // in a group of its own beside another tab it still draws the page
 
-	if out := checkWidths(t, m); !strings.Contains(out, "PROJECTS") || m.grid.g != nil {
+	if out := checkWidths(t, m); !strings.Contains(out, "This Machine") || !strings.Contains(out, "+ add") || m.grid.g != nil {
 		t.Fatalf("the page split off is blank:\n%s", out)
 	}
 }
@@ -143,7 +142,7 @@ func TestUpdateHost(t *testing.T) {
 	press(m, "m")
 
 	if m.modal == nil || !slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Update pando" }) {
-		t.Fatalf("the page's ⋯ offers no update: %+v", m.modal)
+		t.Fatalf("the page's menu offers no update: %+v", m.modal)
 	}
 
 	m.modal = nil
@@ -163,25 +162,27 @@ func TestUpdateHost(t *testing.T) {
 	}
 }
 
+// TestMachinesPage: the selected machine's line, projects and sessions, its
+// menu and keys, and New Session in a project of that machine.
 func TestMachinesPage(t *testing.T) {
 	m := machinesModel(t)
 	_ = m.openMachines("box")
 
 	body := plainLines(m.mp.body(m, 120, 40))
-	for _, want := range []string{"@ box", "linux/arm64 · pando v1.2.0 · /home/b · 1 session", "PROJECTS", "SESSIONS", "New Session  n", " ⋯ ", "+ Add Project…"} {
+	for _, want := range []string{"This Machine   box   × beast   + add", "linux/arm64 · pando v1.2.0 · /home/b · 1 session · 1 running", "+ Add Project…"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the page lacks %q:\n%s", want, body)
 		}
 	}
 
-	if !regexp.MustCompile(`└─ \S+ codex`).MatchString(body) || !slices.Contains(keys(m.mp.rows(m, 120)), "s:box:r1") {
+	if !regexp.MustCompile(`(?m)^ {4}\S+ codex`).MatchString(body) || !slices.Contains(keys(m.mp.rows(m, 120)), "s:box:r1") {
 		t.Fatalf("box's session is not under its project:\n%s", body)
 	}
 
 	press(m, "m")
 
 	if m.modal == nil || !slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Reconnect" }) || slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Add Project…" }) {
-		t.Fatalf("⋯ on box: %+v", m.modal)
+		t.Fatalf("m on box: %+v", m.modal)
 	}
 
 	m.modal = nil

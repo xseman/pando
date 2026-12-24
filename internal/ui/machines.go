@@ -9,10 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
@@ -43,36 +41,6 @@ func (m *Model) machines() []machine {
 	}
 
 	return out
-}
-
-// machineName is mc's name as Machines' strip has it: a host's after the remote
-// glyph in its color, greyed while it is not reached.
-func (m *Model) machineName(mc machine) seg {
-	if mc.host == "" {
-		return sg(thisMachine, plain.Bold(true))
-	}
-
-	st := fg(m.hostColor(mc.host)).Bold(true)
-	if mc.h.State != "connected" {
-		st = fg(pal.ignored).Bold(true)
-	}
-
-	return sg(icRemote.s()+" "+mc.host, st)
-}
-
-// machineGlyph is mc's state: its sessions' as a heading's, × while it is
-// not reached.
-func (m *Model) machineGlyph(mc machine) seg {
-	switch mc.h.State {
-	case "unreachable":
-		return sg("× ", fg(pal.deleted))
-	case "connecting":
-		return sg("… ", dim)
-	}
-
-	g, c := groupGlyph(mc.ss)
-
-	return sg(g, fg(c))
 }
 
 // machineState is mc's sessions and how many run.
@@ -486,8 +454,7 @@ func (m *Model) machineTabs() (tabs, hosts []string) {
 }
 
 // machinesPage is the Machines page in the main area: one machine, its
-// buttons, projects and their sessions, their rows' keys "p:PATH", "s:ID" and
-// "add".
+// projects and their sessions, their rows' keys "p:PATH", "s:ID" and "add".
 type machinesPage struct {
 	pageList
 
@@ -510,10 +477,10 @@ func (mp *machinesPage) machine(ms []machine) machine {
 	return ms[0]
 }
 
-// strip is the page's top: every machine with its state and how many sessions
-// it has, the one shown underlined, and + add, over as many rows as they take.
-func (mp *machinesPage) strip(m *Model, ms []machine, w int) []pgRow {
-	const margin = "   "
+// strip is the page's top: every machine, the one shown bold, × before one
+// not reached, and + add, over as many rows as they take.
+func (mp *machinesPage) strip(ms []machine, w int) []pgRow {
+	const gap = 3
 
 	var rows []pgRow
 
@@ -522,37 +489,37 @@ func (mp *machinesPage) strip(m *Model, ms []machine, w int) []pgRow {
 	add := func(run func(*Model) tea.Cmd, segs ...seg) {
 		n := segsWidth(segs)
 		if x+n > w {
-			rows, x = append(rows, pgRow{left: []seg{sg(margin, plain)}}), len(margin)
+			rows, x = append(rows, pgRow{left: []seg{sg(pgMargin, plain)}}), len(pgMargin)
 		}
 
 		r := &rows[len(rows)-1]
-		r.left = append(append(r.left, segs...), sg(margin, plain))
+		r.left = append(append(r.left, segs...), sg(blank(gap), plain))
 		r.hits = append(r.hits, pageHit{x0: x, x1: x + n, run: run})
-		x += n + len(margin)
+		x += n + gap
 	}
 
 	shown := mp.machine(ms).host
 
 	for _, mc := range ms {
-		host, name, count := mc.host, m.machineName(mc), ""
-		if host == shown {
-			name.st = accent.Underline(true)
+		var state seg
+
+		switch mc.h.State {
+		case "unreachable":
+			state = sg("× ", fg(pal.deleted))
+		case "connecting":
+			state = sg("… ", dim)
 		}
 
-		if len(mc.ss) > 0 {
-			count = " " + strconv.Itoa(len(mc.ss))
-		}
-
-		add(func(*Model) tea.Cmd { mp.show(host); return nil }, m.machineGlyph(mc), name, sg(count, dim))
+		add(func(*Model) tea.Cmd { mp.show(mc.host); return nil }, state, sg(cmp.Or(mc.host, thisMachine), ifElse(mc.host == shown, bold, dim)))
 	}
 
-	add((*Model).addMachine, sg("+ add", fg(pal.highlightFg)))
+	add((*Model).addMachine, sg("+ add", dim))
 
 	return rows
 }
 
-// rows are the page's: the machines, then the one shown with its buttons and
-// its projects with their sessions.
+// rows are the page's: the machines, then the one shown with its projects
+// and their sessions.
 func (mp *machinesPage) rows(m *Model, w int) []pgRow {
 	ms := m.machines()
 	mc := mp.machine(ms)
@@ -566,11 +533,14 @@ func (mp *machinesPage) rows(m *Model, w int) []pgRow {
 		meta = append(meta, machineState(mc))
 	}
 
-	rows := append(mp.strip(m, ms, w),
-		pgRow{left: []seg{sg("   "+ansi.Truncate(strings.Join(meta, " · "), max(w-4, 1), "…"), dim)}},
-		pgRow{}, mp.buttons(m, mc), pgRow{})
+	rows := append(mp.strip(ms, w), pgRow{left: []seg{sg(pgMargin+ansi.Truncate(strings.Join(meta, " · "), max(w-4, 1), "…"), dim)}})
 
-	return append(rows, mp.projects(m, mc, w)...)
+	if mc.h.State != "connected" {
+		why := ansi.Truncate(strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · "), max(w-4, 1), "…")
+		rows = append(rows, pgRow{left: []seg{sg(pgMargin+why, ifElse(mc.h.State == "unreachable", fg(pal.deleted), dim))}})
+	}
+
+	return append(append(rows, pgRow{}), mp.projects(m, mc, w)...)
 }
 
 // machineProjects are mc's projects, the busy ones first.
@@ -616,12 +586,8 @@ func (m *Model) sessionsByProject() map[string][]proto.Session {
 func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 	by := m.sessionsByProject()
 	projects := m.machineProjects(mc, by)
-	rows := []pgRow{{left: []seg{sg("   PROJECTS", dim.Bold(true))}, right: []seg{sg("SESSIONS ", dim.Bold(true))}}}
 
-	if mc.h.State != "connected" {
-		why := ansi.Truncate(strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · "), max(w-4, 1), "…")
-		rows = append(rows, pgRow{left: []seg{sg("   "+why, ifElse(mc.h.State == "unreachable", fg(pal.deleted), dim))}})
-	}
+	var rows []pgRow
 
 	for _, p := range projects {
 		path := p
@@ -635,19 +601,24 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 		ss := by[path]
 		rows = append(rows, pgRow{
 			key:   "p:" + path,
-			left:  []seg{sg("   "+pad(ansi.Truncate(filepath.Base(rest), 16, "…"), 18, false), plain.Bold(true)), sg(ansi.Truncate(short, max(w-3-18-12, 10), "…"), dim)},
-			right: []seg{sg(strconv.Itoa(len(ss))+" ", ifElse(len(ss) > 0, plain, dim))},
+			left:  []seg{sg(pgMargin+pad(ansi.Truncate(filepath.Base(rest), 16, "…"), 18, false), bold), sg(ansi.Truncate(short, max(w-2-18-12, 10), "…"), dim)},
+			right: []seg{sg(strconv.Itoa(len(ss))+" ", dim)},
 			act:   func(m *Model) tea.Cmd { return m.switchWorkspace(path) },
 		})
 
-		for k, s := range ss {
-			id, guide := s.ID, ifElse(k == len(ss)-1, "└─ ", "├─ ")
+		for _, s := range ss {
 			g, c := sessionGlyph(s)
+			word := m.sessionWord(s)
+
+			if tint, _ := sessionTint(s); tint != nil {
+				word.st = fg(c)
+			}
+
 			rows = append(rows, pgRow{
-				key:   "s:" + id,
-				left:  []seg{sg("     "+guide, dim), sg(g, fg(c)), sg(ansi.Truncate(sessionName(s), max(w-24, 10), "…"), plain)},
-				right: []seg{sg(shortAgo(s.Updated, time.Now())+" ", dim)},
-				act:   func(m *Model) tea.Cmd { return m.switchSession(id) },
+				key:   "s:" + s.ID,
+				left:  []seg{sg(pgMargin+"  ", plain), sg(g, fg(c)), sg(ansi.Truncate(sessionName(s), max(w-24, 10), "…"), ifElse(dozing(s), dim, plain))},
+				right: []seg{word, sg(" ", plain)},
+				act:   func(m *Model) tea.Cmd { return m.switchSession(s.ID) },
 			})
 		}
 
@@ -661,25 +632,26 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 	}
 
 	if len(projects) == 0 {
-		rows = append(rows, pgRow{left: []seg{sg("   none yet: a session moved or started there makes one", dim)}})
+		rows = append(rows, pgRow{left: []seg{sg(pgMargin+"none yet: a session moved or started there makes one", dim)}})
 	}
 
 	host := mc.host
 
 	return append(rows, pgRow{
 		key:  "add",
-		left: []seg{sg("   + Add Project…", fg(pal.highlightFg))},
+		left: []seg{sg(pgMargin+"+ Add Project…", dim)},
 		act:  func(m *Model) tea.Cmd { return m.addProjectOn(host) },
 	})
 }
 
-// moreItems are what ⋯ offers for mc, those that apply now.
+// moreItems are what the page's menu offers for mc, those that apply now.
 func (m *Model) moreItems(mc machine) []item {
 	host := mc.host
 	all := []struct {
 		item
 		on bool
 	}{
+		{item{label: "New Session…", hint: "n", run: func(m *Model) tea.Cmd { return m.newSessionFromPage(host) }}, mc.h.State == "connected"},
 		{item{label: "Update pando", hint: "u", run: func(m *Model) tea.Cmd { return m.updateHost(host) }}, updatable(mc)},
 		{item{label: "Reconnect", hint: "r", run: func(*Model) tea.Cmd { return reconnectHost(host) }}, host != ""},
 		{item{label: "Remove…", hint: "del", run: func(m *Model) tea.Cmd { return m.removeHost(host) }}, host != ""},
@@ -696,58 +668,17 @@ func (m *Model) moreItems(mc machine) []item {
 	return out
 }
 
-// buttons are New Session, the one thing done on a machine most, and ⋯ for
-// the rest, so the row fits a narrow editor.
-func (mp *machinesPage) buttons(m *Model, mc machine) pgRow {
-	host := mc.host
-	b := pgRow{left: []seg{sg("   ", plain)}}
-	x := 3
-
-	if mc.h.State == "connected" {
-		label := " New Session  n "
-		b.left = append(b.left, sgOwn(label, buttonStyle()), sg("   ", plain))
-		b.hits = append(b.hits, pageHit{x0: x, x1: x + ansi.StringWidth(label), run: func(m *Model) tea.Cmd { return m.newSessionFromPage(host) }})
-		x += ansi.StringWidth(label) + 3
+// more opens the menu of the machine shown at cell x, y of the page.
+func (mp *machinesPage) more(m *Model, x, y int) tea.Cmd {
+	if items := m.moreItems(mp.machine(m.machines())); len(items) > 0 {
+		m.modal = newMenu("", m.mainX()+x, m.mainY()+y, items...)
 	}
-
-	if more := m.moreItems(mc); len(more) > 0 {
-		label, names := " ⋯ ", make([]string, len(more))
-		for i, it := range more {
-			names[i] = it.label
-		}
-
-		b.left = append(b.left, sgOwn(label, lipgloss.NewStyle().Foreground(pal.mutedButtonFg).Background(pal.mutedButtonBg)), sg("  "+strings.Join(names, " · "), fg(pal.ignored)))
-		b.hits = append(b.hits, pageHit{x0: x, x1: x + ansi.StringWidth(label), run: func(m *Model) tea.Cmd { return mp.more(m) }})
-	}
-
-	return b
-}
-
-// more opens ⋯'s menu under its button.
-func (mp *machinesPage) more(m *Model) tea.Cmd {
-	items := m.moreItems(mp.machine(m.machines()))
-	if len(items) == 0 {
-		return nil
-	}
-
-	var at pageHit // the last button drawn, a row's hits having its key
-
-	for _, h := range mp.hits {
-		if h.key == "" {
-			at = h
-		}
-	}
-
-	m.modal = newMenu("", m.mainX()+at.x0, m.mainY()+m.headH()+m.stripH()+at.y+1, items...)
 
 	return nil
 }
 
-// buttonStyle is a button's: the accent plate the Settings' controls lack,
-// as a dialog's primary button.
-func buttonStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(pal.buttonFg).Background(pal.buttonBg)
-}
+// pgMargin is left of a page's rows.
+const pgMargin = "  "
 
 // pgMaxW is as wide as the page's content gets, as Settings' rows: on a wide
 // editor a row's counts stay near its names.
@@ -775,7 +706,7 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "right", "l":
 		mp.show(ms[(at+1)%len(ms)].host)
 	case "m", ".":
-		return mp.more(m)
+		return mp.more(m, len(pgMargin), 3) // under its name and what it runs
 	case "enter", "space":
 		return mp.act(m, rows)
 	case "a":
@@ -809,9 +740,13 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// mouse is a click on a button, which acts, or on a row, which does its ⏎ as
-// in Sessions.
+// mouse is a click on a machine, which shows it, or on a row, which does its
+// ⏎ as in Sessions; a right click opens the menu.
 func (mp *machinesPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
+	if c, ok := msg.(tea.MouseClickMsg); ok && c.Button == tea.MouseRight {
+		return mp.more(m, x, y)
+	}
+
 	run, onRow := mp.press(m, msg, x, y)
 
 	switch {
@@ -824,6 +759,8 @@ func (mp *machinesPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	return nil
 }
 
+func (mp *machinesPage) title(*Model) string { return "" }
+
 func (mp *machinesPage) hints() string {
-	return " ⏎ open  ←→ machine  n new session  a add machine  m more  esc close"
+	return "⏎ open  ←→ machine  n new session  a add machine  m more  esc close"
 }

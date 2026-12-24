@@ -78,7 +78,7 @@ func TestSearchView(t *testing.T) {
 	searchNow(m)
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "1 result in 1 file") || !strings.Contains(out, "package x") || !strings.Contains(out, "x.go") {
+	if !strings.Contains(out, "1 in 1") || !strings.Contains(out, "package x") || !strings.Contains(out, "x.go") {
 		t.Fatalf("results:\n%s", out)
 	}
 
@@ -88,14 +88,15 @@ func TestSearchView(t *testing.T) {
 		t.Fatalf("open match: kind=%q path=%q anchor=%v cur=%v", m.pv.kind, m.pv.path, m.pv.anchor, m.pv.cur)
 	}
 
-	rc := m.sideRect()
-	click(m, rc.x+m.sr.toggles(rc.w)[2].x+1, m.bodyTop(viewSearch), tea.MouseLeft) // the query row, the first
+	press(m, "ctrl+shift+f", "alt+r")
 
 	if !m.sr.regex || !m.sr.busy {
-		t.Fatal("clicking .* turns on regex and searches again")
+		t.Fatal("alt+r turns on regex and searches again")
 	}
 
-	checkWidths(t, m)
+	if out := checkWidths(t, m); !strings.Contains(out, icRegex.s()) {
+		t.Fatalf("the query's row says which switches are on:\n%s", out)
+	}
 }
 
 func TestReplaceLine(t *testing.T) {
@@ -309,8 +310,8 @@ func TestSearchKeepsSelection(t *testing.T) {
 	}
 }
 
-// The rule under the boxes shows the files to include and exclude; the
-// summary's button turns the list into a tree; a match shows its line.
+// ctrl+i opens the files to include and exclude under the query, t turns the
+// list into a tree; a match shows its line.
 func TestSearchHeader(t *testing.T) {
 	m := testModel(t)
 	press(m, "ctrl+shift+f", "p", "a", "c", "k")
@@ -318,26 +319,26 @@ func TestSearchHeader(t *testing.T) {
 
 	rc, top := m.sideRect(), m.bodyTop(viewSearch)
 
-	if out := checkWidths(t, m); !strings.Contains(out, "❱ pack") || !strings.Contains(out, "   1 package x") {
+	if out := checkWidths(t, m); !strings.Contains(out, "pack") || !strings.Contains(out, "1 in 1") || !strings.Contains(out, "   1 package x") {
 		t.Fatalf("header and match:\n%s", out)
 	}
 
-	click(m, rc.x+rc.w-2, top+srRuleY, tea.MouseLeft)
+	press(m, "ctrl+i")
 
-	if out := checkWidths(t, m); !m.sr.showDetails || !strings.Contains(out, "include ❱") || !strings.Contains(out, "exclude ❱") {
-		t.Fatalf("the rule's ▾ opens include and exclude:\n%s", out)
+	if out := checkWidths(t, m); !m.sr.showDetails || !strings.Contains(out, incLead) || !strings.Contains(out, excLead) {
+		t.Fatalf("ctrl+i opens include and exclude:\n%s", out)
 	}
 
-	click(m, rc.x+srRuleY+12, top+srRuleY+1, tea.MouseLeft)
+	click(m, rc.x+12, top+1, tea.MouseLeft)
 
 	if !m.sr.include.Focused() {
 		t.Fatal("a click on include gives it the keyboard")
 	}
 
-	click(m, rc.x+rc.w-3, top+m.sr.headH()-2, tea.MouseLeft)
+	press(m, "enter", "down", "t") // out of the boxes, to the results
 
 	if !m.sr.tree {
-		t.Fatal("the summary's button turns the list into a tree")
+		t.Fatalf("t turns the list into a tree: %+v", m.sr)
 	}
 }
 

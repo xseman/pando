@@ -35,11 +35,11 @@ func openMore(m *Model) { m.ag.opened = map[string]bool{moreKey(""): true} }
 // leaveList is Sessions a moment later, its order not held.
 func leaveList(m *Model) { m.ag.kept, m.ag.before.at = nil, time.Time{} }
 
-// TestSpacesMergedCheckout shows a project's only worktree, its own
-// checkout, on the project's heading: its sessions hang straight off it, its
-// buttons are the checkout's and the project's, n asks only for the harness,
-// a click on the branch or the name switches to it, on the chevron folds it.
-// A linked worktree with a session splits them again.
+// TestSpacesMergedCheckout shows a project's own checkout on the project's
+// heading: its sessions sit straight under it, its menu is the checkout's and
+// the project's, n asks only for the harness, a click on the branch or the
+// name switches to it, on the fold cell folds it. A linked worktree with a
+// session gets a row of its own, the checkout stays on the heading.
 func TestSpacesMergedCheckout(t *testing.T) {
 	m := testModel(t)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
@@ -51,17 +51,25 @@ func TestSpacesMergedCheckout(t *testing.T) {
 		t.Fatalf("no checkout rows, the sessions under the heading: %+v", rows)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "▾ ○ "+filepath.Base(other)+"  ⌂ dev") {
-		t.Fatalf("the heading carries its branch:\n%s", out)
+	o := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
+	heading := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[o])
+
+	if !strings.HasPrefix(heading, " "+filepath.Base(other)+" ") || !strings.HasSuffix(heading, " ⌂ dev ") {
+		t.Fatalf("the heading carries its branch at its right end: %q", heading)
 	}
 
-	var tips []string
-	for _, a := range m.ag.actions(m, rows[0], 40) {
-		tips = append(tips, a.tip)
+	m.ag.l.sel = o
+
+	var menu []string
+
+	for _, it := range m.ag.items(m) {
+		if slices.Contains([]string{"New Session…", "Resume Session…", "New Worktree…", "Pin Project"}, it.label) {
+			menu = append(menu, it.label+" "+it.hint)
+		}
 	}
 
-	if want := []string{"New Session  n", "Resume Session", "New Worktree  w", "Pin Project  p"}; !slices.Equal(tips, want) {
-		t.Fatalf("the heading's buttons: %q want %q", tips, want)
+	if want := []string{"New Session… n", "Resume Session… ", "New Worktree… w", "Pin Project p"}; !slices.Equal(menu, want) {
+		t.Fatalf("the heading's menu: %q want %q", menu, want)
 	}
 
 	m.ag.l.sel = 0
@@ -72,9 +80,8 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	}
 
 	m.modal = nil
-	o := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
-	x := m.sideRect().x + ansi.StringWidth(" ▾ ○ "+filepath.Base(other)+"  ")
-	click(m, x+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
+	x, y := screenAt(t, m, "⌂ dev")
+	click(m, x+2, y, tea.MouseLeft)
 
 	if m.ws != other || m.ag.collapsed[other] {
 		t.Fatalf("a click on the branch switches to it, folding nothing: ws %q", m.ws)
@@ -87,39 +94,41 @@ func TestSpacesMergedCheckout(t *testing.T) {
 		t.Fatalf("enter on the heading switches to its checkout, as its row's did: ws %q", m.ws)
 	}
 
-	click(m, x-3, m.bodyTop(viewAgents)+o, tea.MouseLeft)
+	click(m, m.sideRect().x+2, m.bodyTop(viewAgents)+o, tea.MouseLeft)
 
 	if m.ws != other || m.ag.collapsed[other] {
 		t.Fatalf("a click on the name switches to its checkout, as enter, folding nothing: ws %q", m.ws)
 	}
 
-	click(m, m.sideRect().x+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
+	click(m, m.sideRect().x, m.bodyTop(viewAgents)+o, tea.MouseLeft)
 
 	if !m.ag.collapsed[other] || slices.ContainsFunc(m.ag.rows(m), func(r agRow) bool { return r.project == other && r.merged() }) {
-		t.Fatal("a click on the chevron folds it, the branch with it")
+		t.Fatal("a click on the fold cell folds it, the branch with it")
 	}
 
 	m.wss = append(m.wss, proto.Workspace{Path: t.TempDir(), Project: m.wss[0].Project, Branch: "feat"})
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s3", Workspace: m.wss[len(m.wss)-1].Path, Agent: "codex"}, Status: "idle"})
 
+	feat := m.wss[len(m.wss)-1].Path
 	rows = m.ag.rows(m)
-	if rows[0].merged() || rows[1].kind != agWorkspace || rows[1].ws.Path != m.wss[0].Path {
-		t.Fatalf("a linked worktree gives the checkout its row back: %+v", rows[:2])
+
+	if !rows[0].shows(m.wss[0].Path) || rows[1].s.ID != "s1" || rows[2].kind != agWorkspace || rows[2].ws.Path != feat || rows[3].s.ID != "s3" {
+		t.Fatalf("the linked worktree has its row after the checkout's sessions: %+v", rows[:4])
 	}
 
 	head := m.sideRect().x + 5
 	click(m, head, m.bodyTop(viewAgents), tea.MouseLeft)
 
 	if m.ag.collapsed[m.wss[0].Project] || m.ws != m.wss[0].Path {
-		t.Fatalf("a click on its name switches to its first worktree, folding nothing: ws %q", m.ws)
+		t.Fatalf("a click on its name switches to its checkout, folding nothing: ws %q", m.ws)
 	}
 
-	feat := m.wss[len(m.wss)-1].Path
 	m.switchWorkspace(feat)
+	m.noteOpened()
 	click(m, head, m.bodyTop(viewAgents), tea.MouseLeft)
 
-	if m.ws != feat || m.ag.l.sel != 0 {
-		t.Fatalf("a click on the project in view selects it, staying on its worktree: ws %q, sel %d", m.ws, m.ag.l.sel)
+	if r := m.ag.selected(m); m.ws != m.wss[0].Path || r == nil || r.s.ID != "s1" {
+		t.Fatalf("a click on the project in view opens its checkout and selects the session it shows: ws %q, %+v", m.ws, r)
 	}
 
 	m.ag.fold(other, true)
@@ -131,9 +140,9 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	}
 }
 
-// TestSpacesNestedWorktrees hangs a worktree made from another one with a
-// session under it, after its sessions, on the tree's guides; one whose
-// parent runs nothing stays where it was.
+// TestSpacesNestedWorktrees lists a worktree made from another one after
+// that one and its sessions, a step further in; one whose parent runs nothing
+// stays where it was.
 func TestSpacesNestedWorktrees(t *testing.T) {
 	m := testModel(t)
 	root := m.ws
@@ -159,33 +168,52 @@ func TestSpacesNestedWorktrees(t *testing.T) {
 	add("orphan", "idle", "six")
 	showView(m, viewAgents)
 
-	want := []string{"⑂ feat", "├─ ○ two", "├─ ⑂ tests", "│  ├─ ○ three", "│  └─ ⑂ e2e", "│     └─ ○ four", "└─ ⑂ docs", "   └─ ○ five", "⑂ orphan", "└─ ○ six", "1 more worktree"}
-
-	k := 0
-	for line := range strings.SplitSeq(checkWidths(t, m), "\n") {
-		if k < len(want) && strings.Contains(line, want[k]) {
-			k++
-		}
+	want := []string{
+		"   ⑂ feat",
+		"     ○ two",
+		"     ⑂ tests",
+		"       ○ three",
+		"       ⑂ e2e",
+		"         ○ four",
+		"     ⑂ docs",
+		"       ○ five",
+		"   ⑂ orphan",
+		"     ○ six",
+		"   1 more worktree",
 	}
 
-	if k < len(want) {
-		t.Fatalf("no line with %q after the ones before it:\n%s", want[k], checkWidths(t, m))
+	lines := m.ag.lines(m, 40, 20)
+	for i := range lines {
+		lines[i] = ansi.Strip(lines[i])
+	}
+
+	from := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, want[0]) })
+	if from < 0 || from+len(want) > len(lines) {
+		t.Fatalf("no room for the tree from %q:\n%s", want[0], strings.Join(lines, "\n"))
+	}
+
+	for i, w := range want {
+		if !strings.HasPrefix(lines[from+i], w+" ") {
+			t.Fatalf("line %d starts %q, want %q:\n%s", from+i, lines[from+i], w, strings.Join(lines, "\n"))
+		}
 	}
 }
 
 // TestSpacesEmptyWorktrees holds the worktrees no session runs in as one row
-// under their project: the one left with a session goes on the heading, a
-// linked one too, whose menu deletes it; the row opens on a click and stays
+// under their project, after the linked one that has a session and a row of
+// its own, whose menu deletes it; the counting row opens on a click and stays
 // open while one of them is in view.
 func TestSpacesEmptyWorktrees(t *testing.T) {
 	m := testModel(t)
-	root, feat := m.ws, t.TempDir()
+	root, feat, old := m.ws, t.TempDir(), t.TempDir()
 	m.sessions[0].Agent, m.sessions[0].Workspace = "codex", feat
 	m.ws, m.sess = feat, "s1"
 	m.wss = append(m.wss,
 		proto.Workspace{Path: feat, Project: root, Branch: "feat"},
-		proto.Workspace{Path: t.TempDir(), Project: root, Branch: "old"})
+		proto.Workspace{Path: old, Project: root, Branch: "old"},
+		proto.Workspace{Path: t.TempDir(), Project: root, Branch: "older"})
 	showView(m, viewAgents)
+	m.noteOpened()
 
 	kinds := func() (out []int) {
 		for _, r := range m.ag.rows(m) {
@@ -197,21 +225,35 @@ func TestSpacesEmptyWorktrees(t *testing.T) {
 		return out
 	}
 
-	shut, open := []int{agProject, agSession, agEmpty}, []int{agProject, agSession, agEmpty, agWorkspace, agWorkspace}
+	shut := []int{agProject, agWorkspace, agSession, agEmpty}
+	open := []int{agProject, agWorkspace, agSession, agEmpty, agWorkspace, agWorkspace}
+
 	if got := kinds(); !slices.Equal(got, shut) {
 		t.Fatalf("rows %v", got)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "⑂ feat") || !strings.Contains(out, "▸ 2 more worktrees") {
+	if out := checkWidths(t, m); !strings.Contains(out, "⑂ feat") || !strings.Contains(out, "2 more worktrees") {
 		t.Fatalf("Sessions:\n%s", out)
 	}
 
-	m.ag.l.sel = 0
-	if items := m.ag.items(m); !slices.ContainsFunc(items, func(it item) bool { return it.label == "Delete Worktree…" }) {
-		t.Fatal("the heading's menu does not delete the linked worktree it holds")
+	deletes := func() bool {
+		return slices.ContainsFunc(m.ag.items(m), func(it item) bool { return it.label == "Delete Worktree…" })
 	}
 
-	click(m, m.sideRect().x+6, m.bodyTop(viewAgents)+2, tea.MouseLeft)
+	m.ag.l.sel = 0
+
+	if deletes() {
+		t.Fatal("the heading's menu deletes a worktree that has a row of its own")
+	}
+
+	m.ag.l.sel = 1
+
+	if !deletes() {
+		t.Fatal("the linked worktree's menu does not delete it")
+	}
+
+	empty := slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agEmpty })
+	click(m, m.sideRect().x+6, m.bodyTop(viewAgents)+empty, tea.MouseLeft)
 
 	if got := kinds(); !slices.Equal(got, open) {
 		t.Fatalf("clicked, rows %v", got)
@@ -229,44 +271,42 @@ func TestSpacesEmptyWorktrees(t *testing.T) {
 		t.Fatalf("x on it asks to remove something: %q", m.modal.title)
 	}
 
-	m.switchWorkspace(root)
+	m.switchWorkspace(old)
 
-	if r := m.ag.selected(m); !slices.Equal(kinds(), open) || r == nil || r.ws.Path != root {
+	if r := m.ag.selected(m); !slices.Equal(kinds(), open) || r == nil || r.ws.Path != old {
 		t.Fatalf("one of them in view, rows %v, selected %+v", kinds(), r)
 	}
 }
 
 // TestSpacesFoldedCount counts the sessions a folded project hides on its
-// heading; open, its rows say it.
+// heading; open, its rows say it. The open heading shows its fold only under
+// the pointer.
 func TestSpacesFoldedCount(t *testing.T) {
 	m := testModel(t)
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	other := addProject(t, m, "dev", "s2", "s3")
 	showView(m, viewAgents)
 
-	m.ag.collapsed[other] = true
-	if out := checkWidths(t, m); !strings.Contains(out, "▸ ○ "+filepath.Base(other)) || !strings.Contains(out, " 2 ") {
-		t.Fatalf("the folded heading counts its sessions:\n%s", out)
-	}
+	i := slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.project == other })
+	row := func() string { return strings.TrimRight(ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[i]), " ") }
+	name := filepath.Base(other)
 
-	y := m.bodyTop(viewAgents) + slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.project == other })
-	x := m.sideRect().x
-	row := func() string { return strings.Split(m.View().Content, "\n")[y] }
+	m.ag.collapsed = map[string]bool{other: true}
 
-	m.Update(tea.MouseMotionMsg{X: x + 5, Y: y})
-
-	if strings.Contains(row(), rowButtonHot().Render(" "+chevron(false))) {
-		t.Fatalf("the chevron is raised with the pointer on the name: %q", row())
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x + 1, Y: y})
-
-	if !strings.Contains(row(), rowButtonHot().Render(" "+chevron(false))) {
-		t.Fatalf("the chevron under the pointer is not a button: %q", row())
+	if l := row(); !strings.HasPrefix(l, "▸"+name+" ") || !strings.HasSuffix(l, " ○ 2") {
+		t.Fatalf("the folded heading counts its sessions: %q", l)
 	}
 
 	m.ag.collapsed[other] = false
-	if out := checkWidths(t, m); strings.Contains(out, " 2 ") {
-		t.Fatalf("an open heading counts nothing:\n%s", out)
+
+	if l := row(); !strings.HasPrefix(l, " "+name+" ") || !strings.HasSuffix(l, " ⌂ dev") {
+		t.Fatalf("an open heading counts nothing and has no fold: %q", l)
+	}
+
+	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 5, Y: m.bodyTop(viewAgents) + i})
+
+	if l := row(); !strings.HasPrefix(l, "▾"+name+" ") {
+		t.Fatalf("the pointer on the row shows its fold: %q", l)
 	}
 }
 
@@ -310,7 +350,7 @@ func TestSpacesIdleAge(t *testing.T) {
 }
 
 // TestSpacesNoSessions lists the projects with no session last, under a
-// dim caption that counts them, folded until opened, on the bottom edge; each is one dimmed row with no fold,
+// dim caption that counts them, folded until opened; each is one dimmed row with no fold,
 // folded or not, ⏎ on it switches into it, nothing moves across the heading,
 // and a switch into one opens it.
 func TestSpacesNoSessions(t *testing.T) {
@@ -319,7 +359,7 @@ func TestSpacesNoSessions(t *testing.T) {
 	b1, b2 := addProject(t, m, "main"), addProject(t, m, "main")
 	showView(m, viewAgents)
 
-	if l := strings.TrimSpace(ansi.Strip(strings.Join(m.ag.lines(m, 40, m.bodyH(viewAgents)), "\n"))); !strings.HasSuffix(l, "▸ 2 more projects") {
+	if l := strings.TrimSpace(ansi.Strip(strings.Join(m.ag.lines(m, 40, m.bodyH(viewAgents)), "\n"))); !strings.HasSuffix(l, "\n 2 more projects") {
 		t.Fatalf("they start folded:\n%s", l)
 	}
 
@@ -342,14 +382,14 @@ func TestSpacesNoSessions(t *testing.T) {
 	}
 
 	want := []string{filepath.Base(m.ws), "s1", "", "2 more projects", filepath.Base(b1), filepath.Base(b2)} // nothing under them to set apart
-	if shape = slices.Compact(shape); !slices.Equal(shape, want) {                                           // the blank, then the padding that sinks them
+	if !slices.Equal(shape, want) {
 		t.Fatalf("rows %q want %q", shape, want)
 	}
 
 	head := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agMore })
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
 
-	if l := strings.TrimRight(ansi.Strip(lines[head]), " "); l != " ▾ 2 more projects" {
+	if l := strings.TrimRight(ansi.Strip(lines[head]), " "); l != " 2 more projects" {
 		t.Fatalf("the caption counts its projects: %q", l)
 	}
 
@@ -368,7 +408,7 @@ func TestSpacesNoSessions(t *testing.T) {
 	m.ag.fold(b1, true)
 
 	rows = m.ag.rows(m)
-	if l := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[head+1]); !strings.HasPrefix(l, "     "+filepath.Base(b1)+" ") || rows[head+2].project != b2 {
+	if l := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[head+1]); strings.TrimRight(l, " ") != " "+filepath.Base(b1) || rows[head+2].project != b2 {
 		t.Fatalf("folded too, a row in the project order, no chevron, no glyph, no branch: %q", l)
 	}
 
@@ -390,15 +430,15 @@ func TestSpacesNoSessions(t *testing.T) {
 
 	delete(m.ag.opened, moreKey(""))
 
-	if rows := m.ag.rows(m); len(rows) != m.bodyH(viewAgents) || rows[len(rows)-1].kind != agMore {
-		t.Fatalf("folded, the heading sits on the bottom edge: %d rows of %d", len(rows), m.bodyH(viewAgents))
+	if rows := m.ag.rows(m); len(rows) != head+1 || rows[head].kind != agMore || rows[head-1].kind != agGap {
+		t.Fatalf("folded, the caption follows the projects on top after a blank and ends the tree: %+v", rows)
 	}
 
-	if lines := m.ag.lines(m, 40, m.bodyH(viewAgents)); strings.TrimSpace(ansi.Strip(lines[len(lines)-2])) != "" {
-		t.Fatalf("folded, blanks over it, no rule:\n%s", strings.Join(lines, "\n"))
+	if lines := m.ag.lines(m, 40, m.bodyH(viewAgents)); strings.TrimSpace(ansi.Strip(lines[head-1])) != "" {
+		t.Fatalf("folded, a blank over it, no rule:\n%s", strings.Join(lines, "\n"))
 	}
 
-	m.ag.reveal(m, b2)
+	m.ag.reveal(m, m.ag.selected(m), b2)
 
 	if r := m.ag.selected(m); m.ag.opened[moreKey("")] || r == nil || r.project != b2 {
 		t.Fatalf("a switch into one leaves the heading shut and selects it: %+v", r)
@@ -451,8 +491,8 @@ func TestSpacesSticky(t *testing.T) {
 	}
 
 	m.ag.l.top = o - 1
-	if l := ansi.Strip(m.ag.lines(m, 40, h)[0]); strings.Trim(l, "─ ") != "" || m.ag.rowAt(m, rows, 1) != o {
-		t.Fatalf("then the gap's rule, the next heading under it: %q", l)
+	if l := ansi.Strip(m.ag.lines(m, 40, h)[0]); strings.TrimSpace(l) != "" || m.ag.rowAt(m, rows, 1) != o {
+		t.Fatalf("then the blank gap, the next heading under it: %q", l)
 	}
 
 	m.ag.l.top = o
@@ -468,7 +508,7 @@ func TestSpacesSticky(t *testing.T) {
 	}
 
 	m.ag.l.top = o + 2
-	click(m, m.sideRect().x+1, m.bodyTop(viewAgents), tea.MouseLeft)
+	click(m, m.sideRect().x, m.bodyTop(viewAgents), tea.MouseLeft)
 
 	if !m.ag.collapsed[other] {
 		t.Fatal("a click on the sticky heading folds its project")
@@ -513,12 +553,12 @@ func TestSessionsTailUsedFirst(t *testing.T) {
 	rows, lines := m.ag.rows(m), m.ag.lines(m, 40, m.bodyH(viewAgents))
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agMore })
 
-	if l := strings.TrimRight(ansi.Strip(lines[i]), " "); l != " ▾ 6 more projects" {
+	if l := strings.TrimRight(ansi.Strip(lines[i]), " "); l != " 6 more projects" {
 		t.Fatalf("the caption counts its own: %q", l)
 	}
 
 	leaveList(m)
-	m.ag.reveal(m, ps[5])
+	m.ag.reveal(m, m.ag.selected(m), ps[5])
 
 	if got := shape(); !slices.Equal(got, append([]string{"5 more projects"}, want[1:6]...)) {
 		t.Fatalf("a switch into the one with no session takes it on top: %q", got)
@@ -550,14 +590,14 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 		click(m, m.sideRect().x+dx, m.bodyTop(viewAgents)+i-m.ag.l.top, tea.MouseLeft)
 	}
 
-	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == p }, 8) // its name, not the chevron
+	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == p }, 8) // its name, not the fold
 	m.Update(tea.MouseMotionMsg{X: 60, Y: 5})
 
-	if r := m.ag.selected(m); m.sess != "p1" || r == nil || !r.shows(p) || r.tail {
-		t.Fatalf("a switch into it selects its row on top: sess %q, %+v", m.sess, r)
+	if r := m.ag.selected(m); m.sess != "p1" || r == nil || r.s.ID != "p1" || r.tail {
+		t.Fatalf("a switch into it selects the session it shows, on top: sess %q, %+v", m.sess, r)
 	}
 
-	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == q }, 1) // the chevron: open in place
+	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == q }, 0) // the fold cell: open in place
 	clickRow(func(r agRow) bool { return r.kind == agSession && r.s.ID == "q1" }, 8)
 
 	if r := m.ag.selected(m); m.sess != "q1" || r == nil || r.s.ID != "q1" || !r.tail {
@@ -572,8 +612,7 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 }
 
 // TestSessionsSelectionSinks keeps the selection near a project that sinks
-// as its last session falls asleep: on the folded caption it goes under, not
-// on the blank rows that pin the tail down.
+// as its last session falls asleep: on the folded caption it goes under.
 func TestSessionsSelectionSinks(t *testing.T) {
 	m := testModelSized(t, 100, 30)
 	p := addProject(t, m, "main", "a1")
@@ -628,8 +667,8 @@ func TestSessionsSinkScrolls(t *testing.T) {
 // TestSessionsFilter finds the rows holding every word typed, in any case,
 // without accents and with any separator inside a word or none, never by the agent's name, so "ssd" no longer finds "Less
 // CSS": a project found brings all it holds, a project is found by its
-// folder's name too, and one under the caption stays there, under the
-// caption. ⏎ opens the first one found, a session before a heading, and
+// folder's name too, and one under the caption is found without the
+// caption, listed as one on top. ⏎ opens the first one found, a session before a heading, and
 // clears the filter; so does a click on a session or a project found.
 func TestSessionsFilter(t *testing.T) {
 	for _, c := range []struct {
@@ -727,8 +766,8 @@ func TestSessionsFilter(t *testing.T) {
 
 	search("zmazane")
 
-	if got := found(); !slices.Equal(got, []string{"1 more project", "cloudflare-iac", "cf"}) {
-		t.Fatalf("one asleep is found where it lists, under the caption: %q", got)
+	if got := found(); !slices.Equal(got, []string{"cloudflare-iac", "cf"}) {
+		t.Fatalf("one asleep under the caption is found, the caption is not: %q", got)
 	}
 
 	press(m, "enter")
@@ -755,7 +794,7 @@ func TestSessionsFilter(t *testing.T) {
 		click(m, 2, 2, tea.MouseLeft)
 		search(c.q)
 
-		x, y := screenAt(t, m, "○ "+c.project)
+		x, y := screenAt(t, m, "┃ "+c.project) // the heading, past the frame and its fold cell
 		click(m, x+2, y, tea.MouseLeft)
 
 		if m.filters[viewAgents].on || filepath.Base(m.projectOf(m.ws)) != c.project {
@@ -765,7 +804,7 @@ func TestSessionsFilter(t *testing.T) {
 }
 
 // TestSpacesPinProject: p pins the selected project, which stays in the tree,
-// on top and open, and p again unpins it.
+// on top and open, its heading marked at the right end, and p again unpins it.
 func TestSpacesPinProject(t *testing.T) {
 	m := testModel(t)
 	other := addProject(t, m, "main", "o1")
@@ -779,6 +818,14 @@ func TestSpacesPinProject(t *testing.T) {
 		return out
 	}
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agProject && r.project == other })
+	heading := func() string {
+		return ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[m.ag.l.sel])
+	}
+
+	if l := heading(); !strings.HasSuffix(l, " ⌂ main ") || strings.Contains(l, "⊙") {
+		t.Fatalf("an unpinned heading shows no pin: %q", l)
+	}
+
 	press(m, "p")
 
 	if r := m.ag.selected(m); !slices.Equal(m.st.Pinned, []string{other}) || r == nil || r.kind != agProject || r.project != other {
@@ -789,6 +836,10 @@ func TestSpacesPinProject(t *testing.T) {
 		t.Fatalf("the project pinned is on top: %q", m.ag.topProjects(m))
 	}
 
+	if l := heading(); !strings.HasSuffix(l, " ⊙ main ") {
+		t.Fatalf("the pin takes the home's place before the branch: %q", l)
+	}
+
 	if ls := labels(); !slices.Contains(ls, "Unpin Project") {
 		t.Fatalf("the pinned project's menu: %q", ls)
 	}
@@ -797,49 +848,6 @@ func TestSpacesPinProject(t *testing.T) {
 
 	if ls := labels(); len(m.st.Pinned) != 0 || !slices.Contains(ls, "Pin Project") {
 		t.Fatalf("p unpins it: %v, menu %q", m.st.Pinned, ls)
-	}
-
-	checkWidths(t, m)
-}
-
-// TestSpacesPinProjectButton: a project heading's pin at its right end shows
-// under the pointer with its tip, pins the project on a click, and stays lit
-// off the pointer.
-func TestSpacesPinProjectButton(t *testing.T) {
-	m := testModel(t)
-	other := addProject(t, m, "main", "o1")
-	showView(m, viewAgents)
-
-	w, name := m.bodyW(), filepath.Base(other)
-	headings := func() (out []string) {
-		for _, l := range m.ag.lines(m, w, m.bodyH(viewAgents)) {
-			if l = ansi.Strip(l); strings.Contains(l, name) {
-				out = append(out, l)
-			}
-		}
-
-		return out
-	}
-
-	if hs := headings(); len(hs) != 1 || strings.Contains(hs[0], "⊙") {
-		t.Fatalf("an unpinned heading off the pointer shows no pin: %q", hs)
-	}
-
-	rows := m.ag.rows(m)
-	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
-	pin, _ := hit(m.ag.actions(m, rows[i], w), w-1)
-	x, y := m.sideRect().x+pin.x+1, m.bodyTop(viewAgents)+i
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
-
-	if hs := headings(); !strings.HasSuffix(hs[0], " ⊙ ") || m.tip != "Pin Project  p" {
-		t.Fatalf("the hovered heading ends in its pin, its tip under the pointer: %q, tip %q", hs, m.tip)
-	}
-
-	click(m, x, y, tea.MouseLeft)
-	m.Update(tea.MouseMotionMsg{X: x, Y: m.bodyTop(viewAgents) + m.bodyH(viewAgents) - 1})
-
-	if hs := headings(); !slices.Equal(m.st.Pinned, []string{other}) || len(hs) != 1 || !strings.HasSuffix(hs[0], " ⊙ ") {
-		t.Fatalf("the click pins the project, its heading lit off the pointer: %v %q", m.st.Pinned, hs)
 	}
 
 	checkWidths(t, m)
@@ -866,7 +874,7 @@ func TestSessionsPickedTopExpires(t *testing.T) {
 	}
 
 	m.ag.fold(p, true) // folded once, back when it had a session
-	m.ag.reveal(m, p)
+	m.ag.reveal(m, m.ag.selected(m), p)
 
 	if !onTop() {
 		t.Fatal("a switch into a project with no session puts it on top")
@@ -950,7 +958,7 @@ func TestSessionsPinHoldsOpen(t *testing.T) {
 		t.Fatal("a fold shuts a pinned project in place")
 	}
 
-	m.ag.reveal(m, ps[0])
+	m.ag.reveal(m, m.ag.selected(m), ps[0])
 
 	if m.ag.selected(m) == nil || m.ag.selected(m).project != ps[0] || !shut(ps[0]) {
 		t.Fatal("a switch into a folded pinned project selects its heading, shut")
@@ -1020,7 +1028,7 @@ func TestSessionsLastClosedStaysOnTop(t *testing.T) {
 func calmModel(t *testing.T) *Model {
 	t.Helper()
 
-	m := testModelSized(t, 100, 20)
+	m := testModelSized(t, 100, 19)
 	m.sessions = nil
 	now := time.Now()
 
@@ -1180,12 +1188,15 @@ func TestSessionsWaitingFirst(t *testing.T) {
 	m.sessions = nil
 	a := m.ws
 	b, c, d := addProject(t, m, "main", "b1"), addProject(t, m, "main", "c1"), addProject(t, m, "main", "d1")
-	feat, sub := t.TempDir(), t.TempDir()
-	m.wss = append(m.wss, proto.Workspace{Path: feat, Project: a, Branch: "feat"}, proto.Workspace{Path: sub, Project: a, Branch: "sub", Parent: feat})
+	old, feat, sub := t.TempDir(), t.TempDir(), t.TempDir()
+	m.wss = append(m.wss,
+		proto.Workspace{Path: old, Project: a, Branch: "old"},
+		proto.Workspace{Path: feat, Project: a, Branch: "feat"},
+		proto.Workspace{Path: sub, Project: a, Branch: "sub", Parent: feat})
 	now := time.Now()
 
-	for i, id := range []string{"a1", "a2", "a3", "f1", "x1"} {
-		ws := map[string]string{"f1": feat, "x1": sub}[id]
+	for i, id := range []string{"a1", "a2", "a3", "f1", "x1", "o1"} {
+		ws := map[string]string{"o1": old, "f1": feat, "x1": sub}[id]
 		if ws == "" {
 			ws = a
 		}
@@ -1249,20 +1260,20 @@ func TestSessionsWaitingFirst(t *testing.T) {
 		t.Fatalf("limit, exited, flag, then the rest: %q", got)
 	}
 
-	if got := inA(); got != "main a1 a2 a3 feat f1 sub x1" {
+	if got := inA(); got != "a1 a2 a3 old o1 feat f1 sub x1" {
 		t.Fatalf("worktrees in their order, sessions used last first: %s", got)
 	}
 
 	status("a3", "blocked")
 
-	if got := projects(); got[0] != a || !strings.HasPrefix(inA(), "main a3 a1 a2") {
+	if got := projects(); got[0] != a || !strings.HasPrefix(inA(), "a3 a1 a2 old") {
 		t.Fatalf("a blocked session goes first with its project: %q, %s", got, inA())
 	}
 
 	status("a3", "idle")
 	status("x1", "blocked")
 
-	if got := inA(); got != "feat f1 sub x1 main a1 a2 a3" {
+	if got := inA(); got != "a1 a2 a3 feat f1 sub x1 old o1" {
 		t.Fatalf("a worktree goes first with the one it hangs under: %s", got)
 	}
 
@@ -1271,7 +1282,7 @@ func TestSessionsWaitingFirst(t *testing.T) {
 	status("c1", "idle")
 	set("d1", func(s *proto.Session) { s.HitLimit = nil })
 
-	if got := projects(); !slices.Equal(got, own) || inA() != "main a1 a2 a3 feat f1 sub x1" {
+	if got := projects(); !slices.Equal(got, own) || inA() != "a1 a2 a3 old o1 feat f1 sub x1" {
 		t.Fatalf("answered, each is back in its place: %q, %s", got, inA())
 	}
 }

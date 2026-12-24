@@ -37,7 +37,7 @@ func TestPeek(t *testing.T) {
 		{Path: doc, Line: 0, Col: 2, EndLine: 0, EndCol: 4},
 	})
 
-	if m.peekH() < 6 || len(m.refs.rows) != 4 || m.refs.l.sel != 1 || m.focus != onMain || slices.Contains(panelTitles, "References") {
+	if m.peekH() < 6 || len(m.refs.rows) != 4 || m.refs.l.sel != 1 || m.focus != onMain || m.termOpen() {
 		t.Fatalf("peek: h=%d rows=%d sel=%d focus %d", m.peekH(), len(m.refs.rows), m.refs.l.sel, m.focus)
 	}
 
@@ -471,7 +471,7 @@ func TestFindInFile(t *testing.T) {
 	view := m.View().Content
 	x0, bw, ok := m.pv.findRect(m)
 
-	top := strings.Split(ansi.Strip(view), "\n")[1+m.stripH()+1]
+	top := strings.Split(ansi.Strip(view), "\n")[m.mainY()+1]
 	if !ok || !strings.Contains(ansi.Cut(top, m.mainX()+x0, m.mainX()+x0+bw), "Aa") || !strings.Contains(top, " of 3") {
 		t.Fatalf("widget row %q", top)
 	}
@@ -483,13 +483,13 @@ func TestFindInFile(t *testing.T) {
 	checkWidths(t, m)
 	// Its buttons click: regex off again, then ✕ closes.
 	_, acts := m.pv.findActs(bw)
-	click(m, m.mainX()+x0+acts[2].x+1, 1+m.stripH()+1, tea.MouseLeft)
+	click(m, m.mainX()+x0+acts[2].x+1, m.mainY()+1, tea.MouseLeft)
 
 	if m.pv.findRegex {
 		t.Fatal("clicking .* did not turn the regex off")
 	}
 
-	click(m, m.mainX()+x0+acts[5].x+1, 1+m.stripH()+1, tea.MouseLeft)
+	click(m, m.mainX()+x0+acts[5].x+1, m.mainY()+1, tea.MouseLeft)
 
 	if m.pv.find.on {
 		t.Fatal("clicking ✕ did not close the widget")
@@ -547,7 +547,7 @@ func TestReplaceInFile(t *testing.T) {
 	x0, bw, ok := m.pv.findRect(m)
 	rows := strings.Split(view, "\n")
 
-	repl := ansi.Cut(rows[1+m.stripH()+2], m.mainX()+x0, m.mainX()+x0+bw)
+	repl := ansi.Cut(rows[m.mainY()+2], m.mainX()+x0, m.mainX()+x0+bw)
 	if !ok || m.pv.findH() != 4 || !strings.Contains(repl, "sum") || !strings.Contains(repl, "AB") {
 		t.Fatalf("replace row %q", repl)
 	}
@@ -598,13 +598,13 @@ func TestReplaceInFile(t *testing.T) {
 		t.Fatalf("regex replace: %q", got)
 	}
 	// The chevron closes the box; a click in the replace row reopens focus there.
-	click(m, m.mainX()+x0+1, 1+m.stripH()+1, tea.MouseLeft)
+	click(m, m.mainX()+x0+1, m.mainY()+1, tea.MouseLeft)
 
 	if m.pv.replOn || m.pv.repl.Focused() || !m.pv.find.editing {
 		t.Fatalf("the chevron closes the replace box: on=%v", m.pv.replOn)
 	}
 
-	click(m, m.mainX()+x0+1, 1+m.stripH()+1, tea.MouseLeft)
+	click(m, m.mainX()+x0+1, m.mainY()+1, tea.MouseLeft)
 
 	if !m.pv.replOn || !m.pv.repl.Focused() {
 		t.Fatal("the chevron opens it again")

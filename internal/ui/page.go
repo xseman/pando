@@ -19,6 +19,7 @@ type page interface {
 	body(m *Model, w, h int) []string
 	key(m *Model, k tea.KeyPressMsg) tea.Cmd
 	mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd
+	title(m *Model) string // what the group's top edge says at its far end
 	hints() string
 }
 
@@ -164,8 +165,8 @@ func (l *pageList) act(m *Model, rows []pgRow) tea.Cmd {
 	return nil
 }
 
-// draw is the rows in view, cw cells wide in a body of w by h, the selected
-// ones and those under the mouse tinted whole.
+// draw is the rows in view in a body of w by h, what they say in its first cw
+// cells, the selected ones and those under the mouse tinted whole.
 func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 	if ks := keys(rows); !slices.Contains(ks, l.sel) {
 		l.sel = ""
@@ -189,10 +190,10 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 	l.follow = false
 	l.top = max(min(l.top, len(rows)-h), 0)
 
-	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()-m.headH()-m.stripH()
+	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()
 	over := l.top + y
 
-	if m.modal != nil || !m.pv.page() || x < 0 || x >= cw || y < 0 || y >= h || over >= len(rows) {
+	if m.modal != nil || !m.pv.page() || x < 0 || x >= w || y < 0 || y >= h || over >= len(rows) {
 		over = -1
 	}
 
@@ -215,10 +216,11 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 			m.tip = r.tip
 		}
 
-		out = append(out, row(cw, bg, r.left, r.right...)+blank(w-cw))
+		right := slices.Concat(r.right, []seg{sg(blank(w-cw), plain)})
+		out = append(out, row(w, bg, r.left, right...))
 
 		if r.key != "" {
-			l.hits = append(l.hits, pageHit{y: y, x0: 0, x1: cw, key: r.key})
+			l.hits = append(l.hits, pageHit{y: y, x0: 0, x1: w, key: r.key})
 		}
 
 		for _, h := range r.hits {

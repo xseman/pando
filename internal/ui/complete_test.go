@@ -152,7 +152,7 @@ func TestSuggestBoxFits(t *testing.T) {
 	m, _ := editorModel(t, "a.py", strings.Repeat("alpha = 1\nalpine = 2\n", 40))
 	m.pv.editRaw(m, pos{40, 0}, pos{40, len(m.pv.buf.line(40))}, "al")
 
-	top, h := 1+m.stripH(), m.pvH() // body rows [top, top+h)
+	top, h := m.mainY(), m.pvH() // body rows [top, top+h)
 	for k := range h {
 		m.pv.cur, m.pv.top = pos{40, 2}, 40-k
 		m.pv.suggest(m, "", false)

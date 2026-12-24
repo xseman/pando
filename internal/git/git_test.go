@@ -233,10 +233,10 @@ func TestSectionOperations(t *testing.T) {
 	mustWrite(t, filepath.Join(root, "t.txt"), "v2\n")
 	mustWrite(t, filepath.Join(root, "u1.txt"), "u\n")
 	mustWrite(t, filepath.Join(root, "u2.txt"), "u\n")
-	must(t, "stage tracked", StageTracked(root))
+	must(t, "stage a file", StageFiles(root, []string{"t.txt"}))
 
 	if st, _ := Stat(root); len(st.Staged) != 1 || len(st.Changes) != 2 {
-		t.Fatalf("stage tracked only: %+v", st)
+		t.Fatalf("stage one file only: %+v", st)
 	}
 
 	must(t, "stage untracked files", StageFiles(root, []string{"u1.txt", "u2.txt"}))

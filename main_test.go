@@ -155,7 +155,7 @@ func TestE2E(t *testing.T) {
 	send("j") // the Changes header; keys skip the message box and buttons
 	send("j")
 	send("\r") // stage README.md
-	wait("Staged Changes")
+	wait("Staged")
 	send("c")
 	send("e2e commit")
 	send("\r")
@@ -175,8 +175,8 @@ func TestE2E(t *testing.T) {
 	wait("E2E_42 Upper")
 
 	send("\x1b[48;5u")
-	send("\x10")                  // ctrl+p quick open, from the panel
-	wait("Files  Sessions  Text") // quick open's tabs
+	send("\x10")            // ctrl+p quick open, from the panel
+	wait("Sessions ━ Text") // quick open's tabs
 	send("a.go\r")
 	wait("package a")
 

@@ -34,14 +34,14 @@ func diagModel(t *testing.T) (*Model, string) {
 
 // TestDiagnosticsInEditor squiggles the errors and warnings under their
 // text, a tab counting tab_size cells, says the one under the cursor in the
-// footer and the one under the pointer in a tip, counts them in the status
-// bar, and F8 / shift+F8 step through them.
+// status bar and the one under the pointer in a tip, and F8 / shift+F8 step
+// through them.
 func TestDiagnosticsInEditor(t *testing.T) {
 	m, _ := diagModel(t)
 
 	out := m.View().Content
-	if strings.Count(out, "\x1b[4:3m") < 2 || !strings.Contains(ansi.Strip(out), "✖ 1 ⚠ 1") {
-		t.Fatalf("squiggles and the status bar's counts:\n%q", out)
+	if strings.Count(out, "\x1b[4:3m") < 2 {
+		t.Fatalf("squiggles:\n%q", out)
 	}
 
 	row := m.pv.probs[3]
@@ -56,7 +56,7 @@ func TestDiagnosticsInEditor(t *testing.T) {
 	}
 
 	if out := ansi.Strip(m.View().Content); !strings.Contains(out, "⚠ declared and not used: x") {
-		t.Fatalf("the footer says the problem under the cursor:\n%s", out)
+		t.Fatalf("the status bar says the problem under the cursor:\n%s", out)
 	}
 
 	press(m, "f8")

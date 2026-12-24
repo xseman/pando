@@ -18,7 +18,7 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// What the Explorer does to files: on this disk, or a host's through its
+// What Files does to files: on this disk, or a host's through its
 // pando (fs.change) for a host's path, box:/path.
 
 // filesSize is paths' bytes together, and what to call them.

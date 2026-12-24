@@ -113,7 +113,7 @@ func (m *Model) openQuick(tab int) tea.Cmd {
 // tab for each kind and All for the lot. A "path:12:5" query opens that line
 // and column.
 func (m *Model) quickOpen(msg indexMsg, tab int) tea.Cmd {
-	md := &modal{filter: true, x: -1, input: modalInput(), tabs: qoTabs}
+	md := &modal{filter: true, x: -1, input: modalInput(icSearch.s() + " "), tabs: qoTabs}
 	alarms := m.alarms()
 	q := &quickOpenState{
 		md:      md,
@@ -126,7 +126,7 @@ func (m *Model) quickOpen(msg indexMsg, tab int) tea.Cmd {
 
 	q.allActions = slices.Clone(q.actions)
 	for i := range q.allActions {
-		q.allActions[i].group = "actions"
+		q.allActions[i].group = "Actions"
 	}
 
 	q.setFiles(m, msg.files)
@@ -218,7 +218,7 @@ func (q *quickOpenState) setTab(m *Model, i int) tea.Cmd {
 
 	md.caps = nil
 	if i == qoAll {
-		md.caps = map[string]int{"files": quickFilesAll, "actions": quickActionsAll}
+		md.caps = map[string]int{"Files": quickFilesAll, "Actions": quickActionsAll}
 	}
 
 	cmd := q.search()
@@ -482,9 +482,9 @@ func (q *quickOpenState) group(how string) {
 	for i := range q.files {
 		switch {
 		case how == "all":
-			q.files[i].group = "files"
+			q.files[i].group = "Files"
 		case how == "browse" && q.recent > 0:
-			q.files[i].group = ifElse(i < q.recent, recentGroup, "files")
+			q.files[i].group = ifElse(i < q.recent, recentGroup, "Files")
 		default:
 			q.files[i].group = ""
 		}
@@ -509,13 +509,13 @@ func (q *quickOpenState) browseAll() []item {
 	}
 
 	add(q.files[:q.recent], recentGroup)
-	add(q.changed, "changed")
-	add(q.waiting, "waiting on you")
-	add(q.opened, "recent sessions")
-	add(rest[:min(len(rest), quickFilesAll)], "files")
+	add(q.changed, "Changed")
+	add(q.waiting, "Waiting on you")
+	add(q.opened, "Recent sessions")
+	add(rest[:min(len(rest), quickFilesAll)], "Files")
 
 	if len(rest) > quickFilesAll {
-		add([]item{q.md.more("files", len(rest)-quickFilesAll)}, "files")
+		add([]item{q.md.more("Files", len(rest)-quickFilesAll)}, "Files")
 	}
 
 	return out
@@ -533,10 +533,10 @@ func (q *quickOpenState) textItems(m *Model, n int) []item {
 		}
 
 		rows := q.lines(m)
-		out := append(note("text", q.status()), rows[:min(n, len(rows))]...)
+		out := append(note("Text", q.status()), rows[:min(n, len(rows))]...)
 
 		if len(rows) > n {
-			more := q.md.more("text", len(rows)-n)
+			more := q.md.more("Text", len(rows)-n)
 			if q.truncated { // more than the search counted
 				more.label = fmt.Sprintf("+ %d+ more", len(rows)-n)
 			}
@@ -700,7 +700,7 @@ func (q *quickOpenState) toSearch(m *Model) tea.Cmd {
 // allSessions are All's part of the Sessions tree for the query: the first
 // quickSessionsAll sessions found under their projects, a project with none
 // counting as one, and a "+ N more" row that goes to the Sessions tab. Filed
-// under "sessions", they rank with the files and commands found; the first
+// under "Sessions", they rank with the files and commands found; the first
 // session is selected when they come first.
 func (q *quickOpenState) allSessions(m *Model) []item {
 	v, _, _ := strings.Cut(q.md.input.Value(), ":")
@@ -719,7 +719,7 @@ func (q *quickOpenState) allSessions(m *Model) []item {
 		return nil
 	}
 
-	out := []item{{label: "sessions", sep: true, always: true}}
+	out := []item{{label: "Sessions", sep: true, always: true}}
 
 	shown := 0
 	for _, it := range tree {
@@ -742,7 +742,7 @@ func (q *quickOpenState) allSessions(m *Model) []item {
 	}
 
 	for i := range out {
-		out[i].group = "sessions"
+		out[i].group = "Sessions"
 	}
 
 	return out
@@ -859,7 +859,7 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 
 			it.segs = append([]seg{sg(glyph, fg(c))}, markRuns(name, wordRuns(q, name), st)...)
 			if r.merged() {
-				it.segs = append(append(it.segs, sg("  ", plain)), m.wsSegs(r.ws, plain)...)
+				it.segs = append(it.segs, sg("  "+wtGlyph(r.ws).s()+" "+wsName(r.ws), dim))
 			}
 
 			if mark := m.hostMark(r.project); mark != nil { // the machine headings are left out: a project's name is on each
@@ -888,7 +888,7 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 			}
 
 			path := r.ws.Path
-			it.segs = append([]seg{sg("  ", plain)}, m.wsSegs(r.ws, plain)...)
+			it.segs = []seg{sg("  "+wtGlyph(r.ws).s()+" "+wsName(r.ws), dim)}
 			it.run = func(m *Model) tea.Cmd { return m.enterWorkspace(path) }
 
 		case agSession:

@@ -30,7 +30,7 @@ func benchModel(tb testing.TB) *Model {
 	m.Update(focusSessionMsg("s1"))
 
 	cols := m.mainW() - 1
-	lines := make([]string, m.sessH())
+	lines := make([]string, m.mainH())
 
 	for y := range lines {
 		l := fmt.Sprintf("\x1b[38;5;%dm● line %d\x1b[0m \x1b[1mThinking about the problem\x1b[0m 13:38:11.784016023 src/deep/x.go:1", y%200+16, y)
@@ -66,8 +66,6 @@ func profilesModel(tb testing.TB) *Model {
 
 		m.sessions = append(m.sessions, s)
 	}
-
-	m.resize()
 
 	return m
 }
@@ -243,9 +241,12 @@ func tabHeld(tb testing.TB) *Model {
 	m := benchModel(tb)
 	openApp(tb, m)
 
-	a := m.area()
-	tab := m.editorTabs(m.mainW())[0]
-	m.Update(tea.MouseClickMsg{X: a.x + tab.x + 1, Y: a.y, Button: tea.MouseLeft})
+	tab := m.editorTabs()[0]
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
+
+	if m.drag == nil {
+		tb.Fatal("app.go's tab is not held")
+	}
 
 	return m
 }
@@ -305,11 +306,11 @@ func TestAllocBudgets(t *testing.T) {
 		budget float64
 		f      func()
 	}{
-		{"View, session", 240, func() { _ = session.View() }},
-		{"View, file", 400, func() { _ = file.View() }},
-		{"View, sessions in profiles", 660, func() { _ = profiles.View() }}, // a profile is worked out once, not per frame
+		{"View, session", 180, func() { _ = session.View() }},
+		{"View, file", 275, func() { _ = file.View() }},
+		{"View, sessions in profiles", 365, func() { _ = profiles.View() }}, // a profile is worked out once, not per frame
 		{"hover", 40, func() { _ = session.term.linkAt(session, "s1", 70, 25) }},
-		{"typing in a large file", 3060, func() {
+		{"typing in a large file", 2680, func() {
 			large.Update(keyMsg("x"))
 			_ = large.View()
 			large.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
@@ -321,32 +322,32 @@ func TestAllocBudgets(t *testing.T) {
 			md.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = md.View()
 		}},
-		{"streaming turn", 265, func() {
+		{"streaming turn", 185, func() {
 			session.Update(eventMsg{Kind: "screen", ID: "s1"})
 			_ = session.View()
 			session.Update(screenMsg{"s1", session.term.scr, nil, 0})
 			_ = session.View()
 		}},
-		{"typing in the palette", 935, func() {
+		{"typing in the palette", 920, func() {
 			pal.Update(keyMsg("g"))
 			_ = pal.View()
 			pal.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = pal.View()
 		}},
-		{"typing in quick open over 20 000 files", 1130, func() {
+		{"typing in quick open over 20 000 files", 965, func() {
 			quick.Update(keyMsg("g"))
 			_ = quick.View()
 			quick.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = quick.View()
 		}},
-		{"a session streaming under quick open", 290, func() {
+		{"a session streaming under quick open", 230, func() {
 			scr.Lines = append(scr.Lines[1:], scr.Lines[0])
 
 			streamed.Update(eventMsg{Kind: "screen", ID: "s1"})
 			streamed.Update(screenMsg{"s1", scr, nil, 0})
 			_ = streamed.View()
 		}},
-		{"a tab dragged", 118, func() {
+		{"a tab dragged", 25, func() {
 			x = (x + 7) % (a.w - 10)
 			held.Update(tea.MouseMotionMsg{X: a.x + 5 + x, Y: a.y + a.h/2, Button: tea.MouseLeft})
 			_ = held.View()
@@ -384,7 +385,6 @@ func BenchmarkHoverMachines(b *testing.B) {
 		m.sessions = append(m.sessions, s)
 	}
 
-	m.resize()
 	_ = m.openMachines("")
 	m.View()
 

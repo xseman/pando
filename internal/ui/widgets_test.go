@@ -72,7 +72,7 @@ func TestPickerKeepsWidth(t *testing.T) {
 // TestModalSuggestionColor draws a prompt's completion in the placeholder's
 // color, not bubbles' grey, which passes for typed text on a light theme.
 func TestModalSuggestionColor(t *testing.T) {
-	in := modalInput()
+	in := modalInput("› ")
 	in.ShowSuggestions = true
 	in.SetValue("docs/")
 	in.CursorEnd()
@@ -83,11 +83,11 @@ func TestModalSuggestionColor(t *testing.T) {
 	}
 }
 
-// TestFramedBoxFilled paints every cell inside the frame with the box's
+// TestFieldFilled paints every cell inside the frame with the box's
 // background: the unfocused caret, the cells after the text, the last one.
-func TestFramedBoxFilled(t *testing.T) {
+func TestFieldFilled(t *testing.T) {
 	for _, focused := range []bool{true, false} {
-		in := modalInput()
+		in := modalInput("› ")
 		in.SetValue("status = 'new'")
 		in.SetCursor(3)
 
@@ -95,13 +95,12 @@ func TestFramedBoxFilled(t *testing.T) {
 			in.Blur()
 		}
 
-		line := framedBox(&in, 30, focused, true)[1]
-		line = strings.ReplaceAll(line, caretMark, "")
+		line := strings.ReplaceAll(field(&in, 30, "", true), caretMark, "")
 
 		buf := uv.NewScreenBuffer(30, 1)
 		uv.NewStyledString(line).Draw(buf, buf.Bounds())
 
-		for x := 2; x < 28; x++ { // between ▏ and ▕
+		for x := 1; x < 29; x++ { // one column in from either side
 			if c := buf.CellAt(x, 0); c == nil || c.Style.Bg == nil {
 				t.Errorf("focused=%v: cell %d has no background in %q", focused, x, line)
 			}
@@ -141,7 +140,10 @@ func TestDialogButtonsGap(t *testing.T) {
 			continue
 		}
 
-		left, right, last := strings.Index(l, "│"), strings.LastIndex(l, "│"), strings.LastIndex(l, "Close")+len("Close")
+		// The box's own sides are the ones next to the buttons: the frames
+		// behind it may show heavy sides too.
+		last := strings.LastIndex(l, "Close") + len("Close")
+		left, right := strings.LastIndex(l[:first], "┃"), last+strings.Index(l[last:], "┃")
 		before := ansi.StringWidth(l[:first]) - ansi.StringWidth(l[:left]) - 1
 		after := ansi.StringWidth(l[:right]) - ansi.StringWidth(l[:last])
 
@@ -561,22 +563,20 @@ func TestDimPiecesCells(t *testing.T) {
 		m.frame = nil
 		_ = m.View()
 
-		cs, c := m.layout()
-		m.frame = &frame{cs, c}
-		b := m.bord()
-
-		plain, top, bot := m.baseFrame(cs, c, b, nil)
-		pieces, ptop, pbot := m.baseFrame(cs, c, b, soften)
+		side, c := m.layout()
+		m.frame = &frame{side, c}
+		plain := m.baseFrame(side, c, nil)
+		pieces := m.baseFrame(side, c, soften)
 		m.frame = nil
+
+		if side.w == 0 || len(plain) != m.h || len(pieces) != len(plain) {
+			t.Fatalf("panel %d wide, %d rows of %d", side.w, len(plain), m.h)
+		}
 
 		for i := range plain {
 			if got, want := dimCellsOf(pieces[i]), dimCellsOf(soften(plain[i])); !slices.Equal(got, want) {
 				t.Fatalf("row %d differs dimmed in pieces:\n%q\n%q", i, pieces[i], soften(plain[i]))
 			}
-		}
-
-		if !slices.Equal(dimCellsOf(ptop), dimCellsOf(soften(top))) || !slices.Equal(dimCellsOf(pbot), dimCellsOf(soften(bot))) {
-			t.Fatal("the frame's rules differ dimmed in pieces")
 		}
 	}
 }
@@ -704,22 +704,21 @@ func TestPromptEditsAsAFile(t *testing.T) {
 	}
 
 	md = prompt()
-	x, y, _, _, _ := md.rect(m)
-	first := x + 1 + ansi.StringWidth(md.input.Prompt) // the cell of the value's first rune
-	click(m, first+4, y+1, tea.MouseLeft)
+	first, y := at(t, m, "foo-bar.go") // the cell of the value's first rune
+	click(m, first+4, y, tea.MouseLeft)
 
 	if at := md.input.Position(); at != 4 {
 		t.Fatalf("a click on the fifth cell: caret at %d", at)
 	}
 
-	m.Update(tea.MouseClickMsg{X: first + 4, Y: y + 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: first + 4, Y: y, Button: tea.MouseLeft})
 
 	if got := selected(md); got != "bar" {
 		t.Fatalf("a double click selects %q, want bar", got)
 	}
 
-	m.Update(tea.MouseClickMsg{X: first + 1, Y: y + 1, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: first + 3, Y: y + 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: first + 1, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: first + 3, Y: y, Button: tea.MouseLeft})
 
 	if got := selected(md); got != "oo" {
 		t.Fatalf("a drag selects %q, want oo", got)

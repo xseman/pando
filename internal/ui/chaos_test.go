@@ -109,19 +109,19 @@ func chaos(t *testing.T, seed uint64, steps int) {
 			log = append(log, fmt.Sprintf("%d key %s", step, k.String()))
 
 		case n < 75:
-			x, y := r.IntN(m.w), r.IntN(m.termH)
+			x, y := r.IntN(m.w), r.IntN(m.h)
 			b := []tea.MouseButton{tea.MouseLeft, tea.MouseLeft, tea.MouseRight}[r.IntN(3)]
 			m.Update(tea.MouseClickMsg{X: x, Y: y, Button: b})
 			msg = tea.MouseReleaseMsg{X: x, Y: y, Button: b}
 			log = append(log, fmt.Sprintf("%d click %d,%d button %d", step, x, y, b))
 
 		case n < 83:
-			x, y := r.IntN(m.w), r.IntN(m.termH)
+			x, y := r.IntN(m.w), r.IntN(m.h)
 			msg = tea.MouseMotionMsg{X: x, Y: y, Button: []tea.MouseButton{tea.MouseNone, tea.MouseNone, tea.MouseLeft}[r.IntN(3)]}
 			log = append(log, fmt.Sprintf("%d move %d,%d", step, x, y))
 
 		case n < 90:
-			x, y := r.IntN(m.w), r.IntN(m.termH)
+			x, y := r.IntN(m.w), r.IntN(m.h)
 			msg = tea.MouseWheelMsg{X: x, Y: y, Button: []tea.MouseButton{tea.MouseWheelUp, tea.MouseWheelDown, tea.MouseWheelLeft}[r.IntN(3)]}
 			log = append(log, fmt.Sprintf("%d wheel %d,%d", step, x, y))
 
@@ -158,8 +158,8 @@ func chaosWidths(t *testing.T, m *Model) {
 	t.Helper()
 
 	lines := strings.Split(m.View().Content, "\n")
-	if len(lines) != m.termH {
-		t.Errorf("view has %d lines, want %d", len(lines), m.termH)
+	if len(lines) != m.h {
+		t.Errorf("view has %d lines, want %d", len(lines), m.h)
 		return
 	}
 

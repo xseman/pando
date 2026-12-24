@@ -72,12 +72,14 @@ func TestEditorScrollbar(t *testing.T) {
 		t.Fatal("a long file shows the slider")
 	}
 
-	x, y0, h := m.mainX()+m.mainW()-1, 1+m.stripH(), m.pvH()
+	x, y0, h := m.mainX()+m.mainW()-1, m.mainY(), m.pvH()
 
 	// The text stops a column short: the bar owns the last one, the slider at
 	// the top of it and the solid track below.
-	lines := m.editorLines(m.mainW())
-	if first, last := lines[m.stripH()+1], lines[m.stripH()+h]; !strings.Contains(first, bgParams(pal.sliderBg)) || !strings.Contains(last, bgParams(pal.trackBg)) {
+	lines, at := m.editorLines(), x-m.boxOf(m.cur).x // within the group's frame
+	cell := func(y int) string { return ansi.Cut(lines[y], at, at+1) }
+
+	if first, last := cell(y0), cell(y0+h-1); !strings.Contains(first, bgParams(pal.sliderBg)) || !strings.Contains(last, bgParams(pal.trackBg)) {
 		t.Fatalf("body rows end in the bar: first %q, last %q", first, last)
 	}
 	// The pointer on the slider shades it, as VS Code's; on the track it does not.
@@ -118,8 +120,8 @@ func TestEditorScrollbar(t *testing.T) {
 
 // TestEditorHScrollbar is VS Code's horizontal scrollbar: with word wrap off,
 // the default, a line wider than the editor puts a bar under the text that a
-// click or a drag pans, and turning wrap on (⌥z or the header's toggle)
-// takes the bar away.
+// click or a drag pans, and turning wrap on (⌥z or Settings) takes the bar
+// away.
 func TestEditorHScrollbar(t *testing.T) {
 	short, _ := editorModel(t, "short.go", "package x\n")
 	if short.pv.wrap || short.hbarH() != 0 {
@@ -134,9 +136,11 @@ func TestEditorHScrollbar(t *testing.T) {
 	}
 
 	h, g := m.pvH(), m.pv.gutter()
-	y, x0 := 1+m.stripH()+h, m.mainX()+g
+	y, x0 := m.mainY()+h, m.mainX()+g
 
-	row := m.editorLines(m.mainW())[y]
+	in := m.mainX() - m.boxOf(m.cur).x // the frame's sides are not the bar's
+	row := ansi.Cut(m.editorLines()[y], in, in+m.mainW())
+
 	if !strings.Contains(row, fgParams(pal.sliderBg)) || !strings.Contains(row, fgParams(pal.trackBg)) || strings.Trim(ansi.Strip(row), " ▄") != "" {
 		t.Fatalf("the row under the text is the bar: %q", ansi.Strip(row))
 	}
@@ -189,15 +193,10 @@ func TestEditorHScrollbar(t *testing.T) {
 
 	checkWidths(t, m)
 
-	acts := m.pv.buttons(m, m.mainW())
-	if a := acts[len(acts)-1]; a.g != icWrap || !a.on {
-		t.Fatalf("the header's last button is the lit wrap toggle: %+v", a)
-	}
-
-	click(m, m.mainX()+acts[len(acts)-1].x+1, 0, tea.MouseLeft) // in the tab strip
+	press(m, "alt+z")
 
 	if m.pv.wrap || m.st.Settings.Wrap || m.hbarH() != 1 {
-		t.Fatalf("the header toggle unwraps: wrap %v setting %v bar %d", m.pv.wrap, m.st.Settings.Wrap, m.hbarH())
+		t.Fatalf("⌥z again unwraps: wrap %v setting %v bar %d", m.pv.wrap, m.st.Settings.Wrap, m.hbarH())
 	}
 
 	i := slices.IndexFunc(settingsItems(m), func(it item) bool { return it.label == "Word wrap" })
@@ -225,7 +224,7 @@ func TestSessionScrollbar(t *testing.T) {
 	drainInputs(m)
 	m.Update(focusSessionMsg("s1"))
 
-	h := m.sessH()
+	h := m.mainH()
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: make([]string, h), Scrollback: 200}
 
@@ -233,7 +232,7 @@ func TestSessionScrollbar(t *testing.T) {
 		t.Fatal("a session with scrollback shows the slider")
 	}
 
-	x, y0 := m.mainX()+m.mainW()-1, m.stripH()
+	x, y0 := m.mainX()+m.mainW()-1, m.mainY()
 	m.Update(tea.MouseClickMsg{X: x, Y: y0, Button: tea.MouseLeft})
 
 	if m.term.scroll != 200 {
@@ -255,17 +254,17 @@ func TestSessionScrollStays(t *testing.T) {
 	m.Update(focusSessionMsg("s1"))
 
 	m.term.id = "s1"
-	m.term.scr = proto.Screen{Lines: make([]string, m.sessH()), Scrollback: 200, Pushed: 100}
+	m.term.scr = proto.Screen{Lines: make([]string, m.mainH()), Scrollback: 200, Pushed: 100}
 	m.term.scroll = 5
 
-	m.Update(screenMsg{"s1", proto.Screen{Lines: make([]string, m.sessH()), Scrollback: 207, Pushed: 107}, nil, m.term.seq})
+	m.Update(screenMsg{"s1", proto.Screen{Lines: make([]string, m.mainH()), Scrollback: 207, Pushed: 107}, nil, m.term.seq})
 
 	if m.term.scroll != 12 {
 		t.Fatalf("7 lines pushed under the page: scroll %d, want 12", m.term.scroll)
 	}
 
 	m.term.scroll = 0
-	m.Update(screenMsg{"s1", proto.Screen{Lines: make([]string, m.sessH()), Scrollback: 210, Pushed: 110}, nil, m.term.seq})
+	m.Update(screenMsg{"s1", proto.Screen{Lines: make([]string, m.mainH()), Scrollback: 210, Pushed: 110}, nil, m.term.seq})
 
 	if m.term.scroll != 0 {
 		t.Fatalf("at the bottom the view follows the output: scroll %d", m.term.scroll)
@@ -280,7 +279,7 @@ func TestSessionPageKeys(t *testing.T) {
 	m.switchSession("s1")
 	m.focus = onMain
 
-	h := m.sessH()
+	h := m.mainH()
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: make([]string, h), Scrollback: 2*h + 1}
 
@@ -324,7 +323,7 @@ func TestSessionAltScreen(t *testing.T) {
 	m.switchSession("s1")
 	m.focus = onMain
 
-	h := m.sessH()
+	h := m.mainH()
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: make([]string, h), AltScreen: true}
 
@@ -332,7 +331,7 @@ func TestSessionAltScreen(t *testing.T) {
 		t.Fatal("the alternate screen has no scrollback to show a slider for")
 	}
 
-	x, y := m.mainX()+5, 1+m.stripH()+2
+	x, y := m.mainX()+5, m.mainY()+2
 	m.Update(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelUp})
 
 	if in := sent(t, m); len(in.Keys) != 3 || in.Keys[0].Code != tea.KeyUp || m.term.scroll != 0 {
@@ -377,8 +376,8 @@ func TestSourceControlScrollbar(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: x, Y: y0 + 2})
 	checkWidths(t, m)
 
-	if m.hoverRow(viewGit) != -1 || m.scm.hovRow != -1 {
-		t.Fatalf("hover over the scrollbar lit row %d (%d)", m.hoverRow(viewGit), m.scm.hovRow)
+	if row := m.hoverRow(viewGit); row != -1 {
+		t.Fatalf("hover over the scrollbar lit row %d", row)
 	}
 	// The slider at the top of the bar shades under it.
 	m.Update(tea.MouseMotionMsg{X: x, Y: y0})
@@ -391,11 +390,11 @@ func TestSourceControlScrollbar(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: x - 3, Y: y0 + 2})
 	checkWidths(t, m)
 
-	if strings.Contains(m.View().Content, fgParams(pal.sliderHoverBg)) {
+	if strings.Contains(m.View().Content, bgParams(pal.sliderHoverBg)) {
 		t.Fatal("off the bar the slider rests")
 	}
 
-	if m.scm.hovRow < 0 {
+	if m.hoverRow(viewGit) < 0 {
 		t.Fatal("beside the bar the row lights again")
 	}
 	// A click low on the track jumps the slider there and holds it.
@@ -478,14 +477,14 @@ func TestLongLine(t *testing.T) {
 	m.pv.left = 995
 
 	out := strings.Split(checkWidths(t, m), "\n")
-	row := ansi.Strip(ansi.Cut(out[1+m.stripH()+1], m.mainX()+m.pv.gutter(), m.mainX()+m.pvW()))
+	row := ansi.Strip(ansi.Cut(out[m.mainY()+1], m.mainX()+m.pv.gutter(), m.mainX()+m.pvW()))
 
 	want := string([]rune(long)[995 : 995+len([]rune(row))])
 	if len(row) < 50 || row != want {
 		t.Fatalf("the row scrolled into the line:\n got %q\nwant %q", row, want)
 	}
 
-	if raw := strings.Split(m.View().Content, "\n")[1+m.stripH()+1]; !strings.Contains(raw, bgParams(pal.wordHiBg)) {
+	if raw := strings.Split(m.View().Content, "\n")[m.mainY()+1]; !strings.Contains(raw, bgParams(pal.wordHiBg)) {
 		t.Fatalf("the cursor's word unlit in view: %q", raw)
 	}
 }
@@ -499,7 +498,7 @@ func TestSessionScrollsItself(t *testing.T) {
 	m.switchSession("s1")
 	m.focus = onMain
 
-	screen := make([]string, m.sessH())
+	screen := make([]string, m.mainH())
 	screen[3] = "a needle here"
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: screen, Scrollback: 200, Pushed: 500, Mouse: true}

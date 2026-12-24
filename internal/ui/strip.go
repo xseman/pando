@@ -3,11 +3,9 @@ package ui
 import (
 	"cmp"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -19,120 +17,32 @@ const (
 	stripTerm              // the Terminal's shells
 )
 
-// stripTab is a tab that can move, where its strip draws it.
-type stripTab struct {
-	id   string
-	x, w int
-}
-
 // stripTabs are strip s's movable tabs on screen, in strip columns; the
 // geometry the renderer and the click hit tests use.
-func (m *Model) stripTabs(s int) []stripTab {
-	var out []stripTab
-
+func (m *Model) stripTabs(s int) []frameTab {
 	if s == stripEditor {
-		for _, t := range m.editorTabs(m.mainW()) {
-			out = append(out, stripTab{id: m.tabID(t), x: t.x, w: t.w})
-		}
-
-		return out
+		return m.editorTabs()
 	}
 
-	for _, t := range m.termTabs(m.termStripW()) {
-		if !t.plus {
-			out = append(out, stripTab{id: t.id, x: t.x, w: t.w})
-		}
-	}
-
-	return out
+	return slices.DeleteFunc(m.termTabs(), func(t frameTab) bool { return m.session(t.id) == nil })
 }
 
-// ruleMark is a tab's span under a strip: lit when the tab is active, tinted
-// when the mouse is on it.
-type ruleMark struct {
-	x, w        int
-	active, hot bool
-}
-
-// ruleRow is the line under a strip, as the activity bar has under its icons:
-// a faint rule, in the accent color under the active tab and in a tint of it
-// under the one the mouse is on. A lit rule (a strip that is a sash while it
-// lights or drags) is drawn heavy in that style between the marks.
-func ruleRow(w int, marks []ruleMark, lit ...lipgloss.Style) string {
-	if len(lit) > 0 {
-		return markedRule(w, marks, "━", lit[0])
-	}
-
-	return markedRule(w, marks, "─", fg(pal.rulerBorder))
-}
-
-// markedRule is ruleRow's line: glyph, in st between the marks.
-func markedRule(w int, marks []ruleMark, glyph string, st lipgloss.Style) string {
-	rule := func(n int) seg { return sg(strings.Repeat(glyph, max(n, 0)), st) }
-
-	var segs []seg
-
-	cx := 0
-
-	for _, k := range marks {
-		c := markColor(k.active, k.hot)
-		if c == nil {
-			continue
-		}
-
-		segs = append(segs, rule(k.x-cx), sg(strings.Repeat(glyph, k.w), fg(c)))
-		cx = k.x + k.w
-	}
-
-	return row(w, nil, append(segs, rule(w-cx)))
-}
-
-// plusTab is tabUnder's answer over a strip's + button, which has no session.
-const plusTab = "+"
-
-// tabUnder is the id of strip s's tab at strip column x, the session's own
-// included; plusTab over the terminal strip's +, "" past its tabs. It
-// says too whether x is on its ✕, which a tab under the mouse shows, the
-// cells where a click closes it.
-func (m *Model) tabUnder(s, x int) (id string, onClose bool) {
-	if s == stripEditor {
-		for _, t := range m.editorTabs(m.mainW()) {
-			if x >= t.x && x < t.x+t.w {
-				return m.tabID(t), x >= t.x+t.w-tabCloseW
-			}
-		}
-
-		return "", false
-	}
-
-	for _, t := range m.termTabs(m.termStripW()) {
-		if x >= t.x && x < t.x+t.w {
-			if t.plus {
-				return plusTab, false
-			}
-
-			return t.id, x >= t.x+t.w-tabCloseW
-		}
-	}
-
-	return "", false
-}
-
-// setOver notes the tab of strip s under column x as hovered, and its ✕ when
+// setOver notes the one of tabs under column x as hovered, and its ✕ when
 // the pointer is on it.
-func (m *Model) setOver(s, x int) {
-	id, onClose := m.tabUnder(s, x)
-	m.overTab = id
+func (m *Model) setOver(tabs []frameTab, x int) {
+	t, onMark := tabAt(tabs, x)
+	if t == nil {
+		return
+	}
 
-	if onClose {
-		m.overX = id
+	m.overTab = t.id
+	if onMark && t.closes {
+		m.overX = t.id
 	}
 }
 
 // stripOrder is every movable tab of strip s, shown or not, in its order.
 func (m *Model) stripOrder(s int) []string {
-	var ss []proto.Session
-
 	if s == stripEditor { // the files, a session before the file at its sessPos
 		var out []string
 
@@ -154,9 +64,9 @@ func (m *Model) stripOrder(s int) []string {
 		return out
 	}
 
-	ss = m.termSessions()
-
+	ss := m.termSessions()
 	out := make([]string, len(ss))
+
 	for i, x := range ss {
 		out[i] = x.ID
 	}
@@ -190,15 +100,10 @@ func (m *Model) focusedStrip() int {
 
 // sessPos is where session id's tab sits among the editor strip's files: the
 // index of the file it goes before, right after the last still open of the
-// files it was moved behind, first with none of them. A tab never moved
-// follows the files, the ones opened later too.
+// files it was moved behind. A tab never moved is before them all, so that a
+// file opened moves none.
 func (m *Model) sessPos(id string) int {
-	after, ok := m.sessAfter[id]
-	if !ok {
-		return len(m.editors)
-	}
-
-	pos := 0
+	after, pos := m.sessAfter[id], 0
 
 	for i := range m.editors { // by index: a preview is 17 KB to copy, per tab per frame
 		if slices.Contains(after, m.editors[i].id()) {
@@ -271,12 +176,6 @@ func (m *Model) stripMove(s int, id, to string) {
 		m.moveSessTab(x, eds)
 	}
 
-	for _, x := range tabs { // the ones after every file follow the files opened next
-		if len(m.sessAfter[x]) == len(eds) {
-			delete(m.sessAfter, x)
-		}
-	}
-
 	if m.sessTabs == nil {
 		m.sessTabs = map[string][]string{}
 	}
@@ -324,10 +223,9 @@ func (m *Model) grabTab(s int, id string, x int) {
 // dragGhost is the held tab lifted off its strip and carried by the pointer,
 // as VS Code drags a tab's image: the cell it was picked up by stays under
 // the pointer, a row lower so the drop mark on the strip stays in sight. A
-// file held from Explorer, or a session from Sessions, rides as the tab it
+// file held from Files, or a session from Sessions, rides as the tab it
 // opens in, its label starting under the pointer, wherever it goes; a
-// project held in Sessions, or an account or an agent in Usage, as its
-// name.
+// project held in Sessions as its name.
 func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	d := m.drag
 	if d == nil || !d.moved {
@@ -371,24 +269,15 @@ func (m *Model) ghostChip(d *drag, id string) (chip string, off int) {
 
 	tx := 0
 
-	if d.kind != dragStrip || d.strip == stripEditor {
-		for _, t := range m.editorTabs(m.mainW()) {
-			if t.id == id || t.i >= 0 && m.editors[t.i].id() == id {
-				label, tx = t.label, t.x
-			}
+	for _, t := range m.stripTabs(ifElse(d.kind == dragStrip, d.strip, stripEditor)) {
+		if t.id == id {
+			label, tx = t.label(), t.x
 		}
 	}
 
-	if label == "" && (d.kind != dragStrip || d.strip != stripEditor) {
-		for _, t := range m.termTabs(m.termStripW()) {
-			if t.id == id {
-				label, tx = t.label, t.x
-			}
-		}
-	}
-
-	if s := m.session(id); label == "" && s != nil && d.kind != dragStrip { // no tab yet: the one it would get
-		label, _ = m.sessLabel(*s, true, m.mainW())
+	if s := m.session(id); label == "" && s != nil { // no tab yet: the one it would get
+		t := m.sessTab(*s, false, m.w)
+		label = t.label()
 	}
 
 	if label == "" {
@@ -423,8 +312,10 @@ func (m *Model) dragStripTo(d *drag, x, y int, release bool) tea.Cmd {
 
 	d.slot, d.drop = -1, nil
 
+	b := m.boxOf(m.cur)
+
 	switch {
-	case y == d.y0 && (d.strip != stripEditor || x >= m.mainX() && x < m.mainX()+m.mainW()):
+	case y == d.y0 && (d.strip != stripEditor || x >= b.x && x < b.x+b.w):
 		d.slot = m.stripSlot(d.strip, x-d.org)
 	case d.strip == stripEditor:
 		var t dropTarget
@@ -480,36 +371,36 @@ func (m *Model) stripSlot(s, x int) int {
 	return last + 1
 }
 
-// slotX is the strip column slot k is marked in: the hairline before the
-// tab it goes before, or after the last one; -1 off screen.
-func (m *Model) slotX(s, k int) int {
+// slotX is the strip column slot k is marked in: the frame's line before the
+// tab it goes before, or after the last one; ok is false off screen.
+func (m *Model) slotX(s, k int) (x int, ok bool) {
 	tabs, order := m.stripTabs(s), m.stripOrder(s)
 	for n, t := range tabs {
 		switch i := slices.Index(order, t.id); {
 		case i == k:
-			return max(t.x-tabGap, 0)
+			return t.x - tabGap, true
 		case i+1 == k && n == len(tabs)-1:
-			return t.x + t.w
+			return t.x + t.w, true
 		}
 	}
 
-	return -1
+	return 0, false
 }
 
-// stripMark draws the drop mark of a tab held over strip s into its row,
-// whose tabs start at column off.
-func (m *Model) stripMark(line string, s, off int) string {
+// stripMark draws the drop mark of a tab held over strip s into the top edge
+// its tabs are in.
+func (m *Model) stripMark(edge string, s int) string {
 	d := m.drag
 	if d == nil || d.kind != dragStrip || d.strip != s || d.slot < 0 {
-		return line
+		return edge
 	}
 
-	x := m.slotX(s, d.slot)
-	if x < 0 {
-		return line
+	x, ok := m.slotX(s, d.slot)
+	if !ok {
+		return edge
 	}
 
-	x += off
+	x += firstTab
 
-	return ansi.Cut(line, 0, x) + "\x1b[m" + fg(pal.accent).Render("│") + "\x1b[m" + ansi.Cut(line, x+1, ansi.StringWidth(line))
+	return cutHead(edge, x) + "\x1b[m" + renderText(fg(pal.accent), "┃") + cutTail(edge, x+1)
 }

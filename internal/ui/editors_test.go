@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -13,26 +12,27 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-func TestEditorStripAndHistory(t *testing.T) {
+func TestEditorTabsAndHistory(t *testing.T) {
 	m := testModelSized(t, 100, 24)
 	m.focus = onMain
 	many := filepath.Join(m.ws, "many.go")
 	mustWrite(t, many, strings.Repeat("line\n", 10))
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
 
-	if m.stripH() != 2 {
-		t.Fatal("a single editor still has its strip")
+	if edge := topEdge(m); !strings.Contains(edge, " README.md ") || m.mainY() != frameTop {
+		t.Fatalf("a single editor still has its tab: %q", edge)
 	}
 
 	fire(m, m.openFile(many, false))
 
-	if len(m.editors) != 2 || m.edIdx != 1 || m.stripH() != 2 {
-		t.Fatalf("editors=%d active=%d strip=%d", len(m.editors), m.edIdx, m.stripH())
+	if len(m.editors) != 2 || m.edIdx != 1 {
+		t.Fatalf("editors=%d active=%d", len(m.editors), m.edIdx)
 	}
 
-	out := strings.Split(checkWidths(t, m), "\n")
-	if strip := ansi.Cut(out[0], m.mainX(), m.w); !strings.Contains(strip, "README.md") || !strings.Contains(strip, "many.go ✕") {
-		t.Fatalf("strip %q", strip)
+	checkWidths(t, m)
+
+	if edge := topEdge(m); !strings.Contains(edge, " README.md ━ many.go ") {
+		t.Fatalf("tabs %q", edge)
 	}
 
 	// Each editor keeps its own cursor.
@@ -62,7 +62,7 @@ func TestEditorStripAndHistory(t *testing.T) {
 		t.Fatalf("alt+. went to %s", m.pv.path)
 	}
 
-	click(m, m.mainX()+2, 0, tea.MouseLeft)
+	click(m, m.stripX()+m.editorTabs()[0].x+1, m.stripY(), tea.MouseLeft)
 
 	if m.edIdx != 0 {
 		t.Fatalf("clicking a tab activates it: %d", m.edIdx)
@@ -203,7 +203,7 @@ func TestQuickOpenListsRecentFirst(t *testing.T) {
 		got = append(got, it.label)
 	}
 
-	want := []string{"recently opened", "c.go", "b.go", "", "files", "a.go", "d.go"}
+	want := []string{"Recently opened", "c.go", "b.go", "", "Files", "a.go", "d.go"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
@@ -235,7 +235,7 @@ func TestEditorMiddleClickAndSuperArrows(t *testing.T) {
 		t.Fatalf("super+right goes forward: %s", m.pv.path)
 	}
 
-	tabs := m.editorTabs(m.mainW())
+	tabs := m.editorTabs()
 	click(m, m.mainX()+tabs[0].x+1, 0, tea.MouseMiddle)
 
 	if len(m.editors) != 1 || !strings.HasSuffix(m.editors[0].path, ".env") {
@@ -243,11 +243,9 @@ func TestEditorMiddleClickAndSuperArrows(t *testing.T) {
 	}
 }
 
-// TestTabChips frames every tab of a strip as VS Code does: the strip on the
-// bar's band, the active tab bold in the page's color between hairlines, the
-// others dim on the band, a blank after each. The blank is a gap no click
-// lands on. With no band, the active tab sits on a plate in button_bg while
-// its group has the keyboard, as herdr's.
+// TestTabChips draws the tab in front bold on a plate, the accent's while its
+// group has the keyboard, and the others dim. Activating a tab moves none, and
+// a strip too narrow keeps the tab in front.
 func TestTabChips(t *testing.T) {
 	m := testModelSized(t, 100, 24)
 	m.focus = onMain
@@ -256,106 +254,75 @@ func TestTabChips(t *testing.T) {
 		fire(m, m.openFile(filepath.Join(m.ws, f), false))
 	}
 
-	strip := m.editorStrip(m.mainW())
-	if strings.Contains(strip, bgParams(pal.hoverBg)) || strings.Contains(strip, bgParams(pal.buttonBg)) || !strings.Contains(strip, bgParams(pal.barBg)) ||
-		!strings.Contains(ansi.Strip(strip), "▕ .env ✕ ▏") {
-		t.Fatalf("strip = %q", strip)
+	edge := func() string { return m.paneLines(m.cur)[0] }
+	f := frameOf(true, nil)
+	tabs := m.editorTabs()
+
+	if got := f.segs(&tabs[1], false, false)[1].st; !got.GetBold() || got.GetBackground() != pal.focusBorder {
+		t.Fatalf("the tab in front with the keyboard: bold %v on %v", got.GetBold(), got.GetBackground())
 	}
 
-	tabs := m.editorTabs(m.mainW())
+	if got := f.segs(&tabs[0], false, false)[1].st; got.GetBold() || !got.GetFaint() && got.GetForeground() != dim.GetForeground() {
+		t.Fatalf("a tab behind is not dim: %+v", got)
+	}
+
+	if s := edge(); !strings.Contains(s, bgParams(pal.focusBorder)) || strings.Contains(s, bgParams(pal.hoverBg)) {
+		t.Fatalf("top edge = %q", s)
+	}
+
 	if len(tabs) != 2 || tabs[1].x != tabs[0].x+tabs[0].w+tabGap {
-		t.Fatalf("tabs sit a blank apart: %+v", tabs)
+		t.Fatalf("tabs sit a cell of the line apart: %+v", tabs)
 	}
 
-	gap := m.mainX() + tabs[0].x + tabs[0].w
-	if got := ansi.Strip(strip); []rune(got)[tabs[0].x+tabs[0].w] != '▕' {
-		t.Fatalf("the gap is not the active tab's hairline: %q", got)
-	}
-
-	click(m, gap, 0, tea.MouseLeft)
+	click(m, m.stripX()+tabs[0].x+tabs[0].w, m.stripY(), tea.MouseLeft)
 
 	if m.edIdx != 1 {
 		t.Fatalf("a click on the gap switched to %d", m.edIdx)
 	}
 
-	click(m, m.mainX()+tabs[0].x+1, 0, tea.MouseLeft)
+	click(m, m.stripX()+tabs[0].x+1, m.stripY(), tea.MouseLeft)
 
 	if m.edIdx != 0 {
 		t.Fatalf("a click on the first tab shows it: %d", m.edIdx)
 	}
 
 	// The mouse over a tab tints it in hover_bg, and only while it is there.
-	m.Update(tea.MouseMotionMsg{X: m.mainX() + tabs[1].x + 1, Y: 0})
+	m.Update(tea.MouseMotionMsg{X: m.stripX() + tabs[1].x + 1, Y: m.stripY()})
 
-	if s := m.editorStrip(m.mainW()); !strings.Contains(s, bgParams(pal.hoverBg)) || m.tip != m.editors[1].path {
+	if s := edge(); !strings.Contains(s, bgParams(pal.hoverBg)) || m.tip != tabTip(m.editors[1].path) {
 		t.Fatalf("a hovered tab is not tinted, its tip %q its path: %q", m.tip, s)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: m.mainX() + tabs[1].x + 1, Y: 5})
+	m.Update(tea.MouseMotionMsg{X: m.stripX() + tabs[1].x + 1, Y: 5})
 
-	if s := m.editorStrip(m.mainW()); strings.Contains(s, bgParams(pal.hoverBg)) {
+	if s := edge(); strings.Contains(s, bgParams(pal.hoverBg)) {
 		t.Fatalf("the tint stays once the mouse leaves: %q", s)
 	}
 
-	pal.barBg = nil // no band: the plate
+	m.focus = onSide // the group without the keyboard: a quieter plate, still bold
 
-	defer applyLook("vscode", true, "ascii", nil)
-
-	if s := m.editorStrip(m.mainW()); !strings.Contains(s, bgParams(pal.buttonBg)) || strings.Contains(ansi.Strip(s), "▏") {
-		t.Fatalf("with no band the active tab is not on the plate: %q", s)
+	if s := edge(); strings.Contains(s, bgParams(pal.focusBorder)) || !strings.Contains(s, bgParams(pal.barActiveBg)) || !strings.Contains(s, "\x1b[1;") {
+		t.Fatalf("an unfocused group's tab in front: %q", s)
 	}
-
-	m.focus = offMain // drawn as a group without the keyboard: its active tab off the plate, bold
-
-	if s := m.editorStrip(m.mainW()); strings.Contains(s, bgParams(pal.buttonBg)) || !strings.Contains(s, "\x1b[1m") {
-		t.Fatalf("an unfocused group's active tab: %q", s)
-	}
-
-	pal.barBg = vscodeDark.barBg
 
 	m.focus = onMain
 
-	// Session tabs, and the Terminal's, are framed the same way.
-	ss2 := []proto.Session{
-		{SessionSpec: proto.SessionSpec{ID: "a", Agent: "shell"}},
-		{SessionSpec: proto.SessionSpec{ID: "b", Agent: "shell"}},
-	}
-
-	ss := m.tabsFor(100, ss2, "a")
-	if ss[1].x != ss[0].w+tabGap || !strings.Contains(row(100, nil, tabSegs(ss, "", "")), "\x1b[1m") {
-		t.Fatalf("session tabs: %+v", ss)
-	}
-
 	// Activating a tab moves nothing: every tab keeps room for its ✕.
-	geometry := func(xs, ws []int) string { return fmt.Sprint(xs, ws) }
-	edGeo := func() string {
+	geometry := func() string {
 		var xs, ws []int
-		for _, t := range m.editorTabs(m.mainW()) {
+		for _, t := range m.editorTabs() {
 			xs, ws = append(xs, t.x), append(ws, t.w)
 		}
 
-		return geometry(xs, ws)
+		return fmt.Sprint(xs, ws)
 	}
 
-	before := edGeo()
+	before := geometry()
 
-	click(m, m.mainX()+tabs[1].x+1, 0, tea.MouseLeft)
+	click(m, m.stripX()+tabs[1].x+1, m.stripY(), tea.MouseLeft)
 
-	if m.edIdx != 1 || edGeo() != before {
-		t.Fatalf("editor tabs moved when the second became active: %s, then %s", before, edGeo())
-	}
-
-	sessGeo := func(active string) string {
-		var xs, ws []int
-		for _, t := range m.tabsFor(100, ss2, active) {
-			xs, ws = append(xs, t.x), append(ws, t.w)
-		}
-
-		return geometry(xs, ws)
-	}
-
-	if sessGeo("a") != sessGeo("b") {
-		t.Fatalf("session tabs moved with the active one: %s, then %s", sessGeo("a"), sessGeo("b"))
+	if m.edIdx != 1 || geometry() != before {
+		t.Fatalf("editor tabs moved when the second became active: %s, then %s", before, geometry())
 	}
 
 	// A strip too narrow for them all keeps the active tab: the ones before
@@ -365,20 +332,26 @@ func TestTabChips(t *testing.T) {
 		{SessionSpec: proto.SessionSpec{ID: "b", Agent: "shell", Name: "bash"}},
 		{SessionSpec: proto.SessionSpec{ID: "c", Agent: "shell", Name: "an agent with a very long task name"}},
 	}
+	sessTabs := func(active string) []frameTab {
+		out := make([]frameTab, len(long))
+		for i, s := range long {
+			out[i] = m.sessTab(s, s.ID == active, 25)
+		}
+
+		return layTabsOut(out, 25)
+	}
 
 	for _, active := range []string{"a", "b", "c"} {
-		tabs := m.tabsFor(25, long, active)
+		tabs := sessTabs(active)
 
-		shown := slices.ContainsFunc(tabs, func(t sessTab) bool { return t.active && t.id == active })
-		last := tabs[len(tabs)-1]
-
-		if !shown || last.x+last.w > 25 {
+		shown := slices.ContainsFunc(tabs, func(t frameTab) bool { return t.active && t.id == active })
+		if last := tabs[len(tabs)-1]; !shown || last.x+last.w > 25 {
 			t.Fatalf("active %s in 25 columns: %+v", active, tabs)
 		}
 	}
 
-	if got := m.tabsFor(25, long, "c"); !strings.Contains(got[0].label, "…") {
-		t.Fatalf("the long name is cut: %q", got[0].label)
+	if got := sessTabs("c"); !strings.Contains(got[0].name, "…") {
+		t.Fatalf("the long name is cut: %q", got[0].name)
 	}
 
 	// A shell's tab has no status glyph: a server's logs are not an agent at
@@ -392,43 +365,13 @@ func TestTabChips(t *testing.T) {
 		{SessionSpec: proto.SessionSpec{ID: "e", Agent: termAgent}, Status: "idle", Program: "claude"},
 	}
 
-	got := m.tabsFor(100, busy, "a")
-
-	var labels []string
-	for _, t := range got[:len(busy)] {
-		labels = append(labels, t.label)
+	var icons []string
+	for _, s := range busy {
+		icons = append(icons, m.sessTab(s, false, 100).icon)
 	}
 
-	if !strings.Contains(labels[0], "⠋") || strings.Contains(labels[1], "⠋") || strings.Contains(labels[2], "⠋") ||
-		!strings.Contains(labels[3], "⠋") || !strings.Contains(labels[4], "○") {
-		t.Fatalf("agents' tabs show their state, shells' none: %q", labels)
-	}
-}
-
-// TestTabHairlineTint keeps a hovered tab's tint up to the active tab's
-// hairline on either side, with no sliver of the band between them.
-func TestTabHairlineTint(t *testing.T) {
-	m := testModelSized(t, 100, 24)
-	m.focus = onMain
-
-	for _, f := range []string{"a.txt", "b.txt", "c.txt"} {
-		mustWrite(t, filepath.Join(m.ws, f), f)
-		fire(m, m.openFile(filepath.Join(m.ws, f), false))
-	}
-
-	m.edIdx = 1
-	tabs := m.editorTabs(m.mainW())
-	hover := bgParams(cmp.Or(pal.barActiveBg, pal.hoverBg))
-
-	for _, c := range []struct {
-		tab  int
-		line string
-	}{{0, "▕"}, {2, "▏"}} {
-		m.Update(tea.MouseMotionMsg{X: m.mainX() + tabs[c.tab].x + 1, Y: 0})
-
-		if s := m.editorStrip(m.mainW()); !strings.Contains(s, hover+"m"+c.line) {
-			t.Fatalf("tab %d: the hairline %s is not on its tint: %q", c.tab, c.line, s)
-		}
+	if !slices.Equal(icons, []string{"⠋", "", "", "⠋", "○"}) {
+		t.Fatalf("agents' tabs show their state, shells' none: %q", icons)
 	}
 }
 
@@ -479,9 +422,10 @@ func TestEditorsPersist(t *testing.T) {
 		t.Fatalf("loaded: ready=%v cur=%+v top=%d", m2.pv.ready, m2.pv.cur, m2.pv.top)
 	}
 
-	out := strings.Split(checkWidths(t, m2), "\n")
-	if strip := ansi.Cut(out[0], m2.mainX(), m2.w); !strings.Contains(strip, "README.md") || !strings.Contains(strip, "many.go ✕") {
-		t.Fatalf("strip %q", strip)
+	checkWidths(t, m2)
+
+	if edge := topEdge(m2); !strings.Contains(edge, " README.md ━ many.go ") && !strings.Contains(edge, " README.md ─ many.go ") {
+		t.Fatalf("tabs %q", edge)
 	}
 
 	if m2.saveEditors() == nil || len(m2.st.Editors[m.ws].Open) != 2 {
@@ -552,7 +496,7 @@ func TestTransientEditor(t *testing.T) {
 		t.Fatalf("an edit keeps a: %s", got)
 	}
 
-	tabs := m.editorTabs(m.mainW())
+	tabs := m.editorTabs()
 	x := m.mainX() + tabs[2].x + 1
 	click(m, x, 0, tea.MouseLeft)
 	click(m, x, 0, tea.MouseLeft)
@@ -619,7 +563,7 @@ func TestGoBackDropsDiscardedEdits(t *testing.T) {
 }
 
 // TestRevisionBackKeepsEdits brings unsaved edits back with Go Back after the
-// tab stepped to a revision: the history held the only copy of them.
+// tab showed a revision out of its history: the history held the only copy of them.
 func TestRevisionBackKeepsEdits(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	drainInputs(m)
@@ -642,10 +586,16 @@ func TestRevisionBackKeepsEdits(t *testing.T) {
 	run(m.openFile(f, false))
 	m.focus, m.pv.cur = onMain, pos{0, 9}
 	press(m, "Z", "Z")
-	run(m.pv.stepRev(m, 1))
+	run(m.pv.pickRev(m))
+
+	if m.modal == nil {
+		t.Fatal("no file history")
+	}
+
+	run(m.modal.choose(m, len(m.modal.items)-1)) // the commit
 
 	if m.pv.kind != pvRev {
-		t.Fatalf("stepped to %s, want a revision", m.pv.kind)
+		t.Fatalf("picked %s, want a revision", m.pv.kind)
 	}
 
 	run(m.navGo(-1))

@@ -53,12 +53,12 @@ config.toml edited ───────────┘  └─ "state" event �
 | ------------------- | ----------- | ------------------------------------------------------------------------------ |
 | `color_theme`       | `vscode`    | `vscode` (by background), `vscode-dark`, `vscode-light`, `terminal` (ANSI)     |
 | `icons`             | `nerd`      | `nerd`, `ascii` (plain text; the default on Windows and over SSH without them) |
-| `hidden`            | `true`      | Explorer shows dotfiles                                                        |
+| `hidden`            | `true`      | Files shows dotfiles                                                           |
 | `diff_view`         | `inline`    | `inline`, `split` (from 90 columns)                                            |
 | `shell`             | `""`        | command every terminal opens: [Shell](#shell)                                  |
 | `session_highlight` | `tint`      | waiting, done or failed session: `tint` (pulsing), `steady`, `off`             |
 | `sleep_after`       | `60`        | minutes idle and unused before a session sleeps; `0` never                     |
-| `usage`             | `true`      | ask each agent's service for its plan limits: the Usage page, the status bar   |
+| `usage`             | `true`      | ask each agent's service for its plan limits: the Usage page, the bottom row   |
 | `profile_switch`    | `notify`    | the active profile near a limit: `notify` (offer another), `auto`, `off`       |
 | `profile_switch_at` | `95`        | percent of its fullest shared limit that counts as near, within 50 to 100      |
 | `hosts`             | `[]`        | ssh destinations whose pando this one follows: `pando host add box`            |
@@ -160,22 +160,23 @@ sel_bg = "8"           # an ANSI color number
 (github.com/xseman/simple-light), its Zed theme's code colors, its VS Code
 theme's for the rest; git states take ttt's default-light colors, diffs and
 the cursor's line pando's own. Its chrome is pando's: ink marks focus, a soft
-blue the selected row, and idle sessions are grey; the activity bar, the
-editor strip's band and the status bar share VS Code 2026's `#f8f8f8`.
+blue the selected row, and idle sessions are grey; the left panel and the
+bottom row share a tint just off the page's white, `#f7f9fb`.
 
 Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 
 - git: `modified` `untracked` `added` `renamed` `deleted` `conflict` `ignored`
 - lists: `sel_bg` `sel_unfocused_bg` `sel_fg` `hover_bg` `section_bg` `description` `indent_guide` `list_highlight` (the letters a query matched)
 - accent: `accent` `header_accent` `sash_hover`
-- buttons: `button_bg` `button_fg` `button_hover_bg` `button_sep` `muted_button_bg` `muted_button_fg`
-- inputs: `input_border` `input_bg` `badge_bg` `badge_fg` `keycap_bg` `keycap_fg` `twistie_hover_bg`
+- buttons: `button_bg` `button_fg` `button_hover_bg` `muted_button_bg` `muted_button_fg`
+- inputs: `input_border` `input_bg` `badge_bg` `badge_fg` `keycap_bg` `keycap_fg`
 - editor: `text_sel_bg` `match_bg` `match_fg` `word_hi_bg` `range_hi_bg` `find_match_bg` `find_hit_bg` `line_highlight_bg` `whitespace` `line_number` `line_number_active`
 - diff: `diff_del_bg` `diff_del_word_bg` `diff_add_bg` `diff_add_word_bg` `diff_del_mark` `diff_add_mark` `diff_mod_mark`
 - merge: `merge_current_head_bg` `merge_current_bg` `merge_incoming_head_bg` `merge_incoming_bg` `merge_common_head_bg` `merge_common_bg`
 - status: `ok` `warn` `error` `attention`
 - sessions: `blocked_bg` `limit_bg` `done_bg` `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`
-- chrome: `bar_bg` (the editor strip's band and the status bar) `bar_active_bg` (the open view's tile, a tab under the mouse on the band) `tab_border` `panel_border` `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track` `overview_ruler_border`
+- frames: `panel_border` (a panel's frame), `focus_border` `focus_fg` (the frame of the one with the keyboard, its tab in front filled with it, and that tab's text)
+- chrome: `bar_bg` (the left panel and the bottom row) `bar_active_bg` (the tab in front of a panel without the keyboard) `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track` `overview_ruler_border`
 - Markdown: `md_code` `md_code_bg`
 
 ## state.json

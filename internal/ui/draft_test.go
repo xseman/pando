@@ -4,12 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -42,7 +40,7 @@ func TestUntitledTypesAndSaves(t *testing.T) {
 		t.Fatal("a typed-into buffer is dirty")
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "Untitled-1 ●") || !strings.Contains(out, "hello") {
+	if out := checkWidths(t, m); !strings.Contains(out, "Untitled-1●") || !strings.Contains(out, "hello") {
 		t.Fatalf("screen:\n%s", out)
 	}
 
@@ -277,7 +275,7 @@ func TestDraftsSurviveRestart(t *testing.T) {
 		t.Fatalf("restored %q = %q dirty %v", m2.pv.name, m2.pv.text(), m2.pv.dirty())
 	}
 
-	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1 ●") || !strings.Contains(out, "draft text") {
+	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1●") || !strings.Contains(out, "draft text") {
 		t.Fatalf("screen:\n%s", out)
 	}
 }
@@ -350,7 +348,7 @@ func TestUnopenedDraftTabKeepsItsText(t *testing.T) {
 		t.Fatalf("dirtyEditors = %d, want 1", n)
 	}
 
-	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1 ●") {
+	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1●") {
 		t.Fatalf("the strip marks it:\n%s", out)
 	}
 	// The tick sends it back unchanged rather than deleting it.
@@ -535,75 +533,16 @@ func TestWelcomeKeys(t *testing.T) {
 	}
 }
 
-// TestWelcomeSaysWhereKeysWork: from a list, whose n is its own, alt+s still
-// starts a session, and the text says the area's own keys need it focused.
-func TestWelcomeSaysWhereKeysWork(t *testing.T) {
+// TestNewSessionFromAList: alt+s starts a session while a list has the
+// keyboard, and n is its own.
+func TestNewSessionFromAList(t *testing.T) {
 	m := testModelSized(t, 100, 30)
-	m.sess, m.focus = "", 0
-
-	if out := checkWidths(t, m); !strings.Contains(out, "click it or ^] first") {
-		t.Fatalf("a list has the keyboard, the text does not say so:\n%s", out)
-	}
+	m.sess, m.focus = "", onSide
 
 	press(m, "alt+s")
 
 	if m.modal == nil || !strings.HasPrefix(m.modal.title, "New session in ") {
 		t.Fatalf("alt+s from a list opens %+v", m.modal)
-	}
-
-	m.modal, m.focus = nil, onMain
-
-	if out := checkWidths(t, m); strings.Contains(out, "click it or ^] first") {
-		t.Fatalf("the area has the keyboard, the text still asks for it:\n%s", out)
-	}
-}
-
-// TestWelcomeStaysPutOnFocus: focusing the empty area shortens one line of the
-// text, and the block keeps its column rather than recentring on the rest.
-func TestWelcomeStaysPutOnFocus(t *testing.T) {
-	m := testModelSized(t, 100, 30)
-	m.sess, m.focus = "", 0
-
-	col := func() int {
-		for _, l := range strings.Split(ansi.Strip(checkWidths(t, m)), "\n") {
-			if i := strings.Index(l, "Anywhere:"); i >= 0 {
-				return ansi.StringWidth(l[:i])
-			}
-		}
-
-		t.Fatal("no welcome text")
-
-		return 0
-	}
-
-	before := col()
-	m.focus = onMain
-
-	if after := col(); after != before {
-		t.Fatalf("focus moved the welcome text from column %d to %d", before, after)
-	}
-}
-
-// TestWelcomePlus: the empty main area has the strip's +, and its menu starts
-// a session.
-func TestWelcomePlus(t *testing.T) {
-	m := testModelSized(t, 100, 24)
-	m.sess = ""
-
-	if m.stripH() == 0 {
-		t.Fatal("the empty main area has no strip")
-	}
-
-	click(m, m.mainX()+m.tabPlus(m.editorTabs(m.mainW()))[0].x+1, m.mainY(), tea.MouseLeft)
-
-	if m.modal == nil {
-		t.Fatal("the + opens no menu")
-	}
-
-	m.modal.choose(m, slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == "New Session…" }))
-
-	if m.modal == nil || !strings.HasPrefix(m.modal.title, "New session in ") {
-		t.Fatalf("New Session asks %+v", m.modal)
 	}
 }
 
@@ -616,7 +555,7 @@ func TestDoubleClickStripShowsWelcome(t *testing.T) {
 	fire(m, m.newUntitled())
 	press(m, "h", "i")
 
-	x, y := m.mainX()+m.mainW()/2, m.mainY()
+	x, y := m.mainX()+m.mainW()/2, m.stripY()
 
 	click(m, x, y, tea.MouseLeft)
 
@@ -627,7 +566,7 @@ func TestDoubleClickStripShowsWelcome(t *testing.T) {
 	click(m, x, y, tea.MouseLeft)
 
 	out := checkWidths(t, m)
-	if m.pv.kind != "" || len(m.editors) != 2 || !strings.Contains(out, "alt+s  new session") || !strings.Contains(out, "Pick a tab above") {
+	if m.pv.kind != "" || len(m.editors) != 2 || !strings.Contains(out, "New worktree") {
 		t.Fatalf("the welcome screen over two tabs: kind %q, %d tabs\n%s", m.pv.kind, len(m.editors), out)
 	}
 
@@ -649,16 +588,16 @@ func TestDoubleClickSessionStripShowsWelcome(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	m.switchSession("s1")
 
-	x, y := m.mainX()+m.mainW()/2, m.mainY()
+	x, y := m.mainX()+m.mainW()/2, m.stripY()
 	click(m, x, y, tea.MouseLeft)
 	click(m, x, y, tea.MouseLeft)
 
-	if out := checkWidths(t, m); m.showsSession() || !strings.Contains(out, "No editor open.") {
+	if out := checkWidths(t, m); m.showsSession() || !strings.Contains(out, "New worktree") {
 		t.Fatalf("the welcome screen over the session:\n%s", out)
 	}
 
-	tab := m.editorTabs(m.mainW())[0]
-	click(m, m.mainX()+tab.x+1, y, tea.MouseLeft)
+	tab := m.editorTabs()[0]
+	click(m, m.stripX()+tab.x+1, y, tea.MouseLeft)
 
 	if !m.showsSession() {
 		t.Fatal("its tab shows the session again")

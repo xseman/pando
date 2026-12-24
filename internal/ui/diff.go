@@ -31,17 +31,21 @@ var diffMeta = []string{
 
 // parseDiff turns `git diff` or `git show` output into rows: headers are
 // dropped, text outside hunks (a commit message, the stat) stays plain, and
-// a file-name row starts each file when there are several.
-func parseDiff(raw string) []diffLine {
+// a file-name row starts each file, but in the diff of one file, path, which
+// its tab names.
+func parseDiff(raw, path string) []diffLine {
 	var out []diffLine
 
-	oldNo, newNo, files := 0, 0, 0
+	oldNo, newNo := 0, 0
 	inHunk, seenHunk := false, false
 
 	for _, line := range strings.Split(strings.TrimSuffix(raw, "\n"), "\n") {
 		if strings.HasPrefix(line, "diff --git ") {
 			inHunk, seenHunk = false, false
-			files++
+
+			if path != "" {
+				continue
+			}
 
 			name := line
 			if i := strings.LastIndex(line, " b/"); i >= 0 {
@@ -99,17 +103,6 @@ func parseDiff(raw string) []diffLine {
 
 			out = append(out, diffLine{lineMeta{kind: 'p'}, line})
 		}
-	}
-
-	if files <= 1 { // one file is already named in the header
-		kept := out[:0]
-		for _, l := range out {
-			if l.kind != 'f' {
-				kept = append(kept, l)
-			}
-		}
-
-		out = kept
 	}
 
 	return out

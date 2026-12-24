@@ -39,9 +39,12 @@ func at(t *testing.T, m *Model, text string) (int, int) {
 }
 
 // The panel's tabs switch what it shows; on a list's tab the keys are
-// pando's, not the shell's; the shells are a select, + before it.
+// pando's, not the shell's; each shell has a tab, and a right click on the
+// tabs opens the panel's menu.
 func TestPanelTabs(t *testing.T) {
 	m := panelModel(t)
+	m.sessions[len(m.sessions)-2].Program = "fish"
+	m.sessions[len(m.sessions)-1].Program = "claude"
 
 	x, y := at(t, m, "Problems")
 	_, cmd := m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
@@ -57,25 +60,21 @@ func TestPanelTabs(t *testing.T) {
 		t.Fatal("a key on the Problems tab went to the shell")
 	}
 
-	x, y = at(t, m, "Terminal")
-	click(m, x+1, y, tea.MouseLeft)
+	x, y = at(t, m, "claude")
+	click(m, x, y, tea.MouseLeft)
 
-	if m.ptab != ptTerm {
-		t.Fatalf("back to the Terminal: %d", m.ptab)
+	if m.ptab != ptTerm || m.tv.id != "t2" {
+		t.Fatalf("back to the Terminal on claude: tab %d, shell %q", m.ptab, m.tv.id)
 	}
 
-	// The select: its list shows another shell, or asks to kill the one
-	// shown; + starts one.
-	x, y = at(t, m, "1: bash ▾")
-	click(m, x+1, y, tea.MouseLeft)
-	choose(t, m, "2: bash")
+	x, y = at(t, m, "fish")
+	click(m, x, y, tea.MouseLeft)
 
-	if m.tv.id != "t2" {
-		t.Fatalf("2: bash picked shows %q", m.tv.id)
+	if m.tv.id != "t1" {
+		t.Fatalf("fish picked shows %q", m.tv.id)
 	}
 
-	x, y = at(t, m, "2: bash ▾")
-	click(m, x+1, y, tea.MouseLeft)
+	click(m, x, y, tea.MouseRight)
 	choose(t, m, "Kill Terminal…")
 
 	if m.modal == nil || !strings.Contains(m.modal.title, "Kill") {
@@ -83,20 +82,20 @@ func TestPanelTabs(t *testing.T) {
 	}
 
 	m.modal = nil
+	click(m, x, y, tea.MouseRight)
 
-	if _, cmd := m.Update(tea.MouseClickMsg{X: x - 2, Y: y, Button: tea.MouseLeft}); cmd == nil {
-		t.Fatal("+ starts no shell")
+	i := slices.Index(labels(m), "New Terminal")
+	if i < 0 {
+		t.Fatalf("the menu starts no shell: %q", labels(m))
 	}
 
-	// ⋮ opens the tab's menu.
-	x, y = at(t, m, icEllipsis.s())
-	click(m, x, y, tea.MouseLeft)
-
-	if m.modal == nil {
-		t.Fatal("⋮ opens no menu")
-	}
-
+	md := m.modal
 	m.modal = nil
+
+	if md.choose(m, i) == nil {
+		t.Fatal("New Terminal starts no shell")
+	}
+
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
 	checkWidths(t, m)
 }
@@ -145,44 +144,28 @@ func TestProblemsTabLists(t *testing.T) {
 		t.Fatalf("the Problems tab: %+v", m.probs)
 	}
 
-	// A row under the mouse lights, as the sidebar's lists do.
-	_, y0, w, h, _ := m.panelOrigin()
-	m.Update(tea.MouseMotionMsg{X: m.mainX() + w - 5, Y: y0 + 3}) // the row under the selected one
+	// A row under the mouse lights, as the panel's lists do.
+	in := m.panelInner()
+	m.Update(tea.MouseMotionMsg{X: in.x + in.w - 5, Y: in.y + 3}) // the row under the selected one
 
-	if body := m.panelBody(w, h); !strings.Contains(body[3], bgParams(pal.hoverBg)) || strings.Contains(body[4], bgParams(pal.hoverBg)) {
+	if body := m.panelBody(in.w, in.h); !strings.Contains(body[3], bgParams(pal.hoverBg)) || strings.Contains(body[4], bgParams(pal.hoverBg)) {
 		t.Fatalf("the problem under the mouse lights, alone:\n%s", strings.Join(body, "\n"))
 	}
 }
 
-// The Terminal's select, VS Code's, names the shell shown; its list picks
-// another, the one shown checked.
-func TestTermSelect(t *testing.T) {
-	m := panelModel(t)
-	m.sessions[len(m.sessions)-2].Program = "fish"
-	m.sessions[len(m.sessions)-1].Program = "claude"
-	m.tv.id = m.sessions[len(m.sessions)-2].ID
-
-	x, y := at(t, m, "1: fish ▾")
-	click(m, x+1, y, tea.MouseLeft)
-
-	if m.modal == nil || !slices.Contains(labels(m), "2: claude") || m.modal.disp[0].hint != "✓" {
-		t.Fatalf("the select's list: %v", m.modal)
-	}
-
-	choose(t, m, "2: claude")
-
-	if m.tv.id != m.sessions[len(m.sessions)-1].ID || !strings.Contains(checkWidths(t, m), "2: claude ▾") {
-		t.Fatalf("picked claude: showing %q", m.tv.id)
-	}
-}
-
-// A tab under the mouse is marked on the rule under it, in the hover tint.
+// A tab under the mouse, not the one in front, is raised on the hover tint.
 func TestPanelTabHover(t *testing.T) {
 	m := panelModel(t)
+	edge := func() string { return m.termPanelLines(m.termBox().w, m.termRows())[0] }
+
+	if strings.Contains(edge(), bgParams(pal.hoverBg)) {
+		t.Fatalf("a tab is raised with no pointer on it: %q", edge())
+	}
+
 	x, y := at(t, m, "Problems")
 	m.Update(tea.MouseMotionMsg{X: x + 1, Y: y})
 
-	if rule := strings.Split(m.View().Content, "\n")[y+1]; !strings.Contains(rule, fgParams(pal.sashHover)) {
-		t.Fatalf("the rule under the hovered tab: %q", rule)
+	if !strings.Contains(edge(), bgParams(pal.hoverBg)) {
+		t.Fatalf("the hovered tab: %q", edge())
 	}
 }

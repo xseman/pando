@@ -12,7 +12,7 @@ import (
 type keyCtx uint8
 
 const (
-	ctxList     keyCtx = 1 << iota // a sidebar view's list (sideBarFocus)
+	ctxList     keyCtx = 1 << iota // a list in the left panel (sideBarFocus)
 	ctxEditor                      // a diff, a rendering or a read-only file (editorFocus)
 	ctxText                        // an editable file: its keys are text (editorTextFocus)
 	ctxInput                       // a text box: commit message, filter, search, find (inputFocus)
@@ -154,7 +154,7 @@ var keybindings = []keybinding{
 	}},
 	{keys: []string{"ctrl+shift+m"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.showProblems() }},
 	// VS Code's Go to Next and Previous Change, wherever the keyboard is while
-	// a diff shows: a file opened from Source Control leaves it in the list.
+	// a diff shows: a file opened from Changes leaves it in the list.
 	{keys: []string{"alt+f5", "alt+shift+f5"}, when: ctxPanels, cond: func(m *Model) bool { return m.showsPreview() && m.pv.meta != nil }, run: func(m *Model, k string) tea.Cmd {
 		return m.pv.gotoChange(m, ifElse(k == "alt+f5", 1, -1))
 	}},

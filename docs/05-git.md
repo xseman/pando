@@ -84,7 +84,7 @@ change (`gitGen`) or its file's time or size moved (`readStamp`):
                 --ignored=matching
        └─ parseStatus ─▶ Branch, Upstream, Ahead, Behind, entries, Ignored
      git rev-parse --git-dir ─▶ operationIn ─▶ Op, MergeMsg
-   Decorations: entries + Ignored ─▶ Explorer letters
+   Decorations: entries + Ignored ─▶ letters in Files
    gitMsg ─▶ Model.Update
 ```
 

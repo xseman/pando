@@ -72,21 +72,16 @@ func (m *Model) showFailure() tea.Cmd {
 	}
 
 	var (
-		items []item
-		out   []string
+		items      []item
+		out, block []string
 	)
 
 	w := max(min(m.w, 120)-10, 20)
-	add := func(s, lead string) {
-		for l := range strings.SplitSeq(s, "\n") {
-			items = append(items, item{label: lead + l, styled: true})
-		}
-	}
-
-	items = append(items, item{styled: true})
 
 	if f.what != "" {
-		add(ansi.Wrap(f.what, w, ""), " ")
+		for l := range strings.SplitSeq(ansi.Wrap(f.what, w, ""), "\n") {
+			items = append(items, item{label: l, styled: true})
+		}
 
 		items = append(items, item{styled: true})
 	}
@@ -94,7 +89,17 @@ func (m *Model) showFailure() tea.Cmd {
 	for l := range strings.SplitSeq(f.out, "\n") {
 		l = printable(l)
 		out = append(out, l)
-		add(ansi.Hardwrap(l, w, true), "   ")
+		block = append(block, strings.Split(ansi.Hardwrap(l, w, true), "\n")...)
+	}
+
+	wide := min(ansi.StringWidth(f.what), w) // the block is as wide as the box
+	for _, l := range block {
+		wide = max(wide, ansi.StringWidth(l)+4)
+	}
+
+	st := plain.Background(pal.mdCodeBg)
+	for _, l := range block {
+		items = append(items, item{label: st.Render(pad("  "+l, wide, false)), styled: true})
 	}
 
 	items = append(items, item{styled: true})

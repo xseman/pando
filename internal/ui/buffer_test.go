@@ -498,16 +498,12 @@ func TestWordHighlightAfterAJump(t *testing.T) {
 }
 
 // A click that the mouse nudges during is still a click: the drag maps the
-// pointer through the same rows the click did, editor strip included.
+// pointer through the same rows the click did, the frame's included.
 func TestClickWithMotionDoesNotSelectTheNextLine(t *testing.T) {
 	m, _ := editorModel(t, "a.go", "package a\n\nfunc A() {}\n\nfunc B() {}\n")
 	m.editors, m.edIdx = []preview{m.pv.snapshot()}, 0
 
-	if m.stripH() != 2 {
-		t.Fatalf("an open editor draws a tab strip, got stripH %d", m.stripH())
-	}
-
-	x, y := m.mainX()+m.pv.numW+2, 1+m.stripH()+2 // the third line of the file
+	x, y := m.mainX()+m.pv.numW+2, m.mainY()+2 // the third line of the file
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 
 	clicked := m.pv.cur.line
@@ -725,62 +721,6 @@ func TestInsertSpaces(t *testing.T) {
 	}
 }
 
-// The status bar carries VS Code's editor items: Ln and Col, with what is
-// selected, going to a line; the indentation, which is text only.
-func TestStatusBarEditorItems(t *testing.T) {
-	t.Cleanup(func() { tabW = 4 })
-
-	m, _ := editorModel(t, "a.go", "\tfunc A() {}\nx\n")
-	m.pv.gotoLine(m, 0, 9) // after "func "
-
-	status := func() string { s, _ := m.statusLine(m.w); return ansi.Strip(s) }
-	click := func(label string) {
-		t.Helper()
-
-		s := status()
-
-		i := strings.Index(s, label)
-		if i < 0 {
-			t.Fatalf("status bar lacks %q: %q", label, s)
-		}
-
-		m.modal = nil
-		m.statusMouse(ansi.StringWidth(s[:i]) + 1)
-	}
-
-	if s := status(); !strings.Contains(s, "Ln 1, Col 10") || !strings.Contains(s, "Tab Size: 4") {
-		t.Fatalf("status %q", s)
-	}
-	// A selection over the tab and the line break counts them once each.
-	m.pv.anchor = &pos{0, 0}
-	m.pv.cur = pos{1, 1}
-
-	if s := status(); !strings.Contains(s, "Ln 2, Col 2 (14 selected)") {
-		t.Fatalf("with a selection: %q", s)
-	}
-
-	m.pv.anchor = nil
-
-	click("Ln 2")
-
-	if m.modal == nil || m.modal.title != "Go to Line" {
-		t.Fatalf("Ln and Col open %+v", m.modal)
-	}
-
-	click("Tab Size")
-
-	if m.modal != nil {
-		t.Fatalf("Tab Size opens %+v", m.modal)
-	}
-
-	// Over a session or with no editor there is none.
-	m.pv.md = 1
-
-	if s := status(); strings.Contains(s, "Ln ") || strings.Contains(s, "Spaces") {
-		t.Fatalf("a rendering has no cursor: %q", s)
-	}
-}
-
 // TestSortLines sorts the lines a selection touches, or the whole file
 // without one, as VS Code's Sort Lines Ascending does.
 func TestSortLines(t *testing.T) {
@@ -813,27 +753,41 @@ func TestSortLines(t *testing.T) {
 	}
 }
 
-func TestFileHeaderIsBreadcrumbs(t *testing.T) {
+// TestTabMark holds the last cell of a file's tab: blank, ● with unsaved
+// changes, and the ✕ that closes it only while the mouse is over the tab.
+func TestTabMark(t *testing.T) {
 	m, _ := editorModel(t, "a.go", "package a\n")
+	mark := func() string {
+		checkWidths(t, m)
+		return m.editorTabs()[0].mark
+	}
+	over := func() {
+		tab := m.editorTabs()[0]
+		m.Update(tea.MouseMotionMsg{X: m.stripX() + tab.x + 1, Y: m.stripY()})
+	}
+	away := func() { m.Update(tea.MouseMotionMsg{X: m.mainX() + 10, Y: m.mainY() + 3}) }
 
-	parts := []string{"skills", "pando", "deep"}
-	if crumbFrom(parts, 100) != 0 || crumbFrom(parts, 16) != 1 || crumbFrom(parts, 1) != 2 {
-		t.Fatalf("a long path gives up its first folders: %d %d %d", crumbFrom(parts, 100), crumbFrom(parts, 16), crumbFrom(parts, 1))
+	if got := mark(); got != " " {
+		t.Fatalf("a saved file's tab ends in %q", got)
 	}
 
-	header, _, _ := m.pv.view(m, m.mainW(), m.pvH())
-	if got := ansi.Strip(header); strings.Contains(got, icClose.s()) || !strings.Contains(got, "a.go") {
-		t.Fatalf("the ✕ is on the tab, the header is the path: %q", got)
+	over()
+
+	if got := mark(); got != "✕" {
+		t.Fatalf("under the mouse it ends in %q", got)
 	}
 
-	if tab := m.editorTabs(m.mainW())[0]; !strings.HasSuffix(tab.label, icClose.s()+" ") {
-		t.Fatalf("the active tab ends in ✕: %q", tab.label)
-	}
-
+	away()
 	press(m, "x")
 
-	if tab := m.editorTabs(m.mainW())[0]; !strings.Contains(tab.label, "●") || strings.Contains(tab.label, icClose.s()) {
-		t.Fatalf("a dirty tab shows ● in place of ✕: %q", tab.label)
+	if got := mark(); got != "●" {
+		t.Fatalf("with unsaved changes it ends in %q", got)
+	}
+
+	over()
+
+	if got := mark(); got != "✕" {
+		t.Fatalf("an unsaved one under the mouse ends in %q", got)
 	}
 }
 

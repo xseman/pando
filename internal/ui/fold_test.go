@@ -146,7 +146,7 @@ func TestUnfoldGap(t *testing.T) {
 	}
 
 	// A click on the first gap unfolds it too.
-	x, y := m.mainX()+m.pv.gutter()+3, 1+m.stripH()+gapRows(m)[0]-m.pv.top
+	x, y := m.mainX()+m.pv.gutter()+3, m.mainY()+gapRows(m)[0]-m.pv.top
 	click(m, x, y, tea.MouseLeft)
 
 	if len(gapRows(m)) != 1 {
@@ -183,7 +183,7 @@ func TestUnfoldGapSplit(t *testing.T) {
 		t.Fatalf("the gap's label side by side:\n%s", out)
 	}
 
-	click(m, m.mainX()+20, 1+m.stripH(), tea.MouseLeft)
+	click(m, m.mainX()+20, m.mainY(), tea.MouseLeft)
 
 	if len(gapRows(m)) != 2 {
 		t.Fatalf("a click side by side unfolds the gap: gaps %v", gapRows(m))
@@ -199,17 +199,17 @@ func TestGapHover(t *testing.T) {
 		m.st.Settings.DiffView = view
 		y := gapRows(m)[0] - m.pv.top
 		lit := func(row int) bool {
-			_, body, _ := m.pv.view(m, m.pvW(), m.pvH())
+			body := m.pv.view(m, m.pvW(), m.pvH())
 			return strings.Contains(body[row], bgParams(pal.hoverBg))
 		}
 
-		m.Update(tea.MouseMotionMsg{X: m.mainX() + 20, Y: 1 + m.stripH() + y})
+		m.Update(tea.MouseMotionMsg{X: m.mainX() + 20, Y: m.mainY() + y})
 
 		if !lit(y) || lit(y+1) {
 			t.Fatalf("%s: the gap under the mouse is lit, the row below not", view)
 		}
 
-		m.Update(tea.MouseMotionMsg{X: m.mainX() + 20, Y: 1 + m.stripH() + y + 1})
+		m.Update(tea.MouseMotionMsg{X: m.mainX() + 20, Y: m.mainY() + y + 1})
 
 		if lit(y) {
 			t.Fatalf("%s: the gap goes dim as the mouse leaves", view)
@@ -294,8 +294,7 @@ func TestFindInGap(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestCopyOverGap copies the rows a gap hides with a selection over it, and
-// counts them in the status bar's selection.
+// TestCopyOverGap copies the rows a gap hides with a selection over it.
 func TestCopyOverGap(t *testing.T) {
 	m := foldModel(t)
 
@@ -306,9 +305,5 @@ func TestCopyOverGap(t *testing.T) {
 	got := m.pv.selectedText()
 	if !strings.Contains(got, "line 103\nline 104\n") || !strings.HasSuffix(got, "line 196\n") || strings.Count(got, "\n") != 94 {
 		t.Fatalf("the hidden rows are copied:\n%s", got)
-	}
-
-	if n := m.pv.selCount(); n != len([]rune(got)) {
-		t.Fatalf("the count holds them too: %d for %d", n, len([]rune(got)))
 	}
 }

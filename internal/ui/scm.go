@@ -24,10 +24,17 @@ const (
 	rowRepo = iota
 	rowMsg
 	rowGap
-	rowCommit
+	rowNote // "No changes"
 	rowSection
 	rowDir
 	rowFile
+)
+
+// The sections' titles.
+const (
+	secConflicts = "Conflicts"
+	secStaged    = "Staged"
+	secChanges   = "Changes"
 )
 
 type scmRow struct {
@@ -41,22 +48,12 @@ type scmRow struct {
 	depth int
 }
 
-// widget reports rows that are clicked rather than selected: the message
-// box and the action button. Keyboard navigation skips them.
-func (r scmRow) widget() bool { return r.kind >= rowMsg && r.kind <= rowCommit }
+// widget reports rows nothing selects: the message box, a blank and the note
+// that there is nothing to commit.
+func (r scmRow) widget() bool { return r.kind >= rowMsg && r.kind <= rowNote }
 
-// level is how deep r sits for its indent guides: a file or folder one under
-// its section.
-func (r scmRow) level() int {
-	if r.kind != rowDir && r.kind != rowFile {
-		return 0
-	}
-
-	return r.depth + 1
-}
-
-// scmView is VS Code's Source Control: per repository a message box, the
-// action button and the changes, all as list rows.
+// scmView is the Changes view: per repository a message box and what is in
+// conflict, staged and changed, all as list rows.
 type scmView struct {
 	repos    []string
 	status   map[string]git.Status
@@ -70,7 +67,6 @@ type scmView struct {
 	busy     string
 	busyRoot string
 	past     []string // the draft, then the commit messages ↑ walks back through
-	hovRow   int      // row under the mouse in the frame being drawn, -1 = none
 	guides   guides   // the active indent guide in the frame being drawn
 }
 
@@ -127,9 +123,18 @@ const maxMsgLines = 10
 func (s *scmView) styleInput(dark bool) { s.input.SetStyles(areaStyles(dark)) }
 
 // msgLines is how many rows root's message box takes: the active one grows
-// with its text, the others show their draft's first line.
+// with its text, the others show their draft's first line. With nothing to
+// commit and nothing written there is no box.
 func (s *scmView) msgLines(root string) int {
-	if root == s.root() {
+	st, active := s.status[root], root == s.root()
+
+	switch {
+	case active && (s.input.Focused() || s.input.Value() != ""):
+	case st.Op == "" && len(st.Staged)+len(st.Changes)+len(st.Conflicts) == 0:
+		return 0
+	}
+
+	if active {
 		return max(s.input.Height(), 1)
 	}
 
@@ -167,19 +172,14 @@ func (s *scmView) root() string {
 	return ""
 }
 
-// summary names the repository and branch for the view header, in w cells: a
-// branch that does not fit goes with its separator, then the name is cut.
-func (s *scmView) summary(w int) string {
-	if len(s.repos) != 1 {
-		return ""
+// count is how many changed files the open repositories have.
+func (s *scmView) count() (n int) {
+	for _, repo := range s.repos {
+		st := s.status[repo]
+		n += len(st.Staged) + len(st.Changes) + len(st.Conflicts)
 	}
 
-	repo := filepath.Base(s.repos[0])
-	if sum := repo + " · " + headLabel(s.status[s.repos[0]]); ansi.StringWidth(sum) <= w {
-		return sum
-	}
-
-	return ansi.Truncate(repo, w, "…")
+	return n
 }
 
 // headLabel is the branch with a * for any change and, as in VS Code, a !
@@ -201,7 +201,7 @@ func headLabel(st git.Status) string {
 // uu are the ones that can still hold conflict markers.
 func conflictPaths(st git.Status, dir string) (uu, all []string) {
 	for _, e := range st.Conflicts {
-		if dir != "" && e.Path != dir && !strings.HasPrefix(e.Path, dir+"/") {
+		if !within(e.Path, dir) {
 			continue
 		}
 
@@ -300,39 +300,43 @@ func (s *scmView) build(m *Model) {
 	for _, root := range s.repos {
 		st := s.status[root]
 		if multi {
+			if n := len(s.rows); n > 0 { // the last one's, so it scrolls away with it
+				s.rows = append(s.rows, scmRow{kind: rowGap, root: s.rows[n-1].root})
+			}
+
 			s.rows = append(s.rows, scmRow{kind: rowRepo, root: root})
 			if s.closed[root] {
 				continue
 			}
 		}
-		// Rows around the message box and the button, like VS Code's padding:
-		// the box's frame, then the button's taller bottom edge.
-		s.rows = append(s.rows, scmRow{kind: rowGap, root: root})
-		for i := range s.msgLines(root) {
+
+		box := s.msgLines(root)
+		for i := range box {
 			s.rows = append(s.rows, scmRow{kind: rowMsg, root: root, line: i})
 		}
 
-		s.rows = append(s.rows, scmRow{kind: rowGap, root: root}, scmRow{kind: rowCommit, root: root}, scmRow{kind: rowGap, root: root})
-		// Changes always shows, like VS Code; a filter hides sections without matches.
-		section := func(title string, entries []git.Entry, always bool) {
+		if box == 0 {
+			s.rows = append(s.rows, scmRow{kind: rowNote, root: root})
+		}
+
+		// A section is there while it has files, those the filter finds.
+		section := func(title string, entries []git.Entry) {
 			if q != "" {
 				entries = slices.DeleteFunc(slices.Clone(entries), func(e git.Entry) bool { return fuzzy(q, e.Path) < 0 })
 			}
 
-			if len(entries) == 0 && (q != "" || !always) {
+			if len(entries) == 0 {
 				return
 			}
 
-			s.rows = append(s.rows, scmRow{kind: rowSection, root: root, title: title, text: strconv.Itoa(len(entries))})
+			s.rows = append(s.rows, scmRow{kind: rowGap, root: root}, scmRow{kind: rowSection, root: root, title: title, text: strconv.Itoa(len(entries))})
 			if !s.closed[sectionKey(root, title)] {
 				s.rows = append(s.rows, treeRows(root, title, entries, s.closed)...)
 			}
 		}
-		tracked, untracked := splitUntracked(st.Changes)
-		section("Merge Changes", st.Conflicts, false)
-		section("Staged Changes", st.Staged, false)
-		section("Changes", tracked, true)
-		section("Untracked Changes", untracked, false)
+		section(secConflicts, st.Conflicts)
+		section(secStaged, st.Staged)
+		section(secChanges, st.Changes)
 	}
 
 	if prev.kind >= 0 {
@@ -368,37 +372,30 @@ func (s *scmView) follow(prev scmRow, was int) int {
 	return near
 }
 
-// splitUntracked separates untracked files from other unstaged changes.
-func splitUntracked(changes []git.Entry) (tracked, untracked []git.Entry) {
-	for _, e := range changes {
-		if e.Letter == 'U' {
-			untracked = append(untracked, e)
-		} else {
-			tracked = append(tracked, e)
+// untrackedPaths are the untracked files of st, or those under dir.
+func untrackedPaths(st git.Status, dir string) []string {
+	var out []string
+
+	for _, e := range st.Changes {
+		if e.Letter == 'U' && within(e.Path, dir) {
+			out = append(out, e.Path)
 		}
 	}
 
-	return tracked, untracked
+	return out
 }
 
-func untrackedPaths(st git.Status) []string {
-	_, untracked := splitUntracked(st.Changes)
-
-	paths := make([]string, len(untracked))
-	for i, e := range untracked {
-		paths[i] = e.Path
-	}
-
-	return paths
+// within reports p as dir or a path under it; "" is the whole repository.
+func within(p, dir string) bool {
+	return dir == "" || p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
 }
 
-// rowAction is a hover button on a section, folder or file row.
+// rowAction is something in a row a click acts on.
 type rowAction struct {
 	g    glyph
 	text string // a label after the glyph, for a button that needs saying
 	tip  string // its name and key, for a button that does not say them
 	x, w int
-	on   bool // a toggle that is set, drawn lit
 	run  func(m *Model) tea.Cmd
 }
 
@@ -420,139 +417,6 @@ func hit(acts []rowAction, x int) (rowAction, bool) {
 	}
 
 	return rowAction{}, false
-}
-
-// layoutRight places acts side by side ending at x, each pad cells wider
-// than its glyph.
-func layoutRight(acts []rowAction, x, pad int) {
-	for i := len(acts) - 1; i >= 0; i-- {
-		acts[i].w = pad + ansi.StringWidth(acts[i].g.s())
-		x -= acts[i].w
-		acts[i].x = x
-	}
-}
-
-// actions are row r's hover buttons, VS Code's inline stage, unstage and
-// discard, right-aligned before the row's count badge or status letter.
-func (s *scmView) actions(r scmRow, w int) []rowAction {
-	root := r.root
-	git1 := func(label string, fn func(root string) error) func(*Model) tea.Cmd {
-		return func(*Model) tea.Cmd {
-			return s.run(root, label, func(root string) scmMsg { return scmMsg{err: fn(root)} })
-		}
-	}
-
-	var acts []rowAction
-
-	add := func(g glyph, tip string, run func(*Model) tea.Cmd) {
-		acts = append(acts, rowAction{g: g, tip: tip, run: run})
-	}
-	tail := 3 // " M "
-
-	switch r.kind {
-	case rowSection:
-		tail = len(r.text) + 3 // " 12 " and a space
-		switch r.title {
-		case "Merge Changes":
-			add(icAdd, "Stage All Merge Changes", func(m *Model) tea.Cmd { return s.stageConflicts(m, root, "") })
-		case "Staged Changes":
-			add(icRemove, "Unstage All Changes  u", git1("unstaging", git.UnstageAll))
-		case "Changes":
-			add(icDiscard, "Discard All Changes…  d", func(m *Model) tea.Cmd { return s.confirmDiscardAll(m, root) })
-			add(icAdd, "Stage All Changes", s.stageTracked(root))
-
-		case "Untracked Changes":
-			add(icDiscard, "Delete Untracked Files…  d", func(m *Model) tea.Cmd { return s.confirmDeleteUntracked(m, root, "") })
-			add(icAdd, "Stage Untracked  U", s.stageUntracked(root))
-		}
-
-	case rowDir: // " ● ", the same column as a file's letter
-		dir := git.Entry{Path: r.path}
-		switch r.title {
-		case "Merge Changes":
-			add(icAdd, "Stage Merge Changes", func(m *Model) tea.Cmd { return s.stageConflicts(m, root, dir.Path) })
-		case "Staged Changes":
-			add(icRemove, "Unstage Changes", git1("unstaging", func(root string) error { return git.Unstage(root, dir) }))
-		case "Untracked Changes":
-			add(icDiscard, "Delete Untracked Files…  d", func(m *Model) tea.Cmd { return s.confirmDeleteUntracked(m, root, dir.Path) })
-			add(icAdd, "Stage Changes", git1("staging", func(root string) error { return git.Stage(root, dir) }))
-
-		case "Changes":
-			add(icDiscard, "Discard Changes…  d", func(m *Model) tea.Cmd { return s.confirmDiscard(m, root, dir) })
-			add(icAdd, "Stage Changes", git1("staging", func(root string) error { return git.Stage(root, dir) }))
-		}
-
-	case rowFile:
-		e := r.entry
-		if e.Letter != 'D' && e.XY != "DD" {
-			add(icSource, "Open File  O", func(m *Model) tea.Cmd { return m.openFile(filepath.Join(root, e.Path), false) })
-		}
-
-		switch {
-		case e.Letter == '!': // VS Code's merge group: stage only, no discard
-			add(icAdd, "Stage Changes  ⏎", func(m *Model) tea.Cmd { return s.stageConflict(m, root, e) })
-		case e.Staged:
-			add(icRemove, "Unstage Changes  ⏎", git1("unstaging", func(root string) error { return git.Unstage(root, e) }))
-		default:
-			add(icDiscard, "Discard Changes…  d", func(m *Model) tea.Cmd { return s.confirmDiscard(m, root, e) })
-			add(icAdd, "Stage Changes  ⏎", git1("staging", func(root string) error { return git.Stage(root, e) }))
-		}
-	}
-
-	layoutRight(acts, w-tail, 2) // " g ": a space either side
-
-	return acts
-}
-
-// bodyW is how wide the panel's rows are drawn.
-func (m *Model) bodyW() int { return m.sideRect().w }
-
-// mouseCol is the mouse's column in the panel's rows, as clicks count it.
-func (m *Model) mouseCol() int { return m.mouseX - m.sideRect().x }
-
-// actionSegs draws row r's hover buttons, the one under the mouse raised and
-// its tip noted.
-func (s *scmView) actionSegs(m *Model, r scmRow, w int) []seg {
-	acts, mx := s.actions(r, w), m.mouseCol()
-	if a, ok := hit(acts, mx); ok {
-		m.tip = a.tip
-	}
-
-	return drawActions(acts, mx)
-}
-
-// drawActions draws hover buttons acts, the one under column mx raised.
-func drawActions(acts []rowAction, mx int) []seg {
-	var out []seg
-
-	for _, a := range acts {
-		label := a.label()
-		if mx >= a.x && mx < a.x+a.w {
-			out = append(out, sgOwn(label, rowButtonHot()))
-
-			continue
-		}
-
-		out = append(out, sg(label, plain))
-	}
-
-	return out
-}
-
-// stageTracked is the Changes section's +. `git add -u` would also record
-// unmerged paths as resolved, so with conflicts the section's own paths go.
-func (s *scmView) stageTracked(root string) func(*Model) tea.Cmd {
-	return func(*Model) tea.Cmd {
-		st := s.status[root]
-		if len(st.Conflicts) == 0 {
-			return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.StageTracked(root)} })
-		}
-
-		tracked, _ := splitUntracked(st.Changes)
-		ps := paths(tracked)
-
-		return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.StageFiles(root, ps)} })
-	}
 }
 
 // stageAll is Stage All: like VS Code's it leaves Merge Changes alone.
@@ -642,7 +506,7 @@ func (s *scmView) stageConflicts(_ *Model, root, dir string) tea.Cmd {
 
 func (s *scmView) stageUntracked(root string) func(*Model) tea.Cmd {
 	return func(*Model) tea.Cmd {
-		paths := untrackedPaths(s.status[root])
+		paths := untrackedPaths(s.status[root], "")
 		if len(paths) == 0 {
 			return flash("no untracked files", false)
 		}
@@ -652,25 +516,13 @@ func (s *scmView) stageUntracked(root string) func(*Model) tea.Cmd {
 }
 
 // treeRows groups entries by directory like VS Code's tree view, compacting
-// single-child directory chains ("src/pkg") into one row. A directory row
-// carries the letter of its first file in path order, which colours its dot
-// as VS Code's bubbled decoration does.
+// single-child directory chains ("src/pkg") into one row.
 func treeRows(root, section string, entries []git.Entry, closed map[string]bool) []scmRow {
 	byPath := make(map[string]git.Entry, len(entries))
 
 	paths := make([]string, len(entries))
 	for i, e := range entries {
 		byPath[e.Path], paths[i] = e, e.Path
-	}
-
-	sorted := slices.Sorted(slices.Values(paths))
-	first := func(dir string) byte {
-		i, _ := slices.BinarySearch(sorted, dir+"/")
-		if i == len(sorted) || !strings.HasPrefix(sorted[i], dir+"/") {
-			return 0
-		}
-
-		return byPath[sorted[i]].Letter
 	}
 
 	var (
@@ -687,7 +539,7 @@ func treeRows(root, section string, entries []git.Entry, closed map[string]bool)
 				}
 			}
 
-			out = append(out, scmRow{kind: rowDir, root: root, title: section, entry: git.Entry{Letter: first(p)}, text: label, path: p, depth: depth})
+			out = append(out, scmRow{kind: rowDir, root: root, title: section, text: label, path: p, depth: depth})
 			if !closed[sectionKey(root, section)+"/"+p] {
 				walk(child, p, depth+1)
 			}
@@ -757,10 +609,10 @@ func (s *scmView) snap(m *Model, i int) {
 }
 
 // pinned are the rows drawn over the top of the changes pane once it is
-// scrolled down: the head of the repository the first shown row is in
-// (message box, the action button and the gaps between) and the header of its
-// section, as VS Code's sticky scroll pins a tree's parents. The rows beneath
-// scroll on unseen, so scrolling by one hides exactly one row.
+// scrolled down: the head of the repository the first shown row is in (its
+// message box and the blank under it) and the header of its section, as VS
+// Code's sticky scroll pins a tree's parents. The rows beneath scroll on
+// unseen, so scrolling by one hides exactly one row.
 // ponytail: tree folders do not stick; several repositories hand over with a
 // jump when the next one's own rows reach the top.
 func (s *scmView) pinned(top, h int) []int {
@@ -792,7 +644,7 @@ func (s *scmView) ancestors(c int) []int {
 	}
 
 	var out []int
-	for i := first; i < c && s.rows[i].kind != rowSection && (s.rows[i].kind == rowRepo || s.rows[i].kind == rowGap || s.rows[i].widget()); i++ {
+	for i := first; i < c && (s.rows[i].kind == rowRepo || s.rows[i].widget()); i++ {
 		out = append(out, i)
 	}
 
@@ -808,27 +660,9 @@ func (s *scmView) ancestors(c int) []int {
 	return out
 }
 
-// spans reports the rows drawn edge to edge: the message box, the buttons and
-// the gaps between them, which the scrollbar never runs beside.
-// buttonOf is the action button row i belongs to: i itself, or a blank row
-// right above or below it, where the button draws its taller edges. -1 when
-// i is not part of a button: the row between the message box and the button
-// is the box's frame.
-func (s *scmView) buttonOf(i int) int {
-	for _, j := range []int{i, i + 1, i - 1} {
-		if j == i+1 && i > 0 && s.rows[i-1].kind == rowMsg {
-			continue
-		}
-
-		if j >= 0 && j < len(s.rows) && s.rows[j].kind == rowCommit && (j == i || s.rows[i].kind == rowGap) {
-			return j
-		}
-	}
-
-	return -1
-}
-
-func (s *scmView) spans(i int) bool { return s.rows[i].widget() || s.rows[i].kind == rowGap }
+// spans reports the rows drawn edge to edge, the message box and the blanks
+// around it, which the scrollbar never runs beside.
+func (s *scmView) spans(i int) bool { return s.rows[i].widget() }
 
 // under reports row i hidden beneath the sticky rows of a pane scrolled down.
 func (s *scmView) under(i, top, h int) bool {
@@ -897,21 +731,13 @@ func (s *scmView) lines(m *Model, w, h int) []string {
 		return []string{row(w, nil, []seg{sg(" No git repository in this workspace", dim)})}
 	}
 
-	s.guides = activeGuide(len(s.rows), s.sel, func(i int) int { return s.rows[i].level() })
+	s.guides = activeGuide(len(s.rows), s.sel, func(i int) int { return s.rows[i].depth })
 	hover, n := m.hoverRow(viewGit), len(s.rows)
 	l := list{sel: s.sel, top: s.top, bar: m.barState("list:git:")}
 	l.clamp(n, h)
 	s.top = l.top
 	pin := s.pinned(l.top, h)
 	bar := n > h && w > 1
-
-	s.hovRow = -1
-	if hover >= 0 && hover < h && l.top+hover < n {
-		s.hovRow = l.top + hover
-		if hover < len(pin) {
-			s.hovRow = pin[hover]
-		}
-	}
 
 	return l.renderBar(w, h, n, s.skip(h), func(i, rw int) string { // the scrollbar runs beside the changes only
 		r := i
@@ -952,20 +778,15 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 	switch r.kind {
 	case rowMsg:
 		return s.messageRow(m, r.root, r.line, w)
-	case rowGap, rowCommit:
-		b := s.buttonOf(i)
-		if b < 0 {
-			return s.frameRow(i, w)
-		}
-
-		edge := map[int]string{b - 1: "▁", b: "", b + 1: "▔"}[i]
-
-		return s.commitRow(m, r.root, w, s.hovRow >= 0 && s.buttonOf(s.hovRow) == b, m.mouseCol(), edge)
+	case rowGap:
+		return blank(w)
+	case rowNote:
+		return row(w, nil, []seg{sg(" No changes", dim)})
 	}
 
 	bg, base := m.rowColors(viewGit, i == s.sel && !s.input.Focused(), hovered)
 
-	lead := append([]seg{sg(" ", plain)}, s.guides.at(i, r.level())...)
+	lead := append([]seg{sg(" ", plain)}, s.guides.at(i, r.depth)...)
 
 	switch r.kind {
 	case rowRepo:
@@ -976,39 +797,18 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 			name = name.Foreground(pal.descFg)
 		}
 
-		branch := icBranch.s() + " " + headLabel(st)
-		if st.Ahead+st.Behind > 0 {
-			branch += " " + fmt.Sprintf("%d↑ %d↓", st.Ahead, st.Behind)
-		}
-
-		return row(w, bg, []seg{sg(" "+chevron(!s.closed[r.root]), base.Bold(true)), iconSeg("", true, false), sg(filepath.Base(r.root), name)},
-			sg(" "+branch, dim), sg(" ⇅ ✓ ", dim))
+		return row(w, bg, []seg{foldSeg(!s.closed[r.root], hovered), sg(filepath.Base(r.root), name)},
+			sg(" "+icBranch.s()+" "+headLabel(st)+moves(st)+" ", dim))
 
 	case rowSection:
-		if bg == nil {
-			bg = pal.sectionBg
-		}
+		open := !s.closed[sectionKey(r.root, r.title)]
 
-		var right []seg
-		if hovered {
-			right = s.actionSegs(m, r, w)
-		}
-
-		right = append(right, badge(r.text), sg(" ", plain))
-
-		return row(w, bg, []seg{sg(" "+chevron(!s.closed[sectionKey(r.root, r.title)]), base.Bold(true)), sg(r.title, base.Bold(true))}, right...)
+		return row(w, bg, []seg{foldSeg(open, hovered), sg(r.title, base.Bold(true))}, sg(r.text+" ", dim))
 
 	case rowDir:
 		open := !s.closed[sectionKey(r.root, r.title)+"/"+r.path]
 
-		var right []seg
-		if hovered {
-			right = s.actionSegs(m, r, w)
-		}
-
-		right = append(right, sg(" ● ", base.Foreground(statusColor(r.entry.Letter))))
-
-		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.path), true, open), sg(r.text, base)), right...)
+		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.path), true, open), sg(r.text, base)))
 
 	case rowFile:
 		name, c := path.Base(r.entry.Path), statusColor(r.entry.Letter)
@@ -1025,257 +825,88 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 		}
 
 		var right []seg
-		if hovered {
-			right = s.actionSegs(m, r, w)
-		}
 
-		if pc, pn := m.probDecoFor(filepath.Join(r.root, r.entry.Path)); pc != nil && pn != "" { // its problems, as Explorer shows them
+		if pc, pn := m.probDecoFor(filepath.Join(r.root, r.entry.Path)); pc != nil && pn != "" { // its problems, as Files shows them
 			nameSt = nameSt.Foreground(pc)
 			right = append(right, sg(" "+pn, base.Foreground(pc)))
 		}
 
 		right = append(right, sg(" "+string(r.entry.Letter)+" ", base.Foreground(c)))
 
-		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt)), right...) // a chevron's cells, blank: VS Code's twistie
+		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt)), right...) // a chevron's cells, blank
 	}
 
 	return ""
 }
 
-// commitPlaceholder is the message box's hint: during a merge or
-// cherry-pick the message git prepared, which Continue commits when the box
-// is left empty, as VS Code fills it in; otherwise how to commit.
+// commitPlaceholder is the empty message box's hint: during a merge or
+// cherry-pick the message git prepared, which ⏎ commits; otherwise what ⏎
+// does.
 func commitPlaceholder(st git.Status, width int) string {
-	if first, _, _ := strings.Cut(st.MergeMsg, "\n"); first != "" {
-		return ansi.Truncate(first, width, "…")
-	}
+	text := "Message, nothing staged"
+	prepared, _, _ := strings.Cut(st.MergeMsg, "\n")
 
-	for _, t := range []string{`Message (⏎ to commit on "` + st.Branch + `")`, "Message (⏎ to commit)", "Message"} {
-		if ansi.StringWidth(t) <= width {
-			return t
-		}
-	}
-
-	return ""
-}
-
-// edge is the message box border: VS Code's input border, on focus a shade
-// off the accent, as Dark's translucent focusBorder.
-func (s *scmView) edge(root string) lipgloss.Style {
-	if root == s.root() && s.input.Focused() {
-		return fg(pal.sashHover)
-	}
-
-	return fg(pal.inputBorder)
-}
-
-// frameRow is gap row i: the message box's frame when the box is right
-// below (▁) or above (▔) it, blank otherwise.
-func (s *scmView) frameRow(i, w int) string {
 	switch {
-	case i+1 < len(s.rows) && s.rows[i+1].kind == rowMsg:
-		return frameLine(w, "▁", s.edge(s.rows[i].root))
-	case i > 0 && s.rows[i-1].kind == rowMsg:
-		return frameLine(w, "▔", s.edge(s.rows[i].root))
+	case prepared != "":
+		text = prepared
+	case st.Op != "":
+		text = "Message, ⏎ continues the " + st.Op
+	case len(st.Staged) > 0:
+		text = "Message, ⏎ commits " + strconv.Itoa(len(st.Staged)) + " staged"
 	}
 
-	return blank(w)
+	return ansi.Truncate(text, width, "…")
 }
 
-// messageRow is line of a repository's message box like VS Code's input:
-// a tinted field between thin edges, inset one column.
-func (s *scmView) messageRow(m *Model, root string, line, w int) string {
-	active := root == s.root()
-	box := lipgloss.NewStyle().Background(pal.inputBg)
-	edge := s.edge(root).Background(pal.inputBg)
+// moves are what sync would pull and push, a blank before each; "" for
+// nothing.
+func moves(st git.Status) string {
+	var out string
+	if st.Upstream != "" && st.Behind > 0 {
+		out += " " + strconv.Itoa(st.Behind) + "↓"
+	}
 
-	field := w - 6 // the text gets a space either side
+	if st.Upstream != "" && st.Ahead > 0 {
+		out += " " + strconv.Itoa(st.Ahead) + "↑"
+	}
+
+	return out
+}
+
+// msgText is the column the message box's text starts at.
+const msgText = 2
+
+// messageRow is line of a repository's message box, a field on the input's
+// background one column in from the panel's sides.
+func (s *scmView) messageRow(m *Model, root string, line, w int) string {
+	field := w - 2*msgText
 	if field < 1 {
 		return blank(w)
 	}
 
-	st := s.status[root]
-
 	var text string
 
-	switch {
-	case active:
+	st, draft := s.status[root], m.st.Drafts[root]
+
+	switch box := lipgloss.NewStyle().Background(pal.inputBg); {
+	case root == s.root():
 		s.styleInput(m.dark)
 		s.input.Placeholder = commitPlaceholder(st, field)
 		s.input.SetWidth(field)
 
-		lines := strings.Split(s.input.View(), "\n")
-		if line < len(lines) {
-			text = realCaret(lines[line])
+		if lines := strings.Split(s.input.View(), "\n"); line < len(lines) {
+			text = ansi.Truncate(realCaret(lines[line]), field, "")
 		}
 
-	case m.st.Drafts[root] != "":
-		first, _, more := strings.Cut(m.st.Drafts[root], "\n")
-		if more {
-			first += " …"
-		}
-
-		text = box.Render(ansi.Truncate(first, field, "…"))
+	case draft != "":
+		first, _, more := strings.Cut(draft, "\n")
+		text = box.Render(ansi.Truncate(first+ifElse(more, " …", ""), field, "…"))
 
 	default:
-		text = dim.Italic(true).Background(pal.inputBg).Render(commitPlaceholder(st, field))
+		text = dim.Background(pal.inputBg).Render(commitPlaceholder(st, field))
 	}
 
-	if pad := field - ansi.StringWidth(text); pad > 0 {
-		text += box.Render(blank(pad))
-	} else {
-		text = ansi.Truncate(text, field, "")
-	}
-
-	return " " + edge.Render("▏") + box.Render(" ") + text + box.Render(" ") + edge.Render("▕") + " "
-}
-
-// Actions of the button under the message box, VS Code's SCM action button.
-const (
-	actCommit  = "commit"
-	actPublish = "publish"
-	actSync    = "sync"
-)
-
-// action picks what the button under the message box does, in VS Code's
-// order: Commit while there is anything to commit or an operation to
-// continue, else Publish Branch without an upstream but with a remote, else
-// Sync Changes when the branch is ahead or behind, else a Commit that has
-// nothing to do.
-func (s *scmView) action(root string) string {
-	st := s.status[root]
-	if act := map[string]string{"publishing": actPublish, "syncing": actSync}[s.busy]; act != "" && s.busyRoot == root {
-		return act
-	}
-
-	switch {
-	case st.Op != "" || len(st.Staged)+len(st.Changes)+len(st.Conflicts) > 0:
-		return actCommit
-	case st.Branch != "" && st.Upstream == "" && !st.NoRemote:
-		return actPublish
-	case st.Upstream != "" && st.Ahead+st.Behind > 0:
-		return actSync
-	}
-
-	return actCommit
-}
-
-// commitRow is VS Code's action button, inset like the message box: the
-// split ✓ Commit with a separator and the ∨ menu, or Publish Branch / Sync
-// Changes once nothing is left to commit. The hovered half of the button
-// darkens, the label or the ∨ at mouse column mx; an inactive repository's
-// button, or a Commit with nothing staged, is muted. A non-empty edge
-// draws the blank row above (▁) or below (▔) the button as a sliver of its
-// colors, so it stands a few pixels taller than one cell.
-func (s *scmView) commitRow(m *Model, root string, w int, hovered bool, mx int, edge string) string {
-	st, act, busy := s.status[root], s.action(root), s.ownBusy(root)
-
-	var text string
-
-	switch {
-	case act == actPublish && busy:
-		text = icPublish.s() + " Publishing…"
-	case act == actPublish:
-		text = icPublish.s() + " Publish Branch"
-	case act == actSync && busy:
-		text = icSync.s() + " Syncing…"
-	case act == actSync:
-		text = icSync.s() + " Sync Changes"
-		if st.Behind > 0 {
-			text += " " + strconv.Itoa(st.Behind) + "↓"
-		}
-
-		if st.Ahead > 0 {
-			text += " " + strconv.Itoa(st.Ahead) + "↑"
-		}
-
-	case st.Op != "" && busy:
-		text = "Continuing…"
-	case st.Op != "":
-		text = icCheck.s() + " Continue" // VS Code's button while a merge or rebase waits
-	case busy && s.busy == "committing":
-		text = "Committing…"
-	default:
-		text = icCheck.s() + " Commit"
-	}
-
-	bgc, fgc, sep := pal.buttonBg, pal.buttonFg, pal.buttonSep
-	muted := root != s.root() || s.unstaged(root)
-
-	if muted {
-		bgc, fgc, sep = pal.mutedButtonBg, pal.mutedButtonFg, pal.mutedButtonFg
-	}
-
-	style := lipgloss.NewStyle().Background(bgc).Foreground(fgc)
-	onMenu := act == actCommit && w >= 12 && mx >= w-4 && mx < w-1 // click's hit box
-	label, menu := style, style
-
-	switch {
-	case !hovered || muted:
-	case onMenu:
-		menu = menu.Background(pal.buttonHoverBg)
-	default:
-		label = label.Background(pal.buttonHoverBg)
-	}
-
-	if hovered && onMenu && edge == "" { // muted too: its menu still opens
-		m.tip = "More Actions…"
-	}
-
-	// part is n cells of the button in style st: its text, or on an edge row
-	// the sliver in the button's color.
-	part := func(st lipgloss.Style, n int, str string) string {
-		if edge != "" {
-			return lipgloss.NewStyle().Foreground(st.GetBackground()).Render(strings.Repeat(edge, n))
-		}
-
-		return st.Render(str)
-	}
-
-	// face is the label centred in n cells.
-	face := func(n int) string { return part(label, n, center(text, n)) }
-
-	if w < 12 {
-		return face(w)
-	}
-
-	if act != actCommit { // Publish and Sync have no menu, as in VS Code
-		return " " + face(w-2) + " "
-	}
-
-	bar := menu.Foreground(sep).Render("▏") // on the ∨'s left edge, where its hover starts
-	if edge != "" {
-		bar = part(menu, 1, "")
-	}
-
-	return " " + face(w-5) + bar + part(menu, 2, icChevron.s()+" ") + " "
-}
-
-// unstaged reports whether root's button is a Commit with nothing staged:
-// it is muted and a click on its label does nothing.
-func (s *scmView) unstaged(root string) bool {
-	st := s.status[root]
-
-	return s.action(root) == actCommit && st.Op == "" && len(st.Staged) == 0
-}
-
-// ownBusy reports the action button's own work running in root: a commit
-// (a merge's Continue too), a publish or a sync. Staging, a checkout or a
-// message being written leave the button as it is.
-func (s *scmView) ownBusy(root string) bool {
-	return s.busyRoot == root && slices.Contains([]string{"committing", "publishing", "syncing"}, s.busy)
-}
-
-// press runs the action button of the active repository.
-func (s *scmView) press(m *Model) tea.Cmd {
-	switch s.action(s.root()) {
-	case actPublish:
-		return s.publish(m)
-	case actSync:
-		return s.sync(m)
-	}
-
-	return s.commit(m)
+	return " " + underBg(" "+text+blank(field-ansi.StringWidth(text))+" ", pal.inputBg) + " "
 }
 
 // collapseAll folds every directory.
@@ -1299,6 +930,12 @@ func (s *scmView) run(root, label string, fn func(root string) scmMsg) tea.Cmd {
 	s.busy, s.busyRoot = label, root
 
 	return func() tea.Msg { msg := fn(root); msg.root = root; return msg }
+}
+
+// slow reports work worth a word while it runs: a commit's hooks, a push or
+// a pull waiting for the network.
+func (s *scmView) slow() bool {
+	return slices.Contains([]string{"committing", "publishing", "syncing"}, s.busy)
 }
 
 func (s *scmView) commit(_ *Model) tea.Cmd { return s.commitWith(false, false) }
@@ -1373,14 +1010,6 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 	})
 }
 
-// commitMenu opens the Commit button's ∨ menu at x, y.
-func (s *scmView) commitMenu(m *Model, x, y int) {
-	m.modal = newMenu("", x, y,
-		item{label: "Commit", hint: "C", run: s.commit},
-		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
-		item{label: "Commit & Push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }})
-}
-
 // sync pulls and pushes; a branch without an upstream is published instead,
 // as VS Code's Sync offers.
 func (s *scmView) sync(m *Model) tea.Cmd {
@@ -1448,12 +1077,28 @@ func (s *scmView) selected() *scmRow {
 	return nil
 }
 
+// rowHints are the keys that act on the row selected.
+func (s *scmView) rowHints() string {
+	r := s.selected()
+
+	switch {
+	case r == nil || r.kind != rowFile:
+		return "⏎ fold"
+	case r.entry.Staged:
+		return "⏎ unstage  o diff"
+	}
+
+	return "⏎ stage  o diff"
+}
+
 func (s *scmView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "enter":
 		return s.commit(m)
 	case "esc", "tab":
 		s.input.Blur()
+		s.fit(m)
+
 		return s.saveDraft(m)
 
 	case "ctrl+c", "ctrl+shift+c", "ctrl+x": // the editor's copy and cut, on the selection only
@@ -1520,13 +1165,16 @@ func (s *scmView) step(m *Model, i, d int) {
 
 // focusMessage focuses the active repository's message box and scrolls it into view.
 func (s *scmView) focusMessage(m *Model) tea.Cmd {
+	cmd := s.input.Focus()
+	s.fit(m) // with nothing to commit the box was not there
+
 	for i, r := range s.rows {
 		if r.kind == rowMsg && r.root == s.root() {
 			s.snap(m, i)
 		}
 	}
 
-	return s.input.Focus()
+	return cmd
 }
 
 func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
@@ -1582,14 +1230,9 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "enter", "space":
 		return s.activate(m, r, false)
-	case "o": // into the diff, as ⏎ in Explorer goes into the file
+	case "o": // into the diff, as ⏎ in Files goes into the file
 		if r != nil && r.kind == rowFile {
-			cmd := m.openDiff(r.root, r.entry, true)
-			if m.showsPreview() {
-				m.focus = onMain
-			}
-
-			return cmd
+			return m.enterPreview(m.openDiff(r.root, r.entry, true))
 		}
 
 	case "B":
@@ -1598,16 +1241,12 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return s.commitPicker(m)
 	case "O":
 		if r != nil && r.kind == rowFile {
-			return m.openFile(filepath.Join(r.root, r.entry.Path), false)
+			return m.enterPreview(m.openFile(filepath.Join(r.root, r.entry.Path), false))
 		}
 
-	case "d": // the row's own discard button, wherever it has one
+	case "d":
 		if r != nil {
-			for _, a := range s.actions(*r, 0) {
-				if a.g == icDiscard {
-					return a.run(m)
-				}
-			}
+			return s.discard(m, *r)
 		}
 
 	case "m":
@@ -1737,9 +1376,18 @@ func (s *scmView) deleteBranch(root, name string, force bool) tea.Cmd {
 	})
 }
 
+// enterPreview puts the keyboard in the file or diff that open just opened.
+func (m *Model) enterPreview(open tea.Cmd) tea.Cmd {
+	if m.showsPreview() {
+		m.focus = onMain
+	}
+
+	return open
+}
+
 // commitPicker lists the commits on HEAD, over them on a branch the whole of
-// it; ⏎ shows the diff. It opens on the one shown, so H ↓ ⏎ goes on to the
-// next.
+// it; ⏎ goes into the diff. It opens on the one shown, so H ↓ ⏎ goes on to
+// the next.
 func (s *scmView) commitPicker(m *Model) tea.Cmd {
 	root := s.root()
 	if root == "" {
@@ -1772,7 +1420,7 @@ func commitList(title, root, shown string, l git.Log) *modal {
 			inline: fmt.Sprintf("  %s  %s  +%d −%d", plural(len(l.Own), "commit"), plural(l.Files, "file"), l.Added, l.Deleted),
 			lead:   l.Range == shown,
 			run: func(m *Model) tea.Cmd {
-				return m.setPreview(preview{kind: pvShow, root: root, rev: l.Range, name: name, transient: true})
+				return m.enterPreview(m.setPreview(preview{kind: pvShow, root: root, rev: l.Range, name: name, transient: true}))
 			},
 		})
 	}
@@ -1782,7 +1430,7 @@ func commitList(title, root, shown string, l git.Log) *modal {
 			items = append(items, item{
 				label: c.Short + "  " + c.Subject, hint: shortAgo(c.When, time.Now()), group: group,
 				lead: shown != "" && strings.HasPrefix(c.Hash, shown),
-				run:  func(m *Model) tea.Cmd { return m.openShow(root, c.Short) },
+				run:  func(m *Model) tea.Cmd { return m.enterPreview(m.openShow(root, c.Short)) },
 			})
 		}
 	}
@@ -1996,6 +1644,29 @@ func (s *scmView) createBranch(m *Model, root, name, from string) tea.Cmd {
 // message or a button's name, VS Code's workbench.hover.delay.
 const tipDelay = 500 * time.Millisecond
 
+// discard asks before it throws away what row r stands for in Changes: the
+// changes to tracked files first and, once only untracked files are left,
+// those, which are in no commit.
+func (s *scmView) discard(m *Model, r scmRow) tea.Cmd {
+	if r.title != secChanges {
+		return nil
+	}
+
+	where := cmp.Or(r.entry.Path, r.path)
+	tracked := slices.ContainsFunc(s.status[r.root].Changes, func(e git.Entry) bool { return e.Letter != 'U' && within(e.Path, where) })
+
+	switch {
+	case !tracked:
+		return s.confirmDeleteUntracked(m, r.root, where)
+	case r.kind == rowSection:
+		return s.confirmDiscardAll(m, r.root)
+	case r.kind == rowDir:
+		return s.confirmDiscard(m, r.root, git.Entry{Path: r.path})
+	}
+
+	return s.confirmDiscard(m, r.root, r.entry)
+}
+
 func (s *scmView) confirmDiscard(m *Model, root string, e git.Entry) tea.Cmd {
 	m.modal = newDialog("Discard changes in "+e.Path+"?",
 		item{label: "Discard", run: func(_ *Model) tea.Cmd {
@@ -2008,18 +1679,10 @@ func (s *scmView) confirmDiscard(m *Model, root string, e git.Entry) tea.Cmd {
 	return nil
 }
 
-// confirmDeleteUntracked is VS Code's Discard All Untracked Changes, for the
-// section or, dir set, one of its folders. Untracked files are in no commit,
-// so the dialog says they go for good.
+// confirmDeleteUntracked deletes the untracked files at or under dir, "" for
+// all of them. They are in no commit, so the dialog says they go for good.
 func (s *scmView) confirmDeleteUntracked(m *Model, root, dir string) tea.Cmd {
-	var paths []string
-
-	for _, p := range untrackedPaths(s.status[root]) {
-		if dir == "" || p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/") {
-			paths = append(paths, p)
-		}
-	}
-
+	paths := untrackedPaths(s.status[root], dir)
 	if len(paths) == 0 {
 		return flash("no untracked files", false)
 	}
@@ -2054,7 +1717,7 @@ func (s *scmView) confirmDiscardAll(m *Model, root string) tea.Cmd {
 	return nil
 }
 
-// items are the Source Control commands for the selection.
+// items are the commands of Changes for the selection.
 func (s *scmView) items() []item {
 	r := s.selected()
 
@@ -2082,7 +1745,7 @@ func (s *scmView) items() []item {
 			items = append(items, item{label: "Unstage", hint: "⏎", run: func(m *Model) tea.Cmd { return s.activate(m, &row, false) }})
 		default:
 			items = append(items, item{label: "Stage", hint: "⏎", run: func(m *Model) tea.Cmd { return s.activate(m, &row, false) }},
-				item{label: "Discard Changes…", hint: "d", run: func(m *Model) tea.Cmd { return s.confirmDiscard(m, root, e) }})
+				item{label: ifElse(e.Letter == 'U', "Delete File…", "Discard Changes…"), hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 		}
 
 		if e.Letter != 'D' {
@@ -2091,11 +1754,11 @@ func (s *scmView) items() []item {
 	}
 
 	if r != nil && r.kind == rowDir {
-		dir, root := git.Entry{Path: r.path}, r.root
+		dir, root, row := git.Entry{Path: r.path}, r.root, *r
 		switch r.title {
-		case "Merge Changes":
+		case secConflicts:
 			group(item{label: "Stage Folder", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, root, dir.Path) }})
-		case "Staged Changes":
+		case secStaged:
 			group(item{label: "Unstage Folder", run: func(_ *Model) tea.Cmd {
 				return s.run(root, "unstaging", func(root string) scmMsg { return scmMsg{err: git.Unstage(root, dir)} })
 			}})
@@ -2103,8 +1766,14 @@ func (s *scmView) items() []item {
 		default:
 			group(item{label: "Stage Folder", run: func(_ *Model) tea.Cmd {
 				return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.Stage(root, dir)} })
-			}})
+			}}, item{label: "Discard Folder…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 		}
+	}
+
+	if r != nil && r.kind == rowSection && r.title == secChanges {
+		row := *r
+
+		group(item{label: "Discard All Changes…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 	}
 
 	group(item{label: "Commit", hint: "C", run: s.commit},
@@ -2113,7 +1782,7 @@ func (s *scmView) items() []item {
 	group(item{label: "Stage All", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
 		item{label: "Unstage All", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
 		item{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
-		item{label: "Stage All Merge Changes", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }})
+		item{label: "Stage All Conflicts", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }})
 	group(item{label: "Sync", hint: "S", run: s.sync})
 	group(item{label: "Show Commits", hint: "H", run: s.commitPicker})
 	group(item{label: "Checkout to…", hint: "B", run: s.branchPicker},
@@ -2176,79 +1845,38 @@ func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return tea.Batch(s.setRepo(m, s.rows[i].root), s.menu(m, mo.X, mo.Y))
 	}
 
-	w := m.bodyW()
-	if n > h && w > 1 && (y >= s.skip(h) || !s.spans(i)) {
-		w-- // the scrollbar takes the last column, except beside the message box and buttons
-	}
-
-	return s.click(m, i, x, w, mo)
+	return s.click(m, s.rows[i], i, x, mo)
 }
 
-// click handles a left click on row i at column x of a row w cells wide.
-func (s *scmView) click(m *Model, i, x, w int, mo tea.Mouse) tea.Cmd {
-	if b := s.buttonOf(i); b >= 0 {
-		i = b // the button's taller edges are the button
-	}
-
-	r := s.rows[i]
-	if a, ok := hit(s.actions(r, w), x); ok {
-		s.sel = i
-		s.input.Blur()
-
-		return tea.Batch(s.setRepo(m, r.root), a.run(m))
-	}
-
+// click handles a left click on r, row i, at column x.
+func (s *scmView) click(m *Model, r scmRow, i, x int, mo tea.Mouse) tea.Cmd {
 	switch r.kind {
 	case rowRepo:
-		cmd := s.setRepo(m, r.root)
-
-		switch {
-		case x < 3:
-			s.closed[r.root] = !s.closed[r.root]
-			s.build(m)
-
-		case x >= w-3:
-			return tea.Batch(cmd, s.commit(m))
-		case x >= w-5:
-			return tea.Batch(cmd, s.sync(m))
+		if x < 1 {
+			return s.activate(m, &r, true)
 		}
 
-		return cmd
+		return s.setRepo(m, r.root)
 
 	case rowMsg:
 		cmd := s.setRepo(m, r.root)
-		// A press places the cursor and starts a selection a drag extends;
-		// the text starts after " ▏ ".
+		// A press places the cursor and starts a selection a drag extends.
 		if mo.Button == tea.MouseLeft {
-			s.input.BeginSelection(x-3, r.line)
-			m.drag = &drag{kind: dragMsgSel, x0: mo.X - x + 3, y0: mo.Y - r.line}
+			s.input.BeginSelection(x-msgText, r.line)
+			m.drag = &drag{kind: dragMsgSel, x0: mo.X - x + msgText, y0: mo.Y - r.line}
 		}
 
 		return tea.Batch(cmd, s.input.Focus())
 
-	case rowCommit:
-		cmd := s.setRepo(m, r.root)
-		if x >= w-4 && x < w-1 && s.action(r.root) == actCommit {
-			s.commitMenu(m, mo.X, mo.Y)
-			return cmd
-		}
-
-		if s.unstaged(r.root) {
-			return cmd
-		}
-
-		return tea.Batch(cmd, s.press(m))
-
-	case rowGap:
+	case rowGap, rowNote:
 		return nil
 	}
 
 	s.sel = i
 	s.input.Blur()
-	cmd := s.setRepo(m, s.rows[i].root)
 
-	cmd = tea.Batch(cmd, s.activate(m, &s.rows[i], true))
-	if m.clicks.double(mo.X, mo.Y) && s.rows[i].kind == rowFile {
+	cmd := tea.Batch(s.setRepo(m, r.root), s.activate(m, &r, true))
+	if m.clicks.double(mo.X, mo.Y) && r.kind == rowFile {
 		m.pin()
 	}
 

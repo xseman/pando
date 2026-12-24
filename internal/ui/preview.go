@@ -268,19 +268,23 @@ func (p *preview) label(ws string) (name, context string) {
 		return filepath.Base(p.path), context
 
 	case pvDiff:
-		kind := "working tree diff"
+		kind := "working tree"
 
 		switch {
 		case p.entry.Staged:
-			kind = "index diff"
+			kind = "staged"
 		case p.entry.Letter == 'U':
-			kind = "untracked file"
+			kind = "untracked"
 		case p.entry.Letter == '!':
 			kind = "merge conflict, against ours"
 		}
 
+		if n := len(changes(p.meta)); n > 0 {
+			kind += "  " + plural(n, "change")
+		}
+
 		if dir := filepath.Dir(p.path); dir != "." {
-			return filepath.Base(p.path), dir + " — " + kind
+			kind = dir + "  " + kind
 		}
 
 		return filepath.Base(p.path), kind
@@ -404,7 +408,7 @@ func (m *Model) pin() {
 }
 
 // openFile opens path; transient opens it in the preview tab, as a click in
-// Explorer, Search or Source Control does.
+// Files, Search or Changes does.
 func (m *Model) openFile(path string, transient bool) tea.Cmd {
 	if host, _ := proto.SplitHost(path); host != "" { // read through its pando, which says if it cannot
 		return m.setPreview(preview{kind: pvFile, path: path, transient: transient})
@@ -802,52 +806,6 @@ func (m *Model) closeEditors() tea.Cmd {
 		flash(fmt.Sprintf("kept %s with unsaved changes", plural(dirty, "editor")), false))
 }
 
-// pathHeader reports a file whose header holds its path, as VS Code's
-// breadcrumbs, rather than the ✕, the name and its context.
-func (p *preview) pathHeader() bool { return p.kind == pvFile && !p.untitled() }
-
-// crumbFrom is how many leading folders of parts give way to a … for the
-// path to fit room.
-func crumbFrom(parts []string, room int) int {
-	from := 0
-	for len(parts)-from > 1 && ansi.StringWidth(strings.Join(parts[from:], " › "))+4*b2i(from > 0) > room {
-		from++
-	}
-
-	return from
-}
-
-// crumbs draws the file's path, the folders muted and the file lit.
-func (p *preview) crumbs(m *Model, w int) []seg {
-	name, context := p.label(m.ws)
-
-	room := w - ansi.StringWidth(name) - 8
-	for _, a := range p.buttons(m, w) {
-		room -= a.w
-	}
-
-	var parts []string
-
-	for _, s := range strings.Split(filepath.ToSlash(context), "/") {
-		if s != "" {
-			parts = append(parts, s)
-		}
-	}
-
-	left := []seg{sg(" ", plain)}
-
-	from := crumbFrom(parts, room)
-	if from > 0 {
-		left = append(left, sg("… › ", dim))
-	}
-
-	for _, s := range parts[from:] {
-		left = append(left, sg(s+" › ", dim))
-	}
-
-	return append(left, iconSeg(name, false, false), sg(name, bold))
-}
-
 // tabDirty reports unsaved changes in editor i; the active one is m.pv, ahead
 // of its snapshot in the strip.
 func (m *Model) tabDirty(i int) bool {
@@ -858,98 +816,58 @@ func (m *Model) tabDirty(i int) bool {
 	return m.editors[i].dirty()
 }
 
-// edTab is one tab of the editor area's strip: an open file (i its editor),
-// or a session over the editor area (i -1, id the session).
-type edTab struct {
-	i, x, w int
-	label   string // " ", the icon, the name, the ✕ or ● mark
-	icon    seg    // the icon in the label, drawn in its own color
-	active  bool
-	id      string      // a session's
-	tip     string      // a session's whole name, when the label cuts it
-	bg      color.Color // a session's session_highlight tint, else its glyph's (tint)
-}
-
 // minSessTab is the width, its gap included, a session's tab in the editor
 // strip is cut down to so that the files beside it leave it on the strip.
 // ponytail: with less room than this it still drops off the end; reaching it
 // there takes an overflow menu.
 const minSessTab = 12
 
-// editorTabs lays the strip out: the open files, then the sessions opened
-// over the editor area, a session moved among the files where it went;
-// long session names are cut to what the files leave, and tabs on the left
-// give way until the active one fits.
-func (m *Model) editorTabs(w int) []edTab {
+// editorTabs lays the active group's tabs out: the open files, then the
+// sessions opened over the editor area, a session moved among the files where
+// it went; long session names are cut to what the files leave, and tabs on
+// the left give way until the active one fits.
+func (m *Model) editorTabs() []frameTab {
 	if !m.drawing { // a click asks after state that changed since the frame
-		return m.layTabs(w)
+		return m.layTabs()
 	}
 
-	if c := &m.tabsAt; c.n == m.frameN && c.cur == m.cur && c.w == w { // the strip and the rule below it ask alike
+	if c := &m.tabsAt; c.n == m.frameN && c.cur == m.cur { // the top edge and what is drawn into it ask alike
 		return c.tabs
 	}
 
-	tabs := m.layTabs(w)
-	m.tabsAt = tabsMemo{n: m.frameN, cur: m.cur, w: w, tabs: slices.Clip(tabs)}
+	tabs := m.layTabs()
+	m.tabsAt = tabsMemo{n: m.frameN, cur: m.cur, tabs: slices.Clip(tabs)}
 
 	return tabs
 }
 
-// tabsMemo is editorTabs' answer for one group and width within one View
+// tabsMemo is editorTabs' answer for one group within one View
 // (Model.frameN): nothing a frame draws changes what the tabs are.
 type tabsMemo struct {
 	n    int
 	cur  *pane
-	w    int
-	tabs []edTab
+	tabs []frameTab
 }
 
 // layTabs is editorTabs worked out.
-func (m *Model) layTabs(w int) []edTab {
-	sessOn := m.showsSession()
-	w -= ifElse(sessOn, m.sessBtnW(), m.stripBtnW()) + tabPlusW
+func (m *Model) layTabs() []frameTab {
+	w, sessOn := tabRoom(m.boxOf(m.cur).w), m.showsSession()
 
 	strip := m.stripSessions()
-	items := make([]edTab, 0, len(m.editors)+len(strip)) // an edTab is 768 bytes: no regrowing
+	tabs := make([]frameTab, 0, len(m.editors)+len(strip))
 
 	for i := range m.editors {
-		e := &m.editors[i] // not a copy: a preview is 17 KB
-		name, _ := e.label(m.ws)
-
-		var icon seg
-
-		switch {
-		case e.page():
-			icon = sg(pageIcon(e.kind).s()+" ", dim)
-		case e.kind != pvShow:
-			icon = iconSeg(name, false, false)
-		}
-
-		active := i == m.edIdx && !sessOn
-		label := " " + icon.s + name + " " + editorMark(active, e.id() == m.overTab, m.tabDirty(i))
-		items = append(items, edTab{i: i, w: ansi.StringWidth(label), label: label, icon: icon, active: active})
+		tabs = append(tabs, m.fileTab(i))
 	}
 
 	pos := map[string]int{} // a session before the file at its sessPos
 
-	sessTab := func(id string, room int) edTab {
-		s := *m.session(id)
-		active := sessOn && id == m.sess
-		label, tip := m.sessLabel(s, active || id == m.overTab, room)
-		g, c := m.tabGlyph(s)
-
-		return edTab{
-			i: -1, id: id, w: ansi.StringWidth(label), label: label, tip: tip, active: active,
-			icon: ifElse(g == "", seg{}, sg(g, fg(c))), bg: cmp.Or(m.highlight(s), ifElse(g == "", nil, m.tint(c, 7))),
-		}
-	}
-
 	for _, id := range strip {
 		pos[id] = m.sessPos(id)
-		items = append(items, sessTab(id, w-3))
+		tabs = append(tabs, m.sessTab(*m.session(id), sessOn && id == m.sess, w))
 	}
 
-	key := func(t edTab) int {
+	key := func(t frameTab) int {
 		if t.i >= 0 {
 			return 2*t.i + 1
 		}
@@ -958,29 +876,30 @@ func (m *Model) layTabs(w int) []edTab {
 	}
 
 	if len(strip) > 0 { // the files alone are in order already
-		slices.SortStableFunc(items, func(a, b edTab) int { return cmp.Compare(key(a), key(b)) })
+		slices.SortStableFunc(tabs, func(a, b frameTab) int { return cmp.Compare(key(a), key(b)) })
 	}
 
-	at := slices.IndexFunc(items, func(t edTab) bool { return t.active })
+	at := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active })
 
 	// Sessions share what the files leave, or a long name drops off the strip's
-	// end. Files left of an active file stay while that leaves the sessions
-	// their least; below it they give way as ever. A file too wide to fit
-	// beside them is skipped below, so it costs them nothing.
-	keep, left := w, 0
+	// end; the one in front keeps its name whole, which is its panel's title.
+	// Files left of an active file stay while that leaves the sessions their
+	// least; below it they give way as ever. A file too wide to fit beside them
+	// is skipped by layTabsOut, so it costs them nothing.
+	keep, left := w+tabGap, 0
 
 	var sess []int
 
-	for k := range items {
-		switch t := &items[k]; {
-		case t.i < 0:
-			sess = append(sess, t.w+tabGap)
-
+	for k := range tabs {
+		switch n := tabs[k].width() + tabGap; {
+		case sessOn && k == at:
+			keep -= n
+		case tabs[k].i < 0:
+			sess = append(sess, n)
 		case k < at:
-			left += t.w + tabGap
-
-		case keep-t.w-tabGap >= minSessTab:
-			keep -= t.w + tabGap
+			left += n
+		case keep-n >= minSessTab:
+			keep -= n
 		}
 	}
 
@@ -991,40 +910,73 @@ func (m *Model) layTabs(w int) []edTab {
 	slices.Sort(sess)
 
 	if room, cut := sessRoom(sess, keep); cut {
-		room = min(max(room, minSessTab), w-3)
+		room = min(max(room, minSessTab), w)
 
-		for k := range items {
-			if t := &items[k]; t.i < 0 && t.w+tabGap > room {
-				items[k] = sessTab(t.id, room)
+		for k := range tabs {
+			if t := &tabs[k]; t.i < 0 && !t.active {
+				tabs[k] = m.sessTab(*m.session(t.id), false, room-tabGap)
 			}
 		}
 	}
 
-	total := 0
-	for k := range items {
-		total += items[k].w + tabGap
+	return layTabsOut(tabs, w)
+}
+
+// fileTab is editor i's tab.
+func (m *Model) fileTab(i int) frameTab {
+	e := &m.editors[i] // not a copy: a preview is 17 KB
+	name, _ := e.label(m.ws)
+
+	id := e.id()
+	over := id == m.overTab
+	t := frameTab{
+		id: id, i: i, name: name, mark: tabEnd(over, m.tabDirty(i)), tip: tabTip(e.path),
+		active: i == m.edIdx && !m.showsSession(), closes: true, italic: e.transient,
 	}
 
-	start := 0
-	for total > w && start < at {
-		total -= items[start].w + tabGap
-		start++
+	switch {
+	case e.page():
+		t.icon = pageIcon(e.kind).s()
+	case e.kind != pvShow:
+		t.icon = strings.TrimSpace(iconSeg(name, false, false).s)
 	}
 
-	out := items[:0] // in place: each tab moves left, never right
-
-	x := 0
-	for k := start; k < len(items); k++ {
-		if t := &items[k]; x+t.w+tabGap > w { // a wide tab goes alone: the ones after it may fit
-			continue
-		}
-
-		items[k].x = x
-		out = append(out, items[k])
-		x += items[k].w + tabGap
+	if id == m.overX {
+		t.tip = ifElse(t.active, "Close  ^w", "Close")
 	}
 
-	return out
+	return t
+}
+
+// sessTab is session s's tab, its name cut for the tab to fit in w cells.
+func (m *Model) sessTab(s proto.Session, active bool, w int) frameTab {
+	glyph, c := m.tabGlyph(s)
+	t := frameTab{
+		id: s.ID, i: -1, icon: strings.TrimSpace(glyph), state: c, mark: tabEnd(s.ID == m.overTab, false),
+		active: active, closes: true, bg: m.highlight(s),
+	}
+
+	if host, _ := proto.SplitHost(s.ID); host != "" {
+		t.name = icRemote.s() + " "
+	}
+
+	full := fullName(s)
+
+	name := ansi.Truncate(full, 32, "…")
+	if room := max(w-t.width(), 1); ansi.StringWidth(name) > room { // every tab, the active one above all, can show
+		name = ansi.Truncate(name, room, "…")
+	}
+
+	t.name += name
+
+	switch {
+	case s.ID == m.overX:
+		t.tip = "Close (keeps running)"
+	case name != full:
+		t.tip = full
+	}
+
+	return t
 }
 
 // sessRoom is the width tabs, narrowest first, are cut to so that they fit in
@@ -1072,7 +1024,7 @@ func (m *Model) openSessTab(id string) {
 		m.sessTabs = map[string][]string{}
 	}
 
-	if !slices.Contains(m.sessTabs[s.Workspace], id) { // a new tab follows the files
+	if !slices.Contains(m.sessTabs[s.Workspace], id) { // a new tab follows the sessions, before the files
 		m.sessTabs[s.Workspace] = append(m.sessTabs[s.Workspace], id)
 		delete(m.sessAfter, id)
 	}
@@ -1094,133 +1046,8 @@ func (m *Model) closeSessTab(id string) tea.Cmd {
 	return cmd
 }
 
-func (m *Model) editorStrip(w int) string {
-	var segs []seg
-
-	// VS Code's tabs: the strip on the bar's band, the active tab the page's
-	// color between hairlines, open to the page under it (editorRule); with no
-	// band, the active tab sits on a plate.
-	band, gap, hair := pal.barBg, -1, -1
-
-	var prevBg color.Color
-
-	tabs := m.editorTabs(w)
-	for _, t := range tabs {
-		var chip []seg
-
-		switch {
-		case t.i < 0: // on its glyph's tint, apart from the files', the active one too off its plate
-			chip = tabSegs([]sessTab{{id: t.id, label: t.label, active: t.active, bg: cmp.Or(t.bg, band)}}, m.overTab, m.overX)
-			if t.active && t.bg != nil && band == nil {
-				chip[0].st = chip[0].st.Background(t.bg)
-			}
-
-		default:
-			bg := band
-			if m.editors[t.i].id() == m.overTab {
-				bg, m.tip = cmp.Or(pal.barActiveBg, pal.hoverBg), tabTip(m.editors[t.i].path)
-			}
-
-			chip = tabChip(t.label, t.active, bg)
-			if m.editors[t.i].id() == m.overX {
-				chip, m.tip = closeHot(chip), ifElse(t.active, "Close  ^w", "Close")
-			}
-
-			if m.editors[t.i].transient {
-				chip[0].st = chip[0].st.Italic(true).Bold(false)
-			}
-		}
-
-		plated := t.active && m.focus != offMain && band == nil
-		if plated { // the group with the keyboard: its tab on a plate, as Sessions' on-screen name
-			chip[0].st = chip[0].st.Foreground(pal.buttonFg).Background(pal.buttonBg)
-		}
-
-		if t.icon.s != "" { // the icon keeps its color on the chip's background
-			rest := strings.TrimPrefix(chip[0].s, " "+t.icon.s)
-
-			ist := t.icon.st
-			if plated && t.i < 0 { // a session's glyph: its colors are for the page, the plate's text is white
-				ist = ist.Foreground(pal.buttonFg)
-			}
-
-			icon := sgOwn(t.icon.s, ist.Background(chip[0].st.GetBackground()))
-			chip = append([]seg{sgOwn(" ", chip[0].st), icon, sgOwn(rest, chip[0].st)}, chip[1:]...)
-		}
-
-		if hair >= 0 { // the tab after the active one runs up to its hairline
-			segs[hair] = hairline("▏", chip[0].st.GetBackground())
-		}
-
-		hair = -1
-
-		if t.active && band != nil { // the hairlines either side, in the blanks between tabs
-			if gap >= 0 { // the tab before runs up to it
-				segs[gap] = hairline("▕", prevBg)
-			}
-
-			chip[len(chip)-1], hair = hairline("▏", nil), len(segs)+len(chip)-1
-		}
-
-		segs = append(segs, chip...)
-		gap, prevBg = len(segs)-1, chip[0].st.GetBackground()
-	}
-
-	plus, _ := m.actSegs(m.tabPlus(tabs), m.mainX(), m.mainY())
-	segs = append(segs, plus...)
-
-	var right []seg
-
-	switch {
-	case m.showsSession():
-		if hint, st := m.sessionHint(); hint != "" && ansi.StringWidth(hint) <= w-m.sessBtnW()-edTabsEnd(tabs)-tabPlusW {
-			right = append(right, sg(hint, st))
-		}
-
-		btns, _ := m.actSegs(m.sessionButtons(), m.mainX(), m.mainY())
-		right = append(right, btns...)
-
-		m.noteSessTabs(tabs)
-
-	case m.buttonsUp():
-		right, _ = m.pv.buttonSegs(m, w)
-	}
-
-	return m.stripMark(row(w, band, segs, right...), stripEditor, 0)
-}
-
-// hairline is the active tab's edge in the blank beside it, on the
-// neighbouring tab's background bg so its tint reaches the line.
-func hairline(s string, bg color.Color) seg {
-	if bg == nil {
-		return sg(s, fg(pal.tabBorder))
-	}
-
-	return sgOwn(s, fg(pal.tabBorder).Background(bg))
-}
-
-// edTabsEnd is the column after the strip's last tab.
-func edTabsEnd(tabs []edTab) int {
-	if len(tabs) == 0 {
-		return 0
-	}
-
-	t := tabs[len(tabs)-1]
-
-	return t.x + t.w + tabGap
-}
-
-// tabPlusW is the room the strip's + takes after its tabs.
-const tabPlusW = 3
-
-// tabPlus is the strip's +, right after its last tab.
-func (m *Model) tabPlus(tabs []edTab) []rowAction {
-	return []rowAction{{g: icAdd, tip: "Open in a New Tab…  alt+n", x: edTabsEnd(tabs), w: tabPlusW, run: (*Model).newTabMenu}}
-}
-
-// newTabMenu is the + beside the tabs, under it for a click and for a key: a
-// file by quick open, a session of the space in view, or a new or resumed
-// session in it.
+// newTabMenu opens after the last tab: a file by quick open, a session of the
+// space in view, or a new or resumed session in it.
 func (m *Model) newTabMenu() tea.Cmd {
 	items := []item{{label: "Open File…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }}}
 	if len(m.spaceSessions()) > 0 {
@@ -1230,88 +1057,17 @@ func (m *Model) newTabMenu() tea.Cmd {
 		}})
 	}
 
-	x := m.mainX() + m.tabPlus(m.editorTabs(m.mainW()))[0].x
-	m.modal = newMenu("", x, m.mainY()+1, append(items,
+	x := m.stripX()
+	if tabs := m.editorTabs(); len(tabs) > 0 {
+		t := tabs[len(tabs)-1]
+		x += t.x + t.w + tabGap
+	}
+
+	m.modal = newMenu("", x, m.stripY()+1, append(items,
 		item{label: "New Session…", hint: "alt+s", run: func(m *Model) tea.Cmd { return m.harnessPicker(m.ws) }},
 		item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(m.ws) }})...)
 
 	return nil
-}
-
-// noteSessTabs notes the tip of the session tab under the mouse: a ✕'s, or
-// a cut name whole.
-func (m *Model) noteSessTabs(tabs []edTab) {
-	if m.mouseY != m.mainY() || m.mouseX < m.mainX() || m.mouseX >= m.mainX()+m.mainW() {
-		return
-	}
-
-	for _, t := range tabs {
-		switch {
-		case t.i >= 0:
-		case t.id != "" && t.id == m.overX:
-			m.tip = "Close (keeps running)"
-		case t.id != "" && t.id == m.overTab && t.tip != "":
-			m.tip = t.tip
-		}
-	}
-}
-
-// buttonSegs draws the buttons, the one under the mouse and a lit toggle in
-// their colors, and returns their width.
-func (p *preview) buttonSegs(m *Model, w int) (segs []seg, bw int) {
-	return m.actSegs(p.buttons(m, w), m.mainX(), m.mainY())
-}
-
-// actSegs draws a strip's buttons, the one under the mouse (the strip's row y
-// on the screen, its left edge x0) and a lit toggle in their colors, and
-// returns their width.
-func (m *Model) actSegs(acts []rowAction, x0, y int) (segs []seg, bw int) {
-	mx := m.mouseX - x0
-
-	for _, a := range acts {
-		st := dim
-
-		switch {
-		case m.mouseY == y && mx >= a.x && mx < a.x+a.w:
-			st, m.tip = keycapHot(), a.tip
-		case a.on:
-			st = fg(pal.headerAccent) // lit: the accent color, no block
-		}
-
-		segs, bw = append(segs, sg(" "+a.g.s()+" ", st)), bw+a.w
-	}
-
-	return segs, bw
-}
-
-// editorRule is the line under the editor strip: the band's edge, open under
-// the active tab; with no band, a heavy rule marked under the tab the mouse is
-// on, the active tab on its plate (editorStrip).
-func (m *Model) editorRule(w int) string {
-	tabs := m.editorTabs(w)
-
-	var marks []ruleMark
-
-	for _, t := range tabs {
-		if m.tabID(t) == m.overTab {
-			marks = append(marks, ruleMark{x: t.x, w: t.w, hot: true})
-		}
-	}
-
-	if st, _, thin, ok := m.ownFrame(); ok { // the top of the group's frame
-		return markedRule(w, marks, ifElse(thin, "─", "━"), st)
-	}
-
-	if pal.barBg != nil {
-		edge, x, n := fg(pal.tabBorder), w, 0
-		if i := slices.IndexFunc(tabs, func(t edTab) bool { return t.active }); i >= 0 {
-			x, n = tabs[i].x, tabs[i].w
-		}
-
-		return row(w, nil, []seg{sg(strings.Repeat("▔", x), edge), sg(strings.Repeat(" ", n), plain), sg(strings.Repeat("▔", max(w-x-n, 0)), edge)})
-	}
-
-	return ruleRow(w, marks, fg(pal.rulerBorder)) // heavy, as much weight under the plate as the frame's line over it
 }
 
 // tabTip is a file tab's tip: its path, from home as VS Code's names it.
@@ -1325,77 +1081,50 @@ func tabTip(path string) string {
 	return path
 }
 
-// tabID is tab t's id: its editor's, or its session's.
-func (m *Model) tabID(t edTab) string {
-	if t.i >= 0 {
-		return m.editors[t.i].id()
-	}
-
-	return t.id
-}
-
-// stripMouse handles a click on the editor area's strip: the middle button
-// and a tab's ✕ close, anything else activates, and the left button
-// picks a file's tab up to drag it along the strip (a double click pins it);
-// past the tabs a session's strip is its title.
+// stripMouse handles a click on the active group's tabs: the middle button
+// and a tab's ✕ close, the right one opens a session's menu, anything else
+// activates, and the left button picks the tab up to drag it along the strip
+// or to another group (a double click on a file's pins it).
 func (m *Model) stripMouse(x int, mo tea.Mouse) tea.Cmd {
 	button := mo.Button
 
+	t, onMark := tabAt(m.editorTabs(), x)
+	if t == nil {
+		switch {
+		case m.showsSession() && button == tea.MouseRight: // past the tabs a session's strip is its title
+			return m.sessionTitleMenu()
+		case button == tea.MouseLeft && m.clicks.double(x, 0):
+			m.showWelcome()
+		}
+
+		return nil
+	}
+
+	sess, closing := t.i < 0, onMark || button == tea.MouseMiddle
+
 	switch {
-	case m.showsSession():
-		if a, ok := hit(m.sessionButtons(), x); ok && button == tea.MouseLeft {
-			return a.run(m)
-		}
-
-	case m.buttonsUp():
-		if a, ok := hit(m.pv.buttons(m, m.mainW()), x); ok && button == tea.MouseLeft {
-			return a.run(m)
-		}
+	case button == tea.MouseRight && sess:
+		return m.sessionMenu(t.id)
+	case button == tea.MouseRight:
+		return nil
+	case closing && sess:
+		return tea.Batch(m.endTerm(t.id), m.closeSessTab(t.id))
+	case closing:
+		return m.closeEditor(t.i)
+	case button == tea.MouseLeft:
+		m.grabTab(stripEditor, t.id, x)
 	}
 
-	tabs := m.editorTabs(m.mainW())
-	if a, ok := hit(m.tabPlus(tabs), x); ok && button == tea.MouseLeft {
-		return a.run(m)
+	if sess {
+		return m.switchSession(t.id)
 	}
 
-	for _, t := range tabs {
-		if x < t.x || x >= t.x+t.w {
-			continue
-		}
-
-		if t.i < 0 {
-			return m.sessTabClick(t, x, mo)
-		}
-
-		if button == tea.MouseRight {
-			return nil
-		}
-
-		if button == tea.MouseMiddle || x >= t.x+t.w-tabCloseW {
-			return m.closeEditor(t.i)
-		}
-
-		if button == tea.MouseLeft {
-			m.grabTab(stripEditor, m.editors[t.i].id(), x)
-		}
-
-		cmd := m.showEditor(t.i)
-		if button == tea.MouseLeft && m.clicks.double(x, 0) {
-			m.pin()
-		}
-
-		return cmd
-	}
-
-	if m.showsSession() && mo.Button == tea.MouseRight { // the empty strip is the session's title
-		return m.sessionTitleMenu()
-	}
-
+	cmd := m.showEditor(t.i)
 	if button == tea.MouseLeft && m.clicks.double(x, 0) {
-		m.showWelcome()
+		m.pin()
 	}
 
-	return nil
+	return cmd
 }
 
 // showWelcome puts the welcome screen in front, the tabs waiting in the strip.
@@ -1403,21 +1132,6 @@ func (m *Model) showWelcome() {
 	m.saveSpot()
 	m.pv.close(m)
 	m.edIdx, m.preview = -1, true
-}
-
-// sessTabClick is a click on session tab t at strip column x: the right
-// button opens its menu, the middle one or the ✕ closes it; else it shows.
-func (m *Model) sessTabClick(t edTab, x int, mo tea.Mouse) tea.Cmd {
-	switch {
-	case mo.Button == tea.MouseRight:
-		return m.sessionMenu(t.id)
-	case mo.Button == tea.MouseMiddle || x >= t.x+t.w-tabCloseW:
-		return tea.Batch(m.endTerm(t.id), m.closeSessTab(t.id))
-	case mo.Button == tea.MouseLeft: // held, it goes to another group
-		m.grabTab(stripEditor, t.id, x)
-	}
-
-	return m.switchSession(t.id)
 }
 
 // gotoLine moves the cursor to line and col (0-based), centering the view.
@@ -1705,7 +1419,7 @@ func (p *preview) fetch(full bool) (string, error) {
 func render(kind, path, raw string, dark bool) (styled, plainLines []string, meta []lineMeta, numW int) {
 	raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
 	if kind != pvFile {
-		lines := parseDiff(raw)
+		lines := parseDiff(raw, path)
 		if len(lines) > maxPreviewLines {
 			lines = lines[:maxPreviewLines]
 		}
@@ -2256,35 +1970,6 @@ func (p *preview) selection() (a, b pos, ok bool) {
 	}
 
 	return a, b, a != b
-}
-
-// selCount is the characters selected, as VS Code's status bar counts them:
-// a tab is one, and so is each line break.
-func (p *preview) selCount() int {
-	a, b, ok := p.selection()
-	if !ok {
-		return 0
-	}
-
-	a, b = p.rawPos(a), p.rawPos(b)
-	line := func(i int) int {
-		if p.buf != nil {
-			return len(p.buf.line(i))
-		}
-
-		return utf8.RuneCountInString(p.rowText(i))
-	}
-
-	if a.line == b.line {
-		return b.col - a.col
-	}
-
-	n := line(a.line) - a.col + 1
-	for i := a.line + 1; i < b.line; i++ {
-		n += line(i) + 1
-	}
-
-	return n + b.col
 }
 
 // rowText is row i's text, a diff's gap the rows it hides: a selection
@@ -3469,115 +3154,52 @@ func (p *preview) sideBody(m *Model, w, h int) []string {
 	return body
 }
 
-// buttons are the preview header's actions, right-aligned: Markdown
-// rendering, the diff's context and layout, and the file's revisions.
-func (p *preview) buttons(m *Model, w int) []rowAction {
-	acts := m.maxAct() // first, so the others keep their places
-
-	add := func(g glyph, tip string, k tea.KeyPressMsg) {
-		acts = append(acts, rowAction{g: g, tip: tip + "  " + k.Text, run: func(m *Model) tea.Cmd { return m.pv.key(m, k) }})
-	}
-
-	if p.kind == pvFile && isMarkdown(p.path) { // direct: in a file a letter is text
-		acts = append(acts,
-			rowAction{g: ifElse(p.md == 1, icSource, icPreview), tip: ifElse(p.md == 1, "Show Source", "Open Preview") + "  ^⇧v", run: func(m *Model) tea.Cmd { return m.toggleRendered() }},
-			rowAction{g: ifElse(p.md == 2, icInline, icSplit), tip: ifElse(p.md == 2, "Close Preview", "Open Preview to the Side") + "  alt+v", run: func(m *Model) tea.Cmd { return m.pv.toggleMarkdown(m, 2) }})
-	}
-
-	if p.meta != nil { // VS Code's diff editor starts its actions with these
-		add(icUp, "Previous Change", tea.KeyPressMsg{Code: '[', Text: "["})
-		add(icDown, "Next Change", tea.KeyPressMsg{Code: ']', Text: "]"})
-	}
-
-	if p.fileDiff() { // the whole file or the changes
-		full := p.full
-		add(ifElse(full, icFold, icUnfold), ifElse(full, "Show Only the Changes", "Show the Whole File"), tea.KeyPressMsg{Code: 'z', Text: "z"})
-	}
-
-	if p.meta != nil { // the file itself, then inline ↔ side by side
-		acts = append(acts, rowAction{g: icSource, tip: "Open File  O", run: func(m *Model) tea.Cmd { return m.pv.openHere(m) }})
-		split := m.st.Settings.DiffView == "split"
-		add(ifElse(split, icInline, icSplit), ifElse(split, "Inline View", "Side by Side View"), tea.KeyPressMsg{Code: 's', Text: "s"})
-	}
-
-	if p.kind == pvFile || p.kind == pvRev {
-		acts = append(acts, rowAction{g: icPrevRev, tip: "Open Changes with Previous Revision", run: func(m *Model) tea.Cmd { return m.pv.stepRev(m, 1) }})
-	}
-
-	if p.kind == pvRev {
-		acts = append(acts, rowAction{g: icNextRev, tip: "Open Changes with Next Revision", run: func(m *Model) tea.Cmd { return m.pv.stepRev(m, -1) }})
-
-		add(icHistory, "Open Changes with Revision…", tea.KeyPressMsg{Code: 'H', Text: "H"})
-	}
-
-	if !p.scrollOnly(m) && !p.page() { // last, so it keeps its place whatever else the kind shows
-		acts = append(acts, rowAction{g: icWrap, tip: "Toggle Word Wrap  alt+z", on: p.wrap, run: func(m *Model) tea.Cmd { return m.toggleWrap() }})
-	}
-
-	layoutRight(acts, w, 2)
-
-	return acts
-}
-
+// hints are the keys of the editor in front, as Model.hints.
 func (p *preview) hints(m *Model) string {
 	switch {
-	case m.modal != nil: // the keys go to the box over it
-		return " esc close"
 	case p.gaps[p.at().line].n > 0:
-		return fmt.Sprintf(" ⏎ show %d hidden lines  ↑↓ move  ] [ change%s  q close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
+		return fmt.Sprintf("⏎ show %d hidden lines  ] change%s  esc close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
 	case p.page():
 		return m.pageOf(p.kind).hints()
 	case m.peekH() > 0: // the References inline have the keys
-		return " ↑↓ move  ←→ fold  ⏎ open  o open and stay  esc close"
+		return "⏎ open  o open and stay  esc close"
 	case p.empty(), !p.ready: // nothing yet to move to or act on
-		return " q close"
-	case p.split(m) && p.kind == pvRev: // one file's history: nothing to stage, no other file
-		return " ↑↓ move  ] [ change  ⇧ select  s inline  q close"
-	case p.split(m) && p.kind != pvDiff: // a commit's: nothing to stage
-		return " ↑↓ move  ] [ change  } { file  ⇧ select  s inline  q close"
-	case p.split(m):
-		return " ↑↓ move  ] [ change  } { file  ⇧ select  " + p.stageHint() + "  O file  s inline  q close"
-	case p.side(m):
-		return " ↑↓ scroll  p rendered  s source only  q close"
-	case p.md == 1:
-		return " ↑↓ move  ⇧ select  y copy  p source  s side by side  q close"
-	case p.untitled():
-		// No path, so no language server and no history: only what works.
-		return " ^f find  ^h replace  ^z undo  ^s save as…  ^w close"
-	case p.editable():
-		save := "  ^s save"
-		if !p.dirty() {
-			save = ""
-		}
-
-		if h := p.conflictHint(); h != "" {
-			return h + save + "  ^w close"
-		}
-
-		keys := "  F12 def  ⇧F12 refs  ^. fix  F2 rename"
-		if _, argv := m.lspCommand(p.path); len(argv) == 0 { // no server would answer them
-			keys = ""
-		}
-
-		if isMarkdown(p.path) {
-			keys += "  ^⇧v rendered  alt+v side by side"
-		}
-
-		return " ^f find  ^h replace" + save + keys + "  ^w close" // save before what a narrow row drops first
-
-	case p.kind == pvFile:
-		return " ↑↓ move  ^f find  F12 def  ⇧F12 refs  ^. fix  F2 rename  q close"
-	case p.kind == pvRev:
-		return " ↑↓ move  ] [ change  H history  s split  ⇧ select  y copy  q close"
+		return "esc close"
 	case p.kind == pvDiff:
-		return " ↑↓ move  ] [ change  } { file  ⇧ select  " + p.stageHint() + "  O file  s split  q close"
-	case p.meta != nil:
-		return " ↑↓ move  ] [ change  } { file  ⇧ select  s split  y copy  q close"
-	case isMarkdown(p.path):
-		return " ↑↓ move  ⇧ select  p rendered  s side by side  alt+← history  q close"
+		return "] change  } file  " + p.stageHint() + "  O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  ? keys"
+	case p.kind == pvRev: // one file's history: nothing to stage, no other file
+		return "] change  H history  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
+	case p.meta != nil: // a commit's: nothing to stage
+		return "] change  } file  H commits  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
+	case p.side(m):
+		return "p rendered  s source only  esc close"
+	case p.md == 1 && p.kind == pvFile:
+		return "p source  s side by side  y copy  alt+e tree  esc close"
+	case p.untitled(): // no path, so no language server and no history: only what works
+		return "^s save as…  ^f find  ^h replace  esc close"
+	case p.kind != pvFile:
+		return "y copy  w wrap  esc close"
 	}
 
-	return " ↑↓ move  ⇧ select  y copy  w wrap  alt+← history  q close"
+	var out string
+	if p.dirty() {
+		out = "^s save  "
+	}
+
+	if h := p.conflictHint(); h != "" {
+		return h + "  " + out + "esc close"
+	}
+
+	switch {
+	case isMarkdown(p.path):
+		out += "^⇧v rendered  alt+v side by side  ^f find"
+	case m.hasServer(p.path):
+		out += "F12 definition  ⇧F12 references  F2 rename"
+	default: // no server would answer them
+		out += "^f find  ^h replace"
+	}
+
+	return out + "  alt+e tree  esc close"
 }
 
 // empty reports a diff with nothing in it: no row to move to or act on.
@@ -3585,7 +3207,7 @@ func (p *preview) empty() bool { return p.kind == pvDiff && p.raw == "(no change
 
 // stageHint is what m does on a diff: a staged one's menu only unstages.
 func (p *preview) stageHint() string {
-	return ifElse(p.entry.Staged, "m unstage lines", "m stage/revert lines")
+	return ifElse(p.entry.Staged, "m unstage", "m stage")
 }
 
 // fitHints drops whole hints, two spaces apart, until hints fits w cells,
@@ -3602,26 +3224,6 @@ func fitHints(hints string, w int) string {
 	}
 
 	return strings.Join(hs, "  ")
-}
-
-// stepRev walks the open file's history like GitLens: d = 1 opens the
-// changes of the next older revision, -1 of the next newer one; newer than
-// the newest is the file itself.
-func (p *preview) stepRev(m *Model, d int) tea.Cmd {
-	switch {
-	case p.untitled():
-		return flash("save the file first", true)
-	case p.kind == pvFile && d > 0:
-		return m.setPreview(preview{kind: pvRev, path: p.path, rev: "0"})
-	case p.kind != pvRev || p.revs == nil:
-		return nil
-	case p.revIdx+d < 0:
-		return m.setPreview(preview{kind: pvFile, path: p.path})
-	case p.revIdx+d >= len(p.revs):
-		return flash("no older revision", false)
-	}
-
-	return m.revAt(p.path, p.repo, p.revs, p.revIdx+d)
 }
 
 func (m *Model) revAt(path, repo string, revs []git.Revision, i int) tea.Cmd {
@@ -3655,8 +3257,12 @@ func (p *preview) pickRev(m *Model) tea.Cmd {
 		return flash("save the file first", true)
 	case p.kind == pvRev && p.revs != nil:
 		m.modal = revPicker(p.path, p.repo, p.revs)
+		m.modal.l.sel, m.modal.reveal = p.revIdx, true // from here ↑ and ↓ step through its history
+
 		return nil
 
+	case p.kind == pvShow: // a commit's neighbours, not a file's
+		return m.scm.commitPicker(m)
 	case p.kind == pvDiff:
 		path = filepath.Join(p.root, p.path)
 	case p.kind != pvFile:
@@ -3687,59 +3293,37 @@ func revPicker(path, repo string, revs []git.Revision) *modal {
 	return newPicker("Open Changes with Revision", items)
 }
 
-func (p *preview) view(m *Model, w, h int) (header string, body []string, footer string) {
+// title is what a group's top edge says at its far end of the editor in
+// front: where its file is, and what a diff is of.
+func (p *preview) title(m *Model) seg {
+	_, context := p.label(m.ws)
+	if p.page() {
+		context = m.pageOf(p.kind).title(m)
+	}
+
+	if context == "" {
+		return seg{}
+	}
+
+	return sg(" "+context+" ", dim)
+}
+
+// view is the editor's rows, w cells wide: h of its text, then the
+// horizontal scrollbar when it has one.
+func (p *preview) view(m *Model, w, h int) []string {
 	p.rowsWas, p.rowsNow = p.rowsNow, p.rowsWas[:0]
 	p.syncMarkdown(m)
-	name, context := p.label(m.ws)
-
-	nameSt := bold
-	if m.focus == onMain {
-		nameSt = accent
-	}
-
-	var left []seg
-
-	switch {
-	case p.pathHeader():
-		left = p.crumbs(m, w)
-	default:
-		left = []seg{sg(" "+icClose.s()+" ", dim)}
-
-		switch {
-		case p.page():
-			left = append(left, sg(pageIcon(p.kind).s()+" ", dim))
-		case p.kind != pvShow:
-			left = append(left, iconSeg(name, false, false))
-		}
-
-		if p.dirty() {
-			name += " ●"
-		}
-
-		left = append(left, sg(name, nameSt), sg("  "+context, dim))
-	}
-
-	var right []seg
-	if !m.buttonsUp() {
-		right, _ = p.buttonSegs(m, w)
-	}
-
-	header = row(w, nil, left, right...)
 
 	p.probs = m.probsOf(p)
 	if t := p.probTip; t != nil && m.mouseX == t.x && m.mouseY == t.y && !p.hoverShown(m) { // VS Code's hover over a squiggle; a server's hover holds it
 		m.tip = t.text
 	}
 
-	footer = row(w, nil, []seg{sg(fitHints(p.hints(m), w), dim)})
-	if pr := p.probAtCursor(); pr != nil { // VS Code's hover, where the keyboard is: the problem under the cursor
-		g, st := sevMark(pr.sev)
-		footer = row(w, nil, []seg{sg(" "+g+" ", st), sg(pr.msg, dim)})
+	if p.page() {
+		return m.pageOf(p.kind).body(m, w, h)
 	}
 
-	if p.page() {
-		return header, m.pageOf(p.kind).body(m, w, h), footer
-	}
+	var body []string
 
 	if p.err != "" { // a card's first line, the file's name, in the text's color
 		lines := strings.Split(p.err, "\n")
@@ -3751,7 +3335,7 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 
 		if p.bin { // a key's chip, VS Code's primary button under the mouse, its hover shade held down
 			st := keycapHot()
-			if p.overOpenDefault(m.mouseX-m.mainX(), m.mouseY-m.mainY()-m.headH()-m.stripH()) {
+			if p.overOpenDefault(m.mouseX-m.mainX(), m.mouseY-m.mainY()) {
 				st = lipgloss.NewStyle().Background(ifElse(p.binDown, pal.buttonHoverBg, pal.buttonBg)).Foreground(pal.buttonFg).Bold(p.binDown)
 			}
 
@@ -3762,11 +3346,11 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 			body = append(body, "  "+row)
 		}
 
-		return header, body, footer
+		return body
 	}
 
 	if !p.ready {
-		return header, nil, footer
+		return nil
 	}
 
 	tw := w - 1 // the text; the scrollbar has the last column, as VS Code's editor.scrollbar does
@@ -3777,11 +3361,11 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		body = p.splitBody(m, tw, h)
 		kinds, _ := p.barChanges(m)
 
-		return header, m.withCells(body, w, vbar{p.scrollRows(m), h, p.top}.marked(vb, kinds, diffMarks())), footer
+		return m.withCells(body, w, vbar{p.scrollRows(m), h, p.top}.marked(vb, kinds, diffMarks()))
 
 	case p.side(m):
 		body = p.sideBody(m, tw, h)
-		return header, m.withBar(body, w, vbar{p.scrollRows(m), h, p.top}, vb), footer
+		return m.withBar(body, w, vbar{p.scrollRows(m), h, p.top}, vb)
 	}
 
 	p.hl, p.guide = p.hlWord(), p.indentGuides()
@@ -3795,7 +3379,7 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 
 	for k := p.top; k < len(vis) && k < p.top+h; k++ {
 		if vis[k].line < 0 { // the quick diff's zone
-			body = append(body, p.qd.row(m, vis[k].from, tw, m.mainY()+m.headH()+m.stripH()+k-p.top))
+			body = append(body, p.qd.row(m, vis[k].from, tw, m.mainY()+k-p.top))
 			continue
 		}
 
@@ -3830,7 +3414,7 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		body = append(body, blank(p.gutter())+hb.hcells(m.barState("editor-h"))+" ")
 	}
 
-	return header, body, footer
+	return body
 }
 
 // hbar is the editor's horizontal scrollbar for a view w cells wide: the
@@ -3910,7 +3494,7 @@ func (p *preview) overOpenDefault(x, y int) bool {
 
 // hoverY is the body row under the mouse, -1 when it is off the body.
 func (p *preview) hoverY(m *Model, w, h int) int {
-	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()-m.headH()-m.stripH()
+	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()
 	if x < 0 || x >= w || y < 0 || y >= h {
 		return -1
 	}
@@ -4452,7 +4036,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 
 	field, acts := p.findActs(bw)
 	edge := findEdge(p.find.editing)
-	x, y = m.mainX()+x0, m.mainY()+m.headH()+m.stripH()
+	x, y = m.mainX()+x0, m.mainY()
 	m.noteTip(acts, x, y+1)
 
 	if p.editable() { // the chevron before the query
@@ -4840,7 +4424,7 @@ func (p *preview) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(p.items(m),
 func (p *preview) menuAt(m *Model) (x, y int) {
 	if p.split(m) {
 		if i := splitIndex(splitRows(p.meta), p.at().line) - p.top; i >= 0 && i < m.pvH() {
-			return m.mainX(), m.mainY() + m.headH() + m.stripH() + i + 1
+			return m.mainX(), m.mainY() + i + 1
 		}
 	} else if _, _, ok := p.cursor(m.pvW(), m.pvH()); ok {
 		return m.lightbulb(0)
@@ -5411,17 +4995,6 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return cmd
 	}
 
-	if click && y == -1 && m.headH() > 0 && mo.Button == tea.MouseLeft {
-		switch {
-		case x < 3 && !p.pathHeader(): // the ✕ in the header
-			return m.closeEditor(m.edIdx)
-		default:
-			if a, ok := hit(p.buttons(m, m.mainW()), x); ok && !m.buttonsUp() { // the header spans the scrollbar too
-				return a.run(m)
-			}
-		}
-	}
-
 	if p.page() && y >= 0 {
 		return m.pageOf(p.kind).mouse(m, msg, x, y)
 	}
@@ -5641,7 +5214,7 @@ func (p *preview) dragTo(m *Model, x, y int, release bool) tea.Cmd {
 	// The same translation the click went through (Model.mouse): the header,
 	// then the editor strip above it. Dropping the strip would put every drag
 	// a row below its click, so the first motion of a click would select.
-	x, y = x-c, y-m.mainY()-m.headH()-m.stripH()
+	x, y = x-c, y-m.mainY()
 	if p.split(m) {
 		if y < 0 {
 			p.top, y = max(p.top-1, 0), 0

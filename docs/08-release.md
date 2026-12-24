@@ -58,7 +58,7 @@ add platforms, never rename.
 ```text
 update.check   ─▶ GitHub API ─▶ tag, asset URL, sha256 ─▶ "available"
 update.install ─▶ download ─▶ verify ─▶ os.Rename ─▶ "ready"
-                     └─ update events (done/total) ─▶ status bar, pando update
+                     └─ update events (done/total) ─▶ status row, pando update
 ```
 
 - The daemon owns it: one download serves every TUI and `pando update`.

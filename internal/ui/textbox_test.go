@@ -39,7 +39,7 @@ func TestTextBoxesEditAsAFile(t *testing.T) {
 		},
 		"a terminal's find": func(m *Model) *textBox {
 			m.switchSession("s1")
-			m.focus, m.term.id, m.term.scr = onMain, "s1", proto.Screen{Lines: make([]string, m.sessH())}
+			m.focus, m.term.id, m.term.scr = onMain, "s1", proto.Screen{Lines: make([]string, m.mainH())}
 			press(m, "ctrl+f")
 
 			return &m.term.find.input

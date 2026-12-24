@@ -58,7 +58,7 @@ including the ones with no CLI verb. `pando help` lists the methods.
 Sessions, workspaces, projects and settings. That is the whole orchestration
 surface and it is enough to drive pando.
 
-Explorer, Source Control, Search, the diff viewer and the editor are TUI
+Files, Changes, Search, the diff viewer and the editor are TUI
 surfaces over git and the filesystem — they are **not** in the API by design.
 For a diff, a commit, a branch or a search, use `git` and your normal tools in
 the worktree directory. Do not go looking for a pando method for them.

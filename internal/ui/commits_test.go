@@ -49,7 +49,11 @@ func TestCommitPicker(t *testing.T) {
 		t.Fatalf("⏎ opens %q %q, want commit %s", m.pv.kind, m.pv.rev, want)
 	}
 
-	fire(m, m.scm.commitPicker(m))
+	if m.focus != onMain {
+		t.Fatal("⏎ goes into the diff")
+	}
+
+	fire(m, m.pv.key(m, keyMsg("H"))) // and on from it to the next
 
 	if m.modal.l.sel != 1 {
 		t.Fatalf("opens on row %d, want the commit shown", m.modal.l.sel)
@@ -86,7 +90,7 @@ func TestCommitPickerBranch(t *testing.T) {
 	out := ansi.Strip(checkWidths(t, m))
 	at := 0
 
-	for _, want := range []string{"Everything since main   2 commits  2 files  +2 −0", "feat: two", "feat: one", "main", "⏎ diff  alt+⏎ copy hash  esc close"} {
+	for _, want := range []string{"Everything since main   2 commits  2 files  +2 −0", "feat: two", "feat: one", "main", "⏎ diff   alt+⏎ copy hash   esc close"} {
 		i := strings.Index(out[at:], want)
 		if i < 0 {
 			t.Fatalf("no %q in order in\n%s", want, out)

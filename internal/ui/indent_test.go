@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // detectIndent reads tabs or spaces off the lines, and the spaces of a level
@@ -108,8 +106,8 @@ func TestFileIndent(t *testing.T) {
 	}
 }
 
-// A file opens with its own indentation: the status bar says it, tab
-// inserts it, a tab draws at its width; a file with none follows the
+// A file opens with its own indentation: tab inserts it, a tab draws at its
+// width; a file with none follows the
 // settings.
 func TestFileIndentation(t *testing.T) {
 	t.Cleanup(func() { tabW = 4 })
@@ -136,12 +134,12 @@ func TestFileIndentation(t *testing.T) {
 
 		m.focus = onMain
 	}
-	status := func() string { s, _ := m.statusLine(m.w); return ansi.Strip(s) }
+	spaces := indent{"space", 2}
 
 	open(yml)
 
-	if s := status(); !strings.Contains(s, "Spaces: 2") || tabW != 2 {
-		t.Fatalf("a.yml: %q, tab width %d", s, tabW)
+	if m.pv.ind != spaces || tabW != 2 {
+		t.Fatalf("a.yml: %+v, tab width %d", m.pv.ind, tabW)
 	}
 
 	m.pv.gotoLine(m, 1, 0)
@@ -153,21 +151,21 @@ func TestFileIndentation(t *testing.T) {
 
 	open(goFile)
 
-	if s := status(); !strings.Contains(s, "Tab Size: 4") || tabW != 4 || string(m.pv.plain[1]) != "    b()" {
-		t.Fatalf("a.go: %q, tab width %d, %q", s, tabW, string(m.pv.plain[1]))
+	if m.pv.ind != (indent{style: "tab"}) || tabW != 4 || string(m.pv.plain[1]) != "    b()" {
+		t.Fatalf("a.go: %+v, tab width %d, %q", m.pv.ind, tabW, string(m.pv.plain[1]))
 	}
 
 	mustWrite(t, goFile, "func a() {\n  c()\n}\n") // an agent's edit reloads it
 	fire(m, m.pv.load(m))
 
-	if s := status(); !strings.Contains(s, "Spaces: 2") {
-		t.Fatalf("after a reload: %q", s)
+	if m.pv.ind != spaces {
+		t.Fatalf("after a reload: %+v", m.pv.ind)
 	}
 
 	open(yml) // back to a.yml: its own again
 
-	if s := status(); !strings.Contains(s, "Spaces: 2") || tabW != 2 {
-		t.Fatalf("a.yml again: %q, tab width %d", s, tabW)
+	if m.pv.ind != spaces || tabW != 2 {
+		t.Fatalf("a.yml again: %+v, tab width %d", m.pv.ind, tabW)
 	}
 
 	checkWidths(t, m)

@@ -531,32 +531,24 @@ func plainRun(s string) (n, cells int) {
 	return i, cells
 }
 
-// framedBoxText is the cell of a framedBox its text starts at.
-const framedBoxText = 3
+// fieldText is the cell a field's text starts at, after its lead.
+func fieldText(lead string) int { return 2 + len([]rune(lead)) + b2i(lead != "") }
 
-// framedBox is a text box w cells wide in one thin frame, VS Code's input
-// with input.border, in the accent while it has the keyboard: three rows.
-func framedBox(in *textBox, w int, focused, dark bool) []string {
-	edge := fg(pal.inputBorder)
-	if focused {
-		edge = fg(pal.accent)
+// field is a panel's text box, one row w cells wide: its lead, the text and
+// right on the input's own background, one column in from the panel's sides.
+func field(in *textBox, w int, lead string, dark bool, right ...seg) string {
+	tw := w - fieldText(lead) - segsWidth(right) - 2
+	if tw < 1 {
+		return blank(w)
 	}
 
-	side, field := edge.Background(pal.inputBg), max(w-6, 1)
-
 	in.SetStyles(inputStyles(dark))
-	in.SetWidth(field)
-	text := ansi.Truncate(realCaret(in.View()), field, "")
-	text = underBg(" "+text+blank(field-ansi.StringWidth(text))+" ", pal.inputBg) // the input leaves its caret cell, and the cells after its resets, bare
+	in.SetWidth(tw)
+	text := ansi.Truncate(realCaret(in.View()), tw, "")
 
-	return []string{frameLine(w, "▁", edge), " " + side.Render("▏") + text + side.Render("▕") + " ", frameLine(w, "▔", edge)}
-}
+	left := []seg{sg(blank(1)+lead+blank(fieldText(lead)-2-len([]rune(lead))), dim), sgOwn(underBg(text, pal.inputBg), plain)} // the input leaves its caret cell, and the cells after its resets, bare
 
-// frameLine is the row above (▁) or below (▔) an input box whose ▏ edge
-// sits at column 1 and whose ▕ one cell before the row's end: with the edges
-// it frames the box in one thin line, as VS Code's input.border does.
-func frameLine(w int, glyph string, st lipgloss.Style) string {
-	return blank(1) + renderText(st, strings.Repeat(glyph, max(w-2, 0))) + blank(min(w, 1))
+	return " " + row(w-2, pal.inputBg, left, append(slices.Clone(right), sg(" ", plain))...) + " "
 }
 
 // hoverBox puts pre-styled lines in a box by the mouse, under the pointer, or
@@ -567,14 +559,15 @@ func (m *Model) hoverBox(lines []string) (box []string, x, y int) {
 		iw = max(iw, ansi.StringWidth(l)+2)
 	}
 
-	side := dim.Render("│")
-	box = append(box, dim.Render("╭"+strings.Repeat("─", iw)+"╮"))
+	f := frameOf(false, nil)
+	side := renderText(f.st, f.side)
+	box = append(box, f.titled(m, iw+2, "", seg{}))
 
 	for _, l := range lines {
 		box = append(box, side+row(iw, nil, []seg{sg(" "+l, plain)})+side)
 	}
 
-	box = append(box, dim.Render("╰"+strings.Repeat("─", iw)+"╯"))
+	box = append(box, f.bottom(iw+2))
 
 	x, y = max(min(m.mouseX+2, m.w-iw-2), 0), m.mouseY+1
 	if y+len(box) > m.panelH() { // above the pointer instead, over the frame's bottom edge from the status bar
@@ -603,6 +596,16 @@ func chevron(open bool) string {
 	}
 
 	return icTwistyR.s() + " "
+}
+
+// foldSeg is the first cell of a heading that folds: its chevron while it is
+// folded or under the mouse, blank otherwise.
+func foldSeg(open, hovered bool) seg {
+	if open && !hovered {
+		return sg(" ", plain)
+	}
+
+	return sg(strings.TrimSpace(chevron(open)), dim)
 }
 
 // guides is a tree's active indent guide, VS Code's: lit at level lit on the
@@ -1230,6 +1233,9 @@ func (t *ptree) sortedFiles() []string {
 	return files
 }
 
+// filterLead stands before the text of a panel's filter: the key that opens it.
+const filterLead = "/"
+
 // filter is a view's Ctrl+F query line, shown under the view header.
 type filter struct {
 	input   textBox
@@ -1239,8 +1245,8 @@ type filter struct {
 
 func newFilter() filter {
 	f := filter{input: newTextBox()}
-	f.input.Prompt = "/ "
-	f.input.Placeholder = "filter · esc clears"
+	f.input.Prompt = ""
+	f.input.Placeholder = "Filter"
 
 	return f
 }
@@ -1344,7 +1350,7 @@ func wordsScore(q, s string) int {
 }
 
 // recentGroup is the heading of the files quick open lists first.
-const recentGroup = "recently opened"
+const recentGroup = "Recently opened"
 
 // modal is the single overlay: a menu (items), a filterable picker
 // (items + filter), or a prompt (input + submit).
@@ -1399,36 +1405,10 @@ type modal struct {
 	caret     [2]string               // the input line as drawn and with the terminal's caret
 	roles     map[roleKey]*roles      // the escapes its rows' styles are drawn with
 	icons     map[iconKey]part        // and its files' icons
-	tabsDrawn struct {                // the tabs as drawn
-		tab, look int
-		s         string
-	}
 	// itemsW is the widest of wOf's rows: items, measured once per slice
 	// (a rebuild makes a new one), not on every frame.
 	wOf    []item
 	itemsW int
-}
-
-// choices draws options in a row, a segmented control: the chosen one bold
-// on a background, the selection's while the row has the keyboard, the
-// rest dim. xs are where each starts, for a click.
-func choices(opts []string, sel int, focused bool) (segs []seg, xs []int) {
-	at := 0
-
-	for i, o := range opts {
-		st := dim
-		if i == sel {
-			st = bold.Background(ifElse(focused, pal.selBg, pal.hoverBg))
-			if focused && pal.selFg != nil {
-				st = st.Foreground(pal.selFg)
-			}
-		}
-
-		segs, xs = append(segs, sgOwn(" "+o+" ", st)), append(xs, at)
-		at += ansi.StringWidth(o) + 2
-	}
-
-	return segs, xs
 }
 
 // formBox is a form a modal holds instead of a list, drawing itself and
@@ -1909,23 +1889,23 @@ func (md *modal) dialogBody(iw int) (msg []string, hints [][]string, hintH int) 
 }
 
 func newPicker(title string, items []item) *modal {
-	md := &modal{title: title, items: items, filter: true, x: -1, input: modalInput()}
+	md := &modal{title: title, items: items, filter: true, x: -1, input: modalInput(icSearch.s() + " ")}
 	md.refilter()
 
 	return md
 }
 
 func newPrompt(title, value string, submit func(m *Model, v string) tea.Cmd) *modal {
-	md := &modal{title: title, submit: submit, x: -1, input: modalInput()}
+	md := &modal{title: title, submit: submit, x: -1, input: modalInput("")}
 	md.input.SetValue(value)
 	md.input.CursorEnd()
 
 	return md
 }
 
-func modalInput() textBox {
+func modalInput(prompt string) textBox {
 	in := newTextBox()
-	in.Prompt = "› "
+	in.Prompt = prompt
 	st := in.Styles()
 	st.Cursor.Blink = false // as inputStyles'
 	// A completion's rest in the placeholder's color: bubbles' ANSI 240 passes for typed text on a light theme.
@@ -2267,6 +2247,45 @@ func (md *modal) jump(s string, rows int) {
 
 func (md *modal) hasInput() bool { return md.filter || md.submit != nil }
 
+// head is how many rows stand over the box's list: its edge and the query, in
+// the middle of the screen with a blank row before it and a rule after.
+func (md *modal) head() int {
+	n := 1 + b2i(md.hasInput())
+	if md.x < 0 {
+		n += 1 + b2i(md.filter)
+	}
+
+	return n
+}
+
+// feet is how many rows stand under the list: the selected item's detail and
+// the rule over it, the box's keys and a blank row before them, its edge.
+func (md *modal) feet() int { return 1 + 2*b2i(md.foot) + 2*b2i(md.x < 0) }
+
+// keysHint names the keys of a box in the middle of the screen.
+func (md *modal) keysHint() string {
+	switch {
+	case md.hints != "":
+		return md.hints
+	case md.submit != nil:
+		return "⏎ ok  esc cancel"
+	case slices.ContainsFunc(md.items, func(it item) bool { return it.run != nil }):
+		return "⏎ choose  esc close"
+	}
+
+	return "esc close"
+}
+
+// titleTabs are a picker's kinds as the tabs of its frame's top edge.
+func (md *modal) titleTabs(w int) []frameTab {
+	tabs := make([]frameTab, len(md.tabs))
+	for i, t := range md.tabs {
+		tabs[i] = frameTab{i: i, name: t, mark: " ", active: i == md.tab}
+	}
+
+	return layTabsOut(tabs, tabRoom(w))
+}
+
 // dims reports whether the frame under the box goes dim: a box in the middle
 // of the screen, not one at the thing it acts on, nor one that previews in
 // that frame (Go to Line, a theme).
@@ -2295,7 +2314,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 			return x0 + (x1-x0-w)/2, (m.h - h) / 2, w, h, 0
 		}
 
-		return x0 + (x1-x0-w)/2, m.mainY() + m.headH() + m.stripH(), w, h, 0
+		return x0 + (x1-x0-w)/2, m.mainY(), w, h, 0
 	}
 
 	if md.dialog {
@@ -2313,7 +2332,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 
 		w = min(max(min(w+4, 64), row+4), x1-x0-2) // a cell's gap each side of the buttons
 		msg, _, hintH := md.dialogBody(w - 2)
-		h = len(msg) + hintH + 4
+		h = len(msg) + hintH + 4 + b2i(md.x < 0)
 		// ponytail: taller than the terminal clips the bottom, buttons and all; scroll the message if one ever does.
 		if md.x < 0 {
 			return max(x0+(x1-x0-w)/2, x0), max((m.h-h)/2, 0), w, h, 0
@@ -2346,9 +2365,14 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 		}
 	}
 
+	if md.x < 0 {
+		w = max(w, strWidth(md.keysHint())+12) // three blanks between two, not two
+	}
+
 	md.w = max(md.w, w)
 	w = min(md.w, x1-x0-2)
-	maxRows := max(m.h-6, 1)
+	around := md.head() + md.feet()
+	maxRows := max(m.h-around-2, 1)
 
 	rows = min(len(md.disp), maxRows)
 	if md.filter { // at least 8 rows unless it fits, at most half the screen; it does not shrink while typing, so it stays put
@@ -2361,15 +2385,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 		rows = 0
 	}
 
-	h = rows + 2
-	if md.hasInput() {
-		h++
-	}
-
-	if md.foot {
-		h += 2
-	}
-
+	h = rows + around
 	x = min(md.x, x1-w)
 
 	switch {
@@ -2498,53 +2514,39 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 		return strings.Split(md.dialogView(iw), "\n"), x, y
 	}
 
-	title := ""
-	if md.title != "" {
-		title = bold.Render(" " + md.title + " ")
+	mid := md.x < 0
+	f := frameOf(mid, nil)
+	side := renderText(f.st, f.side)
+	lines := make([]string, 0, h)
+
+	var note seg
+	if md.note != "" {
+		note = sg(" "+md.note+" ", dim)
 	}
 
 	if md.tabs != nil {
-		if md.tabsDrawn.tab != md.tab || md.tabsDrawn.look != lookGen || md.tabsDrawn.s == "" {
-			var b strings.Builder
-
-			segs, _ := choices(md.tabs, md.tab, true)
-			for _, s := range segs {
-				b.WriteString(s.st.Render(s.s))
-			}
-
-			md.tabsDrawn.tab, md.tabsDrawn.look, md.tabsDrawn.s = md.tab, lookGen, " "+b.String()
-		}
-
-		title = md.tabsDrawn.s
+		lines = append(lines, f.top(m, w, md.titleTabs(w), note))
+	} else {
+		lines = append(lines, f.titled(m, w, md.title, note))
 	}
 
-	right, tw := "", 0
-	// Text's count, left out where it would cut the tabs.
-	if nw := ansi.StringWidth(md.note) + 2; md.note != "" && (md.tabs == nil || ansi.StringWidth(title)+nw <= iw) {
-		right, tw = dim.Render(" "+md.note+" "), nw
+	if mid {
+		lines = append(lines, side+blank(iw)+side)
 	}
-
-	title = ansi.Truncate(title, max(iw-tw, 0), "…")
-
-	// A menu at the pointer has square corners, as an editor's context menu;
-	// a centered picker keeps the round ones.
-	tl, tr, bl, br := "╭", "╮", "╰", "╯"
-	if md.x >= 0 && !md.hasInput() {
-		tl, tr, bl, br = "┌", "┐", "└", "┘"
-	}
-
-	top := dim.Render(tl) + title + dim.Render(strings.Repeat("─", max(iw-tw-ansi.StringWidth(title), 0))) + right
-	lines := []string{top + dim.Render(tr)}
-	side := dim.Render("│")
 
 	if md.hasInput() {
-		md.input.SetWidth(iw - 3)
+		md.input.SetWidth(iw - 2 - strWidth(md.input.Prompt)) // a blank before it, its caret after
 
 		if v := md.input.View(); md.caret[0] != v { // the caret found once while the line stays
 			md.caret = [2]string{v, realCaret(v)}
 		}
 
-		lines = append(lines, side+fit(md.caret[1], iw)+side)
+		lines = append(lines, side+" "+fit(md.caret[1], iw-1)+side)
+	}
+
+	rule := renderText(fg(pal.indentGuide), strings.Repeat("─", iw))
+	if mid && md.filter {
+		lines = append(lines, side+rule+side)
 	}
 
 	md.rowsDrawn.frame()
@@ -2570,7 +2572,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 			}
 
 			if i+1 < len(md.disp) && md.disp[i+1].more != nil || i > 0 && md.disp[i-1].part { // between items with more rows, as Usage rules its accounts apart
-				return " " + fg(pal.tabBorder).Render(strings.Repeat("╌", max(rw-2, 0))) + " "
+				return " " + fg(pal.whitespace).Render(strings.Repeat("╌", max(rw-2, 0))) + " "
 			}
 
 			return dim.Render(strings.Repeat("─", rw))
@@ -2605,18 +2607,19 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 			detail = md.disp[md.l.sel].detail
 		}
 
-		lines = append(lines, dim.Render("├"+strings.Repeat("─", iw)+"┤"), side+fit(dim.Render(" "+detail), iw)+side)
+		lines = append(lines, side+rule+side, side+fit(dim.Render(" "+detail), iw)+side)
 	}
 
-	edge := strings.Repeat("─", iw)
-	if md.hints != "" && iw > 6 { // the keys in the bottom edge, as the preview's footer drops them
-		h := ansi.Truncate(fitHints(md.hints, iw-4), iw-4, "…")
-		edge = "─ " + h + " " + strings.Repeat("─", iw-3-ansi.StringWidth(h))
+	if mid {
+		lines = append(lines, side+blank(iw)+side, side+hintRow(md.keysHint(), iw)+side)
 	}
 
-	lines = append(lines, dim.Render(bl+edge+br))
+	return append(lines, f.bottom(w)), x, y
+}
 
-	return lines, x, y
+// hintRow is a box's last row, its keys.
+func hintRow(hints string, w int) string {
+	return row(w, nil, append([]seg{sg(" ", plain)}, keySegs(hints, w-2)...))
 }
 
 // boxRowKey is what an item's row in a box hangs on.
@@ -2914,8 +2917,13 @@ func (md *modal) itemRowSegs(it *item, sel bool, rw int) string {
 // the focused one in the button color: what ⏎ runs.
 func (md *modal) dialogView(iw int) string {
 	msg, hints, hintH := md.dialogBody(iw)
-	side := dim.Render("│")
-	lines := []string{dim.Render("╭" + strings.Repeat("─", iw) + "╮")}
+	f := frameOf(md.x < 0, nil)
+	side := renderText(f.st, f.side)
+	lines := []string{renderText(f.st, f.tl+strings.Repeat(f.line, iw)+f.tr)}
+
+	if md.x < 0 {
+		lines = append(lines, side+blank(iw)+side)
+	}
 
 	for _, l := range msg {
 		lines = append(lines, side+fit(" "+bold.Render(l), iw)+side)
@@ -2954,8 +2962,7 @@ func (md *modal) dialogView(iw int) string {
 		at = xs[k] + ansi.StringWidth(labels[k]) + 2
 	}
 
-	lines = append(lines, side+strings.Repeat(" ", iw)+side, side+fit(b.String(), iw)+side,
-		dim.Render("╰"+strings.Repeat("─", iw)+"╯"))
+	lines = append(lines, side+blank(iw)+side, side+fit(b.String(), iw)+side, f.bottom(iw+2))
 
 	return strings.Join(lines, "\n")
 }
@@ -3229,10 +3236,7 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	top := y + 1
-	if md.hasInput() {
-		top++
-	}
+	top := y + md.head()
 
 	switch msg.(type) {
 	case tea.MouseMotionMsg: // the row under the mouse is the selection, like a GUI menu
@@ -3249,16 +3253,14 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 
-		if _, xs := choices(md.tabs, md.tab, true); mo.Y == y { // a tab in the title row, after "╭ "
-			for i, t := range md.tabs {
-				if at := x + 2 + xs[i]; mo.X >= at && mo.X < at+ansi.StringWidth(t)+2 {
-					return md.setTab(m, i)
-				}
+		if md.tabs != nil && mo.Y == y {
+			if t, _ := tabAt(md.titleTabs(w), mo.X-x-firstTab); t != nil {
+				return md.setTab(m, t.i)
 			}
 		}
 
-		if md.hasInput() && mo.Y == y+1 {
-			m.clickBox(&md.input, mo.X-x-1) // past the frame's side
+		if md.hasInput() && mo.Y == y+1+b2i(md.x < 0) {
+			m.clickBox(&md.input, mo.X-x-2) // past the frame's side and a blank
 			return nil
 		}
 

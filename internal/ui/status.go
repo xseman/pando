@@ -1,0 +1,333 @@
+package ui
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/xseman/pando/internal/proto"
+)
+
+// statusItem is a piece of the status bar, a blank at either end of it.
+type statusItem struct {
+	segs []seg
+	tip  string
+	run  func(m *Model) tea.Cmd // what a click on it does, nil for nothing
+}
+
+func (it *statusItem) width() int { return segsWidth(it.segs) }
+
+// statusLine is the bottom row, w cells wide, and the cells a click acts on:
+// the project and its branch, then under the main area what just happened or
+// the keys of the panel with the keyboard, and at the right end what needs a
+// look elsewhere. Where they do not all fit the plan's limits go first, then
+// the last keys.
+func (m *Model) statusLine(w int) (string, []rowAction) {
+	left, right := m.statusLeft(), m.statusRight()
+
+	at := 0
+	for i := range left {
+		at += left[i].width()
+	}
+
+	if _, c := m.layout(); c.x > 0 {
+		at = max(at, c.x)
+	}
+
+	room := func() int {
+		n := w - at - 2 // a blank before the middle and one after
+		for i := range right {
+			n -= right[i].width() + 1
+		}
+
+		return n
+	}
+
+	note, noteRun := m.statusNote()
+
+	need := segsWidth(note)
+	if note == nil {
+		need = segsWidth(keySegs(firstHints(m.hints(), 2), w))
+	}
+
+	if i := slices.IndexFunc(right, func(it statusItem) bool { return it.tip == usageTip }); i >= 0 && room() < need {
+		right = slices.Delete(right, i, i+1)
+	}
+
+	mid := statusItem{segs: note, run: noteRun, tip: ifElse(noteRun != nil, "Show Last Error", "")}
+	if note == nil {
+		mid.segs = keySegs(m.hints(), room())
+	}
+
+	var (
+		segs  []seg
+		zones []rowAction
+		x     int
+	)
+
+	put := func(at int, it statusItem) {
+		segs = append(segs, sg(blank(at-x), plain))
+		x = at
+
+		over := it.tip != "" && m.mouseY == m.h-1 && m.mouseX >= x && m.mouseX < x+it.width()
+		if over {
+			m.tip = it.tip
+		}
+
+		if it.run != nil {
+			zones = append(zones, rowAction{x: x, w: it.width(), run: it.run})
+		}
+
+		for _, s := range it.segs {
+			if over && it.run != nil { // lit as a button under the mouse
+				s = sgOwn(s.s, s.st.Background(pal.keycapBg))
+			}
+
+			segs = append(segs, s)
+			x += ansi.StringWidth(s.s)
+		}
+	}
+
+	for _, it := range left {
+		put(x, it)
+	}
+
+	mid.segs = cutSegs(mid.segs, room())
+	put(at+1, mid)
+
+	end := w
+	for i := range right {
+		end -= right[i].width() + 1
+	}
+
+	for _, it := range right {
+		put(max(end, x), it)
+		end = x + 1
+	}
+
+	return row(w, pal.barBg, segs), zones
+}
+
+// statusLeft is where the work is: the instance when it is a named one, the
+// project, and its branch with what sync would move. A narrow screen leaves
+// the room to the rest.
+func (m *Model) statusLeft() []statusItem {
+	var out []statusItem
+
+	if n := m.st.Instance; n != "" { // as VS Code's remote indicator; its tip says how to open it again
+		st := lipgloss.NewStyle().Foreground(pal.badgeFg).Background(pal.badgeBg)
+		out = append(out, statusItem{segs: []seg{sgOwn(" "+n+" ", st)}, tip: "Instance  pando --instance " + n})
+	}
+
+	if m.narrow() || m.ws == "" {
+		return out
+	}
+
+	out = append(out, statusItem{[]seg{sg(" "+m.projectName()+" ", bold)}, "Open Project…", (*Model).projectPicker})
+
+	root := m.scm.root()
+	if root == "" {
+		return out
+	}
+
+	st := m.scm.status[root]
+	branch := headLabel(st)
+
+	out = append(out, statusItem{
+		[]seg{sg(" "+icBranch.s()+" "+ansi.Truncate(branch, 32, "…")+" ", dim)},
+		"Checkout Branch/Tag…  " + branch, func(m *Model) tea.Cmd { return m.scm.branchPicker(m) },
+	})
+
+	if n := moves(st); n != "" {
+		out = append(out, statusItem{[]seg{sg(n+" ", dim)}, "Synchronize Changes  S in Changes", func(m *Model) tea.Cmd { return m.scm.sync(m) }})
+	}
+
+	return out
+}
+
+// statusNote is what stands over the keys for a while: the message that just
+// came, an error's opening the whole of it, a commit or a push still running,
+// the problem under the cursor; nil for none.
+func (m *Model) statusNote() ([]seg, func(m *Model) tea.Cmd) {
+	if m.msg != "" && time.Since(m.msgAt) < 5*time.Second {
+		if m.msgErr {
+			return []seg{sg(m.msg, fg(pal.errc))}, (*Model).showFailure
+		}
+
+		return []seg{sg(m.msg, fg(pal.ok))}, nil
+	}
+
+	if m.scm.slow() {
+		return []seg{sg(m.scm.busy+"…", dim)}, nil
+	}
+
+	if m.focus == onMain && m.showsPreview() {
+		if pr := m.pv.probAtCursor(); pr != nil {
+			g, st := sevMark(pr.sev)
+
+			return []seg{sg(g+" ", st), sg(pr.msg, dim)}, nil
+		}
+	}
+
+	return nil, nil
+}
+
+// cutSegs are ss cut to w cells, the cut marked.
+func cutSegs(ss []seg, w int) []seg {
+	for i, s := range ss {
+		if sw := ansi.StringWidth(s.s); sw > w {
+			ss[i].s = ansi.Truncate(s.s, max(w, 0), "…")
+			return ss[:i+1]
+		}
+
+		w -= ansi.StringWidth(s.s)
+	}
+
+	return ss
+}
+
+// usageTip names the plan's limits in the status bar.
+const usageTip = "Usage"
+
+// statusRight is what needs a look elsewhere: a drop on its way to a host,
+// no language server for the file, an update, the plan's limits, a profile
+// with room, and the session waiting longest.
+func (m *Model) statusRight() []statusItem {
+	var out []statusItem
+
+	if up := m.up; up != nil { // a click cancels it
+		done := min(up.sent.Load(), up.total)
+		bar := 10 * done / max(up.total, 1)
+		text := fmt.Sprintf(" sending %s to %s %s%s %.1f / %.1f MB ✕ ", up.what, up.host, strings.Repeat("▰", int(bar)), strings.Repeat("▱", 10-int(bar)), float64(done)/(1<<20), float64(up.total)/(1<<20))
+		out = append(out, statusItem{[]seg{sg(text, dim)}, "Cancel", func(*Model) tea.Cmd {
+			up.stop()
+
+			return nil
+		}})
+	}
+
+	if f, ok := m.diagFailed[m.pv.path]; ok && m.showsPreview() && m.pv.kind == pvFile { // no problems shown is not none
+		out = append(out, statusItem{[]seg{sg(" ⚠ no diagnostics ", fg(pal.warn))}, f.server + ": " + firstLine(f.err.Error()), func(m *Model) tea.Cmd {
+			m.failed = &failure{f.server + " failed", "", f.err.Error()}
+			return m.showFailure()
+		}})
+	}
+
+	if chip, run := m.updateChip(); chip != nil {
+		out = append(out, statusItem{chip, map[string]string{"available": "Install pando v" + m.upd.Latest, "ready": "Restart to Update"}[m.upd.State], run})
+	}
+
+	if chip, agent := m.usageChip(); chip != nil {
+		out = append(out, statusItem{chip, usageTip, (*Model).toggleUsage})
+
+		if to, ok := m.offerChip(agent); ok {
+			out = append(out, statusItem{
+				[]seg{sg(" use "+to.Name+" ", fg(pal.attention))},
+				"Use " + agent + " " + to.Name + " for new sessions",
+				func(m *Model) tea.Cmd { return m.useProfile(to) },
+			})
+		}
+	}
+
+	if s, more := m.nextUp(); s != nil {
+		glyph, c := sessionGlyph(*s)
+
+		text := " " + glyph + ansi.Truncate(fullName(*s), 24, "…") + " "
+		if more > 0 {
+			text += "+" + strconv.Itoa(more) + " "
+		}
+
+		st := lipgloss.NewStyle().Foreground(ifElse(pal.light, hex("#ffffff"), hex("#0b0c0c"))).Background(c).Bold(true)
+		out = append(out, statusItem{[]seg{sgOwn(text, st)}, "Go to the next one waiting  alt+a", (*Model).nextAlarm})
+	}
+
+	return out
+}
+
+// nextUp is the session alt+a goes to and how many wait after it, nil when
+// none does but the one on screen.
+func (m *Model) nextUp() (s *proto.Session, more int) {
+	q := m.alarms()
+	i := slices.IndexFunc(q, func(s proto.Session) bool { return s.ID == m.sess })
+
+	if more = len(q) - 1 - b2i(i >= 0); more < 0 {
+		return nil, 0
+	}
+
+	return &q[(i+1)%len(q)], more
+}
+
+// hints are the keys worth knowing where the keyboard is, "key does" two
+// blanks apart, the ones worth most first.
+func (m *Model) hints() string {
+	switch {
+	case m.focus == onSide:
+		return m.sideHints()
+	case m.focus == onPanel && m.ptab == ptProblems:
+		return "⏎ open  o open and stay  ^⇧↑ maximize  esc back"
+	case m.focus == onPanel:
+		return "^` close the terminal  ^⇧` new shell  ^⇧↑ maximize  ^] next panel"
+	case m.showsPreview():
+		return m.pv.hints(m)
+	case m.showsSession() && m.narrow(): // the sessions are not on screen
+		return "alt+t sessions  alt+e files  alt+g changes  ^p anything"
+	case m.showsSession():
+		return "alt+e files  alt+g changes  alt+t sessions  alt+a next waiting  ^p anything"
+	}
+
+	return "n new session  ^p anything  ? keys"
+}
+
+// sideHints are hints with the keyboard in the panel on the left.
+func (m *Model) sideHints() string {
+	switch v := m.side; {
+	case m.filters[v].editing:
+		return "⏎ to the list  esc clear"
+	case v == viewGit && m.scm.input.Focused():
+		return "⏎ commit  ⇧⏎ new line  ↑ last message  esc to the list"
+	case v == viewSearch && m.sr.editing():
+		return "⏎ search  ↓ results  alt+c case  alt+w word  alt+r regex  ^i files  esc back to the tree"
+	case v == viewSearch:
+		return "⏎ open  ↑ query  alt+c case  alt+w word  alt+r regex  esc back to the tree"
+	case v == viewGit && m.scm.count() == 0:
+		return "S push and pull  H history  B branches  c message  esc back"
+	case v == viewGit:
+		return m.scm.rowHints() + "  c message  C commit  H history  / filter  esc back"
+	case v == viewFiles:
+		return "⏎ open  n new file  R rename  / filter  esc back"
+	}
+
+	return "⏎ open  n new session  w new worktree  a add project  / filter  esc back"
+}
+
+// firstHints are the first n of hints.
+func firstHints(hints string, n int) string {
+	hs := strings.Split(hints, "  ")
+
+	return strings.Join(hs[:min(n, len(hs))], "  ")
+}
+
+// keySegs draws hints in w cells, three blanks apart, the keys bold; the ones
+// that do not fit are left out whole (fitHints).
+func keySegs(hints string, w int) []seg {
+	hs := strings.Split(fitHints(strings.ReplaceAll(hints, "  ", "   "), w), "   ")
+
+	segs := make([]seg, 0, 3*len(hs))
+
+	for i, h := range hs {
+		if i > 0 {
+			segs = append(segs, sg("   ", dim))
+		}
+
+		key, does, _ := strings.Cut(h, " ")
+		segs = append(segs, sg(key, bold), sg(" "+does, dim))
+	}
+
+	return segs
+}

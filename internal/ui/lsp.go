@@ -204,6 +204,15 @@ func (m *Model) lspCommand(path string) (lang string, argv []string) {
 	return serverFor(m.st.Settings.LSP, path)
 }
 
+// hasServer reports a language server for a file: lspCommand for what asks
+// with every frame.
+func (m *Model) hasServer(path string) bool {
+	host, _ := proto.SplitHost(path)
+	_, argv := entryFor(m.st.Settings.LSP, defaultServers, path)
+
+	return host == "" && len(argv) > 0
+}
+
 // serverFor is lspCommand with [lsp] given, for a tea.Cmd: it stats its way
 // to a project's TypeScript.
 func serverFor(cfg map[string][]string, path string) (lang string, argv []string) {
@@ -309,6 +318,16 @@ func nearestTS(path string) string {
 // LSP language id, falling back to pando's own defaults. [lsp] and [format]
 // are configured the same way, so they look one up the same way.
 func commandFor(table, fallback map[string][]string, path string) (lang string, argv []string) {
+	if lang, argv = entryFor(table, fallback, path); len(argv) > 0 {
+		argv = localBin(path, argv)
+	}
+
+	return lang, argv
+}
+
+// entryFor is commandFor as it is written in the table, without a look at
+// the disk.
+func entryFor(table, fallback map[string][]string, path string) (lang string, argv []string) {
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 	if lang = lsp.LanguageOf(path); lang == "" {
 		lang = ext
@@ -317,7 +336,7 @@ func commandFor(table, fallback map[string][]string, path string) (lang string, 
 	for _, t := range []map[string][]string{table, fallback} {
 		for _, key := range []string{ext, lang} {
 			if argv, ok := t[key]; ok && len(argv) > 0 {
-				return lang, localBin(path, argv)
+				return lang, argv
 			}
 		}
 	}
@@ -579,14 +598,10 @@ func groupOf(kind string) int {
 	return len(actionGroups) - 1
 }
 
-// lightbulb is where the code action menu opens: under the cursor's line, as
-// VS Code opens its own.
-// The row is counted in panel rows, the space a modal is placed in; a border
-// shifts both by the same row.
 // lightbulb is where a menu or a rename box opens: under the cursor's line,
-// back is how many columns left of the cursor it starts.
+// as VS Code opens its own, back columns left of the cursor.
 func (m *Model) lightbulb(back int) (x, y int) {
-	x, y = m.mainX(), m.mainY()+m.headH()+m.stripH()
+	x, y = m.mainX(), m.mainY()
 	if cx, cy, ok := m.pv.cursor(m.pvW(), m.pvH()); ok {
 		return max(x+cx-back, x), y + cy + 1
 	}

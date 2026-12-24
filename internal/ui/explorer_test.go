@@ -224,7 +224,7 @@ func TestFindInFolder(t *testing.T) {
 		t.Fatalf("Find in Folder: view=%d include=%q details=%v", v, m.sr.include.Value(), m.sr.showDetails)
 	}
 
-	press(m, "esc", "ctrl+shift+e")
+	press(m, "esc") // back to the tree, the keyboard with it
 	m.ex.l.sel = -1
 	press(m, "F")
 

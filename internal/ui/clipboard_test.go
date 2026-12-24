@@ -189,7 +189,6 @@ func TestPasteIntoFind(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "t1", Workspace: m.ws, Agent: termAgent}, Status: "idle"})
 	m.st.TermH = 10
 	m.setTermOpen(true)
-	m.resize()
 	m.focus, m.tv.term.id = onPanel, "t1"
 	paste(m, "ctrl+f")
 

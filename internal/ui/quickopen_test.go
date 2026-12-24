@@ -49,7 +49,7 @@ func TestQuickOpenTabs(t *testing.T) {
 		t.Fatalf("ctrl+p: %+v", m.modal)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "╭  All  Files  Sessions  Text  Actions ──") {
+	if out := checkWidths(t, m); !strings.Contains(out, "┏━ All ━ Files ━ Sessions ━ Text ━ Actions ━━") {
 		t.Fatalf("tabs in the title row:\n%s", out)
 	}
 
@@ -77,9 +77,8 @@ func TestQuickOpenTabs(t *testing.T) {
 		t.Fatalf("tab on to Actions, shift+tab back to Text: %d", m.modal.tab)
 	}
 
-	x, y, _, _, _ := m.modal.rect(m)
-	_, xs := choices(qoTabs, m.modal.tab, true)
-	click(m, x+2+xs[qoFiles]+1, y, tea.MouseLeft)
+	x, y, w, _, _ := m.modal.rect(m)
+	click(m, x+firstTab+m.modal.titleTabs(w)[qoFiles].x+1, y, tea.MouseLeft)
 
 	if m.modal == nil || m.modal.tab != qoFiles {
 		t.Fatalf("a click on Files: %+v", m.modal)
@@ -87,8 +86,8 @@ func TestQuickOpenTabs(t *testing.T) {
 
 	m.Update(tea.WindowSizeMsg{Width: 36, Height: 20})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "╭  All  Files  Sessions  Text  A…╮") {
-		t.Fatalf("tabs cut short on the right in a narrow box:\n%s", out)
+	if out := checkWidths(t, m); !strings.Contains(out, "┏━ Files ━ Sessions ━ Text ━") {
+		t.Fatalf("a narrow box keeps the tab in front and what fits after it:\n%s", out)
 	}
 }
 
@@ -109,13 +108,13 @@ func TestQuickOpenAll(t *testing.T) {
 
 	m.quickOpen(indexMsg{ws: m.ws, files: files}, qoAll)
 
-	if got := labels(m); !slices.Equal(got[:7], []string{"recently opened", "f03.go", "", "waiting on you", "× claude", "", "files"}) {
+	if got := labels(m); !slices.Equal(got[:7], []string{"Recently opened", "f03.go", "", "Waiting on you", "× claude", "", "Files"}) {
 		t.Fatalf("browsing All: %q", got)
 	}
 
 	press(m, "s", "h", "e", "l", "l")
 
-	if got := labels(m); !slices.Equal(got, []string{"files", "shell.txt", "", "sessions", "× " + filepath.Base(m.ws) + "  ⌂ main", "    ○ shell", "", "text"}) { // the text still searching
+	if got := labels(m); !slices.Equal(got, []string{"Files", "shell.txt", "", "Sessions", "× " + filepath.Base(m.ws) + "  ⌂ main", "    ○ shell", "", "Text"}) { // the text still searching
 		t.Fatalf("files before sessions, those under their project: %q", got)
 	}
 
@@ -132,7 +131,7 @@ func TestQuickOpenAll(t *testing.T) {
 
 	press(m, "ctrl+u", "s", "p", "l", "i", "t") // the commands with the word, not every one with its letters
 
-	if got := labels(m); !slices.Contains(got, "actions") || !slices.Contains(got, "View: Split Editor Right") || slices.Contains(got, "View: Show Explorer") {
+	if got := labels(m); !slices.Contains(got, "Actions") || !slices.Contains(got, "View: Split Editor Right") || slices.Contains(got, "View: Show Explorer") {
 		t.Fatalf("commands under a query: %q", got)
 	}
 
@@ -172,14 +171,14 @@ func TestQuickOpenText(t *testing.T) {
 		press(m, string(r))
 	}
 
-	if got := labels(m); !slices.Equal(got, []string{"files", "needle.md", "", "text"}) || m.modal.disp[3].hint != "searching…" {
+	if got := labels(m); !slices.Equal(got, []string{"Files", "needle.md", "", "Text"}) || m.modal.disp[3].hint != "searching…" {
 		t.Fatalf("while the search runs: %q", got)
 	}
 
 	press(m, "ctrl+u")
 	typeQuick(m, "needle")
 
-	want := []string{"files", "needle.md", "", "text", "needle needle", "the needle is here"}
+	want := []string{"Files", "needle.md", "", "Text", "needle needle", "the needle is here"}
 	if got := labels(m); !slices.Equal(got, want) || m.modal.disp[3].hint != "3 in 2 files" || m.modal.disp[5].hint != "notes/a.txt:2" {
 		t.Fatalf("All with text: %q", got)
 	}
@@ -192,7 +191,7 @@ func TestQuickOpenText(t *testing.T) {
 
 	press(m, "shift+tab", "shift+tab")
 
-	if out := checkWidths(t, m); !strings.Contains(out, " 3 in 2 files ╮") {
+	if out := checkWidths(t, m); !strings.Contains(out, " 3 in 2 files ━┓") {
 		t.Fatalf("Text counts at the right of the title:\n%s", out)
 	}
 
@@ -492,7 +491,7 @@ func TestQuickOpenRecentSessions(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws}, qoAll)
 
 	got = labels(m)
-	if i := slices.Index(got, "recent sessions"); i < 0 || got[i+1] != "○ shell  "+filepath.Base(m.ws)+" › main" {
+	if i := slices.Index(got, "Recent sessions"); i < 0 || got[i+1] != "○ shell  "+filepath.Base(m.ws)+" › main" {
 		t.Fatalf("All lists them too: %q", got)
 	}
 
@@ -567,7 +566,7 @@ func TestQuickOpenAllSessions(t *testing.T) {
 	typeText(m, "fix")
 
 	got := labels(m)
-	if want := []string{"sessions", "○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ fix 0", "    ○ fix 1", "    ○ fix 2", "+ 2 more"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+	if want := []string{"Sessions", "○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ fix 0", "    ○ fix 1", "    ○ fix 2", "+ 2 more"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("three sessions under their project: %q", got)
 	}
 
@@ -590,7 +589,7 @@ func TestQuickOpenAllSessions(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws}, qoAll)
 	typeText(m, filepath.Base(bare)+" dev") // with its branch: the temp dir all projects share may hold the name too
 
-	if got, want := labels(m), []string{"sessions", "· " + filepath.Base(bare) + "  ⌂ dev"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) || m.modal.l.sel != 1 {
+	if got, want := labels(m), []string{"Sessions", "· " + filepath.Base(bare) + "  ⌂ dev"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) || m.modal.l.sel != 1 {
 		t.Fatalf("a project with no session found by its name, selected: %q, sel %d", got, m.modal.l.sel)
 	}
 }
@@ -606,7 +605,7 @@ func TestQuickOpenAllRanksGroups(t *testing.T) {
 	typeText(m, "deploy")
 
 	got := labels(m)
-	if want := []string{"sessions", "○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ deploy", "", "files", "d/e/p/l/o/y.go"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+	if want := []string{"Sessions", "○ " + filepath.Base(m.ws) + "  ⌂ main", "    ○ deploy", "", "Files", "d/e/p/l/o/y.go"}; len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("the session named so before the file: %q", got)
 	}
 
@@ -617,7 +616,7 @@ func TestQuickOpenAllRanksGroups(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws, files: []string{"d/e/p/l/o/y.go", "deploy"}}, qoAll)
 	typeText(m, "deploy")
 
-	if got := labels(m); len(got) < 4 || !slices.Equal(got[:4], []string{"files", "deploy", "d/e/p/l/o/y.go", ""}) || got[4] != "sessions" || m.modal.l.sel != 1 {
+	if got := labels(m); len(got) < 4 || !slices.Equal(got[:4], []string{"Files", "deploy", "d/e/p/l/o/y.go", ""}) || got[4] != "Sessions" || m.modal.l.sel != 1 {
 		t.Fatalf("the file named so before the session: %q, sel %d", got, m.modal.l.sel)
 	}
 }
@@ -668,7 +667,7 @@ func TestQuickOpenChanged(t *testing.T) {
 
 	m.quickOpen(indexMsg{ws: m.ws, files: []string{"a.go", "b.go", "new.txt", "z.go"}}, qoAll)
 
-	if got := labels(m); !slices.Equal(got[:7], []string{"recently opened", "a.go", "", "changed", "b.go", "new.txt", ""}) || m.modal.disp[4].hint != "A" {
+	if got := labels(m); !slices.Equal(got[:7], []string{"Recently opened", "a.go", "", "Changed", "b.go", "new.txt", ""}) || m.modal.disp[4].hint != "A" {
 		t.Fatalf("browsing All: %q", got)
 	}
 }
@@ -680,7 +679,7 @@ func TestQuickOpenNames(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws, files: []string{"src/deep/x.go"}}, qoAll)
 	press(m, "x")
 
-	if out := checkWidths(t, m); !strings.Contains(out, "x.go  src/deep") || !strings.Contains(out, "╰─ ⏎ open  ⇥ tab  alt+⏎ Search") {
+	if out := checkWidths(t, m); !strings.Contains(out, "x.go  src/deep") || !strings.Contains(out, "┃ ⏎ open   ⇥ tab   alt+⏎ Search") {
 		t.Fatalf("the name, its folder and the keys:\n%s", out)
 	}
 

@@ -134,13 +134,12 @@ const (
 func newDirPicker(m *Model, title, ok, dir string, pick func(m *Model, dir string) tea.Cmd) *modal {
 	home, _ := os.UserHomeDir()
 
-	f := &dirForm{title: title, ok: ok, in: modalInput(), places: places(home, m.st.Projects), pick: pick}
-	f.in.Prompt = "❱ "
+	f := &dirForm{title: title, ok: ok, in: modalInput(""), places: places(home, m.st.Projects), pick: pick}
 	f.in.SetValue(strings.TrimSuffix(dir, "/") + "/")
 	f.in.CursorEnd()
 	f.list()
 
-	return &modal{form: f, x: -1}
+	return &modal{form: f, x: -1, mid: true}
 }
 
 // list reads the folders the path names: the directory before its last
@@ -256,18 +255,19 @@ func (f *dirForm) chosen() string {
 	return filepath.Clean(expandHome(f.in.Value()))
 }
 
-func (f *dirForm) size() (w, h, placed int) { return 72, dirListH + 6, dirListH + 6 }
+func (f *dirForm) size() (w, h, placed int) { return 72, dirListH + 7, dirListH + 7 }
 
-func (f *dirForm) lines(_ *Model, w, _ int) []string {
+func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.iw = w - 2
-	side := dim.Render("│")
-	title := ansi.Truncate(" "+f.title+" ", f.iw, "… ")
-	empty := side + strings.Repeat(" ", f.iw) + side
-	out := []string{dim.Render("╭") + bold.Render(title) + dim.Render(strings.Repeat("─", max(f.iw-ansi.StringWidth(title), 0))+"╮"), empty}
+	edge := frameOf(true, nil)
+	side := renderText(edge.st, edge.side)
+	empty := side + blank(f.iw) + side
+	out := []string{edge.titled(m, w, f.title, seg{}), empty}
 
-	f.in.SetWidth(f.iw - 4)
+	f.in.SetWidth(f.iw - 2)
 	f.in.SetStyles(boxStyles(f.in.Styles()))
-	out = append(out, side+fit(" "+realCaret(f.in.View()), f.iw)+side)
+	out = append(out, side+fit(" "+realCaret(f.in.View()), f.iw)+side,
+		side+renderText(fg(pal.indentGuide), strings.Repeat("─", f.iw))+side)
 
 	lw := f.iw - dirPlacesW - 2
 	f.top = max(min(f.top, f.sel), f.sel-dirListH+1)
@@ -304,7 +304,7 @@ func (f *dirForm) lines(_ *Model, w, _ int) []string {
 	segs, _ := f.buttonSegs()
 	out = append(out, empty, side+row(f.iw, nil, append([]seg{sg(strings.Repeat(" ", f.buttonX()), plain)}, segs...))+side)
 
-	return append(out, dim.Render("╰"+strings.Repeat("─", f.iw)+"╯"))
+	return append(out, edge.bottom(w))
 }
 
 // buttonSegs are Cancel and the primary button, the one ⏎ runs lit, and
@@ -452,7 +452,7 @@ func (f *dirForm) enterKey(m *Model) tea.Cmd {
 // keyboard, a place goes in, a folder is selected and a second click goes
 // in, a button runs.
 func (f *dirForm) click(m *Model, r, cx int) tea.Cmd {
-	switch k := r - 2; {
+	switch k := r - 3; {
 	case r == 1:
 		f.at = dirPath
 		cmd := f.in.Focus()
@@ -477,7 +477,7 @@ func (f *dirForm) click(m *Model, r, cx int) tea.Cmd {
 			f.at, f.sel = dirList, i
 		}
 
-	case r == dirListH+3:
+	case r == dirListH+4:
 		segs, xs := f.buttonSegs()
 		for i, x := range xs {
 			if x += f.buttonX(); cx >= x && cx < x+ansi.StringWidth(segs[2*i].s) {

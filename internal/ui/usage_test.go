@@ -2,7 +2,6 @@ package ui
 
 import (
 	"cmp"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -48,7 +47,6 @@ func usageModel(t *testing.T) *Model {
 		{Agent: "claude", Name: ".claude-work", Env: workEnv, Plan: "Team 5x", Note: "paused: its sign-in lapsed", Limits: []proto.Limit{{Window: "7d", Percent: 30, Resets: soon}}},
 		{Agent: "codex", Name: "default", Plan: "Free", Limits: []proto.Limit{{Window: "30d", Percent: 0, Resets: soon}}},
 	}}
-	m.resize()
 
 	return m
 }
@@ -67,7 +65,9 @@ func TestUsagePage(t *testing.T) {
 
 	out := checkWidths(t, m)
 	lines := strings.Split(out, "\n")
-	line := func(want string) string { return lines[bodyY(t, m, want)] }
+	line := func(want string) string { // inside the group's frame, its sides are not the meter's ticks
+		return ansi.Cut(lines[bodyY(t, m, want)], m.mainX(), m.mainX()+m.mainW())
+	}
 	at := func(want, sub string) int {
 		before, _, _ := strings.Cut(line(want), sub)
 		return ansi.StringWidth(before)
@@ -142,7 +142,7 @@ func TestUsagePage(t *testing.T) {
 
 // clickBody is a left click in the main area, on screen row y.
 func clickBody(m *Model, y int) {
-	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: m.mainX() + m.bord() + 6, Y: y})
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: m.mainX() + 6, Y: y})
 }
 
 // TestUsageWidths holds the page in any editor: the meters grow with it up to
@@ -165,7 +165,7 @@ func TestUsageWidths(t *testing.T) {
 		}
 
 		text := strings.Join(lines, "\n")
-		meter := strings.Count(lines[1], "━") + strings.Count(lines[1], "─") + strings.Count(lines[1], "╾")
+		meter := strings.Count(lines[0], "━") + strings.Count(lines[0], "─") + strings.Count(lines[0], "╾")
 
 		if cw > w || meter < want || strings.Contains(text, "● new sessions") != (w >= 80) {
 			t.Fatalf("in %d cells the page takes %d, its meter %d:\n%s", w, cw, meter, text)
@@ -182,10 +182,10 @@ func TestUsageOpens(t *testing.T) {
 	m.sess, m.preview = m.sessions[0].ID, false
 
 	for _, leave := range []func(){
-		func() { clickStatus(m, "claude default") },
+		func() { clickStatus(m, "week 96%") },
 		func() { press(m, "esc") },
 	} {
-		clickStatus(m, "claude default")
+		clickStatus(m, "week 96%")
 
 		if !m.showsPage(pvUsage) || m.focus != onMain {
 			t.Fatalf("a click on the limits shows %q, focus %d", m.pv.kind, m.focus)
@@ -213,35 +213,38 @@ func TestUsageOpens(t *testing.T) {
 	}
 }
 
-// TestUsageChip holds the status bar: the account new sessions start with
-// and its fullest limit, and with an offer the profile with room, which a
+// TestUsageChip holds the status bar: each window of the account new
+// sessions start with, and with an offer the profile with room, which a
 // click makes the active one.
 func TestUsageChip(t *testing.T) {
 	m := usageModel(t)
+	bar := func() string {
+		status, _ := m.statusLine(m.w)
+		return ansi.Strip(status)
+	}
 
-	status, _ := m.statusLine(m.w)
-	if !strings.Contains(ansi.Strip(status), " claude default 96% ") || strings.Contains(ansi.Strip(status), "use ") {
-		t.Fatalf("status %q", ansi.Strip(status))
+	if got := bar(); !strings.Contains(got, " 5h 40%   week 96% ") || strings.Contains(got, "use ") {
+		t.Fatalf("status %q", got)
 	}
 
 	m.onUsage(proto.Usage{Accounts: m.usage.Accounts, Offer: map[string][]string{"claude": workEnv}})
 
-	if status, _ = m.statusLine(m.w); !strings.Contains(ansi.Strip(status), " claude default 96% · use .claude-work ") {
-		t.Fatalf("status with an offer %q", ansi.Strip(status))
+	if got := bar(); !strings.Contains(got, " 5h 40%   week 96%   use .claude-work ") {
+		t.Fatalf("status with an offer %q", got)
 	}
 
 	clickStatus(m, "use .claude-work")
 
-	if !slices.Equal(m.st.Active["claude"], workEnv) {
-		t.Fatalf("active %v", m.st.Active)
+	if got := bar(); !slices.Equal(m.st.Active["claude"], workEnv) || !strings.Contains(got, " week 30% ") || strings.Contains(got, "96%") {
+		t.Fatalf("active %v, status %q", m.st.Active, got)
 	}
 
 	// A profile dropped from the config since: sessions start on the default,
 	// and the chip and the page say so.
 	m.st.Active["claude"] = []string{"CLAUDE_CONFIG_DIR=/gone"}
 
-	if status, _ = m.statusLine(m.w); !strings.Contains(ansi.Strip(status), " claude default 96% ") || !m.active(m.usage.Accounts[0]) {
-		t.Fatalf("status with a profile gone %q", ansi.Strip(status))
+	if got := bar(); !strings.Contains(got, " 5h 40%   week 96% ") || !m.active(m.usage.Accounts[0]) {
+		t.Fatalf("status with a profile gone %q", got)
 	}
 }
 
@@ -265,15 +268,11 @@ func TestProfileRoom(t *testing.T) {
 	}
 
 	v := ansi.Strip(m.View().Content)
-	if !strings.Contains(v, "├") || !strings.Contains(v, ansi.Strip(items[1].detail)) {
-		t.Fatal("the footer does not say what the selected profile runs")
-	}
-
 	// A profile is Usage's block: its name over its plan beside a row per
 	// window, 5h over 7d, the meters and shares lined up, Fable's own limit
 	// a ┃ on the 7d meter, Usage's dashed rule between two profiles. Work says why its
-	// limits are stale over the last ones, and ● marks the active one. The box ends
-	// with the last profile's rows.
+	// limits are stale over the last ones, and ● marks the active one. Under the
+	// last profile's rows a rule parts them from the footer.
 	lines := strings.Split(v, "\n")
 	cell := func(s, sub string) int {
 		before, _, _ := strings.Cut(s, sub)
@@ -281,20 +280,28 @@ func TestProfileRoom(t *testing.T) {
 	}
 
 	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "default  5h ") })
-	if at < 0 || at+6 >= len(lines) {
+	if at < 0 || at+7 >= len(lines) {
 		t.Fatalf("no default block:\n%s", v)
 	}
 
-	top := lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "╭") })]
-	box := func(l string) string { return ansi.Cut(l, cell(top, "╭")+1, cell(top, "╮")) } // the line inside the frame
+	const corner = "┏━ claude profile"
 
-	h5, d7, gap, work, plan, paused, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), box(lines[at+5]), lines[at+6]
+	top := lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, corner) })]
+	left := cell(top, corner)
+	right := left + cell(ansi.TruncateLeft(top, left, ""), "┓")
+	box := func(l string) string { return ansi.Cut(l, left+1, right) } // the line inside the frame
+
+	h5, d7, gap, work, plan, paused, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), box(lines[at+5]), box(lines[at+6])
 	if !strings.Contains(h5, " 40%    2d 2h") || !strings.Contains(d7, "Max 5x   7d ━") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
 		cell(h5, "━") != cell(d7, "━") || cell(h5, "%") != cell(d7, "%") ||
 		strings.Trim(gap, " ╌") != "" || !strings.Contains(gap, "╌") ||
 		!strings.Contains(work, "● work     7d ━") || !strings.Contains(work, " 30%") || strings.Contains(work, "lapsed") ||
-		strings.TrimSpace(plan) != "Team 5x" || strings.TrimSpace(paused) != "paused" || !strings.HasPrefix(strings.TrimSpace(rule), "├") {
+		strings.TrimSpace(plan) != "Team 5x" || strings.TrimSpace(paused) != "paused" || strings.Trim(rule, "─") != "" || !strings.Contains(rule, "─") {
 		t.Fatalf("the profiles' blocks:\n%s", strings.Join([]string{h5, d7, gap, work, plan, paused, rule}, "\n"))
+	}
+
+	if footer := box(lines[at+7]); strings.TrimSpace(footer) != ansi.Strip(items[1].detail) {
+		t.Fatalf("the footer does not say what the selected profile runs: %q", footer)
 	}
 
 	// Both of work's rows are its own: the cursor on it, they are drawn
@@ -333,22 +340,21 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("move picker %+v", m.modal)
 	}
 
-	// The session's row offers the same profiles on hover, before its flag
-	// and its ✕, as a dropdown at the pointer.
+	// The session's row menu moves it too.
 	m.modal = nil
-	rows := m.ag.rows(m)
-	sess := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
-	w := m.bodyW()
-
-	acts := m.ag.actions(m, rows[sess], w)
-	if len(acts) != 3 || acts[0].g != icProfile || acts[1].g != icFlag || acts[2].g != icClose || acts[0].x+acts[0].w != acts[1].x || acts[1].x+acts[1].w != acts[2].x {
-		t.Fatalf("a movable session's buttons %+v", acts)
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
+	offered := func() int {
+		return slices.IndexFunc(m.ag.items(m), func(it item) bool { return it.label == "Move to Profile…" })
 	}
 
-	m.mouseX, m.mouseY = 7, 4
-	acts[0].run(m)
+	at = offered()
+	if at < 0 {
+		t.Fatal("a movable session's menu has no Move to Profile")
+	}
 
-	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" || m.modal.x != 7 || m.modal.y != 5 {
+	m.ag.items(m)[at].run(m)
+
+	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" {
 		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
 	}
 
@@ -387,8 +393,8 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatal("a session with no conversation known can be moved")
 	}
 
-	if acts := m.ag.actions(m, m.ag.rows(m)[sess], w); len(acts) != 2 || acts[0].g != icFlag || acts[1].g != icClose {
-		t.Fatalf("an unmovable session's buttons %+v", acts)
+	if offered() >= 0 {
+		t.Fatal("an unmovable session's menu offers Move to Profile")
 	}
 }
 
@@ -485,7 +491,7 @@ func TestUsageTickTip(t *testing.T) {
 }
 
 // TestProfileShown: a session off its agent's default says which profile it
-// runs in, in its row and its frame's title; one on the default says nothing.
+// runs in, in its row; one on the default says nothing.
 func TestProfileShown(t *testing.T) {
 	m := usageModel(t)
 	s := &m.sessions[0]
@@ -493,8 +499,8 @@ func TestProfileShown(t *testing.T) {
 	s.Name = "mine"                                                                      // apart from the harness's own name
 	m.sess = s.ID
 
-	if got := m.profileOf(s); got != "" || strings.Contains(m.mainTitle(), "claude-work") {
-		t.Fatalf("on the default it says %q, title %q", got, m.mainTitle())
+	if got := m.profileOf(s); got != "" {
+		t.Fatalf("on the default it says %q", got)
 	}
 
 	if got := m.harnessOf(s); got != "claude · default" {
@@ -503,7 +509,6 @@ func TestProfileShown(t *testing.T) {
 
 	s.Env, m.profileOn = append(s.Env, workEnv...), nil // as a sessions message does
 	m.side, m.st.Width = viewAgents, 47
-	m.resize()
 
 	if got := m.profileOf(s); got != "work" {
 		t.Fatalf("in a config no profile names it says %q", got)
@@ -513,47 +518,40 @@ func TestProfileShown(t *testing.T) {
 		t.Fatalf("its tip says %q", got)
 	}
 
-	if !strings.HasSuffix(m.mainTitle(), " · work") {
-		t.Fatalf("title %q", m.mainTitle())
-	}
+	line := func(name string) string { // the panel's row, the tab names the session too
+		rc := m.sideRect()
 
-	line := func(name string) string {
-		for _, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
-			if strings.Contains(l, name) {
+		for _, l := range strings.Split(ansi.Strip(m.View().Content), "\n")[m.bodyTop(viewAgents):] {
+			if l = ansi.Cut(l, rc.x, rc.x+rc.w); strings.Contains(l, name) {
 				return l
 			}
 		}
 
 		return ""
 	}
-	head := filepath.Base(m.projectOf(m.ws))
 
-	if !strings.Contains(line(head), " work ") || strings.Contains(line("mine"), "work") {
-		t.Fatalf("the project's usual profile goes on its heading alone: %q, %q", line(head), line("mine"))
-	}
-
-	// Only a session off the usual one says its own, in the heading's column.
 	other := *s
 	other.ID, other.Name, other.Env = "s2", "other", nil
 	third := *s
 	third.ID, third.Name = "s3", "third"
 	m.sessions, m.profileOn = append(m.sessions, other, third), nil
 
-	if strings.Contains(line("third"), "work") || !strings.Contains(line("other"), " default ") {
-		t.Fatalf("the rows say %q and %q", line("third"), line("other"))
+	if !strings.Contains(line("mine"), " work ") || !strings.Contains(line("third"), " work ") ||
+		strings.Contains(line("other"), "default") || strings.Contains(line("other"), "work") {
+		t.Fatalf("the rows say %q, %q and %q", line("mine"), line("third"), line("other"))
 	}
 
-	end := func(l, word string) int { return ansi.StringWidth(l[:strings.LastIndex(l, word)+len(word)]) }
-	if a, b := end(line(head), " work"), end(line("other"), " default"); a != b {
-		t.Fatalf("the heading's profile ends at %d, the session's at %d", a, b)
+	// The profiles end in one column, whatever stands after them.
+	end := func(l string) int { return ansi.StringWidth(l[:strings.LastIndex(l, " work")]) }
+	if a, b := end(line("mine")), end(line("third")); a != b {
+		t.Fatalf("one profile ends at %d, the other at %d", a, b)
 	}
 
 	// A column a profile would leave a name too little room in goes without
 	// it: the tip says it.
-	m.st.Width = 32
-	m.resize()
+	m.st.Width = 24
 
-	if l := line("other"); strings.Contains(l, " d ") || strings.Contains(l, "default") {
+	if l := line("third"); l == "" || strings.Contains(l, "work") {
 		t.Fatalf("a narrow column keeps the profile: %q", l)
 	}
 
@@ -607,28 +605,6 @@ func TestUsageLines(t *testing.T) {
 
 	if strings.Count(out, "Gemini") != 1 || at(" 12% ") != at(" 40% ") || at(" 31% ") != at(" 82% ") || at(" 12% ") != at(" 82% ") {
 		t.Fatalf("a pool's lines:\n%s", out)
-	}
-}
-
-// TestUsualProfile holds the profile a project's heading says: the one most
-// of its agent sessions run in, the default where two have as many, nothing
-// of a shell's.
-func TestUsualProfile(t *testing.T) {
-	m := usageModel(t)
-	project := m.projectOf(m.ws)
-	agent := func(id string, env []string) proto.Session {
-		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "claude", Env: env, Conversation: &proto.Conversation{Agent: "claude", ID: id}}}
-	}
-	shell := proto.Session{SessionSpec: proto.SessionSpec{ID: "sh", Workspace: m.ws, Agent: "shell"}}
-
-	m.sessions = []proto.Session{shell, agent("a", workEnv), agent("b", nil)}
-	if got := m.usualProfile(project); got != "" {
-		t.Fatalf("one of each, the heading says %q", got)
-	}
-
-	m.sessions = append(m.sessions, agent("c", workEnv))
-	if got := m.usualProfile(project); got != "work" {
-		t.Fatalf("two of three in work, the heading says %q", got)
 	}
 }
 

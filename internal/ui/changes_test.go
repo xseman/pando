@@ -51,7 +51,7 @@ func longDiff(n int, at ...int) string {
 }
 
 func loadDiff(m *Model, kind, raw string) {
-	lines, plain, meta, numW := render(kind, "f.go", raw, true)
+	lines, plain, meta, numW := render(kind, m.pv.path, raw, true)
 	m.pv.onLoad(m, previewMsg{key: m.pv.id(), raw: raw, lines: lines, plain: plain, meta: meta, numW: numW})
 }
 
@@ -233,10 +233,12 @@ func TestScrollbarChangeMarks(t *testing.T) {
 		checkWidths(t, m)
 
 		b, h := m.pv.bar(m), m.pvH()
-		x, y0 := m.mainX()+m.mainW()-1, 1+m.stripH()
+		x, y0 := m.mainX()+m.mainW()-1, m.mainY()
 		marked := func(c string) bool { return strings.ContainsAny(ansi.Strip(c), "▁▂▃▄▅▆▇█▔▀▐") }
 		cell := func(y int) string { // the bar's cell: its glyph and the last SGR before it, not those the cut carries along
-			c := ansi.Cut(m.editorLines(m.mainW())[m.stripH()+1+y], m.mainW()-1, m.mainW())
+			at := m.mainX() - m.boxOf(m.cur).x + m.mainW() - 1 // within the group's frame
+			c := ansi.Cut(m.editorLines()[m.mainY()+y], at, at+1)
+
 			if g := strings.LastIndex(c, ansi.Strip(c)); g > 0 {
 				c = c[strings.LastIndex(c[:g], "\x1b["):]
 			}
@@ -298,7 +300,7 @@ func TestScrollbarMarksDense(t *testing.T) {
 	m.preview, m.focus = true, onMain
 	loadDiff(m, pvDiff, opsDiff(2000, ops))
 
-	h, x, y0 := m.pvH(), m.mainX()+m.mainW()-1, 1+m.stripH()
+	h, x, y0 := m.pvH(), m.mainX()+m.mainW()-1, m.mainY()
 	cells := m.pv.bar(m).marked(barState{}, func() []byte { k, _ := m.pv.barChanges(m); return k }(), diffMarks())
 
 	var reds int
@@ -522,8 +524,8 @@ func TestSplitCursorRow(t *testing.T) {
 
 // TestDiffCursorChange stages and reverts the whole change under a cursor
 // with no selection, its deletion with its addition, as VS Code's Stage
-// Selected Ranges does; the status bar and Go to Line count the file's
-// lines, not the diff's rows.
+// Selected Ranges does; Go to Line counts the file's lines, not the diff's
+// rows.
 func TestDiffCursorChange(t *testing.T) {
 	m := testModelSized(t, 100, 30)
 	m.pv = preview{kind: pvDiff, root: m.ws, path: "f.go", entry: git.Entry{Path: "f.go", Letter: 'M'}}
@@ -534,10 +536,6 @@ func TestDiffCursorChange(t *testing.T) {
 
 	if dels, adds := m.pv.changedLines(m); !dels[151] || !adds[151] || len(dels)+len(adds) != 2 {
 		t.Fatalf("the change under the cursor: dels %v adds %v, want line 151 both", dels, adds)
-	}
-
-	if out := checkWidths(t, m); !strings.Contains(out, "Ln 151,") {
-		t.Fatalf("the status bar counts the file's lines:\n%s", out)
 	}
 
 	_ = m.gotoLineQuery(":149") // the picker; its command is for a server's symbols

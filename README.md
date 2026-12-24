@@ -74,7 +74,7 @@ Projects → worktrees → sessions, one agent per branch. Sessions shows each o
 
 ### Review and commit in place
 
-VS Code's Source Control beside the session: diffs inline or side by side with word-level highlights, line-level staging, GitLens-style history, merge conflicts with VS Code's accept actions.
+The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, line-level staging, GitLens-style history, merge conflicts with VS Code's accept actions.
 
 [Docs →](docs/usage.md#review-and-commit)
 
@@ -130,7 +130,7 @@ Plan limits of every claude and codex sign-in, a meter per limit window. Near a 
 
 ### Editor groups
 
-Laid out like VS Code: editor groups, a bottom panel, draggable views, VS Code's themes and remappable keys.
+Sessions and files side by side in editor groups, shells in a panel under them. Everything has a key, and every key can be remapped.
 
 [Docs →](docs/usage.md#the-screen)
 
@@ -157,9 +157,9 @@ Laid out like VS Code: editor groups, a bottom panel, draggable views, VS Code's
 
 **Also in the box:**
 
-- **Explorer**: the worktree's files with git decorations.
+- **Files**: the worktree's tree with git decorations.
 - **Search**: workspace search through `rg`.
-- **Revisions**: a file's history stepped through as diffs.
+- **Revisions**: a file's history, each revision a diff.
 - **CLI and API**: JSON over a unix socket; `pando skill` prints the guide an agent reads first.
 - **Instances**: `pando --instance work` runs a separate pando.
 - **Self-update**: verified against the release's checksums, on Linux and macOS.

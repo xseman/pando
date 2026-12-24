@@ -1,12 +1,12 @@
 # Views
 
-What each sidebar view shows and does, and where its code lives. Screen
+What each view of the panel shows and does, and where its code lives. Screen
 geometry is in [02-ui-layout.md](02-ui-layout.md).
 
-Contents: [Shape](#shape) · [Explorer](#explorer) ·
-[Source Control](#source-control) · [Sessions](#sessions) ·
-[Terminal](#terminal) · [Search](#search) · [Quick open](#quick-open) ·
-[Usage](#usage) · [Pages](#pages) · [Commands](#commands)
+Contents: [Shape](#shape) · [Files](#files) · [Changes](#changes) ·
+[Sessions](#sessions) · [Terminal](#terminal) · [Search](#search) ·
+[Quick open](#quick-open) · [Usage](#usage) · [Pages](#pages) ·
+[Machines](#machines) · [Commands](#commands)
 
 ## Shape
 
@@ -19,21 +19,20 @@ key(m, k), mouse(m, msg, y) ──▶ the same rows (l.at(y) for a click)
 items(m) ──▶ context menu + command palette
 ```
 
-| View           | Key            | File          | Rows                                                      |
-| -------------- | -------------- | ------------- | --------------------------------------------------------- |
-| Explorer       | `alt+e`        | `explorer.go` | directory tree, git decorations, problems (`probDecoFor`) |
-| Source Control | `alt+g`        | `scm.go`      | message box, action button, sections                      |
-| Sessions       |                | `agents.go`   | project → worktree → session tree                         |
-| Search         | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                              |
-| Terminal       | ``ctrl+` ``    | `agents.go`   | shells under the main area                                |
+| View     | Key            | File          | Rows                                                      |
+| -------- | -------------- | ------------- | --------------------------------------------------------- |
+| Sessions | `ctrl+0`       | `agents.go`   | project → worktree → session tree                         |
+| Files    | `alt+e`        | `explorer.go` | directory tree, git decorations, problems (`probDecoFor`) |
+| Changes  | `alt+g`        | `scm.go`      | message box, what is staged, what is not                  |
+| Search   | `ctrl+shift+f` | `search.go`   | query boxes, matches by file, in the place of the tree    |
 
-A view with no key shows from its tab or the palette's Show item. Search has
-no tab: it takes the place of the files, `esc` gives it back.
+The Terminal is a panel of its own under the main area
+([Terminal](#terminal)). A row does what `⏎` does on a click; everything else
+is a key, and the menu a right click or `m` opens. `?` lists a view's keys
+(`hotkeys`), and the status row the first few. `/` or `ctrl+f` filters a list
+(`startFilter`) from a line over it.
 
-`ctrl+f` filters a list (`startFilter`) from a framed box under the header;
-Sessions' header has a search button for it.
-
-## Explorer
+## Files
 
 A host's worktree (`box:/path`) lists through its pando (`hostNodes`,
 `fs.list`): a folder's first read holds the frame for one round trip, then
@@ -49,7 +48,7 @@ rest of the menu says it is not there yet (`hostActions`). A drop of this
 machine's files (a paste of their paths, `droppedPaths`) copies them into
 the selected folder (`drop`); a host's go in one tar stream over its ssh
 connection (`sendFiles`, as a drop into its session), over `upload_limit`
-after a yes (`askSend`). One under way is in the status bar with how much
+after a yes (`askSend`). One under way is in the status row with how much
 has gone (`upload`, `send`); a click there or `esc` in a list cancels it,
 and what it began there is removed.
 
@@ -82,114 +81,98 @@ and Show Hidden Files added.
   indent guides (`renderIndentGuides: always`), in `whitespace`'s color; the
   active one, the selected open folder's or else the selection's parent's
   (`activeGuide`), in `indent_guide`'s. Every tree draws them so (`guides.at`):
-  Search, Source Control (a section's files), the references peek.
+  Search, Changes, the references peek.
 - A row without children leaves its chevron's two cells blank, VS Code's
   empty twistie, so a file sits a level right of its folder's name.
 
-## Source Control
+## Changes
 
 ```text
- SOURCE CONTROL                repo · main
- ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   input boxes framed in input_border
- ▏Message (⏎ to commit on "main")         ▕   message box
- ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔   accent while focused
-               ✓ Commit                 ▏∨    action button
- ▾ Merge Changes                       [1]   only while conflicts exist
-     main.go · both modified     src +   !
- ▾ Staged Changes                      [1]
-     api.go src                  src ↶ − A   hover actions
- ▾ Changes                             [2]
- ▾ Untracked Changes                   [1]
+  Message (⏎ commits on "main")     the message box, up to maxMsgLines (10) rows
+
+ Staged                         1
+    README.md                   M
+
+ Changes                        3
+   ▾ internal                       a tree, folders alone in one joined
+   │  ▾ ui
+   │  │   agents.go             M
+   │  │   quiet.go              U   untracked: in the same tree
 ```
 
-| Section           | Notes                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------- |
-| Merge Changes     | no discard; staging marks resolved, asks if markers remain; `UD`/`DU` ask keep or delete |
-| Staged, Changes   | Stage All and `+` leave merge entries alone                                              |
-| Changes           | a folder's `↶` runs `git checkout -- <folder>` after a dialog (`confirmDiscard`)         |
-| Untracked Changes | `↶` deletes after a dialog (`confirmDeleteUntracked`, `git.DeleteUntracked`)             |
+| Group   | Notes                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------ |
+| Merge   | only while conflicts exist; staging marks resolved, asks if markers remain; `UD`/`DU` ask which  |
+| Staged  | left out while nothing is                                                                        |
+| Changes | staging it leaves merge entries alone; `U` stages the untracked ones only                        |
 
-`d` runs the row's `↶`. Scrolled, the repository head and current section
-header stick to the top (`scmView.pinned`).
-
-The action button (`scmView.action`):
-
-| State                                    | Button                                |
-| ---------------------------------------- | ------------------------------------- |
-| merge, rebase or cherry-pick in progress | _Continue_                            |
-| anything staged, changed or conflicted   | Commit, with a `∨` menu               |
-| no upstream, but a remote                | _Publish Branch_ (`push -u`); `S` too |
-| ahead or behind                          | _Sync Changes_                        |
-| otherwise                                | muted Commit                          |
-
-A Commit with nothing staged is muted too, and a click on it does nothing.
-
-- The `∨` menu has _Commit_, _Commit (Amend)_ and _Commit & Push_.
-- Publish (`git.Publish`): one remote pushes, several open a picker. Without a
-  remote the button is not offered, here or in the status bar, and `S` warns.
-- During a merge or cherry-pick an empty box commits `MERGE_MSG`.
-- The box grows to `maxMsgLines` (10).
+- `⏎` stages or unstages the row, a folder or a group whole; `o` goes into its
+  diff, `O` into the file.
+- `d` discards after a dialog: tracked files go back to the index
+  (`confirmDiscard`), untracked ones are deleted (`confirmDeleteUntracked`,
+  `git.DeleteUntracked`). On a folder or the group both, the tracked first,
+  then a second question for the untracked.
+- The message box is there while there is something to commit, and `c` brings
+  it otherwise. `⏎` in it or `C` commits what is staged (`commitWith`), during
+  a merge, rebase or cherry-pick it continues that (`git.Continue`), an empty
+  box with git's own message; the menu has _Commit (Amend)_ and _Commit &
+  Push_. A commit, a sync or a publish under way says so in the status row.
+- `S` syncs, or publishes a branch with no upstream (`git.Publish`): one remote
+  pushes, several open a picker, none warns.
 - `↑` on the box's top line walks back through `git.Messages`, the draft
   first in `scmView.past`; `↓` on the bottom line walks forward to it.
 - `H` (`commitPicker`, `git.ReadLog`) lists the commits on HEAD. On a branch
   its first row, _Everything since `main`_, opens one diff of all its commits;
-  they come next, then the main branch's under its name. ⏎ opens a commit in
-  the transient tab, `alt+⏎` copies its hash; the list opens again on the
-  commit shown.
+  they come next, then the main branch's under its name. ⏎ goes into a commit's
+  diff in the transient tab, `alt+⏎` copies its hash; `H` there or in Changes
+  opens the list on the commit shown.
+- With several repositories each has a heading of its own over its groups.
+  Scrolled, that and the group's heading stick to the top
+  (`scmView.pinned`).
 
 ## Sessions
 
 Sessions belong to worktrees, worktrees to projects. Switching a session
-re-roots Explorer and Source Control to its worktree. The tree lists an
+re-roots Files and Changes to its worktree. The tree lists an
 agent's sessions only (`harness`: started from an `[agents]` preset other
 than `plainTerms` — shell, terminal, browser — or running one in its shell,
 `runsAgent`); a plain terminal is its tab alone, and closing that tab ends
 it (`endTerm`). The API still lists every session.
 
 ```text
-▾ ⠋ repo +⎇ New Worktree ⊙  project: most demanding session's glyph (· none), button (hover), its pin at the right end (hover, lit once pinned; before a folded one's count)
-   ⌂ main + New Session  ↺ Resume ▥    the project's own checkout, buttons (hover; ▥ Split Sessions; one that does not fit is left out)
-   ├─ ⠋ claude · fix running ⇆ ◆ ✕     ⇆ Move to Profile where it can move, ◆ flags it (f), ✕ kills it (hover)
-   │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
-   │  ∞ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
-   └─ ○ shell            3h   idle since (shortAgo); a shell running an agent says shell, other states their word
-   └─ ○ pr-737     work  2m   the profile it runs in (profileOf), only where it is not the project's usual one (usualProfile), dimmed, in a column before the status (profileSeg); left out where a name would keep under 12 cells
-   ⑂ feat/x         ✕   linked worktree, ✕ deletes it (hover)
-   ├─ ○ shell          idle   no Updated yet
-   └─ ⑂ feat/x-tests      a worktree made from it (nested), after its sessions
-      └─ ○ claude      2m
-   ▸ 2 more worktrees     the ones nothing runs in, in one row (agEmpty): a click, ⏎ or space opens it on them
-──────────────────────────  a rule over every open heading but the first (withGaps)
-▾ ○ other  ⌂ main + ↺ ⎇   work ⊙  one worktree with a session: on the heading (merged), buttons as glyphs with tips; the usual profile before the pin when it is not the default (headProfile)
-   └─ ○ shell           12m
-                          a blank, no rule; blanks sink what follows to the bottom edge (pinFolded)
-▾ 24 more projects        a dim caption over the rest (agMore), folded until opened
-▸ ◌ beratung          1   used last first, a tight list: every session asleep: not bold, no button, a session count
-     dotfiles  + ⎇       no session (bare): dimmed, no glyph, no fold, buttons as a heading holding its checkout
-▾ ◌ super.dental  ⌂ main  asleep and opened in place (opened): its sessions under it, in its place
-   └─ ◌ wails-v3         3d   asleep since, all grey
+ bakery-web                    ⌂ main    a project (headRow): bold with a session awake, its checkout's branch
+   ⠋ cart_badge               running    a session (sessRow): glyph, name, its state in a word or since when
+     ↪ Explore · Trace tabs              a subagent it runs (agSub): ↑↓ walk past it, a click is its session's
+     ∞ */5 * * * * · Check CI            a recurring job its agent set up (agSub, job)
+   ◌ order_history   rocket       13h    the profile it runs in, unless its agent's default (profileOf)
+   ⎇ fix/slow-search                     a linked worktree, after the checkout's sessions
+     ◌ slow_search                 4d
+     ⎇ fix/slow-tests                    a worktree made from it (nested)
+       ○ claude                    2m
+   ▸ 2 more worktrees                    the ones nothing runs in, one row (agEmpty)
+                                         a blank between projects (withGaps)
+▸pando                            ○ 4    folded: the glyph of its most urgent session, how many it hides
+▸dotfiles                         ○ 1
+                                         a run of folded ones is one tight list
+ ▸ 12 more projects                      the rest, all asleep or with no session (agMore), folded at each start
 ```
 
-- A project heading holds its worktree when sessions run in one alone, a
-  linked one too, and its own checkout when that is its only worktree
-  (`merged`): its row goes, a click on its name or `⌂ main` or `⏎` switches
-  to it. `n`, `+` and Resume start in it, but ask which worktree while the
-  project has others (`asksWorktree`). A session in a second one splits them
-  again.
+- A heading is its project's own checkout: a click or `⏎` opens it, `n` and
+  Resume start in it, asking which worktree while the project has others
+  (`asksWorktree`). A click on its first cell, `space` or `←` `→` fold; the
+  chevron shows there under the pointer and on a folded one.
+- The tip of a session's row has what the row leaves out: the name it cuts, the
+  agent with its profile, the model and the effort (`harnessOf`, `runsOn`:
+  claude, codex, grok, copilot, agy, gemini), a limit's message. An agent one
+  of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no
+  profile.
+- The selection follows the session on screen, however it got there
+  (`noteOpened`), until the keys or a click move it.
 - A worktree made from another one with a session (`Workspace.Parent`)
   hangs under it, after its sessions, on the tree's guides, its sessions a
   level deeper (`nested`). A filter and quick open list it as any other.
 - The worktrees no session runs in are one row under the rest (`agEmpty`,
   `emptyRows`), open while the one in view is among them or a filter is on.
-- A project heading folds on a click on its chevron or `space` (`click`); a
-  click elsewhere switches to its first worktree, opening it if folded. The
-  project in view only selects, staying on its worktree. The chevron under
-  the pointer is raised as a button, as the pin is. Chevrons are the codicon
-  twisties (`icTwistyR`, `icTwistyD`) with Nerd Font icons, `▸` `▾` without.
-- A project heading's pin is at its right end (`projectPin`), before the
-  count of a folded one (`pinSeg`): dim under the
-  pointer, lit once the project is pinned. The
-  buttons after the name stop before it.
 - The order is one, on every level: what waits for the user first
   (`waitRank`: blocked, stopped at a limit, ended with an error, done, then
   flagged), the longest waiting first as `alt+a` walks them, and back in its
@@ -211,19 +194,16 @@ it (`endTerm`). The API still lists every session.
   on top once a session in it wakes, at its place in the order; asleep
   again, it is shut. A switch into one opens it so (`reveal`). The project
   of the session on screen stays on top, asleep or not.
-- A project with no session: a click or `⏎` switches to its checkout, `n`
-  starts a session as on a heading.
 - A host's projects are among this machine's, on top with a session awake,
   else under the caption, their heading followed by the host's
   name in its color, `offline` after it while it is not reached (`hostTag`,
-  `hostColor`), and this machine's by nothing;
-  the heading's buttons follow the tag. They do not move by hand. Its menu
-  has _Machine Details_.
+  `hostColor`), and this machine's by nothing. They do not move by hand. Its
+  menu has _Machine Details_.
 - A new session's picker (`harnessPickerOn`) has a tab per machine reached
   (`machineTabs`); another machine's tab starts it in the same worktree there,
   else its project's checkout there, else after `project.host` makes the
   project there (`wsOn`, `startOn`), the note under the tabs saying which.
-- `/` or `ctrl+f` filters (`matching`): a row holding every word typed, in
+- `/` filters (`matching`): a row holding every word typed, in
   any case and without accents (`hits`), in a session's name, title and
   branch but not its agent, a worktree's branch, a project's name, its folder's and the
   branch of the checkout it holds (`searchText`). A project found brings all it holds; one under the caption
@@ -231,7 +211,7 @@ it (`endTerm`). The API still lists every session.
   `⏎` opens it, as a click on its name, and clears the filter (`openHit`);
   a session opened from the list, a project or worktree clicked or switched
   to, clears it too (`unfilter`); a fold keeps it.
-- A session row says its name, then its title where the name does not say
+- A session's row says its name, then its title where the name does not say
   it (`titleAfter`). A title starting with the issue key a set name ends in
   (`DEV-43739 …` for `jira-dev-43739`) takes the name's place (`keyedBy`).
 - The list is calm. While the pointer is over it or the keyboard in it, the
@@ -274,9 +254,8 @@ dimmed; `bypass` is left out.
   The plate says `input`, `limit 15:00`, `done`, `flag` or `exit N`, bold on the pulse's beat; the
   selection and the row under the pointer keep their own background.
   `"steady"` drops the pulse, `"off"` the tint and the plate.
-- The session on screen has the accent's `▎` in its row's first cell and
-  its name on a plate in the accent (`button_bg`, `button_fg`), so it stands
-  out next to the status plates.
+- The session on screen has its glyph and name on a plate in the accent
+  (`button_bg`, `button_fg`), so it stands out next to the status plates.
 - `sounds = true` plays the desktop's sound for sessions out of view
   (`cueFile`), with no player for it the terminal's bell.
 - A restart brings each session's agent back
@@ -284,24 +263,23 @@ dimmed; `bypass` is left out.
 
 ### Keys
 
-| Action         | Session                    | Worktree                                            | Project                  |
-| -------------- | -------------------------- | --------------------------------------------------- | ------------------------ |
-| click          | open; on screen, focus     | switch                                              | fold                     |
-| `x`            | kill                       | linked: delete folder, keep branch; checkout: close | close (`project.remove`) |
-| drag, `alt+↑↓` |                            |                                                     | reorder (`project.move`) |
-| `n`, hover btn | its worktree's harness     | the harness (`harnessPicker`)                       | a worktree or a new one  |
-| Resume         | menu, header: its worktree | hover btn, menu, header (`resumePicker`)            | header: which worktree   |
+| Action         | Session                | Worktree                                            | Project                         |
+| -------------- | ---------------------- | --------------------------------------------------- | ------------------------------- |
+| click, `⏎`     | open                   | switch                                              | switch to its checkout          |
+| `space`, `←→`  |                        |                                                     | fold                            |
+| `x`            | kill                   | linked: delete folder, keep branch; checkout: close | close (`project.remove`)        |
+| drag, `alt+↑↓` |                        |                                                     | reorder (`project.move`)        |
+| `n`            | its worktree's harness | the harness (`harnessPicker`)                       | a worktree or a new one         |
+| Resume (menu)  | its worktree           | `resumePicker`                                      | its checkout                    |
 
 - The right-click menu groups by action, rules from `menuGroups`: create
   (New Session, Resume Session, New Worktree, Add / Open Project), the row's
   own (Rename, Pin, Move Project), go to, then remove. A session's title
   menu: Rename and Pin, then Close, Sleep and Kill.
-- `x` kills the sessions in the way first (`killThen`), after asking; a
-  session's or a linked worktree's `✕` (on hover, at its row's right end)
-  is its `x`.
+- `x` kills the sessions in the way first (`killThen`), after asking.
 - _New Worktree…_ (`w`) offers a random branch (`workspace.new`).
-- A worktree with two sessions or more has _Split Sessions_ (`▥`, hover,
-  `splitSessions`): a group each, side by side and as wide as each other,
+- A worktree with two sessions or more has _Split Sessions_ in its menu
+  (`splitSessions`): a group each, side by side and as wide as each other,
   the files of the groups it had in the first.
 - Sessions and worktrees do not move by hand here; `session.move` and
   `workspace.move` stay for scripts, the first for the Terminal panel's tabs
@@ -341,27 +319,20 @@ it (`item.part`, `modal.owner`). `●` marks
 the active one (`State.Active`, `item.lead`), which the picker opens on, and the
 footer says what the selected one runs where, its settings in the accent color
 (`runLine`, `item.detail`, `modal.foot`). The box is as tall as its rows
-(`modal.fit`). A project's `+` asks for its worktree first
-(`worktreePicker`), _New Worktree…_ included (`sessionWorktreeMsg`). The `+`
-follows the name of the row under the pointer, or of the selected one while
-Sessions has the keyboard (`agents.actions`).
+(`modal.fit`). A project with several worktrees asks for one first
+(`worktreePicker`), _New Worktree…_ included (`sessionWorktreeMsg`).
 
 A worktree's _Resume_ (`resumePicker`) starts one that continues a
 conversation: an installed agent's `[resume_id]` without the id, which for
 claude lists the worktree's conversations (`claude --resume`), else its
 `[resume]`. It asks for the agent only when more than one can, then the
-profile, whose config holds the conversations. The header's `↺`, after `+`,
-resumes in the selected row's worktree, a project asking which
-(`agents.resume`).
+profile, whose config holds the conversations.
 
-A session is one tab: its strip has no `+`, shells live in the worktree's
-Terminal panel.
+A session is one tab; shells live in the worktree's Terminal panel.
 
 _Move to Profile…_ (`moveProfile`) shows where the daemon knows the session's
 conversation, its agent has a `[resume_id]` and another profile to go to
-(`canMove`): the other profiles, then `session.profile`. Its row's `⇆`, on
-hover before its `✕`, lists them by name in a dropdown under the pointer
-(`moveMenu`).
+(`canMove`): the other profiles, then `session.profile`.
 
 ## Terminal
 
@@ -404,15 +375,18 @@ hands over the matches so far, sorted, at once and then every
 on its line.
 
 ```text
-   ❱ query                    Aa ab .*   ❱ in the accent with the keyboard
- ──────────────────────────────────── ▾   ▾ opens include / exclude (ctrl+i)
-   include ❱ e.g. *.ts, src/**
-   exclude ❱ e.g. **/dist
-  2 results in 1 file               tree  tree groups by folder; Searching… while it runs
- ─────────────────────────────────────
- ▾ main.go                             2
-     12 println("hello world")            the line number; ⏎ opens with the match selected
+  println                37 in 14    the query, its matches and files; … while it runs
+    include e.g. *.ts, src/**        include and exclude, with ctrl+i
+    exclude e.g. **/dist
+
+ main.go cmd                     1    a file, its folder, its matches; t groups them by folder
+      12 println("hello world")       the line's number; ⏎ opens with the match selected
+
+ app.go internal/ui              3
 ```
+
+`alt+c` `alt+w` `alt+r` match case, whole words, a regexp; what is on shows
+after the query (`found`). `esc` gives the tree its place back.
 
 A line too long for its row starts at most `matchLead` (5) cells before its
 first match, which shows whole (`matchSegs`); the text around it is dimmed.
@@ -423,7 +397,7 @@ references peek.
 ## Quick open
 
 `ctrl+p` (`quickopen.go`): VS Code's quick open with JetBrains' Search
-Everywhere tabs in its title row; `tab` `shift+tab` or a click go round them.
+Everywhere tabs in its top edge; `tab` `shift+tab` or a click go round them.
 The tab's keys sit in the bottom edge (`qoHints`). It shows at once over the
 files listed last (`openQuick`) and takes in the new listing once git has it
 (`onFiles`); Sessions and Actions list none.
@@ -498,7 +472,7 @@ files listed last (`openQuick`) and takes in the new listing once git has it
 (`proto.Usage`, [01-architecture.md](01-architecture.md#usage)): the page asks
 for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
 `usage` event; opening the page and `r` call `usage.refresh`. It is a page in
-the main area (`pvUsage`, [Pages](#pages)), in the palette and the status bar
+the main area (`pvUsage`, [Pages](#pages)), in the palette and the status row
 while `hasUsage`: `usage` on and an account known.
 
 A block per account, the one whose fullest limit resets first on top
@@ -534,13 +508,13 @@ meter goes under `usMeterMin`.
   the others its ticks (`windowLimit`).
 - `limitMeter` draws a line as wide as the row allows, in the profile picker
   too: `━` used, `╾` half a cell, `─` the rest; any use draws half a cell.
-  `levelStyle` colors the used part from 75% and 90%, the status bar's chip
+  `levelStyle` colors the used part from 75% and 90%, the status row's chip
   too (`usageChip`). Nothing projected: shares and resets as measured.
 - `⏎` is `useProfile`: `state.set`'s `active_profile`, set here at once.
-- The chip names the active account of the agent in view, else the first
-  known, and its `Peak`: the fullest limit every model draws from, as a
-  model's own at its end leaves the others room. With an offer (`Usage.Offer`) a chip after it says `use NAME`, and a click takes
-  it, one on the limits opening or closing the page (`toggleUsage`); `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
+- The status row has the limits of the active account of the agent in view,
+  else the first known (`limitsItem`). With an offer (`Usage.Offer`) `use NAME`
+  is beside them, and a click takes it, one on the limits opening or closing
+  the page (`toggleUsage`); `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
   made active (`profile_switch = "auto"`).
 
 ## Pages
@@ -562,19 +536,16 @@ since it is where one is added.
 - The strip on top (`strip`): every machine by its state's glyph and how many
   sessions it has, then `+ add`, on as many rows as they take; `←` `→` or a
   click shows one.
-- The machine shown: its system, pando version and sessions, _New Session_
-  and `⋯` (`m`) with the rest (`moreItems`: Update pando, Reconnect,
-  Remove…), then its projects, the busiest first (`machineProjects`), each
+- The machine shown: its system, pando version and sessions, then its projects, the busiest first (`machineProjects`), each
   with its sessions under it (`sessionsByProject`; `⏎` switches to one), and
   `+ Add Project…` on a host. One not reached says why over them (`reason`:
   without the address ssh repeats). `n` starts a session in the project
-  selected, `r` reconnects, `u` updates pando, `del` removes.
+  selected, `r` reconnects, `u` updates pando, `del` removes, and `m` or a
+  right click lists those that apply (`moreItems`).
 - `+ add` or `a` (`addMachine`) is a picker of `host.find`'s machines, each
   with the pando it has (`FoundPando`); what is typed is added as it is. An
   add that meets no pando there (`proto.NoPando`) asks to _Install and Add_
   (`onAdded`).
-- The keyboard stops at the projects and sessions (`keys`); the mouse hits
-  buttons by their cells (`pageHit`), and a click on a row does its `⏎`.
 
 ## Commands
 

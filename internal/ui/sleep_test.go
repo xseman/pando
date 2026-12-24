@@ -67,7 +67,7 @@ func TestAsleepSession(t *testing.T) {
 		t.Fatal("a second wake while one is on its way")
 	}
 
-	if hint, _ := m.sessionHint(); !strings.Contains(hint, "waking") {
+	if hint := m.sessionHint().s; !strings.Contains(hint, "waking") {
 		t.Fatalf("hint while waking %q", hint)
 	}
 
@@ -77,7 +77,7 @@ func TestAsleepSession(t *testing.T) {
 		t.Fatal("the answer leaves it waking")
 	}
 
-	if hint, _ := m.sessionHint(); !strings.Contains(hint, "asleep") {
+	if hint := m.sessionHint().s; !strings.Contains(hint, "asleep") {
 		t.Fatalf("hint asleep %q", hint)
 	}
 

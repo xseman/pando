@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"fmt"
 	"image/color"
 	"path/filepath"
@@ -61,7 +60,7 @@ func ulParams(c color.Color) string {
 func TestDiffGuttersTintsAndWordRanges(t *testing.T) {
 	applyLook("vscode", true, "ascii", nil)
 
-	lines := parseDiff(sampleDiff)
+	lines := parseDiff(sampleDiff, "a.go")
 
 	var kb strings.Builder
 	for _, l := range lines {
@@ -113,8 +112,8 @@ func TestDiffGuttersTintsAndWordRanges(t *testing.T) {
 
 func TestDiffDeletedDashesKeepGutters(t *testing.T) {
 	// A deleted "-- comment" looks like a "--- a/file" header unless the parser is hunk-aware.
-	lines := parseDiff("diff --git a/q.sql b/q.sql\nindex 111..222 100644\n--- a/q.sql\n+++ b/q.sql\n" +
-		"@@ -1,3 +1,2 @@\n SELECT 1;\n--- trailing comment\n SELECT 2;\n")
+	lines := parseDiff("diff --git a/q.sql b/q.sql\nindex 111..222 100644\n--- a/q.sql\n+++ b/q.sql\n"+
+		"@@ -1,3 +1,2 @@\n SELECT 1;\n--- trailing comment\n SELECT 2;\n", "q.sql")
 	if len(lines) != 3 || lines[1].text != "-- trailing comment" || lines[1].kind != 'd' {
 		t.Fatalf("rows = %+v", lines)
 	}
@@ -125,18 +124,18 @@ func TestDiffDeletedDashesKeepGutters(t *testing.T) {
 }
 
 func TestDiffHunksBinaryAndShow(t *testing.T) {
-	if lines := parseDiff("@@ -1,1 +1,1 @@\n ctx\n@@ -9,1 +9,1 @@\n ctx2\n"); len(lines) != 3 || lines[1].kind != 'h' || lines[2].a != 9 {
+	if lines := parseDiff("@@ -1,1 +1,1 @@\n ctx\n@@ -9,1 +9,1 @@\n ctx2\n", "a.go"); len(lines) != 3 || lines[1].kind != 'h' || lines[2].a != 9 {
 		t.Fatalf("hunks = %+v", lines)
 	}
 
-	if lines := parseDiff("Binary files a/x.bin and b/x.bin differ\n"); len(lines) != 1 || lines[0].kind != 'p' {
+	if lines := parseDiff("Binary files a/x.bin and b/x.bin differ\n", "x.bin"); len(lines) != 1 || lines[0].kind != 'p' {
 		t.Fatalf("binary = %+v", lines)
 	}
 
 	show := "commit abc123\nAuthor: t <t@t>\n\n    Fix it\n\n a.go | 1 +\n" +
 		"diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1,2 @@\n x\n+y\n" +
 		"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -3 +3 @@\n-old\n+new\n"
-	lines := parseDiff(show)
+	lines := parseDiff(show, "")
 
 	var kb strings.Builder
 	for _, l := range lines {
@@ -151,6 +150,10 @@ func TestDiffHunksBinaryAndShow(t *testing.T) {
 
 	if lines[6].text != "a.go" || lines[9].text != "b.go" {
 		t.Fatalf("file rows = %q %q", lines[6].text, lines[9].text)
+	}
+
+	if one := parseDiff(show[:strings.LastIndex(show, "diff --git")], ""); one[6].text != "a.go" {
+		t.Fatalf("a commit of one file names it too, for its colors: %+v", one)
 	}
 
 	styled, _, _, _ := renderDiff(lines, "", true)
@@ -185,10 +188,6 @@ func TestSplitDiffSelection(t *testing.T) {
 		t.Fatalf("a copy is the new half's lines, no deletion: %q", got)
 	}
 
-	if !strings.Contains(m.View().Content, fmt.Sprintf("(%d selected)", len([]rune(want)))) {
-		t.Fatal("the status bar counts what a copy holds")
-	}
-
 	dels, adds := m.pv.changedLines(m)
 	if len(dels) != 1 || !dels[2] || len(adds) != 2 || !adds[2] || !adds[3] {
 		t.Fatalf("selected changes: dels=%v adds=%v", dels, adds)
@@ -199,7 +198,7 @@ func TestSplitDiffSelection(t *testing.T) {
 		t.Fatal("the selected rows are tinted")
 	}
 
-	if !strings.Contains(out[m.panelH()-1], "stage/revert lines") {
+	if !strings.Contains(out[m.panelH()], "m stage") {
 		t.Fatalf("footer = %q", out[m.panelH()-1])
 	}
 
@@ -209,13 +208,13 @@ func TestSplitDiffSelection(t *testing.T) {
 
 	// A click picks the row under the mouse; its half decides which line.
 	lw := (m.pvW() - 1) / 2
-	click(m, m.mainX()+lw+2, 2, tea.MouseLeft)
+	click(m, m.mainX()+lw+2, m.mainY()+1, tea.MouseLeft)
 
 	if at := m.pv.at(); at.line != 2 || m.pv.anchor != nil {
 		t.Fatalf("clicking the new half selects line 2, got %+v", at)
 	}
 
-	click(m, m.mainX()+1, 2, tea.MouseLeft)
+	click(m, m.mainX()+1, m.mainY()+1, tea.MouseLeft)
 
 	if at := m.pv.at(); at.line != 1 {
 		t.Fatalf("clicking the old half selects line 1, got %+v", at)
@@ -229,8 +228,8 @@ func TestSplitDiffSelection(t *testing.T) {
 	}
 
 	// A drag stays on the half it started on.
-	click(m, m.mainX()+lw+2, 2, tea.MouseLeft)
-	m.pv.dragTo(m, m.mainX()+1, 4, true)
+	click(m, m.mainX()+lw+2, m.mainY()+1, tea.MouseLeft)
+	m.pv.dragTo(m, m.mainX()+1, m.mainY()+3, true)
 
 	if got := m.pv.halfText(); got != "console.log(\"scm oh yeah\");\n// TODO: debounce input\nsearch(\"hello\");" {
 		t.Fatalf("dragged over to the old half, the new half's lines: %q", got)
@@ -266,58 +265,39 @@ func TestHorizontalWheel(t *testing.T) {
 	}
 }
 
-// TestDiffFullToggle shows a file's diff whole, by z or the header
-// button, which offers the other mode; a commit's diff has neither.
+// TestDiffFullToggle shows a file's diff whole and folded again, by z, which
+// the menu names; a commit's diff has neither.
 func TestDiffFullToggle(t *testing.T) {
 	applyLook("vscode", true, "ascii", nil)
 
 	m := diffModel(t, 100, 20)
-	if out := checkWidths(t, m); !strings.Contains(strings.Split(out, "\n")[0], "full") {
-		t.Fatalf("the header offers the whole file:\n%s", out)
+	offered := func() bool {
+		return slices.ContainsFunc(m.pv.items(m), func(it item) bool { return it.label == "Toggle Collapse Unchanged Regions" })
+	}
+
+	if !offered() {
+		t.Fatalf("the menu offers the whole file: %+v", m.pv.items(m))
 	}
 
 	press(m, "z")
 
-	if !m.pv.full || !strings.Contains(strings.Split(checkWidths(t, m), "\n")[0], "changes") {
-		t.Fatalf("z shows the whole file: %v", m.pv.full)
+	if !m.pv.full {
+		t.Fatal("z shows the whole file")
 	}
+
+	press(m, "z")
+
+	if m.pv.full {
+		t.Fatal("z folds it again")
+	}
+
+	press(m, "z")
 
 	m.pv.kind = pvShow
 	press(m, "z")
 
-	if !m.pv.full || slices.ContainsFunc(m.pv.buttons(m, 80), func(a rowAction) bool { return a.g == icFold }) {
+	if !m.pv.full || offered() {
 		t.Fatal("a commit's diff has no whole-file mode")
-	}
-}
-
-// TestDiffStatusLine: on a diff the status bar counts the file's lines, the
-// new side's or a deleted row's old one, not the diff's rows.
-func TestDiffStatusLine(t *testing.T) {
-	m := diffModel(t, 100, 20)
-
-	for i, mt := range m.pv.meta {
-		m.pv.cur = pos{i, 0}
-		out := checkWidths(t, m)
-
-		want := cmp.Or(mt.b, mt.a)
-		if got := strings.Contains(out, fmt.Sprintf(" Ln %d, Col 1 ", want)); got != (want > 0) || want == 0 && strings.Contains(out, " Ln ") {
-			t.Fatalf("row %d (%+v): status bar\n%s", i, mt, strings.Split(out, "\n")[m.h-1])
-		}
-	}
-}
-
-// TestDiffSplitStatusLine shows the row cursor's line side by side too: a
-// split diff moves a whole row, it does not only scroll.
-func TestDiffSplitStatusLine(t *testing.T) {
-	m := diffModel(t, 200, 20)
-	m.st.Settings.DiffView = "split"
-
-	if !m.pv.split(m) {
-		t.Fatal("not split")
-	}
-
-	if status := strings.Split(checkWidths(t, m), "\n")[m.h-1]; !strings.Contains(status, " Ln ") {
-		t.Fatalf("no position side by side: %q", status)
 	}
 }
 
@@ -389,7 +369,7 @@ func TestDiffEmpty(t *testing.T) {
 	m.pv.onLoad(m, previewMsg{key: m.pv.id(), raw: "(no changes)", lines: lines, plain: plain, meta: meta, numW: numW})
 	m.pv.cur = pos{0, 1}
 
-	if h := m.pv.hints(m); h != " q close" {
+	if h := m.pv.hints(m); h != "esc close" {
 		t.Fatalf("hints: %q", h)
 	}
 
@@ -410,19 +390,15 @@ func TestDiffRevertAsksUnderLine(t *testing.T) {
 	}
 }
 
-// TestPreviewLoadingQuiet offers only close, and no cursor position, while a
-// tab is still loading: a plain file's hints and Ln 1 were the empty buffer's.
+// TestPreviewLoadingQuiet offers only close while a tab is still loading: a
+// plain file's hints were the empty buffer's.
 func TestPreviewLoadingQuiet(t *testing.T) {
 	m := testModelSized(t, 100, 20)
 	m.pv = preview{kind: pvRev, root: m.ws, path: "a.go", rev: "abc"}
 	m.preview, m.focus = true, onMain
 
-	if h := m.pv.hints(m); h != " q close" {
+	if h := m.pv.hints(m); h != "esc close" {
 		t.Fatalf("hints while loading: %q", h)
-	}
-
-	if status := strings.Split(checkWidths(t, m), "\n")[m.h-1]; strings.Contains(status, " Ln ") {
-		t.Fatalf("a position while loading: %q", status)
 	}
 }
 
@@ -435,7 +411,7 @@ func TestEditorHintsByServer(t *testing.T) {
 	}
 
 	m, _ = editorModel(t, "a.go", "package a\n")
-	if h := m.pv.hints(m); !strings.Contains(h, "F12 def") || strings.Contains(h, "rendered") {
+	if h := m.pv.hints(m); !strings.Contains(h, "F12 definition") || strings.Contains(h, "rendered") {
 		t.Fatalf("Go: %q", h)
 	}
 
@@ -450,13 +426,41 @@ func TestEditorHintsByServer(t *testing.T) {
 // TestDiffHintStaged names what m does: an index diff's menu only unstages.
 func TestDiffHintStaged(t *testing.T) {
 	m := diffModel(t, 160, 20)
-	if h := m.pv.hints(m); !strings.Contains(h, "m stage/revert lines") {
+	if h := m.pv.hints(m); !strings.Contains(h, "m stage") {
 		t.Fatalf("working-tree diff: %q", h)
 	}
 
 	m.pv.entry.Staged = true
-	if h := m.pv.hints(m); !strings.Contains(h, "m unstage lines") {
+	if h := m.pv.hints(m); !strings.Contains(h, "m unstage") {
 		t.Fatalf("index diff: %q", h)
+	}
+}
+
+// TestChangesRowHints has the bottom row say what the keys do on the row
+// selected.
+func TestChangesRowHints(t *testing.T) {
+	m := gitModel(t)
+	seen := map[string]bool{}
+	changes := git.Status{Staged: []git.Entry{{Path: "e.go", Letter: 'M', Staged: true}}, Changes: []git.Entry{{Path: "a/b.go", Letter: 'M'}}}
+	m.scm.onGit(m, gitMsg{ws: m.ws, repos: []string{m.ws}, status: map[string]git.Status{m.ws: changes}})
+
+	for i, r := range m.scm.rows {
+		m.scm.sel = i
+		want := "⏎ fold"
+
+		if r.kind == rowFile {
+			want = ifElse(r.entry.Staged, "⏎ unstage  o diff", "⏎ stage  o diff")
+		}
+
+		if got := m.scm.rowHints(); got != want {
+			t.Fatalf("on %+v: %q, want %q", r, got, want)
+		}
+
+		seen[want] = true
+	}
+
+	if len(seen) != 3 {
+		t.Fatalf("rows of every kind: %v", seen)
 	}
 }
 

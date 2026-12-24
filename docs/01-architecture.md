@@ -37,7 +37,7 @@ Killing a TUI never kills a session.
   runtime dir is `instances/<name>/` in the default's (`InstanceDir`), its
   `state.json` `instances/<name>/` in the config dir (`daemon.StateDir`);
   `config.toml` and the data dir are shared, and `State.Instance` names it to
-  the TUI's status bar. A leading `--instance` sets it and drops an inherited
+  the TUI's status row. A leading `--instance` sets it and drops an inherited
   `PANDO_RUNTIME_DIR`, which otherwise wins: a session's commands reach their
   own daemon. `pando instance ls` dials each one's socket.
 - Any client autostarts the daemon (`proto.EnsureDaemon`). `ping` returns the
@@ -485,7 +485,7 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   Else it makes it as a move does (`repo`, `bring` with no branch) at the same
   place under that home, and adds it there.
 - `fs.list`, `fs.read`, `fs.write` and `fs.change` (`files.go`) are routed:
-  a host's Explorer and editor read and change its folders and files
+  a host's Files and editor read and change its folders and files
   through them. `fs.list` gives each entry's time and size, which an open
   file reloads by. `fs.write` refuses a file written since its `Mod`
   (`proto.ErrChanged`), as a save here does. Dropped files do not go through

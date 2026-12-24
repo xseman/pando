@@ -53,7 +53,7 @@ func TestMergeConflictNarrow(t *testing.T) {
 	}
 
 	_, _, acts := p.conflictSuffix(0, m.pvW()-1-p.gutter())
-	click(m, m.mainX()+p.gutter()+acts[acceptBoth].x+1, 1+m.stripH()+p.lineRow[0]-p.top, tea.MouseLeft)
+	click(m, m.mainX()+p.gutter()+acts[acceptBoth].x+1, m.mainY()+p.lineRow[0]-p.top, tea.MouseLeft)
 
 	if got := p.buf.text(); got != "ours\ntheirs" {
 		t.Fatalf("after accept both:\n%s", got)
@@ -124,7 +124,7 @@ func TestMergeConflictEditor(t *testing.T) {
 	// A click on Accept Incoming Change resolves the first block only.
 	_, _, acts := p.conflictSuffix(1, m.pvW()-1-p.gutter())
 	row := p.lineRow[1] - p.top
-	click(m, m.mainX()+p.gutter()+acts[acceptIncoming].x+1, 1+m.stripH()+row, tea.MouseLeft)
+	click(m, m.mainX()+p.gutter()+acts[acceptIncoming].x+1, m.mainY()+row, tea.MouseLeft)
 
 	if got := p.buf.text(); got != "top\ntheirs\nmid\n<<<<<<< HEAD\n\n=======\nt2\n>>>>>>> feat\nend" {
 		t.Fatalf("after accept incoming:\n%s", got)
@@ -196,6 +196,8 @@ func TestMergeConflictEditor(t *testing.T) {
 	if len(p.conf) != 2 {
 		t.Fatalf("one undo step: %+v", p.conf)
 	}
+
+	m.msg = "" // a command's message stands over the hints for a while
 
 	if strings.Contains(checkWidths(t, m), "merge conflicts") == false {
 		t.Fatal("hint names the conflicts")

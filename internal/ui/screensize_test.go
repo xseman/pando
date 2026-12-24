@@ -56,7 +56,7 @@ func wrong(l *fetchLab, s *sizes) (bad []string) {
 
 	check := func() {
 		if m.showsSession() {
-			if want := [2]int{max(m.mainW()-1, 1), m.sessH()}; s.of(m.sess) != want {
+			if want := [2]int{max(m.mainW()-1, 1), m.mainH()}; s.of(m.sess) != want {
 				bad = append(bad, fmt.Sprintf("group %s at %v, room %v", m.sess, s.of(m.sess), want))
 			}
 		}

@@ -45,7 +45,7 @@ libgit2: git is shelled out.
 | ------------------------------------------------------------------- | ---------------------------------------- |
 | daemon, socket protocol, sessions, resume                           | `docs/01-architecture.md`                |
 | columns, rows, mouse hit-testing, modals, drag                      | `docs/02-ui-layout.md`                   |
-| Explorer, Source Control, Sessions, Search, commands                | `docs/03-views.md`                       |
+| Sessions, Files, Changes, Search, quick open, pages, commands       | `docs/03-views.md`                       |
 | diffs, editor, Markdown, LSP, suggestions, staging lines, revisions | `docs/04-preview.md`                     |
 | anything calling git                                                | `docs/05-git.md`                         |
 | config.toml, state.json, settings, keys, colors                     | `docs/06-config.md`                      |
@@ -62,7 +62,7 @@ libgit2: git is shelled out.
 - UI never blocks: long work runs in `tea.Cmd`s, results come back as messages.
 - The API is the orchestration surface, not a mirror of the TUI: sessions,
   workspaces, projects and settings belong in it, and a change to any of them
-  adds the proto type first. Explorer, Source Control, Search, diffs and the
+  adds the proto type first. Files, Changes, Search, diffs and the
   editor stay TUI-only — they are views over git and the filesystem, which a
   script already has. Do not add a method whose only caller would be the TUI.
 - A session is driven by a script as much as by a human: anything that makes a

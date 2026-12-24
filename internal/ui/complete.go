@@ -396,8 +396,9 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 	iw = max(min(iw, 60, m.mainW()-2), 20)
 	rows := min(len(items), compRows)
 	hi := lipgloss.NewStyle().Foreground(pal.highlightFg).Bold(true)
-	side := dim.Render("│")
-	box = append(box, dim.Render("╭"+strings.Repeat("─", iw)+"╮"))
+	f := frameOf(false, nil)
+	side := renderText(f.st, f.side)
+	box = append(box, f.titled(m, iw+2, "", seg{}))
 
 	for i := p.comp.top; i < p.comp.top+rows && i < len(items); i++ {
 		it := items[i]
@@ -423,13 +424,13 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 		box = append(box, side+row(iw, bg, left, sg(detail+" ", ds))+side)
 	}
 
-	box = append(box, dim.Render("╰"+strings.Repeat("─", iw)+"╯"))
+	box = append(box, f.bottom(iw+2))
 	back := cellsOf([]rune(word)) + 2 // the border and the space before the label
 	x, y = m.lightbulb(back)
 	x = max(min(x, m.w-iw-2), 0) // on screen, in an editor narrower than the list
-	// The body's rows run from headH()+stripH() for pvH() rows; lightbulb's y is the
+	// The body's rows run from mainY() for pvH() rows; lightbulb's y is the
 	// row under the cursor.
-	if y+len(box) > m.mainY()+m.headH()+m.stripH()+m.pvH() {
+	if y+len(box) > m.mainY()+m.pvH() {
 		y = max(y-1-len(box), 0) // above the line instead
 	}
 

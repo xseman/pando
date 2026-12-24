@@ -59,7 +59,7 @@ func TestHookFailureWindow(t *testing.T) {
 	out := checkWidths(t, m)
 	for _, want := range []string{
 		"Commit failed", "The pre-commit hook ended with exit 3. Nothing was committed, your message is kept.",
-		"running lint", "a.txt:1: bad", "y copy  esc close",
+		"running lint", "a.txt:1: bad", "y copy   esc close",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the window lacks %q:\n%s", want, out)

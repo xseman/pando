@@ -261,7 +261,7 @@ func (c *config) encode() []byte {
 	kv("Show dotfiles in Files.", "hidden", s.Hidden)
 	kv("Format a file with its [format] tool when it is saved.", "format_on_save", s.FmtSave)
 	kv("Start a file's [lsp] server when it opens, and show the errors and warnings it reports\n"+
-		"in editors, diffs, the status bar, Explorer and Source Control.", "lsp_diagnostics", s.Diags)
+		"in editors, diffs, Files and Changes.", "lsp_diagnostics", s.Diags)
 	kv("Resume claude as a background session (`pando claude`, claude --bg): Claude Code runs\n"+
 		"it, not pando's terminal, so a pando restart does not stop it or its subagents, and\n"+
 		"pando attaches to it again. Type `pando claude` in a shell to start one that way.", "claude_background", s.ClaudeBg)

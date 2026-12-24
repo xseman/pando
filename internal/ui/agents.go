@@ -28,7 +28,7 @@ const (
 	agWorkspace
 	agSession
 	agSub  // a subagent the session above runs: seen, never selected; a click goes to its session
-	agGap  // the row before an open heading, drawn as a rule over it; blank before the folded and as the padding that sinks them; nothing selects it
+	agGap  // the blank row between projects; nothing selects it
 	agMore // the caption over the projects not on top, counting them: folded until opened, last in the tree
 )
 
@@ -49,9 +49,8 @@ type agRow struct {
 	closed  bool // a project heading that lists nothing under it, an agEmpty or agMore row shut
 	count   int  // agEmpty, agMore: how many worktrees or projects it stands for
 	sub     proto.Subagent
-	job     bool   // agSub: a recurring job the session's agent set up, not a subagent
-	child   bool   // agWorkspace: made from the worktree it hangs under (nested)
-	indent  string // the tree's guides before the row's own: a nested worktree's, its sessions' and theirs
+	job     bool // agSub: a recurring job the session's agent set up, not a subagent
+	depth   int  // how deep it sits in its project: 0 right under the heading, 1 in a linked worktree
 }
 
 // agents is the Project → Workspace → Session tree.
@@ -99,7 +98,7 @@ func (a *agents) rows(m *Model) []agRow {
 		return a.withGaps(withSubagents(matching(q, out)))
 	}
 
-	return a.pinFolded(m, a.withGaps(withSubagents(nested(out, m.wss))))
+	return a.withGaps(withSubagents(nested(out, m.wss)))
 }
 
 // withSubagents puts the subagents a session runs, then the recurring jobs
@@ -113,12 +112,12 @@ func withSubagents(rows []agRow) []agRow {
 		}
 
 		for _, sub := range r.s.Subagents {
-			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: sub, indent: r.indent})
+			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: sub, depth: r.depth + 1})
 		}
 
 		for _, job := range r.s.Schedules { // a subagent's row: its cadence for a kind, the prompt's first line for what it does
 			prompt, _, _ := strings.Cut(strings.TrimSpace(job.Prompt), "\n")
-			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: proto.Subagent{Type: job.Every, Description: prompt}, job: true, indent: r.indent})
+			out = append(out, agRow{kind: agSub, project: r.project, ws: r.ws, s: r.s, sub: proto.Subagent{Type: job.Every, Description: prompt}, job: true, depth: r.depth + 1})
 		}
 	}
 
@@ -128,33 +127,18 @@ func withSubagents(rows []agRow) []agRow {
 // inert reports a row nothing selects: a gap or a subagent's.
 func (r agRow) inert() bool { return r.kind == agGap || r.kind == agSub }
 
-// moreSessions reports whether another row hangs off row i's worktree after
-// row i, a session or a worktree made from it (nested), past the subagents
-// under row i and what hangs off a nested worktree.
-func moreSessions(rows []agRow, i int) bool {
-	depth := utf8.RuneCountInString(rows[i].indent)
-
-	j := i + 1
-	for j < len(rows) && (rows[j].kind == agSub || utf8.RuneCountInString(rows[j].indent) > depth) {
-		j++
-	}
-
-	return j < len(rows) && rows[j].indent == rows[i].indent && (rows[j].kind == agSession || rows[j].child)
-}
-
 // matching are the rows that match q (hits), plus the heading and worktree
-// they sit under, and agMore over the ones under it. A project that matches
-// brings all it holds.
+// they sit under. A project that matches brings all it holds.
 func matching(q string, out []agRow) []agRow {
 	keep := make([]bool, len(out))
-	project, ws, tail, whole := -1, -1, -1, false
+	project, ws, whole := -1, -1, false
 
 	for i, r := range out {
 		switch r.kind {
 		case agProject:
 			project, ws, whole = i, -1, false
 		case agMore:
-			project, ws, tail, whole = -1, -1, i, false
+			project, ws, whole = -1, -1, false
 		case agWorkspace:
 			ws = i
 		}
@@ -171,16 +155,13 @@ func matching(q string, out []agRow) []agRow {
 		if r.kind == agSession && ws >= 0 {
 			keep[ws] = true
 		}
-
-		if r.tail && tail >= 0 {
-			keep[tail] = true
-		}
 	}
 
 	var shown []agRow
 
 	for i, r := range out {
 		if keep[i] {
+			r.tail = r.tail && r.bare // what is found stands apart as on top
 			shown = append(shown, r)
 		}
 	}
@@ -190,8 +171,7 @@ func matching(q string, out []agRow) []agRow {
 
 // searchText is what the filter looks in for row r: its label, a project's
 // with its folder, so "nike" finds what sits in ~/work/nike, and the branch
-// of the checkout it holds (merged); agMore's nothing, it shows over what
-// is found under it.
+// of the checkout it holds (merged); agMore's nothing, it is no find.
 func searchText(r agRow) string {
 	switch {
 	case r.kind == agProject && r.project != "":
@@ -248,7 +228,7 @@ func (a *agents) firstHit(m *Model) {
 	}
 
 	rows := a.rows(m)
-	hit := func(r agRow) bool { return r.kind != agMore && !r.inert() && hits(q, searchText(r)) } // a heading's ⏎ folds it
+	hit := func(r agRow) bool { return !r.inert() && hits(q, searchText(r)) } // a heading's ⏎ folds it
 
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && hit(r) })
 	if i < 0 {
@@ -272,20 +252,20 @@ func (a *agents) openHit(m *Model) tea.Cmd {
 		return nil
 	}
 
-	opened := a.click(m, r, ansi.StringWidth(" "+chevron(true)))
+	opened := a.click(m, r, 1)
 	a.follow(m, r)
 	a.snap(m)
 
 	return opened
 }
 
-// treeRows are the tree's rows: project, worktree, session. A project
-// whose only worktree is its own checkout shows it on its heading
-// (merged), its sessions straight under that. On top go the projects with a
+// treeRows are the tree's rows: project, worktree, session. A project's own
+// checkout is on its heading (merged), its sessions straight under that, its
+// linked worktrees after them. On top go the projects with a
 // session that waits for the user, the most urgent first (waitRank), then the
 // ones with a session awake or pinned, in the user's order; a fold shuts any
-// of them in place. In a project the worktrees with a session that waits go
-// first, the rest in their order. Every other project, all its sessions
+// of them in place. In a project the linked worktrees with a session that
+// waits go first, the rest in their order. Every other project, all its sessions
 // asleep or none at all, goes under agMore, used last first, a row each. One
 // asleep opens there in place (opened) and goes on top once a session in it
 // wakes. With all every project is unfolded, as quick open's
@@ -318,7 +298,10 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 	}
 
 	for _, p := range m.projects() {
-		var wts, empty []proto.Workspace
+		var (
+			home       proto.Workspace // its own checkout, on the heading
+			wts, empty []proto.Workspace
+		)
 
 		for _, w := range m.wss {
 			if w.Project != p {
@@ -327,22 +310,21 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 
 			known[w.Path] = true
 
-			if inUse[w.Path] || all || q != "" {
+			switch {
+			case w.Main:
+				home = w
+			case inUse[w.Path] || all || q != "":
 				wts = append(wts, w)
-			} else {
+			default:
 				empty = append(empty, w)
 			}
-		}
-
-		if len(wts)+len(empty) == 1 { // an only worktree, its checkout on the heading
-			wts, empty = append(wts, empty...), nil
 		}
 
 		slices.SortStableFunc(wts, func(x, y proto.Workspace) int {
 			return ranks[rankKey{agWorkspace, x.Path}].wait - ranks[rankKey{agWorkspace, y.Path}].wait
 		})
 
-		rows := projectRows(head(p), wts, sessions, q)
+		rows := projectRows(head(p), home, wts, sessions, q)
 
 		if h := rows[0]; !h.bare && !h.closed && len(empty) > 0 {
 			rows = append(rows, a.emptyRows(m, h, empty)...)
@@ -418,12 +400,12 @@ func (a *agents) emptyRows(m *Model, head agRow, wts []proto.Workspace) []agRow 
 // moreKey is the opened key of project p's agEmpty row, of agMore's for "".
 func moreKey(p string) string { return "more:" + p }
 
-// projectRows are project heading head, holding the one worktree it lists
-// (merged), and, open, its worktrees wts with their
-// sessions, each marked as head is: under agMore or not.
-func projectRows(head agRow, wts []proto.Workspace, sessions []proto.Session, q string) []agRow {
-	if len(wts) == 1 && (!head.closed || q != "" || head.bare) {
-		head.ws = wts[0]
+// projectRows are project heading head, holding its own checkout home, and,
+// open, home's sessions, then its linked worktrees wts with theirs, each
+// marked as head is: under agMore or not.
+func projectRows(head agRow, home proto.Workspace, wts []proto.Workspace, sessions []proto.Session, q string) []agRow {
+	if !head.closed || q != "" || head.bare {
+		head.ws = home
 	}
 
 	rows := []agRow{head}
@@ -431,25 +413,26 @@ func projectRows(head agRow, wts []proto.Workspace, sessions []proto.Session, q 
 		return rows
 	}
 
-	for _, w := range wts {
-		if !head.merged() {
-			rows = append(rows, agRow{kind: agWorkspace, project: head.project, ws: w, tail: head.tail})
-		}
-
+	add := func(w proto.Workspace, depth int) {
 		for _, s := range sessions {
 			if s.Workspace == w.Path {
-				rows = append(rows, agRow{kind: agSession, project: head.project, ws: w, s: s, tail: head.tail})
+				rows = append(rows, agRow{kind: agSession, project: head.project, ws: w, s: s, tail: head.tail, depth: depth})
 			}
 		}
+	}
+
+	add(home, 0)
+
+	for _, w := range wts {
+		rows = append(rows, agRow{kind: agWorkspace, project: head.project, ws: w, tail: head.tail})
+		add(w, 1)
 	}
 
 	return rows
 }
 
-// nested hangs each worktree an open project lists with its sessions under
-// the one it was made from (Parent), when that one is listed too: after its
-// sessions, on the tree's guides, its own sessions a level deeper. The
-// worktrees no session runs in stay as they are.
+// nested puts each linked worktree made from another one listed (Parent)
+// after that one and its sessions, a level deeper.
 func nested(rows []agRow, wss []proto.Workspace) []agRow {
 	parent := map[string]string{}
 	for _, w := range wss {
@@ -459,14 +442,14 @@ func nested(rows []agRow, wss []proto.Workspace) []agRow {
 	out := make([]agRow, 0, len(rows))
 
 	for i := 0; i < len(rows); {
-		out = append(out, rows[i])
-		i++
+		if rows[i].kind != agWorkspace {
+			out = append(out, rows[i])
+			i++
 
-		if rows[i-1].kind != agProject {
 			continue
 		}
 
-		j := i
+		j := i // the project's worktrees, each followed by its sessions
 		for j < len(rows) && (rows[j].kind == agWorkspace || rows[j].kind == agSession) {
 			j++
 		}
@@ -481,10 +464,6 @@ func nested(rows []agRow, wss []proto.Workspace) []agRow {
 // nestBlocks is nested for one project's worktree rows, each followed by its
 // sessions.
 func nestBlocks(rows []agRow, parent map[string]string) []agRow {
-	if len(rows) == 0 || rows[0].kind != agWorkspace { // a heading holding its only worktree
-		return rows
-	}
-
 	var blocks [][]agRow
 
 	listed := map[string]bool{}
@@ -503,8 +482,7 @@ func nestBlocks(rows []agRow, parent map[string]string) []agRow {
 	var roots []int
 
 	for i, b := range blocks {
-		p := parent[b[0].ws.Path]
-		if listed[p] && p != b[0].ws.Path {
+		if p := parent[b[0].ws.Path]; listed[p] && p != b[0].ws.Path {
 			kids[p] = append(kids[p], i)
 		} else {
 			roots = append(roots, i)
@@ -513,45 +491,38 @@ func nestBlocks(rows []agRow, parent map[string]string) []agRow {
 
 	out, done := make([]agRow, 0, len(rows)), make([]bool, len(blocks))
 
-	// put lists block i, nested when guide, its own sessions' guide, is set.
-	var put func(i int, indent, guide string)
+	var put func(i, deeper int)
 
-	put = func(i int, indent, guide string) {
+	put = func(i, deeper int) {
 		if done[i] {
 			return
 		}
 
 		done[i] = true
 
-		head := blocks[i][0]
-		head.child, head.indent = guide != "", indent
-		out = append(out, head)
-
-		inner := indent + guide
-		for _, r := range blocks[i][1:] {
-			r.indent = inner
+		for _, r := range blocks[i] {
+			r.depth += deeper
 			out = append(out, r)
 		}
 
-		ks := kids[head.ws.Path]
-		for n, k := range ks {
-			put(k, inner, ifElse(n < len(ks)-1, "│  ", "   "))
+		for _, k := range kids[blocks[i][0].ws.Path] {
+			put(k, deeper+1)
 		}
 	}
 
 	for _, i := range roots {
-		put(i, "", "")
+		put(i, 0)
 	}
 
 	for i := range blocks { // a cycle of parents, which git should never give
-		put(i, "", "")
+		put(i, 0)
 	}
 
 	return out
 }
 
-// merged reports an open project heading that holds a worktree, the only one
-// it lists, in place of a row of the worktree's.
+// merged reports an open project heading that holds the project's own
+// checkout, which has no row of its own.
 func (r agRow) merged() bool { return r.kind == agProject && r.ws.Path != "" }
 
 // shows reports r the tree's row of worktree path: the worktree's own, or
@@ -761,10 +732,8 @@ func (a *agents) fold(k string, shut bool) {
 	}
 }
 
-// withGaps puts a row before every open heading but the first, drawn as a
-// rule over it, VS Code's border over a pane; and a blank one before the
-// folded that follow an open one, so a run of them stays a tight list, and
-// before agMore, a caption, not a pane, whose projects are one tight list.
+// withGaps puts a blank row between two projects unless both are folded, and
+// before agMore: a run of the folded, and all under agMore, is one tight list.
 func (a *agents) withGaps(rows []agRow) []agRow {
 	out := make([]agRow, 0, len(rows)+4)
 	for i, r := range rows {
@@ -776,25 +745,6 @@ func (a *agents) withGaps(rows []agRow) []agRow {
 	}
 
 	return out
-}
-
-// pinFolded pads the tree with blank rows before agMore, so the projects
-// under it sit on the panel's bottom edge as VS Code's collapsed views do. A
-// tree taller than the panel scrolls as it is.
-func (a *agents) pinFolded(m *Model, rows []agRow) []agRow {
-	k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agMore })
-
-	pad := m.bodyH(viewAgents) - len(rows)
-	if k < 0 || pad <= 0 {
-		return rows
-	}
-
-	gaps := make([]agRow, pad)
-	for i := range gaps {
-		gaps[i].kind = agGap
-	}
-
-	return slices.Insert(rows, k, gaps...)
 }
 
 // sorted are sessions ss in the tree's order: the ones that wait for the user
@@ -1240,322 +1190,34 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	a.l.sel = min(a.l.sel, len(rows)-1)
 	a.l.top = max(min(a.l.top, n-h), 0)
 
-	hover, mx := m.hoverRow(viewAgents), m.mouseCol()
+	hover := m.hoverRow(viewAgents)
 	a.l.bar = m.barState("list:agents")
-	every := m.mainSessions() // their tabs too, which roll up
-
-	usual := map[string]string{} // per project drawn, usualProfile
-	rule := false                // the row the drop mark underlines
+	rule := false // the row the drop mark underlines
 
 	draw := func(i, y, rw int) string { // row i on line y
 		r := rows[i]
-		if r.kind == agGap { // the rule over an open heading, or a blank: before agMore too
-			if h := i + 1; h < len(rows) && rows[h].kind == agProject && (!a.collapsed[rows[h].project] || m.query(viewAgents) != "") {
-				return ruleRow(rw, nil)
-			}
-
-			return blank(rw)
-		}
-
 		bg, base := m.rowColors(viewAgents, i == a.l.sel, y == hover)
 
-		var plus, kill []seg // the + under the pointer, or on the selection while Sessions has the keyboard; a worktree's ✕ on hover only; a project's pin is its own
-
-		pointed := y == hover || i == a.l.sel && m.focused(viewAgents)
-		if pointed && r.kind != agSession { // a session's are drawn with its row
-			acts := a.actions(m, r, rw)
-			if act, ok := hit(acts, mx); ok && y == hover && act.tip != "" {
-				m.tip = act.tip
-			}
-
-			if n := len(acts); n > 0 && (r.kind == agProject || acts[n-1].g == icClose) { // the right end's: a project's pin is drawn with its row
-				if y == hover && r.kind != agProject {
-					kill = drawActions(acts[n-1:], mx)
-				}
-
-				acts = acts[:n-1]
-			}
-
-			plus = drawActions(acts, mx)
-		}
+		var left, right []seg
 
 		switch r.kind {
-		case agMore: // a dim caption, not one more project
-			return markedRow(rule, rw, bg, []seg{sg(" "+chevron(!r.closed), dim), sg(agLabel(r), dim)})
-
-		case agProject:
-			open := !r.closed
-
-			var ss []proto.Session
-
-			for _, s := range every {
-				if w := m.workspace(s.Workspace); (w != nil && w.Project == r.project) || (w == nil && r.project == "") {
-					ss = append(ss, s)
-				}
-			}
-
-			glyph, c := groupGlyph(ss)
-
-			if bg == nil && !open { // folded, its sessions cannot show their own
-				for _, s := range ss {
-					if hl := m.highlight(s); hl != nil {
-						bg = hl
-						break
-					}
-				}
-			}
-
-			var pin []seg // at its right end, before a folded one's count: lit once pinned, dim under the pointer
-
-			if r.project != "" && (y == hover || slices.Contains(m.st.Pinned, r.project)) {
-				pin = []seg{pinSeg(a.projectPin(m, r, rw), mx, y == hover)}
-			}
-
-			host := m.hostTag(r.project) // a host's project among this machine's says where it is
-
-			if r.bare { // no fold, no glyph, nothing to bold: a place to start a session in, its name under the projects'
-				return markedRow(rule, rw, bg, append(append([]seg{sg("     ", plain), sg(agLabel(r), dim)}, host...), plus...), pin...)
-			}
-
-			chev := sg(" "+chevron(open), dim)
-			if y == hover && mx >= 0 && mx < ansi.StringWidth(chev.s) { // the fold's button, raised as the pin's: the rest of the row opens its checkout
-				chev = sgOwn(chev.s, rowButtonHot())
-			}
-
-			nameSt := base.Bold(open) // folded, a step under the open ones
-			if bg == nil && len(ss) > 0 && !slices.ContainsFunc(ss, func(s proto.Session) bool { return !dozing(s) }) {
-				nameSt = dim // nothing awake in it: it steps back with its sessions
-			}
-
-			left := append([]seg{chev, sg(glyph, fg(c)), sg(agLabel(r), nameSt)}, host...)
-			if r.merged() {
-				left = append(append(left, sg("  ", plain)), m.wsSegs(r.ws, base)...)
-			}
-
-			if !open { // how many it hides
-				return markedRow(rule, rw, bg, append(left, plus...), append(pin, sg(strconv.Itoa(len(ss))+" ", dim))...)
-			}
-
-			if profile := m.headProfile(r, rw); profile.s != "" {
-				if pin == nil { // the profiles line up, pinned or not
-					pin = []seg{sg("   ", plain)}
-				}
-
-				pin = append([]seg{profile}, pin...)
-			}
-
-			return markedRow(rule, rw, bg, append(left, plus...), pin...)
-
+		case agGap:
+			return blank(rw)
+		case agMore: // a caption, not one more project
+			left = []seg{sg(" "+agLabel(r), dim)}
 		case agEmpty:
-			return markedRow(rule, rw, bg, []seg{sg("   "+chevron(!r.closed)+agLabel(r), fg(pal.ignored))})
-
-		case agWorkspace:
-			left := []seg{sg("   ", plain)}
-			if r.child { // on the tree's guides, as a session of the one it hangs under
-				left = append(left, sg(r.indent+ifElse(moreSessions(rows, i), "├─ ", "└─ "), fg(pal.panelBorder)))
-			}
-
-			left = append(left, m.wsSegs(r.ws, base)...)
-
-			return markedRow(rule, rw, bg, append(left, plus...), kill...)
-
-		case agSub: // under its session's glyph, on the tree's guide while sessions follow
-			guide := "   "
-			if moreSessions(rows, i) {
-				guide = "│  "
-			}
-
-			if y == hover { // a label the row cuts, whole, over what it runs on
-				tip := runsOn(r.sub.Model, r.sub.Effort)
-				if !r.job && r.sub.Agent == "" { // a subagent runs in its session's profile, an agent of its own in its own
-					tip = m.harnessOf(&r.s) + "\n" + tip
-				}
-
-				if label := agLabel(r); 8+ansi.StringWidth(r.indent+label) > rw {
-					tip = label + "\n" + tip
-				}
-
-				if tip = strings.Trim(tip, "\n"); tip != "" {
-					m.tip = tip
-				}
-			}
-
-			mark := "↪ "
-			if r.job {
-				mark = "∞ "
-			}
-
-			return markedRow(rule, rw, bg, []seg{sg("   "+r.indent+guide+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)})
-		}
-		// herdr's tree: sessions hang off their branch, the last one on └─.
-		conn := "├─ "
-		if !moreSessions(rows, i) {
-			conn = "└─ "
+			left = []seg{sg(blank(r.indent())+agLabel(r), dim)}
+		case agWorkspace: // its sessions come first
+			left = []seg{sg(blank(r.indent())+icLinkedWt.s()+" "+wsName(r.ws), dim)}
+		case agProject:
+			bg, left, right = a.headRow(m, r, rw, bg, base, y == hover)
+		case agSub:
+			left = a.subRow(m, r, rw, base, y == hover)
+		case agSession:
+			bg, left, right = a.sessRow(m, r, rw, bg, base, y == hover)
 		}
 
-		conn = r.indent + conn
-		// The row under the pointer ends in its ✕; no other row draws buttons.
-		var acts []rowAction
-		if y == hover {
-			acts = a.actions(m, r, rw)
-		}
-
-		btn, onButton := hit(acts, mx)
-
-		gutter := sg("   ", plain)
-
-		glyph, c := groupGlyph([]proto.Session{r.s})
-
-		// The session on screen: the accent's bar in the gutter's first cell
-		// and its name on a plate in the accent, as a status that needs you
-		// sits on its own, so it reads at a glance among the tinted rows. One
-		// that needs you has its name bold, its row in the soft shade of its
-		// tint and its status on a plate in its symbol's color, bold on the
-		// pulse's beat; one asleep steps back, its name dimmed, the rest in
-		// the ignored grey. The selection and the row under the pointer keep
-		// their own colors.
-		tint, soft := sessionTint(r.s)
-		needs := tint != nil && m.st.Settings.SessHi != "off"
-		quiet := dozing(r.s) && bg == nil
-
-		nameSt, lead := base, []seg{gutter}
-
-		switch {
-		case m.sess == r.s.ID:
-			nameSt = nameSt.Foreground(pal.headerAccent).Bold(true)
-			gutter.s = "  " // the bar takes the gutter's first cell
-			lead = []seg{sg("▎", fg(pal.headerAccent)), gutter}
-
-		case needs:
-			nameSt = nameSt.Bold(true)
-		case quiet:
-			nameSt = dim
-		}
-
-		if needs && bg == nil {
-			bg = soft
-		}
-
-		status, statusSt := r.s.Status, dim
-		switch state := sessionState(r.s); {
-		case state == "blocked":
-			status = "input"
-		case state == "limit":
-			status = limitWord(r.s, time.Now())
-		case state == "done", state == "watch", state == "flag":
-			status = state
-		case r.s.Status == "exited":
-			status = fmt.Sprintf("exit %d", r.s.ExitCode)
-		case r.s.Shell:
-			status = "shell"
-		case (state == "idle" || state == "asleep") && !r.s.Updated.IsZero(): // its glyph says which: since when
-			status = shortAgo(r.s.Updated, time.Now())
-		}
-
-		switch {
-		case needs:
-			statusSt = fg(c).Bold(m.pulses(r.s) && m.blinkOn)
-		case r.s.Status == "running":
-			statusSt = fg(c)
-		case quiet:
-			statusSt = fg(pal.ignored)
-		}
-
-		if to := m.carrying[r.s.ID]; to != "" { // asleep as it goes, it says where
-			status, statusSt = "→ "+to, fg(pal.warn)
-		}
-
-		// The profile it runs in, before its status, where the project's
-		// heading does not say it: one other than its usual. Its tip names it
-		// on every row.
-		if _, ok := usual[r.project]; !ok {
-			usual[r.project] = m.usualProfile(r.project)
-		}
-
-		profile := ""
-		if p := m.profileOf(&r.s); r.s.Conversation != nil && p != usual[r.project] {
-			profile = cmp.Or(p, "default")
-		}
-
-		// A name the row cuts shows whole in a tip, over the model its agent runs on.
-		g, right := glyph, " "+status+" "
-
-		// A permission mode other than its profile's goes before its status;
-		// not bypass, which the user knows they started.
-		pre := ""
-		if r.s.Mode != "" && r.s.Mode != "bypass" {
-			pre = " " + r.s.Mode + " ·"
-		}
-
-		var plate string
-		if needs {
-			plate = right
-			right = " " + plate + " "
-		}
-
-		chip := m.profileSeg(profile, rw, ansi.StringWidth(pre+right))
-		if quiet {
-			chip.st = fg(pal.ignored)
-		}
-
-		chipW := ansi.StringWidth(chip.s)
-
-		if y == hover {
-			right, kill = strings.TrimSuffix(right, " "), drawActions(acts, mx)
-		}
-
-		if onButton {
-			m.tip = btn.tip
-		}
-
-		if y == hover && !onButton {
-			tip := m.harnessOf(&r.s) + "\n" + runsOn(r.s.Model, r.s.Effort)
-			if limited(r.s) {
-				tip += "\n" + r.s.HitLimit.Message
-			}
-
-			if full := fullName(r.s); 3+chipW+ansi.StringWidth(conn+g+full+pre+right) > rw {
-				tip = full + "\n" + tip
-			}
-
-			if tip = strings.Trim(tip, "\n"); tip != "" {
-				m.tip = tip
-			}
-		}
-
-		on := m.sess == r.s.ID
-		nameplate := fg(pal.buttonFg).Background(pal.buttonBg).Bold(true)
-
-		name := []seg{sg(fullName(r.s), ifElse(on, nameplate, nameSt))}
-		if on {
-			for i := range name {
-				name[i].ownBg = true
-			}
-
-			name = append(append([]seg{sgOwn(" ", nameplate)}, name...), sgOwn(" ", nameplate))
-		}
-
-		left := append(append(lead, sg(conn, fg(pal.panelBorder)), sg(g, fg(c))), name...)
-
-		var ends []seg
-
-		if chip.s != "" {
-			ends = append(ends, chip)
-		}
-
-		if pre != "" {
-			ends = append(ends, sg(pre, dim))
-		}
-
-		if plate != "" {
-			ends = append(ends, sg(" ", dim), sg(plate, statusSt.Reverse(true)), sg(strings.TrimPrefix(right, " "+plate), dim))
-		} else {
-			ends = append(ends, sg(right, statusSt))
-		}
-
-		ends = append(ends, kill...)
-
-		return markedRow(rule, rw, bg, left, ends...)
+		return markedRow(rule, rw, bg, left, right...)
 	}
 
 	stick := a.sticky(m, rows)
@@ -1568,13 +1230,188 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		case i == a.l.top && stick >= 0:
 			return draw(stick, y, rw)
 		case j+1 == slot && rows[j].kind == agGap: // the gap between projects, as a rule in the accent
-			return markedRule(rw, nil, "─", fg(pal.accent))
+			return renderText(fg(pal.accent), strings.Repeat("─", rw))
 		case j >= from && j <= last: // the place it was picked up from, faded with a dashed edge
 			return renderText(dim, "╎"+ansi.Cut(ansi.Strip(draw(j, y, rw)), 1, rw))
 		}
 
 		return draw(j, y, rw)
 	})
+}
+
+// indent is the column of row r's symbol: under its project's name, two
+// further for each worktree it is in.
+func (r agRow) indent() int { return 3 + 2*r.depth }
+
+// headRow is project heading r on a row w cells wide: its name, a host's
+// machine, and at the right end its own checkout's branch, after a pin in
+// place of the home once it is pinned. One that is folded says how many
+// sessions it hides, with the symbol and the highlight of the most urgent.
+func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
+	sessions := slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool { return m.projectOf(s.Workspace) != r.project })
+
+	nameSt := base.Bold(true)
+	if !slices.ContainsFunc(sessions, func(s proto.Session) bool { return !dozing(s) }) { // nothing awake in it: it steps back with its sessions
+		nameSt = dim
+	}
+
+	// A click on the fold folds; ⏎ and the rest of the row open the checkout.
+	left := append([]seg{foldSeg(r.bare || !r.closed, hovered && !r.bare), sg(agLabel(r), nameSt)}, m.hostTag(r.project)...)
+
+	var pin []seg
+	if slices.Contains(m.st.Pinned, r.project) {
+		pin = []seg{sg(icPinned.s()+" ", base)}
+	}
+
+	if r.closed && !r.bare {
+		for _, s := range sessions {
+			if bg == nil {
+				bg = m.highlight(s)
+			}
+		}
+
+		glyph, c := groupGlyph(sessions)
+
+		return bg, left, append(pin, sg(glyph, fg(c)), sg(strconv.Itoa(len(sessions))+" ", dim))
+	}
+
+	room := w - segsWidth(left) - 5 // two blanks before it, its icon and a blank, one after it
+	if r.ws.Path == "" || r.bare || room < 4 {
+		return bg, left, pin
+	}
+
+	if pin == nil {
+		pin = []seg{sg(icMainWt.s()+" ", dim)}
+	}
+
+	return bg, left, append(pin, sg(ansi.Truncate(wsName(r.ws), room, "…")+" ", dim))
+}
+
+// subRow is what session r.s runs besides itself: a subagent, or a recurring
+// job its agent set up. A label the row cuts is whole in its tip, over what
+// it runs on.
+func (a *agents) subRow(m *Model, r agRow, w int, base lipgloss.Style, hovered bool) []seg {
+	mark := "↪ "
+	if r.job {
+		mark = "∞ "
+	}
+
+	if hovered {
+		tip := runsOn(r.sub.Model, r.sub.Effort)
+		if !r.job && r.sub.Agent == "" { // a subagent runs in its session's profile, an agent of its own in its own
+			tip = m.harnessOf(&r.s) + "\n" + tip
+		}
+
+		if label := agLabel(r); r.indent()+2+ansi.StringWidth(label) > w {
+			tip = label + "\n" + tip
+		}
+
+		if tip = strings.Trim(tip, "\n"); tip != "" {
+			m.tip = tip
+		}
+	}
+
+	return []seg{sg(blank(r.indent())+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)}
+}
+
+// sessRow is session r.s on a row w cells wide: its symbol and name, the
+// profile it runs in unless its agent's default, and its state or how long it
+// rests. The one on screen has its name on a plate; one that waits for the
+// user its name bold, its row tinted and its state on a plate, whose bold
+// comes and goes with the pulse; one asleep steps back, dimmed. The selection and the row
+// under the pointer keep their own color.
+func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
+	glyph, c := sessionGlyph(r.s)
+	tint, soft := sessionTint(r.s)
+	needs := tint != nil && m.st.Settings.SessHi != "off"
+	on := m.sess == r.s.ID
+
+	nameSt := base
+
+	switch {
+	case needs:
+		nameSt = base.Bold(true)
+	case dozing(r.s) && bg == nil:
+		nameSt = dim
+	}
+
+	switch {
+	case bg != nil:
+	case on:
+		bg = pal.hoverBg
+	case needs:
+		bg = soft
+	}
+
+	name := fullName(r.s)
+	left := []seg{sg(blank(r.indent()), plain), sg(glyph, fg(c)), sg(name, nameSt)}
+
+	if on {
+		plate := fg(pal.buttonFg).Background(pal.buttonBg).Bold(true)
+		left = []seg{sg(blank(r.indent()-1), plain), sgOwn(" "+glyph+name+" ", plate)}
+	}
+
+	status := m.sessionWord(r.s)
+
+	right := []seg{sg(" ", plain), status, sg(" ", plain)}
+	if needs {
+		right[1] = sg(" "+status.s+" ", fg(c).Bold(!m.pulses(r.s) || m.blinkOn).Reverse(true))
+	}
+
+	if mode := r.s.Mode; mode != "" && mode != "bypass" { // one other than its profile's; bypass the user knows they started
+		right = append([]seg{sg(" "+mode+" ·", dim)}, right...)
+	}
+
+	// The profiles end in one column, clear of a status plate. Where one would
+	// leave the name under 12 cells the row's tip says it alone.
+	profile := m.profileOf(&r.s)
+	if used := segsWidth(right); profile != "" && r.indent()+15+ansi.StringWidth(profile)+max(used, 9) <= w {
+		right = append([]seg{sg(" "+profile+blank(max(9-used, 0)), dim)}, right...)
+	}
+
+	if hovered {
+		tip := m.harnessOf(&r.s) + "\n" + runsOn(r.s.Model, r.s.Effort)
+		if limited(r.s) {
+			tip += "\n" + r.s.HitLimit.Message
+		}
+
+		if r.indent()+2+ansi.StringWidth(name)+segsWidth(right) > w {
+			tip = name + "\n" + tip
+		}
+
+		if tip = strings.Trim(tip, "\n"); tip != "" {
+			m.tip = tip
+		}
+	}
+
+	return bg, left, right
+}
+
+// sessionWord is what a session's row says at its end: its state, or how long
+// it has been idle or asleep.
+func (m *Model) sessionWord(s proto.Session) seg {
+	_, c := sessionGlyph(s)
+
+	switch state := sessionState(s); {
+	case m.carrying[s.ID] != "": // asleep as it goes, it says where
+		return sg("→ "+m.carrying[s.ID], fg(pal.warn))
+	case state == "blocked":
+		return sg("input", dim)
+	case state == "limit":
+		return sg(limitWord(s, time.Now()), dim)
+	case state == "done", state == "watch", state == "flag":
+		return sg(state, dim)
+	case state == "exited":
+		return sg(fmt.Sprintf("exit %d", s.ExitCode), dim)
+	case s.Shell:
+		return sg("shell", fg(c))
+	case state == "running":
+		return sg(state, fg(c))
+	case !s.Updated.IsZero(): // its symbol says which of the two: since when
+		return sg(shortAgo(s.Updated, time.Now()), dim)
+	}
+
+	return sg(s.Status, dim)
 }
 
 // noteWoken takes the marks off the projects a sessions list changes: one
@@ -1602,10 +1439,10 @@ func (a *agents) noteWoken(m *Model, prev []proto.Session) {
 
 // reveal selects workspace path's row, its project on top (lifted, or opened
 // in place under agMore), as a click on it would: whatever switches the
-// workspace shows where it went. A selection already inside
-// that workspace, a clicked session, stays.
-func (a *agents) reveal(m *Model, path string) tea.Cmd {
-	if r := a.selected(m); r != nil && r.kind != agProject && r.ws.Path == path {
+// workspace shows where it went. The selection from, as it was before the
+// switch, stays when it is inside that workspace already, a clicked session.
+func (a *agents) reveal(m *Model, from *agRow, path string) tea.Cmd {
+	if from != nil && from.kind != agProject && from.ws.Path == path {
 		return nil
 	}
 
@@ -1750,6 +1587,11 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		return a.activate(m, r)
 
+	case "left", "right": // as a folder in Files
+		if r != nil && (r.kind == agProject && !r.bare || r.kind == agEmpty || r.kind == agMore) && r.closed == (k.String() == "right") {
+			return a.activate(m, r)
+		}
+
 	case "n":
 		return a.newSession(m, r)
 	case "w":
@@ -1780,8 +1622,6 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "r":
 		return tea.Batch(loadState(), loadWorkspaces(), loadSessions())
-	case "/":
-		return m.startFilter(viewAgents)
 	case "m":
 		return a.menu(m, 0, h/2)
 	}
@@ -1843,23 +1683,17 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 	return nil
 }
 
-// click is a click on row r at column x: a project heading folds on its
-// chevron only; elsewhere it switches to the worktree it holds, else its
-// first, and the project in view stays on the worktree it shows.
+// click is a click on row r at column x: a project heading folds in its first
+// cell, where the pointer shows the fold; elsewhere it opens the project's
+// own checkout.
 func (a *agents) click(m *Model, r *agRow, x int) tea.Cmd {
-	if r == nil || r.kind != agProject || r.bare || x < ansi.StringWidth(" "+chevron(true)) {
+	if r == nil || r.kind != agProject || r.bare || x < 1 {
 		return a.activate(m, r)
 	}
 
-	if r.merged() && m.projectOf(m.ws) != r.project {
-		return a.activate(m, &agRow{kind: agWorkspace, project: r.project, ws: r.ws})
-	}
-
-	if wts := m.worktreesOf(r.project); len(wts) > 0 && m.projectOf(m.ws) != r.project {
+	if wts := m.worktreesOf(r.project); len(wts) > 0 {
 		return a.activate(m, &agRow{kind: agWorkspace, project: r.project, ws: *m.workspace(wts[0])})
 	}
-
-	a.unfilter(m) // the project in view, found
 
 	return nil
 }
@@ -1893,42 +1727,25 @@ func (m *Model) asksWorktree(r *agRow) bool {
 	return !r.merged() || len(m.worktreesOf(r.project)) > 1
 }
 
-// newSession is n and a row's +: a project asks which of its worktrees, or a
+// newSession is n: a project asks which of its worktrees, or a
 // new one, the session goes into; any other row, and a project heading that
 // holds its only worktree, asks only for the harness.
 func (a *agents) newSession(m *Model, r *agRow) tea.Cmd {
 	if m.asksWorktree(r) {
-		return m.worktreePicker(r.project, false)
+		return m.worktreePicker(r.project)
 	}
 
 	return m.harnessPicker(m.workspaceFor(r))
 }
 
-// resume is the header's Resume: in row r's worktree, as newSession's; a
-// project asks which of its worktrees.
-func (a *agents) resume(m *Model, r *agRow) tea.Cmd {
-	if m.asksWorktree(r) {
-		return m.worktreePicker(r.project, true)
-	}
-
-	return m.resumePicker(m.workspaceFor(r))
-}
-
 // worktreePicker asks which of project's worktrees a new session goes into,
-// or a new one, then which harness it runs. With resume it asks where
-// Resume runs (resumePicker), offering no new one: it would have nothing to
-// resume.
-func (m *Model) worktreePicker(project string, resume bool) tea.Cmd {
-	title, then := "New session in ", (*Model).harnessPicker
+// or a new one, then which harness it runs.
+func (m *Model) worktreePicker(project string) tea.Cmd {
 	items := []item{{label: "New Worktree…", run: func(m *Model) tea.Cmd {
 		m.promptWorktree(project, git.RandomBranch(), true)
 
 		return nil
 	}}}
-
-	if resume {
-		title, then, items = "Resume in ", (*Model).resumePicker, nil
-	}
 
 	for _, w := range m.wss {
 		if w.Project != project {
@@ -1938,11 +1755,11 @@ func (m *Model) worktreePicker(project string, resume bool) tea.Cmd {
 		path := w.Path
 		items = append(items, item{
 			label: wtGlyph(w).s() + " " + wsName(w), hint: plural(m.sessionCount(path), "session"),
-			run: func(m *Model) tea.Cmd { return then(m, path) },
+			run: func(m *Model) tea.Cmd { return m.harnessPicker(path) },
 		})
 	}
 
-	m.modal = newPicker(title+filepath.Base(project), items)
+	m.modal = newPicker("New session in "+filepath.Base(project), items)
 
 	return nil
 }
@@ -2005,7 +1822,7 @@ func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
 		}
 
 		for i := range items {
-			items[i].group = "harnesses"
+			items[i].group = "Harnesses"
 		}
 	}
 
@@ -2283,45 +2100,6 @@ func (m *Model) harnessOf(s *proto.Session) string {
 	return agent + " · " + cmp.Or(m.profileOf(s), "default")
 }
 
-// usualProfile is the profile most of project's agent sessions run in, as
-// profileOf names it: its heading says it, a session's row only another.
-func (m *Model) usualProfile(project string) string {
-	counts := map[string]int{}
-
-	for i := range m.sessions {
-		if s := &m.sessions[i]; s.Conversation != nil && m.projectOf(s.Workspace) == project {
-			counts[m.profileOf(s)]++
-		}
-	}
-
-	usual := ""
-	for name, n := range counts { // as many in two: the default, else by name
-		if n > counts[usual] || n == counts[usual] && name < usual {
-			usual = name
-		}
-	}
-
-	return usual
-}
-
-// profileSeg is profile name on a row w cells wide, dimmed, in a column that
-// ends before what stands right of it, right cells wide, and clear of a
-// status plate. Nothing for no name, nor where it would leave a session's
-// under 12 cells: its tip says it.
-func (m *Model) profileSeg(name string, w, right int) seg {
-	if name == "" || w < 30+ansi.StringWidth(name) { // 30: the gutter, a connector, the glyph, a blank, a name's 12, a status's 9
-		return seg{}
-	}
-
-	return sg(" "+name+blank(max(10-right, 0)), dim) // 10: an input plate and a blank either side, one more
-}
-
-// headProfile is open project heading r's usualProfile on a row w cells
-// wide, over its sessions' own, before its pin; nothing on the default.
-func (m *Model) headProfile(r agRow, w int) seg {
-	return m.profileSeg(m.usualProfile(r.project), w, 3)
-}
-
 // runsIn is profileOf's answer, worked out.
 func (m *Model) runsIn(s *proto.Session) string {
 	profiles := m.profiles(s.Conversation.Agent)
@@ -2366,22 +2144,6 @@ func (m *Model) moveProfile(id string) tea.Cmd {
 	})
 
 	return nil
-}
-
-// moveMenu is moveProfile as a dropdown at x, y, the profiles by name
-// alone: the session row's ⇆ opens it under the pointer.
-func (m *Model) moveMenu(id string, x, y int) tea.Cmd {
-	s := m.session(id)
-	if !m.canMove(s) {
-		return nil
-	}
-
-	var items []item
-	for _, p := range m.movesTo(s) {
-		items = append(items, item{label: p.name, run: moveTo(id, p)})
-	}
-
-	return m.menuOf(items, x, y)
 }
 
 // hostMoves are the menu items that move session id to another machine,
@@ -2744,18 +2506,6 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 	return nil
 }
 
-// wsSegs are worktree w's glyph and name on a row whose text is base:
-// dimmed, the sessions under it come first; the one in view bold. Color is
-// left to states.
-func (m *Model) wsSegs(w proto.Workspace, base lipgloss.Style) []seg {
-	nameSt := dim
-	if w.Path == m.ws {
-		nameSt = base.Bold(true)
-	}
-
-	return []seg{sg(wtGlyph(w).s()+" ", dim), sg(wsName(w), nameSt)}
-}
-
 // wsName is what a worktree row says: its branch, else its directory.
 func wsName(w proto.Workspace) string {
 	if w.Branch != "" {
@@ -2791,159 +2541,6 @@ func removeLabel(r *agRow) string {
 	}
 
 	return ""
-}
-
-// actions are row r's hover buttons, right after its name: a project's New
-// Worktree (then its harness), a worktree's New Session and Resume, a
-// project heading holding its checkout all three, as glyphs with a tip, and
-// either's Split Sessions with two sessions or more, and a project's pin
-// last, at the row's right end (projectPin); a
-// session's are its ✕ at the row's right end, x's kill, after its flag (f) and Move to Profile where it can move (canMove),
-// as a linked worktree's ✕ is x's delete, last. On a row w cells wide a
-// button that would run into the row's right end is left out, whole.
-func (a *agents) actions(m *Model, r agRow, w int) []rowAction {
-	if r.kind == agSession {
-		kill := a.killAction(r, w)
-
-		flag := rowAction{g: icFlag, tip: flagLabel(r.s) + "  f", run: func(m *Model) tea.Cmd { return m.flagSession(r.s.ID) }}
-		flag.w = ansi.StringWidth(flag.label())
-		flag.x = kill.x - flag.w
-
-		if !m.canMove(&r.s) {
-			return []rowAction{flag, kill}
-		}
-
-		move := rowAction{g: icProfile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveMenu(r.s.ID, m.mouseX, m.mouseY+1) }}
-		move.w = ansi.StringWidth(move.label())
-		move.x = flag.x - move.w
-
-		return []rowAction{move, flag, kill}
-	}
-
-	head := " " + chevron(!r.closed) + "· " + agLabel(r) // any status glyph is a cell and a space
-
-	acts := []rowAction{{g: icAdd, text: "New Session", run: func(m *Model) tea.Cmd { return a.newSession(m, &r) }}}
-	resume := rowAction{g: icResume, text: "Resume", run: func(m *Model) tea.Cmd { return m.resumePicker(r.ws.Path) }}
-	worktree := rowAction{g: icWorktree, text: "New Worktree", run: func(m *Model) tea.Cmd {
-		m.promptWorktree(r.project, git.RandomBranch(), true)
-		return nil
-	}}
-
-	switch {
-	case r.kind == agWorkspace:
-		head = "   " + wtGlyph(r.ws).s() + " " + wsName(r.ws)
-
-		acts = append(acts, resume)
-
-	case r.merged(): // its checkout's, then its own, glyphs alone
-		if !r.bare {
-			head += "  " + wtGlyph(r.ws).s() + " " + wsName(r.ws)
-		}
-
-		acts = append(acts, resume, worktree)
-		for i, tip := range []string{"New Session  n", "Resume Session", "New Worktree  w"} {
-			acts[i].text, acts[i].tip = "", tip
-		}
-
-	case r.bare: // its worktrees asked for
-		acts = append(acts, worktree)
-		for i, tip := range []string{"New Session  n", "New Worktree  w"} {
-			acts[i].text, acts[i].tip = "", tip
-		}
-
-	case r.kind == agProject && r.project != "" && !r.closed:
-		acts[0] = worktree
-
-	case r.kind == agProject && r.project != "": // folded, its pin alone
-		acts = nil
-
-	default:
-		return nil
-	}
-
-	if r.ws.Path != "" && m.sessionCount(r.ws.Path) > 1 {
-		acts = append(acts, rowAction{g: icSplitAll, tip: "Split Sessions", run: func(m *Model) tea.Cmd { return m.splitSessions(r.ws.Path) }})
-	}
-
-	var end []rowAction // at the row's right end: a linked worktree's ✕, a project's pin
-
-	if r.kind == agWorkspace && !r.ws.Main {
-		end = []rowAction{a.killAction(r, w)}
-		w -= end[0].w
-	}
-
-	if r.kind == agProject {
-		pin := a.projectPin(m, r, w)
-		end = []rowAction{pin}
-
-		if !r.bare && !r.closed {
-			w -= ansi.StringWidth(m.headProfile(r, w).s)
-		}
-
-		w -= pin.w
-	}
-
-	x := ansi.StringWidth(head)
-	if r.kind == agProject { // its machine, drawn after its name
-		x += segsWidth(m.hostTag(r.project))
-	}
-
-	for i := range acts {
-		acts[i].x, acts[i].w = x, ansi.StringWidth(acts[i].label())
-		if x += acts[i].w; x > w {
-			return append(acts[:i], end...)
-		}
-	}
-
-	return append(acts, end...)
-}
-
-// projectPin is project heading r's pin at the right end of a row w cells
-// wide, before the count a folded one ends in: p on it.
-func (a *agents) projectPin(m *Model, r agRow, w int) rowAction {
-	pin := rowAction{g: icPin, tip: m.pinLabel(r.project) + "  p", on: slices.Contains(m.st.Pinned, r.project), w: 3, run: func(m *Model) tea.Cmd { return m.togglePin(r.project) }}
-	if pin.on {
-		pin.g = icPinned
-	}
-
-	pin.x = w - pin.w
-	if !r.closed || r.bare {
-		return pin
-	}
-
-	n := 0
-	for _, s := range m.sessions {
-		n += b2i(s.Agent != termAgent && m.projectOf(s.Workspace) == r.project)
-	}
-
-	pin.x -= ansi.StringWidth(strconv.Itoa(n) + " ")
-
-	return pin
-}
-
-// pinSeg is pin as its row draws it: raised under the pointer at column mx,
-// lit once set, dim on the row under the pointer (hovered), blank on any
-// other.
-func pinSeg(pin rowAction, mx int, hovered bool) seg {
-	switch {
-	case hovered && mx >= pin.x && mx < pin.x+pin.w:
-		return sgOwn(pin.label(), rowButtonHot())
-	case pin.on:
-		return sg(pin.label(), plain)
-	case hovered:
-		return sg(pin.label(), dim)
-	}
-
-	return sg("   ", dim)
-}
-
-// killAction is row r's ✕ at the right end of a row w cells wide: x on it.
-func (a *agents) killAction(r agRow, w int) rowAction {
-	kill := rowAction{g: icClose, tip: removeLabel(&r) + "  x", run: func(m *Model) tea.Cmd { return a.remove(m, &r) }}
-	kill.w = ansi.StringWidth(kill.label())
-	kill.x = w - kill.w
-
-	return kill
 }
 
 // sessionsIn are the sessions to kill to empty workspaces paths. A Terminal
@@ -3009,8 +2606,8 @@ func (a *agents) items(m *Model) []item {
 		{label: "Open Project…", run: func(m *Model) tea.Cmd { return m.projectPicker() }},
 	}
 	goTo := []item{
-		{label: "Go to Agent or Worktree…", hint: "alt+t", run: func(m *Model) tea.Cmd { return m.openQuick(qoSessions) }},
-		{label: "Go to Next Alarm", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
+		{label: "Go to Session…", hint: "alt+t", run: func(m *Model) tea.Cmd { return m.openQuick(qoSessions) }},
+		{label: "Go to Next Waiting", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
 	}
 
 	if r != nil && (r.kind == agWorkspace || r.kind == agSession || r.merged()) { // a worktree to resume in
@@ -3060,16 +2657,8 @@ func (a *agents) items(m *Model) []item {
 		remove = []item{{label: label, hint: "x", run: func(m *Model) tea.Cmd { return a.remove(m, r) }}}
 	}
 
-	// A worktree with no row of its own: the menu of the heading that holds
-	// it does what that row's buttons would.
-	if r != nil && r.merged() && !r.ws.Main {
-		wt := agRow{kind: agWorkspace, project: r.project, ws: r.ws}
-
-		if m.sessionCount(wt.ws.Path) > 1 {
-			row = append(row, item{label: "Split Sessions", run: func(m *Model) tea.Cmd { return m.splitSessions(wt.ws.Path) }})
-		}
-
-		remove = append(remove, item{label: removeLabel(&wt), run: func(m *Model) tea.Cmd { return a.remove(m, &wt) }})
+	if r != nil && (r.kind == agWorkspace || r.merged()) && m.sessionCount(r.ws.Path) > 1 {
+		row = append(row, item{label: "Split Sessions", run: func(m *Model) tea.Cmd { return m.splitSessions(r.ws.Path) }})
 	}
 
 	return menuGroups(create, row, goTo, remove)
@@ -3106,18 +2695,6 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			return a.menu(m, mo.X, mo.Y)
 		}
 
-		w := m.bodyW()
-		if len(rows) > h {
-			w-- // the scrollbar takes the last column, as lines draws it
-		}
-
-		if act, ok := hit(a.actions(m, rows[i], w), x); ok && mo.Button == tea.MouseLeft {
-			return act.run(m)
-		}
-
-		if r := rows[i]; mo.Button == tea.MouseLeft && a.onBranch(r, x) { // the checkout's own row's click
-			return a.activate(m, &agRow{kind: agWorkspace, project: r.project, ws: r.ws})
-		}
 		// A project row drags up and down the list; a press that never leaves
 		// its row is a click, so it waits for the release.
 		if p := rows[i].project; mo.Button == tea.MouseLeft && rows[i].kind == agProject && p != "" && len(m.st.Projects) > 1 && a.projectMovable(m, p) {
@@ -3125,7 +2702,7 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			return nil
 		}
 		// A session of the worktree in view, the editor groups' own, drags
-		// its tab out to them as Explorer's file does.
+		// its tab out to them as Files' file does.
 		out := mo.Button == tea.MouseLeft && rows[i].kind == agSession && rows[i].ws.Path == m.ws
 
 		cmd := a.click(m, &rows[i], x)
@@ -3137,18 +2714,6 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	}
 
 	return nil
-}
-
-// onBranch reports column x on the ⌂ branch an open project heading
-// holding its checkout shows after its name.
-func (a *agents) onBranch(r agRow, x int) bool {
-	if !r.merged() || r.bare {
-		return false
-	}
-
-	from := ansi.StringWidth(" " + chevron(true) + "· " + agLabel(r) + "  ")
-
-	return x >= from && x < from+ansi.StringWidth(wtGlyph(r.ws).s()+" "+wsName(r.ws))
 }
 
 // dragRowTo marks where the dragged project would land, a hairline between
@@ -3231,7 +2796,8 @@ func treeEnd(rows []agRow, i int) int {
 	return i
 }
 
-// held are the first and last rows of the project a drag carries, with what hangs off it, once it has moved; -1, -1 for none.
+// held are the first and last rows of the project a drag carries, with what
+// hangs off it, once it has moved; -1, -1 for none.
 func (a *agents) held(m *Model, rows []agRow) (from, last int) {
 	d := m.drag
 	if d == nil || d.kind != dragRow || !d.moved {
@@ -3371,6 +2937,9 @@ func (m *Model) projectOf(path string) string {
 
 	return ""
 }
+
+// projectName is what the project on screen is called.
+func (m *Model) projectName() string { return filepath.Base(cmp.Or(m.projectOf(m.ws), m.ws)) }
 
 // moveSession puts session id where session to sits in the model's own
 // list, as session.move does in the daemon's: its shells go with it. The
@@ -3800,7 +3369,7 @@ func (m *Model) fetchMain() tea.Cmd {
 	}
 
 	// One column less than the view: the scrollbar has it.
-	p := proto.ScreenParams{ID: m.sess, Cols: max(m.mainW()-1, 1), Rows: m.sessH(), Scroll: t.scroll}
+	p := proto.ScreenParams{ID: m.sess, Cols: max(m.mainW()-1, 1), Rows: m.mainH(), Scroll: t.scroll}
 
 	if t.id == m.sess { // the scroll counts back from this screen
 		p.Pushed = t.scr.Pushed
@@ -3869,18 +3438,6 @@ func (m *Model) onScreen(msg screenMsg) tea.Cmd {
 	}
 
 	return nil
-}
-
-// sessTab is one chip of the session strip or the Terminal's, whose last one
-// is the + that opens another shell.
-type sessTab struct {
-	id     string
-	x, w   int
-	label  string
-	tip    string // the session's whole name, when label cuts it
-	active bool
-	plus   bool
-	bg     color.Color // session_highlight's tint
 }
 
 // spaceSessions are the sessions of the workspace in view the main area
@@ -3973,89 +3530,6 @@ func (m *Model) tabGlyph(s proto.Session) (string, color.Color) {
 	g, c := sessionGlyph(s)
 
 	return g, c
-}
-
-// tint is c percent of the way from the terminal's background to it: at 7 a
-// session tab's fill, its glyph's color much softer. nil for a color that is
-// not RGB, an ANSI palette's.
-func (m *Model) tint(c color.Color, percent uint32) color.Color {
-	bg := hex(ifElse(pal.light, "#ffffff", "#000000"))
-	if m.bg != "" {
-		bg = hex(m.bg)
-	}
-
-	if !isRGB(c) || !isRGB(bg) {
-		return nil
-	}
-
-	// Mixed in sRGB as VS Code flattens a translucent color: lipgloss's
-	// Blend1D allocates its whole gradient, every frame.
-	r1, g1, b1, _ := c.RGBA()
-	r2, g2, b2, _ := bg.RGBA()
-	mix := func(a, b uint32) uint8 { return uint8((percent*a + (100-percent)*b) / 100 >> 8) }
-
-	return color.RGBA{mix(r1, r2), mix(g1, g2), mix(b1, b2), 255}
-}
-
-// sessLabel is session s's tab label in a strip with room cells for tabs,
-// its ✕ shown when closable, and its tip when the label cuts its name.
-func (m *Model) sessLabel(s proto.Session, closable bool, room int) (label, tip string) {
-	glyph, _ := m.tabGlyph(s)
-	if glyph != "" {
-		glyph += " "
-	}
-
-	if host, _ := proto.SplitHost(s.ID); host != "" { // the frame title names the host
-		glyph += icRemote.s() + " "
-	}
-
-	name, end := ansi.Truncate(fullName(s), 32, "…"), " "+tabClose(closable)
-	// A name too long for the strip on its own is cut, so every tab, the
-	// active one above all, can show; its tip has it whole.
-	frame := ansi.StringWidth(" "+glyph+end) + tabGap
-	if ansi.StringWidth(name) > room-frame {
-		name = ansi.Truncate(name, max(room-frame, 1), "…")
-	}
-
-	if full := fullName(s); full != sessionName(s) || ansi.StringWidth(full) > room-frame {
-		tip = full
-	}
-
-	return " " + glyph + name + end, tip
-}
-
-func (m *Model) tabsFor(w int, sessions []proto.Session, active string) []sessTab {
-	labels, tips, widths, total, at := make([]string, len(sessions)), make([]string, len(sessions)), make([]int, len(sessions)), 0, -1
-
-	for i, s := range sessions {
-		if s.ID == active {
-			at = i
-		}
-
-		labels[i], tips[i] = m.sessLabel(s, s.ID == active || s.ID == m.overTab, w)
-		widths[i] = ansi.StringWidth(labels[i])
-		total += widths[i] + tabGap
-	}
-
-	// As the editor strip does: the tabs before the active one give way
-	// until it fits.
-	start := 0
-	for total > w && start < at {
-		total -= widths[start] + tabGap
-		start++
-	}
-
-	var out []sessTab
-
-	x := 0
-
-	for i := start; i < len(sessions) && x+widths[i]+tabGap <= w; i++ {
-		s := sessions[i]
-		out = append(out, sessTab{id: s.ID, x: x, w: widths[i], label: labels[i], tip: tips[i], active: s.ID == active, bg: m.highlight(s)})
-		x += widths[i] + tabGap
-	}
-
-	return out
 }
 
 // shells are the programs a session waits in; anything else running in one
@@ -4209,70 +3683,28 @@ func (m *Model) renameSession(id string) tea.Cmd {
 	return nil
 }
 
-// sessionButtons are the buttons at the right end of the session's strip, shown
-// always as the editor's are: maximize or restore the group while there are others,
-// and close.
-func (m *Model) sessionButtons() []rowAction {
-	tip := "Close (keeps running)"
-	if s := m.session(m.sess); s != nil && !m.harness(*s) {
-		tip = "Close"
-	}
-
-	acts := append(m.maxAct(), rowAction{g: icClose, tip: tip, run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(m.sess), m.hideSession()) }})
-	layoutRight(acts, m.mainW(), 2)
-
-	return acts
-}
-
-// sessBtnW is the room the buttons take at the right end of the strip, with a
-// cell before them.
-func (m *Model) sessBtnW() int {
-	n := 1
-	for _, a := range m.sessionButtons() {
-		n += a.w
-	}
-
-	return n
-}
-
-// tabsEnd is the column after a strip's last tab, its + included.
-func tabsEnd(tabs []sessTab) int {
-	if len(tabs) == 0 {
-		return 0
-	}
-
-	t := tabs[len(tabs)-1]
-
-	return t.x + t.w
-}
-
-// sessionHint is what the session in view has to say at the right end of its
-// strip: that it exited, how far it is scrolled back, or where the keyboard
-// goes.
-func (m *Model) sessionHint() (string, lipgloss.Style) {
+// sessionHint is what the session in view has to say at the far end of its
+// top edge: that it exited, or how far it is scrolled back.
+func (m *Model) sessionHint() seg {
 	s := m.session(m.sess)
 	if s == nil {
-		return "", plain
+		return seg{}
 	}
 
 	switch {
 	case m.carrying[s.ID] != "":
-		return " moving to " + m.carrying[s.ID] + "… ", fg(pal.warn)
+		return sg(" moving to "+m.carrying[s.ID]+"… ", fg(pal.warn))
 	case m.waking[s.ID]:
-		return " waking… ", fg(pal.warn)
+		return sg(" waking… ", fg(pal.warn))
 	case s.Status == "asleep":
-		return " asleep · any key wakes it ", dim
+		return sg(" asleep · any key wakes it ", dim)
 	case s.Status == "exited":
-		return fmt.Sprintf(" exited %d · x in Agents to close ", s.ExitCode), fg(pal.errc)
+		return sg(fmt.Sprintf(" exited %d · x in Sessions to close ", s.ExitCode), fg(pal.errc))
 	case m.term.scroll > 0:
-		return fmt.Sprintf(" scrollback -%d ", m.term.scroll), fg(pal.warn)
-	case m.focus == offMain: // another group has the keyboard: a click gives it this one
-		return "", plain
-	case m.focus != onMain:
-		return " ^] focus ", dim
+		return sg(fmt.Sprintf(" scrollback -%d ", m.term.scroll), fg(pal.warn))
 	}
 
-	return "", plain
+	return seg{}
 }
 
 // runsAgent reports an agent in the foreground of terminal s, claude typed
@@ -4286,42 +3718,6 @@ func (m *Model) runsAgent(s proto.Session) bool {
 	}
 
 	return false
-}
-
-// newTermTip is the tip of the Terminal strip's +.
-const newTermTip = "New Terminal  ^⇧`"
-
-// tabSegs draws a strip's tabs, tab over in hover_bg and the ✕ of tab overX
-// raised.
-func tabSegs(tabs []sessTab, over, overX string) []seg {
-	var segs []seg
-
-	for _, t := range tabs {
-		if t.plus {
-			if over == plusTab {
-				segs = append(segs, sgOwn(t.label, fg(pal.headerAccent).Background(pal.hoverBg)))
-				continue
-			}
-
-			segs = append(segs, sg(t.label, fg(pal.headerAccent)))
-
-			continue
-		}
-
-		bg := t.bg
-		if t.id == over {
-			bg = cmp.Or(pal.barActiveBg, pal.hoverBg)
-		}
-
-		chip := tabChip(t.label, t.active, bg)
-		if t.id == overX {
-			chip = closeHot(chip)
-		}
-
-		segs = append(segs, chip...)
-	}
-
-	return segs
 }
 
 func (t *term) view(m *Model, w, _ int) []string {
@@ -4719,9 +4115,12 @@ func (m *Model) clearTerm(id string) tea.Cmd {
 	return m.fetchScreen()
 }
 
-// termBody is the size of the shell's screen, the panel's body.
+// termBody is the size of the shell's screen in the panel, its scrollbar's
+// column too, whichever tab the panel shows.
 func (m *Model) termBody() (w, h int) {
-	return max(m.area().w, 1), max(m.termRows()-m.panelTop(), 1)
+	in := m.termBox().inside(1)
+
+	return in.w, in.h
 }
 
 // fetchTerm asks for the Terminal panel's screen, sized to the panel.
@@ -4755,75 +4154,13 @@ func (m *Model) fetchTerm() tea.Cmd {
 	}
 }
 
-// termPanelLines are the bottom panel: a border, or with panel_borders the
-// editor's bottom edge and a top edge of its own, a strip of its tabs and
-// buttons, the rule under it, then the tab's body, spanning the editor area
-// like VS Code's panel. The border is the panel's sash, as a sidebar's edge
-// is its: it lights heavy while the mouse rests on it or drags it.
+// termPanelLines are the bottom panel in its frame, w cells wide and h tall:
+// its tabs, then the body of the one in front.
 func (m *Model) termPanelLines(w, h int) []string {
-	x, sy := m.area().x, m.panelStripY()
-	st, lit := m.sashStyle(termSash)
+	f, in := frameOf(m.focus == onPanel, nil), m.panelInner()
+	top := m.stripMark(f.top(m, w, m.termTabs(), seg{}), stripTerm)
 
-	var top []string // the bottom of a group's frame runs through the first
-
-	switch {
-	case m.bord() == 1 && m.termMax: // the screen's frame is the panel's
-	case m.bord() == 1:
-		// Its own edge is a scan line, a few pixels nearer the editor's than
-		// a row: edges in the cells' middle are a whole row apart.
-		fs, edge, own, under, over := m.frames(), "─", "⎻", m.frameStyle(onMain), m.frameStyle(onPanel)
-		if lit { // both edges, whole, as a sidebar's facing edges light
-			fs, edge, own, under, over = nil, "━", "━", st, st
-		}
-
-		top = []string{frameRun(fs, x, m.areaH(), w, edge, under), renderText(over, strings.Repeat(own, w))}
-
-	case lit:
-		top = []string{ruleRow(w, nil, st)}
-	default:
-		top = []string{frameRun(m.frames(), x, m.areaH(), w, "─", fg(pal.rulerBorder))}
-	}
-
-	return append(append(top, m.panelStrip(w, panelTabX, x, sy), m.panelRule(w, panelTabX, x, sy)), m.panelBody(w, h-m.panelTop())...)
-}
-
-// panelTabX is where the panel's tabs start in its strip.
-const panelTabX = 1
-
-// termW is the width of the Terminal's strip.
-func (m *Model) termW() int { return m.area().w }
-
-// termButtons are the buttons at the right end of the Terminal's strip, shown
-// always as the editor's are.
-func (m *Model) termButtons() []rowAction {
-	var acts []rowAction
-
-	if m.ptab == ptTerm { // VS Code's: a new shell, and the shell shown as a select
-		acts = append(acts, rowAction{g: icAdd, tip: newTermTip, run: func(m *Model) tea.Cmd { return m.newTerm() }})
-		if sel := m.termSelect(); sel != "" {
-			acts = append(acts, rowAction{g: glyph{"select", sel, sel}, tip: "Terminals", run: func(m *Model) tea.Cmd { return m.termPick() }})
-		}
-	}
-
-	acts = append(acts, rowAction{g: icEllipsis, tip: "More Actions…", run: func(m *Model) tea.Cmd { return m.panelMenu() }}, rowAction{
-		g: ifElse(m.termMax, icRestore, icMax), tip: ifElse(m.termMax, "Restore Panel  ^⇧↓", "Maximize Panel  ^⇧↑"),
-		run: func(m *Model) tea.Cmd { return m.maximizeTerminal(!m.termMax) },
-	}, rowAction{g: icClose, tip: "Close Terminal  ^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }})
-
-	layoutRight(acts, m.termW(), 2)
-
-	return acts
-}
-
-// termBtnW is the room the buttons take at the right end of the strip, with a
-// cell before them.
-func (m *Model) termBtnW() int {
-	n := 1
-	for _, a := range m.termButtons() {
-		n += a.w
-	}
-
-	return n
+	return f.around(m, top, m.panelBody(in.w, in.h), w, h, in.x-m.termBox().x-1)
 }
 
 // termScreen is the shell's screen, padded to h rows.
@@ -4846,19 +4183,6 @@ func (m *Model) termScreen(w, h int) []string {
 
 	return m.withBar(out, w, t.bar(h), m.barState("terminal"))
 }
-
-func (m *Model) termTabs(w int) []sessTab {
-	tabs, x := m.tabsFor(w-3, m.termSessions(), m.tv.id), 0 // the + keeps its place after the tabs
-	if len(tabs) > 0 {
-		x = tabsEnd(tabs) + tabGap
-	}
-
-	return append(tabs, sessTab{x: x, w: 3, label: " + ", plus: true})
-}
-
-// termStripW is the room the tab strip has beside its buttons and the space
-// before its tabs. Rendering and hit tests share it.
-func (m *Model) termStripW() int { return max(m.area().w-1-m.termBtnW(), 1) }
 
 // focusTerminal opens the terminal when it is shut and puts the keyboard in it.
 func (m *Model) focusTerminal() tea.Cmd {
@@ -4926,31 +4250,3 @@ func (m *Model) startTerm() tea.Cmd {
 
 	return m.fetchScreen()
 }
-
-// sessStripH is the rows over a session's screen: its tab and the rule.
-const sessStripH = 2
-
-// termStripH is the same over the Terminal's.
-const termStripH = sessStripH
-
-// panelTopH is the rows over the bottom panel's screen: a border, as VS Code
-// draws over its panel, then the strip and its rule.
-const panelTopH = termStripH + 1
-
-// panelTop is the rows over the bottom panel's body: panelTopH, with
-// panel_borders the editor's bottom edge and the panel's own top edge for the
-// border, only the strip and its rule under the screen's frame when it is
-// maximized.
-func (m *Model) panelTop() int {
-	switch {
-	case m.bord() == 0:
-		return panelTopH
-	case m.termMax:
-		return termStripH
-	}
-
-	return panelTopH + 1
-}
-
-// panelStripY is the row of the bottom panel's strip.
-func (m *Model) panelStripY() int { return m.areaH() + m.panelTop() - termStripH }

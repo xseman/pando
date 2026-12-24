@@ -26,7 +26,7 @@ func TestTerminalFind(t *testing.T) {
 	m.switchSession("s1")
 	m.focus = onMain
 
-	h := m.sessH()
+	h := m.mainH()
 	screen := make([]string, h)
 	screen[2] = "build error: missing ;"
 	m.term.id = "s1"
@@ -109,7 +109,7 @@ func TestTerminalFind(t *testing.T) {
 
 	// A click on the terminal gives the keys back to the shell with the
 	// matches still painted; esc then closes the widget, the next reaches the app.
-	x, y0 := m.mainX()+2, 1+m.stripH()
+	x, y0 := m.mainX()+2, m.mainY()
 	m.Update(tea.MouseClickMsg{X: x, Y: y0 + 5, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: x, Y: y0 + 5, Button: tea.MouseLeft})
 
@@ -146,7 +146,6 @@ func TestTerminalFindWidget(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "t1", Workspace: m.ws, Agent: termAgent}, Status: "idle"})
 	m.st.TermH = 10
 	m.setTermOpen(true)
-	m.resize()
 	m.focus = onPanel
 
 	w, h := m.termBody()
@@ -167,15 +166,15 @@ func TestTerminalFindWidget(t *testing.T) {
 	}
 
 	_, acts := m.tv.findActs(m.tv.id, bw)
-	top := m.mainH() + panelTopH // the panel's border, strip and rule, then its body
+	in := m.panelInner()
 
-	m.Update(tea.MouseClickMsg{X: m.mainX() + x0 + acts[1].x, Y: top + 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: in.x + x0 + acts[1].x, Y: in.y + 1, Button: tea.MouseLeft})
 
 	if !m.tv.find.word {
 		t.Fatal("the whole word button toggles")
 	}
 
-	m.Update(tea.MouseClickMsg{X: m.mainX() + x0 + acts[5].x, Y: top + 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: in.x + x0 + acts[5].x, Y: in.y + 1, Button: tea.MouseLeft})
 
 	if m.tv.find.on {
 		t.Fatal("the close button closes the widget")

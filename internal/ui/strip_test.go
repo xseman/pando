@@ -1,9 +1,9 @@
 package ui
 
 import (
-	"cmp"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,10 +13,10 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// markAt is the screen column of the drop mark in line, -1 for none.
+// markAt is the column of the drop mark in a top edge, -1 for none.
 func markAt(line string) int {
 	for i, r := range []rune(ansi.Strip(line)) {
-		if r == '│' {
+		if r == '┃' {
 			return i
 		}
 	}
@@ -87,7 +87,6 @@ func TestMoveTab(t *testing.T) {
 	m.tv.id = "p1"
 	m.st.TermH = 8
 	m.setTermOpen(true)
-	m.resize()
 	m.focus = onPanel
 	press(m, "ctrl+shift+pgdown")
 
@@ -119,17 +118,17 @@ func TestDragEditorTab(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 
-	tabs := m.editorTabs(m.mainW())
-	x0 := m.mainX()
-	m.Update(tea.MouseClickMsg{X: x0 + tabs[1].x + 1, Y: 0, Button: tea.MouseLeft}) // .env
+	tabs := m.editorTabs()
+	x0, y := m.stripX(), m.stripY()
+	m.Update(tea.MouseClickMsg{X: x0 + tabs[1].x + 1, Y: y, Button: tea.MouseLeft}) // .env
 
-	if m.drag == nil || m.drag.kind != dragStrip || m.edIdx != 1 || markAt(m.editorStrip(m.mainW())) >= 0 {
+	if m.drag == nil || m.drag.kind != dragStrip || m.edIdx != 1 || markAt(topEdge(m)) >= 0 {
 		t.Fatalf("a press on a tab shows it and picks it up, unmarked: drag %+v, edIdx %d", m.drag, m.edIdx)
 	}
 
 	// The right half of the last tab: the slot after it.
 	end := x0 + tabs[2].x + tabs[2].w - 2
-	m.Update(tea.MouseMotionMsg{X: end, Y: 0, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: end, Y: y, Button: tea.MouseLeft})
 
 	if got := names(); got != "README.md .env a-much-longer-name.txt" || m.drag.slot != 3 {
 		t.Fatalf("the strip stays put while the tab is held: %s, slot %d", got, m.drag.slot)
@@ -137,35 +136,40 @@ func TestDragEditorTab(t *testing.T) {
 
 	checkWidths(t, m)
 
-	if got := markAt(m.editorStrip(m.mainW())); got != tabs[2].x+tabs[2].w {
-		t.Fatalf("the mark sits in the hairline after the last tab: %d, want %d", got, tabs[2].x+tabs[2].w)
+	// Errorf, so that where the tab goes is still checked without a mark.
+	if got, want := markAt(topEdge(m)), firstTab+tabs[2].x+tabs[2].w; got != want {
+		t.Errorf("the mark sits in the frame's line after the last tab: %d, want %d", got, want)
 	}
 
-	_, cmd := m.Update(tea.MouseReleaseMsg{X: end, Y: 0, Button: tea.MouseLeft})
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: end, Y: y, Button: tea.MouseLeft})
 	if got := names(); got != "README.md a-much-longer-name.txt .env" || m.edIdx != 2 || cmd == nil || m.drag != nil {
 		t.Fatalf("the release moves it to the end and saves: %s, edIdx %d, cmd %v", got, m.edIdx, cmd != nil)
 	}
 
-	if m.st.Editors[m.ws].Active != 2 || markAt(m.editorStrip(m.mainW())) >= 0 {
+	if m.st.Editors[m.ws].Active != 2 || markAt(topEdge(m)) >= 0 {
 		t.Fatalf("the saved strip keeps it active, the mark is gone: %+v", m.st.Editors[m.ws])
 	}
 
 	// The left half of the first tab: before it. Let go off the editor area, nothing moves.
-	tabs = m.editorTabs(m.mainW())
-	m.Update(tea.MouseClickMsg{X: x0 + tabs[2].x + 1, Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: x0 + tabs[0].x + 1, Y: 0, Button: tea.MouseLeft})
+	tabs = m.editorTabs()
+	m.Update(tea.MouseClickMsg{X: x0 + tabs[2].x + 1, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x0 + tabs[0].x + 1, Y: y, Button: tea.MouseLeft})
 
-	if m.drag.slot != 0 || markAt(m.editorStrip(m.mainW())) != 0 {
+	if m.drag.slot != 0 {
 		t.Fatalf("the slot before the first tab: %d", m.drag.slot)
 	}
 
-	m.Update(tea.MouseReleaseMsg{X: x0 - 3, Y: 5, Button: tea.MouseLeft})
+	if got, want := markAt(topEdge(m)), firstTab-tabGap; got != want {
+		t.Errorf("the mark sits in the frame's line before the first tab: %d, want %d", got, want)
+	}
+
+	m.Update(tea.MouseReleaseMsg{X: m.sideRect().x + 1, Y: 5, Button: tea.MouseLeft})
 
 	if got := names(); got != "README.md a-much-longer-name.txt .env" || m.drag != nil || m.grid.g == nil {
 		t.Fatalf("a release off the editor area drops nothing: %s", got)
 	}
 
-	click(m, x0+m.editorTabs(m.mainW())[0].x+1, 0, tea.MouseLeft)
+	click(m, x0+m.editorTabs()[0].x+1, y, tea.MouseLeft)
 
 	if m.drag != nil || m.edIdx != 0 || names() != "README.md a-much-longer-name.txt .env" {
 		t.Fatalf("a click that never moved only activates: drag %+v, %s", m.drag, names())
@@ -181,13 +185,13 @@ func TestOpenFileKeepsSessionTab(t *testing.T) {
 
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), true))
 
-	if !m.showsPreview() || !slices.Equal(m.stripOrder(stripEditor), []string{m.editors[0].id(), "s1"}) {
-		t.Fatalf("the file in front, the session's tab after it: %v", m.stripOrder(stripEditor))
+	if !m.showsPreview() || !slices.Equal(m.stripOrder(stripEditor), []string{"s1", m.editors[0].id()}) {
+		t.Fatalf("the file in front, the session's tab before it: %v", m.stripOrder(stripEditor))
 	}
 
 	// In front again, still in no strip: a click on the file's tab.
 	m.preview = false
-	click(m, m.mainX()+m.editorTabs(m.mainW())[0].x+1, 0, tea.MouseLeft)
+	click(m, m.stripX()+m.editorTabs()[1].x+1, m.stripY(), tea.MouseLeft)
 
 	if !m.showsPreview() || !slices.Equal(m.stripSessions(), []string{"s1"}) {
 		t.Fatalf("the file's tab clicked: %v", m.stripSessions())
@@ -217,22 +221,27 @@ func TestDragSessionTab(t *testing.T) {
 	order := func() string {
 		var out []string
 
-		for _, t := range m.editorTabs(m.mainW()) {
-			out = append(out, cmp.Or(t.id, filepath.Base(m.editors[max(t.i, 0)].path)))
+		for _, t := range m.editorTabs() {
+			name := t.id
+			if t.i >= 0 { // a file's id is its kind and path
+				name = filepath.Base(m.editors[t.i].path)
+			}
+
+			out = append(out, name)
 		}
 
 		return strings.Join(out, " ")
 	}
 
-	if got := order(); got != "README.md .env s1" {
-		t.Fatalf("a session's tab follows the files': %s", got)
+	if got := order(); got != "s1 README.md .env" {
+		t.Fatalf("a session's tab stands before the files': %s", got)
 	}
 
 	// Picked up and let go on the left half of .env: before it.
-	tabs, x0 := m.editorTabs(m.mainW()), m.mainX()
-	m.Update(tea.MouseClickMsg{X: x0 + tabs[2].x + 1, Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: x0 + tabs[1].x + 1, Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: x0 + tabs[1].x + 1, Y: 0, Button: tea.MouseLeft})
+	tabs, x0, y := m.editorTabs(), m.stripX(), m.stripY()
+	m.Update(tea.MouseClickMsg{X: x0 + tabs[0].x + 1, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x0 + tabs[2].x + 1, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x0 + tabs[2].x + 1, Y: y, Button: tea.MouseLeft})
 
 	if got := order(); got != "README.md s1 .env" || !m.showsSession() {
 		t.Fatalf("dropped between the files, still shown: %s", got)
@@ -280,44 +289,8 @@ func TestDragSessionTab(t *testing.T) {
 	}
 }
 
-// TestPlusButtonHovers paints the + of the Terminal strip on
-// hover_bg while the pointer is over it.
-func TestPlusButtonHovers(t *testing.T) {
-	m := testModel(t)
-	drainInputs(m)
-
-	m.sessions = append(m.sessions, termSession(m.ws, "p1"))
-	m.tv.id = "p1"
-	m.st.TermH = 8
-	m.setTermOpen(true)
-	m.resize()
-
-	for _, c := range []struct {
-		strip int
-		tabs  []sessTab
-	}{
-		{stripTerm, m.termTabs(m.termStripW())},
-	} {
-		plus := c.tabs[len(c.tabs)-1]
-		in, _ := m.tabUnder(c.strip, plus.x+1)
-		past, _ := m.tabUnder(c.strip, plus.x+plus.w)
-
-		if !plus.plus || in != plusTab || past != "" {
-			t.Fatalf("strip %d: tabUnder over the +: %+v", c.strip, plus)
-		}
-
-		for _, over := range []string{"", plusTab} {
-			segs := tabSegs(c.tabs, over, "")
-
-			if got := segs[len(segs)-1].ownBg; got != (over == plusTab) {
-				t.Fatalf("strip %d, over %q: the + paints its own background: %v", c.strip, over, got)
-			}
-		}
-	}
-}
-
-// TestCloseHovers raises the ✕ of the active tab while the pointer is on the
-// cells where a click closes it, and nowhere else.
+// TestCloseHovers shows a shell's ✕ while the pointer is on its tab, and
+// raises it on the one cell where a click closes it.
 func TestCloseHovers(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -326,92 +299,59 @@ func TestCloseHovers(t *testing.T) {
 	m.tv.id = "p1"
 	m.st.TermH = 8
 	m.setTermOpen(true)
-	m.resize()
 
-	var tab sessTab
+	edge := func() string { return ansi.Strip(m.termPanelLines(m.termBox().w, m.termRows())[0]) }
+	tab := m.termTabs()[0]
+	x0, y := m.termBox().x+firstTab+tab.x, m.termBox().y
 
-	for _, c := range m.termTabs(m.termStripW()) {
-		if c.active {
-			tab = c
+	if tab.id != "p1" || strings.Contains(edge(), "✕") {
+		t.Fatalf("a shell's tab shows no ✕ by itself: %+v, %q", tab, edge())
+	}
+
+	for k := range tab.w + 1 {
+		m.Update(tea.MouseMotionMsg{X: x0 + k, Y: y})
+
+		over, onMark := k < tab.w, k == tab.w-1
+		if got := strings.Contains(edge(), "✕"); got != over || (m.overX == "p1") != onMark {
+			t.Fatalf("column %d of a tab %d wide: ✕ %v, raised %v", k, tab.w, got, m.overX == "p1")
 		}
 	}
 
-	if tab.id != "p1" {
-		t.Fatalf("no active tab: %+v", tab)
+	f := frameOf(false, nil)
+	hot, cold := f.segs(&tab, true, true), f.segs(&tab, true, false)
+
+	if got := hot[len(hot)-1].st.GetBackground(); got != keycapHot().GetBackground() || cold[len(cold)-1].st.GetBackground() == got {
+		t.Fatalf("the ✕ under the mouse is not raised: %+v", hot)
 	}
 
-	for x, want := range map[int]bool{tab.x + tab.w - 4: false, tab.x + tab.w - 3: true, tab.x + tab.w - 1: true, tab.x + tab.w: false} {
-		if _, on := m.tabUnder(stripTerm, x); on != want {
-			t.Fatalf("column %d of the tab at %d, %d wide: on ✕ %v", x, tab.x, tab.w, on)
-		}
-	}
+	click(m, x0+tab.w-1, y, tea.MouseLeft)
 
-	m.setOver(stripTerm, tab.x+tab.w-1)
-
-	if m.overX != "p1" {
-		t.Fatalf("overX %q", m.overX)
-	}
-
-	hot := tabSegs([]sessTab{tab}, m.overTab, m.overX)
-	if got := hot[1]; got.s != " "+icClose.s()+" " || got.st.GetBackground() != keycapHot().GetBackground() {
-		t.Fatalf("the ✕ is not raised: %+v", hot)
-	}
-
-	if cold := tabSegs([]sessTab{tab}, m.overTab, ""); len(cold) != len(hot)-1 {
-		t.Fatalf("a tab without the ✕ under the mouse is one chip: %d vs %d segments", len(cold), len(hot))
+	if m.modal == nil {
+		t.Fatal("a click on the ✕ asks to kill the shell")
 	}
 }
 
-// TestCloseOnHover: a tab other than the active one shows its ✕ only while
-// the pointer is on it, and a click there closes that tab.
+// TestCloseOnHover: a file's tab shows its ✕ only while the pointer is on it,
+// and a click there closes that tab.
 func TestCloseOnHover(t *testing.T) {
 	m := groupsModel(t) // .env in front
-	tab := m.editorTabs(m.mainW())[0]
+	tab := m.editorTabs()[0]
 
-	if !strings.HasSuffix(tab.label, tabClose(false)) {
-		t.Fatalf("README.md shows no ✕ while the pointer is elsewhere: %q", tab.label)
+	if edge := topEdge(m); strings.Contains(edge, "✕") {
+		t.Fatalf("a tab shows its ✕ while the pointer is elsewhere: %q", edge)
 	}
 
-	x, y := m.mainX()+tab.x+tab.w-2, m.mainY()
+	x, y := m.stripX()+tab.x+tab.w-1, m.stripY()
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
-	if strip := ansi.Strip(m.editorStrip(m.mainW())); strings.Count(strip, icClose.s()) != 2 || m.overX == "" {
-		t.Fatalf("hovered, README.md shows its ✕ too: %q", strip)
+	if edge := topEdge(m); !strings.Contains(edge, "README.md✕") || strings.Count(edge, "✕") != 1 || m.overX == "" {
+		t.Fatalf("hovered, README.md alone shows its ✕: %q", edge)
 	}
 
 	click(m, x, y, tea.MouseLeft)
 
 	if len(m.editors) != 1 || filepath.Base(m.pv.path) != ".env" {
 		t.Fatalf("the click closed README.md and left .env in front: %d tabs, %q", len(m.editors), m.pv.path)
-	}
-}
-
-// TestEditorRule draws a rule under the editor strip, unlit under the active
-// tab: its plate marks it.
-func TestEditorRule(t *testing.T) {
-	m := testModel(t)
-	drainInputs(m)
-
-	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
-	checkWidths(t, m)
-
-	tab := m.editorTabs(m.mainW())[0]
-
-	rule := m.editorRule(m.mainW())
-	if got, want := ansi.Strip(rule), strings.Repeat(" ", tab.w)+strings.Repeat("▔", m.mainW()-tab.w); tab.x != 0 || got != want {
-		t.Fatalf("the band's edge, open under the active tab: %q", got)
-	}
-
-	pal.barBg = nil // no band: a heavy rule
-
-	defer applyLook("vscode", true, "ascii", nil)
-
-	if got, want := ansi.Strip(m.editorRule(m.mainW())), strings.Repeat("━", m.mainW()); got != want {
-		t.Fatalf("the rule spans the strip, heavy: %q", got)
-	}
-
-	if strings.Contains(rule, fgParams(pal.headerAccent)) {
-		t.Fatalf("the rule is lit under the active tab: %q", rule)
 	}
 }
 
@@ -426,76 +366,71 @@ func TestBrowserTabNoGlyph(t *testing.T) {
 	}
 }
 
-// TestSessionTabTint sets a session's tab apart from the files' tabs beside
-// it: its glyph in Spaces' color, on a much softer shade of it; active, on
-// the page's color, or white on the plate with no band.
-func TestSessionTabTint(t *testing.T) {
+// TestSessionTabGlyphColor paints a session tab's glyph in its state's color,
+// but not on the accent's plate, where that color would be hard to read.
+func TestSessionTabGlyphColor(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
 	m.switchSession("s1")
 
 	g, c := m.tabGlyph(*m.session("s1"))
-	tint := m.tint(c, 7)
-
-	if g == "" || tint == nil || hexColor(tint) == hexColor(c) {
-		t.Fatalf("glyph %q in %v on %v", g, c, tint)
+	if g == "" || c == nil {
+		t.Fatalf("glyph %q in %v", g, c)
 	}
 
-	if strip := m.editorStrip(m.mainW()); strings.Contains(strip, bgParams(pal.buttonBg)) || strings.Contains(strip, bgParams(tint)) || !strings.Contains(strip, fgParams(c)) {
-		t.Fatalf("the active session's tab is not on the page's color: %q", strip)
+	edge := func() string { return m.paneLines(m.cur)[0] }
+
+	m.focus = onMain
+
+	if got := edge(); !strings.Contains(got, bgParams(pal.focusBorder)) || strings.Contains(got, fgParams(c)) {
+		t.Fatalf("in front with the keyboard, the glyph is the plate's: %q", got)
 	}
 
-	pal.barBg = nil // no band: the plate, the glyph white on it
+	m.focus = onSide
 
-	defer applyLook("vscode", true, "ascii", nil)
-
-	if strip := m.editorStrip(m.mainW()); !strings.Contains(strip, bgParams(pal.buttonBg)) {
-		t.Fatalf("the active session's tab is not on the plate: %q", strip)
+	if got := edge(); !strings.Contains(got, fgParams(c)) {
+		t.Fatalf("in front without the keyboard, the glyph keeps its color: %q", got)
 	}
-
-	pal.barBg = vscodeDark.barBg
 
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false)) // the file in front, the session's tab beside it
 
-	if strip := m.editorStrip(m.mainW()); strings.Count(strip, bgParams(tint)) < 2 || !strings.Contains(strip, fgParams(c)) {
-		t.Fatalf("the session's tab is not on its glyph's tint: %q", strip)
+	m.focus = onMain
+
+	if got := edge(); !strings.Contains(got, fgParams(c)) {
+		t.Fatalf("behind, the glyph keeps its color: %q", got)
 	}
 }
 
-// TestSessionStripHint puts what the session header used to say at the right
-// end of its strip, and leaves no header row under it.
-func TestSessionStripHint(t *testing.T) {
+// TestSessionFrameHint puts what a session has to say at the right end of its
+// frame's top line, with no header row under it.
+func TestSessionFrameHint(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
 	m.switchSession("s1")
 
-	if m.headH() != 0 || m.sessH() != m.mainH()-m.stripH() {
-		t.Fatalf("a session has no header row: head %d, body %d", m.headH(), m.sessH())
+	if m.mainY() != frameTop {
+		t.Fatalf("a session has no header row: its body starts at row %d", m.mainY())
 	}
 
 	m.sessions[0].Status, m.sessions[0].ExitCode = "exited", 3
 	checkWidths(t, m)
 
-	if strip := ansi.Strip(m.editorStrip(m.mainW())); !strings.Contains(strip, "exited 3") {
-		t.Fatalf("the strip says it exited: %q", strip)
+	if edge := topEdge(m); !strings.Contains(edge, "exited 3") {
+		t.Fatalf("the top edge says it exited: %q", edge)
 	}
 
 	m.sessions[0].Status = "idle"
 	m.term.scroll = 7
 
-	if strip := ansi.Strip(m.editorStrip(m.mainW())); !strings.Contains(strip, "scrollback -7") {
-		t.Fatalf("the strip says how far back it is: %q", strip)
-	}
-
-	if title := m.mainTitle(); strings.Contains(title, "shell") || title == "" {
-		t.Fatalf("the frame says where, the tab what: %q", title)
+	if edge := topEdge(m); !strings.Contains(edge, "scrollback -7") {
+		t.Fatalf("the top edge says how far back it is: %q", edge)
 	}
 }
 
-// TestTerminalStripCarriesTheButtons gives the Terminal panel what the editor
-// has: its buttons at the right end of the strip, always shown, and a rule under it.
-func TestTerminalStripCarriesTheButtons(t *testing.T) {
+// TestTerminalFrame sets the Terminal's tabs into its frame's top line with no
+// buttons beside them: they are in the menu a right click on the tabs opens.
+func TestTerminalFrame(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	drainInputs(m)
 
@@ -503,58 +438,93 @@ func TestTerminalStripCarriesTheButtons(t *testing.T) {
 	m.tv.id = "p1"
 	m.st.TermH = 8
 	m.setTermOpen(true)
-	m.resize()
 	m.focus = onPanel
 
-	lines := m.termPanelLines(m.mainW(), m.termRows())
-	if got, want := ansi.Strip(lines[0]), strings.Repeat("─", m.mainW()); got != want {
-		t.Fatalf("the border over the strip: %q", got)
+	w := m.termBox().w
+	lines := m.termPanelLines(w, m.termRows())
+	tabs := "┏━ bash ━ Problems "
+
+	if got, want := ansi.Strip(lines[0]), tabs+strings.Repeat("━", w-ansi.StringWidth(tabs)-1)+"┓"; got != want {
+		t.Fatalf("the top edge: %q", got)
 	}
 
-	if strip := ansi.Strip(lines[1]); !strings.Contains(strip, icMax.s()) || !strings.Contains(strip, icClose.s()) {
-		t.Fatalf("the buttons are always there: %q", strip)
+	if got, want := ansi.Strip(lines[1]), "┃"+blank(w-2)+"┃"; got != want {
+		t.Fatalf("the blank row under it: %q", got)
 	}
 
-	if got, want := ansi.Strip(lines[2]), strings.Repeat("─", m.mainW()); got != want {
-		t.Fatalf("the rule under the strip: %q", got)
-	}
-
-	if _, h := m.termBody(); h != m.termRows()-panelTopH {
-		t.Fatalf("the screen is under the border, strip and rule: %d of %d rows", h, m.termRows())
+	if h := m.panelInner().h; len(lines) != m.termRows() || h != m.termRows()-frameRows {
+		t.Fatalf("the screen is inside the frame: %d of %d rows", h, m.termRows())
 	}
 
 	checkWidths(t, m)
 
-	// The button after ⋮ maximizes the panel, and then restores it.
-	maxBtn := func() rowAction {
-		acts := m.termButtons()
-		return acts[slices.IndexFunc(acts, func(a rowAction) bool { return a.g == icEllipsis })+1]
+	pick := func(label string) {
+		t.Helper()
+
+		click(m, m.termBox().x+firstTab+1, m.termBox().y, tea.MouseRight)
+
+		if m.modal == nil {
+			t.Fatal("a right click on the tabs opens no menu")
+		}
+
+		i := slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == label })
+		if i < 0 {
+			t.Fatalf("the menu has no %q: %+v", label, m.modal.items)
+		}
+
+		md := m.modal
+		m.modal = nil
+		md.choose(m, i)
 	}
 
-	click(m, m.mainX()+maxBtn().x+1, m.mainH()+1, tea.MouseLeft)
+	pick("Toggle Terminal Maximized")
 
-	if !m.termMax || maxBtn().g != icRestore {
-		t.Fatalf("maximized: %v", m.termMax)
+	if !m.termMax {
+		t.Fatal("not maximized")
 	}
 
-	click(m, m.mainX()+maxBtn().x+1, m.mainH()+1, tea.MouseLeft)
+	pick("Toggle Terminal Maximized")
 
 	if m.termMax {
-		t.Fatal("restored")
+		t.Fatal("not restored")
 	}
 
-	// The last one closes the panel.
-	acts := m.termButtons()
-	click(m, m.mainX()+acts[len(acts)-1].x+1, m.mainH()+1, tea.MouseLeft)
+	pick("Close Terminal")
 
 	if m.termOpen() {
-		t.Fatal("the panel closed")
+		t.Fatal("the panel did not close")
 	}
 }
 
-// TestTabPlus opens the + beside the tabs: quick open, the sessions of the
-// space in view only, and the new and resume session pickers.
-func TestTabPlus(t *testing.T) {
+// TestSessionTabInFront: sessions share the tab row, their names cut alike,
+// but the one in front, whose tab is its panel's only title, keeps its own.
+func TestSessionTabInFront(t *testing.T) {
+	m := testModelSized(t, 140, 30)
+	m.sessions = nil
+
+	for i := range 6 {
+		id := strconv.Itoa(i)
+		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Name: "fix_login_redirect_" + id, Workspace: m.ws, Agent: "claude"}, Status: "idle"})
+		m.openSessTab(id)
+	}
+
+	m.switchSession("3")
+
+	tabs := m.editorTabs()
+	if len(tabs) != 6 {
+		t.Fatalf("%d of 6 tabs fit", len(tabs))
+	}
+
+	for _, tab := range tabs {
+		if whole := !strings.HasSuffix(tab.name, "…"); whole != tab.active || tab.active != (tab.id == "3") {
+			t.Errorf("tab %s is %q, in front %v", tab.id, tab.name, tab.active)
+		}
+	}
+}
+
+// TestNewTabMenu opens alt+n's menu after the last tab: quick open, the
+// sessions of the space in view only, and the new and resume session pickers.
+func TestNewTabMenu(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
@@ -564,21 +534,27 @@ func TestTabPlus(t *testing.T) {
 		{SessionSpec: proto.SessionSpec{ID: "there", Agent: "claude", Name: "there", Workspace: m.ws + "-other"}, Status: "idle"},
 	}
 
-	clickPlus := func() {
+	openMenu := func() {
 		m.modal = nil
-		click(m, m.mainX()+m.tabPlus(m.editorTabs(m.mainW()))[0].x+1, m.mainY(), tea.MouseLeft)
+		press(m, "alt+n")
 	}
 	pick := func(label string) tea.Cmd {
-		clickPlus()
+		openMenu()
 
 		if m.modal == nil {
-			t.Fatal("the + opens no menu")
+			t.Fatal("alt+n opens no menu")
 		}
 
 		return m.modal.choose(m, slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == label }))
 	}
 
 	checkWidths(t, m)
+	openMenu()
+
+	last := m.editorTabs()[len(m.editorTabs())-1]
+	if x := m.stripX() + last.x + last.w + tabGap; m.modal == nil || m.modal.x != x || m.modal.y != m.stripY()+1 {
+		t.Fatalf("the menu is not under the end of the tabs: %+v", m.modal)
+	}
 
 	pick("New Session…")
 
@@ -613,16 +589,9 @@ func TestTabPlus(t *testing.T) {
 		t.Fatalf("Open File asks %+v", m.modal)
 	}
 
-	m.modal = nil
-	press(m, "alt+n")
-
-	if m.modal == nil || m.modal.x != m.mainX()+m.tabPlus(m.editorTabs(m.mainW()))[0].x {
-		t.Fatalf("alt+n opens no menu under the +: %+v", m.modal)
-	}
-
 	m.sessions, m.sess = m.sessions[1:], "" // none left in this space
 
-	clickPlus()
+	openMenu()
 
 	if m.modal == nil || slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Open Session…" }) {
 		t.Fatalf("a space without sessions offers them: %+v", m.modal)

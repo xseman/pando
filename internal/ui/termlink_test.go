@@ -165,7 +165,7 @@ func TestTerminalLinks(t *testing.T) {
 	drainInputs(m)
 	m.Update(focusSessionMsg("s1"))
 
-	h := m.sessH()
+	h := m.mainH()
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: make([]string, h)}
 	m.term.scr.Lines[1] = "\x1b[31mok\x1b[m see src/deep/x.go:1:3 now"
@@ -282,7 +282,7 @@ func TestTerminalLinkCwd(t *testing.T) {
 	mustWrite(t, filepath.Join(m.ws, "main.go"), "package main\n")
 	mustWrite(t, filepath.Join(m.ws, "sub", "main.go"), "package sub\n\nfunc f() {}\n")
 
-	h := m.sessH()
+	h := m.mainH()
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: make([]string, h), Cwd: filepath.Join(m.ws, "sub"), Mouse: true}
 	m.term.scr.Lines[2] = "main.go:3:1: undefined: foo"
@@ -361,7 +361,7 @@ func TestLinkMenu(t *testing.T) {
 	drainInputs(m)
 
 	m.term.id = "s1"
-	m.term.scr = proto.Screen{Lines: make([]string, m.sessH()), Mouse: true}
+	m.term.scr = proto.Screen{Lines: make([]string, m.mainH()), Mouse: true}
 	m.term.scr.Lines[2] = "see " + ansi.SetHyperlink("https://example.com/hidden") + "the docs" + ansi.ResetHyperlink()
 
 	var x, y int

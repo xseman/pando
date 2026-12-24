@@ -569,9 +569,6 @@ func Unstage(root string, e Entry) error {
 // StageAll runs `git add -A` over the whole worktree.
 func StageAll(root string) error { _, err := Run(root, "add", "-A"); return err }
 
-// StageTracked stages modifications and deletions of tracked files only.
-func StageTracked(root string) error { _, err := Run(root, "add", "-u"); return err }
-
 // StageFiles stages the given repo-relative paths in one call.
 func StageFiles(root string, paths []string) error {
 	if len(paths) == 0 {

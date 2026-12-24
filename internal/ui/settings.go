@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // setting is one row of Settings: its section and group, its label (the
@@ -223,14 +222,13 @@ type settingsDrop struct {
 }
 
 // Layout of the box, in cells inside its frame: the sections' column, then
-// the rows, a setting's label 2 into them, its control at settingsCtrlX,
-// a dropdown's ▼ settingsDropW past it.
+// the rows, a setting's value at their far end.
 const (
-	settingsNavW  = 18
-	settingsCtrlX = 30
-	settingsDropW = 22
-	settingsRowsW = settingsCtrlX + settingsDropW + 2
+	settingsNavW  = 20
+	settingsRowsW = 68
+	settingsDropW = 24
 	settingsTopH  = 1 // a blank over the rows
+	settingsEndH  = 2 // a blank under the rows, then the keys
 	settingsFindY = 1 // the search's row in the left column
 	settingsSecY  = 3 // the first section's, a blank under the search
 )
@@ -339,7 +337,7 @@ func (sp *settingsPage) size() (w, h, placed int) {
 		n = max(n, len(sectionRows(i)))
 	}
 
-	h = n + settingsTopH + 3 // a blank under the rows, the frame
+	h = n + settingsTopH + settingsEndH + 2 // the frame
 
 	return settingsNavW + settingsRowsW + 2, h, h
 }
@@ -353,7 +351,7 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 		at = sel[sp.at]
 	}
 
-	bh := max(ih-settingsTopH-1, 1)
+	bh := max(ih-settingsTopH-settingsEndH, 1)
 	if at >= 0 { // the row with the keyboard stays in view
 		sp.top = max(min(sp.top, at), at-bh+1)
 	}
@@ -370,56 +368,46 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 		}
 
 		if i := r - settingsSecY; i >= 0 && i < len(settingsSections()) {
-			var bg color.Color
-
 			st := plain
 
 			switch {
 			case i == sp.sec && q == "": // a search shows no section
-				bg, st = pal.selBg, bold
-				if pal.selFg != nil {
-					st = st.Foreground(pal.selFg)
-				}
-
+				st = plate()
 			case r == sp.hr && sp.hx < settingsNavW:
-				bg = pal.hoverBg
+				st = plain.Background(pal.hoverBg)
 			}
 
-			nav = " " + row(settingsNavW-2, bg, []seg{sg(" "+ansi.Truncate(settingsSections()[i], settingsNavW-4, "…"), st)}) + " "
+			nav = renderText(st, pad("  "+settingsSections()[i], settingsNavW, false))
 		}
 
 		body := blank(rw)
 
 		switch k := sp.top + r - settingsTopH; {
+		case r == ih-1:
+			body = hintRow(sp.hints(), rw)
 		case r < settingsTopH || r >= settingsTopH+bh:
 		case k < len(rows):
 			body = sp.row(m, table, rows[k], q, k == at, r == sp.hr && sp.hx >= settingsNavW, rw)
 		case k == 0:
-			body = row(rw, nil, []seg{sg("No settings found", dim)})
+			body = row(rw, nil, []seg{sg("  No settings found", dim)})
 		}
 
-		inner[r] = nav + body
+		inner[r] = m.onBg("", nav, "", pal.barBg) + body
 	}
 
 	if sp.drop != nil {
 		sp.drawDrop(m, inner, iw, at-sp.top+settingsTopH)
 	}
 
-	side := dim.Render("│")
-	title := ansi.Truncate(" Settings ", iw, "… ")
-	out := []string{dim.Render("╭") + bold.Render(title) + dim.Render(strings.Repeat("─", max(iw-ansi.StringWidth(title), 0))+"╮")}
+	f := frameOf(true, nil)
+	side := renderText(f.st, f.side)
+	out := []string{f.titled(m, w, "Settings", seg{})}
 
 	for _, l := range inner {
 		out = append(out, side+l+side)
 	}
 
-	edge := strings.Repeat("─", iw)
-	if iw > 6 { // the keys in the bottom edge, as a picker's
-		hint := ansi.Truncate(fitHints(sp.hints(), iw-4), iw-4, "…")
-		edge = "─ " + hint + " " + strings.Repeat("─", iw-3-ansi.StringWidth(hint))
-	}
-
-	return append(out, dim.Render("╰"+edge+"╯"))
+	return append(out, f.bottom(w))
 }
 
 // field is the search w cells wide: its caret while it has the keyboard,
@@ -443,48 +431,37 @@ func (sp *settingsPage) field(w int) string {
 // row draws row r of the section w cells wide, the words of q lit in its
 // label: lit has the keyboard, hot the mouse.
 func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, q string, lit, hot bool, w int) string {
-	switch {
-	case r.i < 0 && r.group == "":
-		return blank(w)
-	case r.i < 0:
-		return row(w, nil, []seg{sg(r.group+" ", dim), sg(strings.Repeat("─", max(min(settingsRowsW, w)-ansi.StringWidth(r.group)-3, 0)), fg(pal.inputBorder))})
+	if r.i < 0 {
+		return row(w, nil, []seg{sg("  "+r.group, dim)})
 	}
 
 	var bg color.Color
 
+	st := dim
+
 	switch {
 	case lit:
-		bg = pal.selBg
+		bg, st = pal.selBg, bold
 	case hot:
 		bg = pal.hoverBg
 	}
 
 	s := table[r.i]
-	label := ansi.Truncate(s.label, settingsCtrlX-3, "…")
-	segs := appendRuns([]seg{sg("  ", plain)}, label, wordRuns(q, label), plain)
-	segs = append(segs, sg(blank(max(settingsCtrlX-2-ansi.StringWidth(label), 1)), plain))
 
-	if s.opts == nil {
-		segs = append(segs, sg("[", dim), sg(ifElse(s.get(m) == "on", "x", " "), plain), sg("]", dim))
-	} else {
-		v := s.get(m)
-		if s.note != nil && s.note(v) != "" {
-			v += " · " + s.note(v)
-		}
-
-		v = ansi.Truncate(v, settingsDropW-4, "…")
-		segs = append(segs, sg("❱ ", dim), sg(v, plain), sg(blank(max(settingsDropW-2-ansi.StringWidth(v), 1)), plain), sg("▼", dim))
+	v := s.get(m)
+	if s.note != nil && s.note(v) != "" {
+		v += " · " + s.note(v)
 	}
 
-	return row(w, bg, segs)
+	return " " + row(w-2, bg, appendRuns([]seg{sg(" ", plain)}, s.label, wordRuns(q, s.label), plain), sg("  "+v+" ", st)) + " "
 }
 
 // drawDrop lays the open dropdown over the rows under its control, at
 // inner row y, or over it where the box has no room below.
 func (sp *settingsPage) drawDrop(m *Model, inner []string, iw, y int) {
 	d := sp.drop
-	dw := settingsDropW + 2
-	x := min(settingsNavW+settingsCtrlX-1, max(iw-dw, 0))
+	dw := settingsDropW
+	x := max(iw-dw-1, 0)
 
 	h := len(d.s.opts) + 2
 
@@ -494,8 +471,9 @@ func (sp *settingsPage) drawDrop(m *Model, inner []string, iw, y int) {
 	}
 
 	d.x = x
-	cur := d.s.get(m)
-	lines := []string{dim.Render("┌" + strings.Repeat("─", dw-2) + "┐")}
+	cur, f := d.s.get(m), frameOf(false, nil)
+	side := renderText(f.st, f.side)
+	lines := []string{f.titled(m, dw, "", seg{})}
 
 	for i, v := range d.s.opts {
 		var bg color.Color
@@ -508,10 +486,10 @@ func (sp *settingsPage) drawDrop(m *Model, inner []string, iw, y int) {
 			segs = append(segs, sg(" "+d.s.note(v), dim))
 		}
 
-		lines = append(lines, dim.Render("│")+row(dw-2, bg, segs, sg(ifElse(v == cur, "✓ ", "  "), plain))+dim.Render("│"))
+		lines = append(lines, side+row(dw-2, bg, segs, sg(ifElse(v == cur, "✓ ", "  "), plain))+side)
 	}
 
-	lines = append(lines, dim.Render("└"+strings.Repeat("─", dw-2)+"┘"))
+	lines = append(lines, f.bottom(dw))
 
 	for i, l := range lines {
 		if r := d.y + i; r < len(inner) {
@@ -655,13 +633,13 @@ func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// click takes row r and cell cx inside the frame: a section, a setting (its
-// control acts), a dropdown's value; a click off an open dropdown closes it.
+// click takes row r and cell cx inside the frame: a section, a setting, which
+// acts as its ⏎, a dropdown's value; a click off an open dropdown closes it.
 func (sp *settingsPage) click(m *Model, r, cx int) tea.Cmd {
 	if d := sp.drop; d != nil {
 		sp.drop = nil
 
-		if i := r - d.y - 1; cx > d.x && cx < d.x+settingsDropW+1 && i >= 0 && i < len(d.s.opts) {
+		if i := r - d.y - 1; cx > d.x && cx < d.x+settingsDropW-1 && i >= 0 && i < len(d.s.opts) {
 			return d.s.set(m, d.s.opts[i])
 		}
 
@@ -686,11 +664,9 @@ func (sp *settingsPage) click(m *Model, r, cx int) tea.Cmd {
 	}
 
 	sp.at = at
-	if s, _ := sp.selected(); cx-settingsNavW >= settingsCtrlX && cx-settingsNavW < settingsCtrlX+ifElse(s.opts == nil, 3, settingsDropW) {
-		return sp.act(m, s)
-	}
+	s, _ := sp.selected()
 
-	return nil
+	return sp.act(m, s)
 }
 
 // hover is the row and cell under the mouse, r -1 off the box.
@@ -727,5 +703,5 @@ func (sp *settingsPage) hints() string {
 		return "↑↓ move  ⏎ set  tab settings  esc clear"
 	}
 
-	return "↑↓ move  ⏎ space set  ←→ change  tab section  / search  esc close"
+	return "↑↓ move  ⏎ set  ←→ change  tab section  / search  esc close"
 }

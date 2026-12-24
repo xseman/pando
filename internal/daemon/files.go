@@ -10,8 +10,8 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// The fs methods are this machine's files for another's Explorer and
-// editor: a host's are reached through them, routed as box:/path.
+// The fs methods are this machine's files for the Files view and the editor
+// of another: a host's are reached through them, routed as box:/path.
 
 // maxRead is as much of a file as fs.read gives: the editor's preview cap
 // (ui's maxPreviewBytes, 1 MiB) and a byte past it, which tells a file cut
@@ -90,7 +90,7 @@ func writeOver(f proto.File) (proto.File, error) {
 	return proto.File{Mod: st.ModTime()}, nil
 }
 
-// changeFile is fs.change: what the Explorer does to a file or folder.
+// changeFile is fs.change: what Files does to a file or folder.
 // exists answers whether c.Path is there; the rest nothing.
 func changeFile(c proto.FileChange) (bool, error) {
 	switch c.Op {

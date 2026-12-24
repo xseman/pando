@@ -123,7 +123,7 @@ is per session: its scrollback, and every byte of output through cvt.
 | `BenchmarkViewLongLine`   | a minified bundle's long lines, scrolled into                  |
 | `BenchmarkHoverSession`   | the link lookup each mouse motion over a session               |
 | `BenchmarkDragTab`        | a frame of a tab dragged over its group, the drop box          |
-| `BenchmarkDragFile`       | a frame of a file dragged from Explorer                        |
+| `BenchmarkDragFile`       | a frame of a file dragged from Files                           |
 | `BenchmarkScreenScrolled` | `session.screen` scrolled into a full scrollback               |
 | `BenchmarkOutput`         | 100 lines of output through cvt into the scrollback            |
 | `BenchmarkQuickOpen*`     | `ctrl+p` over 20 000 files: open, type, browse, Text, the heap |
