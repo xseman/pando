@@ -108,7 +108,7 @@ func (m *Model) openSymbols(msg symbolsMsg) tea.Cmd {
 			return m.gotoLineQuery(v)
 		}
 		// ponytail: back to quick open's All, not the tab it came from, without what was typed after the @.
-		return m.loadIndex(true)
+		return m.openQuick(qoAll)
 	}
 
 	if query == "@" { // start at the symbol around the cursor
@@ -220,7 +220,7 @@ func (m *Model) gotoLineQuery(query string) tea.Cmd {
 			return m.gotoSymbol(v)
 		}
 
-		return m.loadIndex(true)
+		return m.openQuick(qoAll)
 	}
 	m.modal = md
 	md.moved(m)

@@ -478,30 +478,22 @@ func TestExplorerAutoReveal(t *testing.T) {
 		t.Fatalf("off: editor %q, Explorer selected %+v", m.pv.path, m.ex.selected())
 	}
 
-	// On, switching to the session from Spaces selects its file, folders
-	// unfolded, with Explorer brought to the front of its column.
+	// On, switching to the session from Sessions selects its file, folders
+	// unfolded, behind the view in front.
 	m.st.Settings.Reveal = true
 	fire(m, m.switchSession("s1"))
-	fire(m, m.showView(viewAgents)) // the keyboard in Spaces, as a click on a workspace row leaves it
+	fire(m, m.showView(viewAgents)) // the keyboard in Sessions, as a click on a workspace row leaves it
 	fire(m, m.switchSession("s2"))
 
 	if n := m.ex.selected(); n == nil || n.path != deep || !m.ex.expanded[filepath.Dir(deep)] {
 		t.Fatalf("on: Explorer selected %+v", n)
 	}
 
-	if m.recent[viewFiles] <= m.recent[viewAgents] {
-		t.Fatal("on: Explorer stays behind Spaces")
-	}
-
-	// A session of the same worktree leaves Spaces in front.
-	fire(m, m.showView(viewAgents))
-	fire(m, m.switchSession("s2"))
-
 	if m.recent[viewFiles] > m.recent[viewAgents] {
-		t.Fatal("same worktree: Explorer came to the front")
+		t.Fatal("on: Explorer covered Sessions")
 	}
 
-	// Picking another editor tab reveals its file, Explorer in front.
+	// Picking another editor tab selects its file.
 	readme := filepath.Join(other, "README.md")
 	mustWrite(t, readme, "# hi\n")
 	m.ex.rebuild(m)
@@ -509,7 +501,7 @@ func TestExplorerAutoReveal(t *testing.T) {
 	fire(m, m.showView(viewAgents))
 	fire(m, m.showEditor(0))
 
-	if n := m.ex.selected(); n == nil || n.path != deep || m.recent[viewFiles] <= m.recent[viewAgents] {
+	if n := m.ex.selected(); n == nil || n.path != deep || m.recent[viewFiles] > m.recent[viewAgents] {
 		t.Fatalf("tab: Explorer selected %+v, in front %v", n, m.recent[viewFiles] > m.recent[viewAgents])
 	}
 

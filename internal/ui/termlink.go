@@ -505,7 +505,7 @@ func splitLoc(s string) (path string, line, col int) {
 // file of the worktree whose path ends in it opens at its line, as VS Code's
 // terminal does; otherwise quick open lists the candidates.
 func (m *Model) searchLink(l termLink) tea.Cmd {
-	load := m.loadIndex(true)
+	load := m.loadIndex()
 
 	q := filepath.ToSlash(l.path) // what the paths end in: not the ./ and ../ it was printed from
 	for strings.HasPrefix(q, "./") || strings.HasPrefix(q, "../") {
@@ -546,11 +546,11 @@ func (m *Model) openQuery(msg indexMsg) tea.Cmd {
 		q += ":" + strconv.Itoa(msg.col)
 	}
 
-	m.quickOpen(msg, qoFiles)
+	cmd := m.quickOpen(msg, qoFiles)
 	m.modal.input.SetValue(q)
 	m.modal.refilter()
 
-	return nil
+	return cmd
 }
 
 func openURL(link string) tea.Cmd {

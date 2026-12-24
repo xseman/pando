@@ -62,7 +62,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `left`, `right`        | `[]`           | sidebar columns: [Columns](#columns); `right` starts with Sessions             |
 | `hidden`               | `true`         | Explorer shows dotfiles                                                        |
 | `explorer_sort`        | `name`         | Explorer files by `name` or `type` (extension, then name), folders first       |
-| `auto_reveal`          | `true`         | Explorer selects the editor's file or diff, in front unless Search/Git in use  |
+| `auto_reveal`          | `true`         | Explorer selects the editor's file or diff                                     |
 | `git_deco`             | `true`         | Explorer colors entries by git status                                          |
 | `git_tree`             | `true`         | Source Control changes as a tree                                               |
 | `git_drawers`          | 5 drawers      | Commits, Graph, Branches, Stashes, Remotes; top to bottom, any drawer's title  |
@@ -118,7 +118,7 @@ dropdown with its `opts`.
 
 | Table          | Maps, and built-in defaults                                                                                            |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `[keys]`       | key to command id, `""` unbinds                                                                                        |
+| `[keys]`       | key to command id, `""` unbinds; in a terminal only pando's own chords                                                 |
 | `[colors]`     | palette key to `#rrggbb` or ANSI 0–255                                                                                 |
 | `[lsp]`        | extension or language id to server; go, typescript, javascript built in                                                |
 | `[format]`     | extension or language id to formatter; go: `gofmt` built in                                                            |

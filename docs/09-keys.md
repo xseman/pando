@@ -14,8 +14,11 @@ A key means what the focused part makes of it (`keyContext`, `keybindings`):
 
 - a session or the Terminal panel: every key but the chords marked T below
 - an editable file: printable keys type; ctrl and F-keys stay commands
-- a text box (commit message, filter, find): its own keys; `[keys]` waits
+- a text box (commit message, filter, find): its own keys
 - a sidebar list, a diff, a rendering: single letters and every chord
+
+In a terminal and a text box `[keys]` rebinds only pando's own chords; `""`
+gives one back, `"alt+e" = ""` to the shell.
 
 Without the kitty keyboard protocol ``ctrl+` `` and `ctrl+space` are one byte:
 an editable file takes it as suggestions (the panel is on `ctrl+j` there), a
@@ -34,7 +37,8 @@ T: also in a terminal; the rest are the shell's there.
 | `ctrl+]` T                                             | cycle focus: left sidebar, each editor group, panel, …  |
 | `ctrl+shift+p` T, `F1`                                 | quick open's Actions; `ctrl+shift+p` over any modal too |
 | `F10`                                                  | Manage menu (⚙): palette, settings, keys, categories    |
-| `ctrl+shift+e` `ctrl+shift+g` `ctrl+shift+f` T         | Explorer, Source Control, Search                        |
+| `alt+e` `alt+g` T                                      | the files, the changes; again or `esc`: back            |
+| `ctrl+shift+e` `ctrl+shift+g` `ctrl+shift+f` T         | Explorer, Source Control, Search, to stay               |
 | `ctrl+shift+h` T                                       | Search with replace                                     |
 | ``ctrl+` `` T, `ctrl+j`                                | toggle the bottom panel                                 |
 | `ctrl+shift+u`                                         | the panel's Output                                      |
@@ -62,8 +66,8 @@ T: also in a terminal; the rest are the shell's there.
 | `ctrl+shift+-` `alt+.` `super+→`                       | forward                                                 |
 
 The empty editor area (the welcome text) focused: `n` new session, `w` new
-worktree, `a` add project, `ctrl+n` new file; in a split `ctrl+w`
-`ctrl+d` close that group.
+worktree, `a` add project, `ctrl+n` new file, `q` close pando; in a split
+`ctrl+w` `ctrl+d` close that group.
 
 ## Sidebar lists
 
@@ -76,17 +80,18 @@ worktree, `a` add project, `ctrl+n` new file; in a split `ctrl+w`
 - `tab`: focus main
 - `b`, `<` `>`: hide this column, narrow or widen it
 - `,`, `?`: settings, help
-- `q`, `esc`: close pando, asking first (sessions keep running)
+- `esc`: back where `alt+e` or `alt+g` came from, else the main area
+- `q`: close pando, asking first (sessions keep running)
 - `ctrl+c`: close pando at once (in Explorer: copy)
 
 ## Views
 
 | View           | Keys                                                                                                                                                                                                                                                                                                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Explorer       | `⏎` open, `shift+↑` `shift+↓` `shift+click` select a run, `ctrl+click` add or drop a row, `n` `N` new file, folder, `R` `F2` rename, `D` `del` delete, `d` duplicate, `ctrl+x` `ctrl+c` `ctrl+v` cut, copy, paste, `s` stage, `e` `$EDITOR`, `o` system app, `O` containing folder, `F` find in folder, `c` `y` `Y` copy name, path, relative path, `.` dotfiles, `C` collapse, `r` refresh |
+| Explorer       | `⏎` open, `space` show and stay, `shift+↑` `shift+↓` `shift+click` select a run, `ctrl+click` add or drop a row, `n` `N` new file, folder, `R` `F2` rename, `D` `del` delete, `d` duplicate, `ctrl+x` `ctrl+c` `ctrl+v` cut, copy, paste, `s` stage, `e` `$EDITOR`, `o` system app, `O` containing folder, `F` find in folder, `c` `y` `Y` copy name, path, relative path, `.` dotfiles, `C` collapse, `r` refresh |
 | Source Control | `⏎` stage, unstage, `o` diff, `O` open, `d` discard, `a` `u` stage, unstage all, `U` stage untracked, `c` message, `C` commit, `A` suggest, `S` sync, publish, `B` branch or tag, `t` tree, `{` `}` repository, `r` refresh                                                                                                                                                                 |
 | Sessions       | `⏎` `l` switch, `/` find, `alt+↑` `alt+↓` reorder, `n` session, `w` worktree, `a` add project, `R` rename, `f` flag, `p` pin a project, `z` sleep, `x` `d` `del` kill, delete, close, `o` view options, `r` refresh                                                                                                                                                                                   |
-| Search         | `ctrl+f` `/` `i` query, `ctrl+h` replace, `ctrl+i` include, `⏎` `o` open, `r` `R` replace in file, all, `alt+c` `alt+w` `alt+r` `alt+p` case, word, regex, preserve case, `t` tree, `ctrl+r` rerun, `x` clear, `C` collapse                                                                                                                                                                 |
+| Search         | `ctrl+f` `/` `i` query, `ctrl+h` replace, `ctrl+i` include, `⏎` open, `o` `space` show and stay, `r` `R` replace in file, all, `alt+c` `alt+w` `alt+r` `alt+p` case, word, regex, preserve case, `t` tree, `ctrl+r` rerun, `x` clear, `C` collapse                                                                                                                                                                 |
 | Usage          | `⏎` new sessions start with the profile, `R` `F2` rename, `alt+↑` `alt+↓` reorder, `alt+shift+↑` `alt+shift+↓` reorder agents, `a` switch automatically, `s` sort, `r` `ctrl+r` ask again                                                                                                                                                                                            |
 | Machines       | `⏎` the machine's page, a project switches there, a machine found is added, `←` `→` fold, `n` new session there, `r` `ctrl+r` reconnect, `u` update pando, `del` `x` remove, `a` add a machine; on the page `←` `→` the other machines, `m` its other actions, `q` closes it                                                                                                                |
 
@@ -127,7 +132,8 @@ Editable files and read-only views (diff, revision, rendering):
 | `ctrl+shift+i`                       | format document                                          |
 | `alt+z`                              | word wrap                                                |
 | `shift+F10`, right click             | menu: Stage / Unstage / Revert Selected Ranges in a diff |
-| `esc`, `ctrl+w`                      | clear the selection, else close; close                   |
+| `esc`                                | clear the selection, else close and back to the session  |
+| `ctrl+w`                             | close, the next tab in its place                         |
 
 Editable only:
 

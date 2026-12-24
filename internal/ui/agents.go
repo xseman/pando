@@ -3349,7 +3349,7 @@ func (a *agents) items(m *Model) []item {
 		{label: "Open Project…", run: func(m *Model) tea.Cmd { return m.projectPicker() }},
 	}
 	goTo := []item{
-		{label: "Go to Agent or Worktree…", hint: "alt+t", run: func(m *Model) tea.Cmd { return m.agentNavigator() }},
+		{label: "Go to Agent or Worktree…", hint: "alt+t", run: func(m *Model) tea.Cmd { return m.openQuick(qoSessions) }},
 		{label: "Go to Next Alarm", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
 		{label: "View Options…", hint: "o", run: func(m *Model) tea.Cmd { return a.viewMenu(m, m.mouseX, m.mouseY) }},
 	}
@@ -4050,18 +4050,6 @@ func (a *agents) moveSession(m *Model, id, to string) {
 	if r := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id }); r >= 0 {
 		a.l.sel = r
 		a.snap(m)
-	}
-}
-
-// agentNavigator is alt+t: quick open on its Sessions tab.
-func (m *Model) agentNavigator() tea.Cmd {
-	load := m.loadIndex(true)
-
-	return func() tea.Msg {
-		msg, _ := load().(indexMsg)
-		msg.tab = qoSessions
-
-		return msg
 	}
 }
 

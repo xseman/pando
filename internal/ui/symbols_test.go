@@ -83,15 +83,17 @@ func TestGotoSymbol(t *testing.T) {
 	if a, b, ok := m.pv.selection(); m.modal != nil || !ok || a != (pos{10, 5}) || b != (pos{10, 8}) {
 		t.Fatalf("enter: modal=%v %+v..%+v", m.modal != nil, a, b)
 	}
-	// Deleting the @ goes back to Go to File, and the editor back where it was.
+	// Deleting the @ goes back to Quick Open, and the editor back where it was.
 	m.pv.setCursor(m, pos{0, 0})
 	open()
 	press(m, "down")
 	press(m, "backspace")
 
-	if m.modal != nil || m.pv.cur != (pos{0, 0}) {
-		t.Fatalf("backspace over @: modal=%v cur=%+v", m.modal != nil, m.pv.cur)
+	if m.modal == nil || m.modal.tab != qoAll || m.modal.prefix != "" || m.pv.cur != (pos{0, 0}) {
+		t.Fatalf("backspace over @: modal=%+v cur=%+v", m.modal, m.pv.cur)
 	}
+
+	press(m, "esc")
 	// An answer for a file that is no longer open is dropped.
 	m.Update(symbolsMsg{path: path + ".old", query: "@", syms: storeSymbols})
 
@@ -124,7 +126,7 @@ func TestMarkdownSymbols(t *testing.T) {
 	// No server needed, and "@" in quick open lands in the same picker.
 	m, _ := editorModel(t, "notes.md", text)
 	m.pv.setCursor(m, pos{11, 0})
-	m.quickOpen(indexMsg{ws: m.ws, files: []string{"notes.md"}, open: true}, qoAll)
+	m.quickOpen(indexMsg{ws: m.ws, files: []string{"notes.md"}}, qoAll)
 	press(m, "@")
 
 	if m.modal == nil || m.modal.prefix != "@" || m.modal.input.Value() != "@" {

@@ -273,8 +273,8 @@ func TestMouseReportSpilledByTmux(t *testing.T) {
 		b = b[n:]
 	}
 
-	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Close pando?") {
-		t.Fatalf("esc must ask to close, modal %+v", m.modal)
+	if m.focus != onMain || m.modal != nil {
+		t.Fatalf("esc must leave the list, focus %d modal %+v", m.focus, m.modal)
 	}
 
 	if v, _ := m.viewOn(col); v != viewFiles || m.sr.query.Value() != "" || m.colRect(col).w != w || m.spill != "" {

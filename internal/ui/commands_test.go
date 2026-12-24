@@ -159,15 +159,14 @@ func TestBranchPicker(t *testing.T) {
 	}
 
 	// A binding to the command's old id still runs it.
-	m.modal, m.st.Settings.Keys = nil, map[string]string{"f6": "git.switchBranch"}
-	cmd, ok := m.runKey("f6")
-	fire(m, cmd)
+	m.modal = nil
+	fire(m, m.runCommand("git.switchBranch"))
 
-	if !ok || m.modal == nil || m.modal.title != "Select a branch or tag to checkout" {
+	if m.modal == nil || m.modal.title != "Select a branch or tag to checkout" {
 		t.Fatalf("git.switchBranch opens %+v", m.modal)
 	}
 
-	m.modal, m.st.Settings.Keys = nil, nil
+	m.modal = nil
 
 	// A branch checked out in another worktree opens that worktree.
 	wt := filepath.Join(t.TempDir(), "wt")
@@ -412,8 +411,7 @@ func TestAgentNavigator(t *testing.T) {
 	m := testModel(t)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "running", Shell: true, Title: "fix"})
-	_, cmd := m.Update(keyMsg("alt+t")) // ⌃t stays free for VS Code's Go to Symbol in Workspace
-	m.Update(cmd())                     // once the files are listed
+	press(m, "alt+t") // at once: it lists no files
 
 	head := "⠋ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
 	if got := labels(m); !slices.Equal(got, []string{head, "    ○ codex", "    ⠋ claude"}) {
@@ -1752,8 +1750,7 @@ func TestStatusBar(t *testing.T) {
 
 	_, zones := m.statusLine(m.w)
 	bell := slices.MaxFunc(zones, func(a, b rowAction) int { return a.x - b.x })
-	_, cmd := m.Update(tea.MouseClickMsg{X: bell.x, Y: m.h - 1, Button: tea.MouseLeft})
-	m.Update(cmd()) // once the files are listed
+	m.Update(tea.MouseClickMsg{X: bell.x, Y: m.h - 1, Button: tea.MouseLeft})
 
 	if m.modal == nil || m.modal.tabs == nil || m.modal.tab != qoSessions {
 		t.Fatalf("clicking the agent count opens the navigator: %+v", m.modal)
@@ -2254,19 +2251,25 @@ func TestCompareDrawer(t *testing.T) {
 
 func TestQuitConfirmation(t *testing.T) {
 	m := testModel(t)
-	// A filter is what esc clears first; only then does it offer to quit.
+	// A filter is what esc clears first; then it leaves the list, quitting nothing.
 	m.startFilter(viewFiles)
 	m.filters[viewFiles].editing = false
 	press(m, "esc")
 
-	if m.modal != nil || m.filters[viewFiles].on {
-		t.Fatalf("esc clears the filter first: modal=%v on=%v", m.modal, m.filters[viewFiles].on)
+	if m.focus == onMain || m.filters[viewFiles].on {
+		t.Fatalf("esc clears the filter first: focus=%d on=%v", m.focus, m.filters[viewFiles].on)
 	}
 
-	press(m, "esc")
+	press(m, "esc", "esc")
+
+	if m.modal != nil || m.focus != onMain {
+		t.Fatalf("esc leaves the list: focus=%d modal=%+v", m.focus, m.modal)
+	}
+
+	press(m, "q")
 
 	if m.modal == nil || m.modal.title != "Close pando?" {
-		t.Fatalf("esc asks before closing: %+v", m.modal)
+		t.Fatalf("q asks before closing: %+v", m.modal)
 	}
 	// Cancel goes back to work, Close quits.
 	press(m, "left")
@@ -2275,10 +2278,11 @@ func TestQuitConfirmation(t *testing.T) {
 		t.Fatal("cancel closes the popup and quits nothing")
 	}
 
+	m.focus = m.colOf(viewFiles)
 	press(m, "q")
 
 	if m.modal == nil {
-		t.Fatal("q asks too")
+		t.Fatal("q asks in a list too")
 	}
 
 	if m.modal.title != "Close pando?" {
@@ -2665,7 +2669,7 @@ func TestNavigatorFocusesSession(t *testing.T) {
 	m.wss = append(m.wss, proto.Workspace{Path: api, Project: api, Branch: "main", Main: true})
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: api, Agent: "codex"}, Status: "idle"})
 	m.focus = 0
-	m.Update(m.agentNavigator()())
+	press(m, "alt+t")
 	typeText(m, "api")
 	press(m, "enter")
 

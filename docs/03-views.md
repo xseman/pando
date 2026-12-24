@@ -502,7 +502,9 @@ since the search is refused; there is no undo.
 
 `ctrl+p` (`quickopen.go`): VS Code's quick open with JetBrains' Search
 Everywhere tabs in its title row; `tab` `shift+tab` or a click go round them.
-The tab's keys sit in the bottom edge (`qoHints`).
+The tab's keys sit in the bottom edge (`qoHints`). It shows at once over the
+files listed last (`openQuick`) and takes in the new listing once git has it
+(`onFiles`); Sessions and Actions list none.
 
 | Tab      | Lists                                                                    |
 | -------- | ------------------------------------------------------------------------ |

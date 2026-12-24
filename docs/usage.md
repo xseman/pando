@@ -106,10 +106,13 @@ checkout.
 ```
 
 - `ctrl+]` cycles focus, through each editor group too; inside a session every
-  other key goes to its program.
+  key but [pando's own chords](09-keys.md#everywhere) goes to its program.
+- `alt+e` goes from a session to the files, `alt+g` to the changes. The same key
+  again, or `esc`, goes back with the sidebar as it was; `⏎` on a file goes into
+  it, and `esc` there closes it and is back at the session.
 - `ctrl+shift+e`, `ctrl+shift+g` and `ctrl+shift+f` open Explorer, Source
-  Control and Search; Sessions and Usage open from the activity bar or the
-  palette.
+  Control and Search to stay; Sessions and Usage open from the activity bar or
+  the palette.
 - ``ctrl+` `` or `ctrl+j` toggles the bottom panel; `ctrl+shift+↑`
   maximizes it. Its tabs: Terminal (`+` a new shell, the select beside it picks
   one or kills it),
@@ -159,10 +162,8 @@ checkout.
   anywhere and which need it focused; a double click on the strip past the
   tabs brings it up with tabs open.
 - A session re-roots Explorer and Source Control to its worktree; Explorer
-  selects the file its editor shows and comes to the front of its column
-  (`auto_reveal`), as for any file or change opened, or tab picked. A file
-  opened from Search or Source Control sharing Explorer's column leaves that
-  view in front.
+  selects the file its editor shows (`auto_reveal`), as for any file or change
+  opened, or tab picked, behind the view in front.
 - An app that draws images by the kitty graphics protocol (terminal-browser,
   `kitten icat`) draws them in a session and in the Terminal panel when pando
   runs in a terminal that does (Ghostty, kitty), also over SSH. Inside tmux

@@ -710,3 +710,39 @@ func TestQuickOpenViews(t *testing.T) {
 		t.Fatalf("^⇧p in quick open goes to its Actions: tab %d", m.modal.tab)
 	}
 }
+
+// TestQuickOpenAtOnce: quick open shows over the files listed last and lists
+// them anew behind it; Sessions, which shows none, waits for no listing.
+func TestQuickOpenAtOnce(t *testing.T) {
+	m := testModelSized(t, 120, 40)
+
+	_, cmd := m.Update(keyMsg("ctrl+p"))
+	if m.modal == nil || m.modal.tab != qoAll {
+		t.Fatalf("ctrl+p shows %+v", m.modal)
+	}
+
+	typeText(m, "readme")
+	fireAll(m, cmd)
+
+	if got := labels(m); !slices.Contains(got, "README.md") || m.modal.input.Value() != "readme" {
+		t.Fatalf("the files listed: %q under %q", got, m.modal.input.Value())
+	}
+
+	press(m, "esc")
+
+	_, cmd = m.Update(keyMsg("ctrl+p")) // the files kept from the last listing are there already
+	if got := labels(m); !slices.Contains(got, "README.md") {
+		t.Fatalf("reopened: %q", got)
+	}
+
+	press(m, "esc")
+	fireAll(m, cmd) // closed meanwhile
+
+	if m.modal != nil {
+		t.Fatal("the listing opened quick open again")
+	}
+
+	if _, cmd = m.Update(keyMsg("alt+t")); m.modal == nil || m.modal.tab != qoSessions || cmd != nil {
+		t.Fatalf("alt+t shows %+v, still to do: %v", m.modal, cmd != nil)
+	}
+}

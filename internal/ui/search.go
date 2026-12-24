@@ -1250,8 +1250,14 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		s.l.move(-n, n, h)
 	case "G", "end":
 		s.l.move(n, n, h)
-	case "enter", "space", "o":
-		return s.open(m, rows)
+	case "enter", "space", "o": // ⏎ goes into the file, the others show it and stay here
+		cmd := s.open(m, rows)
+		if k.String() == "enter" && r != nil && r.line >= 0 && m.showsPreview() {
+			m.focus = onMain
+		}
+
+		return cmd
+
 	case "l", "right":
 		if r != nil && r.line < 0 {
 			s.closed[s.files[r.file].path] = false

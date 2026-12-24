@@ -156,6 +156,7 @@ type Model struct {
 	ws, sess  string
 	focus     int            // a column index or onMain
 	recent    []int          // per view: when it was last shown; a column shows its most recent tab
+	visit     *visit         // the side panel before alt+e or alt+g; nil when neither brought its view
 	savedWs   string         // the workspace the daemon was last told about
 	savedEds  proto.Editors  // the open editors the daemon was last told about
 	savedTerm proto.Terminal // the workspace's Terminal panel, as this TUI last told the daemon
@@ -341,8 +342,6 @@ type (
 	indexMsg struct {
 		ws    string
 		files []string
-		open  bool   // show quick open once loaded
-		tab   int    // on this tab of it: qoAll, qoFiles…
 		query string // a terminal link's path, which quick open looks for (openQuery)
 		// line and col are the link's position, 1-based, 0 for none.
 		line, col int
@@ -794,9 +793,17 @@ func (m *Model) toggleDrawer(title string) tea.Cmd {
 	return tea.Batch(m.setSettings(map[string]any{"git_drawers": want}), m.scm.loadDrawers(m))
 }
 
-func (m *Model) loadIndex(open bool) tea.Cmd {
+func (m *Model) loadIndex() tea.Cmd {
 	ws := m.ws
-	return func() tea.Msg { return indexMsg{ws: ws, files: git.ListFiles(ws, 20000), open: open} }
+	return func() tea.Msg { return indexMsg{ws: ws, files: git.ListFiles(ws, 20000)} }
+}
+
+// onIndex keeps the files listed for the worktree in view.
+func (m *Model) onIndex(msg indexMsg) {
+	if msg.ws == m.ws {
+		m.index.ws, m.index.files, m.index.at = msg.ws, msg.files, time.Now()
+		m.ex.rebuild(m)
+	}
 }
 
 // cols lists the sidebar columns from the left edge of the screen: left
@@ -1421,6 +1428,7 @@ func (m *Model) showView(v view) tea.Cmd {
 
 	i := m.colOf(v)
 	m.clock++
+	m.visit = nil
 
 	on := ifElse(headed(v), viewAgents, v)
 	if on == viewAgents {
@@ -1447,6 +1455,59 @@ func (m *Model) showView(v view) tea.Cmd {
 	default:
 		return m.fetchScreen()
 	}
+}
+
+// visit is the side panel as alt+e or alt+g found it: the view on top, the
+// sides folded away, and the part that had the keyboard.
+type visit struct {
+	view           view
+	hidden, unfold [2]bool
+	focus          int
+}
+
+// toggleView is alt+e and alt+g: view v with the keyboard in it, and from
+// there the way back.
+func (m *Model) toggleView(v view) tea.Cmd {
+	if on, ok := m.viewOn(m.focus); ok && on == v {
+		return m.back()
+	}
+
+	from := m.visit
+	if from == nil {
+		on, _ := m.viewOn(m.colOf(v))
+		from = &visit{view: on, hidden: m.hidden, unfold: m.unfold, focus: m.focus}
+	}
+
+	cmd := m.showView(v)
+	m.visit = from
+
+	return cmd
+}
+
+// back is esc in a list: the keyboard where it was before alt+e or alt+g,
+// else in the main area.
+func (m *Model) back() tea.Cmd {
+	m.focus = onMain
+	if m.visit != nil {
+		m.focus = m.visit.focus
+	}
+
+	m.endVisit()
+
+	return m.fetchScreen()
+}
+
+// endVisit puts the side panel back as alt+e or alt+g found it.
+func (m *Model) endVisit() {
+	from := m.visit
+	if from == nil {
+		return
+	}
+
+	m.clock++
+	m.recent[from.view] = m.clock
+	m.hidden, m.unfold, m.visit = from.hidden, from.unfold, nil
+	m.fixFocus()
 }
 
 // colSettings is the settings form of a column layout, without empty columns.
@@ -2485,7 +2546,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if m.filters[viewFiles].on && time.Since(m.index.at) > 10*time.Second {
-			cmds = append(cmds, m.loadIndex(false))
+			cmds = append(cmds, m.loadIndex())
 		}
 
 		return m, tea.Batch(cmds...)
@@ -2791,17 +2852,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Raw(m.kitty.write(msg.commands))
 
 	case indexMsg:
-		if msg.ws == m.ws {
-			m.index.ws, m.index.files, m.index.at = msg.ws, msg.files, time.Now()
-			m.ex.rebuild(m)
+		m.onIndex(msg)
+
+		if msg.query != "" {
+			return m, m.openQuery(msg)
 		}
 
-		switch {
-		case msg.query != "":
-			return m, m.openQuery(msg)
-		case msg.open:
-			m.quickOpen(msg, msg.tab)
-		}
+		return m, nil
+
+	case quickFilesMsg:
+		m.onIndex(msg.indexMsg)
+		msg.q.onFiles(m, msg.files)
 
 		return m, nil
 
@@ -3280,11 +3341,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 
 		case s == "ctrl+shift+p":
 			m.modal.dismiss(m)
-			return m.commandPalette()
+			return m.openQuick(qoActions)
 
 		case s == "ctrl+p" && (m.modal.form != nil || m.modal.dialog || m.modal.items == nil):
 			m.modal.dismiss(m)
-			return m.loadIndex(true)
+			return m.openQuick(qoAll)
 		}
 
 		return m.modal.key(m, k)
@@ -3293,15 +3354,20 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	m.fixFocus()
 
 	s, c := k.String(), m.keyContext()
-	// [keys] goes first, so every chord below can be rebound or unbound too;
-	// a terminal and a text box keep their keys, as VS Code's do.
-	if c&ctxPanels != 0 {
-		if cmd, ok := m.runKey(s); ok {
-			return cmd
+	b, bound := m.bindingFor(c, s)
+
+	// [keys] goes first, so every chord pando takes can be rebound or unbound.
+	// A terminal and a text box keep the rest of theirs, as VS Code's do, and
+	// get an unbound one back.
+	if id, ok := m.st.Settings.Keys[s]; ok && (bound || c&ctxPanels != 0) {
+		if id != "" || c&ctxPanels != 0 {
+			return m.runCommand(id)
 		}
+
+		bound = false
 	}
 
-	if b, ok := m.bindingFor(c, s); ok {
+	if bound {
 		return b.run(m, s)
 	}
 
@@ -3319,8 +3385,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			return m.term.key(m, m.sess, k)
 		case m.peekH() > 0:
 			return m.refs.key(m, k)
-		case s == "esc" && m.pv.kind == "":
-			return m.confirmQuit()
 		}
 
 		return m.pv.key(m, k)
@@ -3404,7 +3468,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 
-		return m.confirmQuit()
+		return m.back()
 	}
 
 	return m.viewKey(v, k)
@@ -3435,7 +3499,7 @@ func (m *Model) startFilter(v view) tea.Cmd {
 	m.refilter(v)
 
 	if v == viewFiles && (m.index.ws != m.ws || time.Since(m.index.at) > 10*time.Second) {
-		return tea.Batch(cmd, m.loadIndex(false))
+		return tea.Batch(cmd, m.loadIndex())
 	}
 
 	return cmd
@@ -5176,7 +5240,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	}
 
 	add(" "+name+" ", ink, "Open Project…", func(m *Model) tea.Cmd { return m.projectPicker() })
-	add(" ^⇧p ", ink, "Show All Commands", func(m *Model) tea.Cmd { return m.commandPalette() })
+	add(" ^⇧p ", ink, "Show All Commands", func(m *Model) tea.Cmd { return m.openQuick(qoActions) })
 
 	if chip, tip, run := m.usageChip(); chip != nil {
 		addSegs(tip, run, chip...)
@@ -5196,7 +5260,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	// VS Code's bell at the right end: the agents waiting on you, its dot and
 	// count in the attention color while any is.
-	navigate := func(m *Model) tea.Cmd { return m.agentNavigator() }
+	navigate := func(m *Model) tea.Cmd { return m.openQuick(qoSessions) }
 	if n := m.attentionCount(); n > 0 {
 		add(" "+icBellDot.s()+" "+m.fx.text("attention", strconv.Itoa(n))+" ", fg(pal.attention), "Go to Agent or Worktree…  alt+t", navigate)
 	} else {
@@ -5557,7 +5621,7 @@ var hotkeys = map[view][][2]string{
 	viewMachines: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "page, project"}, {"n", "new session"}, {"r", "reconnect"}, {"u", "update pando"}, {"a", "add machine"}, {"del", "remove"}},
 }
 
-var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"1-4 6 7", "views"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"^⇧u", "output"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"F10", "manage"}, {"esc q", "quit"}}
+var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"alt+e", "files"}, {"alt+g", "changes"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"^⇧u", "output"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"F10", "manage"}, {"esc", "back"}, {"q", "quit"}}
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"s", "split diff"}, {"m", "stage/revert lines"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"w", "wrap"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"f12", "definition"}, {"⇧f12", "references"}, {"^k", "hover"}, {"^.", "code action"}, {"e", "edit"}, {"q", "close"}}
 
@@ -5605,7 +5669,7 @@ func (m *Model) viewItems() []item {
 
 	items := []item{
 		{label: "New Untitled File", hint: "^n", run: func(m *Model) tea.Cmd { return m.newUntitled() }},
-		{label: "Quick Open…", hint: "^p", run: func(m *Model) tea.Cmd { return m.loadIndex(true) }},
+		{label: "Quick Open…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }},
 		{label: "Open in a New Tab…", hint: "alt+n", run: (*Model).newTabMenu},
 		{label: "Show Problems", hint: "^⇧m", run: (*Model).showProblems},
 		{label: "Show Output", hint: "^⇧u", run: func(m *Model) tea.Cmd { return m.showPanel(ptOutput) }},
@@ -5730,7 +5794,7 @@ func (m *Model) categories() []category {
 // each of the palette's categories, a menu of its own in the same place.
 func (m *Model) manageMenu(x, y int) tea.Cmd {
 	items := []item{
-		{label: "Command Palette", hint: "^⇧p", run: func(m *Model) tea.Cmd { return m.commandPalette() }},
+		{label: "Command Palette", hint: "^⇧p", run: func(m *Model) tea.Cmd { return m.openQuick(qoActions) }},
 		{label: "Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
 		{label: "Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }},
 		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
@@ -5908,26 +5972,21 @@ func commandID(label string) string {
 // to the old one keeps working.
 var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo"}
 
-// runKey runs what the config binds to a key; ok is false when it binds none.
-func (m *Model) runKey(key string) (tea.Cmd, bool) {
-	id, ok := m.st.Settings.Keys[key]
-	if !ok {
-		return nil, false
+// runCommand runs the command [keys] names; "" is a key unbound on purpose.
+func (m *Model) runCommand(id string) tea.Cmd {
+	if id == "" {
+		return nil
 	}
 
 	id = cmp.Or(renamedCommands[id], id)
 
-	if id == "" {
-		return nil, true // unbound on purpose
-	}
-
 	for _, it := range m.commands() {
 		if commandID(it.label) == id {
-			return it.run(m), true
+			return it.run(m)
 		}
 	}
 
-	return flash("no command "+id, true), true
+	return flash("no command "+id, true)
 }
 
 // typing reports a focused text input, where keys are text, not commands.
@@ -5961,8 +6020,8 @@ func CommandIDs(w io.Writer, cwd string) {
 	}
 }
 
-// confirmQuit is the popup esc and q go through, so neither closes pando by
-// accident. ⌃c quits at once.
+// confirmQuit is the popup q goes through, so it closes nothing by accident.
+// ⌃c quits at once.
 func (m *Model) confirmQuit() tea.Cmd {
 	title := "Close pando?"
 	if n := m.dirtyEditors(); n > 0 { // unsaved text would go with it
@@ -5980,24 +6039,6 @@ func (m *Model) confirmQuit() tea.Cmd {
 		cancelItem())
 
 	return nil
-}
-
-// commandPalette is quick open on its Actions tab: at once over the files
-// listed last, else once they are.
-func (m *Model) commandPalette() tea.Cmd {
-	if m.index.ws == m.ws {
-		m.quickOpen(indexMsg{ws: m.ws, files: m.index.files}, qoActions)
-		return nil
-	}
-
-	load := m.loadIndex(true)
-
-	return func() tea.Msg {
-		msg, _ := load().(indexMsg)
-		msg.tab = qoActions
-
-		return msg
-	}
 }
 
 // paletteItems are the commands, the one run last first.

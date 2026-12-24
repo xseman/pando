@@ -208,7 +208,8 @@ pando main.go:42:5 # the project holding main.go, the file open at line 42
 | `w`            | a new worktree for the selected project                       |
 | `n`            | a new session in the worktree: an installed agent or a shell  |
 | `ctrl+]`       | move focus out of the session; inside it every key goes to it |
-| `ctrl+shift+g` | Source Control for the session's worktree: review and commit  |
+| `alt+e`        | the files of the session's worktree; `esc` goes back          |
+| `alt+g`        | its changes: review and commit; `esc` goes back               |
 | `?`            | every key of every view                                       |
 | `q`            | close pando, asking first; the sessions keep running          |
 

@@ -700,11 +700,14 @@ func (m *Model) cycleEditor(d int) tea.Cmd {
 }
 
 // closeEditor closes tab i; its neighbour takes over, or the preview closes.
-// A dialog's choice finds the tab again: a submit closing another meanwhile
+func (m *Model) closeEditor(i int) tea.Cmd { return m.closeTab(i, m.dropEditor) }
+
+// closeTab closes tab i through drop, unsaved text going through a question
+// first. The choice finds the tab again: a submit closing another meanwhile
 // moves it.
-func (m *Model) closeEditor(i int) tea.Cmd {
+func (m *Model) closeTab(i int, drop func(i int) tea.Cmd) tea.Cmd {
 	if i < 0 || i >= len(m.editors) {
-		return m.dropEditor(i)
+		return drop(i)
 	}
 
 	id := m.editors[i].id()
@@ -720,7 +723,7 @@ func (m *Model) closeEditor(i int) tea.Cmd {
 		return nil
 	}
 
-	if m.editors[i].dirty() {
+	if m.tabDirty(i) {
 		name, _ := m.editors[i].label(m.ws)
 		m.modal = newDialog("Close "+name+" without saving?",
 			item{label: "Save and close", run: func(m *Model) tea.Cmd {
@@ -728,21 +731,21 @@ func (m *Model) closeEditor(i int) tea.Cmd {
 					// An untitled buffer has nowhere to go yet: ask where, and
 					// drop the tab only once that save went through.
 					if m.editors[i].untitled() { // saved, it has another id
-						return m.saveAsPrompt(i, func(m *Model) tea.Cmd { return m.dropEditor(i) })
+						return m.saveAsPrompt(i, func(*Model) tea.Cmd { return drop(i) })
 					}
 
-					return tea.Batch(m.saveEditor(i), m.dropEditor(i))
+					return tea.Batch(m.saveEditor(i), drop(i))
 				})
 			}},
 			item{label: "Close anyway", run: func(m *Model) tea.Cmd {
-				return again(m, func(i int) tea.Cmd { return tea.Batch(m.forgetDraft(m.editors[i]), m.dropEditor(i)) })
+				return again(m, func(i int) tea.Cmd { return tea.Batch(m.forgetDraft(m.editors[i]), drop(i)) })
 			}},
 			cancelItem())
 
 		return nil
 	}
 
-	return m.dropEditor(i)
+	return drop(i)
 }
 
 // saveEditor saves tab i, which is not always the one on screen: a middle
@@ -778,6 +781,31 @@ func (m *Model) dropEditor(i int) tea.Cmd {
 	m.edIdx = min(i, len(m.editors)-1)
 
 	return m.restore(m.editors[m.edIdx])
+}
+
+// leaveEditor is esc in a file: tab i goes and the session behind it shows, the
+// side panel as alt+e or alt+g found it. With no session the neighbour takes
+// over, as in closeEditor, and a group left with nothing closes.
+func (m *Model) leaveEditor(i int) tea.Cmd {
+	if m.sess == "" {
+		cmd := m.dropEditor(i)
+		if !m.idleGroup() {
+			return cmd
+		}
+
+		m.endVisit()
+
+		return tea.Batch(cmd, m.closeGroup())
+	}
+
+	if i >= 0 && i < len(m.editors) {
+		m.editors = slices.Delete(m.editors, i, i+1)
+	}
+
+	m.edIdx = -1 // the tabs left wait behind the session, none of them loaded
+	m.endVisit()
+
+	return m.pv.closeNow(m)
 }
 
 // closeOtherEditors keeps the active editor, and those with unsaved text.
@@ -1332,7 +1360,7 @@ func (m *Model) tabPlus(tabs []edTab) []rowAction {
 // file by quick open, a session of the space in view, or a new or resumed
 // session in it.
 func (m *Model) newTabMenu() tea.Cmd {
-	items := []item{{label: "Open File…", hint: "^p", run: func(m *Model) tea.Cmd { return m.loadIndex(true) }}}
+	items := []item{{label: "Open File…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }}}
 	if len(m.spaceSessions()) > 0 {
 		items = append(items, item{label: "Open Session…", run: func(m *Model) tea.Cmd {
 			m.modal = newPicker("Open Session", m.sessionItems(m.spaceSessions()))
@@ -5227,16 +5255,6 @@ func wordAfter(l []rune, i int) int {
 	return i
 }
 
-// closeAndRefocus is esc and q in an editor: unsaved text goes through the
-// same question ⌃w asks, so neither key drops it silently.
-func (p *preview) closeAndRefocus(m *Model) tea.Cmd {
-	if p.dirty() && m.edIdx >= 0 && m.edIdx < len(m.editors) && m.editors[m.edIdx].id() == p.id() {
-		return m.closeEditor(m.edIdx)
-	}
-
-	return p.closeNow(m)
-}
-
 func (p *preview) closeNow(m *Model) tea.Cmd {
 	p.close(m)
 
@@ -5265,6 +5283,8 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return m.ag.newWorktree(m, nil)
 		case "a":
 			return m.addProjectPrompt()
+		case "q":
+			return m.confirmQuit()
 		}
 
 		return nil
@@ -5365,7 +5385,7 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 
-		return p.closeAndRefocus(m)
+		return m.closeTab(m.edIdx, m.leaveEditor)
 
 	case "q":
 		return m.closeEditor(m.edIdx)

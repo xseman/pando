@@ -444,22 +444,12 @@ func (e *explorer) reveal(m *Model, path string) {
 	}
 }
 
-// autoReveal selects path in Explorer, as auto_reveal, and brings Explorer to
-// the front of its column, unless that column has the keyboard on another
-// view than Sessions: a file opened from Search or Source Control there leaves
-// that view in front.
+// autoReveal selects path in Explorer, as auto_reveal. The view in front stays:
+// alt+e finds the file selected.
 func (m *Model) autoReveal(path string) {
 	if n := m.ex.selected(); n == nil || n.path != path { // shown already: arrowing through previews rebuilds nothing
 		m.ex.reveal(m, path)
 	}
-
-	n := m.ex.selected()
-	if v, _ := m.viewOn(m.focus); n == nil || n.path != path || m.focus == m.colOf(viewFiles) && v != viewAgents {
-		return
-	}
-
-	m.clock++
-	m.recent[viewFiles] = m.clock
 }
 
 func (e *explorer) lines(m *Model, w, h int) []string {
@@ -594,11 +584,16 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		e.l.move(-cnt, cnt, h)
 	case "G", "end":
 		e.l.move(cnt, cnt, h)
-	case "enter", "space":
+	case "enter", "space": // ⏎ goes into the file, space shows it and stays here
 		if n != nil && n.dir {
 			e.toggle(m, n)
 		} else if n != nil {
-			return m.openFile(n.path, true)
+			cmd := m.openFile(n.path, true)
+			if k.String() == "enter" && m.showsPreview() {
+				m.focus = onMain
+			}
+
+			return cmd
 		}
 
 	case "l", "right":

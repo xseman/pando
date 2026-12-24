@@ -72,6 +72,7 @@ type quickOpenState struct {
 	md         *modal
 	ws         string
 	files      []item // the recent ones first
+	listed     bool   // the files were listed for this one, not only kept from the last
 	recent     int
 	grouped    string          // what the files' groups are set for: "all", "browse" or "query"
 	changed    []item          // what git status lists, the recent files left out: All's while browsing
@@ -92,6 +93,10 @@ type quickOpenState struct {
 }
 
 type (
+	quickFilesMsg struct { // the worktree's files, listed for a tab that shows them
+		q *quickOpenState
+		indexMsg
+	}
 	quickTickMsg struct { // a pause in typing ended
 		q   *quickOpenState
 		gen int
@@ -102,32 +107,28 @@ type (
 	}
 )
 
-// quickOpen is ctrl+p, and alt+t on its Sessions tab: files, sessions and
-// the lines of files in one picker, a tab for each kind and All for the lot.
-// A "path:12:5" query opens that line and column.
-func (m *Model) quickOpen(msg indexMsg, tab int) {
-	// The last few files opened come first, under their own heading while
-	// browsing; a query ranks all files as one list, where the stable sort
-	// lets them win a tie between equal matches.
-	var recent []string
-
-	for _, p := range m.files {
-		if rel, err := filepath.Rel(msg.ws, p); err == nil && slices.Contains(msg.files, rel) {
-			recent = append(recent, rel)
-		}
+// openQuick is ctrl+p, alt+t on the Sessions tab and ctrl+shift+p on the
+// Actions: quick open at once, over the files listed last. A tab that shows
+// files lists them anew (setTab).
+func (m *Model) openQuick(tab int) tea.Cmd {
+	msg := indexMsg{ws: m.ws}
+	if m.index.ws == m.ws {
+		msg.files = m.index.files
 	}
 
-	recent = recent[:min(len(recent), 5)]
+	return m.quickOpen(msg, tab)
+}
 
-	files := slices.Concat(recent, slices.DeleteFunc(slices.Clone(msg.files), func(f string) bool { return slices.Contains(recent, f) }))
-
+// quickOpen shows files, sessions and the lines of files in one picker, a
+// tab for each kind and All for the lot. A "path:12:5" query opens that line
+// and column.
+func (m *Model) quickOpen(msg indexMsg, tab int) tea.Cmd {
 	view := slices.Index(quickViews, m.st.Settings.QuickView)
 	md := &modal{filter: true, x: -1, input: modalInput(), tabs: qoTabs, fileView: max(view, 0)}
 	alarms := m.alarms()
 	q := &quickOpenState{
 		md:      md,
 		ws:      msg.ws,
-		recent:  len(recent),
 		waiting: m.sessionItems(alarms),
 		opened:  m.recentSessions(time.Now(), alarms),
 		actions: m.paletteItems(),
@@ -139,13 +140,37 @@ func (m *Model) quickOpen(msg indexMsg, tab int) {
 		q.allActions[i].group = "actions"
 	}
 
+	q.setFiles(m, msg.files)
+
+	md.setTab, md.change, md.alt = q.setTab, q.change, q.toSearch
+	md.cancel = func(*Model) { q.stop() } // esc: no rg left reading for nobody
+	m.modal = md
+
+	return q.setTab(m, tab) // an empty query searches nothing
+}
+
+// setFiles puts the worktree's files in. The last few opened come first,
+// under their own heading while browsing; a query ranks all files as one
+// list, where the stable sort lets them win a tie between equal matches.
+func (q *quickOpenState) setFiles(m *Model, listed []string) {
+	var recent []string
+
+	for _, p := range m.files {
+		if rel, err := filepath.Rel(q.ws, p); err == nil && slices.Contains(listed, rel) {
+			recent = append(recent, rel)
+		}
+	}
+
+	recent = recent[:min(len(recent), 5)]
+	files := slices.Concat(recent, slices.DeleteFunc(slices.Clone(listed), func(f string) bool { return slices.Contains(recent, f) }))
+
 	// Every file row runs the one func, which opens the row chosen: no
 	// closure and no joined path for each of a worktree's files.
 	openChosen := func(m *Model) tea.Cmd {
-		p := filepath.Join(msg.ws, md.disp[md.l.sel].file)
+		p := filepath.Join(q.ws, q.md.disp[q.md.l.sel].file)
 		m.ex.reveal(m, p)
 
-		line, col := parseLineCol(lineSuffix(md.input.Value()))
+		line, col := parseLineCol(lineSuffix(q.md.input.Value()))
 
 		return m.openLine(p, line, col)
 	}
@@ -153,12 +178,16 @@ func (m *Model) quickOpen(msg indexMsg, tab int) {
 
 	// All's commands, sessions and lines go after the files in the room
 	// left: the files are not copied for each key.
+	q.recent, q.grouped = len(recent), ""
+
 	q.files = make([]item, len(files), len(files)+len(q.actions)+quickTextAll+2+quickSessionsRoom)
 	for i, f := range files {
 		q.files[i] = open(f)
 	}
 
-	st := m.scm.status[msg.ws]
+	q.changed = nil
+
+	st := m.scm.status[q.ws]
 	for _, e := range slices.Concat(st.Conflicts, st.Staged, st.Changes) {
 		if len(q.changed) == quickChanged {
 			break
@@ -172,11 +201,25 @@ func (m *Model) quickOpen(msg indexMsg, tab int) {
 		it.hint = string(e.Letter)
 		q.changed = append(q.changed, it)
 	}
+}
 
-	md.setTab, md.change, md.alt = q.setTab, q.change, q.toSearch
-	md.cancel = func(*Model) { q.stop() } // esc: no rg left reading for nobody
-	_ = q.setTab(m, tab)                  // an empty query searches nothing
-	m.modal = md
+// onFiles puts a new listing under the query as typed, the selection kept on
+// its row.
+func (q *quickOpenState) onFiles(m *Model, files []string) {
+	if m.modal != q.md { // closed meanwhile
+		return
+	}
+
+	md := q.md
+	sel, top := md.l.sel, md.l.top
+
+	q.setFiles(m, files)
+	q.fill(m)
+	md.refilter()
+
+	if sel >= 0 && sel < len(md.disp) && md.disp[sel].run != nil {
+		md.l.sel, md.l.top = sel, top
+	}
 }
 
 // setTab shows tab i for the query as typed.
@@ -194,6 +237,17 @@ func (q *quickOpenState) setTab(m *Model, i int) tea.Cmd {
 	cmd := q.search()
 	q.fill(m)
 	md.refilter()
+
+	if md.lineQuery && !q.listed {
+		q.listed = true
+		load := m.loadIndex()
+
+		cmd = tea.Batch(cmd, func() tea.Msg {
+			msg, _ := load().(indexMsg)
+
+			return quickFilesMsg{q, msg}
+		})
+	}
 
 	return cmd
 }
