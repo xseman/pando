@@ -111,8 +111,8 @@ checkout.
   again, or `esc`, goes back with the sidebar as it was; `⏎` on a file goes into
   it, and `esc` there closes it and is back at the session.
 - `ctrl+shift+e`, `ctrl+shift+g` and `ctrl+shift+f` open Explorer, Source
-  Control and Search to stay; Sessions and Usage open from the activity bar or
-  the palette.
+  Control and Search to stay; Sessions opens from the activity bar or the
+  palette.
 - ``ctrl+` `` or `ctrl+j` toggles the bottom panel; `ctrl+shift+↑`
   maximizes it. Its tabs: Terminal (`+` a new shell, the select beside it picks
   one or kills it),
@@ -409,20 +409,22 @@ merge, rebase or cherry-pick.
 
 ## Usage
 
-A tab beside Sessions while `usage` is on and `claude`, `codex`, `agy`,
-`copilot` or `grok` is installed: a row per limit window of each sign-in, its
-windows together, shortest first (claude's `5h` over `7d`), the agent's mark
-(`✳` claude, `◎` codex, `✦` agy, `⬡` copilot, `◆` grok) before its name, a
-meter (`━━━╾───`), how much is used and when it resets. The meter turns yellow from 75% and red from
-90%. A model's own allowance on the window is a `┃` on its meter, colored as
-its own share is and named in the row's tip; an allowance of some models apart
-is a block of its own after its sign-in's, named after them: agy's `Gemini` and
-`Claude and GPT`, copilot's `chat` and `completions` on the free plan. The
-cursor takes a profile's every row. A sign-in whose numbers are not current
-keeps the last ones with its name in yellow, why under the mouse, with the
-plan; with none known it is listed after the others with why (`paused`,
-`signed out`). The one whose fullest limit resets first is on top. In a column 50 cells wide or more `●` marks the active
-profile; narrower its name is green. An agent has a sign-in per config: _default_,
+_Open Usage_ in the palette, or a click on the limits in the status bar, while
+`usage` is on and `claude`, `codex`, `agy`, `copilot` or `grok` is installed: a
+page with a block per sign-in, the one whose fullest limit resets first on top.
+Its name after the agent's mark (`✳` claude, `◎` codex, `✦` agy, `⬡` copilot,
+`◆` grok) and its plan stand beside a line per limit window, shortest first
+(claude's `5h` over `7d`): a meter (`━━━╾───`), how much is used and when it
+resets. `● new sessions` marks the active profile. The meter turns yellow from
+75% and red from 90%. A model's own allowance on the window is a `┃` on its
+meter, colored as its own share is and named in the line's tip; an allowance of
+some models apart has lines of its own, named after them: agy's `Gemini` and
+`Claude and GPT`, copilot's `chat` and `completions` on the free plan. A
+sign-in whose numbers are not current keeps the last ones, with why and how old
+they are under them; with none known it is last, with why (`paused`,
+`signed out`).
+
+An agent has a sign-in per config: _default_,
 each of its `[profiles]` that sets its config directory (`CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`), and every config pando found, by its directory without the
 agent's name: `~/.claude-work` is _work_, or _.claude-work_ when a profile
@@ -434,6 +436,7 @@ anything else runs on the default's sign-in and is not listed.
 | `⏎`      | new sessions of that agent start with this profile (_active_)     |
 | `a`      | `profile_switch`: `auto`, or from it back to `notify`             |
 | `r`      | ask again; the daemon asks every 15 minutes on its own            |
+| `esc`    | close, back to where you were                                     |
 
 A profile goes by the name `[profiles]` gives it, else by its config's
 directory: Usage, the profile picker, a session's row and
@@ -446,7 +449,7 @@ over `7d`, each a meter, the share and the reset, a model's own allowance a
 `┃` on the meter, a blank between two profiles; `●` marks the
 active profile, and the footer says what the selected one runs where. The
 status bar names the active profile with its fullest limit every model draws
-from, yellow from 75% and red from 90%: a model's own limit at its end leaves
+from, a click opening Usage and a second one closing it; it is yellow from 75% and red from 90%: a model's own limit at its end leaves
 the others room.
 
 Once the active profile has used `profile_switch_at` percent of a limit (95),
@@ -454,7 +457,7 @@ pando looks for the one with the most room. `notify` offers it in the status
 bar, one click to take it; `auto` makes it the active one; `off` does neither.
 Sessions already running stay on their profile either way. Under `auto` a
 profile over the limit that you pick by hand stands until the limits are next
-asked for: opening the Usage tab, `r`, the 15-minute check, or a change of
+asked for: opening Usage, `r`, the 15-minute check, or a change of
 `profile_switch` or `profile_switch_at`.
 
 A project's line in Sessions names the profile most of its sessions run in,
@@ -488,7 +491,7 @@ limits as _paused_ until its agent runs again.
 On macOS Claude Code and agy keep their sign-ins in the Keychain, where pando
 does not look: they read _signed out_ there.
 
-![the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, then the profile picker with each one's room](demo/usage.gif)
+![the Usage page with claude's default and work profiles and codex, a line per limit window; the default near its weekly limit, work made the profile new sessions start with, then the profile picker with each one's room](demo/usage.gif)
 
 ## Editor
 

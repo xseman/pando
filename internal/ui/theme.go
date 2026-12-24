@@ -449,7 +449,7 @@ var (
 	icProfile    = glyph{"account", "\ueb99", "⇆"}  // a session's Move to Profile button
 	icFlag       = glyph{"bookmark", "\ueaa5", "◆"} // a session's flag button
 	icRemote     = glyph{"remote", "\ueb3a", "@"}   // what runs on a host, before its name, as VS Code's remote indicator
-	icUsage      = glyph{"pulse", "\ueb31", "Usage"}
+	icUsage      = glyph{"pulse", "\ueb31", "%"}
 	icMachines   = glyph{"remote-explorer", "\ueb3a", "Machines"}
 	allGlyphs    = []glyph{
 		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
@@ -468,7 +468,7 @@ var (
 
 // viewIcon is a view's tab and rail icon.
 func viewIcon(v view) glyph {
-	return []glyph{icFiles, icGit, icSpaces, icSearch, icTerminal, icUsage, icMachines}[v]
+	return []glyph{icFiles, icGit, icSpaces, icSearch, icTerminal, icMachines}[v]
 }
 
 // Doctor lists every UI glyph with its codepoint and the installed font that

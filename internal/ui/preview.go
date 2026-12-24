@@ -109,7 +109,6 @@ type preview struct {
 	root    string
 	entry   git.Entry
 	rev     string
-	mach    *machinesPage // pvMachines: its row, which the tab's copies share
 	raw     string
 	err     string
 	bin     bool       // err is a binaryCard, with its Open with Default App button
@@ -244,14 +243,14 @@ func (p *preview) id() string {
 // like any other, but ⌃s asks where to put it.
 func (p *preview) untitled() bool { return p.kind == pvFile && p.path == "" }
 
-// page reports a tab that is a page of pando's own, a machine's: no file,
-// nothing to read or wrap.
-func (p *preview) page() bool { return p.kind == pvMachines }
+// page reports a tab that is a page of pando's own, Usage or Machines: no
+// file, nothing to read or wrap.
+func (p *preview) page() bool { return p.kind == pvUsage || p.kind == pvMachines }
 
 // label is the header's name and dimmed context, VS Code style.
 func (p *preview) label(ws string) (name, context string) {
 	switch p.kind {
-	case pvMachines:
+	case pvUsage, pvMachines:
 		return p.name, ""
 	case pvFile:
 		if p.untitled() {
@@ -319,7 +318,7 @@ func sameFile(a, b preview) bool {
 func (p *preview) snapshot() preview {
 	return preview{
 		kind: p.kind, path: p.path, name: p.name, draft: p.draft, draftM: p.draftM,
-		root: p.root, entry: p.entry, rev: p.rev, mach: p.mach,
+		root: p.root, entry: p.entry, rev: p.rev,
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
 		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, used: p.used,
 		transient: p.transient, open: p.open, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
@@ -963,8 +962,8 @@ func (m *Model) layTabs(w int) []edTab {
 		var icon seg
 
 		switch {
-		case e.kind == pvMachines:
-			icon = sg(icRemote.s()+" ", dim)
+		case e.page():
+			icon = sg(pageIcon(e.kind).s()+" ", dim)
 		case e.kind != pvShow:
 			icon = iconSeg(name, false, false)
 		}
@@ -1524,7 +1523,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 	switch p.kind {
 	case "":
 		return nil
-	case pvMachines: // nothing to read: the page is the model's
+	case pvUsage, pvMachines: // nothing to read: the page is the model's
 		p.ready = true
 		return nil
 	}
@@ -3606,8 +3605,8 @@ func (p *preview) hints(m *Model) string {
 		return " esc close"
 	case p.gaps[p.at().line].n > 0:
 		return fmt.Sprintf(" ⏎ show %d hidden lines  ↑↓ move  ] [ change%s  q close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
-	case p.kind == pvMachines:
-		return machinesHints()
+	case p.page():
+		return m.pageOf(p.kind).hints()
 	case m.peekH() > 0: // the References inline have the keys
 		return " ↑↓ move  ←→ fold  ⏎ open  o open and stay  esc close"
 	case p.empty(), !p.ready: // nothing yet to move to or act on
@@ -3788,8 +3787,8 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		left = []seg{sg(" "+icClose.s()+" ", dim)}
 
 		switch {
-		case p.kind == pvMachines:
-			left = append(left, sg(icRemote.s()+" ", dim))
+		case p.page():
+			left = append(left, sg(pageIcon(p.kind).s()+" ", dim))
 		case p.kind != pvShow:
 			left = append(left, iconSeg(name, false, false))
 		}
@@ -3819,8 +3818,8 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		footer = row(w, nil, []seg{sg(" "+g+" ", st), sg(pr.msg, dim)})
 	}
 
-	if p.kind == pvMachines && p.mach != nil {
-		return header, p.mach.body(m, w, h), footer
+	if p.page() {
+		return header, m.pageOf(p.kind).body(m, w, h), footer
 	}
 
 	if p.err != "" { // a card's first line, the file's name, in the text's color
@@ -5213,8 +5212,8 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		return nil
 
-	case p.kind == pvMachines && p.mach != nil:
-		return p.mach.key(m, k)
+	case p.page():
+		return m.pageOf(p.kind).key(m, k)
 	}
 
 	p.hov = hover{seq: p.hov.seq + 1} // a key puts the hover away, as VS Code's
@@ -5509,8 +5508,8 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		}
 	}
 
-	if p.kind == pvMachines && p.mach != nil && y >= 0 {
-		return p.mach.mouse(m, msg, x, y)
+	if p.page() && y >= 0 {
+		return m.pageOf(p.kind).mouse(m, msg, x, y)
 	}
 
 	if p.bin && p.err != "" { // the card's button: down on it, up over it

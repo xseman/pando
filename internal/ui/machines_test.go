@@ -51,7 +51,7 @@ func plainLines(lines []string) string {
 func TestMachinesView(t *testing.T) {
 	m := machinesModel(t)
 
-	if slices.ContainsFunc(m.headTabs(viewAgents, 46), func(tb tab) bool { return tb.v == viewMachines }) || m.colOf(viewMachines) < 0 {
+	if m.colOf(viewMachines) < 0 {
 		t.Fatalf("Machines is a tab of Sessions' header, or in no column")
 	}
 
@@ -95,8 +95,8 @@ func TestMachinesView(t *testing.T) {
 	m.mc.l.sel = box
 	m.mc.key(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.pv.kind != pvMachines || m.pv.mach.host != "box" || m.focus != m.colOf(viewMachines) {
-		t.Fatalf("⏎ on box opened %q at %q, focus %d", m.pv.kind, m.pv.mach.host, m.focus)
+	if m.pv.kind != pvMachines || m.mp.host != "box" || m.focus != m.colOf(viewMachines) {
+		t.Fatalf("⏎ on box opened %q at %q, focus %d", m.pv.kind, m.mp.host, m.focus)
 	}
 
 	project := slices.IndexFunc(m.mc.rows(m), func(r mcRow) bool { return r.kind == mcProject && r.mc.host == "box" })
@@ -165,8 +165,8 @@ func TestMachinesNames(t *testing.T) {
 // buttons, and a machine found that turns out to have no pando offering
 // Install and Add.
 // TestAddMachine: adding asks in a picker of what was found, anything typed
-// added as it is; one without pando asks to install next; esc leaves the
-// page open; Explorer's bar has a chip that shows it in its place.
+// added as it is; one without pando asks to install next; esc closes the
+// page; Explorer's bar has a chip that shows it in its place.
 func TestAddMachine(t *testing.T) {
 	m := machinesModel(t)
 	_ = m.openMachines("")
@@ -193,8 +193,8 @@ func TestAddMachine(t *testing.T) {
 	m.modal = nil
 	press(m, "esc")
 
-	if m.pv.kind != pvMachines {
-		t.Fatalf("esc closed the page: %q", m.pv.kind)
+	if m.pv.kind != "" {
+		t.Fatalf("esc leaves the page open: %q", m.pv.kind)
 	}
 
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
@@ -229,7 +229,7 @@ func TestUpdateHost(t *testing.T) {
 	m.hosts[1] = proto.Host{Name: "beast", State: "unreachable", Error: "its pando is older than this one: update it there", Old: true}
 	_ = m.openMachines("beast")
 
-	m.pv.mach.body(m, 120, 40)
+	m.mp.body(m, 120, 40)
 	press(m, "m")
 
 	if m.modal == nil || !slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Update pando" }) {
@@ -265,14 +265,14 @@ func TestMachinesPage(t *testing.T) {
 	m := machinesModel(t)
 	_ = m.openMachines("box")
 
-	body := plainLines(m.pv.mach.body(m, 120, 40))
+	body := plainLines(m.mp.body(m, 120, 40))
 	for _, want := range []string{"@ box", "● connected", "linux/arm64 · pando v1.2.0 · /home/b · 1 session", "PROJECTS", "SESSIONS", "New Session  n", " ⋯ ", "+ Add Project…"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the page lacks %q:\n%s", want, body)
 		}
 	}
 
-	if !regexp.MustCompile(`└─ \S+ codex`).MatchString(body) || !slices.Contains(keys(m.pv.mach.rows(m, 120)), "s:box:r1") {
+	if !regexp.MustCompile(`└─ \S+ codex`).MatchString(body) || !slices.Contains(keys(m.mp.rows(m, 120)), "s:box:r1") {
 		t.Fatalf("box's session is not under its project:\n%s", body)
 	}
 
@@ -294,13 +294,13 @@ func TestMachinesPage(t *testing.T) {
 		t.Fatalf("→ to beast leaves Machines on %+v", r)
 	}
 
-	if body := plainLines(m.pv.mach.body(m, 120, 40)); !strings.Contains(body, "port 22: timed out") || !strings.Contains(body, "unreachable") {
+	if body := plainLines(m.mp.body(m, 120, 40)); !strings.Contains(body, "port 22: timed out") || !strings.Contains(body, "unreachable") {
 		t.Fatalf("→ to beast:\n%s", body)
 	}
 
 	press(m, "right")
 
-	if body := plainLines(m.pv.mach.body(m, 120, 40)); !strings.Contains(body, "This Machine") || strings.Contains(body, "this machine") || strings.Contains(body, "connected") {
+	if body := plainLines(m.mp.body(m, 120, 40)); !strings.Contains(body, "This Machine") || strings.Contains(body, "this machine") || strings.Contains(body, "connected") {
 		t.Fatalf("→ round to this machine:\n%s", body)
 	}
 
@@ -309,8 +309,8 @@ func TestMachinesPage(t *testing.T) {
 	checkWidths(t, m)
 
 	m.wss = append(m.wss, proto.Workspace{Path: "box:/home/b/zeta", Project: "box:/home/b/zeta", Branch: "main", Main: true})
-	m.pv.mach.sel = "p:box:/home/b/zeta"
-	m.pv.mach.key(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
+	m.mp.sel = "p:box:/home/b/zeta"
+	m.mp.key(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
 
 	if m.modal == nil || !strings.Contains(m.modal.title, "zeta") || m.modal.tab != 1 {
 		t.Fatalf("n on box's zeta opened %+v", m.modal)
@@ -323,26 +323,26 @@ func TestMachinesPage(t *testing.T) {
 		t.Fatal("build is still one to add")
 	}
 
-	if m.pv.mach.host != "build" {
-		t.Fatalf("after the add the page shows %q", m.pv.mach.host)
+	if m.mp.host != "build" {
+		t.Fatalf("after the add the page shows %q", m.mp.host)
 	}
 
 	_ = m.openMachines("box")
-	m.pv.mach.body(m, 120, 40)
+	m.mp.body(m, 120, 40)
 
 	for range 20 { // the keyboard stays on the rows it can act on: Add Project is box's last
-		m.pv.mach.key(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		m.mp.key(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
-	if m.pv.mach.sel != "add" {
-		t.Fatalf("the last row: %q", m.pv.mach.sel)
+	if m.mp.sel != "add" {
+		t.Fatalf("the last row: %q", m.mp.sel)
 	}
 
 	_ = m.openMachines("box")
-	m.pv.mach.body(m, 120, 40)
+	m.mp.body(m, 120, 40)
 
-	at := slices.IndexFunc(m.pv.mach.hits, func(h pageHit) bool { return h.key == "s:box:r1" })
-	if at < 0 || m.pv.mach.mouse(m, tea.MouseClickMsg{Button: tea.MouseLeft}, 10, m.pv.mach.hits[at].y) == nil {
+	at := slices.IndexFunc(m.mp.hits, func(h pageHit) bool { return h.key == "s:box:r1" })
+	if at < 0 || m.mp.mouse(m, tea.MouseClickMsg{Button: tea.MouseLeft}, 10, m.mp.hits[at].y) == nil {
 		t.Fatal("a click on box's session does not open it")
 	}
 
@@ -353,7 +353,7 @@ func TestMachinesPage(t *testing.T) {
 	m.ag.l.sel = -1 // nothing selected in Sessions: the machine has its own projects
 
 	for _, sel := range []string{"s:box:r1", "add"} {
-		m.modal, m.pv.mach.sel = nil, sel
+		m.modal, m.mp.sel = nil, sel
 		_ = m.newSessionFromPage("box")
 
 		if m.modal == nil || !strings.Contains(m.modal.title, filepath.Base(m.wss[0].Path)) || m.modal.tab != 1 {

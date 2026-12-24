@@ -78,7 +78,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `spaces_project_sort`  | `manual`       | `manual` (drag, `alt+↑↓`), `updated` (sessions' last input or change)          |
 | `spaces_hide`          | `[]`           | hidden: `blocked` `running` `done` `flag` `watch` `idle` `asleep` `exited`     |
 | `sleep_after`          | `60`           | minutes idle and unused before a session sleeps; `0` never                     |
-| `usage`                | `true`         | ask each agent's service for its plan limits: the Usage tab, the status bar    |
+| `usage`                | `true`         | ask each agent's service for its plan limits: the Usage page, the status bar   |
 | `profile_switch`       | `notify`       | the active profile near a limit: `notify` (offer another), `auto`, `off`       |
 | `profile_switch_at`    | `95`           | percent of its fullest shared limit that counts as near, within 50 to 100      |
 | `profile_initial`      | `false`        | a session's profile in Sessions by its first letter only                       |

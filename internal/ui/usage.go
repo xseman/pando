@@ -15,8 +15,8 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// usageMsg is the daemon's proto.Usage, read at startup and when the tab
-// shows; the daemon pushes it as a `usage` event besides.
+// usageMsg is the daemon's proto.Usage, read at startup and when the page
+// opens; the daemon pushes it as a `usage` event besides.
 type usageMsg proto.Usage
 
 func loadUsage() tea.Cmd {
@@ -44,17 +44,9 @@ func refreshUsage() tea.Cmd {
 }
 
 // hasUsage reports limits to show: usage is on and the daemon knows an
-// account. Sessions' header has the Usage tab then, and the status bar its
+// account. The palette opens the Usage page then, and the status bar has its
 // chip.
 func (m *Model) hasUsage() bool { return m.st.Settings.Usage && len(m.usage.Accounts) > 0 }
-
-// dropUsageTab forgets the Usage tab as Sessions' pick once it is gone:
-// coming back later, it would take the column from under the keyboard.
-func (m *Model) dropUsageTab() {
-	if m.headTab == viewUsage && !m.hasUsage() {
-		m.headTab = 0
-	}
-}
 
 // accountAt is the index in Usage.Accounts of agent's account that env
 // picks, the default for none; -1 for no such account.
@@ -77,8 +69,6 @@ func (m *Model) account(agent string, env []string) (proto.Account, bool) {
 func (m *Model) onUsage(u proto.Usage) tea.Cmd {
 	had := m.usage.Offer
 	m.usage = u
-	m.dropUsageTab()
-	m.us.l.clamp(len(m.us.rows(m)), m.bodyH(viewUsage))
 
 	for _, agent := range slices.Sorted(maps.Keys(u.Offer)) {
 		from, known := m.account(agent, m.activeEnv(agent))
@@ -191,7 +181,7 @@ func windowLimit(limits []proto.Limit, window string) (proto.Limit, []proto.Limi
 	return shown, ticks
 }
 
-// roomRows draw account a in a profile picker as Usage's wide layout does:
+// roomRows draw account a in a profile picker as the Usage page does:
 // its name, marked ● when active, over its plan in nameW cells, beside a row
 // per window, its label in labelW cells, a meter of w cells, then the share
 // and the reset; why its limits are not current over them, or its word
@@ -273,14 +263,13 @@ func until(t, now time.Time) string {
 
 // usageChip is the status bar's account new sessions start with, of the agent
 // in view or else the first known: its name and fullest limit, colored as the
-// limit nears. With an offer it names the profile with room, and a click
-// takes it; else a click shows the tab.
-func (m *Model) usageChip() ([]seg, string, func(m *Model) tea.Cmd) {
+// limit nears. agent is whose it is, for offerChip.
+func (m *Model) usageChip() (chip []seg, agent string) {
 	if !m.hasUsage() {
-		return nil, "", nil
+		return nil, ""
 	}
 
-	agent := m.usage.Accounts[0].Agent // unless the session runs an agent with an account
+	agent = m.usage.Accounts[0].Agent // unless the session runs an agent with an account
 	if s := m.session(m.sess); s != nil {
 		for _, name := range []string{s.Program, s.Agent} { // claude started in a shell tab is claude
 			if _, ok := m.account(name, nil); ok {
@@ -295,20 +284,19 @@ func (m *Model) usageChip() ([]seg, string, func(m *Model) tea.Cmd) {
 	peak, known := a.Peak()
 
 	if !ok || !known {
-		return nil, "", nil
+		return nil, ""
 	}
 
-	st := levelStyle(peak, fg(pal.descFg))
-	chip := []seg{sg(fmt.Sprintf(" %s %s %.0f%% ", agent, a.Name, peak), st)}
+	return []seg{sg(fmt.Sprintf(" %s %s %.0f%% ", agent, a.Name, peak), levelStyle(peak, fg(pal.descFg)))}, agent
+}
 
-	to, offered := m.account(agent, m.usage.Offer[agent])
-	if _, pending := m.usage.Offer[agent]; !pending || !offered {
-		return chip, "Show Usage  9", func(m *Model) tea.Cmd { return m.showView(viewUsage) }
-	}
+// offerChip is the profile of agent with room the daemon offers, which a
+// click makes the active one; false for no offer.
+func (m *Model) offerChip(agent string) (proto.Account, bool) {
+	env, pending := m.usage.Offer[agent]
+	to, known := m.account(agent, env)
 
-	chip = append(chip, sg("use "+to.Name+" ", fg(pal.headerAccent)))
-
-	return chip, "Start New " + agent + " Sessions as " + to.Name, func(m *Model) tea.Cmd { return m.useProfile(to) }
+	return to, pending && known
 }
 
 // levelStyle colors a share used: the error color from 90%, the warning from
@@ -324,44 +312,36 @@ func levelStyle(pct float64, calm lipgloss.Style) lipgloss.Style {
 	return calm
 }
 
-// usageView is the Usage tab of Sessions: each agent's plan limits by
-// sign-in, and which of them new sessions start with. It shows what the
-// daemon measured (Model.usage) and asks for nothing itself. w is the width
-// it was last drawn in, which picks its layout (lines).
-type usageView struct {
-	l list
-	w int
-}
+// usagePage is the Usage page: each agent's plan limits by sign-in, and which
+// of them new sessions start with. It shows what the daemon measured
+// (Model.usage).
+type usagePage struct{ pageList }
 
-// usWide is the narrowest Usage that marks the active account with ● in a
-// column of its own; a narrower one draws its name in the ok color.
-const usWide = 50
-
-// usMeter is the fewest cells a narrow Usage leaves its meters, cutting the
-// names for them.
-const usMeter = 5
-
+// usMeter are the cells of the page's meters: as many as the page has room
+// for, usMeterMin where it takes the names' to have them. Under usMeterWide
+// the mark of new sessions gives up its words first.
 const (
-	usHead  = iota // the heading: "auto" while on
-	usLimit        // an account's limit on a window
-	usNote         // an account with no limits known, and why
-	usGap          // the rule between two accounts
+	usMeter     = 48
+	usMeterWide = 20
+	usMeterMin  = 5
 )
 
-// usRow is a row of the view. acct is the account it is about; solo marks an
-// agent with one account, which has nothing to pick. pool and lim are the
-// limit a row draws, ticks the models' own allowances on its window.
-type usRow struct {
-	kind  int
-	acct  proto.Account
-	solo  bool
-	pool  string
+// usReset is the column a limit's reset ends in.
+const usReset = 11
+
+// usLimit is a line of an account: a limit, with the models' own allowances
+// on its window as ticks.
+type usLimit struct {
 	lim   proto.Limit
 	ticks []proto.Limit
 }
 
-// agentNames are the agents as their makers call them.
-var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "copilot": "Copilot", "grok": "Grok"}
+// name is what tells l from the plan's own limits: its pool's name and its
+// model's.
+func (l usLimit) name() string { return strings.TrimSpace(l.lim.Pool + " " + l.lim.Model) }
+
+// planNames are whose plan each agent spends.
+var planNames = map[string]string{"claude": "Claude", "codex": "ChatGPT", "agy": "Antigravity", "copilot": "Copilot", "grok": "Grok"}
 
 // agentMark is the mark that tells an agent's rows apart, and a blank after
 // it: Claude Code's in its own orange, Antigravity's in Google's blue.
@@ -382,40 +362,19 @@ func agentMark(agent string) seg {
 	return sg("· ", dim)
 }
 
-// inert reports a row the cursor passes over: a heading or a blank.
-func (r usRow) inert() bool { return r.kind == usHead || r.kind == usGap }
-
-// label is what the name column says on r: its account's name, a pool's
-// after it, or the pool alone for an agent's only account, and the model
-// after both when the limit is that model's alone.
-func (r usRow) label() string {
-	name := r.acct.Name
-
-	switch {
-	case r.pool != "" && r.solo:
-		name = r.pool
-	case r.pool != "":
-		name += " " + r.pool
+// accountName is what a goes by on the page: its profile's name, or its
+// agent's for the only account of one.
+func accountName(a proto.Account, solo bool) string {
+	if solo && a.Name == "default" {
+		return a.Agent
 	}
 
-	return strings.TrimSuffix(name+" "+r.lim.Model, " ")
+	return a.Name
 }
 
-// rowName is what the name column says on rows[i]: the label on the first
-// row of its block, an account's pool's limits, which gets the agent's mark;
-// on the others a model's own limit names the model where the row above is
-// not its, as the picker's "Fable 7d" under the account, else nothing.
-func rowName(rows []usRow, i int) (string, bool) {
-	r, p := rows[i], i-1
-
-	switch {
-	case p < 0 || rows[p].inert() || !sameAccount(rows[p].acct, r.acct) || rows[p].pool != r.pool:
-		return r.label(), true
-	case r.lim.Model != rows[p].lim.Model:
-		return r.lim.Model, false
-	}
-
-	return "", false
+// accountKey tells a from the other accounts.
+func accountKey(a proto.Account) string {
+	return strings.Join(append([]string{a.Agent}, a.Env...), " ")
 }
 
 // staleWord is the word of a's note ("paused") while a still shows the limits
@@ -428,13 +387,6 @@ func staleWord(a proto.Account) string {
 	word, _, _ := strings.Cut(a.Note, ":")
 
 	return word
-}
-
-// staleTip says why a's limits are not current and how old they are.
-func staleTip(a proto.Account) string {
-	word, why, _ := strings.Cut(a.Note, ": ")
-
-	return strings.TrimSuffix(cmp.Or(why, word)+" · measured "+ago(a.Checked), " · measured ")
 }
 
 // ago is when as GitHub's page says it, a day or a week at the coarsest.
@@ -459,17 +411,6 @@ func ago(when time.Time) string {
 	return "on " + when.Format("2 Jan 2006")
 }
 
-// accountTip is what the mouse on an account's name says: its plan, and why
-// its limits are not current.
-func accountTip(a proto.Account) string {
-	tip := a.Plan
-	if staleWord(a) != "" {
-		tip = strings.TrimPrefix(tip+" · "+staleTip(a), " · ")
-	}
-
-	return tip
-}
-
 // pools are the blocks of a's limits: the plan's own, then each pool in the
 // order its limits come.
 func pools(a proto.Account) []string {
@@ -484,70 +425,33 @@ func pools(a proto.Account) []string {
 	return out
 }
 
-// rows are each account's limits together, as the profile picker draws
-// them: the one that resets first on top (soonestReset), a block per pool,
-// the plan's own first, and in it a row per window, shortest first, under a
-// heading that says the switch. A model's own allowance is a tick on the row of its window it
-// shares, else a row of its own. The accounts with no limits known follow,
-// each saying why; a dashed rule goes between two accounts. A filter keeps the
-// accounts it matches.
-func (v *usageView) rows(m *Model) []usRow {
-	q := strings.ToLower(m.query(viewUsage))
-	count := map[string]int{}
+// accountLimits are a's lines: a block per pool, the plan's own first, and in
+// it a line per window, shortest first. A model's own allowance is a tick on
+// the line of its window it shares, else a line of its own.
+func accountLimits(a proto.Account) []usLimit {
+	limits := slices.Clone(a.Limits)
+	slices.SortStableFunc(limits, func(x, y proto.Limit) int {
+		return cmp.Or(cmp.Compare(windowSpan(x.Window), windowSpan(y.Window)), b2i(x.Model != "")-b2i(y.Model != ""))
+	})
 
-	var shown []proto.Account
+	var out []usLimit
 
-	for _, a := range m.usage.Accounts {
-		count[a.Agent]++
+	for _, pool := range pools(a) {
+		block := len(out)
 
-		if q == "" || strings.Contains(strings.ToLower(a.Agent+" "+agentNames[a.Agent]+" "+a.Name+" "+a.Plan), q) {
-			shown = append(shown, a)
-		}
-	}
-
-	slices.SortStableFunc(shown, soonestReset)
-
-	out := []usRow{{kind: usHead}}
-
-	wins := roomWindows(shown)
-	slices.SortStableFunc(wins, func(x, y string) int { return cmp.Compare(windowSpan(x), windowSpan(y)) })
-
-	for _, a := range shown {
-		if len(a.Limits) > 0 && len(out) > 1 {
-			out = append(out, usRow{kind: usGap})
-		}
-
-		for _, pool := range pools(a) {
-			block := len(out)
-
-			for _, win := range wins {
-				for _, l := range a.Limits {
-					if l.Window != win || l.Pool != pool {
-						continue
-					}
-
-					shared := slices.IndexFunc(out[block:], func(r usRow) bool { return r.lim.Window == win && r.lim.Model == "" })
-					if l.Model != "" && shared >= 0 {
-						out[block+shared].ticks = append(out[block+shared].ticks, l)
-						continue
-					}
-
-					out = append(out, usRow{kind: usLimit, acct: a, solo: count[a.Agent] == 1, pool: pool, lim: l})
-				}
+		for _, l := range limits {
+			if l.Pool != pool {
+				continue
 			}
-		}
-	}
 
-	for _, a := range shown {
-		if len(a.Limits) > 0 {
-			continue
-		}
+			shared := slices.IndexFunc(out[block:], func(u usLimit) bool { return u.lim.Window == l.Window && u.lim.Model == "" })
+			if l.Model != "" && shared >= 0 {
+				out[block+shared].ticks = append(out[block+shared].ticks, l)
+				continue
+			}
 
-		if len(out) > 1 {
-			out = append(out, usRow{kind: usGap})
+			out = append(out, usLimit{lim: l})
 		}
-
-		out = append(out, usRow{kind: usNote, acct: a, solo: count[a.Agent] == 1})
 	}
 
 	return out
@@ -567,122 +471,189 @@ func windowSpan(window string) time.Duration {
 	return math.MaxInt64
 }
 
-// sameAccount reports a and b the one sign-in.
-func sameAccount(a, b proto.Account) bool { return a.Agent == b.Agent && slices.Equal(a.Env, b.Env) }
+// accounts are the accounts in the page's order: the one whose fullest limit
+// resets first on top, those with no limits known last.
+func (u *usagePage) accounts(m *Model) []proto.Account {
+	out := slices.Clone(m.usage.Accounts)
+	slices.SortStableFunc(out, func(x, y proto.Account) int {
+		return cmp.Or(b2i(len(x.Limits) == 0)-b2i(len(y.Limits) == 0), soonestReset(x, y))
+	})
 
-func (v *usageView) selected(m *Model) *usRow {
-	if rows := v.rows(m); v.l.sel >= 0 && v.l.sel < len(rows) && !rows[v.l.sel].inert() {
-		return &rows[v.l.sel]
-	}
-
-	return nil
+	return out
 }
 
-func (v *usageView) lines(m *Model, w, h int) []string {
-	v.w = w
-	rows, now := v.rows(m), time.Now()
-	hover, mx := m.hoverRow(viewUsage), m.mouseCol(viewUsage)
-	wide := w >= usWide
+// usCols are the page's columns, the same for every account: the name with
+// the mark of new sessions after it and the plan under it in nameW cells, the
+// mark at markX, then a pool's or a model's name, the window and the meter.
+type usCols struct {
+	nameW, markX, poolW, windowW, meterW int
+	mark                                 string
+}
 
-	// The names in one column and the windows in the next, so the meters
-	// line up, the names cut where a narrow column would leave a meter less
-	// than usMeter cells.
-	resetW, nameW, labelW := ifElse(wide, 9, 8), 0, 0
+// usRight is what a line has after its meter: the share and the reset.
+const usRight = 7 + usReset
 
-	for _, r := range rows {
-		if !r.inert() {
-			nameW = max(nameW, strWidth(r.label()))
-		}
+// cols lay the page out in w cells.
+func (u *usagePage) cols(accounts []proto.Account, solo map[string]bool, w int) usCols {
+	c := usCols{mark: "● new sessions"}
+	planW := 0
 
-		if r.kind == usLimit {
-			labelW = max(labelW, strWidth(r.lim.Window))
+	for _, a := range accounts {
+		c.markX = max(c.markX, strWidth(accountName(a, solo[a.Agent]))+2)
+		planW = max(planW, strWidth(planOf(a)))
+
+		for _, l := range accountLimits(a) {
+			c.poolW = max(c.poolW, strWidth(l.name()))
+			c.windowW = max(c.windowW, strWidth(l.lim.Window))
 		}
 	}
 
-	nameW = min(nameW, max(w-ifElse(wide, 6, 4)-labelW-1-5-resetW-1-usMeter, 3))
-
-	v.l.bar = m.barState("list:usage")
-
-	if v.l.sel >= 0 && v.l.sel < len(rows) && rows[v.l.sel].inert() { // first shown, or filtered: on an account
-		v.move(m, 1, len(rows), m.bodyH(viewUsage))
+	if c.poolW > 0 {
+		c.poolW += 2
 	}
 
-	// The cursor and the pointer take an account's every row.
-	sel, over := v.selected(m), (*usRow)(nil)
+	rest := func() int { return w - 4 - c.nameW - 4 - c.poolW - c.windowW - 2 - usRight }
 
-	if j := v.l.top + hover; hover >= 0 && j < len(rows) && !rows[j].inert() {
-		over = &rows[j]
+	c.nameW = max(c.markX+strWidth(c.mark), planW)
+	if rest() < usMeterWide {
+		c.mark = "●"
+		c.nameW = max(c.markX+1, planW)
 	}
 
-	return v.l.render(w, h, len(rows), func(i, rw int) string {
-		r := rows[i]
+	if short := usMeterMin - rest(); short > 0 { // the names are cut for the meters
+		c.nameW = max(c.nameW-short, 6)
+		c.markX = min(c.markX, c.nameW-1)
+	}
 
-		switch r.kind {
-		case usGap: // a dashed rule, a cell in from either side
-			rule := strings.Repeat("╌", max(rw-2, 0))
+	c.meterW = max(min(rest(), usMeter), 0)
 
-			return row(rw, nil, []seg{sg(" ", plain), sg(rule, fg(pal.tabBorder))})
+	return c
+}
 
-		case usHead:
-			return row(rw, nil, nil, sg(ifElse(m.st.Settings.Switch == "auto", "auto ", ""), dim))
+// planOf is what stands under a's name: "Claude Max 5x".
+func planOf(a proto.Account) string {
+	return strings.TrimSpace(cmp.Or(planNames[a.Agent], a.Agent) + " " + a.Plan)
+}
+
+// rows are the page's, and the cells they take of w: when the limits were
+// measured, then a block per account, a blank line between two.
+func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
+	accounts := u.accounts(m)
+	if len(accounts) == 0 || !m.st.Settings.Usage {
+		return []pgRow{{}, {left: []seg{sg("  No plan limits known: usage is off, or no agent with a plan is signed in.", dim)}}}, w
+	}
+
+	count, solo := map[string]int{}, map[string]bool{}
+
+	var checked time.Time
+
+	for _, a := range accounts {
+		count[a.Agent]++
+		solo[a.Agent] = count[a.Agent] == 1
+
+		if a.Checked.After(checked) {
+			checked = a.Checked
+		}
+	}
+
+	c := u.cols(accounts, solo, w)
+	cw := min(4+c.nameW+4+c.poolW+c.windowW+2+c.meterW+usRight, w)
+
+	head := []string{ifElse(m.st.Settings.Switch == "auto", "switches automatically", ""), strings.TrimSuffix("updated "+ago(checked), "updated ")}
+	head = slices.DeleteFunc(head, func(s string) bool { return s == "" })
+	rows := []pgRow{{right: []seg{sg(strings.Join(head, " · "), dim)}}}
+	ticks := false
+
+	for i, a := range accounts {
+		if i > 0 {
+			rows = append(rows, pgRow{})
 		}
 
-		bg, name := m.rowColors(viewUsage, sel != nil && sameAccount(r.acct, sel.acct), over != nil && sameAccount(r.acct, over.acct))
-		active := !r.solo && m.active(r.acct)
+		block := u.block(m, a, solo[a.Agent], c, cw)
+		rows = append(rows, block...)
+		ticks = ticks || slices.ContainsFunc(accountLimits(a), func(l usLimit) bool { return len(l.ticks) > 0 })
+	}
 
-		nameSt := name
+	if ticks {
+		rows = append(rows, pgRow{}, pgRow{left: []seg{sg("    ┃ is the limit of a single model", dim)}})
+	}
+
+	return rows, cw
+}
+
+// block is account a's rows: its name over its plan beside a line per limit,
+// and why its limits are not current under them.
+func (u *usagePage) block(m *Model, a proto.Account, solo bool, c usCols, cw int) []pgRow {
+	limits, now := accountLimits(a), time.Now()
+
+	n := max(len(limits)+b2i(a.Note != ""), 2)
+	rows := make([]pgRow, n)
+
+	for i := range rows {
+		r := &rows[i]
+		r.key = accountKey(a)
+
+		switch i {
+		case 0:
+			mark := ifElse(m.active(a), c.mark, "")
+			r.left = []seg{
+				sg("  ", plain), agentMark(a.Agent),
+				sg(pad(accountName(a, solo), c.markX-1, false)+" ", bold),
+				sg(pad(mark, c.nameW-c.markX, false), fg(pal.ok)),
+			}
+
+		case 1:
+			r.left = []seg{sg("    "+pad(planOf(a), c.nameW, false), dim)}
+		default:
+			r.left = []seg{sg(blank(4+c.nameW), plain)}
+		}
+
+		r.left = append(r.left, sg("    ", plain))
 
 		switch {
-		case staleWord(r.acct) != "":
-			nameSt = fg(pal.warn)
-		case active && !wide:
-			nameSt = fg(pal.ok)
-		}
+		case i < len(limits):
+			l := limits[i]
 
-		text, head := rowName(rows, i)
-
-		lead := []seg{sg(" ", plain), ifElse(head, agentMark(r.acct.Agent), sg("  ", plain))}
-		if wide {
-			lead = append(lead, ifElse(active && head, sg("● ", fg(pal.ok)), sg("  ", plain)))
-		}
-
-		lead = append(lead, sg(pad(text, nameW, false)+" ", ifElse(head, nameSt, dim)))
-
-		if i-v.l.top == hover {
-			switch {
-			case mx < segsWidth(lead):
-				m.tip = accountTip(r.acct)
-			case len(r.ticks) > 0:
-				tips := make([]string, len(r.ticks))
-				for k, t := range r.ticks {
-					tips[k] = fmt.Sprintf("┃ %s's Own %s Limit  %.0f%%", t.Model, r.lim.Window, t.Percent)
-				}
-
-				m.tip = strings.Join(tips, "   ")
-
-			case !r.solo && !active:
-				m.tip = "Start New " + r.acct.Agent + " Sessions as " + r.acct.Name + "  ⏎"
+			name := l.name()
+			if i > 0 && limits[i-1].name() == name { // the lines under a pool's first go without its name
+				name = ""
 			}
+
+			r.left = append(r.left, sg(pad(name, c.poolW, false), plain), sg(pad(l.lim.Window, c.windowW, false)+"  ", dim))
+			r.left = append(r.left, limitMeter(c.meterW, l.lim.Percent, l.ticks, fg(pal.accent))...)
+			r.right = []seg{
+				sg(fmt.Sprintf("%6.0f%%", l.lim.Percent), levelStyle(l.lim.Percent, plain)),
+				sg(pad(until(l.lim.Resets, now), usReset, true), dim),
+			}
+			r.tip = tickTip(l)
+
+		case i == len(limits) && a.Note != "":
+			note := a.Note
+			if len(limits) > 0 && !a.Checked.IsZero() {
+				note += " · measured " + ago(a.Checked)
+			}
+
+			r.left = append(r.left, noteSegs(note, max(cw-segsWidth(r.left), 0))...)
 		}
+	}
 
-		if r.kind == usNote {
-			return row(rw, bg, append(lead, noteSegs(r.acct.Note, rw-segsWidth(lead)-1)...))
-		}
+	return rows
+}
 
-		right := []seg{
-			sg(fmt.Sprintf(" %3.0f%%", r.lim.Percent), levelStyle(r.lim.Percent, name)),
-			sg(pad(until(r.lim.Resets, now), resetW, true)+" ", dim),
-		}
+// tickTip names the models whose own limits are the ticks on l's meter.
+func tickTip(l usLimit) string {
+	tips := make([]string, len(l.ticks))
+	for i, t := range l.ticks {
+		tips[i] = fmt.Sprintf("┃ %s's Own %s Limit  %.0f%%", t.Model, l.lim.Window, t.Percent)
+	}
 
-		lead = append(lead, sg(pad(r.lim.Window, labelW, false)+" ", dim))
+	return strings.Join(tips, "   ")
+}
 
-		cells := rw - segsWidth(lead) - segsWidth(right)
-		if cells < 3 { // too narrow for a meter that says anything
-			return row(rw, bg, lead, right...)
-		}
+func (u *usagePage) body(m *Model, w, h int) []string {
+	rows, cw := u.rows(m, w)
 
-		return row(rw, bg, append(lead, limitMeter(cells, r.lim.Percent, r.ticks, fg(pal.accent))...), right...)
-	})
+	return u.draw(m, rows, w, cw, h)
 }
 
 // limitLabel names a limit's row in the profile picker: its window, after
@@ -724,16 +695,6 @@ func limitMeter(w int, pct float64, ticks []proto.Limit, tone lipgloss.Style) []
 	return cells
 }
 
-// use makes row r's account the one new sessions start with; an agent's only
-// account is that already.
-func (v *usageView) use(m *Model, r *usRow) tea.Cmd {
-	if r == nil || r.solo || m.active(r.acct) {
-		return nil
-	}
-
-	return m.useProfile(r.acct)
-}
-
 // soonestReset compares two accounts by when their fullest limit resets, the
 // soonest first; one that does not say goes last.
 func soonestReset(x, y proto.Account) int {
@@ -766,85 +727,64 @@ func (m *Model) toggleAuto() tea.Cmd {
 	return m.setSettings(map[string]any{"profile_switch": ifElse(m.st.Settings.Switch == "auto", "notify", "auto")})
 }
 
-// move moves the selection by d rows and walks on over inert rows the same
-// way, turning back at an end: the first row is a heading.
-func (v *usageView) move(m *Model, d, n, h int) {
-	v.l.move(d, n, h)
-
-	rows, s := v.rows(m), min(max(d, -1), 1)
-	for range n {
-		if v.l.sel < 0 || v.l.sel >= len(rows) || !rows[v.l.sel].inert() {
-			return
-		}
-
-		if v.l.sel+s < 0 || v.l.sel+s >= n {
-			s = -s
-		}
-
-		v.l.move(s, n, h)
-	}
+// openUsage shows the Usage page and asks for the limits again.
+func (m *Model) openUsage() tea.Cmd {
+	return tea.Batch(m.openPage(pvUsage, "Usage"), refreshUsage())
 }
 
-func (v *usageView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
-	h, n := m.bodyH(viewUsage), len(v.rows(m))
+// toggleUsage opens the Usage page, or closes the one shown.
+func (m *Model) toggleUsage() tea.Cmd {
+	if m.showsPage(pvUsage) {
+		return m.closePage()
+	}
+
+	return m.openUsage()
+}
+
+// use makes the selected account the one new sessions start with.
+func (u *usagePage) use(m *Model) tea.Cmd {
+	i := slices.IndexFunc(m.usage.Accounts, func(a proto.Account) bool { return accountKey(a) == u.sel })
+	if i < 0 || m.active(m.usage.Accounts[i]) {
+		return nil
+	}
+
+	return m.useProfile(m.usage.Accounts[i])
+}
+
+func (u *usagePage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
+	rows, _ := u.rows(m, m.mainW())
+	if u.step(rows, k.String()) {
+		return nil
+	}
 
 	switch k.String() {
-	case "up", "k":
-		v.move(m, -1, n, h)
-	case "down", "j":
-		v.move(m, 1, n, h)
-	case "pgup":
-		v.move(m, -h, n, h)
-	case "pgdown":
-		v.move(m, h, n, h)
-	case "g", "home":
-		v.move(m, -n, n, h)
-	case "G", "end":
-		v.move(m, n, n, h)
 	case "enter", "space":
-		return v.use(m, v.selected(m))
+		return u.use(m)
 	case "a":
 		return m.toggleAuto()
 	case "r", "ctrl+r":
 		return refreshUsage()
-	case "m":
-		return m.menuOf(v.items(m), 0, h/2)
+	case "esc", "q", "ctrl+w":
+		return m.closePage()
 	}
 
 	return nil
 }
 
-func (v *usageView) items(m *Model) []item {
-	var items []item
-
-	if r := v.selected(m); r != nil {
-		if !r.solo && !m.active(r.acct) {
-			items = append(items, item{label: "Use " + r.acct.Name + " for New Sessions", hint: "⏎", run: func(m *Model) tea.Cmd { return m.useProfile(r.acct) }}, separator())
-		}
-	}
-
-	return append(items,
-		item{label: checked(m.st.Settings.Switch == "auto", "Switch Profiles Automatically"), hint: "a", run: (*Model).toggleAuto},
-		separator(),
-		item{label: "Refresh", hint: "r", run: func(*Model) tea.Cmd { return refreshUsage() }})
-}
-
-func (v *usageView) mouse(m *Model, msg tea.MouseMsg, _, y int) tea.Cmd {
-	mo, rows := msg.Mouse(), v.rows(m)
-
-	switch msg.(type) {
-	case tea.MouseWheelMsg:
-		v.l.wheel(wheelDelta(mo), len(rows), m.bodyH(viewUsage))
-	case tea.MouseClickMsg:
-		i := v.l.at(y, len(rows))
-		if i >= 0 && !rows[i].inert() {
-			v.l.sel = i
-		}
-
-		if mo.Button == tea.MouseRight {
-			return m.menuOf(v.items(m), mo.X, mo.Y)
-		}
-	}
+func (u *usagePage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
+	u.press(m, msg, x, y)
 
 	return nil
+}
+
+func (u *usagePage) hints() string {
+	return " ⏎ use for new sessions  a switch automatically  r refresh  esc close"
+}
+
+// usageItems are the palette's Usage commands.
+func (m *Model) usageItems() []item {
+	return []item{
+		{label: checked(m.st.Settings.Switch == "auto", "Switch Profiles Automatically"), hint: "a", run: (*Model).toggleAuto},
+		{label: "Refresh", hint: "r", run: func(*Model) tea.Cmd { return refreshUsage() }},
+	}
 }

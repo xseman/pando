@@ -1,0 +1,265 @@
+package ui
+
+import (
+	"image/color"
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// The pages of pando's own: a tab in the main area as a file's, opened from
+// ctrl+p, with nothing to read behind it.
+const (
+	pvMachines = "machines"
+	pvUsage    = "usage"
+)
+
+// page is what the tab of a page draws and does; x and y count from its body.
+type page interface {
+	body(m *Model, w, h int) []string
+	key(m *Model, k tea.KeyPressMsg) tea.Cmd
+	mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd
+	hints() string
+}
+
+// pageOf is the page a tab of kind shows.
+func (m *Model) pageOf(kind string) page {
+	if kind == pvUsage {
+		return &m.us
+	}
+
+	return &m.mp
+}
+
+// pageIcon is the icon of a page's tab.
+func pageIcon(kind string) glyph { return ifElse(kind == pvUsage, icUsage, icRemote) }
+
+// pageBack is what a page opened over, which closing it goes back to: the
+// group and its tab, the session in front of it, and the keyboard's place.
+type pageBack struct {
+	pane    *pane
+	tab     string
+	session bool
+	focus   int
+}
+
+// showsPage reports whether the active group shows the page kind.
+func (m *Model) showsPage(kind string) bool { return m.showsPreview() && m.pv.kind == kind }
+
+// openPage shows the page kind with the keyboard on it.
+func (m *Model) openPage(kind, name string) tea.Cmd {
+	m.modal = nil
+
+	if !m.showsPage(kind) {
+		if m.pageBacks == nil {
+			m.pageBacks = map[string]pageBack{}
+		}
+
+		m.pageBacks[kind] = pageBack{pane: m.cur, tab: m.pv.id(), session: m.showsSession(), focus: m.focus}
+	}
+
+	cmd := m.setPreview(preview{kind: kind, name: name})
+	m.focus = onMain
+
+	return cmd
+}
+
+// closePage closes the page shown and goes back to what it opened over, as
+// far as that is still there.
+func (m *Model) closePage() tea.Cmd {
+	back := m.pageBacks[m.pv.kind]
+	cmds := []tea.Cmd{m.closeEditor(m.edIdx)}
+
+	if slices.Contains(m.grid.leaves(), back.pane) {
+		cmds = append(cmds, m.focusGroup(back.pane))
+	}
+
+	if i := slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == back.tab }); i >= 0 {
+		cmds = append(cmds, m.showEditor(i))
+	}
+
+	if back.session && m.sess != "" {
+		m.preview = false
+	}
+
+	m.focus = back.focus
+	m.fixFocus()
+
+	return tea.Batch(append(cmds, m.fetchScreen())...)
+}
+
+// pageHit is a click target of a page: cells x0 to x1 of body row y.
+type pageHit struct {
+	y, x0, x1 int
+	key       string               // the row it selects, "" for none
+	run       func(*Model) tea.Cmd // what it does, nil for nothing more
+}
+
+// pgRow is a body row of a page; key is set on a row the keyboard stops at,
+// the rows in a run with one key being one stop.
+type pgRow struct {
+	key         string
+	left, right []seg
+	hits        []pageHit // x ranges and actions; y is filled when drawn
+	act         func(*Model) tea.Cmd
+	tip         string // what the mouse on it says
+}
+
+// pageList is a page's rows as drawn last: sel is the selected row's key,
+// which a list that changes under it keeps.
+type pageList struct {
+	sel    string
+	top    int
+	follow bool      // a key moved sel: the next draw scrolls to it
+	hits   []pageHit // what a click on the body as last drawn does
+}
+
+// keys are the keys of the rows the keyboard stops at, in order.
+func keys(rows []pgRow) []string {
+	var out []string
+
+	for _, r := range rows {
+		if r.key != "" {
+			out = append(out, r.key)
+		}
+	}
+
+	return slices.Compact(out)
+}
+
+// step moves the selection as key s does, no further than either end; false
+// for a key that moves nothing.
+func (l *pageList) step(rows []pgRow, s string) bool {
+	ks := keys(rows)
+	i := slices.Index(ks, l.sel)
+
+	switch s {
+	case "up", "k":
+		i--
+	case "down", "j":
+		i++
+	case "home", "g":
+		i = 0
+	case "end", "G":
+		i = len(ks) - 1
+	default:
+		return false
+	}
+
+	if len(ks) > 0 { // a machine with no projects has no row to select
+		l.sel, l.follow = ks[max(min(i, len(ks)-1), 0)], true
+	}
+
+	return true
+}
+
+// act runs the selected row's ⏎.
+func (l *pageList) act(m *Model, rows []pgRow) tea.Cmd {
+	for _, r := range rows {
+		if r.key == l.sel && r.act != nil {
+			return r.act(m)
+		}
+	}
+
+	return nil
+}
+
+// draw is the rows in view, cw cells wide in a body of w by h, the selected
+// ones and those under the mouse tinted whole.
+func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
+	if ks := keys(rows); !slices.Contains(ks, l.sel) {
+		l.sel = ""
+		if len(ks) > 0 {
+			l.sel = ks[0]
+		}
+	}
+
+	if first := slices.IndexFunc(rows, func(r pgRow) bool { return r.key == l.sel }); l.follow && first >= 0 {
+		last := first
+		for last+1 < len(rows) && rows[last+1].key == l.sel {
+			last++
+		}
+
+		l.top = min(max(l.top, last-h+1), first)
+	}
+
+	l.follow = false
+	l.top = max(min(l.top, len(rows)-h), 0)
+
+	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()-m.headH()-m.stripH()
+	over := l.top + y
+
+	if m.modal != nil || !m.pv.page() || x < 0 || x >= cw || y < 0 || y >= h || over >= len(rows) {
+		over = -1
+	}
+
+	out := make([]string, 0, h)
+	l.hits = l.hits[:0]
+
+	for k := l.top; k < len(rows) && len(out) < h; k++ {
+		r, y := rows[k], len(out)
+
+		var bg color.Color
+
+		switch {
+		case r.key != "" && r.key == l.sel && m.focus == onMain:
+			bg = pal.selBg
+		case r.key != "" && over >= 0 && rows[over].key == r.key:
+			bg = pal.hoverBg
+		}
+
+		if k == over && r.tip != "" {
+			m.tip = r.tip
+		}
+
+		out = append(out, row(cw, bg, r.left, r.right...)+blank(w-cw))
+
+		if r.key != "" {
+			l.hits = append(l.hits, pageHit{y: y, x0: 0, x1: cw, key: r.key})
+		}
+
+		for _, h := range r.hits {
+			h.y, h.key = y, r.key
+			l.hits = append(l.hits, h)
+		}
+	}
+
+	for len(out) < h {
+		out = append(out, blank(w))
+	}
+
+	return out
+}
+
+// press takes a left click, which selects its row, and the wheel. run is
+// what the cell clicked does, nil for nothing of its own; onRow says the
+// click selected a row.
+func (l *pageList) press(m *Model, msg tea.MouseMsg, x, y int) (run func(*Model) tea.Cmd, onRow bool) {
+	if _, wheel := msg.(tea.MouseWheelMsg); wheel {
+		l.top = max(l.top+wheelDelta(msg.Mouse()), 0) // draw keeps it off the end
+
+		return nil, false
+	}
+
+	if c, click := msg.(tea.MouseClickMsg); !click || c.Button != tea.MouseLeft {
+		return nil, false
+	}
+
+	m.focus = onMain
+
+	for _, h := range l.hits {
+		if h.y != y || x < h.x0 || x >= h.x1 {
+			continue
+		}
+
+		if h.key != "" {
+			l.sel, onRow = h.key, true
+		}
+
+		if h.run != nil {
+			run = h.run
+		}
+	}
+
+	return run, onRow
+}

@@ -6,7 +6,7 @@ geometry is in [02-ui-layout.md](02-ui-layout.md).
 Contents: [Shape](#shape) · [Explorer](#explorer) ·
 [Source Control](#source-control) · [Sessions](#sessions) ·
 [Terminal](#terminal) · [Search](#search) · [Quick open](#quick-open) ·
-[Usage](#usage) · [Commands](#commands)
+[Usage](#usage) · [Pages](#pages) · [Commands](#commands)
 
 ## Shape
 
@@ -26,7 +26,6 @@ items(m) ──▶ context menu + command palette
 | Sessions       |                | `agents.go`   | project → worktree → session tree                                            |
 | Search         | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                                                 |
 | Terminal       | ``ctrl+` ``    | `agents.go`   | shells under the editor or in a sidebar                                      |
-| Usage          |                | `usage.go`    | a tab of Sessions: the agents' plan limits by sign-in; needs `usage` on      |
 
 A view with no key shows from its activity bar chip, its tab or the palette's
 Show item.
@@ -534,56 +533,63 @@ files listed last (`openQuick`) and takes in the new listing once git has it
 ## Usage
 
 `usage.go`. The agents' plan limits as the daemon measured them
-(`proto.Usage`, [01-architecture.md](01-architecture.md#usage)): the view asks
+(`proto.Usage`, [01-architecture.md](01-architecture.md#usage)): the page asks
 for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
-`usage` event; showing the tab and `r` call `usage.refresh`. It is the tab
-after Sessions in its header (`headed`, `headTab`), there while `hasUsage`: `usage` on and an account known.
+`usage` event; opening the page and `r` call `usage.refresh`. It is a page in
+the main area (`pvUsage`, [Pages](#pages)), in the palette and the status bar
+while `hasUsage`: `usage` on and an account known.
 
-Each account's limits together, as the profile picker draws them, the
-one whose fullest limit resets first on top (`soonestReset`, `freesAt`), one
-that does not say last: a row per window, shortest first (`windowSpan`), the
-first naming the account with the agent's mark, then the window, a meter, the
-share and the reset. The names and the windows share a column each, so meters
-line up across agents; each pool (`Limit.Pool`) is a block after its
-account's own, named after it, by the pool alone for an agent's only account
-(`pools`, `usRow.label`), a dashed `╌` rule between two accounts. Accounts with no
-limits known follow.
+A block per account, the one whose fullest limit resets first on top
+(`soonestReset`, `freesAt`), one that does not say after them and one with no
+limits known last: the agent's mark and the account's name over its plan,
+`● new sessions` at `State.Active`'s, beside a line per limit
+(`accountLimits`): the window, shortest first (`windowSpan`), a meter, the
+share and the reset. Every account shares the columns (`usCols`).
 
 ```text
-                                              auto  usHead: profile_switch
- ✳ ● default        5h  ━━━━━━━━╾──────  40%  2h 20m  usLimit: agentMark, ● State.Active's from usWide (50)
-                    7d  ━━━┃━━━━━━━━━━─  96%   2d 2h  the block's next rows leave the name blank; ┃ a model's own (ticks)
- ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  usGap: between two accounts, a cell in from either side, tab_border
- ✳   work           7d  ━━━━━━━━━━━━━━━ 100%  2d 19h  a stale name in the warning color, why in the tip
- ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
- ✦   Gemini         5h  ━━╾────────────  12%  3h 10m  a pool of an only account: its name alone
- ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
- ✳   nike           paused · sign-in lapsed         usNote: Account.Note, no limits known
+                                                      updated 1 minute ago
+  ✳ default  ● new sessions    5h  ━━━━━━━━╾──────    40%     2h 20m
+    Claude Max 5x              7d  ━━━┃━━━━━━━━━━─    96%      2d 2h
+
+  ✳ work                       7d  ━━━━━━━━━━━━━━━   100%     2d 19h
+    Claude Team 5x             paused · its sign-in lapsed · measured 2 hours ago
+
+  ✦ agy      ● new sessions    Gemini          5h  ━━╾────────────    12%     3h 10m
+
+    ┃ is the limit of a single model
 ```
 
-Narrower than `usWide` the `●` column goes, the active name takes the ok
-color, and the names are cut to leave a meter `usMeter` (5) cells.
+The meters take the room the page has up to `usMeter` cells; where that leaves
+fewer than `usMeterWide` the mark is `●` alone, and the names are cut before a
+meter goes under `usMeterMin`.
 
-- The cursor goes row by row past headings and blanks (`inert`); the
-  selection and the mouse tint the account's every row.
-- A model's limit (`Limit.Model`) is a `┃` on its pool's row of the window,
-  colored as its own share is, its share in the row's tip (`ticks`); with no
-  such row it gets one of its own in the block, the model under the account
-  (`rowName`). The picker has one meter per window: the plan's own limit,
-  else the fullest pool's or model's, the others its ticks (`windowLimit`).
+- A pool (`Limit.Pool`) is a block of lines after the plan's own, named on
+  its first; an agent's only account goes by the agent's name.
+- A model's limit (`Limit.Model`) is a `┃` on its pool's line of the window,
+  colored as its own share is, its share in the line's tip (`ticks`); with no
+  such line it gets one of its own, named after the model. The picker has one
+  meter per window: the plan's own limit, else the fullest pool's or model's,
+  the others its ticks (`windowLimit`).
 - `limitMeter` draws a line as wide as the row allows, in the profile picker
   too: `━` used, `╾` half a cell, `─` the rest; any use draws half a cell.
   `levelStyle` colors the used part from 75% and 90%, the status bar's chip
   too (`usageChip`). Nothing projected: shares and resets as measured.
-- `⏎` is `useProfile`: `state.set`'s `active_profile`, set here at once; the
-  tip on another account's row says so, on a name its plan and why its limits
-  are stale (`accountTip`). An agent's only account has nothing to pick
-  (`solo`).
+- `⏎` is `useProfile`: `state.set`'s `active_profile`, set here at once.
 - The chip names the active account of the agent in view, else the first
   known, and its `Peak`: the fullest limit every model draws from, as a
-  model's own at its end leaves the others room. With an offer (`Usage.Offer`) it adds `use NAME`, and a click takes
-  it; `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
+  model's own at its end leaves the others room. With an offer (`Usage.Offer`) a chip after it says `use NAME`, and a click takes
+  it, one on the limits opening or closing the page (`toggleUsage`); `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
   made active (`profile_switch = "auto"`).
+
+## Pages
+
+`page.go`. A page is a tab in the main area with no file behind it (`page`:
+`body`, `key`, `mouse`, `hints`), its state in the model as there is one of
+each. `openPage` keeps what it opened over (`pageBack`: the group, its tab, the
+session in front, the keyboard's place) and `closePage`, `esc`, goes back to
+it. `pageList` is what the pages share: rows of any height behind one key
+(`pgRow`), a selection by key, which a list that changes under it keeps, the
+hover and the clicks.
 
 ## Machines
 
@@ -591,7 +597,7 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
 `machines` in `left` or `right`, else in the innermost left column, beside
 Explorer by default, there with no host yet since it is where one is
 added. A machine's page opens in the main area as a tab of its own
-(`pvMachines`, `openMachines`); `esc` does not close it.
+(`pvMachines`, `openMachines`, [Pages](#pages)).
 
 - The view (`machinesView`): a row per machine, _This Machine_ first, its
   name whole, on the right how many of its sessions are in the state its

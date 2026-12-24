@@ -19,10 +19,10 @@ Type "pando project add . >/dev/null; clear" Enter
 Type "pando" Enter
 Wait+Screen@30s /\^.p/
 Sleep 300ms
-# The Usage tab asks the daemon for the limits it measured.
+# The Usage page asks the daemon for the limits it measured.
 Ctrl+p
 Sleep 300ms
-Type ">show usage"
+Type ">open usage"
 Sleep 300ms
 Enter
 Sleep 500ms
@@ -38,10 +38,8 @@ Show
 # offers work.
 Sleep 3s
 
-# ⏎ on work, past the default's 7d row: new claude sessions start with it,
+# ⏎ on work: new claude sessions start with it,
 # and the status bar says so.
-Down
-Sleep 500ms
 Down
 Sleep 800ms
 Enter

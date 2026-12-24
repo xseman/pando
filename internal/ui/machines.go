@@ -3,7 +3,6 @@ package ui
 import (
 	"cmp"
 	"fmt"
-	"image/color"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,10 +17,6 @@ import (
 
 	"github.com/xseman/pando/internal/proto"
 )
-
-// pvMachines is a machine's page: a tab of its own in the main area,
-// opened from the Machines view.
-const pvMachines = "machines"
 
 // machine is this one or a host, as the Machines view and page list it.
 type machine struct {
@@ -184,9 +179,7 @@ func (m *Model) onAdded(msg addedMsg) tea.Cmd {
 	case msg.err == nil:
 		m.found = slices.DeleteFunc(m.found, func(c proto.HostCandidate) bool { return c.Name == msg.name })
 
-		if m.pv.mach != nil { // the page shows it
-			m.pv.mach.host, m.pv.mach.sel = msg.name, ""
-		}
+		m.mp.show(msg.name)
 
 		return tea.Batch(flash(msg.name+" added", false), loadHosts())
 
@@ -392,15 +385,15 @@ func (m *Model) newSessionIn(host, ws string) tea.Cmd {
 // newSessionFromPage is New Session on the Machines page: in the project
 // selected there, or the worktree of the session selected.
 func (m *Model) newSessionFromPage(host string) tea.Cmd {
-	ws, _ := strings.CutPrefix(m.pv.mach.sel, "p:")
-	if id, ok := strings.CutPrefix(m.pv.mach.sel, "s:"); ok {
+	ws, _ := strings.CutPrefix(m.mp.sel, "p:")
+	if id, ok := strings.CutPrefix(m.mp.sel, "s:"); ok {
 		ws = ""
 		if i := slices.IndexFunc(m.sessions, func(s proto.Session) bool { return s.ID == id }); i >= 0 {
 			ws = m.sessions[i].Workspace
 		}
 	}
 
-	if ws == m.pv.mach.sel { // "add", or nothing selected
+	if ws == m.mp.sel { // "add", or nothing selected
 		ws = ""
 	}
 
@@ -410,23 +403,8 @@ func (m *Model) newSessionFromPage(host string) tea.Cmd {
 // openMachines shows the page of host, "" for this machine, with the
 // keyboard on it.
 func (m *Model) openMachines(host string) tea.Cmd {
-	m.modal = nil
-
-	var cmd tea.Cmd
-
-	if i := slices.IndexFunc(m.editors, func(e preview) bool { return e.kind == pvMachines }); i >= 0 {
-		if i != m.edIdx || m.pv.kind != pvMachines {
-			cmd = m.showEditor(i)
-		}
-	} else {
-		cmd = m.setPreview(preview{kind: pvMachines, name: "Machines", mach: &machinesPage{}})
-	}
-
-	m.focus = onMain
-	if m.pv.mach != nil && m.pv.mach.host != host {
-		m.pv.mach.host, m.pv.mach.sel = host, ""
-	}
-
+	cmd := m.openPage(pvMachines, "Machines")
+	m.mp.show(host)
 	m.mc.reveal(m, host)
 
 	return tea.Batch(cmd, loadFound())
@@ -874,30 +852,19 @@ func (v *machinesView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 }
 
 // machinesPage is the Machines page in the main area: one machine, its
-// buttons, projects and their sessions. sel is the selected row's key,
-// which a list that changes under it keeps: "p:PATH", "s:ID" or "add".
+// buttons, projects and their sessions, their rows' keys "p:PATH", "s:ID" and
+// "add".
 type machinesPage struct {
-	host         string // the machine shown, "" for this one
-	sel          string
-	top          int
-	hits         []pageHit // what a click on the body as last drawn does
-	moreX, moreY int       // where ⋯ was drawn: its menu opens under it
+	pageList
+
+	host string // the machine shown, "" for this one
 }
 
-// pageHit is a click target of the page: cells x0 to x1 of body row y.
-type pageHit struct {
-	y, x0, x1 int
-	key       string               // the row it selects, "" for none
-	run       func(*Model) tea.Cmd // what it does, nil for nothing more
-}
-
-// pgRow is a body row of the page; key is set on a row the keyboard stops at.
-type pgRow struct {
-	key         string
-	left, right []seg
-	hits        []pageHit // x ranges and actions; y is filled when drawn
-	act         func(*Model) tea.Cmd
-	more        bool // the row with ⋯
+// show turns the page to host, from its top.
+func (mp *machinesPage) show(host string) {
+	if mp.host != host {
+		mp.pageList, mp.host = pageList{}, host
+	}
 }
 
 // machine is the machine the page shows: host's, else this one.
@@ -1076,7 +1043,6 @@ func (mp *machinesPage) buttons(m *Model, mc machine) pgRow {
 
 		b.left = append(b.left, sgOwn(label, lipgloss.NewStyle().Foreground(pal.mutedButtonFg).Background(pal.mutedButtonBg)), sg("  "+strings.Join(names, " · "), fg(pal.ignored)))
 		b.hits = append(b.hits, pageHit{x0: x, x1: x + ansi.StringWidth(label), run: func(m *Model) tea.Cmd { return mp.more(m) }})
-		mp.moreX, b.more = x, true
 	}
 
 	return b
@@ -1084,10 +1050,20 @@ func (mp *machinesPage) buttons(m *Model, mc machine) pgRow {
 
 // more opens ⋯'s menu under its button.
 func (mp *machinesPage) more(m *Model) tea.Cmd {
-	mc := mp.machine(m.machines())
-	if items := m.moreItems(mc); len(items) > 0 {
-		m.modal = newMenu("", m.mainX()+mp.moreX, mp.moreY+1, items...)
+	items := m.moreItems(mp.machine(m.machines()))
+	if len(items) == 0 {
+		return nil
 	}
+
+	var at pageHit // the last button drawn, a row's hits having its key
+
+	for _, h := range mp.hits {
+		if h.key == "" {
+			at = h
+		}
+	}
+
+	m.modal = newMenu("", m.mainX()+at.x0, m.mainY()+m.headH()+m.stripH()+at.y+1, items...)
 
 	return nil
 }
@@ -1098,137 +1074,39 @@ func buttonStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(pal.buttonFg).Background(pal.buttonBg)
 }
 
-// keys are the keys of the rows the keyboard stops at, in order.
-func keys(rows []pgRow) []string {
-	var out []string
-
-	for _, r := range rows {
-		if r.key != "" {
-			out = append(out, r.key)
-		}
-	}
-
-	return out
-}
-
-// hover is the tab's cell under the mouse; ok is false while it is
-// elsewhere, or a modal is over it.
-func (mp *machinesPage) hover(m *Model) (x, y int, ok bool) {
-	x, y = m.mouseX-m.mainX(), m.mouseY-m.mainY()-m.headH()-m.stripH()
-
-	return x, y, m.modal == nil && m.pv.kind == pvMachines && x >= 0 && x < m.mainW() && y >= 0 && y < m.pvH()
-}
-
 // pgMaxW is as wide as the page's content gets, as Settings' rows: on a wide
 // editor a row's counts stay near its names.
 const pgMaxW = 96
 
 func (mp *machinesPage) body(m *Model, w, h int) []string {
 	cw := min(w, pgMaxW)
-	rows := mp.rows(m, cw)
-	ks := keys(rows)
 
-	if !slices.Contains(ks, mp.sel) {
-		mp.sel = ""
-		if len(ks) > 0 {
-			mp.sel = ks[0]
-		}
-	}
-
-	at := slices.IndexFunc(rows, func(r pgRow) bool { return r.key == mp.sel })
-	if at >= 0 {
-		mp.top = max(min(mp.top, at), at-h+1)
-	}
-
-	mp.top = max(min(mp.top, len(rows)-h), 0)
-
-	_, hy, in := mp.hover(m)
-	out := make([]string, 0, h)
-	mp.hits = mp.hits[:0]
-
-	for k := mp.top; k < len(rows) && len(out) < h; k++ {
-		r, y := rows[k], len(out)
-
-		var bg color.Color
-
-		switch {
-		case r.key != "" && r.key == mp.sel && m.focus == onMain:
-			bg = pal.selBg
-		case r.key != "" && in && hy == y:
-			bg = pal.hoverBg
-		}
-
-		out = append(out, row(cw, bg, r.left, r.right...)+blank(w-cw))
-
-		if r.more {
-			mp.moreY = m.mainY() + m.headH() + m.stripH() + y
-		}
-
-		if r.key != "" {
-			mp.hits = append(mp.hits, pageHit{y: y, x0: 0, x1: cw, key: r.key})
-		}
-
-		for _, h := range r.hits {
-			h.y, h.key = y, r.key
-			mp.hits = append(mp.hits, h)
-		}
-	}
-
-	for len(out) < h {
-		out = append(out, blank(w))
-	}
-
-	return out
-}
-
-// selectAt selects ks[i], the nearest end past either; a machine with no
-// projects has no row to select.
-func (mp *machinesPage) selectAt(ks []string, i int) {
-	if len(ks) > 0 {
-		mp.sel = ks[max(min(i, len(ks)-1), 0)]
-	}
-}
-
-// act runs the selected row's ⏎.
-func (mp *machinesPage) act(m *Model) tea.Cmd {
-	for _, r := range mp.rows(m, m.mainW()) {
-		if r.key == mp.sel && r.act != nil {
-			return r.act(m)
-		}
-	}
-
-	return nil
+	return mp.draw(m, mp.rows(m, cw), w, cw, h)
 }
 
 func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
-	ks := keys(mp.rows(m, m.mainW()))
-	i := slices.Index(ks, mp.sel)
+	rows := mp.rows(m, m.mainW())
+	if mp.step(rows, k.String()) {
+		return nil
+	}
+
 	ms := m.machines()
 	mc := mp.machine(ms)
 	at := slices.IndexFunc(ms, func(x machine) bool { return x.host == mc.host })
 
 	switch k.String() {
-	case "up", "k":
-		mp.selectAt(ks, i-1)
-	case "down", "j":
-		mp.selectAt(ks, i+1)
-	case "home", "g":
-		mp.selectAt(ks, 0)
-	case "end", "G":
-		mp.selectAt(ks, len(ks)-1)
-
 	case "left", "h":
-		mp.host, mp.sel = ms[(at-1+len(ms))%len(ms)].host, ""
+		mp.show(ms[(at-1+len(ms))%len(ms)].host)
 		m.mc.reveal(m, mp.host)
 
 	case "right", "l":
-		mp.host, mp.sel = ms[(at+1)%len(ms)].host, ""
+		mp.show(ms[(at+1)%len(ms)].host)
 		m.mc.reveal(m, mp.host)
 
 	case "m", ".":
 		return mp.more(m)
 	case "enter", "space":
-		return mp.act(m)
+		return mp.act(m, rows)
 	case "a":
 		return m.addMachine()
 	case "n":
@@ -1253,60 +1131,28 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return m.removeHost(mc.host)
 		}
 
-	case "q", "ctrl+w": // not esc: it backs out of what is open on the page, never the page
-		return m.closeEditor(m.edIdx)
+	case "esc", "q", "ctrl+w":
+		return m.closePage()
 	}
 
 	return nil
 }
 
-// mouse takes a click on a row (it selects it) or a button (it acts), and
-// the wheel; x and y count from the tab's body.
+// mouse is a click on a button, which acts, or on a row, which does its ⏎ as
+// in Sessions.
 func (mp *machinesPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
-	mo := msg.Mouse()
-	if _, wheel := msg.(tea.MouseWheelMsg); wheel {
-		mp.top = max(mp.top+wheelDelta(mo), 0)
+	run, onRow := mp.press(m, msg, x, y)
 
-		return nil
-	}
-
-	if c, click := msg.(tea.MouseClickMsg); !click || c.Button != tea.MouseLeft {
-		return nil
-	}
-
-	m.focus = onMain
-
-	var (
-		run   func(*Model) tea.Cmd
-		onRow bool
-	)
-
-	for _, h := range mp.hits {
-		if h.y != y || x < h.x0 || x >= h.x1 {
-			continue
-		}
-
-		if h.key != "" {
-			mp.sel, onRow = h.key, true
-		}
-
-		if h.run != nil {
-			run = h.run
-		}
-	}
-
-	if run != nil {
+	switch {
+	case run != nil:
 		return run(m)
+	case onRow:
+		return mp.act(m, mp.rows(m, m.mainW()))
 	}
 
-	if !onRow {
-		return nil
-	}
-
-	return mp.act(m) // a row's click is its ⏎, as in Machines and Sessions
+	return nil
 }
 
-// machinesHints is the Machines page's footer.
-func machinesHints() string {
-	return " ←→ machine  ↑↓ move  ⏎ open  n new session  m more  a add machine  q close"
+func (mp *machinesPage) hints() string {
+	return " ←→ machine  ↑↓ move  ⏎ open  n new session  m more  a add machine  esc close"
 }

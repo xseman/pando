@@ -40,20 +40,15 @@ const (
 	viewAgents
 	viewSearch
 	viewTerm
-	viewUsage    // the agents' plan limits by sign-in, while usage is on and an account is known: a tab in Sessions' header, in no column
 	viewMachines // this machine and the hosts with their projects, a column's view as Search is
 )
 
-// headed reports a tab of Sessions' header: it is in no column, and shows
-// in Sessions' place.
-func headed(v view) bool { return v == viewUsage }
-
 var (
-	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "Usage", "Machines"}
-	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "usage", "machines"} // values of settings.left and settings.right
+	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "Machines"}
+	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "machines"} // values of settings.left and settings.right
 	// showKeys show each view from anywhere; one with none shows from its
 	// activity bar chip or the palette. The Terminal's toggles the panel.
-	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`", "", ""}
+	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`", ""}
 )
 
 // onMain is the focus of the main area, onPanel the terminal panel under it;
@@ -210,12 +205,13 @@ type Model struct {
 	maxed     bool      // the active group fills the editor area, the others waiting
 
 	filters   [viewMachines + 1]filter // per view
-	us        usageView
-	usage     proto.Usage  // the agents' limits as the daemon last asked
-	hosts     []proto.Host // the hosts the daemon follows, as host.list last said
+	us        usagePage
+	mp        machinesPage
+	pageBacks map[string]pageBack // by page, what each opened over
+	usage     proto.Usage         // the agents' limits as the daemon last asked
+	hosts     []proto.Host        // the hosts the daemon follows, as host.list last said
 	mc        machinesView
 	found     []proto.HostCandidate // the machines that can be added, as host.find last said
-	headTab   view                  // the tab of its header Sessions' column draws in its place, 0 (never one) for Sessions
 	boxDrag   *boxDrag              // a drag selecting in a text box
 	pointer   tea.Mouse             // the mouse event being handled
 	mouseX    int                   // last mouse position (content rows) for hover
@@ -804,13 +800,7 @@ func (m *Model) allCols() []col {
 		}
 	}
 
-	out = removeView(out, viewUsage)
-
 	for v, ok := range seen {
-		if headed(view(v)) {
-			continue
-		}
-
 		if view(v) == viewTerm {
 			if docked && m.termOpen() && !slices.ContainsFunc(out, func(c col) bool { return slices.Contains(c.views, viewTerm) }) {
 				if side == 0 {
@@ -922,10 +912,8 @@ func leftCount(cs []col) int {
 	return n
 }
 
-// colOf is the column holding tab v; a tab of Sessions' header is in Sessions'.
+// colOf is the column holding tab v.
 func (m *Model) colOf(v view) int {
-	v = ifElse(headed(v), viewAgents, v)
-
 	return slices.IndexFunc(m.cols(), func(c col) bool { return slices.Contains(c.views, v) })
 }
 
@@ -965,21 +953,10 @@ func (m *Model) viewOn(i int) (view, bool) {
 	return best, true
 }
 
-// bodyOn is what column i draws: the tab viewOn says, or the tab of its
-// header picked in Sessions' place, while that tab is there.
-func (m *Model) bodyOn(i int) (view, bool) {
-	v, ok := m.viewOn(i)
-	if v == viewAgents && m.headTab == viewUsage && m.hasUsage() {
-		return m.headTab, ok
-	}
-
-	return v, ok
-}
-
 // shown reports whether v is the visible tab of an open column.
 func (m *Model) shown(v view) bool {
 	i := m.colOf(v)
-	a, ok := m.bodyOn(i)
+	a, ok := m.viewOn(i)
 
 	return ok && a == v && m.colRect(i).w > 0
 }
@@ -1200,13 +1177,12 @@ func (m *Model) termRows() int {
 // bodyTop is the first list row of view v, below the activity bar, the view
 // header (the session and the Terminal have none: their strips have the buttons) and the filter line.
 func (m *Model) bodyTop(v view) int {
-	return m.barH(m.colOf(v)) + m.headRows(v) + 3*b2i(m.filters[v].on)
+	return m.barH(m.colOf(v)) + headRows(v) + 3*b2i(m.filters[v].on)
 }
 
-// headRows is the rows of view header over view v's body: 1, and a rule under
-// tabs, but the session's and the Terminal's strips carry their buttons
-// instead.
-func (m *Model) headRows(v view) int { return b2i(v != viewTerm) + b2i(m.tabbed(v)) }
+// headRows is the rows of view header over view v's body: 1, but the
+// session's and the Terminal's strips carry their buttons instead.
+func headRows(v view) int { return b2i(v != viewTerm) }
 
 // barH is column i's activity bar height; a column with a single tab has none.
 func (m *Model) barH(i int) int { return actH * b2i(len(m.colViews(i)) > 1) }
@@ -1264,8 +1240,6 @@ func (m *Model) listBar(v view, y int) (listBar, bool) {
 	switch v {
 	case viewFiles:
 		b = listBar{geo: func() vbar { return vbar{len(m.ex.nodes), m.bodyH(viewFiles), m.ex.l.top} }, to: func(top int) tea.Cmd { m.ex.l.top = top; return nil }}
-	case viewUsage:
-		b = listBar{geo: func() vbar { return vbar{len(m.us.rows(m)), m.bodyH(viewUsage), m.us.l.top} }, to: func(top int) tea.Cmd { m.us.l.top = top; return nil }}
 	case viewMachines:
 		b = listBar{geo: func() vbar { return vbar{len(m.mc.rows(m)), m.bodyH(viewMachines), m.mc.l.top} }, to: func(top int) tea.Cmd { m.mc.l.top = top; return nil }}
 	case viewAgents:
@@ -1379,13 +1353,7 @@ func (m *Model) showView(v view) tea.Cmd {
 	i := m.colOf(v)
 	m.clock++
 	m.visit = nil
-
-	on := ifElse(headed(v), viewAgents, v)
-	if on == viewAgents {
-		m.headTab = ifElse(headed(v), v, 0)
-	}
-
-	m.recent[on] = m.clock
+	m.recent[v] = m.clock
 
 	if side := m.side(i); i >= 0 && m.folds(m.cols())[side] {
 		m.unfold[side] = true // opened by hand: it stays open where it would be squeezed
@@ -1397,8 +1365,6 @@ func (m *Model) showView(v view) tea.Cmd {
 	switch v {
 	case viewGit:
 		return m.fetchScreen()
-	case viewUsage:
-		return tea.Batch(refreshUsage(), m.fetchScreen())
 	case viewMachines: // the list; a machine's page opens from it
 		return tea.Batch(loadFound(), loadHosts(), m.fetchScreen())
 
@@ -1810,7 +1776,6 @@ func (m *Model) menuOf(items []item, x, y int) tea.Cmd {
 }
 
 func (m *Model) tabMenu(v view, x, y int) tea.Cmd {
-	v = ifElse(headed(v), viewAgents, v) // it goes where Sessions goes
 	cs := m.cols()
 	i := m.colOf(v)
 
@@ -2078,9 +2043,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 
 	case viewTerm: // its buttons are in its tab strip
 
-	case viewUsage:
-		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return refreshUsage() })
-
 	case viewMachines:
 		add(icAdd, "Add Machine…  a", func(m *Model) tea.Cmd { return m.mc.open(m, &mcRow{kind: mcAdd}) })
 		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return tea.Batch(loadHosts(), loadFound()) })
@@ -2096,25 +2058,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 
 	if m.barH(s) == 0 { // no activity bar to hold the gear
 		add(icGear, settingsTip, func(m *Model) tea.Cmd { return m.manageMenu(m.mouseX, m.mouseY+1) })
-	}
-
-	// Tabs stay where they are: the actions that fit beside them show, in
-	// order, the rest stay on their keys and in the menu.
-	if tabs := m.headTabs(v, w); len(tabs) > 0 {
-		last := tabs[len(tabs)-1]
-
-		room, n := w-last.x-last.w-1, 0
-		for ; n < len(acts); n++ {
-			if room -= ansi.StringWidth(acts[n].label); room < 0 {
-				break
-			}
-		}
-
-		if n > 0 && n < len(acts) && m.barH(s) == 0 { // the gear, last, stays: the column has no bar to hold it
-			acts = append(acts[:n-1], acts[len(acts)-1])
-		} else {
-			acts = acts[:n]
-		}
 	}
 
 	x := w
@@ -2524,7 +2467,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case stateMsg:
 		full, still, active := m.st.Settings.DiffFull, m.ag.anchor(m), m.st.Active
 		m.st, m.profileOn = proto.State(msg), nil
-		m.dropUsageTab()
 		still() // another TUI's pin adds rows above it
 		m.look()
 		m.resize()
@@ -2982,7 +2924,7 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		cmd = m.pasteTo(m.tv.id, msg.Content)
 
 	case m.focus != onMain:
-		v, ok := m.bodyOn(m.focus)
+		v, ok := m.viewOn(m.focus)
 		dropped := droppedPaths(msg.Content)
 
 		switch {
@@ -3330,7 +3272,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.pv.key(m, k)
 	}
 
-	v, _ := m.bodyOn(m.focus)
+	v, _ := m.viewOn(m.focus)
 	if v == viewTerm { // a terminal takes every other key, a list its own
 		return m.panelKey(k)
 	}
@@ -3422,8 +3364,6 @@ func (m *Model) viewKey(v view, k tea.KeyPressMsg) tea.Cmd {
 		return m.scm.key(m, k)
 	case viewSearch:
 		return m.sr.key(m, k)
-	case viewUsage:
-		return m.us.key(m, k)
 	case viewMachines:
 		return m.mc.key(m, k)
 	default: // Agents; the Terminal and the session are handled before here.
@@ -3475,8 +3415,6 @@ func (m *Model) refilter(v view) {
 		m.scm.top = 0
 		m.scm.build(m)
 
-	case viewUsage:
-		m.us.l.top = 0
 	case viewMachines:
 		m.mc.l.top = 0
 	default:
@@ -3804,7 +3742,7 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 	mo := msg.Mouse()
 	_, click := msg.(tea.MouseClickMsg)
 
-	v, ok := m.bodyOn(s)
+	v, ok := m.viewOn(s)
 	if !ok {
 		return nil
 	}
@@ -3826,10 +3764,6 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 		}
 
 		for _, t := range m.tabs(s) {
-			if x >= t.x && x < t.x+t.w && headed(t.v) { // shown in Sessions' place: no column of its own to drag or move
-				return m.showView(t.v)
-			}
-
 			if x >= t.x && x < t.x+t.w {
 				if mo.Button == tea.MouseRight {
 					return m.tabMenu(t.v, mo.X, mo.Y)
@@ -3852,22 +3786,9 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 
 		return nil
 
-	case y == bar+1 && m.tabbed(v): // the rule under the tabs
-		return nil
-
-	case y == bar && m.headRows(v) > 0:
+	case y == bar && headRows(v) > 0:
 		if !click {
 			return nil
-		}
-
-		for _, t := range m.headTabs(v, rc.w) {
-			if x >= t.x && x < t.x+t.w && mo.Button == tea.MouseRight {
-				return m.tabMenu(t.v, mo.X, mo.Y)
-			}
-
-			if x >= t.x && x < t.x+t.w {
-				return m.showView(t.v)
-			}
 		}
 
 		for _, a := range m.headerActions(s, v, rc.w) {
@@ -3887,7 +3808,7 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	y -= bar + m.headRows(v)
+	y -= bar + headRows(v)
 	if m.filters[v].on {
 		if y < 3 { // the box and its frame
 			if click {
@@ -3955,8 +3876,6 @@ func (m *Model) viewMouse(v view, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 		return m.panelMouse(msg, x, y-termStripH)
 
-	case viewUsage:
-		return m.us.mouse(m, msg, x, y)
 	case viewMachines:
 		return m.mc.mouse(m, msg, x, y)
 	default: // Agents.
@@ -4304,13 +4223,9 @@ func (m *Model) sashStyle(s sash) (lipgloss.Style, bool) {
 }
 
 func (m *Model) sideTitle(s int) string {
-	v, _ := m.bodyOn(s)
+	v, _ := m.viewOn(s)
 	if v == viewTerm { // its tabs say it
 		return ""
-	}
-
-	if m.tabbed(v) { // one title, so that switching tabs moves nothing
-		return "Agents"
 	}
 
 	return viewTitles[v]
@@ -4362,26 +4277,15 @@ func (m *Model) sidebar(s, w int) []string {
 }
 
 func (m *Model) sidebarBody(s, w int) []string {
-	active, _ := m.bodyOn(s)
+	active, _ := m.viewOn(s)
 
 	out := make([]string, 0, m.h)
 	if m.barH(s) > 0 {
 		out = append(out, m.activityBar(s, w)...)
 	}
 
-	if m.headRows(active) > 0 {
+	if headRows(active) > 0 {
 		out = append(out, m.viewHeader(s, active, w))
-	}
-
-	if m.tabbed(active) {
-		var marks []ruleMark
-
-		tabs := m.headTabs(active, w)
-		if i := m.hotTab(s, tabs); i >= 0 && tabs[i].v != active {
-			marks = []ruleMark{{x: tabs[i].x, w: tabs[i].w, hot: true}}
-		}
-
-		out = append(out, ruleRow(w, marks, fg(pal.tabBorder)))
 	}
 
 	if f := &m.filters[active]; f.on { // a framed box, as Search's
@@ -4398,8 +4302,6 @@ func (m *Model) sidebarBody(s, w int) []string {
 		out = append(out, m.sr.lines(m, w, h)...)
 	case viewTerm:
 		out = append(out, m.termLines(w, h)...)
-	case viewUsage:
-		out = append(out, m.us.lines(m, w, h)...)
 	case viewMachines:
 		out = append(out, m.mc.lines(m, w, h)...)
 	default:
@@ -4553,116 +4455,7 @@ func (m *Model) viewHeader(s int, v view, w int) string {
 
 	left := []seg{sg(" "+title, accent)}
 
-	if tabs := m.headTabs(v, w); len(tabs) > 0 {
-		left = []seg{sg(" ", plain)}
-		hot := m.hotTab(s, tabs)
-
-		for i, t := range tabs {
-			if i > 0 {
-				left = append(left, sg("  ", plain))
-			}
-
-			st := dim
-
-			switch {
-			case t.v == v:
-				st = accent.Underline(true)
-			case i == hot:
-				st = plain
-			}
-
-			if i == hot && t.label != viewTitles[t.v] { // an icon alone says what it is
-				m.tip = viewTitles[t.v]
-			}
-
-			left = append(left, sg(t.label, st))
-		}
-	}
-
 	return row(w, nil, left, right...)
-}
-
-// tabbed reports whether v shares its header row with other tabs: Usage
-// while an account's limits are known. Chips of their own would cost the
-// column an activity bar.
-func (m *Model) tabbed(v view) bool {
-	return m.hasUsage() && (v == viewAgents || headed(v))
-}
-
-// headTabs are the tabs in view v's header row, the same cells wherever the
-// mouse is; a column too narrow for them all shows the ones not showing as
-// icons, then cuts each to its share.
-func (m *Model) headTabs(v view, w int) []tab {
-	if !m.tabbed(v) {
-		return nil
-	}
-
-	views := []view{viewAgents, viewUsage}
-
-	// Too narrow for them all, the tabs not showing keep only their icon,
-	// named by a tip; narrower still, the longest is cut a cell at a time.
-	labels, gaps := make([]string, len(views)), 2*(len(views)-1)
-	widths, need := make([]int, len(views)), gaps+1
-
-	for i, t := range views {
-		labels[i] = viewTitles[t]
-		need += ansi.StringWidth(labels[i])
-	}
-
-	if need > w {
-		need = gaps + 1
-
-		for i, t := range views {
-			if t != v {
-				labels[i] = viewIcon(t).short()
-			}
-
-			need += ansi.StringWidth(labels[i])
-		}
-	}
-
-	for i := range views {
-		widths[i] = ansi.StringWidth(labels[i])
-	}
-
-	for need > w {
-		i := 0
-		for j := range widths {
-			if widths[j] > widths[i] {
-				i = j
-			}
-		}
-
-		if widths[i] <= 1 {
-			break
-		}
-
-		widths[i]--
-		need--
-	}
-
-	tabs, x := make([]tab, len(views)), 1
-
-	for i, t := range views {
-		label := ansi.Truncate(labels[i], widths[i], "")
-		tabs[i] = tab{v: t, x: x, w: ansi.StringWidth(label), label: label}
-		x += tabs[i].w + 2
-	}
-
-	return tabs
-}
-
-// hotTab is the index in tabs, column s's header tabs, of the one under the
-// mouse, -1 for none: its label and the rule under it light, as a strip's.
-func (m *Model) hotTab(s int, tabs []tab) int {
-	rc := m.colRect(s)
-	if m.mouseY != m.barH(s) || m.mouseX < rc.x || m.mouseX >= rc.x+rc.w {
-		return -1
-	}
-
-	mx := m.mouseX - rc.x
-
-	return slices.IndexFunc(tabs, func(t tab) bool { return mx >= t.x && mx < t.x+t.w })
 }
 
 // dropBox paints where a dragged tab would land: a frame over the panels a
@@ -5117,8 +4910,12 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	add(" "+name+" ", ink, "Open Project…", func(m *Model) tea.Cmd { return m.projectPicker() })
 	add(" ^⇧p ", ink, "Show All Commands", func(m *Model) tea.Cmd { return m.openQuick(qoActions) })
 
-	if chip, tip, run := m.usageChip(); chip != nil {
-		addSegs(tip, run, chip...)
+	if chip, agent := m.usageChip(); chip != nil {
+		addSegs("Usage", (*Model).toggleUsage, chip...)
+
+		if to, ok := m.offerChip(agent); ok {
+			add("· use "+to.Name+" ", fg(pal.attention), "Use "+agent+" "+to.Name+" for new sessions", func(m *Model) tea.Cmd { return m.useProfile(to) })
+		}
 	}
 
 	if chip, run := m.updateChip(); chip != nil {
@@ -5480,7 +5277,6 @@ var hotkeys = map[view][][2]string{
 	viewGit:      {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"H", "commits"}, {"d", "discard"}, {"^f", "filter"}},
 	viewSearch:   {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents:   {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"o", "view options"}, {"^f", "filter"}},
-	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"r", "refresh"}, {"^f", "filter"}},
 	viewMachines: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "page, project"}, {"n", "new session"}, {"r", "reconnect"}, {"u", "update pando"}, {"a", "add machine"}, {"del", "remove"}},
 }
 
@@ -5542,10 +5338,6 @@ func (m *Model) viewItems() []item {
 		{label: "Show Search", hint: showKeys[viewSearch], run: show(viewSearch)},
 		{label: "Toggle Terminal", hint: "^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }},
 	}
-	if m.hasUsage() {
-		items = append(items, item{label: "Show Usage", hint: showKeys[viewUsage], run: show(viewUsage)})
-	}
-
 	items = append(items, item{label: "Show Machines", run: show(viewMachines)})
 
 	for _, it := range m.terminalItems() {
@@ -5579,6 +5371,10 @@ func (m *Model) viewItems() []item {
 		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
 		{label: "Quit", hint: "q", run: func(m *Model) tea.Cmd { return m.confirmQuit() }},
 	}...)
+	if m.hasUsage() {
+		items = append(items, item{label: "Open Usage", run: (*Model).openUsage})
+	}
+
 	if m.pv.kind != "" || m.sess != "" {
 		items = append(items, item{label: "Focus Editor", hint: "^1", run: func(m *Model) tea.Cmd { m.focus = onMain; return m.fetchScreen() }})
 	}
@@ -5643,7 +5439,7 @@ func (m *Model) categories() []category {
 	}
 
 	if m.hasUsage() {
-		cs = append(cs, category{"Usage", m.us.items(m)})
+		cs = append(cs, category{"Usage", m.usageItems()})
 	}
 
 	if m.showsPreview() {
@@ -5833,7 +5629,7 @@ func commandID(label string) string {
 
 // renamedCommands are the ids of renamed commands, old to new, so a binding
 // to the old one keeps working.
-var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo"}
+var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "view.showUsage": "view.openUsage"}
 
 // runCommand runs the command [keys] names; "" is a key unbound on purpose.
 func (m *Model) runCommand(id string) tea.Cmd {
@@ -5944,16 +5740,11 @@ func staleModal(sessions int) *modal {
 		}})
 }
 
-// helpModal is the keys of every view; the Usage view's while it has an
-// account to show.
+// helpModal is the keys of every view.
 func (m *Model) helpModal() *modal {
 	items := []item{heading("Everywhere")}
 
 	views := []view{viewFiles, viewGit, viewSearch, viewAgents}
-	if m.hasUsage() {
-		views = append(views, viewUsage)
-	}
-
 	views = append(views, viewMachines) // where hosts are added, so there with none yet
 
 	items = append(items, keyRows(globalKeys)...)
