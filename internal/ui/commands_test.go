@@ -273,7 +273,7 @@ func TestRenameDeleteBranch(t *testing.T) {
 	}
 
 	branches := func() string {
-		out, _ := git.Run(root, "branch", "--format=%(refname:short)")
+		out, _ := git.Run(root, "branch", "--sort=refname", "--format=%(refname:short)")
 		return strings.Join(strings.Fields(out), " ")
 	}
 
