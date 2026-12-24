@@ -1279,3 +1279,82 @@ func FuzzFailedHook(f *testing.F) {
 		}
 	})
 }
+
+// TestPathsAreLiteral keeps a command to the file it names: git reads the
+// brackets of a route's folder as a glob, which its neighbour matches too.
+func TestPathsAreLiteral(t *testing.T) {
+	root := repo(t)
+	route, other := filepath.Join(root, "[id].tsx"), filepath.Join(root, "i.tsx")
+
+	for _, text := range []string{"old\n", "new\n"} {
+		mustWrite(t, route, text)
+		mustWrite(t, other, text)
+
+		if text == "old\n" {
+			must(t, "stage all", StageAll(root))
+			must(t, "commit init", Commit(root, "init"))
+		}
+	}
+
+	e := Entry{Path: "[id].tsx", Letter: 'M'}
+	staged := func() string {
+		out, err := Run(root, "diff", "--cached", "--name-only")
+		must(t, "staged", err)
+
+		return strings.TrimSpace(out)
+	}
+
+	if out, err := Diff(root, e, false); err != nil || strings.Contains(out, "i.tsx b/i.tsx") {
+		t.Fatalf("diff of %s: %v\n%s", e.Path, err, out)
+	}
+
+	must(t, "stage", Stage(root, e))
+
+	if got := staged(); got != e.Path {
+		t.Fatalf("staged %q", got)
+	}
+
+	must(t, "stage both", StageFiles(root, []string{route, other})) // absolute, as Files has them
+	must(t, "unstage", Unstage(root, e))
+
+	if got := staged(); got != "i.tsx" {
+		t.Fatalf("after the unstage %q", got)
+	}
+
+	mustWrite(t, other, "newer\n")
+	must(t, "discard", Discard(root, e))
+
+	if a, b := mustRead(t, route), mustRead(t, other); a != "old\n" || b != "newer\n" {
+		t.Fatalf("after the discard %q, its neighbour %q", a, b)
+	}
+
+	if revs, err := Revisions(root, e.Path); err != nil || len(revs) != 1 {
+		t.Fatalf("revisions %+v, %v", revs, err)
+	}
+}
+
+// TestNestedRepositoryStays refuses to delete a repository git shows as one
+// untracked path, such as an agent's worktree: its commits may be nowhere else.
+func TestNestedRepositoryStays(t *testing.T) {
+	root := repo(t)
+	mustWrite(t, filepath.Join(root, "a.txt"), "a\n")
+	must(t, "stage all", StageAll(root))
+	must(t, "commit init", Commit(root, "init"))
+
+	work := filepath.Join(root, "wt", "work.txt")
+	mustGit(t, root, "worktree", "add", "-q", "-b", "agent", filepath.Dir(work))
+	mustWrite(t, work, "not committed\n")
+
+	st, err := Stat(root)
+	if err != nil || len(st.Changes) != 1 || !Nested(st.Changes[0].Path) {
+		t.Fatalf("changes %+v, %v", st.Changes, err)
+	}
+
+	if err := DeleteUntracked(root, []string{st.Changes[0].Path}); err == nil {
+		t.Fatal("deleted a worktree")
+	}
+
+	if got := mustRead(t, work); got != "not committed\n" {
+		t.Fatalf("its file now reads %q", got)
+	}
+}

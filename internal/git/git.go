@@ -142,6 +142,10 @@ func failedHook(trace []byte) (hook string, code int) {
 	return hook, code
 }
 
+// literal is path as a pathspec of that file or folder alone: git would read
+// the brackets of app/[id]/page.tsx as a glob, and take app/i/page.tsx too.
+func literal(path string) string { return ":(literal)" + path }
+
 // timeout bounds one git invocation.
 const timeout = 60 * time.Second
 
@@ -539,9 +543,9 @@ func Discover(dir string) []string {
 
 // Stage runs `git add -A` on e, and on its rename source when it has one.
 func Stage(root string, e Entry) error {
-	args := []string{"add", "-A", "--", e.Path}
+	args := []string{"add", "-A", "--", literal(e.Path)}
 	if e.Orig != "" {
-		args = append(args, e.Orig)
+		args = append(args, literal(e.Orig))
 	}
 
 	_, err := Run(root, args...)
@@ -552,13 +556,13 @@ func Stage(root string, e Entry) error {
 // Unstage runs `git reset` on e, or `git rm --cached` while the repository
 // has no commit to reset to.
 func Unstage(root string, e Entry) error {
-	args := []string{"reset", "-q", "--", e.Path}
+	args := []string{"reset", "-q", "--", literal(e.Path)}
 	if e.Orig != "" {
-		args = append(args, e.Orig)
+		args = append(args, literal(e.Orig))
 	}
 
 	if !hasHead(root) {
-		args = []string{"rm", "--cached", "-q", "-r", "--", e.Path}
+		args = []string{"rm", "--cached", "-q", "-r", "--", literal(e.Path)}
 	}
 
 	_, err := Run(root, args...)
@@ -569,13 +573,18 @@ func Unstage(root string, e Entry) error {
 // StageAll runs `git add -A` over the whole worktree.
 func StageAll(root string) error { _, err := Run(root, "add", "-A"); return err }
 
-// StageFiles stages the given repo-relative paths in one call.
+// StageFiles stages the given paths, repo-relative or absolute, in one call.
 func StageFiles(root string, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
 
-	_, err := Run(root, append([]string{"add", "-A", "--"}, paths...)...)
+	args := []string{"add", "-A", "--"}
+	for _, p := range paths {
+		args = append(args, literal(p))
+	}
+
+	_, err := Run(root, args...)
 
 	return err
 }
@@ -599,28 +608,37 @@ func UnstageAll(root string) error {
 // Remove deletes a path from the index and the working tree: VS Code's
 // "Delete File" answer to a deletion conflict.
 func Remove(root string, e Entry) error {
-	_, err := Run(root, "rm", "-q", "--", e.Path)
+	_, err := Run(root, "rm", "-q", "--", literal(e.Path))
 	return err
 }
 
 // Discard reverts an unstaged change; untracked files are deleted.
 func Discard(root string, e Entry) error {
 	if e.Letter == 'U' {
-		return os.RemoveAll(filepath.Join(root, e.Path))
+		return DeleteUntracked(root, []string{e.Path})
 	}
 
-	_, err := Run(root, "checkout", "--", e.Path)
+	_, err := Run(root, "checkout", "--", literal(e.Path))
 
 	return err
 }
 
+// Nested reports an untracked path as a repository of its own, a worktree
+// among them: git names it by its folder and looks no further.
+func Nested(path string) bool { return strings.HasSuffix(path, "/") }
+
 // DeleteUntracked deletes untracked paths, VS Code's Discard All Untracked
 // Changes: they are in no commit, so nothing brings them back. A path that
-// would leave root is refused, not followed.
+// would leave root is refused, not followed, and so is a repository of its
+// own: its commits may be nowhere else.
 func DeleteUntracked(root string, paths []string) error {
 	for _, p := range paths {
 		if !filepath.IsLocal(p) {
 			return fmt.Errorf("refusing to delete %q outside the repository", p)
+		}
+
+		if Nested(p) {
+			return fmt.Errorf("refusing to delete %s, a repository of its own", p)
 		}
 
 		if err := os.RemoveAll(filepath.Join(root, p)); err != nil {
@@ -651,7 +669,7 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 		args = append(args, "--cached")
 	}
 
-	diff, err := Run(root, append(args, "--", e.Path)...)
+	diff, err := Run(root, append(args, "--", literal(e.Path))...)
 	if err != nil {
 		return err
 	}
@@ -755,7 +773,7 @@ func pickLines(diff string, dels, adds map[int]bool, fromOld bool) (string, erro
 // writeIndex stores content as path's staged version, keeping its file mode.
 func writeIndex(root, path, content string) error {
 	mode := "100644"
-	if out, _ := Run(root, "ls-files", "-s", "--", path); len(strings.Fields(out)) > 0 {
+	if out, _ := Run(root, "ls-files", "-s", "--", literal(path)); len(strings.Fields(out)) > 0 {
 		mode = strings.Fields(out)[0]
 	}
 
@@ -914,11 +932,11 @@ func Revisions(root, path string) ([]Revision, error) {
 		return []Revision{{Subject: "Uncommitted changes", Path: path}}, nil
 	}
 
-	if _, err := Run(root, "diff", "--quiet", "HEAD", "--", path); ExitCode(err) == 1 {
+	if _, err := Run(root, "diff", "--quiet", "HEAD", "--", literal(path)); ExitCode(err) == 1 {
 		revs = append(revs, Revision{Subject: "Uncommitted changes", Path: path})
 	}
 
-	out, err := Run(root, "log", "--follow", "--format=%x00%H%x1f%h%x1f%ar%x1f%s", "--name-only", "--", path)
+	out, err := Run(root, "log", "--follow", "--format=%x00%H%x1f%h%x1f%ar%x1f%s", "--name-only", "--", literal(path))
 	if err != nil {
 		return nil, err
 	}
@@ -1073,14 +1091,14 @@ func withContext(full bool, args ...string) []string {
 func RevisionDiff(root string, r Revision, full bool) (string, error) {
 	switch {
 	case r.Hash != "":
-		return Run(root, withContext(full, "show", "--format=", "--no-color", "--no-ext-diff", "--diff-merges=first-parent", r.Hash, "--", r.Path)...)
+		return Run(root, withContext(full, "show", "--format=", "--no-color", "--no-ext-diff", "--diff-merges=first-parent", r.Hash, "--", literal(r.Path))...)
 	case !hasHead(root):
 		// No HEAD to diff against, so the whole file reads as added.
 		out, err := Run(root, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", r.Path)
 		return out, noIndex(err)
 	}
 
-	return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "HEAD", "--", r.Path)...)
+	return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "HEAD", "--", literal(r.Path))...)
 }
 
 // noIndex drops the exit status 1 that `git diff --no-index` returns when the
@@ -1154,9 +1172,17 @@ func Sync(root string) error {
 		return err
 	}
 
-	_, err := runHooks(root, "push")
+	if _, err := runHooks(root, "push"); err != nil {
+		return err
+	}
 
-	return err
+	// The pull ends well even where the uncommitted changes it put back run
+	// into what came in.
+	if out, _ := Run(root, "ls-files", "--unmerged"); out != "" {
+		return errors.New("synced, but your uncommitted changes conflict now: git stash still has them")
+	}
+
+	return nil
 }
 
 // Publish pushes the current branch to remote and sets it as the upstream,
@@ -1200,11 +1226,11 @@ func Diff(root string, e Entry, full bool) (string, error) {
 	case e.Letter == '!':
 		// The working tree against our side (stage 2): a plain two-way diff
 		// where `git diff` alone would print a combined one.
-		return Run(root, withContext(full, "diff", "--ours", "--", e.Path)...)
+		return Run(root, withContext(full, "diff", "--ours", "--", literal(e.Path))...)
 	case e.Staged:
-		return Run(root, withContext(full, "diff", "--cached", "--", e.Path)...)
+		return Run(root, withContext(full, "diff", "--cached", "--", literal(e.Path))...)
 	default:
-		return Run(root, withContext(full, "diff", "--", e.Path)...)
+		return Run(root, withContext(full, "diff", "--", literal(e.Path))...)
 	}
 }
 
