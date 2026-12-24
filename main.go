@@ -324,7 +324,7 @@ func out(v any) error {
 }
 
 func abs(p string) string {
-	if host, _ := proto.SplitHost(p); host != "" { // another machine's, host:/path
+	if host, rest := proto.SplitHost(p); host != "" && rest[0] == '/' { // another machine's, host:/path; main.go:7 is a file here
 		return p
 	}
 

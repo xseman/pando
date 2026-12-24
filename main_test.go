@@ -321,6 +321,24 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// A file with its line is here, not on a machine named main.go.
+func TestAbs(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for in, want := range map[string]string{
+		"main.go":      filepath.Join(wd, "main.go"),
+		"main.go:7:17": filepath.Join(wd, "main.go:7:17"),
+		"box:/srv/web": "box:/srv/web",
+	} {
+		if got := abs(in); got != want {
+			t.Errorf("abs(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // TestNested refuses the TUI inside a session pando runs.
 func TestNested(t *testing.T) {
 	t.Setenv("PANDO_SESSION", "s1")
