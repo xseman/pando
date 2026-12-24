@@ -493,6 +493,9 @@ func TestReadLog(t *testing.T) {
 
 	l := check("the remote's main ahead", "f2 f1", "o1 init", "main", 2, 1, 0)
 
+	mustGit(t, root, "config", "diff.external", "false") // the patch is git's own, plain, whatever is configured
+	mustGit(t, root, "config", "color.ui", "always")
+
 	for _, full := range []bool{false, true} {
 		out, err := Show(root, l.Range, full)
 		if err != nil || !strings.Contains(out, "2 files changed") || !strings.Contains(out, "\n+one") || strings.Contains(out, "committed") {

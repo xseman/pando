@@ -1005,7 +1005,7 @@ func Show(root, rev string, full bool) (string, error) {
 		cmd = "diff"
 	}
 
-	return Run(root, withContext(full, cmd, "--stat", "--patch", rev)...)
+	return Run(root, withContext(full, cmd, "--no-color", "--no-ext-diff", "--stat", "--patch", rev)...)
 }
 
 // fullContext makes a diff carry the whole file as context.
