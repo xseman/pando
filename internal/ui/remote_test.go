@@ -195,6 +195,87 @@ func TestShellWord(t *testing.T) {
 	}
 }
 
+// fakeDaemon answers the calls of a test with answer, on a socket of its own.
+func fakeDaemon(t *testing.T, answer func(method, params string) proto.Response) {
+	t.Helper()
+
+	dir, err := os.MkdirTemp("/tmp", "fd") //nolint:usetesting // a unix socket path caps at ~104 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("PANDO_RUNTIME_DIR", dir)
+
+	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() { // one call at a time: answer needs no lock
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			var req proto.Request
+
+			_ = json.NewDecoder(c).Decode(&req) // a broken request gets an empty answer
+			_ = json.NewEncoder(c).Encode(answer(req.Method, string(req.Params)))
+			_ = c.Close()
+		}
+	}()
+}
+
+// TestCallsRefused: what the daemon refuses, or a script did first, leaves the
+// list as the daemon has it, and a session that ended meanwhile keeps no
+// worktree from being deleted.
+func TestCallsRefused(t *testing.T) {
+	var calls []string
+
+	fakeDaemon(t, func(method, params string) proto.Response {
+		calls = append(calls, method+" "+params)
+
+		switch {
+		case method == "session.rename":
+			return proto.Response{Error: `another session of the project is named "taken"`}
+		case method == "session.list":
+			return proto.Response{Result: json.RawMessage(`[{"id":"s1","name":"old_name"}]`)}
+		case strings.Contains(params, "gone"):
+			return proto.Response{Error: proto.ErrUnknownSession + ` "gone"`}
+		}
+
+		return proto.Response{}
+	})
+
+	m := testModel(t)
+	m.sessions[0].Name = "old_name"
+	m.renameSession("s1")
+	m.modal.input.SetValue("taken")
+	fireAll(m, m.key(keyMsg("enter")))
+
+	if got := m.sessions[0].Name; got != "old_name" || !strings.Contains(m.msg, "another session") {
+		t.Fatalf("a refused name: the session is %q, the status row says %q", got, m.msg)
+	}
+
+	calls = nil
+	fire(m, flagSession(proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Flagged: true}})(m)) // "Remove Flag", taken off by a script since
+
+	if want := []string{`session.flag {"flagged":false,"id":"s1"}`}; !slices.Equal(calls, want) || m.sessions[0].Flagged {
+		t.Fatalf("Remove Flag: %q, flagged %v", calls, m.sessions[0].Flagged)
+	}
+
+	calls = nil
+	killThen([]string{"gone", "live"}, "workspace.remove", map[string]string{"path": "/w"})()
+
+	if len(calls) != 3 || !strings.HasPrefix(calls[2], "workspace.remove") {
+		t.Fatalf("a session that ended stops the rest: %q", calls)
+	}
+}
+
 // TestMoveHostAsks: a move to a host asks the daemon first. What refuses it
 // is shown and nothing moves; what it costs is asked about; a move that
 // meets nothing goes ahead at once.

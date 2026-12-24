@@ -603,7 +603,13 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 			key:   "p:" + path,
 			left:  []seg{sg(pgMargin+pad(ansi.Truncate(filepath.Base(rest), 16, "…"), 18, false), bold), sg(ansi.Truncate(short, max(w-2-18-12, 10), "…"), dim)},
 			right: []seg{sg(strconv.Itoa(len(ss))+" ", dim)},
-			act:   func(m *Model) tea.Cmd { return m.switchWorkspace(path) },
+			act: func(m *Model) tea.Cmd {
+				if path == m.ws { // under the page already
+					return m.closePage()
+				}
+
+				return tea.Batch(m.switchWorkspace(path), m.refreshGit(), m.fetchScreen())
+			},
 		})
 
 		for _, s := range ss {
@@ -741,17 +747,25 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 }
 
 // mouse is a click on a machine, which shows it, or on a row, which does its
-// ⏎ as in Sessions; a right click opens the menu.
+// ⏎ as in Sessions; a right click opens the menu of either.
 func (mp *machinesPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
-	if c, ok := msg.(tea.MouseClickMsg); ok && c.Button == tea.MouseRight {
-		return mp.more(m, x, y)
+	c, menu := msg.(tea.MouseClickMsg)
+	if menu = menu && c.Button == tea.MouseRight; menu {
+		c.Button = tea.MouseLeft
+		msg = c
 	}
 
 	run, onRow := mp.press(m, msg, x, y)
 
+	if run != nil {
+		if cmd := run(m); !menu || m.modal != nil { // + add has opened a box of its own
+			return cmd
+		}
+	}
+
 	switch {
-	case run != nil:
-		return run(m)
+	case menu:
+		return mp.more(m, x, y)
 	case onRow:
 		return mp.act(m, mp.rows(m, m.mainW()))
 	}

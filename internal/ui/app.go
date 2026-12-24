@@ -1053,7 +1053,7 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 	return m.menuOf(menuGroups(
 		[]item{
 			{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
-			{label: flagLabel(*s), run: func(m *Model) tea.Cmd { return m.flagSession(id) }},
+			{label: flagLabel(*s), run: flagSession(*s)},
 		},
 		append(end,
 			item{label: "Kill Session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},
@@ -1373,7 +1373,6 @@ func (m *Model) showsSession() bool { return m.sess != "" && !m.preview }
 
 // Update owns every message: keys and mouse, the daemon's events, and what
 // the commands it started send back.
-// Update handles msg, then starts a text effect on whatever it changed.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseMsg, tea.PasteMsg: // someone is looking: git is read every tick again
@@ -2001,6 +2000,7 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		}
 
 		cmd = in.Update(msg)
+
 		m.pv.refind(m)
 
 	case m.focus == onMain && m.showsPreview() && m.pv.editable():
@@ -3721,7 +3721,7 @@ func commandID(label string) string {
 
 // renamedCommands are the ids of renamed commands, old to new, so a binding
 // to the old one keeps working.
-var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "view.showUsage": "view.openUsage", "view.showMachines": "view.openMachines", "view.toggleSidebars": "view.toggleSidebar", "view.showExplorer": "view.showFiles", "view.showSourceControl": "view.showChanges", "git.stageAllMergeChanges": "git.stageAllConflicts", "agents.goToAgentOrWorktree": "sessions.goToSession", "agents.goToNextAlarm": "sessions.goToNextWaiting"}
+var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "git.commitSync": "git.commitPush", "git.publishBranch": "git.sync", "view.showUsage": "view.openUsage", "view.showMachines": "view.openMachines", "view.toggleSidebars": "view.toggleSidebar", "view.showExplorer": "view.showFiles", "view.showSourceControl": "view.showChanges", "git.stageAllMergeChanges": "git.stageAllConflicts", "agents.goToAgentOrWorktree": "sessions.goToSession", "agents.goToNextAlarm": "sessions.goToNextWaiting"}
 
 // runCommand runs the command [keys] names; "" is a key unbound on purpose.
 func (m *Model) runCommand(id string) tea.Cmd {

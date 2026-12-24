@@ -300,3 +300,70 @@ func TestNewSessionOnMachine(t *testing.T) {
 		t.Fatalf("the palette from the picker: %+v", m.modal)
 	}
 }
+
+// TestMachinesClicks: the right button's menu is of the row under the pointer
+// and of the machine named there, and ⏎ on a project asks for its session's
+// screen, or closes the page over the one already open.
+func TestMachinesClicks(t *testing.T) {
+	m := machinesModel(t)
+	zeta := "box:/home/b/zeta"
+	m.wss = append(m.wss, proto.Workspace{Path: zeta, Project: zeta, Branch: "main", Main: true})
+	m.openMachines("box")
+	checkWidths(t, m)
+
+	right := func(at func(h pageHit) bool) *modal {
+		t.Helper()
+
+		i := slices.IndexFunc(m.mp.hits, at)
+		if i < 0 {
+			t.Fatalf("nothing to click in %+v", m.mp.hits)
+		}
+
+		m.modal = nil
+		click(m, m.mainX()+m.mp.hits[i].x0+3, m.mainY()+m.mp.hits[i].y, tea.MouseRight)
+
+		if m.modal == nil {
+			t.Fatal("no menu")
+		}
+
+		return m.modal
+	}
+
+	right(func(h pageHit) bool { return h.key == "p:"+zeta }).items[0].run(m)
+
+	if m.modal.title != "New session in zeta" {
+		t.Fatalf("New Session… over zeta: %q", m.modal.title)
+	}
+
+	names := 0 // This Machine, box, beast
+	menu := right(func(h pageHit) bool {
+		names += b2i(h.run != nil)
+		return names == 3
+	})
+
+	if m.mp.host != "beast" || menu.items[0].label != "Reconnect" {
+		t.Fatalf("over beast: the menu of %q starts with %q", m.mp.host, menu.items[0].label)
+	}
+
+	m.modal = nil
+	other := addProject(t, m, "main", "o1")
+	m.openMachines("")
+	checkWidths(t, m)
+
+	m.mp.sel = "p:" + other
+	press(m, "enter")
+
+	if m.ws != other || m.sess != "o1" || !m.term.fetching {
+		t.Fatalf("⏎ on a project: in %s, session %q, its screen asked for %v", m.ws, m.sess, m.term.fetching)
+	}
+
+	m.openMachines("")
+	checkWidths(t, m)
+
+	m.mp.sel = "p:" + other
+	press(m, "enter")
+
+	if m.pv.page() || !m.showsSession() {
+		t.Fatalf("⏎ on the project already open leaves %q", m.pv.kind)
+	}
+}

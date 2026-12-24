@@ -534,9 +534,9 @@ hover and the clicks.
 [Pages](#pages)), at most `pgMaxW` wide, _This Machine_ first with no host yet
 since it is where one is added.
 
-- The strip on top (`strip`): every machine by its state's glyph and how many
-  sessions it has, then `+ add`, on as many rows as they take; `←` `→` or a
-  click shows one.
+- The strip on top (`strip`): every machine by name, `×` before one out of
+  reach and `…` before one connecting, then `+ add`, on as many rows as they
+  take; `←` `→` or a click shows one.
 - The machine shown: its system, pando version and sessions, then its projects, the busiest first (`machineProjects`), each
   with its sessions under it (`sessionsByProject`; `⏎` switches to one), and
   `+ Add Project…` on a host. One not reached says why over them (`reason`:
@@ -558,4 +558,5 @@ last used first (`categories()`). A setting that is on is checked (✓).
 `commandID` turns a label into its `[keys]` id: "Git: Checkout to…" →
 `git.checkoutTo`. Renaming a label changes the id and silently breaks user
 bindings ([06-config.md](06-config.md#keys), [09-keys.md](09-keys.md)):
-`renamedCommands` maps the old id to the new one (`git.switchBranch`).
+`renamedCommands` maps the old ids to the new ones (`git.switchBranch`), and
+`runCommand` the views' old names (`explorer.`, `agents.`).

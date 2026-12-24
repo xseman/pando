@@ -634,6 +634,43 @@ func TestSessionsSelectionSinks(t *testing.T) {
 	}
 }
 
+// TestSessionsLastMoreGone keeps a row selected as the last project under the
+// caption, the row selected, is removed.
+func TestSessionsLastMoreGone(t *testing.T) {
+	m := testModelSized(t, 100, 30)
+	addProject(t, m, "main")
+	showView(m, viewAgents)
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agMore })
+
+	st := m.st
+	st.Projects = st.Projects[:1]
+	m.Update(stateMsg(st))
+
+	if r := m.ag.selected(m); r == nil {
+		t.Fatalf("row %d of %d is selected", m.ag.l.sel, len(m.ag.rows(m)))
+	}
+}
+
+// TestPinKeepsHostPins pins a project here and keeps the pin of one on a
+// machine, which no list here has.
+func TestPinKeepsHostPins(t *testing.T) {
+	m := machinesModel(t)
+	there := m.wss[len(m.wss)-1].Path
+	m.togglePin(there)
+	m.togglePin(m.ws)
+
+	if want := []string{there, m.ws}; !slices.Equal(m.st.Pinned, want) {
+		t.Fatalf("pinned %q, want %q", m.st.Pinned, want)
+	}
+
+	m.st.Settings.Hosts = nil // the machine was removed
+	m.togglePin(m.ws)
+
+	if len(m.st.Pinned) != 0 {
+		t.Fatalf("still pinned: %q", m.st.Pinned)
+	}
+}
+
 // TestSessionsSinkScrolls puts every project but the selected one's to
 // sleep in one update: they sink under the caption, and the tree scrolls to
 // the selection, which stays on its session.

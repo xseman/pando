@@ -561,7 +561,7 @@ func fireAll(m *Model, cmd tea.Cmd) {
 	}
 
 	msg := cmd()
-	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice {
+	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeFor[tea.Cmd]() {
 		for i := range v.Len() {
 			c, _ := v.Index(i).Interface().(tea.Cmd)
 			fireAll(m, c)
@@ -654,6 +654,7 @@ func TestExplorerMultiSelect(t *testing.T) {
 func TestOpenFilesFollowMoves(t *testing.T) {
 	m, path := editorModel(t, "docs/a.txt", "aaa\n")
 	at := func(names ...string) string { return filepath.Join(append([]string{m.ws}, names...)...) }
+
 	press(m, "X")
 	fire(m, m.splitEditor(sideRight))
 

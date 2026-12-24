@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -3677,6 +3678,24 @@ func TestSpacesMode(t *testing.T) {
 
 		if l := ansi.Strip(m.ag.lines(m, 50, m.bodyH(viewAgents))[i]); strings.Contains(l, "·") {
 			t.Fatalf("mode %q says nothing: %q", mode, l)
+		}
+	}
+}
+
+// TestRenamedCommands keeps a key bound to a renamed command's old id on a
+// command there is.
+func TestRenamedCommands(t *testing.T) {
+	m := gitModel(t)
+	m.st.Settings.Usage, m.usage.Accounts = true, []proto.Account{{Agent: "claude"}}
+
+	var ids []string
+	for _, it := range m.commands() {
+		ids = append(ids, commandID(it.label))
+	}
+
+	for _, was := range append(slices.Collect(maps.Keys(renamedCommands)), "git.commitSync", "git.publishBranch") {
+		if is := renamedCommands[was]; !slices.Contains(ids, is) {
+			t.Errorf("%s leads to %q", was, is)
 		}
 	}
 }

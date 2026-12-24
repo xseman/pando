@@ -825,7 +825,8 @@ func (m *Model) togglePin(id string) tea.Cmd {
 	m.ag.kept = nil // asked for: it moves now
 
 	pins := slices.DeleteFunc(append([]string{}, m.st.Pinned...), func(p string) bool { // not nil: null would keep the list saved before
-		return p == id || !slices.Contains(m.st.Projects, p)
+		host, _ := proto.SplitHost(p) // a host's projects are in no list here
+		return p == id || host == "" && !slices.Contains(m.st.Projects, p) || host != "" && !slices.Contains(m.st.Settings.Hosts, host)
 	})
 	if !slices.Contains(m.st.Pinned, id) {
 		pins = append(pins, id)
@@ -1526,9 +1527,11 @@ func (a *agents) follow(m *Model, r *agRow) {
 		i = slices.IndexFunc(rows, func(o agRow) bool { return o.kind == agMore })
 	}
 
-	if i >= 0 {
-		a.l.sel = i
+	if i < 0 { // agMore itself is gone, its last project with it
+		i = max(min(a.l.sel, len(rows)-1), 0)
 	}
+
+	a.l.sel = i
 }
 
 // step moves the selection by d rows and walks on over the blank separators
@@ -1622,7 +1625,7 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "f":
 		if r != nil && r.kind == agSession {
-			return m.flagSession(r.s.ID)
+			return flagSession(r.s)(m)
 		}
 
 	case "r":
@@ -2581,7 +2584,8 @@ func killedText(n int) string {
 func killThen(ids []string, method string, params any) tea.Cmd {
 	return func() tea.Msg {
 		for _, id := range ids {
-			if err := proto.Call("session.kill", map[string]string{"id": id}, nil); err != nil {
+			err := proto.Call("session.kill", map[string]string{"id": id}, nil)
+			if err != nil && !strings.HasPrefix(err.Error(), proto.ErrUnknownSession) { // one that ended meanwhile is what was asked for
 				return flashMsg{"session.kill: " + err.Error(), true}
 			}
 		}
@@ -2646,7 +2650,7 @@ func (a *agents) items(m *Model) []item {
 
 		row = append(row,
 			item{label: "Rename Session…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
-			item{label: flagLabel(r.s), hint: "f", run: func(m *Model) tea.Cmd { return m.flagSession(id) }})
+			item{label: flagLabel(r.s), hint: "f", run: flagSession(r.s)})
 		if canSleep(r.s) {
 			row = append(row, item{label: "Sleep Session", hint: "z", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 		}
@@ -3583,7 +3587,7 @@ func (m *Model) sessionMenu(id string) tea.Cmd {
 
 	top := []item{{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }}}
 	if s := m.session(id); s != nil {
-		top = append(top, item{label: flagLabel(*s), run: func(m *Model) tea.Cmd { return m.flagSession(id) }})
+		top = append(top, item{label: flagLabel(*s), run: flagSession(*s)})
 	}
 
 	if m.canMove(m.session(id)) {
@@ -3656,17 +3660,17 @@ func flagLabel(s proto.Session) string {
 	return "Flag to Come Back To"
 }
 
-// flagSession puts session id's flag on, or takes it off: a flagged session
-// keeps its tint until then, opened or not.
-func (m *Model) flagSession(id string) tea.Cmd {
-	s := m.session(id)
-	if s == nil {
-		return nil
+// flagSession puts s's flag on, or takes it off, as flagLabel says, whatever a
+// script did to it since: a flagged session keeps its tint until then, opened
+// or not.
+func flagSession(s proto.Session) func(m *Model) tea.Cmd {
+	return func(m *Model) tea.Cmd {
+		if now := m.session(s.ID); now != nil {
+			now.Flagged = !s.Flagged // at once; the daemon's list follows
+		}
+
+		return do("session.flag", map[string]any{"id": s.ID, "flagged": !s.Flagged})
 	}
-
-	s.Flagged = !s.Flagged // at once; the daemon's list follows
-
-	return do("session.flag", map[string]any{"id": id, "flagged": s.Flagged})
 }
 
 // renameSession names a session's tab; an empty name goes back to naming it by
@@ -3682,7 +3686,7 @@ func (m *Model) renameSession(id string) tea.Cmd {
 			s.Name = v // at once; the daemon's list follows
 		}
 
-		return do("session.rename", map[string]string{"id": id, "name": v})
+		return tea.Sequence(do("session.rename", map[string]string{"id": id, "name": v}), loadSessions()) // one refused goes back
 	})
 
 	return nil
