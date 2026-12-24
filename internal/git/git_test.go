@@ -61,12 +61,6 @@ func TestParseStatus(t *testing.T) {
 		t.Errorf("conflicts = %+v", s.Conflicts)
 	}
 
-	for xy, want := range map[string]string{"UU": "both modified", "DU": "deleted by us", "UD": "deleted by them", "AA": "both added", "DD": "both deleted", "AU": "added by us", "UA": "added by them"} {
-		if got := ConflictText(xy); got != want {
-			t.Errorf("ConflictText(%s) = %q", xy, got)
-		}
-	}
-
 	if b := parseStatus("## No commits yet on dev\x00").Branch; b != "dev" {
 		t.Errorf("unborn branch = %q", b)
 	}
@@ -906,12 +900,6 @@ const (
 		"\\ No newline at end of file\n"
 )
 
-// conflictTexts is every string ConflictText is allowed to return.
-var conflictTexts = []string{
-	"both modified", "both added", "both deleted", "added by us",
-	"added by them", "deleted by us", "deleted by them", "conflict",
-}
-
 // checkEntry asserts what every entry parseStatus returns has to hold: a
 // caller joins Path onto the repository root and hands it to git, or to
 // os.RemoveAll, so an empty or invented path is a bug.
@@ -1007,29 +995,6 @@ func FuzzParseStatus(f *testing.F) {
 
 		if s.Upstream != "" && !strings.Contains(raw, s.Upstream) {
 			t.Fatalf("invented upstream %q from %q", s.Upstream, raw)
-		}
-	})
-}
-
-// FuzzConflictText checks the tooltip text is total: one clean line for any
-// pair, whatever git or a broken parse hands it.
-func FuzzConflictText(f *testing.F) {
-	for _, xy := range []string{
-		"UU", "AA", "DD", "AU", "UA", "DU", "UD", "", "M ", " M", "??",
-		"uu", "UUU", "U", "U\x00", "U\n", "\xff\xfe", "A -> B",
-	} {
-		f.Add(xy)
-	}
-
-	f.Fuzz(func(t *testing.T, xy string) {
-		got := ConflictText(xy)
-		switch {
-		case !slices.Contains(conflictTexts, got):
-			t.Fatalf("ConflictText(%q) = %q, not one of %v", xy, got, conflictTexts)
-		case len(xy) != 2 && got != "conflict":
-			t.Fatalf("ConflictText(%q) = %q, want the generic text", xy, got)
-		case strings.ContainsAny(got, "\n\x00") || strings.TrimSpace(got) != got:
-			t.Fatalf("ConflictText(%q) = %q: the tooltip is one clean line", xy, got)
 		}
 	})
 }

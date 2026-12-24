@@ -172,7 +172,6 @@ func fetchModel(t *testing.T, groups int) *fetchLab {
 	}
 	m.sessions = []proto.Session{sess("s1"), sess("s2"), sess("s3"), sess("s4"), termSession(m.ws, "t1"), termSession(m.ws, "t2")}
 	m.st.Settings.TermOpen = true
-	m.st.Settings.GitDeco = false
 	m.tv.id = "t1"
 	m.sess, m.focus = "s1", onMain
 	m.sessTabs = map[string][]string{m.ws: {"s1"}}

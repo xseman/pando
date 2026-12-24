@@ -46,7 +46,7 @@ type palette struct {
 	tabBorder                                                                                                  color.Color // tab.border, a shade stronger for a terminal
 	panelBorder                                                                                                color.Color // panel_borders' frames and the dividers between columns, as soft as Claude Code's prompt rules
 	sashHover                                                                                                  color.Color // VS Code's sash.hoverBorder: a divider under a resting pointer, a shade off the accent it drags in; also the focused commit message box's frame and a GitHub comment's
-	whitespace                                                                                                 color.Color // VS Code's editorWhitespace.foreground: the · and → of render_whitespace; the inactive indent guides of the Explorer and the editor too, tree.inactiveIndentGuidesStroke's shade
+	whitespace                                                                                                 color.Color // VS Code's editorWhitespace.foreground: the · and → in a selection; the inactive indent guides of the Explorer and the editor too, tree.inactiveIndentGuidesStroke's shade
 	indentGuide                                                                                                color.Color // VS Code's tree.indentGuidesStroke: the Explorer's active indent guide, the one around the selection, and the editor's around the cursor
 	mdCode, mdCodeBg                                                                                           color.Color // code in rendered Markdown: inline code's text, glow's salmon, and the background of it and of code blocks
 	lineNumber, lineNumberActive                                                                               color.Color // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
@@ -161,9 +161,6 @@ var (
 
 	// themeNames is the Settings cycle order; "vscode" follows the terminal background.
 	themeNames = []string{"vscode", "vscode-dark", "vscode-light", "terminal"}
-
-	// blankModes is the Settings cycle order of render_whitespace, VS Code's.
-	blankModes = []string{"none", "boundary", "selection", "trailing", "all"}
 
 	pal       = vscodeDark
 	iconsNerd bool   // glyphs from a Nerd Font

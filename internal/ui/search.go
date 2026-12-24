@@ -672,7 +672,7 @@ func (s *searchView) lines(m *Model, w, h int) []string {
 		out = append(out, s.inputRow(m, &s.include, w, "include"), s.inputRow(m, &s.exclude, w, "exclude"))
 	}
 
-	out = append(out, s.summary(m, w), row(w, nil, []seg{sg(" "+strings.Repeat("─", max(w-2, 0)), fg(pal.inputBorder))}))
+	out = append(out, s.summary(w), row(w, nil, []seg{sg(" "+strings.Repeat("─", max(w-2, 0)), fg(pal.inputBorder))}))
 
 	switch y, x := m.hoverRow(viewSearch), m.mouseCol(viewSearch); {
 	case y == srRuleY && x >= w-3:
@@ -774,7 +774,7 @@ func (s *searchView) matches() int {
 	return n
 }
 
-func (s *searchView) summary(m *Model, w int) string {
+func (s *searchView) summary(w int) string {
 	n := s.matches()
 	text, st := "", dim
 

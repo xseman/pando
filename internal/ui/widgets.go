@@ -1359,7 +1359,6 @@ type modal struct {
 	lineQuery bool // a trailing ":12:5" is a position, not part of the match
 	submit    func(m *Model, value string) tea.Cmd
 	keep      bool
-	tree      bool // group picker results under their directory
 	// prefix starts every query of a picker that lists one kind of thing, "@"
 	// for symbols; "@:" after it groups the items under their group, as VS
 	// Code's quick access does.
@@ -1368,9 +1367,6 @@ type modal struct {
 	move     func(m *Model)                   // after the selection moved
 	cancel   func(m *Model)                   // closed without choosing
 	complete func(v string) []string          // a prompt's suggestions for what is typed: the rest shows dimmed, tab or → takes it
-	views    bool                             // offer ^t through quickViews, quick open's
-	treeable bool                             // the tree among them
-	fileView int                              // the quickViews one shown
 	// tabs are a picker's kinds, drawn in place of the title: tab and
 	// shift+tab or a click go to another through setTab. Quick open's.
 	tabs   []string
@@ -2006,7 +2002,7 @@ func (md *modal) refilter() {
 	}
 
 	switch {
-	case q != "" && (md.prefix != "" || md.tree):
+	case q != "" && md.prefix != "":
 		slices.SortFunc(hits, byScore)
 	case q != "":
 		// A query ranks within each group and orders the groups by their best
@@ -2031,19 +2027,6 @@ func (md *modal) refilter() {
 		}
 
 		slices.SortFunc(hits, func(a, b match) int { return cmp.Or(cmp.Compare(groups[a.g].rank, groups[b.g].rank), byScore(a, b)) })
-
-	case md.tree: // browsing: alphabetical, like a file tree; a group first, in its own order
-		slices.SortStableFunc(hits, func(a, b match) int {
-			ia, ib := &md.items[a.i], &md.items[b.i]
-			switch {
-			case ia.group != ib.group:
-				return cmp.Compare(ib.group, ia.group) // "recently opened" before "files"
-			case ia.group == recentGroup:
-				return 0
-			}
-
-			return compareFold(ia.label, ib.label)
-		})
 	}
 
 	// Where groups are capped, the always rows filed under a group (All's
@@ -2108,40 +2091,6 @@ func (md *modal) refilter() {
 			}
 
 			md.disp = append(md.disp, it)
-		}
-
-	case md.tree:
-		groups := map[string][]item{}
-
-		var order []string // directories by their best match
-
-		for _, h := range hits {
-			it := md.items[h.i]
-			if it.group == recentGroup { // a few files, listed whole rather than by directory
-				if len(md.disp) == 0 {
-					md.disp = append(md.disp, item{label: recentGroup, sep: true})
-				}
-
-				md.disp = append(md.disp, it)
-
-				continue
-			}
-
-			dir := filepath.Dir(it.label)
-			if _, ok := groups[dir]; !ok {
-				order = append(order, dir)
-			}
-
-			groups[dir] = append(groups[dir], item{label: "  " + filepath.Base(it.label), hint: it.hint, run: it.run, file: it.label})
-		}
-
-		if len(md.disp) > 0 && len(order) > 0 { // after the recent files
-			md.disp = append(md.disp, item{}, item{label: "files", sep: true})
-		}
-
-		for _, dir := range order {
-			md.disp = append(md.disp, item{label: dir + "/"})
-			md.disp = append(md.disp, groups[dir]...)
 		}
 
 	default:
@@ -2225,22 +2174,6 @@ type match struct{ i, score, g int }
 type matchGroup struct {
 	name                           string
 	count, best, bestAt, rank, cap int
-}
-
-// compareFold is strings.Compare of a and b lowered, without lowering a
-// copy of either where both are ASCII.
-func compareFold(a, b string) int {
-	if !isASCII(a) || !isASCII(b) {
-		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
-	}
-
-	for i := range min(len(a), len(b)) {
-		if c := cmp.Compare(lowerASCII(a[i]), lowerASCII(b[i])); c != 0 {
-			return c
-		}
-	}
-
-	return cmp.Compare(len(a), len(b))
 }
 
 // more is a capped group's last row: how many rows it leaves out, and ⏎
@@ -2455,57 +2388,6 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	return max(x, x0), max(y, 0), w, h, rows
 }
 
-// toggle is the view switch at the right end of the title row: ^t and the
-// views the tab offers, the one shown lit.
-func (md *modal) toggle() (segs []seg, width int) {
-	if !md.views {
-		return nil, 0
-	}
-
-	segs = []seg{sg(" ^t ", dim)}
-
-	for i, v := range quickViews {
-		switch {
-		case i == qvTree && !md.treeable:
-			continue
-		case i > 0:
-			segs = append(segs, sg("·", dim))
-		}
-
-		segs = append(segs, sg(v, ifElse(i == md.shownView(), fg(pal.headerAccent), dim)))
-	}
-
-	segs = append(segs, sg(" ", dim))
-	for _, s := range segs {
-		width += ansi.StringWidth(s.s)
-	}
-
-	return segs, width
-}
-
-// shownView is the view the rows are in: the tree where the tab has none is
-// the name view.
-func (md *modal) shownView() int {
-	if md.fileView == qvTree && !md.treeable {
-		return qvName
-	}
-
-	return md.fileView
-}
-
-// cycleView is ^t: the next view the tab offers, kept in the settings.
-func (md *modal) cycleView(m *Model) tea.Cmd {
-	md.fileView = (md.shownView() + 1) % len(quickViews)
-	if md.fileView == qvTree && !md.treeable {
-		md.fileView = 0
-	}
-
-	md.tree = md.fileView == qvTree
-	md.refilter()
-
-	return m.setSettings(map[string]any{"quick_open_view": quickViews[md.fileView]})
-}
-
 // label is a row's label, marked where the query matched it; a file's has
 // its icon after any indent, and in the name view its name before its folder.
 func (md *modal) label(dst []seg, it *item, st, note lipgloss.Style) []seg {
@@ -2528,18 +2410,8 @@ func (md *modal) label(dst []seg, it *item, st, note lipgloss.Style) []seg {
 	icon := iconSeg(it.file, false, false)
 
 	slash := strings.LastIndexByte(it.label, '/')
-	if md.shownView() != qvName || slash < 0 {
-		in := len(it.label) - len(strings.TrimLeft(it.label, " ")) // a tree's file sits under its folder
-
-		var after []int
-
-		for _, h := range hits {
-			if h >= in {
-				after = append(after, h-in)
-			}
-		}
-
-		return appendMarked(append(dst, sg(it.label[:in], st), icon), it.label[in:], after, st)
+	if slash < 0 {
+		return appendMarked(append(dst, icon), it.label, hits, st)
 	}
 
 	var inDir, inName []int
@@ -2559,10 +2431,10 @@ func (md *modal) label(dst []seg, it *item, st, note lipgloss.Style) []seg {
 
 // boxKey is what a list box's rows hang on.
 type boxKey struct {
-	gen, sel, top, pos, x, y, w, rows, tab, view, look int
-	in, title, note, hints                             string
-	selected, views, treeable                          bool
-	anchor                                             int
+	gen, sel, top, pos, x, y, w, rows, tab, look int
+	in, title, note, hints                       string
+	selected                                     bool
+	anchor                                       int
 }
 
 // drawnBox is a box's rows as drawn, its caret taken out and where it was.
@@ -2581,8 +2453,8 @@ func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
 		x, y, w, _, rows := md.rect(m)
 
 		return boxKey{
-			md.gen, md.l.sel, md.l.top, md.input.Position(), x, y, w, rows, md.tab, md.fileView, lookGen,
-			md.input.Value(), md.title, md.note, md.hints, md.input.selected, md.views, md.treeable,
+			md.gen, md.l.sel, md.l.top, md.input.Position(), x, y, w, rows, md.tab, lookGen,
+			md.input.Value(), md.title, md.note, md.hints, md.input.selected,
 			md.input.anchor,
 		}
 	}
@@ -2647,17 +2519,10 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 		title = md.tabsDrawn.s
 	}
 
-	var rb strings.Builder
-
-	segs, tw := md.toggle()
-	for _, s := range segs {
-		rb.WriteString(s.st.Render(s.s))
-	}
-
-	right := rb.String()
-	// Before the view switch: Text's count, left out where it would cut the tabs.
-	if nw := ansi.StringWidth(md.note) + 2; md.note != "" && (md.tabs == nil || ansi.StringWidth(title)+tw+nw <= iw) {
-		right, tw = dim.Render(" "+md.note+" ")+right, tw+nw
+	right, tw := "", 0
+	// Text's count, left out where it would cut the tabs.
+	if nw := ansi.StringWidth(md.note) + 2; md.note != "" && (md.tabs == nil || ansi.StringWidth(title)+nw <= iw) {
+		right, tw = dim.Render(" "+md.note+" "), nw
 	}
 
 	title = ansi.Truncate(title, max(iw-tw, 0), "…")
@@ -2728,7 +2593,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 			return row(rw, bg, left, right...)
 		}
 
-		k := boxRowKey{it.label, it.hint, it.inline, it.file, ifElse(it.words, md.input.Value(), md.pattern), rw, md.shownView(), lookGen, i == md.l.sel, it.run != nil, it.always, it.words}
+		k := boxRowKey{it.label, it.hint, it.inline, it.file, ifElse(it.words, md.input.Value(), md.pattern), rw, lookGen, i == md.l.sel, it.run != nil, it.always, it.words}
 
 		return md.rowsDrawn.get(k, func() string { return md.itemRow(&it, k.sel, rw) })
 	}) {
@@ -2758,7 +2623,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 // boxRowKey is what an item's row in a box hangs on.
 type boxRowKey struct {
 	label, hint, inline, file, pattern string
-	rw, view, look                     int
+	rw, look                           int
 	sel, runs, always, words           bool
 }
 
@@ -2884,18 +2749,8 @@ func (md *modal) labelParts(dst []part, it *item, r *roles, lit bool) []part {
 	}
 
 	slash := strings.LastIndexByte(it.label, '/')
-	if md.shownView() != qvName || slash < 0 {
-		in := len(it.label) - len(strings.TrimLeft(it.label, " ")) // a tree's file sits under its folder
-
-		var after []int
-
-		for _, h := range hits {
-			if h >= in {
-				after = append(after, h-in)
-			}
-		}
-
-		return appendHitParts(append(dst, part{it.label[:in], r.st}, icon), it.label[in:], after, r.st, r.hi)
+	if slash < 0 {
+		return appendHitParts(append(dst, icon), it.label, hits, r.st, r.hi)
 	}
 
 	var inDir, inName []int
@@ -3197,11 +3052,6 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		return nil
 
-	case "ctrl+t":
-		if md.views {
-			return md.cycleView(m)
-		}
-
 	case "enter":
 		if md.submit != nil {
 			m.modal = nil
@@ -3402,10 +3252,6 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		if !inside {
 			md.dismiss(m)
 			return nil
-		}
-
-		if _, tw := md.toggle(); tw > 0 && mo.Y == y && mo.X >= x+w-1-tw && mo.X < x+w-1 {
-			return md.cycleView(m)
 		}
 
 		if _, xs := choices(md.tabs, md.tab, true); mo.Y == y { // a tab in the title row, after "╭ "

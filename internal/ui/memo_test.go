@@ -82,10 +82,6 @@ func TestFrameMemos(t *testing.T) {
 
 					m.Update(tea.MouseWheelMsg{X: a.x + a.w/2, Y: a.y + a.h/2, Button: []tea.MouseButton{tea.MouseWheelDown, tea.MouseWheelUp}[rng.IntN(2)]})
 
-				case r < 20:
-					m.st.Settings.Blanks = []string{"none", "all", "boundary", "selection", "trailing"}[rng.IntN(5)]
-					op = "blanks " + m.st.Settings.Blanks
-
 				case r < 21:
 					line := min(m.pv.top+rng.IntN(20), max(len(m.pv.plain)-1, 0)) // in view
 					m.diags[m.pv.diagPath()] = []lsp.Diagnostic{{Line: line, Col: 1, EndLine: line, EndCol: 4, Severity: 1 + rng.IntN(2), Message: "m"}}

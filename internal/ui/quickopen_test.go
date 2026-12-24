@@ -55,8 +55,8 @@ func TestQuickOpenTabs(t *testing.T) {
 
 	press(m, "tab")
 
-	if out := checkWidths(t, m); m.modal.tab != qoFiles || !strings.Contains(out, "^t path·name·tree") {
-		t.Fatalf("tab to Files, with its view switch: tab %d\n%s", m.modal.tab, out)
+	if out := checkWidths(t, m); m.modal.tab != qoFiles || !strings.Contains(out, "x.go  src/deep") {
+		t.Fatalf("tab to Files: tab %d\n%s", m.modal.tab, out)
 	}
 
 	press(m, "tab")
@@ -87,7 +87,7 @@ func TestQuickOpenTabs(t *testing.T) {
 
 	m.Update(tea.WindowSizeMsg{Width: 36, Height: 20})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "Files… ^t path·name·tree") {
+	if out := checkWidths(t, m); !strings.Contains(out, "╭  All  Files  Sessions  Text  A…╮") {
 		t.Fatalf("tabs cut short on the right in a narrow box:\n%s", out)
 	}
 }
@@ -149,7 +149,7 @@ func TestQuickOpenAll(t *testing.T) {
 
 // A narrow box keeps its tabs whole: Text's count is what gives way.
 func TestQuickOpenNarrowCount(t *testing.T) {
-	m := testModelSized(t, 90, 30)
+	m := testModelSized(t, 50, 30)
 	mustWrite(t, filepath.Join(m.ws, "b.txt"), "needle needle\n")
 	m.quickOpen(indexMsg{ws: m.ws, files: []string{"b.txt"}}, qoText)
 	typeQuick(m, "needle")
@@ -192,8 +192,8 @@ func TestQuickOpenText(t *testing.T) {
 
 	press(m, "shift+tab", "shift+tab")
 
-	if out := checkWidths(t, m); !strings.Contains(out, "3 in 2 files  ^t path·name ") {
-		t.Fatalf("Text counts before its view switch:\n%s", out)
+	if out := checkWidths(t, m); !strings.Contains(out, " 3 in 2 files ╮") {
+		t.Fatalf("Text counts at the right of the title:\n%s", out)
 	}
 
 	if lit := renderText(plain.Foreground(pal.highlightFg).Bold(true), "needle"); !strings.Contains(m.View().Content, lit) {
@@ -673,28 +673,15 @@ func TestQuickOpenChanged(t *testing.T) {
 	}
 }
 
-// ^t walks the views: the name before its folder, the path, the tree where
-// the tab has one; ">" goes to the commands, and ^⇧p too.
-func TestQuickOpenViews(t *testing.T) {
+// A file shows by its name, its folder after it; ">" goes to the commands,
+// and ^⇧p too.
+func TestQuickOpenNames(t *testing.T) {
 	m := testModelSized(t, 120, 30)
-	m.st.Settings.QuickView = "name"
 	m.quickOpen(indexMsg{ws: m.ws, files: []string{"src/deep/x.go"}}, qoAll)
 	press(m, "x")
 
-	if out := checkWidths(t, m); !strings.Contains(out, "x.go  src/deep") || !strings.Contains(out, "^t path·name ") || !strings.Contains(out, "╰─ ⏎ open  ⇥ tab  alt+⏎ Search") {
-		t.Fatalf("the name view, its switch and the keys:\n%s", out)
-	}
-
-	press(m, "ctrl+t")
-
-	if out := checkWidths(t, m); m.modal.fileView != qvPath || !strings.Contains(out, "src/deep/x.go") {
-		t.Fatalf("on to the path: %d\n%s", m.modal.fileView, out)
-	}
-
-	press(m, "ctrl+t") // All has no tree: back to the name
-
-	if m.modal.fileView != qvName {
-		t.Fatalf("All skips the tree: %d", m.modal.fileView)
+	if out := checkWidths(t, m); !strings.Contains(out, "x.go  src/deep") || !strings.Contains(out, "╰─ ⏎ open  ⇥ tab  alt+⏎ Search") {
+		t.Fatalf("the name, its folder and the keys:\n%s", out)
 	}
 
 	press(m, "ctrl+u", ">", "s", "p")

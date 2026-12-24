@@ -55,48 +55,37 @@ type Event struct {
 
 // Settings live in config.toml; the JSON names are the same as the TOML keys.
 type Settings struct {
-	Hidden    bool    `json:"hidden" toml:"hidden"`
-	ExSort    string  `json:"explorer_sort" toml:"explorer_sort"` // Explorer files by "name" or "type" (extension, then name), folders first
-	Reveal    bool    `json:"auto_reveal" toml:"auto_reveal"`     // Explorer selects the file the editor shows, its folders unfolded
-	Icons     string  `json:"icons" toml:"icons"`                 // "nerd" | "ascii"
-	Width     int     `json:"width" toml:"width"`                 // left sidebar
-	WidthR    int     `json:"width_right" toml:"width_right"`
-	GitDeco   bool    `json:"git_deco" toml:"git_deco"`
-	Left      Columns `json:"left" toml:"left"` // sidebar columns from the screen edge to main; unlisted views dock left
-	Right     Columns `json:"right" toml:"right"`
-	GitTree   bool    `json:"git_tree" toml:"git_tree"`
-	QuickView string  `json:"quick_open_view" toml:"quick_open_view"`     // quick open's files: "path" | "name" (before its folder) | "tree" (in Files)
-	Theme     string  `json:"color_theme" toml:"color_theme"`             // "vscode" (dark or light by background) | "vscode-dark" | "vscode-light" | "terminal"
-	DiffView  string  `json:"diff_view" toml:"diff_view"`                 // "inline" | "split"
-	DiffFull  bool    `json:"diff_full" toml:"diff_full"`                 // a file's diff shows the whole file, not only the changes and three lines around them
-	Borders   bool    `json:"panel_borders" toml:"panel_borders"`         // frame each panel with a titled border
-	TermPos   string  `json:"terminal_position" toml:"terminal_position"` // "bottom" (a panel under the editor) | "left" | "right"
-	TermH     int     `json:"terminal_height" toml:"terminal_height"`     // rows of the bottom panel
-	TermOpen  bool    `json:"terminal_open" toml:"terminal_open"`         // the panel's state for a workspace without one in State.Terminals: the last one set
+	Hidden   bool    `json:"hidden" toml:"hidden"`
+	Icons    string  `json:"icons" toml:"icons"` // "nerd" | "ascii"
+	Width    int     `json:"width" toml:"width"` // left sidebar
+	WidthR   int     `json:"width_right" toml:"width_right"`
+	Left     Columns `json:"left" toml:"left"` // sidebar columns from the screen edge to main; unlisted views dock left
+	Right    Columns `json:"right" toml:"right"`
+	Theme    string  `json:"color_theme" toml:"color_theme"`             // "vscode" (dark or light by background) | "vscode-dark" | "vscode-light" | "terminal"
+	DiffView string  `json:"diff_view" toml:"diff_view"`                 // "inline" | "split"
+	Borders  bool    `json:"panel_borders" toml:"panel_borders"`         // frame each panel with a titled border
+	TermPos  string  `json:"terminal_position" toml:"terminal_position"` // "bottom" (a panel under the editor) | "left" | "right"
+	TermH    int     `json:"terminal_height" toml:"terminal_height"`     // rows of the bottom panel
+	TermOpen bool    `json:"terminal_open" toml:"terminal_open"`         // the panel's state for a workspace without one in State.Terminals: the last one set
 
-	SessHi    string              `json:"session_highlight" toml:"session_highlight"` // a session waiting, done unseen or failed: "tint" its row and tab, pulsing until clicked | "steady" | "off"
-	LSP       map[string][]string `json:"lsp" toml:"lsp"`                             // language to server command
-	Format    map[string][]string `json:"format" toml:"format"`                       // language to formatter command, the file on stdin
-	FmtSave   bool                `json:"format_on_save" toml:"format_on_save"`       // run that formatter when a file is saved
-	Diags     bool                `json:"lsp_diagnostics" toml:"lsp_diagnostics"`     // language servers run as files open and report their problems
-	Crumbs    bool                `json:"breadcrumbs" toml:"breadcrumbs"`             // a file's path under its tab
-	Wrap      bool                `json:"word_wrap" toml:"word_wrap"`                 // editors wrap long lines instead of scrolling them sideways
-	TabSize   int                 `json:"tab_size" toml:"tab_size"`                   // cells a tab takes in editors, and the spaces one indent is with insert_spaces
-	Spaces    bool                `json:"insert_spaces" toml:"insert_spaces"`         // tab indents with tab_size spaces instead of a tab
-	MDWidth   int                 `json:"markdown_width" toml:"markdown_width"`       // most cells rendered Markdown lays out in, margins included; 0 = the panel's width
-	Blanks    string              `json:"render_whitespace" toml:"render_whitespace"` // spaces and tabs drawn as · and →: "none" | "boundary" | "selection" | "trailing" | "all"
-	EdLimit   int                 `json:"editor_limit" toml:"editor_limit"`           // most editor tabs open, the least recently used closing first; 0 = no limit
-	ClaudeBg  bool                `json:"claude_background" toml:"claude_background"` // a claude pando resumes runs as a background session, which outlives a restart
-	Keys      map[string]string   `json:"keys" toml:"keys"`                           // key to command id, "" unbinds; see pando doctor
-	Colors    map[string]string   `json:"colors" toml:"colors"`                       // palette overrides for the active theme, keys in pando doctor
-	Shell     string              `json:"shell" toml:"shell"`                         // the shell a terminal opens, "zsh -l"; "" for the [agents] shell preset, else the login shell
-	Sounds    bool                `json:"sounds" toml:"sounds"`                       // play a sound when a background session finishes or blocks
-	Updates   bool                `json:"update_check" toml:"update_check"`           // ask GitHub once a day whether a newer pando was released
-	Tips      bool                `json:"tooltips" toml:"tooltips"`                   // an icon button the pointer rests on names itself and its key in a box
-	GroupHov  bool                `json:"group_hover" toml:"group_hover"`             // in a split, the editor group under the pointer is framed thin
-	SoundDone string              `json:"sound_done" toml:"sound_done"`               // the files played, "" for the terminal bell
-	SoundReq  string              `json:"sound_request" toml:"sound_request"`
-	Sleep     int                 `json:"sleep_after" toml:"sleep_after"` // minutes an idle session goes unused before it is put to sleep; 0 never
+	SessHi   string              `json:"session_highlight" toml:"session_highlight"` // a session waiting, done unseen or failed: "tint" its row and tab, pulsing until clicked | "steady" | "off"
+	LSP      map[string][]string `json:"lsp" toml:"lsp"`                             // language to server command
+	Format   map[string][]string `json:"format" toml:"format"`                       // language to formatter command, the file on stdin
+	FmtSave  bool                `json:"format_on_save" toml:"format_on_save"`       // run that formatter when a file is saved
+	Diags    bool                `json:"lsp_diagnostics" toml:"lsp_diagnostics"`     // language servers run as files open and report their problems
+	Crumbs   bool                `json:"breadcrumbs" toml:"breadcrumbs"`             // a file's path under its tab
+	Wrap     bool                `json:"word_wrap" toml:"word_wrap"`                 // editors wrap long lines instead of scrolling them sideways
+	TabSize  int                 `json:"tab_size" toml:"tab_size"`                   // cells a tab takes in editors, and the spaces one indent is with insert_spaces
+	Spaces   bool                `json:"insert_spaces" toml:"insert_spaces"`         // tab indents with tab_size spaces instead of a tab
+	MDWidth  int                 `json:"markdown_width" toml:"markdown_width"`       // most cells rendered Markdown lays out in, margins included; 0 = the panel's width
+	ClaudeBg bool                `json:"claude_background" toml:"claude_background"` // a claude pando resumes runs as a background session, which outlives a restart
+	Keys     map[string]string   `json:"keys" toml:"keys"`                           // key to command id, "" unbinds; see pando doctor
+	Colors   map[string]string   `json:"colors" toml:"colors"`                       // palette overrides for the active theme, keys in pando doctor
+	Shell    string              `json:"shell" toml:"shell"`                         // the shell a terminal opens, "zsh -l"; "" for the [agents] shell preset, else the login shell
+	Sounds   bool                `json:"sounds" toml:"sounds"`                       // play a sound when a background session finishes or blocks
+	Updates  bool                `json:"update_check" toml:"update_check"`           // ask GitHub once a day whether a newer pando was released
+	GroupHov bool                `json:"group_hover" toml:"group_hover"`             // in a split, the editor group under the pointer is framed thin
+	Sleep    int                 `json:"sleep_after" toml:"sleep_after"`             // minutes an idle session goes unused before it is put to sleep; 0 never
 	// Profiles is per agent preset what a new session of it can run with:
 	// profile name to KEY=VALUE, such as CLAUDE_CONFIG_DIR=~/.claude-work.
 	Profiles map[string]map[string][]string `json:"profiles" toml:"profiles"`

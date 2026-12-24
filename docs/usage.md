@@ -165,7 +165,7 @@ checkout.
   anywhere and which need it focused; a double click on the strip past the
   tabs brings it up with tabs open.
 - A session re-roots Explorer and Source Control to its worktree; Explorer
-  selects the file its editor shows (`auto_reveal`), as for any file or change
+  selects the file its editor shows, as for any file or change
   opened, or tab picked, behind the view in front.
 - An app that draws images by the kitty graphics protocol (terminal-browser,
   `kitten icat`) draws them in a session and in the Terminal panel when pando
@@ -502,7 +502,7 @@ does not look: they read _signed out_ there.
 
 - Undo, find & replace, quick open (`ctrl+p`, recent and changed files
   first, a full path for a file anywhere, `:` line, `@` symbol, `>`
-  commands; `tab` goes to Files, Sessions, the files' Text and Actions, `ctrl+t` a file's path, name or tree,
+  commands; `tab` goes to Files, Sessions, the files' Text and Actions,
   `alt+⏎` on to Search), suggestions, merge-conflict _Accept_ actions.
 - The cursor's line is lit faintly across the editor, as VS Code's.
 - `ctrl+/` comments the line or the selection out, and a second time back in,

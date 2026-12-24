@@ -161,7 +161,7 @@ func testModelSized(tb testing.TB, w, h int) *Model {
 	mustWrite(tb, filepath.Join(root, "README.md"), "# hi\n")
 	mustWrite(tb, filepath.Join(root, ".env"), "A=1\n")
 	st := proto.State{
-		Settings: proto.Settings{Width: 30, Icons: "ascii", Crumbs: true, Tips: true}, Projects: []string{root},
+		Settings: proto.Settings{Width: 30, Icons: "ascii", Crumbs: true}, Projects: []string{root},
 		Agents: map[string][]string{"shell": {"sh"}, "claude": {"claude"}, "codex": {"codex"}},
 	}
 	wss := []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}
@@ -409,16 +409,16 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 	click(m, l.w-2, 0, tea.MouseLeft)
 	choose(t, m, "Preferences")
 
-	if !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "Tooltips" && it.hint == ifElse(m.st.Settings.Tips, "✓", "") }) {
+	if !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "Sounds" && it.hint == ifElse(m.st.Settings.Sounds, "✓", "") }) {
 		t.Fatalf("a setting carries its check: %+v", m.modal.disp)
 	}
 
 	// A setting changes in place, the menu open on it, its check following.
-	tips := m.st.Settings.Tips
-	choose(t, m, "Tooltips")
+	on := m.st.Settings.Sounds
+	choose(t, m, "Sounds")
 
-	if m.modal == nil || m.st.Settings.Tips == tips || !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "Tooltips" && it.hint == ifElse(!tips, "✓", "") }) {
-		t.Fatalf("Tooltips flipped in place: %v, menu %v", m.st.Settings.Tips, m.modal != nil)
+	if m.modal == nil || m.st.Settings.Sounds == on || !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "Sounds" && it.hint == ifElse(!on, "✓", "") }) {
+		t.Fatalf("Sounds flipped in place: %v, menu %v", m.st.Settings.Sounds, m.modal != nil)
 	}
 
 	// ← goes back to the first menu, on the category it came from; its
@@ -803,7 +803,6 @@ func rowIndex(s *scmView, kind int, root string) int {
 
 func TestGitTreeColoursOnlyLettersAndDots(t *testing.T) {
 	m := gitModel(t)
-	press(m, "t")
 
 	row := func(text string) string {
 		t.Helper()
@@ -867,12 +866,6 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 
 	if r := m.scm.selected(); r == nil || r.kind != rowSection {
 		t.Fatalf("first selectable row = %+v", r)
-	}
-
-	press(m, "t")
-
-	if !m.st.Settings.GitTree {
-		t.Fatal("t switches to tree mode")
 	}
 
 	want := []string{"Changes:3", "a", "b.go", "x/y", "z.go", "d.go", "Untracked Changes:1", "a", "c.go"}
@@ -1562,45 +1555,6 @@ func TestDiffPreview(t *testing.T) {
 	}
 }
 
-func TestQuickOpenTree(t *testing.T) {
-	m := testModel(t)
-	m.st.Settings.QuickView = "tree"
-	m.quickOpen(indexMsg{ws: m.ws, files: []string{"b.go", "a/y.go", "a/x.go"}}, qoFiles)
-
-	if got := labels(m); !slices.Equal(got, []string{"a/", "  x.go", "  y.go", "./", "  b.go"}) {
-		t.Fatalf("tree rows = %q", got)
-	}
-
-	if m.modal.l.sel != 1 {
-		t.Fatalf("first actionable row selected, got %d", m.modal.l.sel)
-	}
-
-	press(m, "down", "down")
-
-	if m.modal.l.sel != 4 {
-		t.Fatalf("down skips directory rows, sel = %d", m.modal.l.sel)
-	}
-
-	if out := checkWidths(t, m); !strings.Contains(out, "^t path·name·tree") {
-		t.Fatalf("view switch missing:\n%s", out)
-	}
-
-	press(m, "ctrl+t")
-
-	if m.modal.tree || m.modal.fileView != qvPath || len(m.modal.disp) != 3 {
-		t.Fatalf("ctrl+t on to the paths: tree=%v view=%d rows=%d", m.modal.tree, m.modal.fileView, len(m.modal.disp))
-	}
-
-	x, y, w, _, _ := m.modal.rect(m)
-	for range 2 {
-		m.Update(tea.MouseClickMsg{X: x + w - 4, Y: y, Button: tea.MouseLeft})
-	}
-
-	if !m.modal.tree {
-		t.Fatal("two clicks on the view switch, by name, then the tree")
-	}
-}
-
 func TestThemes(t *testing.T) {
 	m := gitModel(t)
 
@@ -1905,16 +1859,6 @@ func TestTips(t *testing.T) {
 	if tip("Discard All Changes…  d") {
 		t.Fatal("the tip goes with the header buttons")
 	}
-
-	m.st.Settings.Tips = false
-
-	rest(x, top+ch)
-
-	if tip("Discard All Changes…  d") || m.tipLater() != nil {
-		t.Fatal("tooltips = false shows none, nor wakes View for one")
-	}
-
-	m.st.Settings.Tips = true
 
 	m.tipDue, m.mouseAt = time.Time{}, time.Now()
 	if m.tipLater() == nil || m.tipLater() != nil {
@@ -2460,12 +2404,12 @@ func TestMergeChanges(t *testing.T) {
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: st}})
 	press(m, "ctrl+shift+g")
 
-	if got := rowTexts(&m.scm); !slices.Equal(got, []string{"Merge Changes:3", "a.go", "ok.go", "gone.go", "Staged Changes:1", "s.go", "Changes:1", "c.go"}) {
+	if got := rowTexts(&m.scm); !slices.Equal(got, []string{"Merge Changes:3", "lib", "gone.go", "a.go", "ok.go", "Staged Changes:1", "s.go", "Changes:1", "c.go"}) {
 		t.Fatalf("rows = %q", got)
 	}
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"✓ Continue", "main*!", "a.go · both modified", "gone.go lib · deleted"} {
+	for _, want := range []string{"✓ Continue", "main*!"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}

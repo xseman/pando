@@ -29,7 +29,7 @@ func TestSettingsBox(t *testing.T) {
 	press(m, "ctrl+,")
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"╭ Settings ─", "Appearance", "Source Control", "Theme ─", "Color theme", "❱ vscode", "▼", "Tooltips", "[x]", "esc close"} {
+	for _, want := range []string{"╭ Settings ─", "Appearance", "Files", "Git", "Sessions", "Usage", "Theme ─", "Color theme", "❱ vscode", "▼", "Panel borders", "[ ]", "esc close"} {
 		if settingsBox(m) == nil || !strings.Contains(out, want) {
 			t.Fatalf("no %q in the Settings box:\n%s", want, out)
 		}
@@ -45,11 +45,11 @@ func TestSettingsBox(t *testing.T) {
 		t.Fatalf("box at %d,%d size %dx%d on %dx%d", x, y, w, h, m.w, m.h)
 	}
 
-	// The keyboard: down to Tooltips, space flips it; tab to Explorer, ⏎ flips Hidden files.
-	press(m, "down", "down", "space")
+	// The keyboard: down to Panel borders, space flips it; tab to Files, ⏎ flips Hidden files.
+	press(m, "down", "space")
 
-	if m.st.Settings.Tips {
-		t.Fatal("space on Tooltips leaves it on")
+	if !m.st.Settings.Borders {
+		t.Fatal("space on Panel borders leaves it off")
 	}
 
 	press(m, "tab", "enter")
@@ -58,13 +58,13 @@ func TestSettingsBox(t *testing.T) {
 		t.Fatalf("⏎ on Hidden files: hidden %v, height %d was %d", m.st.Settings.Hidden, h2, h)
 	}
 
-	press(m, "down", "down", "right") // Sort files by: name → type
+	press(m, "down", "down", "right") // Tab size: 4 → 8
 
-	if m.st.Settings.ExSort != "type" {
-		t.Fatalf("→ on a dropdown: %q", m.st.Settings.ExSort)
+	if m.st.Settings.TabSize != 8 {
+		t.Fatalf("→ on a dropdown: %d", m.st.Settings.TabSize)
 	}
 
-	// The mouse: the Editor section, then Format on save's checkbox.
+	// The mouse: the Git section and back, then Format on save's checkbox.
 	at := func(text string) (int, int) {
 		t.Helper()
 
@@ -78,8 +78,10 @@ func TestSettingsBox(t *testing.T) {
 
 		return 0, 0
 	}
-	x, y = at(" Editor ")
-	click(m, x+2, y, tea.MouseLeft)
+	for _, name := range []string{"Git", "Files"} {
+		x, y = at(name)
+		click(m, x, y, tea.MouseLeft)
+	}
 
 	x, y = at("Format on save")
 	click(m, x-2+settingsCtrlX+1, y, tea.MouseLeft)
@@ -89,7 +91,7 @@ func TestSettingsBox(t *testing.T) {
 	}
 
 	// A dropdown opens its values under it, on the current one, ticked.
-	press(m, "shift+tab", "shift+tab", "shift+tab", "enter") // Appearance, Color theme
+	press(m, "shift+tab", "enter") // Appearance, Color theme
 
 	sp := settingsBox(m)
 	if sp == nil || sp.drop == nil || sp.drop.s.opts[sp.drop.sel] != "vscode" || !strings.Contains(checkWidths(t, m), "vscode-light") {
@@ -156,7 +158,7 @@ func TestSettingsHover(t *testing.T) {
 		return lines
 	}
 
-	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 1 + settingsSecY + 1}) // Explorer
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 1 + settingsSecY + 1}) // Files
 
 	if b := box(); !strings.Contains(ansi.Cut(b[1+settingsSecY+1], 0, settingsNavW), bgParams(pal.hoverBg)) {
 		t.Fatalf("the section under the mouse is not lit: %q", b[1+settingsSecY+1])
@@ -187,7 +189,7 @@ func TestSettingsSearch(t *testing.T) {
 	}
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "Editor ─") || !strings.Contains(out, "Word wrap") || strings.Contains(out, "Color theme") {
+	if !strings.Contains(out, "Files ─") || !strings.Contains(out, "Word wrap") || strings.Contains(out, "Color theme") {
 		t.Fatalf("search for wrap:\n%s", out)
 	}
 
@@ -219,7 +221,7 @@ func TestSettingsSearch(t *testing.T) {
 	press(m, "/", "t", "a", "b")
 
 	x, y, _, _, _ := m.modal.rect(m)
-	click(m, x+3, y+1+settingsSecY+1, tea.MouseLeft) // Explorer
+	click(m, x+3, y+1+settingsSecY+1, tea.MouseLeft) // Files
 
 	if sp.q.Value() != "" || sp.sec != 1 || !strings.Contains(checkWidths(t, m), "Hidden files") {
 		t.Fatalf("a section clicked: query %q section %d", sp.q.Value(), sp.sec)

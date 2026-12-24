@@ -742,12 +742,11 @@ func TestConfig(t *testing.T) {
 	// Every field survives a write and a read.
 	c := config{
 		Settings: proto.Settings{
-			Hidden: false, Icons: "ascii", Width: 41, WidthR: 33, GitDeco: false,
-			Left: proto.Columns{{Views: []string{"agents"}, Width: 24}, {Views: []string{"files"}}}, Right: proto.Columns{{Views: []string{"git"}}}, GitTree: false,
-			QuickView: "tree",
-			Theme:     "terminal", DiffView: "split", TermPos: "right", TermH: 14, TermOpen: true, Borders: false, Colors: map[string]string{"accent": "#ff8800", "ok": "2"}, Keys: map[string]string{"ctrl+g": "view.showSearch"},
-			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, EdLimit: 7, TabSize: 3, Spaces: true, MDWidth: 90,
-			Sounds: true, SoundDone: "/a.oga", SoundReq: "", Sleep: 120,
+			Hidden: false, Icons: "ascii", Width: 41, WidthR: 33,
+			Left: proto.Columns{{Views: []string{"agents"}, Width: 24}, {Views: []string{"files"}}}, Right: proto.Columns{{Views: []string{"git"}}},
+			Theme: "terminal", DiffView: "split", TermPos: "right", TermH: 14, TermOpen: true, Borders: false, Colors: map[string]string{"accent": "#ff8800", "ok": "2"}, Keys: map[string]string{"ctrl+g": "view.showSearch"},
+			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, TabSize: 3, Spaces: true, MDWidth: 90,
+			Sounds: true, Sleep: 120,
 			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}}, Hosts: []string{"beast", "me@box.lan"},
 		}, Agents: map[string][]string{"my agent": {"x", "y \"z\""}},
 		Resume:    map[string][]string{"my agent": {"x", "--continue"}},
@@ -778,7 +777,7 @@ func TestConfig(t *testing.T) {
 
 	// A fresh config directory gets the defaults.
 	fresh, err := New(t.TempDir(), t.TempDir(), t.TempDir())
-	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.GitDeco || !s.GitTree || !s.Borders || s.Width != 40 || s.Theme != "vscode" || s.Icons == "" {
+	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.Borders || s.Width != 40 || s.Theme != "vscode" || s.Icons == "" {
 		t.Fatalf("defaults: %v %+v", err, s)
 	}
 }
@@ -2440,24 +2439,5 @@ func TestScrollbackMemory(t *testing.T) {
 		}
 
 		runtime.KeepAlive(s)
-	}
-}
-
-// TestQuickOpenTreeKey reads quick_open_tree, the bool before
-// quick_open_view, as the tree, and writes quick_open_view in its place.
-func TestQuickOpenTreeKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-
-	for _, c := range []struct{ toml, want string }{
-		{"quick_open_tree = true\n", "tree"},
-		{"quick_open_tree = false\n", "name"},
-		{"quick_open_tree = true\nquick_open_view = \"path\"\n", "path"},
-	} {
-		mustWrite(t, path, c.toml)
-
-		cfg, err := loadConfig(path)
-		if err != nil || cfg.QuickView != c.want || strings.Contains(string(cfg.encode()), "quick_open_tree") {
-			t.Fatalf("%q: view %q, want %q, err %v", c.toml, cfg.QuickView, c.want, err)
-		}
 	}
 }

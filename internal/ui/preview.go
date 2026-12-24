@@ -162,7 +162,6 @@ type preview struct {
 	ready      bool
 	read       readStamp // what its last load read, to skip a reload that would read the same
 	wrap       bool
-	blanks     string // render_whitespace, put on as the editor draws
 	top        int    // first visible screen row
 	hl         []rune // the word under the cursor, painted wherever else it stands
 	comp       completion
@@ -176,7 +175,7 @@ type preview struct {
 	// transient is VS Code's preview editor, its tab in italics: the next
 	// editor opened transient takes its tab over, until pin keeps it.
 	transient bool
-	used      int // when the editor was last shown, Model.edUsed's count: editor_limit closes the lowest
+	full      bool // z: a file's diff shows the whole file, not the changes and three lines around them
 	// Markdown files: md is 0 for source, 1 rendered, 2 source and rendered
 	// side by side. While rendered, lines and plain hold the rendering and
 	// src and srcPlain the source.
@@ -320,7 +319,7 @@ func (p *preview) snapshot() preview {
 		kind: p.kind, path: p.path, name: p.name, draft: p.draft, draftM: p.draftM,
 		root: p.root, entry: p.entry, rev: p.rev,
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
-		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, used: p.used,
+		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, full: p.full,
 		transient: p.transient, open: p.open, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
 	}
 }
@@ -334,9 +333,6 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 	}
 
 	m.saveSpot()
-
-	m.edUsed++
-	p.used = m.edUsed
 
 	i := slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == p.id() })
 
@@ -368,7 +364,6 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 	default:
 		m.editors = append(m.editors, p.snapshot())
 		m.edIdx = len(m.editors) - 1
-		m.limitEditors()
 	}
 
 	if !m.restoring {
@@ -379,7 +374,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 		m.files = slices.Insert(slices.DeleteFunc(m.files, func(f string) bool { return f == p.path }), 0, p.path)
 	}
 
-	if m.st.Settings.Reveal && p.path != "" { // a tab picked or restored too: a session switched to shows its file
+	if p.path != "" { // a tab picked or restored too: a session switched to shows its file
 		switch p.kind {
 		case pvFile:
 			m.autoReveal(p.path)
@@ -399,43 +394,6 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 	m.saveSpot() // an untitled buffer loads in place: the tab takes it now
 
 	return tea.Batch(focus, cmd)
-}
-
-// edLimits are the values Settings cycles editor_limit through; 0 is none.
-var edLimits = []int{0, 5, 10, 20}
-
-func edLimitHint(n int) string {
-	if n <= 0 {
-		return "off"
-	}
-
-	return strconv.Itoa(n)
-}
-
-// limitEditors closes the least recently shown editors while the strip holds
-// more than editor_limit, VS Code's workbench.editor.limit. An unsaved one
-// counts but stays — its tab going would take its draft along — and so does
-// the active one; with nothing else to close the strip stays over the limit.
-func (m *Model) limitEditors() {
-	limit := m.st.Settings.EdLimit
-
-	for limit > 0 && len(m.editors) > limit {
-		lru := -1
-		for i, e := range m.editors {
-			if i != m.edIdx && !e.dirty() && (lru < 0 || e.used < m.editors[lru].used) {
-				lru = i
-			}
-		}
-
-		if lru < 0 {
-			return
-		}
-
-		m.editors = slices.Delete(m.editors, lru, lru+1)
-		if m.edIdx > lru {
-			m.edIdx--
-		}
-	}
 }
 
 // pin keeps the active editor's tab, VS Code's Keep Editor: an edit or a
@@ -1547,7 +1505,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 	p.closeComp()
 
-	cp, dark, key, full := *p, m.dark, p.id(), m.st.Settings.DiffFull
+	cp, dark, key, full := *p, m.dark, p.id(), p.full
 	if p.draft != "" {
 		cp.raw = "" // force a render: the draft, not the file, is what shows
 	}
@@ -1863,7 +1821,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 
 	if p.fixed = p.fixed || msg.fixed; p.unfolds() && msg.meta != nil {
 		p.all = diffRows{msg.lines, msg.plain, msg.meta}
-		p.compact(m)
+		p.compact()
 	} else { // git's own rows, a diff grown too long to fold among them: no gaps of an earlier load
 		p.all, p.gaps = diffRows{}, nil
 	}
@@ -2596,15 +2554,17 @@ func (p *preview) wordSpans(line []rune, lo, hi int) [][2]int {
 	return spans
 }
 
-// Whitespace markers, VS Code's editor.renderWhitespace: a space shows as ·,
-// a tab as → on the first of the four cells it takes.
+// Whitespace markers of a selection, VS Code's editor.renderWhitespace
+// "selection": a space shows as ·, a tab as → on the first of the four cells
+// it takes.
 const spaceMark, tabMark = "·", "→"
 
-// blankMarks is what render_whitespace draws over runes lo to hi of display
+// blankMarks is what the selection draws over runes lo to hi of display
 // line i: per rune, a marker, or "" to leave the rune alone. nil when nothing
 // shows.
 func (p *preview) blankMarks(i int, line []rune, lo, hi int) []string {
-	if p.blanks == "" || p.blanks == "none" || p.kind != pvFile || p.md == 1 {
+	a, z, sel := p.selection()
+	if !sel || i < a.line || i > z.line || p.kind != pvFile || p.md == 1 {
 		return nil
 	}
 
@@ -2642,31 +2602,9 @@ func (p *preview) blankMarks(i int, line []rune, lo, hi int) []string {
 		}
 	}
 
-	first, last := 0, len(line) // the text between the leading and trailing blanks
-	for first < len(line) && line[first] == ' ' {
-		first++
-	}
-
-	for last > first && line[last-1] == ' ' {
-		last--
-	}
-
-	a, z, sel := p.selection()
-
-	for jj := range marks {
-		j, keep := lo+jj, true
-
-		switch p.blanks {
-		case "trailing":
-			keep = j >= last
-		case "boundary": // all but a single space between words
-			keep = marks[jj] != spaceMark || j < first || j >= last || line[j-1] == ' ' || line[j+1] == ' '
-		case "selection":
-			keep = sel && (i > a.line || i == a.line && j >= a.col) && (i < z.line || i == z.line && j < z.col)
-		}
-
-		if !keep {
-			marks[jj] = ""
+	for k := range marks {
+		if j := lo + k; i == a.line && j < a.col || i == z.line && j >= z.col {
+			marks[k] = ""
 		}
 	}
 
@@ -2765,7 +2703,7 @@ func sameLines(a, b [][]rune) bool {
 	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
-// guideRoom clears render_whitespace's marks off row vr's guide cells, as
+// guideRoom clears the whitespace marks off row vr's guide cells, as
 // VS Code draws both: a tab's arrow moves to the tab's next cell, a space's
 // dot gives way.
 func (p *preview) guideRoom(vr vrow, marks []string, lo int) []string {
@@ -2926,7 +2864,7 @@ func (p *preview) renderRow(vr vrow, w int) string {
 type rowIn struct {
 	rowKey
 	full  []rune   // the line, the same runes until an edit puts new ones in
-	marks []string // render_whitespace's, the guides' cells left clear
+	marks []string // the selection's whitespace, the guides' cells left clear
 	extra []rune   // a conflict marker's note and actions
 	spans []cellSpan
 	probs []probSpan
@@ -3570,7 +3508,7 @@ func (p *preview) buttons(m *Model, w int) []rowAction {
 	}
 
 	if p.fileDiff() { // the whole file or the changes
-		full := m.st.Settings.DiffFull
+		full := p.full
 		add(ifElse(full, icFold, icUnfold), ifElse(full, "Show Only the Changes", "Show the Whole File"), tea.KeyPressMsg{Code: 'z', Text: "z"})
 	}
 
@@ -3865,7 +3803,7 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 		return header, m.withBar(body, w, vbar{p.scrollRows(m), h, p.top}, vb), footer
 	}
 
-	p.hl, p.blanks, p.guide = p.hlWord(), m.st.Settings.Blanks, p.indentGuides()
+	p.hl, p.guide = p.hlWord(), p.indentGuides()
 	vis, hb := p.rows(tw), p.hbar(m, tw)
 
 	p.top = max(0, min(p.top, len(vis)-h))
@@ -3928,7 +3866,7 @@ func (p *preview) hbar(m *Model, w int) vbar {
 	return vbar{p.wide + 1, max(w-p.gutter(), 1), p.left} // +1: the cursor stands past the line end
 }
 
-// fileDiff reports a diff of one file, which diff_full shows whole; a
+// fileDiff reports a diff of one file, which z shows whole; a
 // commit's or a pull request's spans many files, an untracked file's is
 // whole already.
 func (p *preview) fileDiff() bool {
@@ -3951,10 +3889,10 @@ func (p *preview) unfolds() bool {
 // folds reports a diff shown from all, folded or whole.
 func (p *preview) folds() bool { return p.unfolds() && p.all.meta != nil }
 
-// compact shows the rows of all: a file's diff whole with diff_full, else
-// the changes with the unchanged runs between them folded into gaps.
-func (p *preview) compact(m *Model) {
-	rows := shownRows(p.all.meta, p.open, m.st.Settings.DiffFull && p.fileDiff())
+// compact shows the rows of all: a file's diff whole after z, else the
+// changes with the unchanged runs between them folded into gaps.
+func (p *preview) compact() {
+	rows := shownRows(p.all.meta, p.open, p.full && p.fileDiff())
 	p.lines, p.plain, p.meta, p.gaps = make([]string, len(rows)), make([][]rune, len(rows)), make([]lineMeta, len(rows)), map[int]shownRow{}
 
 	for k, r := range rows {
@@ -3973,8 +3911,8 @@ func (p *preview) compact(m *Model) {
 
 // refold shows what is folded now: the rows move under the cursor and the
 // find hits.
-func (p *preview) refold(m *Model) {
-	p.compact(m)
+func (p *preview) refold() {
+	p.compact()
 	p.rehit()
 	p.rangeHi, p.cur.line = 0, min(p.cur.line, p.lastLine())
 
@@ -4022,7 +3960,7 @@ func (p *preview) unfold(m *Model, n int) bool {
 	}
 
 	p.open = append(p.open, gapLines{file, p.meta[n].a, p.meta[n].a + p.gaps[n].n - 1}) // a gap's rows are unchanged: one old line each
-	p.refold(m)
+	p.refold()
 	p.setLine(m, n)
 
 	return true
@@ -4042,12 +3980,12 @@ func (p *preview) unfoldLine(m *Model, b int) {
 // diff shows the whole file, or the changes with three lines around them.
 func (m *Model) toggleDiffFull() tea.Cmd {
 	m.pv.keepPlace(m) // the rows change under the cursor; its line is found again
-	cmd := m.setSettings(map[string]any{"diff_full": !m.st.Settings.DiffFull})
+	m.pv.full = !m.pv.full
 
-	return tea.Batch(cmd, m.pv.refull(m))
+	return m.pv.refull(m)
 }
 
-// refull shows a file's diff whole or folded as diff_full says now: folded
+// refull shows a file's diff whole or folded as p.full says now: folded
 // again where it has every row, fetched again where git cut it short.
 func (p *preview) refull(m *Model) tea.Cmd {
 	if !p.folds() {
@@ -4055,7 +3993,7 @@ func (p *preview) refull(m *Model) tea.Cmd {
 	}
 
 	p.open = nil
-	p.refold(m)
+	p.refold()
 
 	if p.keep != nil {
 		p.findAgain(m)

@@ -63,21 +63,31 @@ func settingsTable() []setting {
 			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"color_theme": v}) },
 		},
 		checkbox("Appearance", "Window", "Panel borders", "panel_borders", func(m *Model) bool { return m.st.Settings.Borders }, screen),
-		checkbox("Appearance", "Window", "Tooltips", "tooltips", func(m *Model) bool { return m.st.Settings.Tips }),
 		checkbox("Appearance", "Window", "Frame group on hover", "group_hover", func(m *Model) bool { return m.st.Settings.GroupHov }),
 
-		checkbox("Explorer", "Files", "Hidden files", "hidden", func(m *Model) bool { return m.st.Settings.Hidden }),
-		checkbox("Explorer", "Files", "Git decorations", "git_deco", func(m *Model) bool { return m.st.Settings.GitDeco }, (*Model).refreshGit),
+		checkbox("Files", "Tree", "Hidden files", "hidden", func(m *Model) bool { return m.st.Settings.Hidden }),
+		checkbox("Files", "Editor", "Word wrap", "word_wrap", func(m *Model) bool { return m.st.Settings.Wrap }),
 		{
-			section: "Explorer", group: "Files", label: "Sort files by", opts: []string{"name", "type"},
-			get: func(m *Model) string { return cmp.Or(m.st.Settings.ExSort, "name") },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"explorer_sort": v}) },
+			section: "Files", group: "Editor", label: "Tab size", opts: ints(tabSizes, strconv.Itoa),
+			get: func(m *Model) string { return strconv.Itoa(tabSize(m.st.Settings.TabSize)) },
+			set: func(m *Model, v string) tea.Cmd {
+				return m.setSettings(map[string]any{"tab_size": pick(tabSizes, strconv.Itoa, v)})
+			},
 		},
-		checkbox("Explorer", "Files", "Auto reveal", "auto_reveal", func(m *Model) bool { return m.st.Settings.Reveal }),
-
-		checkbox("Source Control", "Changes", "Git changes as tree", "git_tree", func(m *Model) bool { return m.st.Settings.GitTree }),
+		checkbox("Files", "Editor", "Insert spaces", "insert_spaces", func(m *Model) bool { return m.st.Settings.Spaces }),
 		{
-			section: "Source Control", group: "Diffs", label: "Diff view", opts: []string{"inline", "split"},
+			section: "Files", group: "Editor", label: "Markdown width", opts: ints(mdWidths, mdWidthHint),
+			get: func(m *Model) string { return mdWidthHint(m.st.Settings.MDWidth) },
+			set: func(m *Model, v string) tea.Cmd {
+				return m.setSettings(map[string]any{"markdown_width": pick(mdWidths, mdWidthHint, v)})
+			},
+		},
+		checkbox("Files", "Editor", "Breadcrumbs", "breadcrumbs", func(m *Model) bool { return m.st.Settings.Crumbs }),
+		checkbox("Files", "Language", "Format on save", "format_on_save", func(m *Model) bool { return m.st.Settings.FmtSave }),
+		checkbox("Files", "Language", "Diagnostics", "lsp_diagnostics", func(m *Model) bool { return m.st.Settings.Diags }),
+
+		{
+			section: "Git", group: "Diffs", label: "Diff view", opts: []string{"inline", "split"},
 			get: func(m *Model) string { return ifElse(m.st.Settings.DiffView == "split", "split", "inline") },
 			set: func(m *Model, v string) tea.Cmd {
 				if v == ifElse(m.st.Settings.DiffView == "split", "split", "inline") {
@@ -87,58 +97,21 @@ func settingsTable() []setting {
 				return m.toggleDiffView()
 			},
 		},
-		{
-			section: "Source Control", group: "Diffs", label: "Diff whole file", get: func(m *Model) string { return onOff(m.st.Settings.DiffFull) },
-			set: func(m *Model, v string) tea.Cmd {
-				if (v == "on") == m.st.Settings.DiffFull {
-					return nil
-				}
 
-				return m.toggleDiffFull()
-			},
-		},
-		checkbox("Editor", "Code", "Format on save", "format_on_save", func(m *Model) bool { return m.st.Settings.FmtSave }),
-		checkbox("Editor", "Code", "Diagnostics", "lsp_diagnostics", func(m *Model) bool { return m.st.Settings.Diags }),
-		checkbox("Editor", "View", "Breadcrumbs", "breadcrumbs", func(m *Model) bool { return m.st.Settings.Crumbs }),
 		{
-			section: "Editor", group: "View", label: "Word wrap", get: func(m *Model) string { return onOff(m.st.Settings.Wrap) },
-			set: func(m *Model, v string) tea.Cmd {
-				if (v == "on") == m.st.Settings.Wrap {
-					return nil
-				}
-
-				return m.toggleWrap()
-			},
+			section: "Sessions", group: "Waiting", label: "Session highlight", opts: []string{"tint", "steady", "off"},
+			get: func(m *Model) string { return cmp.Or(m.st.Settings.SessHi, "tint") },
+			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"session_highlight": v}) },
 		},
+		checkbox("Sessions", "Waiting", "Sounds", "sounds", func(m *Model) bool { return m.st.Settings.Sounds }),
 		{
-			section: "Editor", group: "View", label: "Render whitespace", opts: blankModes,
-			get: func(m *Model) string { return cmp.Or(m.st.Settings.Blanks, "none") },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"render_whitespace": v}) },
-		},
-		{
-			section: "Editor", group: "View", label: "Markdown width", opts: ints(mdWidths, mdWidthHint),
-			get: func(m *Model) string { return mdWidthHint(m.st.Settings.MDWidth) },
-			set: func(m *Model, v string) tea.Cmd {
-				return m.setSettings(map[string]any{"markdown_width": pick(mdWidths, mdWidthHint, v)})
-			},
-		},
-		{
-			section: "Editor", group: "Tabs", label: "Editor limit", opts: ints(edLimits, edLimitHint),
-			get: func(m *Model) string { return edLimitHint(m.st.Settings.EdLimit) },
-			set: func(m *Model, v string) tea.Cmd {
-				return m.setSettings(map[string]any{"editor_limit": pick(edLimits, edLimitHint, v)})
-			},
-		},
-
-		checkbox("Sessions", "Claude", "Claude in background", "claude_background", func(m *Model) bool { return m.st.Settings.ClaudeBg }),
-		{
-			section: "Sessions", group: "Sleep", label: "Sleep after", opts: ints(sleepAfters, sleepHint),
+			section: "Sessions", group: "Agents", label: "Sleep after", opts: ints(sleepAfters, sleepHint),
 			get: func(m *Model) string { return sleepHint(m.st.Settings.Sleep) },
 			set: func(m *Model, v string) tea.Cmd {
 				return m.setSettings(map[string]any{"sleep_after": pick(sleepAfters, sleepHint, v)})
 			},
 		},
-
+		checkbox("Sessions", "Agents", "Claude in background", "claude_background", func(m *Model) bool { return m.st.Settings.ClaudeBg }),
 		{
 			section: "Sessions", group: "Machines", label: "Upload limit", opts: ints(uploadLimits, uploadHint),
 			get: func(m *Model) string { return uploadHint(m.st.Settings.Upload) },
@@ -147,14 +120,14 @@ func settingsTable() []setting {
 			},
 		},
 
-		checkbox("Sessions", "Usage", "Plan limits", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
+		checkbox("Usage", "Limits", "Plan limits", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
 		{
-			section: "Sessions", group: "Usage", label: "Switch profile", opts: []string{"off", "notify", "auto"},
+			section: "Usage", group: "Profiles", label: "Switch profile", opts: []string{"off", "notify", "auto"},
 			get: func(m *Model) string { return cmp.Or(m.st.Settings.Switch, "off") },
 			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"profile_switch": v}) },
 		},
 		{
-			section: "Sessions", group: "Usage", label: "Switch at", opts: ints(switchAts, switchHint),
+			section: "Usage", group: "Profiles", label: "Switch at", opts: ints(switchAts, switchHint),
 			get: func(m *Model) string { return switchHint(m.st.Settings.SwitchAt) },
 			set: func(m *Model, v string) tea.Cmd {
 				return m.setSettings(map[string]any{"profile_switch_at": pick(switchAts, switchHint, v)})
@@ -162,6 +135,9 @@ func settingsTable() []setting {
 		},
 	}
 }
+
+// tabSizes are the widths Settings cycles tab_size through.
+var tabSizes = []int{2, 4, 8}
 
 // switchAts are the shares of a limit Settings cycles profile_switch_at through.
 var switchAts = []int{80, 90, 95, 100}

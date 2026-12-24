@@ -57,7 +57,7 @@ func (p *preview) hoverMove(m *Model, np pos, over bool) tea.Cmd {
 		*h = hover{seq: h.seq + 1}
 	}
 
-	if !over || !m.st.Settings.Tips || !p.hoverable(m) || np.line >= len(p.plain) {
+	if !over || !p.hoverable(m) || np.line >= len(p.plain) {
 		return nil
 	}
 
@@ -151,14 +151,14 @@ func (m *Model) onHover(msg hoverMsg) tea.Cmd {
 }
 
 // hoverShown reports a hover on screen: the pointer's while it rests, not
-// since a key or a click, with tips on.
+// since a key or a click.
 func (p *preview) hoverShown(m *Model) bool {
 	h := &p.hov
 	if h.text == "" || m.focus != onMain && !h.mouse || !m.showsPreview() {
 		return false
 	}
 
-	return !h.mouse || m.st.Settings.Tips && m.mouseAt.After(m.tipOff)
+	return !h.mouse || m.mouseAt.After(m.tipOff)
 }
 
 // hoverBox is the hover's Markdown in a box: by the pointer, or under the

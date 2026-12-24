@@ -283,7 +283,6 @@ type Model struct {
 	// Open editors: the tab strip in main, and where navigation has been.
 	editors   []preview
 	edIdx     int
-	edUsed    int // the last preview.used handed out
 	nav       []preview
 	navAt     int
 	restoring bool
@@ -666,7 +665,7 @@ func (m *Model) refreshGit() tea.Cmd {
 	}
 
 	m.gitBusy = true
-	ws, withDeco := m.ws, m.st.Settings.GitDeco
+	ws := m.ws
 
 	repos := m.gitRepos // a repository cloned or removed shows within reposEvery
 	if m.gitReposWs != ws || time.Since(m.gitReposAt) > reposEvery {
@@ -684,9 +683,7 @@ func (m *Model) refreshGit() tea.Cmd {
 		for _, r := range msg.repos {
 			if st, err := git.Stat(r); err == nil {
 				msg.status[r], msg.index[r] = st, git.IndexStamp(r)
-				if withDeco {
-					maps.Copy(msg.deco, git.Decorations(r, st))
-				}
+				maps.Copy(msg.deco, git.Decorations(r, st))
 			}
 		}
 
@@ -2012,11 +2009,8 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icCollapse, "Collapse All  C", func(m *Model) tea.Cmd { m.ex.collapseAll(m); return nil })
 
 	case viewGit:
-		tree := m.st.Settings.GitTree
-
 		add(icBranch, "Checkout to…  B", m.scm.branchPicker)
 		add(icCheck, "Commit  C", m.scm.commit)
-		add(ifElse(tree, icList, icTree), ifElse(tree, "View as List  t", "View as Tree  t"), m.scm.toggleTree)
 		add(icRefresh, "Refresh  r", func(m *Model) tea.Cmd { return m.refreshGit() })
 		add(icCollapse, "Collapse All", m.scm.collapseAll)
 
@@ -2088,7 +2082,7 @@ func (m *Model) tipLater() tea.Cmd {
 	var due time.Time
 
 	switch d := time.Since(m.mouseAt); {
-	case !m.st.Settings.Tips, !m.mouseAt.After(m.tipOff): // off, or put away until the pointer moves
+	case !m.mouseAt.After(m.tipOff): // put away until the pointer moves
 		return nil
 	case d < tipDelay:
 		due = m.mouseAt.Add(tipDelay)
@@ -2444,25 +2438,18 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case draftsMsg:
 		return m, m.onDrafts(msg)
 	case stateMsg:
-		full, still, active := m.st.Settings.DiffFull, m.ag.anchor(m), m.st.Active
+		still, active := m.ag.anchor(m), m.st.Active
 		m.st, m.profileOn = proto.State(msg), nil
+
 		still() // another TUI's pin adds rows above it
 		m.look()
 		m.resize()
 		m.syncWrap()
-		m.limitEditors() // a lowered editor_limit applies at once, as in VS Code
 		m.ex.rebuild(m)
 		m.scm.build(m)
 		m.fixFocus()
 
-		var reload tea.Cmd
-
-		if m.st.Settings.DiffFull != full && m.pv.fileDiff() { // diff_full set elsewhere
-			m.pv.keepPlace(m)
-			reload = m.pv.refull(m)
-		}
-
-		return m, tea.Batch(m.syncTabs(), reload, m.movedProfile(active))
+		return m, tea.Batch(m.syncTabs(), m.movedProfile(active))
 
 	case updateMsg:
 		return m, m.onUpdate(proto.Update(msg))
@@ -4030,7 +4017,7 @@ func (m *Model) View() tea.View {
 		}
 	}
 
-	if m.tip != "" && m.st.Settings.Tips && m.tipShown() && m.modal == nil && m.drag == nil {
+	if m.tip != "" && m.tipShown() && m.modal == nil && m.drag == nil {
 		box, x, y := m.hoverBox(strings.Split(m.tip, "\n"))
 		m.overlayBox(lines, box, x, y)
 		m.tipSeen = time.Now()
@@ -4415,7 +4402,7 @@ func (m *Model) viewHeader(s int, v view, w int) string {
 
 			right = append(right, sg(a.label, st))
 		}
-	} else if sum := m.scm.summary(m, max(w-ansi.StringWidth(title)-3, 0)); v == viewGit && sum != "" {
+	} else if sum := m.scm.summary(max(w-ansi.StringWidth(title)-3, 0)); v == viewGit && sum != "" {
 		right = []seg{sg(sum+" ", dim)}
 	}
 
@@ -4817,8 +4804,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 			st = fg(pal.errc)
 		}
 
-		left = append(left, sg(" ", st))
-		left = append(left, sg(m.msg, st))
+		left = append(left, sg(" ", st), sg(m.msg, st))
 	}
 
 	if w := segsWidth(left) - x; w > 0 && m.msgErr { // an error on show: a click opens the whole of it
@@ -5253,7 +5239,7 @@ func welcome(w, h int, sess, files, focused bool) []string {
 
 var hotkeys = map[view][][2]string{
 	viewFiles:  {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new"}, {"R", "rename"}, {"D", "delete"}, {"s", "stage"}, {"e", "edit"}, {"^x ^c ^v", "cut/copy/paste"}, {".", "dotfiles"}, {"^f", "filter"}},
-	viewGit:    {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"H", "commits"}, {"d", "discard"}, {"^f", "filter"}},
+	viewGit:    {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"c", "message"}, {"C", "commit"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"H", "commits"}, {"d", "discard"}, {"^f", "filter"}},
 	viewSearch: {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents: {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"^f", "filter"}},
 }
@@ -5410,7 +5396,7 @@ func (m *Model) categories() []category {
 	cs := []category{
 		{"View", m.viewItems()},
 		{"Explorer", m.ex.items(m)},
-		{"Git", m.scm.items(m)},
+		{"Git", m.scm.items()},
 		{"Agents", m.ag.items(m)},
 		{"Search", m.sr.items(m)},
 	}

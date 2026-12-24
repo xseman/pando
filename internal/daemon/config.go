@@ -3,7 +3,6 @@ package daemon
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -30,25 +29,17 @@ type config struct {
 	// its config and conversations: they go before the command that
 	// continues it, so it looks where it was started to.
 	ResumeEnv map[string][]string `toml:"resume_env"`
-	// QuickTree is the bool before quick_open_view: read as "tree", never written.
-	QuickTree bool `toml:"quick_open_tree"`
 }
 
 func defaultConfig() config {
 	shell := defaultShell()
-	// The desktop's own event sounds, so nothing ships with pando.
-	done, req := "/usr/share/sounds/freedesktop/stereo/complete.oga", "/usr/share/sounds/freedesktop/stereo/dialog-information.oga"
-	if runtime.GOOS == "darwin" {
-		done, req = "/System/Library/Sounds/Glass.aiff", "/System/Library/Sounds/Ping.aiff"
-	}
 
 	return config{
 		Settings: proto.Settings{
-			Hidden: true, Icons: "ascii", Width: 40, WidthR: 32, GitDeco: true, GitTree: true, Crumbs: true, Reveal: true,
-			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, QuickView: "name",
+			Hidden: true, Icons: "ascii", Width: 40, WidthR: 32, Crumbs: true,
+			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true,
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
-			ExSort: "name",
-			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
+			Sounds: true, Updates: true, GroupHov: true, ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95,
 			Right: proto.Columns{{Views: []string{"agents"}}},
 		},
@@ -89,19 +80,31 @@ func loadConfig(path string) (config, error) {
 		if !slices.Contains([]string{
 			"activity_bar",
 			"animations",
+			"auto_reveal",
 			"commit_agent",
 			"commit_style",
 			"databases",
+			"diff_full",
+			"editor_limit",
+			"explorer_sort",
+			"git_deco",
 			"git_drawers",
 			"git_drawers_folded",
 			"git_panes",
+			"git_tree",
 			"nerd_font_offer",
 			"profile_initial",
+			"quick_open_tree",
+			"quick_open_view",
+			"render_whitespace",
 			"session_position",
+			"sound_done",
+			"sound_request",
 			"spaces_group",
 			"spaces_hide",
 			"spaces_project_sort",
 			"spaces_sort",
+			"tooltips",
 			"usage_sort",
 			"vim_mode",
 		}, k[0]) && k[0] != "left" && k[0] != "right" {
@@ -141,11 +144,6 @@ func loadConfig(path string) (config, error) {
 		c.Icons = "ascii"
 	}
 
-	if c.QuickTree && !md.IsDefined("quick_open_view") { // a config from before quick_open_view
-		c.QuickView = "tree"
-	}
-
-	c.QuickTree = false
 	c.Left, c.Right = dropPages(c.Left), dropPages(c.Right)
 
 	return c, nil
@@ -229,24 +227,13 @@ func (c *config) encode() []byte {
 	kv("Color theme: \"vscode\" follows the terminal background, \"vscode-dark\",\n\"vscode-light\", or \"terminal\" for the terminal profile's ANSI colors.", "color_theme", s.Theme)
 	kv("Icons: \"nerd\", which pando adds to your fonts when no Nerd Font is there, or \"ascii\", plain\ntext for a terminal that does not draw them.", "icons", s.Icons)
 	kv("Diffs: \"inline\" or \"split\" (side by side when the main area has 90 columns).", "diff_view", s.DiffView)
-	kv("A file's diff shows the whole file, not only the changes and three lines around\nthem. z in a diff toggles it.", "diff_full", s.DiffFull)
 	kv("Show dotfiles in Files.", "hidden", s.Hidden)
-	kv("Files sorts by \"name\" or by \"type\" (extension, then name), folders first,\nas VS Code's explorer.sortOrder.", "explorer_sort", s.ExSort)
-	kv("Files selects the file the editor shows, unfolding its folders, as VS Code's\nexplorer.autoReveal: a file or a change opened, its tab picked or a session switched to.", "auto_reveal", s.Reveal)
-	kv("Color Files entries by their git status.", "git_deco", s.GitDeco)
-	kv("Show Source Control changes as a tree instead of a flat list.", "git_tree", s.GitTree)
-	kv("Quick open (ctrl+p) lists a file by its \"path\", its \"name\" before its folder, or in a \"tree\"\nof folders (in its Files tab). ctrl+t in it switches.", "quick_open_view", s.QuickView)
 	kv("Frame each panel with a titled border.", "panel_borders", s.Borders)
 	kv("Default widths of left and right sidebar columns without their own width.", "width", s.Width)
 	kv("", "width_right", s.WidthR)
 	kv("Format a file with its [format] tool when it is saved.", "format_on_save", s.FmtSave)
 	kv("Start a file's [lsp] server when it opens, and show the errors and warnings it reports\n"+
 		"in editors, diffs, the status bar, Explorer and Source Control.", "lsp_diagnostics", s.Diags)
-	kv("Draw spaces as · and tabs as → in editors, as VS Code's editor.renderWhitespace: \"none\",\n"+
-		"\"boundary\" (all but single spaces between words), \"selection\" (inside the selection),\n"+
-		"\"trailing\" (at line ends) or \"all\".", "render_whitespace", s.Blanks)
-	kv("Most editor tabs open at once, as VS Code's workbench.editor.limit: opening one more\n"+
-		"closes the least recently used. Unsaved editors count but are never closed. 0: no limit.", "editor_limit", s.EdLimit)
 	kv("Resume claude as a background session (`pando claude`, claude --bg): Claude Code runs\n"+
 		"it, not pando's terminal, so a pando restart does not stop it or its subagents, and\n"+
 		"pando attaches to it again. Type `pando claude` in a shell to start one that way.", "claude_background", s.ClaudeBg)
@@ -258,12 +245,9 @@ func (c *config) encode() []byte {
 	kv("", "insert_spaces", s.Spaces)
 	kv("Rendered Markdown lays out at most this many cells wide, its margins included, as glow's\n"+
 		"-w does; a wider panel leaves the rest blank. 0 fills the panel.", "markdown_width", s.MDWidth)
-	kv("Play a sound when a session out of view finishes a run or waits for an answer:\nthe files played by paplay, pw-play, afplay, ffplay or mpv; \"\" rings the terminal bell.", "sounds", s.Sounds)
-	kv("", "sound_done", s.SoundDone)
-	kv("", "sound_request", s.SoundReq)
+	kv("Play the desktop's sound when a session out of view finishes a run or waits for an\n"+
+		"answer; without a player for it the terminal's bell rings.", "sounds", s.Sounds)
 	kv("Check GitHub once a day for a newer pando and offer it in the status bar.\nThe update replaces the pando binary; restart pando to run it.", "update_check", s.Updates)
-	kv("An icon button the pointer rests on names itself and its key in a box by the pointer,\n"+
-		"as VS Code's hovers do.", "tooltips", s.Tips)
 	kv("In a split, the editor group under the pointer is framed thin, the focused one heavy.", "group_hover", s.GroupHov)
 	kv("Terminal panel: \"bottom\" (under the editor), \"left\" or \"right\" (a tab of that\nsidebar), its height in rows, and whether it is open.", "terminal_position", s.TermPos)
 	kv("", "terminal_height", s.TermH)

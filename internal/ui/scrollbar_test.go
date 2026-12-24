@@ -471,7 +471,6 @@ func TestExplorerScrollbar(t *testing.T) {
 func TestLongLine(t *testing.T) {
 	long := strings.Repeat("var foo = bar(1);  ", maxTokenize/18+1)
 	m, _ := editorModel(t, "min.js", "const a = 1\n"+long+"\nconst b = 2\n")
-	m.st.Settings.Blanks = "all"
 
 	if strings.Contains(m.pv.lines[1], "\x1b") || !strings.Contains(m.pv.lines[0], "\x1b") {
 		t.Fatalf("a line past maxTokenize stays plain, the rest colored: %q / %q", m.pv.lines[0], m.pv.lines[1][:40])
@@ -483,7 +482,7 @@ func TestLongLine(t *testing.T) {
 	out := strings.Split(checkWidths(t, m), "\n")
 	row := ansi.Strip(ansi.Cut(out[1+m.stripH()+1], m.mainX()+m.pv.gutter(), m.mainX()+m.pvW()))
 
-	want := strings.ReplaceAll(string([]rune(long)[995:995+len([]rune(row))]), " ", "·")
+	want := string([]rune(long)[995 : 995+len([]rune(row))])
 	if len(row) < 50 || row != want {
 		t.Fatalf("the row scrolled into the line:\n got %q\nwant %q", row, want)
 	}

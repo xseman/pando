@@ -52,7 +52,7 @@ func TestExplorerContextMenu(t *testing.T) {
 			"Open Containing Folder", "Find in Folder…", "",
 			"Paste", "",
 			"Copy Name", "Copy Path", "",
-			"Refresh", "Show Hidden Files", "Sort by Type", "Collapse All",
+			"Refresh", "Show Hidden Files", "Collapse All",
 		}},
 	} {
 		click(m, 5, c.y, tea.MouseRight)
@@ -83,11 +83,10 @@ func TestExplorerContextMenu(t *testing.T) {
 	}
 }
 
-// TestExplorerSortByType orders files by extension, then name, with folders
-// still first and a dotfile's name not taken for its type.
-func TestExplorerSortByType(t *testing.T) {
+// TestExplorerSort orders a folder by name, letter case aside.
+func TestExplorerSort(t *testing.T) {
 	m := testModel(t)
-	for _, f := range []string{"b.go", "a.md", "c.go", ".env", "z"} {
+	for _, f := range []string{"b.go", "a.md", "C.go", ".env", "z"} {
 		mustWrite(t, filepath.Join(m.ws, "sorted", f), "")
 	}
 
@@ -107,15 +106,8 @@ func TestExplorerSortByType(t *testing.T) {
 
 	m.ex.rebuild(m)
 
-	if got := names(); !slices.Equal(got, []string{".env", "a.md", "b.go", "c.go", "z"}) {
+	if got := names(); !slices.Equal(got, []string{".env", "a.md", "b.go", "C.go", "z"}) {
 		t.Fatalf("by name: %q", got)
-	}
-
-	m.st.Settings.ExSort = "type"
-	m.ex.rebuild(m)
-
-	if got := names(); !slices.Equal(got, []string{".env", "z", "b.go", "c.go", "a.md"}) {
-		t.Fatalf("by type: %q", got)
 	}
 }
 
@@ -471,26 +463,17 @@ func TestExplorerAutoReveal(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: other, Agent: "shell"}, Status: "idle"})
 	m.st.Editors = map[string]proto.Editors{other: {Open: []proto.Editor{{Path: deep}}}}
 
-	// Off, the session's editor opens and Explorer stays folded.
-	fire(m, m.switchSession("s2"))
-
-	if m.pv.path != deep || m.ex.selected() != nil {
-		t.Fatalf("off: editor %q, Explorer selected %+v", m.pv.path, m.ex.selected())
-	}
-
-	// On, switching to the session from Sessions selects its file, folders
+	// Switching to the session from Sessions selects its file, folders
 	// unfolded, behind the view in front.
-	m.st.Settings.Reveal = true
-	fire(m, m.switchSession("s1"))
 	fire(m, m.showView(viewAgents)) // the keyboard in Sessions, as a click on a workspace row leaves it
 	fire(m, m.switchSession("s2"))
 
 	if n := m.ex.selected(); n == nil || n.path != deep || !m.ex.expanded[filepath.Dir(deep)] {
-		t.Fatalf("on: Explorer selected %+v", n)
+		t.Fatalf("Explorer selected %+v", n)
 	}
 
 	if m.recent[viewFiles] > m.recent[viewAgents] {
-		t.Fatal("on: Explorer covered Sessions")
+		t.Fatal("Explorer covered Sessions")
 	}
 
 	// Picking another editor tab selects its file.

@@ -54,8 +54,8 @@ has gone (`upload`, `send`); a click there or `esc` in a list cancels it,
 and what it began there is removed.
 
 The context menu (`m`, right click) follows VS Code's; groups are split by
-`separator()` rows. Right click below the tree acts on the root, with Refresh,
-Show Hidden Files and Sort by Type / Name (`explorer_sort`) added.
+`separator()` rows. Right click below the tree acts on the root, with Refresh
+and Show Hidden Files added.
 
 | Group     | File                                                           | Folder                                  |
 | --------- | -------------------------------------------------------------- | --------------------------------------- |
@@ -277,8 +277,8 @@ dimmed; `bypass` is left out.
 - The session on screen has the accent's `▎` in its row's first cell and
   its name on a plate in the accent (`button_bg`, `button_fg`), so it stands
   out next to the status plates.
-- `sounds = true` plays `sound_request` / `sound_done` for sessions out of
-  view (`sound.go`).
+- `sounds = true` plays the desktop's sound for sessions out of view
+  (`cueFile`), with no player for it the terminal's bell.
 - A restart brings each session's agent back
   ([01-architecture.md](01-architecture.md#resume-after-a-restart)).
 
@@ -457,10 +457,7 @@ files listed last (`openQuick`) and takes in the new listing once git has it
   to Actions from any tab but Sessions and Text, and leaves the query.
 - A full path (`/…`, `~/…`) to a file, `:12:5` after it too, lists only
   that file there, wherever it is (`pathItem`).
-- `ctrl+t` or a click on its switch at the right of the title row cycles
-  the views of a file (`quick_open_view`): `path`, `name` (its icon and name,
-  its folder dim after) and `tree`, Files' only; the tree shows as `name`
-  elsewhere. All, Files and Text offer it.
+- A file shows by its icon and name, its folder dim after it.
 - Sessions is the Sessions tree (`treeRows` with every project open), with
   no chevrons, captions or subagents: the projects with a
   session awake in their order, the rest used last first, one with no

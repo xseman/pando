@@ -155,14 +155,14 @@ func TestUnfoldGap(t *testing.T) {
 
 	press(m, "z")
 
-	if !m.st.Settings.DiffFull || len(m.pv.meta) != 302 || len(gapRows(m)) != 0 {
+	if !m.pv.full || len(m.pv.meta) != 302 || len(gapRows(m)) != 0 {
 		t.Fatalf("z shows the whole file at once: %d rows, gaps %v", len(m.pv.meta), gapRows(m))
 	}
 
 	m.pv.setLine(m, findPlace(m.pv.meta, lineMeta{b: 150}))
 	press(m, "z")
 
-	if m.st.Settings.DiffFull || len(gapRows(m)) != 3 || m.pv.open != nil {
+	if m.pv.full || len(gapRows(m)) != 3 || m.pv.open != nil {
 		t.Fatalf("z again folds every gap: gaps %v, open %v", gapRows(m), m.pv.open)
 	}
 

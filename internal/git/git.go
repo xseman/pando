@@ -382,29 +382,6 @@ func operationIn(dir string) string {
 	return ""
 }
 
-// ConflictText describes a conflict's porcelain pair the way VS Code's
-// tooltip does ("Conflict: Both Modified").
-func ConflictText(xy string) string {
-	switch xy {
-	case "UU":
-		return "both modified"
-	case "AA":
-		return "both added"
-	case "DD":
-		return "both deleted"
-	case "AU":
-		return "added by us"
-	case "UA":
-		return "added by them"
-	case "DU":
-		return "deleted by us"
-	case "UD":
-		return "deleted by them"
-	}
-
-	return "conflict"
-}
-
 // conflictMarkers is VS Code's test for an unresolved file.
 var conflictMarkers = regexp.MustCompile(`(?m)^<{7}\s|^={7}$|^>{7}\s`)
 

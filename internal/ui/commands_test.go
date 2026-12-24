@@ -460,7 +460,7 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 
 	playSound = func(path string) { played = append(played, path) }
 	m.st.Settings.SessHi = "off" // no pulse ticker beside the sound in the batch
-	m.st.Settings.Sounds, m.st.Settings.SoundReq, m.st.Settings.SoundDone = true, "req", "done"
+	m.st.Settings.Sounds = true
 	m.sess = ""
 	m.sessions[1].Status, m.sessions[1].Attention = "running", false
 	next := slices.Clone(m.sessions)
@@ -476,7 +476,7 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 	next[1].Status = "idle"
 	send(m, sessionsMsg(next)) // s2 is on screen, and going idle is not a cue anyway
 
-	if !slices.Equal(played, []string{"req", "done"}) {
+	if !slices.Equal(played, []string{cueFile("request"), cueFile("done")}) {
 		t.Fatalf("sounds played %q", played)
 	}
 }

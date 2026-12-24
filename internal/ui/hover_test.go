@@ -87,7 +87,6 @@ func TestShowHover(t *testing.T) {
 // problem under it; moving along the word keeps it, off it puts it away.
 func TestHoverPointer(t *testing.T) {
 	m, _ := serverModel(t, "a.go", "package a\n\nfunc B() { A(1, 2) }\n")
-	m.st.Settings.Tips = true
 	x, y := screenAt(t, m, "A(1")
 
 	_, cmd := m.Update(tea.MouseMotionMsg{X: x, Y: y})
@@ -107,11 +106,6 @@ func TestHoverPointer(t *testing.T) {
 
 	if onScreen(m, "A adds them.") {
 		t.Fatal("the hover stays with the pointer gone")
-	}
-	// Tips off: the pointer asks nothing.
-	m.st.Settings.Tips = false
-	if _, cmd := m.Update(tea.MouseMotionMsg{X: x, Y: y}); cmd != nil {
-		t.Fatal("with tips off the pointer still asks")
 	}
 }
 

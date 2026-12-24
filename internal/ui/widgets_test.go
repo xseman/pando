@@ -596,7 +596,6 @@ func TestItemRowParts(t *testing.T) {
 		{label: "dimmed, no run"},
 		{label: "internal/ui/quickopen.go", file: "internal/ui/quickopen.go", run: run},
 		{label: "README.md", file: "README.md", hint: "M", run: run},
-		{label: "  widgets.go", file: "internal/ui/widgets.go", run: run},
 		{label: "  12  the needle is here", words: true, dimTo: 6, always: true, run: run},
 		{label: "needle at the end of a long line", hint: "internal/ui/x.go:12", words: true, always: true, run: run},
 		{label: "+ 3 more", hint: "Files ⇥", always: true, run: run},
@@ -605,20 +604,17 @@ func TestItemRowParts(t *testing.T) {
 	for _, icons := range []string{"ascii", "nerd"} {
 		applyLook("vscode", true, icons, nil)
 
-		for _, view := range []int{qvPath, qvName, qvTree} {
-			for _, q := range []string{"", "qo", "needle", "sp ed"} {
-				md := newPicker("", items)
-				md.input.SetValue(q)
-				md.views, md.treeable, md.fileView = true, true, view
-				md.refilter()
-				md.pattern = q
+		for _, q := range []string{"", "qo", "needle", "sp ed"} {
+			md := newPicker("", items)
+			md.input.SetValue(q)
+			md.refilter()
+			md.pattern = q
 
-				for _, it := range items {
-					for _, sel := range []bool{false, true} {
-						for _, rw := range []int{80, 24, 9, 3} {
-							if got, want := md.itemRow(&it, sel, rw), md.itemRowSegs(&it, sel, rw); got != want {
-								t.Fatalf("%s icons, view %d, %q, sel %v, %d cells, %q:\n got %q\nwant %q", icons, view, q, sel, rw, it.label, got, want)
-							}
+			for _, it := range items {
+				for _, sel := range []bool{false, true} {
+					for _, rw := range []int{80, 24, 9, 3} {
+						if got, want := md.itemRow(&it, sel, rw), md.itemRowSegs(&it, sel, rw); got != want {
+							t.Fatalf("%s icons, %q, sel %v, %d cells, %q:\n got %q\nwant %q", icons, q, sel, rw, it.label, got, want)
 						}
 					}
 				}

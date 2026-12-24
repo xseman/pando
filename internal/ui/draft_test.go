@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -370,39 +369,6 @@ func TestUnopenedDraftTabKeepsItsText(t *testing.T) {
 	}
 }
 
-// editor_limit drops the least recently used tab, which must never be one
-// holding unsaved text: the tab going takes its draft with it.
-func TestStripLRUSkipsUnsavedEditors(t *testing.T) {
-	m := testModelSized(t, 100, 24)
-	m.sess, m.focus = "", onMain
-	m.st.Settings.EdLimit = 20
-	fire(m, m.newUntitled())
-	press(m, "k", "e", "e", "p")
-
-	for i := range 25 {
-		p := filepath.Join(m.ws, fmt.Sprintf("f%d.go", i))
-		mustWrite(t, p, "package f\n")
-		fire(m, m.openFile(p, false))
-	}
-
-	if len(m.editors) != 20 {
-		t.Fatalf("%d editors, want the cap", len(m.editors))
-	}
-
-	i := slices.IndexFunc(m.editors, func(e preview) bool { return e.name == "Untitled-1" })
-	if i < 0 {
-		t.Fatal("the unsaved buffer was evicted and its draft would go with it")
-	}
-
-	if !m.editors[i].dirty() || m.editors[i].buf.text() != "keep" {
-		t.Fatalf("kept but empty: %+v", m.editors[i])
-	}
-	// edIdx still points at the editor on screen after an eviction.
-	if m.editors[m.edIdx].id() != m.pv.id() {
-		t.Fatalf("edIdx %d is not the shown editor %q", m.edIdx, m.pv.path)
-	}
-}
-
 // Close All Editors keeps what is unsaved, as Close Other Editors does.
 func TestCloseAllKeepsUnsavedEditors(t *testing.T) {
 	m := untitledModel(t, "wip")
@@ -468,56 +434,6 @@ func TestSaveAsFormatsWithTheNewName(t *testing.T) {
 
 	if m.pv.dirty() || m.pv.path != to {
 		t.Fatalf("after save: %q dirty %v", m.pv.path, m.pv.dirty())
-	}
-}
-
-// editor_limit closes the least recently shown editor, not the oldest tab,
-// and a lowered limit applies at once. 0 keeps every tab.
-func TestEditorLimit(t *testing.T) {
-	m := testModelSized(t, 100, 24)
-	m.sess, m.focus = "", onMain
-	open := func(name string) {
-		p := filepath.Join(m.ws, name)
-		mustWrite(t, p, "package f\n")
-		fire(m, m.openFile(p, false))
-	}
-	names := func() []string {
-		var out []string
-		for _, e := range m.editors {
-			out = append(out, filepath.Base(e.path))
-		}
-
-		return out
-	}
-
-	for _, n := range []string{"a.go", "b.go", "c.go", "d.go"} {
-		open(n)
-	}
-
-	if len(m.editors) != 4 {
-		t.Fatalf("no limit by default: %v", names())
-	}
-
-	m.st.Settings.EdLimit = 3
-	fire(m, m.showEditor(0)) // a.go is used again: b.go is now the least recent
-	m.limitEditors()
-
-	if got := names(); !slices.Equal(got, []string{"a.go", "c.go", "d.go"}) {
-		t.Fatalf("lowered to 3: %v", got)
-	}
-
-	open("e.go")
-
-	if got := names(); !slices.Equal(got, []string{"a.go", "d.go", "e.go"}) || m.editors[m.edIdx].id() != m.pv.id() {
-		t.Fatalf("opening a fourth: %v, active %d", got, m.edIdx)
-	}
-	// The limit reached, the setting's own state event trims the strip.
-	st := m.st
-	st.Settings.EdLimit = 1
-	m.Update(stateMsg(st))
-
-	if got := names(); !slices.Equal(got, []string{"e.go"}) {
-		t.Fatalf("a state event with limit 1: %v", got)
 	}
 }
 

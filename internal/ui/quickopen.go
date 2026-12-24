@@ -40,16 +40,6 @@ var qoHints = []string{
 	"⏎ run  ⇥ tab",
 }
 
-// Quick open's views of a file, ^t: its path, its name before its folder,
-// or its folders as a tree (in Files).
-const (
-	qvPath = iota
-	qvName
-	qvTree
-)
-
-var quickViews = []string{"path", "name", "tree"}
-
 const (
 	quickTextMin   = 2                      // the shortest query searched for in the files
 	quickTextLimit = 200                    // the most matches a query finds; Search finds them all
@@ -123,8 +113,7 @@ func (m *Model) openQuick(tab int) tea.Cmd {
 // tab for each kind and All for the lot. A "path:12:5" query opens that line
 // and column.
 func (m *Model) quickOpen(msg indexMsg, tab int) tea.Cmd {
-	view := slices.Index(quickViews, m.st.Settings.QuickView)
-	md := &modal{filter: true, x: -1, input: modalInput(), tabs: qoTabs, fileView: max(view, 0)}
+	md := &modal{filter: true, x: -1, input: modalInput(), tabs: qoTabs}
 	alarms := m.alarms()
 	q := &quickOpenState{
 		md:      md,
@@ -226,8 +215,6 @@ func (q *quickOpenState) onFiles(m *Model, files []string) {
 func (q *quickOpenState) setTab(m *Model, i int) tea.Cmd {
 	md := q.md
 	md.tab, md.lineQuery, md.hints = i, i == qoAll || i == qoFiles, qoHints[i]
-	md.views, md.treeable = i == qoAll || i == qoFiles || i == qoText, i == qoFiles
-	md.tree = md.treeable && md.fileView == qvTree
 
 	md.caps = nil
 	if i == qoAll {

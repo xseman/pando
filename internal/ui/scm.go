@@ -169,7 +169,7 @@ func (s *scmView) root() string {
 
 // summary names the repository and branch for the view header, in w cells: a
 // branch that does not fit goes with its separator, then the name is cut.
-func (s *scmView) summary(m *Model, w int) string {
+func (s *scmView) summary(w int) string {
 	if len(s.repos) != 1 {
 		return ""
 	}
@@ -325,7 +325,7 @@ func (s *scmView) build(m *Model) {
 
 			s.rows = append(s.rows, scmRow{kind: rowSection, root: root, title: title, text: strconv.Itoa(len(entries))})
 			if !s.closed[sectionKey(root, title)] {
-				s.rows = append(s.rows, s.fileRows(m, root, title, entries)...)
+				s.rows = append(s.rows, treeRows(root, title, entries, s.closed)...)
 			}
 		}
 		tracked, untracked := splitUntracked(st.Changes)
@@ -366,20 +366,6 @@ func (s *scmView) follow(prev scmRow, was int) int {
 	}
 
 	return near
-}
-
-// fileRows lays entries out as a tree or a list, as git_tree says.
-func (s *scmView) fileRows(m *Model, root, title string, entries []git.Entry) []scmRow {
-	if m.st.Settings.GitTree {
-		return treeRows(root, title, entries, s.closed)
-	}
-
-	rows := make([]scmRow, len(entries))
-	for i, e := range entries {
-		rows[i] = scmRow{kind: rowFile, root: root, title: title, entry: e}
-	}
-
-	return rows
 }
 
 // splitUntracked separates untracked files from other unstaged changes.
@@ -1025,12 +1011,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.path), true, open), sg(r.text, base)), right...)
 
 	case rowFile:
-		name, dir := path.Base(r.entry.Path), path.Dir(r.entry.Path)
-		if dir == "." || m.st.Settings.GitTree {
-			dir = ""
-		}
-
-		c := statusColor(r.entry.Letter)
+		name, c := path.Base(r.entry.Path), statusColor(r.entry.Letter)
 		nameSt := base // only the letter carries the status colour, as in VS Code
 
 		switch r.entry.XY {
@@ -1041,11 +1022,6 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 		default: // deleted on one side or both
 			nameSt = nameSt.Strikethrough(true)
-		}
-
-		if r.entry.XY != "" && !m.st.Settings.GitTree {
-			// VS Code's tooltip ("Conflict: Both Modified"), dimmed after the path.
-			dir = strings.TrimSpace(dir + " · " + git.ConflictText(r.entry.XY))
 		}
 
 		var right []seg
@@ -1060,7 +1036,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 		right = append(right, sg(" "+string(r.entry.Letter)+" ", base.Foreground(c)))
 
-		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt), sg(" "+dir, dim)), right...) // a chevron's cells, blank: VS Code's twistie
+		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt)), right...) // a chevron's cells, blank: VS Code's twistie
 	}
 
 	return ""
@@ -1302,18 +1278,11 @@ func (s *scmView) press(m *Model) tea.Cmd {
 	return s.commit(m)
 }
 
-func (s *scmView) toggleTree(m *Model) tea.Cmd {
-	return m.setSettings(map[string]any{"git_tree": !m.st.Settings.GitTree})
-}
-
-// collapseAll folds every tree directory, or every section in list mode.
+// collapseAll folds every directory.
 func (s *scmView) collapseAll(m *Model) tea.Cmd {
 	for _, r := range s.rows {
-		switch {
-		case r.kind == rowDir:
+		if r.kind == rowDir {
 			s.closed[sectionKey(r.root, r.title)+"/"+r.path] = true
-		case r.kind == rowSection && !m.st.Settings.GitTree:
-			s.closed[sectionKey(r.root, r.title)] = true
 		}
 	}
 
@@ -1577,8 +1546,6 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return s.move(m, -page)
 	case "pgdown":
 		return s.move(m, page)
-	case "t":
-		return s.toggleTree(m)
 	case "l", "right":
 		if r != nil && r.kind == rowDir && s.closed[sectionKey(r.root, r.title)+"/"+r.path] {
 			return s.activate(m, r, false)
@@ -2083,7 +2050,7 @@ func (s *scmView) confirmDiscardAll(m *Model, root string) tea.Cmd {
 }
 
 // items are the Source Control commands for the selection.
-func (s *scmView) items(m *Model) []item {
+func (s *scmView) items() []item {
 	r := s.selected()
 
 	var items []item
@@ -2135,11 +2102,6 @@ func (s *scmView) items(m *Model) []item {
 		}
 	}
 
-	mode := "View as Tree"
-	if m.st.Settings.GitTree {
-		mode = "View as List"
-	}
-
 	group(item{label: "Commit", hint: "C", run: s.commit},
 		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
 		item{label: "Commit & Push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }})
@@ -2163,15 +2125,14 @@ func (s *scmView) items(m *Model) []item {
 		}})
 	}
 
-	group(item{label: mode, hint: "t", run: s.toggleTree},
-		item{label: "Collapse All", run: s.collapseAll})
+	group(item{label: "Collapse All", run: s.collapseAll})
 
 	return items
 }
 
 // menu is the selected row's context menu.
 func (s *scmView) menu(m *Model, x, y int) tea.Cmd {
-	return m.menuOf(s.items(m), x, y)
+	return m.menuOf(s.items(), x, y)
 }
 
 func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {

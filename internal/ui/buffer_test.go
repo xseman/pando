@@ -589,10 +589,6 @@ func TestIndentGuides(t *testing.T) {
 		t.Fatalf("a selected guide: %q", y)
 	}
 
-	m.pv.anchor = nil
-	m.st.Settings.Blanks = "all"
-	rows = strings.Split(m.View().Content, "\n")
-
 	if y := ansi.Strip(row("y()")); !strings.Contains(y, "→   │→  y()") {
 		t.Fatalf("a guide takes its cell, a tab's arrow moving beside it: %q", y)
 	}
@@ -617,10 +613,10 @@ func TestIndentGuides(t *testing.T) {
 		t.Fatalf("17 guides take %d bytes, a guide %d", len(deep), len(bar[0]))
 	}
 
-	// render_whitespace's dots between the guides stay one run of marks: a
-	// run a guide brought its escapes to every guide after it.
+	// A selection's dots between the guides stay one run of marks: a run a
+	// guide brought its escapes to every guide after it.
 	m, _ = editorModel(t, "b.ts", "function f() {\n  if (x) {\n    y();\n  }\n"+blank(60)+"z();\n}\n")
-	m.st.Settings.Blanks = "all"
+	m.pv.anchor, m.pv.cur = &pos{4, 0}, pos{4, len(m.pv.plain[4])}
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	m.View()
 
@@ -630,14 +626,13 @@ func TestIndentGuides(t *testing.T) {
 	}
 }
 
+// A selection shows its blanks, a space as ·, a tab as →, and nothing else does.
 func TestRenderWhitespace(t *testing.T) {
 	m, _ := editorModel(t, "w.txt", "\tif a  b c \n")
 	line := m.pv.plain[0] // "    if a  b c "
 
-	shown := func(mode string) string {
+	shown := func() string {
 		t.Helper()
-
-		m.pv.blanks = mode
 
 		marks := m.pv.blankMarks(0, line, 0, len(line))
 		out := []rune(string(line))
@@ -651,38 +646,21 @@ func TestRenderWhitespace(t *testing.T) {
 		return string(out)
 	}
 
-	for mode, want := range map[string]string{
-		"none":      "    if a  b c ",
-		"all":       "→   if·a··b·c·",
-		"boundary":  "→   if a··b c·",
-		"trailing":  "    if a  b c·",
-		"selection": "    if a  b c ",
-	} {
-		if got := shown(mode); got != want {
-			t.Errorf("%s: %q, want %q", mode, got, want)
-		}
+	if got := shown(); got != "    if a  b c " {
+		t.Errorf("without a selection: %q", got)
+	}
+
+	m.pv.anchor, m.pv.cur = &pos{0, 0}, pos{0, len(line)}
+
+	if got := shown(); got != "→   if·a··b·c·" { // the arrow on the tab's first cell
+		t.Errorf("the whole line: %q", got)
 	}
 
 	m.pv.anchor, m.pv.cur = &pos{0, 6}, pos{0, 10}
 
-	if got := shown("selection"); got != "    if·a··b c " {
+	if got := shown(); got != "    if·a··b c " {
 		t.Errorf("selection: %q", got)
 	}
-
-	m.st.Settings.Blanks = "all"
-	m.pv.anchor = nil
-
-	out := checkWidths(t, m)
-	if !strings.Contains(out, "→   if·a··b·c·") { // the top level has no indent guide: the arrow on the tab's first cell
-		t.Fatalf("the editor draws the markers:\n%s", out)
-	}
-
-	if !strings.Contains(m.View().Content, fgParams(pal.whitespace)) {
-		t.Fatal("markers are in the whitespace color")
-	}
-
-	m.st.Settings.Blanks = "selection"
-	m.pv.anchor, m.pv.cur = &pos{0, 6}, pos{0, 10}
 
 	if out := checkWidths(t, m); !strings.Contains(out, "if·a··b c") {
 		t.Fatalf("a selection shows its blanks:\n%s", out)

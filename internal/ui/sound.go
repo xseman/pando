@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -36,6 +37,17 @@ var playSound = func(path string) {
 	}
 
 	_, _ = os.Stdout.WriteString("\a")
+}
+
+// cueFile is the desktop's own event sound for cue, so nothing ships with
+// pando.
+func cueFile(cue string) string {
+	request := cue == "request"
+	if runtime.GOOS == "darwin" {
+		return "/System/Library/Sounds/" + ifElse(request, "Ping", "Glass") + ".aiff"
+	}
+
+	return "/usr/share/sounds/freedesktop/stereo/" + ifElse(request, "dialog-information", "complete") + ".oga"
 }
 
 const soundGap = time.Second // one cue per second, a batch of finishes is one sound
@@ -76,10 +88,5 @@ func (m *Model) sound(cue string) tea.Cmd {
 
 	m.soundAt = time.Now()
 
-	path := m.st.Settings.SoundDone
-	if cue == "request" {
-		path = m.st.Settings.SoundReq
-	}
-
-	return func() tea.Msg { playSound(path); return nil }
+	return func() tea.Msg { playSound(cueFile(cue)); return nil }
 }

@@ -215,25 +215,6 @@ func TestQuickOpenListsRecentFirst(t *testing.T) {
 	}
 }
 
-func TestQuickOpenTreeListsRecentFirst(t *testing.T) {
-	m := previewModel(t, "file", "one")
-	m.files = []string{filepath.Join(m.ws, "z", "c.go"), filepath.Join(m.ws, "b.go")}
-	m.st.Settings.QuickView = "tree"
-
-	m.quickOpen(indexMsg{ws: m.ws, files: []string{"a/a.go", "b.go", "z/c.go"}}, qoFiles)
-
-	var got []string
-
-	for _, it := range m.modal.disp {
-		got = append(got, it.label)
-	}
-
-	want := []string{"recently opened", "z/c.go", "b.go", "", "files", "a/", "  a.go"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("rows %q, want %q", got, want)
-	}
-}
-
 func TestEditorMiddleClickAndSuperArrows(t *testing.T) {
 	m := testModelSized(t, 100, 24)
 
@@ -596,7 +577,7 @@ func TestTransientEditor(t *testing.T) {
 		t.Fatalf("a double click keeps b: %s", got)
 	}
 
-	readme := m.bodyTop(viewFiles) + 1 // row 0 is src
+	readme := m.bodyTop(viewFiles) + slices.IndexFunc(m.ex.nodes, func(n exNode) bool { return n.name == "README.md" })
 	click(m, 5, readme, tea.MouseLeft)
 
 	if got := names(); got != "a.txt c.txt b.txt README.md*" {

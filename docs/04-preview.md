@@ -92,8 +92,8 @@ vrow{line, from, to}   screen rows; wrapped when wrap is on
   command, with the render: `editorConfig` over `detectIndent`, field by
   field; `indentOf` puts it over `insert_spaces` and `tab_size`. The status
   bar says it (`indentLabel`); the tab key inserts spaces or a tab by it.
-- `render_whitespace`: `blankMarks` picks `·`/`→` per rune, `markBlanks`
-  paints them over the styled line. Files only.
+- A selection shows its blanks: `blankMarks` picks `·`/`→` per rune,
+  `markBlanks` paints them over the styled line. Files only.
 - The cursor's line is lit the whole width, its number bold, in
   `line_highlight_bg` (`lineHi`): files shown as text, not while text is
   selected; a diff tint, a conflict or Go to Line's line wins.
@@ -124,7 +124,7 @@ vrow{line, from, to}   screen rows; wrapped when wrap is on
   `getLinesIndentGuides` count from the lines around it; the unit is the step
   most lines indent by, else `tabW`. `activeGuide`, the Explorer's, lights
   the cursor's block; `paintGuides` draws `│` in `whitespace` and
-  `indent_guide` on the cell `guideRoom` clears of render_whitespace's mark,
+  `indent_guide` on the cell `guideRoom` clears of a selection's mark,
   a tab's arrow moving to its next cell. A wrapped line's later rows start
   with its text and have none. Files only.
 - Every change goes through `preview.edit` (display columns) or `editRaw`
@@ -143,8 +143,7 @@ A `transient` editor (VS Code's preview editor, italic) is what Explorer,
 Search and Source Control open: `setPreview` puts the next transient one in
 its tab. `pin` keeps it: `editRaw`, or a double click on the tab or the row.
 Quick open, F12 and menus open pinned; `groupSpec` drops the flag.
-`editor_limit` closes the tab with the lowest `used`, never the active or a
-dirty one. Every jump is a history entry with cursor and scroll for Go Back;
+Every jump is a history entry with cursor and scroll for Go Back;
 it keeps the file's text only while that has unsaved edits (`historyEntry`),
 and discarding them (`forgetDraft`) drops it there too.
 `saveEditors` sends the groups (`gridSpec`, each a `groupSpec`: `file` and
@@ -203,9 +202,9 @@ inline                                side by side (diff_view = "split")
   `gapLines`, so a reload, even with a new change inside them, leaves them
   shown); Go to Line into a gap unfolds it, and find looks in the rows a
   gap hides (`findHit.hidden`), unfolding it for the match selected. With
-  `diff_full` a file's diff shows whole; `z`, the header's unfold/fold
-  button and Toggle Collapse Unchanged Regions flip it locally (`refull`)
-  and fold every gap again.
+  `full` a file's diff shows whole; `z`, the header's unfold/fold button and
+  Toggle Collapse Unchanged Regions flip it for that diff (`refull`) and fold
+  every gap again.
 - A diff over `maxPreviewLines` or a merge's combined diff (`foldable`) is
   `fixed`: fetched with git's three lines as before, its gaps git's own. `y`
   with no selection copies the patch as fetched, full context included.
@@ -303,7 +302,7 @@ Every dirty editor is a draft: `saveDrafts` sends it on the tick, on quit and
 before a workspace switch, diffing against `savedDrafts` so two TUIs do not
 rewrite each other. `onDrafts` puts drafts back on open. A draft keeps its
 mtime, so `errChangedOnDisk` still fires after a restart. Closing unsaved
-text asks; Close All Editors and `editor_limit` skip dirty tabs.
+text asks; Close All Editors skips dirty tabs.
 
 ## Merge conflicts
 
