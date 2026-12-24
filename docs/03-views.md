@@ -135,6 +135,11 @@ A Commit with nothing staged is muted too, and a click on it does nothing.
 - The box grows to `maxMsgLines` (10).
 - `↑` on the box's top line walks back through `git.Messages`, the draft
   first in `scmView.past`; `↓` on the bottom line walks forward to it.
+- `H` (`commitPicker`, `git.ReadLog`) lists the commits on HEAD. On a branch
+  its first row, _Everything since `main`_, opens one diff of all its commits;
+  they come next, then the main branch's under its name. ⏎ opens a commit in
+  the transient tab, `alt+⏎` copies its hash; the list opens again on the
+  commit shown.
 - Drawers (`Graph`, `Commits`, `File History`, `Compare`, `Branches`,
   `Worktrees`, `Remotes`, `Stashes`, `Tags`) run one git command each
   (`git.Drawers`), File History the selected file's log, Compare its range;

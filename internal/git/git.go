@@ -894,6 +894,120 @@ func Revisions(root, path string) ([]Revision, error) {
 	return revs, nil
 }
 
+// LogCommit is a commit as the commit list shows it.
+type LogCommit struct {
+	Hash, Short, Subject string
+	When                 time.Time
+}
+
+// Log is what is committed on HEAD, newest first: Own are the commits of its
+// branch alone, Rest the last 200 of the main branch before them. Own is
+// empty on the main branch and where none is found, all is in Rest then.
+type Log struct {
+	Own, Rest []LogCommit
+	Main      string // the main branch's name
+	Range     string // all of Own, for Show
+
+	Files, Added, Deleted int // what Range changes
+}
+
+// ReadLog reads root's Log. Own starts at the merge base with the main
+// branch: of the local one and the remotes' the nearest to HEAD, so a branch
+// made from a remote's main ahead of a stale local one holds only its own.
+func ReadLog(root string) (Log, error) {
+	var l Log
+
+	start := "HEAD"
+
+	name, refs := mainBranch(root)
+	if len(refs) > 0 {
+		own, err := commits(root, append([]string{"HEAD", "--not"}, refs...)...)
+		if err != nil {
+			return l, err
+		}
+
+		// With several refs it is the best common ancestor of HEAD and any of them.
+		base, err := Run(root, append([]string{"merge-base", "HEAD"}, refs...)...)
+		if err == nil && len(own) > 0 { // an error: HEAD shares no commit with it
+			start = strings.TrimSpace(base)
+			l.Own, l.Main, l.Range = own, name, start+".."+own[0].Hash
+		}
+	}
+
+	if l.Range != "" {
+		stat, err := Run(root, "diff", "--numstat", l.Range)
+		if err != nil {
+			return l, err
+		}
+
+		for line := range strings.Lines(stat) {
+			f := strings.Fields(line)
+			added, _ := strconv.Atoi(f[0]) // "-" for a binary file
+			deleted, _ := strconv.Atoi(f[1])
+
+			l.Files++
+			l.Added += added
+			l.Deleted += deleted
+		}
+	}
+
+	rest, err := commits(root, "-n", "200", start)
+	l.Rest = rest
+
+	return l, err
+}
+
+// commits is git log of revs, options first.
+func commits(root string, revs ...string) ([]LogCommit, error) {
+	out, err := Run(root, slices.Concat([]string{"log", "--format=%H%x1f%h%x1f%at%x1f%s"}, revs, []string{"--"})...)
+	if err != nil {
+		return nil, err
+	}
+
+	var cs []LogCommit
+
+	for line := range strings.Lines(out) {
+		if f := strings.SplitN(strings.TrimSuffix(line, "\n"), "\x1f", 4); len(f) == 4 {
+			at, _ := strconv.ParseInt(f[2], 10, 64)
+			cs = append(cs, LogCommit{Hash: f[0], Short: f[1], When: time.Unix(at, 0), Subject: f[3]})
+		}
+	}
+
+	return cs, nil
+}
+
+// mainBranch is the project's main branch and its refs, the local one and
+// the remotes': the branch a remote's HEAD names, else the one the project's
+// own checkout is on, what Forks takes for it. No refs where neither tells.
+func mainBranch(root string) (name string, refs []string) {
+	out, _ := Run(root, "for-each-ref", "--format=%(symref:lstrip=3)", "refs/remotes/*/HEAD")
+
+	name, _, _ = strings.Cut(out, "\n")
+	if name == "" {
+		wts, err := Worktrees(root)
+		if err != nil || len(wts) == 0 || wts[0].Branch == "" || wts[0].Branch == "(detached)" {
+			return "", nil
+		}
+
+		name = wts[0].Branch
+	}
+
+	out, _ = Run(root, "for-each-ref", "--format=%(refname)", "refs/heads/"+name, "refs/remotes/*/"+name)
+
+	return name, strings.Fields(out)
+}
+
+// Show is commit rev as `git show` prints it, or what a range of commits
+// ("a..b") changed, the files' stat over the patch; full diffs whole files.
+func Show(root, rev string, full bool) (string, error) {
+	cmd := "show"
+	if strings.Contains(rev, "..") {
+		cmd = "diff"
+	}
+
+	return Run(root, withContext(full, cmd, "--stat", "--patch", rev)...)
+}
+
 // fullContext makes a diff carry the whole file as context.
 const fullContext = "--unified=1000000000"
 

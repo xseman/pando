@@ -387,6 +387,11 @@ menu, compares the branch with a branch or tag picked from a list, or with any
 revision typed into it, as GitLens' _Compare with_ does. The ✕ on the
 drawer's header clears it. Each project keeps its own comparison.
 
+`H` lists the commits on the branch, `⏎` on one opens its diff, and `H`
+again goes on from there; typing filters. On a branch made from the main one
+the first row, _Everything since main_, opens one diff of all the branch
+committed.
+
 A diff shows the changes with three lines around them and the rest as `N
 hidden lines` rows: ⏎ on one or a click shows those lines in place, and they
 stay shown while the tab is open; find (`ctrl+f`) looks in them too and
@@ -407,6 +412,7 @@ in the same cell.
 | `c`       | focus the message box                                      |
 | `↑` / `↓` | in the message box: older / newer commit messages          |
 | `C`       | commit                                                     |
+| `H`       | the commits, and everything the branch changed             |
 | `S`       | sync, or publish a branch with no upstream                 |
 
 In a diff, `s` switches inline and side by side, and selected lines stage,

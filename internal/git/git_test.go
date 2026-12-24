@@ -444,6 +444,68 @@ func TestForksMainBehindItsRemote(t *testing.T) {
 	}
 }
 
+// TestReadLog tells a branch's own commits from the main branch's: made from
+// the remote's main ahead of a stale local one, it does not count the
+// remote's commits. The project's own checkout may hold the branch where a
+// remote names the main one.
+func TestReadLog(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "init")
+	mustGit(t, root, "branch", "stale")
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "o1")
+
+	subjects := func(cs []LogCommit) string {
+		var out []string
+		for _, c := range cs {
+			out = append(out, c.Subject)
+		}
+
+		return strings.Join(out, " ")
+	}
+	check := func(what, own, rest, branch string, files, added, deleted int) Log {
+		t.Helper()
+
+		l, err := ReadLog(root)
+		must(t, "log", err)
+
+		if subjects(l.Own) != own || subjects(l.Rest) != rest || l.Main != branch || l.Files != files || l.Added != added || l.Deleted != deleted {
+			t.Fatalf("%s: %+v", what, l)
+		}
+
+		return l
+	}
+
+	check("on the main branch", "", "o1 init", "", 0, 0, 0)
+
+	mustGit(t, root, "update-ref", "refs/remotes/origin/main", "HEAD")
+	mustGit(t, root, "switch", "-q", "-c", "feat")
+	mustGit(t, root, "branch", "-f", "main", "stale")
+	mustWrite(t, filepath.Join(root, "a.txt"), "one\ntwo\n")
+	mustWrite(t, filepath.Join(root, "b.bin"), "\x00")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-q", "-m", "f1")
+	mustWrite(t, filepath.Join(root, "a.txt"), "one\n")
+	mustGit(t, root, "commit", "-q", "-am", "f2")
+	mustWrite(t, filepath.Join(root, "a.txt"), "not committed\n")
+
+	check("no main branch known", "", "f2 f1 o1 init", "", 0, 0, 0)
+
+	mustGit(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+	l := check("the remote's main ahead", "f2 f1", "o1 init", "main", 2, 1, 0)
+
+	for _, full := range []bool{false, true} {
+		out, err := Show(root, l.Range, full)
+		if err != nil || !strings.Contains(out, "2 files changed") || !strings.Contains(out, "\n+one") || strings.Contains(out, "committed") {
+			t.Fatalf("the branch's diff, full %v: %v\n%s", full, err, out)
+		}
+	}
+
+	mustGit(t, root, "switch", "-qf", "--orphan", "pages")
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "p1")
+	check("nothing in common with it", "", "p1", "", 0, 0, 0)
+}
+
 func TestRandomBranch(t *testing.T) {
 	root := repo(t)
 	name := regexp.MustCompile(`^worktree/[a-z]+-[a-z]+-[0-9a-f]{4}$`)

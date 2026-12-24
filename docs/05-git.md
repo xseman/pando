@@ -176,6 +176,11 @@ leading dashes go, so "fix the login?" makes `fix-the-login-`.
 - `Compare`: `diff --name-status -z -M RANGE` (`parseNameStatus`, fuzzed);
   `CompareDiff` one file of it, a rename with its source. `CommitRange` is a
   commit's own range, from the empty tree for a root commit.
+- `ReadLog`: the commit list. A branch's own commits are `log HEAD --not` the
+  main branch, local and on every remote; the range from `merge-base HEAD
+  <those refs>`, the one nearest to HEAD, is what the branch changed
+  (`diff --numstat`, `Show`), committed work only. `mainBranch` is the branch
+  a remote's `HEAD` names, else the one the project's own checkout is on.
 - `Sync`: `pull --rebase --autostash`, then `push`.
 - `Publish`: `remote add` when given a URL, then `push -u REMOTE HEAD`.
   Commit & Sync publishes instead while the branch has no upstream.

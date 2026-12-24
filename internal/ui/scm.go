@@ -2296,6 +2296,8 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "B":
 		return s.branchPicker(m)
+	case "H":
+		return s.commitPicker(m)
 	case "O":
 		if r != nil && r.kind == rowFile {
 			return m.openFile(filepath.Join(r.root, r.entry.Path), false)
@@ -2541,6 +2543,74 @@ func (s *scmView) deleteBranch(root, name string, force bool) tea.Cmd {
 
 		return scmMsg{text: "deleted the branch " + name, err: err}
 	})
+}
+
+// commitPicker lists the commits on HEAD, over them on a branch the whole of
+// it; ⏎ shows the diff. It opens on the one shown, so H ↓ ⏎ goes on to the
+// next.
+func (s *scmView) commitPicker(m *Model) tea.Cmd {
+	root := s.root()
+	if root == "" {
+		return flash("no git repository in this workspace", true)
+	}
+
+	title, shown := "Commits on "+s.head(root), ""
+	if m.pv.kind == pvShow && m.pv.root == root {
+		shown = m.pv.rev
+	}
+
+	return func() tea.Msg {
+		l, err := git.ReadLog(root)
+		if err != nil {
+			return flashMsg{err.Error(), true}
+		}
+
+		return modalMsg{commitList(title, root, shown, l)}
+	}
+}
+
+// commitList is commitPicker's box over l, on the row of revision shown.
+func commitList(title, root, shown string, l git.Log) *modal {
+	var items []item
+
+	if len(l.Own) > 0 {
+		name := "Everything since " + l.Main
+		items = append(items, item{
+			label:  blank(len(l.Own[0].Short)+2) + name, // under the subjects
+			inline: fmt.Sprintf("  %s  %s  +%d −%d", plural(len(l.Own), "commit"), plural(l.Files, "file"), l.Added, l.Deleted),
+			lead:   l.Range == shown,
+			run: func(m *Model) tea.Cmd {
+				return m.setPreview(preview{kind: pvShow, root: root, rev: l.Range, name: name, transient: true})
+			},
+		})
+	}
+
+	add := func(cs []git.LogCommit, group string) {
+		for _, c := range cs {
+			items = append(items, item{
+				label: c.Short + "  " + c.Subject, hint: shortAgo(c.When, time.Now()), group: group,
+				lead: shown != "" && strings.HasPrefix(c.Hash, shown),
+				run:  func(m *Model) tea.Cmd { return m.openShow(root, c.Short) },
+			})
+		}
+	}
+	add(l.Own, "")
+	add(l.Rest, l.Main)
+
+	md := newPicker(title, items)
+	md.hints = "⏎ diff  alt+⏎ copy hash  esc close"
+	md.alt = func(m *Model) tea.Cmd {
+		hash, _, ok := strings.Cut(md.disp[md.l.sel].label, "  ")
+		if !ok || hash == "" { // the whole branch, or nothing found
+			return nil
+		}
+
+		m.modal = nil
+
+		return setClipboard(hash, "copied "+hash)
+	}
+
+	return md
 }
 
 func (s *scmView) loadRefs(pick func(*Model, string, []git.Ref)) tea.Cmd {
@@ -3044,6 +3114,7 @@ func (s *scmView) items(m *Model) []item {
 		item{label: "Stage All Merge Changes", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }})
 	group(item{label: "Sync", hint: "S", run: s.sync},
 		item{label: "Publish Branch", run: s.publish})
+	group(item{label: "Show Commits", hint: "H", run: s.commitPicker})
 	group(item{label: "Checkout to…", hint: "B", run: s.branchPicker},
 		item{label: "Checkout to (Detached)…", run: s.detachPicker},
 		item{label: "Merge Branch…", run: s.mergePicker},

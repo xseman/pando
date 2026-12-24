@@ -23,7 +23,7 @@ editable, and `editable` also refuses a truncated file and a rendering.
 | ---------- | ---------------------------------------------- | ---------------------------------- |
 | `file`     | a file, chroma-highlighted; or an untitled one | Explorer ⏎, quick open, search hit |
 | `diff`     | working tree or index diff of one file         | Source Control ⏎ / `o`             |
-| `show`     | a whole commit, `git show`                     | a drawer line (hash)               |
+| `show`     | a whole commit, or a range of them (`git.Show`) | `H`'s list, the blame, a drawer line |
 | `rev`      | what one revision changed in the open file     | header `←` `→`, `H`                |
 | `cmp`      | one file of a range, `git diff RANGE -- file`  | a Compare drawer file              |
 

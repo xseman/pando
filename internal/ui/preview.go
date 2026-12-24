@@ -94,7 +94,7 @@ type vrow struct{ line, from, to int }
 const (
 	pvFile = "file" // a file on disk, or an unsaved untitled buffer
 	pvDiff = "diff" // one entry's working-tree or index diff
-	pvShow = "show" // a commit, as `git show` prints it
+	pvShow = "show" // a commit, as `git show` prints it, or a range of them: git.Show
 	pvRev  = "rev"  // one revision of a file out of its history
 	pvCmp  = "cmp"  // one file of a comparison: rev is the range, entry the file
 )
@@ -104,7 +104,7 @@ const (
 type preview struct {
 	kind    string // one of the pv* constants
 	path    string // file: absolute; diff: repo-relative; "" for an untitled buffer
-	name    string // untitled buffer: "Untitled-1", what the tab shows until it is saved
+	name    string // untitled buffer: "Untitled-1", what the tab shows until it is saved; show: a range's
 	draft   string // unsaved text waiting for onLoad to put it back; cleared there
 	draftM  time.Time
 	root    string
@@ -289,7 +289,7 @@ func (p *preview) label(ws string) (name, context string) {
 		return filepath.Base(p.path), kind
 
 	case pvShow:
-		return "git show " + p.rev, filepath.Base(p.root)
+		return cmp.Or(p.name, "git show "+p.rev), filepath.Base(p.root)
 	case pvCmp:
 		if dir := filepath.Dir(p.path); dir != "." {
 			return filepath.Base(p.path), dir + " — " + p.rev
@@ -1606,7 +1606,7 @@ func (m *Model) openCompare(root, spec string, e git.Entry, transient bool) tea.
 }
 
 func (m *Model) openShow(root, rev string) tea.Cmd {
-	return m.setPreview(preview{kind: pvShow, root: root, rev: rev})
+	return m.setPreview(preview{kind: pvShow, root: root, rev: rev, transient: true})
 }
 
 func (p *preview) load(m *Model) tea.Cmd {
@@ -1846,12 +1846,7 @@ func (p *preview) fetch(full bool) (string, error) {
 		return out, err
 
 	case pvShow:
-		if full {
-			return git.Run(p.root, "show", "--stat", "--patch", "--unified=1000000000", p.rev)
-		}
-
-		return git.Run(p.root, "show", "--stat", "--patch", p.rev)
-
+		return git.Show(p.root, p.rev, full)
 	case pvCmp:
 		out, err := git.CompareDiff(p.root, p.rev, p.entry, full)
 		if err == nil && out == "" {
