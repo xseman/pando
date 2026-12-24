@@ -52,7 +52,7 @@ sessions open side by side, a group each.
 | `x`      | kill a session, delete a worktree or close a project; a row's `✕` too         |
 | `/`      | find a project or session by words, accents and `-_./` optional; `⏎` opens it |
 | `o`      | filter, sort and group the list                                               |
-| `alt+↑↓` | reorder sessions and worktrees                                                |
+| `alt+↑↓` | move a project, as dragging its row does                                      |
 
 A session runs an agent: the picker lists the installed `[agents]` presets
 (claude, codex, gemini, agy, grok, opencode, …), then _terminal_, a plain shell. An

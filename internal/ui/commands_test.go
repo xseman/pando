@@ -1216,106 +1216,6 @@ func TestSpacesDragProjectMark(t *testing.T) {
 	}
 }
 
-// TestSpacesDragSession drags a session down its worktree: the tree stays
-// put while a line marks where it would land, a sessions event mid-drag
-// keeps the mark, the release moves it there with its tab and names the
-// session whose place it took, and a press that never moves still opens it.
-func TestSpacesDragSession(t *testing.T) {
-	m := testModel(t)
-	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
-	sess := func(id, parent string) proto.Session {
-		agent := "codex"
-		if parent != "" {
-			agent = termAgent
-		}
-
-		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: agent, Parent: parent}, Status: "idle"}
-	}
-	daemon := sessionsMsg{sess("s1", ""), sess("s2", ""), sess("s2t", "s2"), sess("s3", "")}
-	m.Update(daemon)
-	showView(m, viewAgents)
-	checkWidths(t, m)
-	cs, _ := m.layout()
-	x, top := cs[m.colOf(viewAgents)].x+4, m.bodyTop(viewAgents) // past the pin in the gutter
-	ids := func() string {
-		var out []string
-		for _, s := range m.sessions {
-			out = append(out, s.ID)
-		}
-
-		return strings.Join(out, " ")
-	}
-
-	m.Update(tea.MouseClickMsg{X: x, Y: top + 1, Button: tea.MouseLeft}) // project holding its checkout, s1
-
-	if m.drag == nil || m.drag.sess != "s1" {
-		t.Fatalf("a press on a session row starts a drag: %+v", m.drag)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: top + 2, Button: tea.MouseLeft})
-
-	if got := ids(); got != "s1 s2 s2t s3" || m.drag.to != "s2" || dropRow(m) != 3 {
-		t.Fatalf("the tree stays put, the slot under s2: %q, to %q, slot %d", got, m.drag.to, dropRow(m))
-	}
-
-	if line := strings.Split(m.View().Content, "\n")[top+2]; !strings.Contains(line, ulParams(pal.accent)) {
-		t.Fatalf("the slot is a hairline under s2 and its tab: %q", line)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: top + 3, Button: tea.MouseLeft})
-
-	if m.drag.to != "s3" {
-		t.Fatalf("no row moves, s3 is where it was: to %q", m.drag.to)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: top + 2, Button: tea.MouseLeft})
-
-	m.Update(daemon)
-
-	if got := ids(); got != "s1 s2 s2t s3" || m.drag.to != "s2" {
-		t.Fatalf("a sessions event mid-drag keeps the mark: %q, to %q", got, m.drag.to)
-	}
-
-	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: top + 2, Button: tea.MouseLeft})
-	if cmd == nil || m.drag != nil || ids() != "s2 s2t s1 s3" {
-		t.Fatalf("the release moves it past s2 and its tab and saves: cmd %v drag %+v, %q", cmd != nil, m.drag, ids())
-	}
-
-	if r := m.ag.selected(m); r == nil || r.s.ID != "s1" {
-		t.Fatalf("the moved row stays selected: %+v", r)
-	}
-
-	// Let go off the list, nothing moves.
-	m.Update(tea.MouseClickMsg{X: x, Y: top + 2, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: x, Y: top + 1, Button: tea.MouseLeft})
-
-	if _, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: top + 15, Button: tea.MouseLeft}); cmd != nil || ids() != "s2 s2t s1 s3" {
-		t.Fatalf("a drop off the list moves nothing: %q", ids())
-	}
-
-	press(m, "alt+up")
-
-	if got := ids(); got != "s1 s2 s2t s3" {
-		t.Fatalf("alt+up moves the session back: %q", got)
-	}
-
-	showView(m, viewAgents)
-	click(m, x, top+3, tea.MouseLeft)
-
-	if m.drag != nil || m.focus != onMain || m.sess != "s3" {
-		t.Fatalf("a click that never moved opens the session: drag %+v, sess %q", m.drag, m.sess)
-	}
-	// Sorted by Updated the clock orders sessions: a press opens at once,
-	// only its tab drags on, out to the editor area.
-	m.st.Settings.SpSort = "updated"
-	showView(m, viewAgents)
-	m.Update(tea.MouseClickMsg{X: x, Y: top + 1, Button: tea.MouseLeft})
-
-	if m.drag == nil || m.drag.kind != dragOpen || m.sess != m.drag.tab {
-		t.Fatalf("no row drag when sorted by Updated: %+v, sess %q", m.drag, m.sess)
-	}
-}
-
 // TestSpacesSelectionFollowsSort clicks a session sorted by Updated whose
 // output then moves it to the top: the selection goes with it, not onto the
 // session that took its row.
@@ -1665,73 +1565,41 @@ func TestSpacesHeaderSearch(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestSpacesDragWorktree drags a project's checkout below its linked
-// worktree: the slot is marked under that worktree's last session, a
-// workspaces event mid-drag keeps it, the release moves each with its
-// sessions, and a press that never moves still switches to the worktree.
-func TestSpacesDragWorktree(t *testing.T) {
+// TestSpacesNoHandSorting: the state and the last use order sessions, their
+// repository worktrees. alt+↑↓ moves neither, and a press on either opens it at
+// once, with no row carried.
+func TestSpacesNoHandSorting(t *testing.T) {
 	m := testModel(t)
 	root, wt := m.ws, t.TempDir()
-	daemon := workspacesMsg{m.wss[0], {Path: wt, Project: root, Branch: "feat"}}
-	m.Update(daemon)
+	m.Update(workspacesMsg{m.wss[0], {Path: wt, Project: root, Branch: "feat"}})
 	m.Update(sessionsMsg{
 		{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "codex"}, Status: "idle"},
-		{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: wt, Agent: "codex"}, Status: "idle"},
+		{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: root, Agent: "codex"}, Status: "idle"},
+		{SessionSpec: proto.SessionSpec{ID: "s3", Workspace: wt, Agent: "codex"}, Status: "idle"},
 	})
 	showView(m, viewAgents)
 	leaveList(m)
-	checkWidths(t, m)
-	cs, _ := m.layout()
-	x, top := cs[m.colOf(viewAgents)].x+1, m.bodyTop(viewAgents)
-	tree := func() string {
-		var out []string
 
-		for _, r := range m.ag.rows(m) {
-			switch r.kind {
-			case agWorkspace:
-				out = append(out, r.ws.Branch)
-			case agSession:
-				out = append(out, r.s.ID)
-			}
+	for i, r := range m.ag.rows(m) {
+		if r.kind != agWorkspace && r.kind != agSession {
+			continue
 		}
 
-		return strings.Join(out, " ")
+		m.ag.l.sel = i
+		if _, cmd := m.Update(keyMsg("alt+down")); cmd != nil || m.ag.l.sel != i {
+			t.Fatalf("alt+down moves row %d: sel %d", i, m.ag.l.sel)
+		}
+
+		if slices.ContainsFunc(m.ag.items(m), func(it item) bool { return strings.HasPrefix(it.label, "Move ") && it.label != "Move to Profile…" }) {
+			t.Fatalf("the menu of row %d offers to move it", i)
+		}
 	}
 
-	m.Update(tea.MouseClickMsg{X: x, Y: top + 1, Button: tea.MouseLeft}) // project, main
-
-	if m.drag == nil || m.drag.ws != root {
-		t.Fatalf("a press on a worktree row starts a drag: %+v", m.drag)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: top + 3, Button: tea.MouseLeft})
-
-	if got := tree(); got != "main s1 feat s2" || m.drag.to != wt || dropRow(m) != 5 {
-		t.Fatalf("the tree stays put, the slot under feat's session: %q, to %q, slot %d", got, m.drag.to, dropRow(m))
-	}
-
-	m.Update(daemon)
-
-	if got := tree(); got != "main s1 feat s2" || m.drag.to != wt {
-		t.Fatalf("a workspaces event mid-drag keeps the mark: %q", got)
-	}
-
-	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: top + 3, Button: tea.MouseLeft})
-	if cmd == nil || m.drag != nil || tree() != "feat s2 main s1" {
-		t.Fatalf("the release moves it with its session and saves: cmd %v drag %+v, %q", cmd != nil, m.drag, tree())
-	}
-
-	press(m, "alt+up")
-
-	if got := tree(); got != "main s1 feat s2" {
-		t.Fatalf("alt+up moves the worktree back: %q", got)
-	}
-
-	showView(m, viewAgents)
-	click(m, x, top+3, tea.MouseLeft)
+	x, top := m.colRect(m.colOf(viewAgents)).x+4, m.bodyTop(viewAgents)
+	m.Update(tea.MouseClickMsg{X: x, Y: top + 4, Button: tea.MouseLeft}) // project, main, s1, s2, feat
 
 	if m.drag != nil || m.ws != wt {
-		t.Fatalf("a click that never moved switches to the worktree: drag %+v, ws %q", m.drag, m.ws)
+		t.Fatalf("a press on a worktree switches to it: drag %+v, ws %q", m.drag, m.ws)
 	}
 }
 

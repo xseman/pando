@@ -132,14 +132,13 @@ func TestSpacesMergedCheckout(t *testing.T) {
 
 // TestSpacesNestedWorktrees hangs a worktree made from another one with a
 // session under it, after its sessions, on the tree's guides; one whose
-// parent runs nothing stays where it was, and a drag of the parent carries
-// what hangs under it.
+// parent runs nothing stays where it was.
 func TestSpacesNestedWorktrees(t *testing.T) {
 	m := testModel(t)
 	root := m.ws
 	m.sessions[0].Agent = "codex"
 
-	add := func(branch, parent, session string) string {
+	add := func(branch, parent, session string) {
 		path := filepath.Join(filepath.Dir(root), branch)
 		if parent != "" {
 			parent = filepath.Join(filepath.Dir(root), parent)
@@ -149,11 +148,9 @@ func TestSpacesNestedWorktrees(t *testing.T) {
 		if session != "" {
 			m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: session, Name: session, Workspace: path, Agent: "codex"}, Status: "idle"})
 		}
-
-		return path
 	}
 
-	feat := add("feat", "", "two")
+	add("feat", "", "two")
 	add("tests", "feat", "three")
 	add("e2e", "tests", "four")
 	add("docs", "feat", "five")
@@ -172,13 +169,6 @@ func TestSpacesNestedWorktrees(t *testing.T) {
 
 	if k < len(want) {
 		t.Fatalf("no line with %q after the ones before it:\n%s", want[k], checkWidths(t, m))
-	}
-
-	rows := m.ag.rows(m)
-	at := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == feat })
-
-	if end := treeEnd(rows, at); rows[end].s.ID != "five" {
-		t.Fatalf("feat's drag ends at %+v, want docs' session five", rows[end])
 	}
 }
 
@@ -510,7 +500,7 @@ func TestSpacesGroupByState(t *testing.T) {
 		}
 	}
 
-	if !slices.Equal(heads, []string{"Blocked", "Done", "Idle"}) || m.sessionsMovable() {
+	if !slices.Equal(heads, []string{"Blocked", "Done", "Idle"}) {
 		t.Fatalf("headings %q, the most demanding first; no reorder", heads)
 	}
 
@@ -577,7 +567,7 @@ func TestSpacesGroupByProject(t *testing.T) {
 		}
 	}
 
-	if want := []string{"s3", "s2", "s1", "1 worktree, no session"}; !slices.Equal(got, want) || m.sessionsMovable() {
+	if want := []string{"s3", "s2", "s1", "1 worktree, no session"}; !slices.Equal(got, want) {
 		t.Fatalf("rows %q, want %q: running, done, idle, then the empty worktree; no reorder", got, want)
 	}
 

@@ -237,7 +237,7 @@ func (m *Model) renameTab(from, to string) {
 // strip follows the pointer; the daemon hears of it in stripSave.
 func (m *Model) stripMove(s int, id, to string) {
 	if s != stripEditor {
-		m.ag.moveSession(m, id, to)
+		m.moveSession(id, to)
 		return
 	}
 
@@ -326,8 +326,8 @@ func (m *Model) grabTab(s int, id string, x int) {
 // the pointer, a row lower so the drop mark on the strip stays in sight. A
 // file held from Explorer, or a session from Sessions, rides as the tab it
 // opens in, its label starting under the pointer, wherever it goes; a
-// project or a worktree held in Sessions, or an account or an agent in
-// Usage, as its name.
+// project held in Sessions, or an account or an agent in Usage, as its
+// name.
 func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	d := m.drag
 	if d == nil || !d.moved {
@@ -335,11 +335,9 @@ func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	}
 
 	id := d.tab
-	switch s := m.session(d.sess); {
-	case d.kind == dragStrip, d.kind == dragOpen:
-	case d.kind == dragRow && s != nil:
-		id = d.sess
-	case d.kind == dragRow: // a project or a worktree, by its row's label
+	switch d.kind {
+	case dragStrip, dragOpen:
+	case dragRow: // a project, by its row's label
 		if d.chip == "" {
 			rows := m.ag.rows(m)
 			if from, _ := m.ag.held(m, rows); from >= 0 {

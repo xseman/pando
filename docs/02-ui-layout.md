@@ -262,30 +262,27 @@ focused one alone ([Editor groups](#editor-groups)).
 
 ## Dragging
 
-| Drag                                      | Effect                                     |
-| ----------------------------------------- | ------------------------------------------ |
-| column divider                            | width, saved on release                    |
-| editor group divider                      | the groups' ratio, saved                   |
-| editor or session tab over a group        | split it or move in (`gridDrop`)           |
-| Explorer file, session over one           | the same (`dragOpen`, `dragRowTo`)         |
-| the border over the bottom panel          | `terminal_height`                          |
-| Source Control drawer                     | the pane's top edge                        |
-| tab onto a bar, or the half facing main   | slot between chips (`slotAt`, `placeView`) |
-| tab below a bar, toward the screen edge   | a new column                               |
-| Sessions project, worktree or session row | a tinted row between rows (`dropSlot`)     |
+| Drag                                    | Effect                                     |
+| --------------------------------------- | ------------------------------------------ |
+| column divider                          | width, saved on release                    |
+| editor group divider                    | the groups' ratio, saved                   |
+| editor or session tab over a group      | split it or move in (`gridDrop`)           |
+| Explorer file, session over one         | the same (`dragOpen`)                      |
+| the border over the bottom panel        | `terminal_height`                          |
+| Source Control drawer                   | the pane's top edge                        |
+| tab onto a bar, or the half facing main | slot between chips (`slotAt`, `placeView`) |
+| tab below a bar, toward the screen edge | a new column                               |
+| Sessions project row                    | a hairline between rows (`dropSlot`)       |
 
-`dropAt` picks the target, `dropBox` draws it. A Sessions row moves only on
-release, onto the row of its kind under the pointer (`dropOn`); a project
-goes above a project's upper half, below its lower half, and into a gap
+`dropAt` picks the target, `dropBox` draws it. A Sessions project moves only on
+release (`dropOn`): it goes above a project's upper half, below its lower half, and into a gap
 between projects (`projectDrop`). Let go anywhere else, it stays.
 A file pressed in Explorer opens in the preview tab, a session of the
 worktree in view in Sessions opens as a click opens it, and held on, its tab
 goes over the editor area as one off its strip (`dragOpenTo`), the tab it
-opens in riding under the pointer (`dragGhost`). A session that moves among
-its worktree's opens on the release instead, over the editor area
-(`dragRowTo`); off the list's rows the tab it would get rides along.
-Another worktree's session has no group to go to: the groups are the
-worktree in view's.
+opens in riding under the pointer (`dragGhost`). Another
+worktree's session has no group to go to: the groups are the worktree in
+view's.
 
 A sash lights after `sashDelay` (300 ms) in
 `sash_hover`, the accent while dragged (`trackSash`, `sashUnder`,

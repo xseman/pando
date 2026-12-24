@@ -924,16 +924,15 @@ func TestDragSessionFromSpaces(t *testing.T) {
 		t.Fatalf("s1 in a group on the right: %d groups, session %q", len(ps), m.sess)
 	}
 
-	// One that moves among its worktree's opens on the release instead, here
-	// in a group of its own under the right one.
+	// Another of the worktree's, into a group of its own under the right one.
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex"}, Status: "idle"})
 	o = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "s2" })
 	r := m.boxOf(m.cur)
 
 	m.Update(tea.MouseClickMsg{X: x, Y: top + o, Button: tea.MouseLeft})
 
-	if m.drag == nil || m.drag.kind != dragRow || m.sess != "s1" {
-		t.Fatalf("a row drag, nothing opened yet: %+v, session %q", m.drag, m.sess)
+	if m.drag == nil || m.drag.kind != dragOpen || m.sess != "s2" {
+		t.Fatalf("the press opens it, its tab held: %+v, session %q", m.drag, m.sess)
 	}
 
 	m.Update(tea.MouseMotionMsg{X: r.x + r.w/2, Y: r.y + r.h - 2, Button: tea.MouseLeft})
@@ -951,8 +950,8 @@ func TestDragSessionFromSpaces(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestDragSessionOntoSession: a session held from Spaces over another one in
-// the group joins its strip, or comes to the front when its tab waits there;
+// TestDragSessionOntoSession: a press on a session in Spaces whose tab waits
+// behind another one brings it to the front, let go over the group it stays;
 // the one in front keeps a tab even when it was shown without one.
 func TestDragSessionOntoSession(t *testing.T) {
 	m := testModelSized(t, 160, 40)
@@ -970,8 +969,8 @@ func TestDragSessionOntoSession(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: x, Y: top + o, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: a.x + a.w/2, Y: a.y + a.h/2, Button: tea.MouseLeft})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "Move Here") {
-		t.Fatalf("its tab waits behind s1: the middle takes it too:\n%s", out)
+	if out := checkWidths(t, m); strings.Contains(out, "Move Here") || m.sess != "s2" {
+		t.Fatalf("the press brought it to the front: the middle has nothing to take:\n%s", out)
 	}
 
 	m.Update(tea.MouseReleaseMsg{X: a.x + a.w/2, Y: a.y + a.h/2, Button: tea.MouseLeft})
@@ -981,6 +980,7 @@ func TestDragSessionOntoSession(t *testing.T) {
 	}
 
 	// Into a group showing a session it has no tab for: both keep one.
+	m.focus = m.colOf(viewAgents) // the session has the keyboard, and ctrl+\ is its own
 	press(m, `ctrl+\`)
 
 	ps := m.grid.leaves()

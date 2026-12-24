@@ -89,9 +89,7 @@ type drag struct {
 	pane    string // dragPane: Git drawer title
 	v       view   // dragTab: the tab being dragged; dragPane: viewGit
 	proj    string // dragRow: the project being moved in the Sessions list
-	sess    string // dragRow: the session being moved under its worktree instead
-	ws      string // dragRow: the worktree being moved under its project instead
-	to      string // dragRow: the one of its kind whose place it would take on release, "" none
+	to      string // dragRow: the one whose place it would take on release, "" none
 	strip   int    // dragStrip: the tab strip, stripEditor and on
 	tab     string // dragStrip: the tab being moved, an editor's or a session's id; dragOpen: the file's held from Explorer, or the session's from Sessions
 	org     int    // dragStrip: the screen column of the strip's first cell
@@ -99,13 +97,13 @@ type drag struct {
 	x0      int    // dragTab, dragStrip: where it was picked up; dragRow: the row's column pressed; dragMsgSel: the message text's screen origin, with y0
 	drop    *dropTarget
 	split   *pane // dragGrid: the split whose divider moves
-	dst     *pane // dragStrip, dragOpen, dragRow's session: the group the tab would go to, or beside on side
+	dst     *pane // dragStrip, dragOpen: the group the tab would go to, or beside on side
 	side    int
 	y0, h0  int
 	moved   bool
 	hide    bool        // dragTab: pressed on the open view's own chip, so let go where it was it hides its side
 	bar     *scrollDrag // dragScroll: the scrollbar and where its slider was picked up
-	chip    string      // dragStrip, dragOpen, dragRow's session: the tab the pointer carries (dragGhost), "" until it moves
+	chip    string      // dragStrip, dragOpen: the tab the pointer carries (dragGhost), "" until it moves
 	chipOff int         // the chip's column under the pointer
 }
 
@@ -4048,7 +4046,7 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 	case dragTerm:
 		return m.dragTerm(d, mo.Y, release)
 	case dragRow:
-		return m.ag.dragRowTo(m, d, mo.X, mo.Y, release)
+		return m.ag.dragRowTo(m, d, mo.Y, release)
 	case dragScroll:
 		return m.barDragTo(d.bar, mo.X, mo.Y, release)
 	case dragStrip:

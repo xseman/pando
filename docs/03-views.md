@@ -227,7 +227,7 @@ it (`endTerm`). The API still lists every session.
   again.
 - A worktree made from another one with a session (`Workspace.Parent`)
   hangs under it, after its sessions, on the tree's guides, its sessions a
-  level deeper (`nested`); a drag of the parent carries it (`treeEnd`).
+  level deeper (`nested`).
   A filter, Group by Project and quick open list it as any other.
 - The worktrees no session runs in are one row under the rest (`agEmpty`,
   `emptyRows`), open while the one in view is among them or a filter is on.
@@ -337,13 +337,13 @@ dimmed; `bypass` is left out.
 | -------------- | -------------------------- | --------------------------------------------------- | ------------------------ |
 | click          | open; on screen, focus     | switch                                              | fold                     |
 | `x`            | kill                       | linked: delete folder, keep branch; checkout: close | close (`project.remove`) |
-| drag, `alt+↑↓` | reorder (`session.move`)   | reorder (`workspace.move`)                          | reorder (`project.move`) |
+| drag, `alt+↑↓` |                            |                                                     | reorder (`project.move`) |
 | `n`, hover btn | its worktree's harness     | the harness (`harnessPicker`)                       | a worktree or a new one  |
 | Resume         | menu, header: its worktree | hover btn, menu, header (`resumePicker`)            | header: which worktree   |
 
 - The right-click menu groups by action, rules from `menuGroups`: create
   (New Session, Resume Session, New Worktree, Add / Open Project), the row's
-  own (Rename, Pin, Move), go to / view options, then remove. A session's title
+  own (Rename, Pin, Move Project), go to / view options, then remove. A session's title
   menu: Rename and Pin, then Close, Sleep and Kill.
 - `x` kills the sessions in the way first (`killThen`), after asking; a
   session's or a linked worktree's `✕` (on hover, at its row's right end)
@@ -363,8 +363,9 @@ dimmed; `bypass` is left out.
 - Group by State puts a line under each session (`agPlace`, `withPlaces`):
   its worktree in its color, then its project. Never selected; a click is
   its session's.
-- Session reordering applies under Sort by Created + Group by Workspace only;
-  a project on top's under Sort Projects Manually only.
+- Sessions and worktrees do not move by hand here; `session.move` and
+  `workspace.move` stay for scripts, the first for the Terminal panel's tabs
+  too. A project on top moves under Sort Projects Manually only.
 - `p` or the menu on a project pins it, or unpins it (`togglePin`, its path
   in `spaces_pinned`): the pin holds it on top in the tree (`pinHeld`),
   folded or not, with no copy of it elsewhere. Sessions are not pinned on

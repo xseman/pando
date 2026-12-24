@@ -2191,18 +2191,8 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "pgdown":
 		a.step(m, rows, h)
 	case "alt+up", "alt+down":
-		d := map[bool]int{true: -1, false: 1}[k.String() == "alt+up"]
-
-		if r != nil && r.kind == agSession {
-			return a.shiftSession(m, r.s.ID, d)
-		}
-
-		if r != nil && r.kind == agWorkspace {
-			return a.shiftWorkspace(m, r.ws.Path, d)
-		}
-
-		if r != nil && r.project != "" {
-			return a.shiftProject(m, r.project, d)
+		if r != nil && r.kind == agProject && r.project != "" {
+			return a.shiftProject(m, r.project, map[bool]int{true: -1, false: 1}[k.String() == "alt+up"])
 		}
 
 	case "g", "home":
@@ -3484,14 +3474,6 @@ func (a *agents) items(m *Model) []item {
 
 	var row, remove []item // what the selected row can do, and its end
 
-	if r != nil && r.kind == agWorkspace && len(m.worktreesOf(r.project)) > 1 {
-		path := r.ws.Path
-
-		row = append(row,
-			item{label: "Move Worktree Up", hint: "alt+↑", run: func(m *Model) tea.Cmd { return a.shiftWorkspace(m, path, -1) }},
-			item{label: "Move Worktree Down", hint: "alt+↓", run: func(m *Model) tea.Cmd { return a.shiftWorkspace(m, path, 1) }})
-	}
-
 	if r != nil && r.project != "" && r.kind == agProject {
 		p := r.project
 		row = append(row, item{label: m.pinLabel(p), hint: "p", run: func(m *Model) tea.Cmd { return m.togglePin(p) }})
@@ -3526,12 +3508,6 @@ func (a *agents) items(m *Model) []item {
 		}
 
 		row = append(row, m.hostMoves(id)...)
-
-		if m.sessionsMovable() && len(m.siblings(id)) > 1 {
-			row = append(row,
-				item{label: "Move Session Up", hint: "alt+↑", run: func(m *Model) tea.Cmd { return a.shiftSession(m, id, -1) }},
-				item{label: "Move Session Down", hint: "alt+↓", run: func(m *Model) tea.Cmd { return a.shiftSession(m, id, 1) }})
-		}
 	}
 
 	if label := removeLabel(r); label != "" {
@@ -3671,23 +3647,6 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			m.drag = &drag{kind: dragRow, proj: p, x0: x, y0: mo.Y}
 			return nil
 		}
-		// A worktree drags the same way among its project's, taking its
-		// sessions along, and a session among its worktree's; a press that
-		// never leaves its row switches to it on the release.
-		if w := rows[i].ws.Path; mo.Button == tea.MouseLeft && rows[i].kind == agWorkspace {
-			if wts := m.worktreesOf(rows[i].project); len(wts) > 1 {
-				m.drag = &drag{kind: dragRow, ws: w, y0: mo.Y}
-				return nil
-			}
-		}
-
-		if id := rows[i].s.ID; mo.Button == tea.MouseLeft && rows[i].kind == agSession && m.sessionsMovable() {
-			if sibs := m.siblings(id); len(sibs) > 1 {
-				m.drag = &drag{kind: dragRow, sess: id, y0: mo.Y}
-				return nil
-			}
-		}
-
 		// A session of the worktree in view, the editor groups' own, drags
 		// its tab out to them as Explorer's file does.
 		out := mo.Button == tea.MouseLeft && rows[i].kind == agSession && rows[i].ws.Path == m.ws
@@ -3715,27 +3674,16 @@ func (a *agents) onBranch(r agRow, x int) bool {
 	return x >= from && x < from+ansi.StringWidth(wtGlyph(r.ws).s()+" "+wsName(r.ws))
 }
 
-// dragRowTo marks where the dragged project, worktree or session would land,
-// a hairline between the rows (dropSlot), and the release moves it there and tells the
-// daemon. Let go anywhere else it stays; a press that never left its row is a
-// click instead.
-func (a *agents) dragRowTo(m *Model, d *drag, x, y int, release bool) tea.Cmd {
+// dragRowTo marks where the dragged project would land, a hairline between
+// the rows (dropSlot), and the release moves it there and tells the daemon.
+// Let go anywhere else it stays; a press that never left its row is a click
+// instead.
+func (a *agents) dragRowTo(m *Model, d *drag, y int, release bool) tea.Cmd {
 	if y != d.y0 {
 		d.moved = true
 	}
 
-	d.drop = nil
-	if s := m.session(d.sess); s != nil && s.Workspace == m.ws { // over the editor area, as its tab held off the strip
-		var t dropTarget
-		if d.dst, d.side, t = m.gridDrop(x, y, d.sess); d.dst != nil {
-			d.drop, d.moved = &t, true
-		}
-	}
-
-	switch {
-	case d.drop != nil:
-		d.to = ""
-	case d.moved:
+	if d.moved {
 		d.to = a.dropOn(m, d)
 	}
 
@@ -3744,28 +3692,12 @@ func (a *agents) dragRowTo(m *Model, d *drag, x, y int, release bool) tea.Cmd {
 	}
 
 	m.drag = nil
-	if !d.moved {
-		return a.click(m, a.selected(m), d.x0)
-	}
-
-	if d.drop != nil {
-		shown := m.switchSession(d.sess) // into the group holding it, or the active one
-
-		return tea.Batch(shown, m.moveTabTo(d.sess, d.dst, d.side))
-	}
 
 	switch {
+	case !d.moved:
+		return a.click(m, a.selected(m), d.x0)
 	case d.to == "":
 		return nil
-	case d.ws != "":
-		a.moveWorkspace(m, d.ws, d.to)
-
-		return do("workspace.move", proto.MoveParams{Path: d.ws, To: slices.Index(m.worktreesOf(m.projectOf(d.ws)), d.ws)})
-
-	case d.sess != "":
-		a.moveSession(m, d.sess, d.to)
-
-		return do("session.move", proto.SessionMoveParams{ID: d.sess, To: d.to})
 	}
 
 	a.moveProject(m, d.proj, d.to)
@@ -3773,39 +3705,15 @@ func (a *agents) dragRowTo(m *Model, d *drag, x, y int, release bool) tea.Cmd {
 	return do("project.move", proto.MoveParams{Path: d.proj, To: slices.Index(m.st.Projects, d.proj)})
 }
 
-// dropOn is the row under the pointer whose place drag d would take: one of
-// its kind and among its own, a session's worktree's or a worktree's
-// project's, a project on top (projectDrop); "" for none or its own.
+// dropOn is the project on top whose place drag d would take (projectDrop);
+// "" for none or its own.
 func (a *agents) dropOn(m *Model, d *drag) string {
-	rows, y := a.rows(m), m.hoverRow(viewAgents)
-	i := a.l.top + y // the row on line y
-
-	var (
-		over string
-		ok   bool
-	)
-
-	switch {
-	case d.ws != "":
-		over = a.workspaceAt(m, y)
-		ok = slices.Contains(m.worktreesOf(m.projectOf(d.ws)), over)
-
-	case d.sess != "":
-		over = a.sessionAt(m, y)
-		ok = slices.Contains(m.siblings(d.sess), over)
-
-	case y < 0:
-		return ""
-
-	default:
-		return a.projectDrop(m, d.proj, rows, i)
-	}
-
-	if !ok || over == cmp.Or(d.ws, d.sess, d.proj) {
+	y := m.hoverRow(viewAgents)
+	if y < 0 {
 		return ""
 	}
 
-	return over
+	return a.projectDrop(m, d.proj, a.rows(m), a.l.top+y)
 }
 
 // dropSlot is the row the drop mark goes before, the dragged row's new
@@ -3819,7 +3727,7 @@ func (a *agents) dropSlot(m *Model, rows []agRow) int {
 	}
 
 	from, _ := a.held(m, rows)
-	to := slices.IndexFunc(rows, func(r agRow) bool { return dragKey(d, r) == d.to })
+	to := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == d.to })
 
 	switch {
 	case from < 0 || to < 0:
@@ -3829,57 +3737,31 @@ func (a *agents) dropSlot(m *Model, rows []agRow) int {
 	}
 
 	to = treeEnd(rows, to)
-	if open := d.proj != "" && a.top(m, d.proj); open && to+1 < len(rows) && rows[to+1].kind == agGap {
+	if to+1 < len(rows) && rows[to+1].kind == agGap {
 		to++
 	}
 
 	return to + 1
 }
 
-// dragKey is row r's id among the rows drag d moves among: its session's,
-// worktree's or project's, as d's kind; "" for any other row.
-func dragKey(d *drag, r agRow) string {
-	switch {
-	case d.sess != "" && r.kind == agSession:
-		return r.s.ID
-	case d.ws != "" && r.kind == agWorkspace:
-		return r.ws.Path
-	case d.proj != "" && r.kind == agProject:
-		return r.project
-	}
-
-	return ""
-}
-
-// treeEnd is the last row of row i with what hangs off it, a worktree's
-// the worktrees made from it too (nested).
+// treeEnd is the last row of the project heading at row i, with what hangs
+// off it.
 func treeEnd(rows []agRow, i int) int {
-	r := rows[i]
-
-	under := func(n agRow) bool {
-		if r.kind == agWorkspace && n.kind == agWorkspace {
-			return n.child && (!r.child || utf8.RuneCountInString(n.indent) > utf8.RuneCountInString(r.indent))
-		}
-
-		return n.kind > r.kind && n.kind <= agSub
-	}
-
-	for i+1 < len(rows) && under(rows[i+1]) {
+	for i+1 < len(rows) && rows[i+1].kind > agProject && rows[i+1].kind <= agSub {
 		i++
 	}
 
 	return i
 }
 
-// held are the first and last rows of the project, worktree or session a
-// drag carries, with what hangs off it, once it has moved; -1, -1 for none.
+// held are the first and last rows of the project a drag carries, with what hangs off it, once it has moved; -1, -1 for none.
 func (a *agents) held(m *Model, rows []agRow) (from, last int) {
 	d := m.drag
 	if d == nil || d.kind != dragRow || !d.moved {
 		return -1, -1
 	}
 
-	from = slices.IndexFunc(rows, func(r agRow) bool { return dragKey(d, r) == cmp.Or(d.ws, d.sess, d.proj) })
+	from = slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == d.proj })
 	if from < 0 {
 		return -1, -1
 	}
@@ -3991,49 +3873,6 @@ func (a *agents) moveProject(m *Model, from, to string) {
 	}
 }
 
-// sessionsMovable says whether the Sessions tree lists sessions in the order
-// session.move keeps: grouped by worktree and sorted by Created. Sorted by
-// Updated or grouped by time or state, the order is the clock's.
-func (m *Model) sessionsMovable() bool {
-	st := m.st.Settings
-
-	return st.SpSort != "updated" && m.byWorkspace() && !m.flat()
-}
-
-// siblings are the ids of the sessions the view lists in session id's worktree,
-// id among them, in their order.
-func (m *Model) siblings(id string) []string {
-	s := m.session(id)
-	if s == nil {
-		return nil
-	}
-
-	var out []string
-
-	for _, x := range m.listedSessions() {
-		if x.Workspace == s.Workspace {
-			out = append(out, x.ID)
-		}
-	}
-
-	return out
-}
-
-// sessionAt is the session the list row at screen row y shows, "" on any
-// other row or off the list.
-func (a *agents) sessionAt(m *Model, y int) string {
-	if y < 0 {
-		return ""
-	}
-
-	rows := a.rows(m)
-	if i := a.rowAt(m, rows, y); i >= 0 && (rows[i].kind == agSession || rows[i].ofSession()) { // a subagent's or a place's row is its session's
-		return rows[i].s.ID
-	}
-
-	return ""
-}
-
 // worktreesOf are the paths of project's worktrees, in the tree's order.
 func (m *Model) worktreesOf(project string) []string {
 	var out []string
@@ -4056,88 +3895,10 @@ func (m *Model) projectOf(path string) string {
 	return ""
 }
 
-// workspaceAt is the worktree the list row at screen row y shows, "" on any
-// other row or off the list.
-func (a *agents) workspaceAt(m *Model, y int) string {
-	if y < 0 {
-		return ""
-	}
-
-	rows := a.rows(m)
-	if i := a.rowAt(m, rows, y); i >= 0 && rows[i].kind == agWorkspace {
-		return rows[i].ws.Path
-	}
-
-	return ""
-}
-
-// shiftWorkspace moves worktree path d places among its project's and saves
-// it at once: the menu's and alt+↑↓'s half of the drag.
-func (a *agents) shiftWorkspace(m *Model, path string, d int) tea.Cmd {
-	wts := m.worktreesOf(m.projectOf(path))
-	if !m.flat() { // among the ones listed beside it: those with a session, or the empty ones
-		empty := m.sessionCount(path) == 0
-		wts = slices.DeleteFunc(wts, func(p string) bool { return (m.sessionCount(p) == 0) != empty })
-	}
-
-	i := slices.Index(wts, path)
-
-	to := i + d
-	if i < 0 || to < 0 || to >= len(wts) {
-		return nil
-	}
-
-	a.moveWorkspace(m, path, wts[to])
-
-	return do("workspace.move", proto.MoveParams{Path: path, To: slices.Index(m.worktreesOf(m.projectOf(path)), path)})
-}
-
-// moveWorkspace puts worktree from where worktree to sits now, in the
-// model's own list, and keeps the moved row selected; its sessions follow it
-// in the tree. The daemon is told once, on release.
-func (a *agents) moveWorkspace(m *Model, from, to string) {
-	i := slices.IndexFunc(m.wss, func(w proto.Workspace) bool { return w.Path == from })
-	j := slices.IndexFunc(m.wss, func(w proto.Workspace) bool { return w.Path == to })
-
-	if i < 0 || j < 0 || i == j {
-		return
-	}
-
-	w := m.wss[i]
-	m.wss = slices.Insert(slices.Delete(slices.Clone(m.wss), i, i+1), j, w)
-
-	rows := a.rows(m)
-	if k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == from }); k >= 0 {
-		a.l.sel = k
-		a.snap(m)
-	}
-}
-
-// shiftSession moves session id d places among its worktree's and saves it
-// at once: the menu's and alt+↑↓'s half of the drag.
-func (a *agents) shiftSession(m *Model, id string, d int) tea.Cmd {
-	if !m.sessionsMovable() {
-		m.flash("sort by Created, grouped by Workspace, to reorder sessions", false)
-		return nil
-	}
-
-	sibs := m.siblings(id)
-	i := slices.Index(sibs, id)
-
-	to := i + d
-	if i < 0 || to < 0 || to >= len(sibs) {
-		return nil
-	}
-
-	a.moveSession(m, id, sibs[to])
-
-	return do("session.move", proto.SessionMoveParams{ID: id, To: sibs[to]})
-}
-
 // moveSession puts session id where session to sits in the model's own
-// list, as session.move does in the daemon's: its shells go with it, and the
-// moved row stays selected. The daemon is told once, on release.
-func (a *agents) moveSession(m *Model, id, to string) {
+// list, as session.move does in the daemon's: its shells go with it. The
+// daemon is told once, on release.
+func (m *Model) moveSession(id, to string) {
 	i := slices.IndexFunc(m.sessions, func(s proto.Session) bool { return s.ID == id })
 	j := slices.IndexFunc(m.sessions, func(s proto.Session) bool { return s.ID == to })
 
@@ -4164,12 +3925,6 @@ func (a *agents) moveSession(m *Model, id, to string) {
 	}
 
 	m.sessions = slices.Insert(rest, k, moved...)
-
-	rows := a.rows(m)
-	if r := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id }); r >= 0 {
-		a.l.sel = r
-		a.snap(m)
-	}
 }
 
 // alarmStates are the session states that wait on the user, the most urgent
