@@ -449,13 +449,12 @@ var (
 	icFlag       = glyph{"bookmark", "\ueaa5", "◆"} // a session's flag button
 	icRemote     = glyph{"remote", "\ueb3a", "@"}   // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "%"}
-	icMachines   = glyph{"remote-explorer", "\ueb3a", "Machines"}
 	allGlyphs    = []glyph{
 		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
 		icAdd, icRemove, icDiscard, icWorktree, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
-		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icFlag, icRemote, icWrap, icBell, icBellDot, icUsage, icMachines,
+		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icFlag, icRemote, icWrap, icBell, icBellDot, icUsage,
 	}
 )
 
@@ -467,7 +466,7 @@ var (
 
 // viewIcon is a view's tab and rail icon.
 func viewIcon(v view) glyph {
-	return []glyph{icFiles, icGit, icSpaces, icSearch, icTerminal, icMachines}[v]
+	return []glyph{icFiles, icGit, icSpaces, icSearch, icTerminal}[v]
 }
 
 // Doctor lists every UI glyph with its codepoint and the installed font that

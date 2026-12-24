@@ -2993,7 +2993,7 @@ func TestActivityBarNarrowest(t *testing.T) {
 		rc := m.colRect(0)
 
 		tabs := m.tabs(0)
-		if last := tabs[len(tabs)-1]; len(tabs) != 5 || last.v != viewMachines || last.x+last.w > rc.w-ansi.StringWidth(gearLabel()) {
+		if last := tabs[len(tabs)-1]; len(tabs) != 4 || last.v != viewSearch || last.x+last.w > rc.w-ansi.StringWidth(gearLabel()) {
 			t.Fatalf("width %d: chips %+v", rc.w, tabs)
 		}
 

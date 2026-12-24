@@ -563,35 +563,26 @@ hover and the clicks.
 
 ## Machines
 
-`machines.go`. A column's view as Search is, VS Code's Remote Explorer:
-`machines` in `left` or `right`, else in the innermost left column, beside
-Explorer by default, there with no host yet since it is where one is
-added. A machine's page opens in the main area as a tab of its own
-(`pvMachines`, `openMachines`, [Pages](#pages)).
+`machines.go`. A page in the main area (`pvMachines`, `openMachines`,
+[Pages](#pages)), at most `pgMaxW` wide, _This Machine_ first with no host yet
+since it is where one is added.
 
-- The view (`machinesView`): a row per machine, _This Machine_ first, its
-  name whole, on the right how many of its sessions are in the state its
-  glyph shows (`machineBrief`), left out where the name needs the room; all
-  its sessions and a host's pando version are in the row's tip. Its projects
-  under it with their sessions' count (`machineProjects`, the busiest first),
-  those with no session in one row that opens on them (`mcIdle`), all folded
-  by `←` `→` or a click on its chevron (`shut`); an unreachable one's reason
-  under it without the part its row says (`reason`); under _FOUND_ a row per
-  machine that can be added, with the pando it has (`FoundPando`), `⏎` or a
-  click on its `+ Add` adding it, or
-  `+ Add Machine…` with none found. `⏎` or a click on a machine opens its
-  page, the keyboard staying here; on a project it switches there. `n` a session on the machine, `r`
-  reconnect, `u` update pando, `del` remove, `a` add (`addMachine`: a picker
-  of `host.find`'s machines, what is typed added as it is).
-- The page (`machinesPage`), at most `pgMaxW` wide: one machine (`←` `→`
-  the others), its state, system, pando version and sessions, _New Session_
+- The strip on top (`strip`): every machine by its state's glyph and how many
+  sessions it has, then `+ add`, on as many rows as they take; `←` `→` or a
+  click shows one.
+- The machine shown: its system, pando version and sessions, _New Session_
   and `⋯` (`m`) with the rest (`moreItems`: Update pando, Reconnect,
-  Remove…), then its projects, each with its sessions under it
-  (`sessionsByProject`; `⏎` switches to one), and `+ Add Project…` on a
-  host. An add that meets no pando there (`proto.NoPando`) asks to _Install
-  and Add_ (`onAdded`). The keyboard stops at the projects and sessions
-  (`keys`); the mouse hits buttons by their cells (`pageHit`), and a click
-  on a row does its `⏎`.
+  Remove…), then its projects, the busiest first (`machineProjects`), each
+  with its sessions under it (`sessionsByProject`; `⏎` switches to one), and
+  `+ Add Project…` on a host. One not reached says why over them (`reason`:
+  without the address ssh repeats). `n` starts a session in the project
+  selected, `r` reconnects, `u` updates pando, `del` removes.
+- `+ add` or `a` (`addMachine`) is a picker of `host.find`'s machines, each
+  with the pando it has (`FoundPando`); what is typed is added as it is. An
+  add that meets no pando there (`proto.NoPando`) asks to _Install and Add_
+  (`onAdded`).
+- The keyboard stops at the projects and sessions (`keys`); the mouse hits
+  buttons by their cells (`pageHit`), and a click on a row does its `⏎`.
 
 ## Commands
 

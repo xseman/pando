@@ -40,15 +40,14 @@ const (
 	viewAgents
 	viewSearch
 	viewTerm
-	viewMachines // this machine and the hosts with their projects, a column's view as Search is
 )
 
 var (
-	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal", "Machines"}
-	viewKeys   = []string{"files", "git", "agents", "search", "terminal", "machines"} // values of settings.left and settings.right
+	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal"}
+	viewKeys   = []string{"files", "git", "agents", "search", "terminal"} // values of settings.left and settings.right
 	// showKeys show each view from anywhere; one with none shows from its
 	// activity bar chip or the palette. The Terminal's toggles the panel.
-	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`", ""}
+	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`"}
 )
 
 // onMain is the focus of the main area, onPanel the terminal panel under it;
@@ -203,13 +202,12 @@ type Model struct {
 	cur       *pane     // the group with the keyboard, its state in Model; a leaf of grid
 	maxed     bool      // the active group fills the editor area, the others waiting
 
-	filters   [viewMachines + 1]filter // per view
+	filters   [viewTerm + 1]filter // per view
 	us        usagePage
 	mp        machinesPage
-	pageBacks map[string]pageBack // by page, what each opened over
-	usage     proto.Usage         // the agents' limits as the daemon last asked
-	hosts     []proto.Host        // the hosts the daemon follows, as host.list last said
-	mc        machinesView
+	pageBacks map[string]pageBack   // by page, what each opened over
+	usage     proto.Usage           // the agents' limits as the daemon last asked
+	hosts     []proto.Host          // the hosts the daemon follows, as host.list last said
 	found     []proto.HostCandidate // the machines that can be added, as host.find last said
 	boxDrag   *boxDrag              // a drag selecting in a text box
 	pointer   tea.Mouse             // the mouse event being handled
@@ -1239,8 +1237,6 @@ func (m *Model) listBar(v view, y int) (listBar, bool) {
 	switch v {
 	case viewFiles:
 		b = listBar{geo: func() vbar { return vbar{len(m.ex.nodes), m.bodyH(viewFiles), m.ex.l.top} }, to: func(top int) tea.Cmd { m.ex.l.top = top; return nil }}
-	case viewMachines:
-		b = listBar{geo: func() vbar { return vbar{len(m.mc.rows(m)), m.bodyH(viewMachines), m.mc.l.top} }, to: func(top int) tea.Cmd { m.mc.l.top = top; return nil }}
 	case viewAgents:
 		return m.ag.bar(m, y)
 	case viewSearch:
@@ -1361,15 +1357,7 @@ func (m *Model) showView(v view) tea.Cmd {
 	m.hidden[m.side(i)], m.focus = false, i
 	m.fixFocus()
 
-	switch v {
-	case viewGit:
-		return m.fetchScreen()
-	case viewMachines: // the list; a machine's page opens from it
-		return tea.Batch(loadFound(), loadHosts(), m.fetchScreen())
-
-	default:
-		return m.fetchScreen()
-	}
+	return m.fetchScreen()
 }
 
 // visit is the side panel as alt+e or alt+g found it: the view on top, the
@@ -2041,10 +2029,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icCollapse, "Collapse All  C", func(m *Model) tea.Cmd { m.sr.collapseAll(); return nil })
 
 	case viewTerm: // its buttons are in its tab strip
-
-	case viewMachines:
-		add(icAdd, "Add Machine…  a", func(m *Model) tea.Cmd { return m.mc.open(m, &mcRow{kind: mcAdd}) })
-		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return tea.Batch(loadHosts(), loadFound()) })
 
 	case viewAgents:
 		add(icAdd, "New Session…  n", func(m *Model) tea.Cmd { return m.ag.newSession(m, m.ag.selected(m)) })
@@ -3300,10 +3284,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			return m.sr.focus()
 		}
 
-		if v == viewMachines { // a few machines: nothing to filter
-			return nil
-		}
-
 		return m.startFilter(v)
 
 	case ",":
@@ -3362,8 +3342,6 @@ func (m *Model) viewKey(v view, k tea.KeyPressMsg) tea.Cmd {
 		return m.scm.key(m, k)
 	case viewSearch:
 		return m.sr.key(m, k)
-	case viewMachines:
-		return m.mc.key(m, k)
 	default: // Agents; the Terminal and the session are handled before here.
 		return m.ag.key(m, k)
 	}
@@ -3413,8 +3391,6 @@ func (m *Model) refilter(v view) {
 		m.scm.top = 0
 		m.scm.build(m)
 
-	case viewMachines:
-		m.mc.l.top = 0
 	default:
 		m.ag.l.top = 0
 		m.ag.firstHit(m)
@@ -3874,8 +3850,6 @@ func (m *Model) viewMouse(v view, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 		return m.panelMouse(msg, x, y-termStripH)
 
-	case viewMachines:
-		return m.mc.mouse(m, msg, x, y)
 	default: // Agents.
 		return m.ag.mouse(m, msg, x, y)
 	}
@@ -4300,8 +4274,6 @@ func (m *Model) sidebarBody(s, w int) []string {
 		out = append(out, m.sr.lines(m, w, h)...)
 	case viewTerm:
 		out = append(out, m.termLines(w, h)...)
-	case viewMachines:
-		out = append(out, m.mc.lines(m, w, h)...)
 	default:
 		out = append(out, m.ag.lines(m, w, h)...)
 	}
@@ -5271,11 +5243,10 @@ func welcome(w, h int, sess, files, focused bool) []string {
 }
 
 var hotkeys = map[view][][2]string{
-	viewFiles:    {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new"}, {"R", "rename"}, {"D", "delete"}, {"s", "stage"}, {"e", "edit"}, {"^x ^c ^v", "cut/copy/paste"}, {".", "dotfiles"}, {"^f", "filter"}},
-	viewGit:      {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"H", "commits"}, {"d", "discard"}, {"^f", "filter"}},
-	viewSearch:   {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
-	viewAgents:   {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"o", "view options"}, {"^f", "filter"}},
-	viewMachines: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "page, project"}, {"n", "new session"}, {"r", "reconnect"}, {"u", "update pando"}, {"a", "add machine"}, {"del", "remove"}},
+	viewFiles:  {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new"}, {"R", "rename"}, {"D", "delete"}, {"s", "stage"}, {"e", "edit"}, {"^x ^c ^v", "cut/copy/paste"}, {".", "dotfiles"}, {"^f", "filter"}},
+	viewGit:    {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"H", "commits"}, {"d", "discard"}, {"^f", "filter"}},
+	viewSearch: {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
+	viewAgents: {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"^f", "filter"}},
 }
 
 var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"alt+e", "files"}, {"alt+g", "changes"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"^⇧u", "output"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"F10", "manage"}, {"esc", "back"}, {"q", "quit"}}
@@ -5336,7 +5307,6 @@ func (m *Model) viewItems() []item {
 		{label: "Show Search", hint: showKeys[viewSearch], run: show(viewSearch)},
 		{label: "Toggle Terminal", hint: "^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }},
 	}
-	items = append(items, item{label: "Show Machines", run: show(viewMachines)})
 
 	for _, it := range m.terminalItems() {
 		if it.label != "Close Terminal" {
@@ -5627,7 +5597,7 @@ func commandID(label string) string {
 
 // renamedCommands are the ids of renamed commands, old to new, so a binding
 // to the old one keeps working.
-var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "view.showUsage": "view.openUsage"}
+var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "view.showUsage": "view.openUsage", "view.showMachines": "view.openMachines"}
 
 // runCommand runs the command [keys] names; "" is a key unbound on purpose.
 func (m *Model) runCommand(id string) tea.Cmd {
@@ -5742,11 +5712,8 @@ func staleModal(sessions int) *modal {
 func (m *Model) helpModal() *modal {
 	items := []item{heading("Everywhere")}
 
-	views := []view{viewFiles, viewGit, viewSearch, viewAgents}
-	views = append(views, viewMachines) // where hosts are added, so there with none yet
-
 	items = append(items, keyRows(globalKeys)...)
-	for _, v := range views {
+	for _, v := range []view{viewFiles, viewGit, viewSearch, viewAgents} {
 		items = append(items, item{}, heading(viewTitles[v]))
 		items = append(items, keyRows(hotkeys[v])...)
 	}

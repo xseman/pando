@@ -364,7 +364,7 @@ func TestAllocBudgets(t *testing.T) {
 // sessions, as each mouse motion redraws.
 func BenchmarkHoverMachines(b *testing.B) {
 	m := benchModel(b)
-	m.st.Settings.Left = proto.Columns{{Views: []string{"machines"}}}
+	m.st.Settings.Left = proto.Columns{{Views: []string{"files"}}}
 	m.st.Settings.Right = proto.Columns{{Views: []string{"agents"}}}
 
 	base := m.sessions[0]
@@ -387,13 +387,13 @@ func BenchmarkHoverMachines(b *testing.B) {
 	}
 
 	m.resize()
-	m.showView(viewMachines)
+	_ = m.openMachines("")
 	m.View()
 
 	b.ResetTimer()
 
 	for i := range b.N {
-		m.Update(tea.MouseMotionMsg{X: 8, Y: 6 + i%40})
+		m.Update(tea.MouseMotionMsg{X: m.mainX() + 8, Y: 6 + i%40})
 		m.View()
 	}
 }

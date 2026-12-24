@@ -300,17 +300,14 @@ needs pando on its `PATH` or in `~/.local/bin`, ssh that asks nothing (a key,
 a known host key), and with systemd there `loginctl enable-linger`: without
 it, its pando would stop with the last ssh session.
 
-- _Machines_, a view beside Explorer and Search (its chip in their bar),
-  lists each machine with its state, why one is out of reach, and its
-  projects under it (`←` `→` fold them; a click on one switches there), those
-  with no session in one row that opens, then the machines found, each with
-  `+ Add`. A click or `⏎` on a machine opens its page in the main area (also
-  `F10` → Machines, `ctrl+p` → Open Machines; `esc` leaves it open): its
-  system, pando version and sessions, _New Session_ (`n`) and `⋯` (`m`) for
+- _Open Machines_ (`ctrl+p`, or `F10` → Machines) opens a page: on top every
+  machine with its state and how many sessions it has, `←` `→` or a click
+  going to one, `+ add` at the end. Under them the machine shown: its system,
+  pando version and sessions, _New Session_ (`n`) and `⋯` (`m`) for
   _Update pando_, _Reconnect_ and _Remove…_, over its projects with their
   sessions, the busiest first, and _Add Project…_ on a host; a click on a
-  project or session opens it; `←` `→` the other machines.
-- _Add Machine_ (`a`) asks in a picker of the machines Tailscale and
+  project or session opens it. One out of reach says why. `esc` closes.
+- _Add Machine_ (`a`, `+ add`) asks in a picker of the machines Tailscale and
   `~/.ssh/config` know, each with the pando it has; what is typed, as
   `user@host`, is added as it is through _Other ssh destination…_. One
   without pando then asks to _Install and Add_, which copies this pando to

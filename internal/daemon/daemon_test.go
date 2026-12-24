@@ -790,7 +790,7 @@ func TestOldConfig(t *testing.T) {
 	path := filepath.Join(dir, "config.toml")
 	mustWrite(t, path, `usage_sort = "use"
 vim_mode = true
-left = [{ views = ["files", "usage"], width = 30 }, { views = ["usage"] }]
+left = [{ views = ["files", "usage"], width = 30 }, { views = ["machines"] }]
 right = ["usage", "agents"]
 `)
 

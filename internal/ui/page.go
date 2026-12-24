@@ -181,6 +181,9 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 		}
 
 		l.top = min(max(l.top, last-h+1), first)
+		if last < h { // what stands over the first rows shows with them
+			l.top = 0
+		}
 	}
 
 	l.follow = false

@@ -155,7 +155,7 @@ func loadConfig(path string) (config, error) {
 // still has them in a column.
 func dropPages(cs proto.Columns) proto.Columns {
 	for i := range cs {
-		cs[i].Views = slices.DeleteFunc(cs[i].Views, func(v string) bool { return v == "usage" })
+		cs[i].Views = slices.DeleteFunc(cs[i].Views, func(v string) bool { return v == "usage" || v == "machines" })
 	}
 
 	return slices.DeleteFunc(cs, func(c proto.Column) bool { return len(c.Views) == 0 })
