@@ -22,7 +22,7 @@ items(m) ──▶ context menu + command palette
 | View           | Key            | File          | Rows                                                                         |
 | -------------- | -------------- | ------------- | ---------------------------------------------------------------------------- |
 | Explorer       | `ctrl+shift+e` | `explorer.go` | directory tree, git decorations, problems (`probDecoFor`)                    |
-| Source Control | `ctrl+shift+g` | `scm.go`      | message box, action button, sections, drawers                                |
+| Source Control | `ctrl+shift+g` | `scm.go`      | message box, action button, sections                                         |
 | Sessions       |                | `agents.go`   | project → worktree → session tree                                            |
 | Search         | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                                                 |
 | Terminal       | ``ctrl+` ``    | `agents.go`   | shells under the editor or in a sidebar                                      |
@@ -83,7 +83,7 @@ Show Hidden Files and Sort by Type / Name (`explorer_sort`) added.
   indent guides (`renderIndentGuides: always`), in `whitespace`'s color; the
   active one, the selected open folder's or else the selection's parent's
   (`activeGuide`), in `indent_guide`'s. Every tree draws them so (`guides.at`):
-  Search, Source Control (a section's files, Compare's tree), the references peek.
+  Search, Source Control (a section's files), the references peek.
 - A row without children leaves its chevron's two cells blank, VS Code's
   empty twistie, so a file sits a level right of its folder's name.
 
@@ -101,10 +101,6 @@ Show Hidden Files and Sort by Type / Name (`explorer_sort`) added.
      api.go src                  src ↶ − A   hover actions
  ▾ Changes                             [2]
  ▾ Untracked Changes                   [1]
- ───────────────────────────────────────
- ▾ Tools                              5      strip; on hover ⊟, close all drawers, for the count
- ───────────────────────────────────────
- ▸ Graph ▸ Commits ▸ File History …          drawers, drag a header to resize
 ```
 
 | Section           | Notes                                                                                    |
@@ -140,50 +136,6 @@ A Commit with nothing staged is muted too, and a click on it does nothing.
   they come next, then the main branch's under its name. ⏎ opens a commit in
   the transient tab, `alt+⏎` copies its hash; the list opens again on the
   commit shown.
-- Drawers (`Graph`, `Commits`, `File History`, `Compare`, `Branches`,
-  `Worktrees`, `Remotes`, `Stashes`, `Tags`) run one git command each
-  (`git.Drawers`), File History the selected file's log, Compare its range;
-  which show and their order live in `git_drawers`, open and height in
-  `git_panes`.
-- Drawers stack like Sessions' projects (`flipDrawer`): open ones above closed
-  ones, an opened drawer on top, a closed one on top of the closed, in
-  `git_drawers` order. _Collapse All Drawers_ (the strip's ⊟ or a header's
-  menu; `collapseDrawers`) closes the open ones where they show; the view's
-  Collapse All (`collapseAll`) closes them with the tree.
-- The drawers sit under a `▾ Tools  N` strip (`toolsRow`), as Sessions' No
-  Sessions: `toolsActions` take the place of N while the mouse is over the
-  drawers, lingering as the header's do. Folded (`git_drawers_folded`), the
-  strip is all that shows, the drawers not built nor loaded, each keeping
-  whether it is open; a comparison opened unfolds them:
-
-| On the strip or the rule over it (`hover_bg`) | Does                                                   |
-| --------------------------------------------- | ------------------------------------------------------ |
-| ⊟ on the strip, while one is open             | _Collapse All Drawers_ (`collapseDrawers`)             |
-| a click off it                                | folds or unfolds them, as the view menu's _Fold Tools_ |
-| right click                                   | the drawers' menu (`drawerMenu`)                       |
-
-- Commits and File History show a commit's subject without its Conventional
-  Commits type, its age on the right (`commitLine`).
-- The rows the changes leave blank go to the open drawers with more to list
-  than their height in `git_panes`, the first one first (`geometry`).
-- A commit line (Graph, Commits, File History) shows its whole message, hash
-  and date in a box by the mouse after `tipDelay` (`tipBox`, `git.Tip`); its
-  right-click menu has _Copy Commit Message_.
-- `Compare` lists, read-only, the files one git diff range changes
-  (`scmView.cmp`, `git.Compare`), as a tree or a list like the changes; ⏎ on a
-  file opens preview kind `cmp`. One comparison per project (`scmView.cmps`
-  keeps the others while another project shows), not saved; the ✕ on the
-  header (`cmpCloseX`) or its right-click menu drops it. The empty drawer's
-  line and the header's menu open `comparePicker`: the refs but HEAD, or a
-  revision typed into the filter, `#` dropped as GitLens takes it:
-
-| Source                                    | Range                        |
-| ----------------------------------------- | ---------------------------- |
-| ⏎ or click on a commit line               | `git.CommitRange`            |
-| Compare with HEAD                         | `h..HEAD`                    |
-| Compare Working Tree to Here              | `h`                          |
-| Select for Compare, then Compare with `s` | `s..h`                       |
-| Compare `b` with… (`comparePicker`)       | `r..HEAD`                    |
 
 ## Sessions
 

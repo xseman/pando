@@ -50,8 +50,7 @@ func defaultConfig() config {
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
 			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95,
-			Drawers: []string{"Commits", "Graph", "Branches", "Stashes", "Remotes"},
-			Right:   proto.Columns{{Views: []string{"agents"}}},
+			Right: proto.Columns{{Views: []string{"agents"}}},
 		},
 		Agents: map[string][]string{
 			"claude": {"claude"}, "codex": {"codex"}, "gemini": {"gemini"}, "agy": {"agy"}, "grok": {"grok"},
@@ -84,19 +83,23 @@ func loadConfig(path string) (config, error) {
 	}
 
 	for _, k := range md.Undecoded() {
-		// These and [databases] went with their features: a config from before
-		// still has them. left and right decode themselves (Columns), so toml
-		// counts their keys as undecoded.
+		// These went with their features: a config from before still has them.
+		// left and right decode themselves (Columns), so toml counts their keys
+		// as undecoded.
 		if !slices.Contains([]string{
 			"activity_bar",
 			"animations",
 			"commit_agent",
 			"commit_style",
+			"databases",
+			"git_drawers",
+			"git_drawers_folded",
+			"git_panes",
 			"nerd_font_offer",
 			"session_position",
 			"usage_sort",
 			"vim_mode",
-		}, k.String()) && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
+		}, k[0]) && k[0] != "left" && k[0] != "right" {
 			fmt.Fprintf(os.Stderr, "%s: unknown key %s\n", path, k)
 		}
 	}
@@ -217,8 +220,6 @@ func (c *config) encode() []byte {
 	kv("Color Files entries by their git status.", "git_deco", s.GitDeco)
 	kv("Show Source Control changes as a tree instead of a flat list.", "git_tree", s.GitTree)
 	kv("Quick open (ctrl+p) lists a file by its \"path\", its \"name\" before its folder, or in a \"tree\"\nof folders (in its Files tab). ctrl+t in it switches.", "quick_open_view", s.QuickView)
-	kv("Source Control history drawers to show: Graph, Commits, File History, Branches,\nWorktrees, Remotes, Stashes, Tags.", "git_drawers", list(s.Drawers))
-	kv("Fold those drawers into one Tools row.", "git_drawers_folded", s.GitFold)
 	kv("Frame each panel with a titled border.", "panel_borders", s.Borders)
 	kv("Default widths of left and right sidebar columns without their own width.", "width", s.Width)
 	kv("", "width_right", s.WidthR)
@@ -286,11 +287,6 @@ func (c *config) encode() []byte {
 		"# and optional width. Views: \"files\", \"git\", \"agents\", \"search\", \"machines\", \"session\"; unlisted\n" +
 		"# views join the left column next to main.\n")
 	fmt.Fprintf(&b, "left = %s\nright = %s\n", tomlColumns(s.Left), tomlColumns(s.Right))
-
-	if len(s.GitPanes) > 0 {
-		b.WriteString("\n# Source Control drawers: open state and height in rows.\n")
-		table(&b, map[string]any{"git_panes": s.GitPanes})
-	}
 
 	b.WriteString("\n# Language servers, keyed by file extension or LSP language id; pando starts one\n" +
 		"# on the first F12 in a matching file, e.g. zig = [\"zls\"] or python = [\"pyright-langserver\", \"--stdio\"].\n" +

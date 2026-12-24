@@ -369,23 +369,7 @@ it, its pando would stop with the last ssh session.
 ## Review and commit
 
 Source Control (`ctrl+shift+g`) follows VS Code: Merge / Staged / Changes / Untracked,
-a message box, and drawers for the graph, commits, file history, branches,
-worktrees, remotes, stashes and tags. Commits and file history show each
-commit's message and age; its whole message, hash and date show when the mouse
-rests on it; right click copies the message. An open drawer grows into the rows
-the changes leave blank. The header's
-Collapse All button closes the drawers with the tree. The drawers sit under
-a Tools strip: a click on it folds them into it, and
-another brings them back as they were. With the mouse over the drawers, ⊟ on
-the strip closes only the drawers.
-
-⏎ on a commit lists the files it changed in the Compare drawer, read-only,
-as GitLens does; ⏎ on a file opens its diff. A commit's right-click menu
-compares it with HEAD, with the working tree, or with a commit picked by
-_Select for Compare_. The empty drawer, or its header's right-click
-menu, compares the branch with a branch or tag picked from a list, or with any
-revision typed into it, as GitLens' _Compare with_ does. The ✕ on the
-drawer's header clears it. Each project keeps its own comparison.
+a message box and a commit button.
 
 `H` lists the commits on the branch, `⏎` on one opens its diff, and `H`
 again goes on from there; typing filters. On a branch made from the main one

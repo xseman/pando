@@ -1087,18 +1087,6 @@ func Messages(root string) []string {
 	return msgs
 }
 
-// Message is commit rev's full message.
-func Message(root, rev string) (string, error) {
-	out, err := Run(root, "show", "-s", "--format=%B", rev)
-	return strings.TrimSpace(out), err
-}
-
-// Tip is the message of commit rev with its hash and date under it.
-func Tip(root, rev string) (string, error) {
-	out, err := Run(root, "show", "-s", "--date=format:%Y-%m-%d %H:%M", "--format=%B%n%h · %ad", rev)
-	return strings.TrimSpace(out), err
-}
-
 // Blame is who last changed a line: the commit, its author, when, and its
 // subject. Hash is "" for a line not committed yet.
 type Blame struct {
@@ -1146,56 +1134,6 @@ func parseBlame(out string) Blame {
 	}
 
 	return b
-}
-
-// CommitRange is the diff range of what commit h changed: from its first
-// parent, or from the empty tree for a root commit.
-func CommitRange(root, h string) (string, error) {
-	if _, err := Run(root, "rev-parse", "--verify", "-q", h+"^"); err == nil {
-		return h + "^.." + h, nil
-	}
-
-	empty, err := run(root, strings.NewReader(""), "hash-object", "-t", "tree", "--stdin")
-
-	return strings.TrimSpace(empty) + ".." + h, err
-}
-
-// Compare lists the files that differ across spec, any range git diff
-// takes: "a..b", "a...b", or a lone revision against the working tree.
-func Compare(root, spec string) ([]Entry, error) {
-	out, err := Run(root, "diff", "--name-status", "-z", "-M", spec, "--")
-	return parseNameStatus(out), err
-}
-
-// CompareDiff is the patch of one file Compare listed, a rename with its
-// source so git pairs them. full diffs the whole file.
-func CompareDiff(root, spec string, e Entry, full bool) (string, error) {
-	args := withContext(full, "diff", "--no-color", "--no-ext-diff", "-M", spec, "--", e.Path)
-	if e.Orig != "" {
-		args = append(args, e.Orig)
-	}
-
-	return Run(root, args...)
-}
-
-// parseNameStatus reads `git diff --name-status -z`: a status, then one path,
-// or two (source, then destination) for a rename or a copy.
-func parseNameStatus(out string) []Entry {
-	f := strings.Split(out, "\x00")
-
-	var es []Entry
-
-	for i := 0; i+1 < len(f) && f[i] != ""; i += 2 {
-		e := Entry{Letter: f[i][0], Path: f[i+1]}
-		if (e.Letter == 'R' || e.Letter == 'C') && i+2 < len(f) && f[i+1] != "" && f[i+2] != "" {
-			e.Orig, e.Path = e.Path, f[i+2]
-			i++
-		}
-
-		es = append(es, e)
-	}
-
-	return es
 }
 
 // Amend rewrites the last commit with the staged changes, keeping its
@@ -1277,26 +1215,6 @@ func Diff(root string, e Entry, full bool) (string, error) {
 	}
 }
 
-// Drawer is a history pane under the changes; Args nil means File History,
-// which follows the selected file.
-type Drawer struct {
-	Title string
-	Args  []string
-}
-
-// Drawers are the history lists shown under the changes, one git command each.
-var Drawers = []Drawer{
-	{"Graph", []string{"log", "--graph", "--oneline", "--decorate=short", "-n", "200", "--all"}},
-	{"Commits", []string{"log", "--format=%h %aI %s", "-n", "200"}},
-	{"File History", nil},
-	{"Compare", nil},
-	{"Branches", []string{"branch", "-a", "--format=%(HEAD) %(refname:short) %(upstream:track)"}},
-	{"Worktrees", []string{"worktree", "list"}},
-	{"Remotes", []string{"remote", "-v"}},
-	{"Stashes", []string{"stash", "list"}},
-	{"Tags", []string{"tag", "--sort=-creatordate"}},
-}
-
 // FileAt is file path's text at rev, the index for "", smudged as a
 // checkout would write it: what VS Code's quick diff compares an editor
 // with. A file not at rev (untracked, in conflict) or outside a repository
@@ -1336,27 +1254,6 @@ func StageChange(path string, a0, a1 int, old, lines []string) error {
 	}
 
 	return writeIndex(dir, name, out)
-}
-
-// FileHistory lists the commits that touched path, following renames.
-func FileHistory(root, path string) []string {
-	return Lines(root, "log", "--format=%h %aI %s", "--follow", "-n", "200", "--", path)
-}
-
-// Lines runs git and splits its stdout into lines; a failure comes back as
-// a single "error: …" line, for the drawers that only render text.
-func Lines(root string, args ...string) []string {
-	out, err := Run(root, args...)
-	if err != nil {
-		return []string{"error: " + err.Error()}
-	}
-
-	out = strings.TrimRight(out, "\n")
-	if out == "" {
-		return nil
-	}
-
-	return strings.Split(out, "\n")
 }
 
 // Worktree is one checkout of a repository; Branch is "(detached)" when it

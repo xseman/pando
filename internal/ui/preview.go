@@ -96,7 +96,6 @@ const (
 	pvDiff = "diff" // one entry's working-tree or index diff
 	pvShow = "show" // a commit, as `git show` prints it, or a range of them: git.Show
 	pvRev  = "rev"  // one revision of a file out of its history
-	pvCmp  = "cmp"  // one file of a comparison: rev is the range, entry the file
 )
 
 // preview shows a file, a working-tree diff, or `git show` output with a
@@ -290,13 +289,6 @@ func (p *preview) label(ws string) (name, context string) {
 
 	case pvShow:
 		return cmp.Or(p.name, "git show "+p.rev), filepath.Base(p.root)
-	case pvCmp:
-		if dir := filepath.Dir(p.path); dir != "." {
-			return filepath.Base(p.path), dir + " — " + p.rev
-		}
-
-		return filepath.Base(p.path), p.rev
-
 	case pvRev:
 		if p.revIdx >= len(p.revs) {
 			return filepath.Base(p.path), "history"
@@ -392,7 +384,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 		switch p.kind {
 		case pvFile:
 			m.autoReveal(p.path)
-		case pvDiff, pvCmp: // the file changed, as VS Code reveals a diff's modified side
+		case pvDiff: // the file changed, as VS Code reveals a diff's modified side
 			m.autoReveal(filepath.Join(p.root, p.path))
 		}
 	}
@@ -1519,11 +1511,6 @@ func (m *Model) openDiff(root string, e git.Entry, transient bool) tea.Cmd {
 	return m.setPreview(preview{kind: pvDiff, root: root, path: e.Path, entry: e, transient: transient})
 }
 
-// openCompare opens what file e of a Compare drawer changed across spec.
-func (m *Model) openCompare(root, spec string, e git.Entry, transient bool) tea.Cmd {
-	return m.setPreview(preview{kind: pvCmp, root: root, path: e.Path, rev: spec, entry: e, transient: transient})
-}
-
 func (m *Model) openShow(root, rev string) tea.Cmd {
 	return m.setPreview(preview{kind: pvShow, root: root, rev: rev, transient: true})
 }
@@ -1757,13 +1744,6 @@ func (p *preview) fetch(full bool) (string, error) {
 
 	case pvShow:
 		return git.Show(p.root, p.rev, full)
-	case pvCmp:
-		out, err := git.CompareDiff(p.root, p.rev, p.entry, full)
-		if err == nil && out == "" {
-			out = "(no changes)"
-		}
-
-		return out, err
 
 	case pvRev:
 		if p.revIdx >= len(p.revs) {
@@ -3953,7 +3933,7 @@ func (p *preview) hbar(m *Model, w int) vbar {
 // commit's or a pull request's spans many files, an untracked file's is
 // whole already.
 func (p *preview) fileDiff() bool {
-	return p.meta != nil && p.entry.Letter != 'U' && (p.kind == pvDiff || p.kind == pvCmp || p.kind == pvRev)
+	return p.meta != nil && p.entry.Letter != 'U' && (p.kind == pvDiff || p.kind == pvRev)
 }
 
 // foldable reports a full-context diff a view can fold: short enough to
@@ -3966,7 +3946,7 @@ func foldable(raw string) bool {
 // unfolds reports a diff with gaps to unfold, fetched with full context: one
 // file's (not an untracked one, whole already) or a commit's.
 func (p *preview) unfolds() bool {
-	return !p.fixed && p.entry.Letter != 'U' && (p.kind == pvDiff || p.kind == pvCmp || p.kind == pvRev || p.kind == pvShow)
+	return !p.fixed && p.entry.Letter != 'U' && (p.kind == pvDiff || p.kind == pvRev || p.kind == pvShow)
 }
 
 // folds reports a diff shown from all, folded or whole.
@@ -4906,7 +4886,7 @@ func (p *preview) keyItems(_ *Model) []item {
 			item{label: "Go to Previous Change", hint: "[", run: chord('[', 0)})
 	}
 
-	if p.kind == pvDiff || p.kind == pvCmp || p.kind == pvShow {
+	if p.kind == pvDiff || p.kind == pvShow {
 		items = append(items,
 			item{label: "Go to Next File", hint: "}", run: chord('}', 0)},
 			item{label: "Go to Previous File", hint: "{", run: chord('{', 0)})

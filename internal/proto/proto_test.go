@@ -308,8 +308,6 @@ func fullSettings() Settings {
 		Left:      Columns{Column{Views: []string{"files", "git"}, Width: 22}, views("agents")},
 		Right:     Columns{views("search")},
 		GitTree:   true,
-		Drawers:   []string{"Changes", "Graph"},
-		GitPanes:  map[string]Pane{"Changes": {Open: true, H: 7}},
 		QuickView: "tree",
 		Theme:     "vscode-dark",
 		DiffView:  "split",
@@ -413,7 +411,6 @@ func TestWireShapes(t *testing.T) {
 		{"screen params", ScreenParams{ID: "s1", Cols: 80, Rows: 24}, `{"id":"s1","cols":80,"rows":24}`},
 		{"session spec", SessionSpec{ID: "s1", Workspace: "/w", Agent: "claude", Cmd: []string{"claude"}}, `{"id":"s1","workspace":"/w","agent":"claude","cmd":["claude"]}`},
 		{"editor", Editor{Path: "/a.go", Line: 3}, `{"path":"/a.go","line":3,"col":0}`},
-		{"pane", Pane{Open: true, H: 7}, `{"open":true,"h":7}`},
 		{"column", Column{Views: []string{"files"}}, `{"views":["files"]}`},
 	}
 	for _, tc := range shapes {

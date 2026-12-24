@@ -66,9 +66,7 @@ output of a session in the workspace, or an index that moved (a stat per
 repository each tick: a stage or commit in a shell elsewhere) brings it back
 to every tick (`gitAwake`). `Discover` runs at most every 30 s, and a root's git dir is
 asked once. An open file or diff reads again only when a refresh found a
-change (`gitGen`) or its file's time or size moved (`readStamp`), and the
-open Source Control drawers load on the tick only after such a change or
-every 30 s (`tickDrawers`):
+change (`gitGen`) or its file's time or size moved (`readStamp`):
 
 ```text
  refreshGit (skipped while the last one runs; the tick's tickGit also
@@ -171,11 +169,7 @@ leading dashes go, so "fix the login?" makes `fix-the-login-`.
 ## Commit and sync
 
 - `Commit`, `Amend` (`--no-edit` with no message).
-- `Messages`: the last 100 messages of `log`, the message box's `↑` history;
-  `Message`: one commit's, for a drawer line's tip and copy.
-- `Compare`: `diff --name-status -z -M RANGE` (`parseNameStatus`, fuzzed);
-  `CompareDiff` one file of it, a rename with its source. `CommitRange` is a
-  commit's own range, from the empty tree for a root commit.
+- `Messages`: the last 100 messages of `log`, the message box's `↑` history.
 - `ReadLog`: the commit list. A branch's own commits are `log HEAD --not` the
   main branch, local and on every remote; the range from `merge-base HEAD
   <those refs>`, the one nearest to HEAD, is what the branch changed

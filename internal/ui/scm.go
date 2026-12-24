@@ -18,7 +18,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
-	"github.com/xseman/pando/internal/proto"
 )
 
 const (
@@ -29,16 +28,14 @@ const (
 	rowSection
 	rowDir
 	rowFile
-	rowDrawer
-	rowLine
 )
 
 type scmRow struct {
 	kind  int
-	root  string // repository of the row; drawer rows belong to the active one
-	title string // section or drawer title
+	root  string // repository of the row
+	title string // section title
 	entry git.Entry
-	text  string // section: file count; dir: label; line: text
+	text  string // section: file count; dir: label
 	path  string // dir: repo-relative path
 	line  int    // message box: the box's visual line this row draws
 	depth int
@@ -49,44 +46,32 @@ type scmRow struct {
 func (r scmRow) widget() bool { return r.kind >= rowMsg && r.kind <= rowCommit }
 
 // level is how deep r sits for its indent guides: a file or folder one under
-// its section, a drawer's at its root.
+// its section.
 func (r scmRow) level() int {
-	switch {
-	case r.kind != rowDir && r.kind != rowFile:
+	if r.kind != rowDir && r.kind != rowFile {
 		return 0
-	case r.title == cmpTitle:
-		return r.depth
 	}
 
 	return r.depth + 1
 }
 
 // scmView is VS Code's Source Control: per repository a message box, the
-// action button and the changes, all as list rows; history drawers sit at
-// the bottom and act on the active repository.
+// action button and the changes, all as list rows.
 type scmView struct {
-	drawnGen int // the gitGen the tick last loaded the drawers at (tickDrawers)
 	repos    []string
 	status   map[string]git.Status
-	repo     int // active repository: the message box input and drawers belong to it
+	repo     int // active repository: the message box input belongs to it
 	input    textarea.Model
 	draft    string          // last draft sent to the daemon for the active repo
 	closed   map[string]bool // collapsed repos, sections ("root|Changes") and tree dirs
-	drawers  map[string][]string
-	history  string // repo-relative file File History follows
 	rows     []scmRow
-	heads    []int          // row index of each drawer header, in m.drawers() order
-	sel      int            // selected row, -1 = none
-	tops     map[string]int // scroll offset per pane, "" = changes
+	sel      int // selected row, -1 = none
+	top      int // scroll offset
 	busy     string
 	busyRoot string
-	past     []string          // the draft, then the commit messages ↑ walks back through
-	tip      tipMsg            // the drawer commit under the mouse, with its message once loaded
-	cmp      cmpMsg            // what the Compare drawer compares, and the files that differ
-	cmps     map[string]cmpMsg // the comparison of each project not shown, by workspace
-	cmpSel   string            // the commit Select for Compare picked
-	hovRow   int               // row under the mouse in the frame being drawn, -1 = none
-	guides   guides            // the active indent guide in the frame being drawn
+	past     []string // the draft, then the commit messages ↑ walks back through
+	hovRow   int      // row under the mouse in the frame being drawn, -1 = none
+	guides   guides   // the active indent guide in the frame being drawn
 }
 
 // pastMsg answers an ↑ from the message box's draft: the commit messages to
@@ -94,26 +79,6 @@ type scmView struct {
 type pastMsg struct {
 	root, draft string
 	msgs        []string
-}
-
-// cmpTitle is the drawer that lists, read-only, the files two revisions
-// differ in.
-const cmpTitle = "Compare"
-
-// cmpMsg is a comparison for the Compare drawer: a git diff range, how its
-// header names it, and the files that differ; open marks a new one.
-type cmpMsg struct {
-	root, spec, label string
-	files             []git.Entry
-	err               error
-	open              bool
-}
-
-// tipMsg wakes the drawers once the mouse has rested on commit hash, then
-// brings its message.
-type tipMsg struct {
-	root, hash, msg string
-	loaded          bool
 }
 
 type scmMsg struct {
@@ -152,17 +117,9 @@ type remotesMsg struct {
 	err     error
 }
 
-type drawerMsg struct {
-	root, title string
-	lines       []string
-}
-
-const defaultPaneH = 8
-
 func (s *scmView) init() {
 	s.input = newMessageArea()
 	s.styleInput(true)
-	s.cmps = map[string]cmpMsg{}
 	s.reset()
 }
 
@@ -199,8 +156,8 @@ func (s *scmView) fit(m *Model) {
 
 func (s *scmView) reset() {
 	s.repos, s.status, s.repo = nil, map[string]git.Status{}, 0
-	s.closed, s.drawers, s.tops = map[string]bool{}, map[string][]string{}, map[string]int{}
-	s.rows, s.heads, s.sel, s.draft, s.history = nil, nil, -1, "", ""
+	s.closed, s.top = map[string]bool{}, 0
+	s.rows, s.sel, s.draft = nil, -1, ""
 	s.input.Reset()
 	s.input.Blur()
 }
@@ -325,31 +282,10 @@ func (s *scmView) setRepo(m *Model, root string) tea.Cmd {
 		}
 	}
 
-	s.drawers, s.history, s.cmp, s.cmpSel = map[string][]string{}, "", cmpMsg{}, ""
-	for k := range s.tops {
-		if k != "" {
-			delete(s.tops, k)
-		}
-	}
-
 	s.loadDraft(m)
 	s.build(m)
 
-	return tea.Batch(cmd, s.loadDrawers(m))
-}
-
-// pane is a drawer's open state and height, from the shared settings.
-func (m *Model) pane(title string) proto.Pane {
-	p := m.st.Settings.GitPanes[title]
-	if p.H <= 0 {
-		p.H = defaultPaneH
-	}
-
-	return p
-}
-
-func (m *Model) setPane(title string, p proto.Pane) tea.Cmd {
-	return m.setSettings(map[string]any{"git_panes": map[string]proto.Pane{title: p}})
+	return cmd
 }
 
 func sectionKey(root, title string) string { return root + "|" + title }
@@ -363,7 +299,7 @@ func (s *scmView) build(m *Model) {
 		prev = s.rows[was]
 	}
 
-	s.rows, s.heads = s.rows[:0], s.heads[:0]
+	s.rows = s.rows[:0]
 	for _, root := range s.repos {
 		st := s.status[root]
 		if multi {
@@ -402,30 +338,6 @@ func (s *scmView) build(m *Model) {
 		section("Untracked Changes", untracked, false)
 	}
 
-	lq := strings.ToLower(q)
-
-	for _, d := range s.shownDrawers(m) {
-		s.heads = append(s.heads, len(s.rows))
-
-		s.rows = append(s.rows, scmRow{kind: rowDrawer, title: d.Title})
-		if !m.pane(d.Title).Open {
-			continue
-		}
-
-		if d.Title == cmpTitle && s.cmp.spec != "" {
-			files := slices.DeleteFunc(slices.Clone(s.cmp.files), func(e git.Entry) bool { return q != "" && fuzzy(q, e.Path) < 0 })
-			s.rows = append(s.rows, s.fileRows(m, s.cmp.root, cmpTitle, files)...)
-
-			continue
-		}
-
-		for _, l := range s.drawers[d.Title] {
-			if lq == "" || strings.Contains(strings.ToLower(l), lq) {
-				s.rows = append(s.rows, scmRow{kind: rowLine, title: d.Title, text: l})
-			}
-		}
-	}
-
 	if prev.kind >= 0 {
 		s.sel = s.follow(prev, was)
 	}
@@ -439,20 +351,14 @@ func (s *scmView) build(m *Model) {
 func abs(n int) int { return max(n, -n) }
 
 // follow is where the selection goes once the rows changed under it, row
-// prev at index was before: onto the same row, the same line of a reloaded
-// drawer, else the file nearest was, else none, the message box first in
-// line. A row number alone would land on whatever took its place, a drawer's
-// header after a commit.
+// prev at index was before: onto the same row, else the file nearest was,
+// else none. A row number alone would land on whatever took its place.
 func (s *scmView) follow(prev scmRow, was int) int {
 	if i := slices.IndexFunc(s.rows, func(r scmRow) bool {
 		return r.kind == prev.kind && r.root == prev.root && r.title == prev.title && r.entry.Path == prev.entry.Path &&
-			r.path == prev.path && (r.kind != rowLine || r.text == prev.text)
+			r.path == prev.path
 	}); i >= 0 {
 		return i
-	}
-
-	if was < len(s.rows) && prev.kind == rowLine && s.rows[was].kind == rowLine && s.rows[was].title == prev.title { // a drawer reloaded under it
-		return was
 	}
 
 	near := -1
@@ -463,149 +369,6 @@ func (s *scmView) follow(prev scmRow, was int) int {
 	}
 
 	return near
-}
-
-// compare fills the Compare drawer with the range spec works out in the
-// active repository, named label in its header.
-func (s *scmView) compare(label string, spec func(root string) (string, error)) tea.Cmd {
-	root := s.root()
-
-	return func() tea.Msg {
-		sp, err := spec(root)
-		if err != nil {
-			return cmpMsg{root: root, err: err, open: true}
-		}
-
-		files, err := git.Compare(root, sp)
-
-		return cmpMsg{root: root, spec: sp, label: label, files: files, err: err, open: true}
-	}
-}
-
-// onCompare takes a comparison in: a new one opens the drawer, a reload of
-// the one shown refreshes its files. The selected row stays selected as the
-// drawer's rows come and go above it.
-func (s *scmView) onCompare(m *Model, msg cmpMsg) tea.Cmd {
-	switch {
-	case msg.root != s.root(), !msg.open && msg.spec != s.cmp.spec:
-		return nil
-	case msg.err != nil:
-		return flash(msg.err.Error(), true)
-	}
-
-	var was *scmRow
-	if r := s.selected(); r != nil {
-		was = new(*r)
-	}
-
-	if msg.open {
-		s.tops[cmpTitle] = 0
-	}
-
-	s.cmp = msg
-
-	var unfold, cmd tea.Cmd
-	if msg.open && m.st.Settings.GitFold { // a comparison opened shows, the drawers unfolded
-		unfold = s.foldDrawers(m)
-	}
-
-	shown := slices.ContainsFunc(m.drawers(), func(d git.Drawer) bool { return d.Title == cmpTitle })
-	if msg.open && (!shown || !m.pane(cmpTitle).Open) {
-		cmd = s.setDrawer(m, cmpTitle, true)
-	} else {
-		s.build(m)
-	}
-
-	if was != nil {
-		if i := slices.Index(s.rows, *was); i >= 0 {
-			s.sel = i
-		}
-	}
-
-	return tea.Batch(unfold, cmd)
-}
-
-// cmpCloseX is the column of the ✕ on the Compare drawer's header: before
-// the ⇕ of an open drawer, else last.
-func (s *scmView) cmpCloseX(m *Model) int {
-	return m.bodyW(viewGit) - 2 - 2*b2i(m.pane(cmpTitle).Open)
-}
-
-// toolsTitle names the strip over the drawers.
-const toolsTitle = "Tools"
-
-// shownDrawers is m.drawers, none while they are folded into one row.
-func (s *scmView) shownDrawers(m *Model) []git.Drawer {
-	if m.st.Settings.GitFold {
-		return nil
-	}
-
-	return m.drawers()
-}
-
-// toolsRow is the strip over the drawers: a click folds them into it or
-// unfolds them. With the mouse over
-// them, as the header's actions linger, toolsActions take the place of its
-// count, the one under the mouse raised.
-func (s *scmView) toolsRow(m *Model, w int, hot, hovered bool) string {
-	bg, base := m.rowColors(viewGit, false, hovered)
-	left := []seg{sg(" "+chevron(!m.st.Settings.GitFold), dim), sg(toolsTitle, base.Bold(true))}
-
-	var acts []rowAction
-	if hot && time.Since(m.mouseAt) <= actionsLinger {
-		acts = s.toolsActions(m, w)
-	}
-
-	if len(acts) == 0 {
-		return row(w, bg, left, sg(strconv.Itoa(len(m.drawers()))+" ", dim))
-	}
-
-	mx := -1
-	if hovered {
-		mx = m.mouseCol(viewGit)
-		if a, ok := hit(acts, mx); ok {
-			m.tip = a.tip
-		}
-	}
-
-	return row(w, bg, left, append(drawActions(acts, mx), sg(" ", plain))...)
-}
-
-// toolsActions are the buttons at the end of the strip over the unfolded
-// drawers: Collapse All Drawers while one is open.
-func (s *scmView) toolsActions(m *Model, w int) []rowAction {
-	if m.st.Settings.GitFold || !slices.ContainsFunc(m.drawers(), func(d git.Drawer) bool { return m.pane(d.Title).Open }) {
-		return nil
-	}
-
-	acts := []rowAction{{g: icCollapse, tip: "Collapse All Drawers", run: s.collapseDrawers}}
-	layoutRight(acts, w-1, 2)
-
-	return acts
-}
-
-// clickRule is the rule over the drawers, on a row's hover background under
-// the mouse: a click on it folds or unfolds them.
-func clickRule(w int, hovered bool) string {
-	if !hovered {
-		return fg(pal.inputBorder).Render(strings.Repeat("─", w))
-	}
-
-	return row(w, pal.hoverBg, []seg{sg(strings.Repeat("─", w), fg(pal.inputBorder))})
-}
-
-// foldDrawers folds the drawers into the strip over them, each keeping
-// whether it is open, or unfolds them.
-func (s *scmView) foldDrawers(m *Model) tea.Cmd {
-	return tea.Batch(m.setSettings(map[string]any{"git_drawers_folded": !m.st.Settings.GitFold}), s.loadDrawers(m))
-}
-
-// closeCompare drops the comparison the Compare drawer shows.
-func (s *scmView) closeCompare(m *Model) tea.Cmd {
-	s.cmp = cmpMsg{}
-	s.build(m)
-
-	return s.loadDrawers(m)
 }
 
 // fileRows lays entries out as a tree or a list, as git_tree says.
@@ -702,10 +465,6 @@ func (s *scmView) actions(r scmRow, w int) []rowAction {
 		acts = append(acts, rowAction{g: g, tip: tip, run: run})
 	}
 	tail := 3 // " M "
-
-	if r.title == cmpTitle { // read-only: nothing to stage or discard
-		return nil
-	}
 
 	switch r.kind {
 	case rowSection:
@@ -960,111 +719,7 @@ func treeRows(root, section string, entries []git.Entry, closed map[string]bool)
 	return out
 }
 
-// drawerGeom is a drawer's rows within the pane area.
-type drawerGeom struct {
-	head, body, h int
-	sep           bool // a rule above the header
-}
-
-// toolsH is the rows of the rule and the strip over the drawers.
-const toolsH = 2
-
 func (s *scmView) paneH(m *Model) int { return m.bodyH(viewGit) }
-
-// geometry lays out a pane area of height h: drawers sit at the bottom in a
-// fixed order and the changes pane takes the rest, keeping at least 3 rows.
-// The rows the changes leave blank go to the open drawers with more to list
-// than their height, the first one first.
-func (s *scmView) geometry(m *Model, h int) (changesH int, ds []drawerGeom) {
-	drawers := m.drawers()
-	switch {
-	case len(drawers) == 0:
-		return h, nil
-	case m.st.Settings.GitFold:
-		return max(h-toolsH, 0), nil
-	}
-
-	ds = make([]drawerGeom, len(drawers))
-	budget := h - 3 - toolsH
-
-	for i := range ds {
-		// Rules separate the strip from the drawers and an open drawer from the next header.
-		ds[i].sep = i == 0 || m.pane(drawers[i-1].Title).Open
-		budget -= 1 + b2i(ds[i].sep) // every drawer keeps its header row
-	}
-
-	used := toolsH
-
-	for i, d := range drawers {
-		// ponytail: earlier drawers win the height budget; VS Code shares it proportionally.
-		if p := m.pane(d.Title); p.Open {
-			ds[i].h = max(min(p.H, budget), 0)
-			budget -= ds[i].h
-		}
-
-		used += 1 + b2i(ds[i].sep) + ds[i].h
-	}
-
-	spare := h - used - s.changesEnd() - 1 // a blank row ends the changes
-
-	for i, d := range drawers[:min(len(drawers), len(s.heads))] {
-		if more := min(spare, s.drawerEnd(i)-s.heads[i]-1-ds[i].h); more > 0 && m.pane(d.Title).Open {
-			ds[i].h += more
-			used += more
-			spare -= more
-		}
-	}
-
-	changesH = max(h-used, 0)
-
-	y := changesH + toolsH
-	for i := range ds {
-		y += b2i(ds[i].sep)
-		ds[i].head, ds[i].body = y, y+1
-		y += 1 + ds[i].h
-	}
-
-	return changesH, ds
-}
-
-// changesEnd is the row index where the drawers begin.
-func (s *scmView) changesEnd() int {
-	if len(s.heads) > 0 {
-		return s.heads[0]
-	}
-
-	return len(s.rows)
-}
-
-// drawerEnd is the row index after drawer j's lines.
-func (s *scmView) drawerEnd(j int) int {
-	if j+1 < len(s.heads) {
-		return s.heads[j+1]
-	}
-
-	return len(s.rows)
-}
-
-// segment locates row i: its pane key, the pane's first row, row count and
-// visible height. A drawer header reports h == 0.
-func (s *scmView) segment(m *Model, i int) (key string, start, n, h int) {
-	ch, ds := s.geometry(m, s.paneH(m))
-	if i < s.changesEnd() {
-		return "", 0, s.changesEnd(), ch
-	}
-
-	for j := len(s.heads) - 1; j >= 0; j-- {
-		if i == s.heads[j] {
-			return m.drawers()[j].Title, i, 0, 0
-		}
-
-		if i > s.heads[j] {
-			return m.drawers()[j].Title, s.heads[j] + 1, s.drawerEnd(j) - s.heads[j] - 1, ds[j].h
-		}
-	}
-
-	return "", 0, s.changesEnd(), ch
-}
 
 // nearest is the closest selectable row from t, looking in direction dir first.
 func (s *scmView) nearest(t, dir int) int {
@@ -1097,29 +752,25 @@ func (s *scmView) move(m *Model, d int) tea.Cmd {
 	s.sel = t
 	s.snap(m, t)
 
-	return s.onSelect(m)
+	return s.setRepo(m, s.rows[t].root)
 }
 
-// snap scrolls row i's pane so the row is visible.
+// snap scrolls so the row is visible.
 func (s *scmView) snap(m *Model, i int) {
-	key, start, n, h := s.segment(m, i)
-	if h == 0 {
-		return
-	}
-
-	if key == "" && slices.Contains(s.pinned(s.tops[key], h), i) {
+	h := s.paneH(m)
+	if slices.Contains(s.pinned(s.top, h), i) {
 		return // on the sticky rows already
 	}
 
-	l := list{sel: i - start, top: s.tops[key]}
+	l := list{sel: i, top: s.top}
 	l.snap(h)
-	l.clamp(n, h)
+	l.clamp(len(s.rows), h)
 
-	for key == "" && l.top > 0 && s.under(i, l.top, h) {
+	for l.top > 0 && s.under(i, l.top, h) {
 		l.top-- // not under the sticky rows either
 	}
 
-	s.tops[key] = l.top
+	s.top = l.top
 }
 
 // pinned are the rows drawn over the top of the changes pane once it is
@@ -1131,7 +782,7 @@ func (s *scmView) snap(m *Model, i int) {
 // jump when the next one's own rows reach the top.
 func (s *scmView) pinned(top, h int) []int {
 	var p []int
-	for end := s.changesEnd(); top+len(p) < end; {
+	for top+len(p) < len(s.rows) {
 		next := s.ancestors(top + len(p))
 		if len(next) < len(p) || slices.Equal(next, p) {
 			break
@@ -1202,94 +853,8 @@ func (s *scmView) under(i, top, h int) bool {
 	return i >= top && i < top+len(p) && !slices.Contains(p, i)
 }
 
-// onSelect makes the selected row's repository active and points File
-// History at a selected file.
-func (s *scmView) onSelect(m *Model) tea.Cmd {
-	r := s.selected()
-	if r == nil {
-		return nil
-	}
-
-	kind, file := r.kind, r.entry.Path
-
-	cmd := s.setRepo(m, r.root)
-	if kind != rowFile || file == s.history {
-		return cmd
-	}
-
-	s.history = file
-
-	if !m.pane("File History").Open {
-		return cmd
-	}
-
-	return tea.Batch(cmd, s.loadDrawers(m))
-}
-
-// tickDrawers is the tick's load of the open drawers: only after a refresh
-// found a change since the last one, or every 30 s for what no status shows
-// (a branch made in a shell). `git log --graph --all` each 2 s was most of
-// what an idle Source Control with its drawers open cost.
-func (s *scmView) tickDrawers(m *Model) tea.Cmd {
-	if s.drawnGen == m.gitGen && m.ticks%15 != 0 {
-		return nil
-	}
-
-	s.drawnGen = m.gitGen
-
-	return s.loadDrawers(m)
-}
-
-func (s *scmView) loadDrawers(m *Model) tea.Cmd {
-	root := s.root()
-	if root == "" || !m.shown(viewGit) {
-		return nil
-	}
-
-	var cmds []tea.Cmd
-
-	for _, d := range s.shownDrawers(m) {
-		if !m.pane(d.Title).Open {
-			continue
-		}
-
-		title, args, file, c, head := d.Title, d.Args, s.history, s.cmp, s.head(root)
-
-		cmds = append(cmds, func() tea.Msg {
-			switch {
-			case args != nil:
-				return drawerMsg{root, title, git.Lines(root, args...)}
-			case title == cmpTitle && c.spec == "":
-				return drawerMsg{root, title, []string{"Compare " + head + " with <branch, tag, or ref>…", "or select a commit to see the files it changed"}}
-			case title == cmpTitle:
-				c.open = false
-				c.files, c.err = git.Compare(root, c.spec)
-
-				return c
-
-			case file == "":
-				return drawerMsg{root, title, []string{"select a file to follow its history"}}
-			}
-
-			return drawerMsg{root, title, git.FileHistory(root, file)}
-		})
-	}
-
-	return tea.Batch(cmds...)
-}
-
 func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case drawerMsg:
-		if msg.root == s.root() {
-			if len(msg.lines) > 300 {
-				msg.lines = msg.lines[:300]
-			}
-
-			s.drawers[msg.title] = msg.lines
-			s.build(m)
-		}
-
 	case pastMsg:
 		if msg.root == s.root() && msg.draft == s.input.Value() {
 			s.past = []string{msg.draft}
@@ -1301,20 +866,6 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 			}
 
 			s.step(m, 0, 1)
-		}
-
-	case cmpMsg:
-		return s.onCompare(m, msg)
-	case tipMsg:
-		switch {
-		case msg.hash != s.tip.hash:
-		case msg.loaded:
-			s.tip = msg
-		default:
-			return func() tea.Msg {
-				text, _ := git.Tip(msg.root, msg.hash) // no message, no tip
-				return tipMsg{root: msg.root, hash: msg.hash, msg: text, loaded: true}
-			}
 		}
 
 	case modalMsg:
@@ -1352,7 +903,7 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 			publish = s.publish(m)
 		}
 
-		return tea.Batch(switched, publish, m.refreshGit(), s.loadDrawers(m), s.saveDraft(m), m.pv.reloadIfLive(m))
+		return tea.Batch(switched, publish, m.refreshGit(), s.saveDraft(m), m.pv.reloadIfLive(m))
 	}
 
 	return nil
@@ -1363,105 +914,24 @@ func (s *scmView) lines(m *Model, w, h int) []string {
 		return []string{row(w, nil, []seg{sg(" No git repository in this workspace", dim)})}
 	}
 
-	hover := m.hoverRow(viewGit)
-	ch, ds := s.geometry(m, h)
 	s.guides = activeGuide(len(s.rows), s.sel, func(i int) int { return s.rows[i].level() })
-
-	out := s.renderPane(m, w, ch, "", 0, s.changesEnd(), hover)
-	rule := fg(pal.inputBorder).Render(strings.Repeat("─", w))
-
-	if len(m.drawers()) > 0 {
-		out = append(out, clickRule(w, hover == ch), s.toolsRow(m, w, hover >= ch, hover == ch+1))
-	}
-
-	for j := range s.heads {
-		if ds[j].sep {
-			out = append(out, rule)
-		}
-
-		out = append(out, s.renderRow(m, s.heads[j], w, hover == len(out)))
-		y := len(out)
-		out = append(out, s.renderPane(m, w, ds[j].h, m.drawers()[j].Title, s.heads[j]+1, s.drawerEnd(j), hover-y)...)
-	}
-
-	return out
-}
-
-// bar is the scrollbar beside row y of the view: the changes' below their
-// pinned rows, or a drawer's. Each is sized as renderPane draws it.
-func (s *scmView) bar(m *Model, y int) (listBar, bool) {
-	if len(s.repos) == 0 {
-		return listBar{}, false
-	}
-
-	ch, ds := s.geometry(m, s.paneH(m))
-
-	var b listBar
-
-	switch {
-	case y < ch:
-		skip := func(ch int) int { return len(s.pinned(max(s.tops[""], 1), ch)) }
-		b = listBar{row: y - skip(ch), geo: func() vbar {
-			ch, _ := s.geometry(m, s.paneH(m))
-			k := skip(ch)
-
-			return vbar{s.changesEnd() - k, ch - k, s.tops[""]}
-		}, to: func(top int) tea.Cmd { s.tops[""] = top; return nil }}
-
-	default:
-		j := slices.IndexFunc(ds, func(d drawerGeom) bool { return y >= d.body && y < d.body+d.h })
-		if j < 0 || j >= len(s.heads) {
-			return b, false
-		}
-
-		title := m.drawers()[j].Title
-		b = listBar{id: title, row: y - ds[j].body, geo: func() vbar {
-			_, ds := s.geometry(m, s.paneH(m))
-			if j >= len(ds) || j >= len(s.heads) {
-				return vbar{}
-			}
-
-			return vbar{s.drawerEnd(j) - s.heads[j] - 1, ds[j].h, s.tops[title]}
-		}, to: func(top int) tea.Cmd { s.tops[title] = top; return nil }}
-	}
-
-	b.id = "list:git:" + b.id
-	g := b.geo()
-
-	return b, g.on() && b.row >= 0 && b.row < g.h
-}
-
-func (s *scmView) renderPane(m *Model, w, h int, key string, start, end, hover int) []string {
-	if h <= 0 {
-		return nil
-	}
-
-	n := end - start
-	l := list{sel: s.sel - start, top: s.tops[key], bar: m.barState("list:git:" + key)}
+	hover, n := m.hoverRow(viewGit), len(s.rows)
+	l := list{sel: s.sel, top: s.top, bar: m.barState("list:git:")}
 	l.clamp(n, h)
-	s.tops[key] = l.top
-
-	var pin []int
-
-	skip := 0
-
-	if key == "" {
-		pin = s.pinned(l.top, h)
-		skip = len(s.pinned(max(l.top, 1), h)) // the scrollbar runs beside the changes only
-	}
-
+	s.top = l.top
+	pin := s.pinned(l.top, h)
 	bar := n > h && w > 1
 
 	s.hovRow = -1
 	if hover >= 0 && hover < h && l.top+hover < n {
-		s.hovRow = start + l.top + hover
+		s.hovRow = l.top + hover
 		if hover < len(pin) {
 			s.hovRow = pin[hover]
 		}
 	}
 
-	return l.renderBar(w, h, n, skip, func(i, rw int) string {
-		r := start + i
+	return l.renderBar(w, h, n, s.skip(h), func(i, rw int) string { // the scrollbar runs beside the changes only
+		r := i
 		if y := i - l.top; y < len(pin) {
 			r = pin[y]
 		}
@@ -1472,6 +942,26 @@ func (s *scmView) renderPane(m *Model, w, h int, key string, start, end, hover i
 
 		return s.renderRow(m, r, rw, i-l.top == hover)
 	})
+}
+
+// skip is how many pinned rows the scrollbar leaves above it.
+func (s *scmView) skip(h int) int { return len(s.pinned(max(s.top, 1), h)) }
+
+// bar is the scrollbar beside row y of the view, below its pinned rows.
+func (s *scmView) bar(m *Model, y int) (listBar, bool) {
+	if len(s.repos) == 0 {
+		return listBar{}, false
+	}
+
+	b := listBar{id: "list:git:", row: y - s.skip(s.paneH(m)), geo: func() vbar {
+		h := s.paneH(m)
+		k := s.skip(h)
+
+		return vbar{len(s.rows) - k, h - k, s.top}
+	}, to: func(top int) tea.Cmd { s.top = top; return nil }}
+	g := b.geo()
+
+	return b, g.on() && b.row >= 0 && b.row < g.h
 }
 
 func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
@@ -1492,7 +982,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 	bg, base := m.rowColors(viewGit, i == s.sel && !s.input.Focused(), hovered)
 
-	lead := append([]seg{sg(ifElse(r.title == cmpTitle, "   ", " "), plain)}, s.guides.at(i, r.level())...) // Compare's tree starts under its title
+	lead := append([]seg{sg(" ", plain)}, s.guides.at(i, r.level())...)
 
 	switch r.kind {
 	case rowRepo:
@@ -1574,46 +1064,9 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 		right = append(right, sg(" "+string(r.entry.Letter)+" ", base.Foreground(c)))
 
 		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt), sg(" "+dir, dim)), right...) // a chevron's cells, blank: VS Code's twistie
-
-	case rowDrawer:
-		p := m.pane(r.title)
-
-		left := []seg{sg(" "+chevron(p.Open), base.Bold(true)), sg(r.title, base.Bold(true))}
-		if r.title == "File History" && s.history != "" {
-			left = append(left, sg("  "+path.Base(s.history), dim))
-		}
-
-		if r.title == cmpTitle && s.cmp.label != "" {
-			left = append(left, sg("  "+s.cmp.label+" · "+strconv.Itoa(len(s.cmp.files)), dim))
-		}
-
-		var right []seg
-		if r.title == cmpTitle && s.cmp.spec != "" {
-			right = []seg{sg(icClose.s()+" ", dim)} // closes the comparison: cmpCloseX
-		}
-
-		if p.Open && r.title == "Commits" {
-			right = append(right, sg(" "+s.head(s.root())+" ", dim))
-		}
-
-		if p.Open {
-			right = append(right, sg("⇕ ", dim)) // the header is the resize handle
-			left = append(left, m.sashRule(paneSash(viewGit, r.title), w, left, right)...)
-		}
-
-		return row(w, bg, left, right...)
 	}
 
-	if when, subject, ok := commitLine(r.text); ok {
-		return row(w, bg, []seg{sg("   "+subject, base)}, sg(" "+shortAgo(when, time.Now())+" ", dim))
-	}
-
-	st := base
-	if r.title == "Branches" && strings.HasPrefix(r.text, "*") {
-		st = st.Bold(true)
-	}
-
-	return row(w, bg, []seg{sg("   "+expandTabs(r.text), st)}) // git remote -v parts its columns with a tab, which takes no cell in a row
+	return ""
 }
 
 // commitPlaceholder is the message box's hint: during a merge or
@@ -1855,8 +1308,7 @@ func (s *scmView) toggleTree(m *Model) tea.Cmd {
 	return m.setSettings(map[string]any{"git_tree": !m.st.Settings.GitTree})
 }
 
-// collapseAll folds every tree directory, or every section in list mode,
-// and closes the drawers.
+// collapseAll folds every tree directory, or every section in list mode.
 func (s *scmView) collapseAll(m *Model) tea.Cmd {
 	for _, r := range s.rows {
 		switch {
@@ -1869,7 +1321,7 @@ func (s *scmView) collapseAll(m *Model) tea.Cmd {
 
 	s.build(m)
 
-	return s.collapseDrawers(m)
+	return nil
 }
 
 func (s *scmView) run(root, label string, fn func(root string) scmMsg) tea.Cmd {
@@ -2179,8 +1631,7 @@ func (s *scmView) focusMessage(m *Model) tea.Cmd {
 
 func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	r := s.selected()
-	page, _ := s.geometry(m, s.paneH(m))
-	page = max(page, 1)
+	page := max(s.paneH(m), 1)
 
 	switch k.String() {
 	case "up", "k":
@@ -2214,7 +1665,7 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "S":
 		return s.sync(m)
 	case "r":
-		return tea.Batch(m.refreshGit(), s.loadDrawers(m))
+		return m.refreshGit()
 	case "a":
 		return s.stageAll(s.root())
 	case "u":
@@ -2234,10 +1685,6 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "enter", "space":
 		return s.activate(m, r, false)
 	case "o":
-		if r != nil && r.kind == rowFile && r.title == cmpTitle {
-			return s.activate(m, r, false)
-		}
-
 		if r != nil && r.kind == rowFile {
 			return m.openDiff(r.root, r.entry, true)
 		}
@@ -2268,8 +1715,7 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 }
 
 // activate is ⏎ on a row (or a click when click is set): files stage or
-// unstage (a click opens the diff), repos, sections and directories fold,
-// drawers open, drawer lines open details.
+// unstage (a click opens the diff), repos, sections and directories fold.
 func (s *scmView) activate(m *Model, r *scmRow, click bool) tea.Cmd {
 	if r == nil {
 		return nil
@@ -2289,15 +1735,8 @@ func (s *scmView) activate(m *Model, r *scmRow, click bool) tea.Cmd {
 		return fold(sectionKey(r.root, r.title))
 	case rowDir:
 		return fold(sectionKey(r.root, r.title) + "/" + r.path)
-	case rowDrawer:
-		return s.flipDrawer(m, r.title)
-
 	case rowFile:
 		e := r.entry
-		if r.title == cmpTitle {
-			return m.openCompare(s.cmp.root, s.cmp.spec, e, true)
-		}
-
 		if e.Letter == '!' {
 			switch {
 			case click && e.XY == "DD":
@@ -2318,104 +1757,9 @@ func (s *scmView) activate(m *Model, r *scmRow, click bool) tea.Cmd {
 		}
 
 		return s.run(r.root, "staging", func(root string) scmMsg { return scmMsg{err: git.Stage(root, e)} })
-
-	case rowLine:
-		return s.lineAction(m, r)
 	}
 
 	return nil
-}
-
-// flipDrawer opens or closes drawer title and moves it to the top of its
-// group, as Sessions folds a project: opened it tops every drawer, closed it
-// tops the closed ones. A selected header stays selected.
-func (s *scmView) flipDrawer(m *Model, title string) tea.Cmd {
-	return s.setDrawer(m, title, !m.pane(title).Open)
-}
-
-// setDrawer shows drawer title, open or closed, where flipDrawer puts it.
-func (s *scmView) setDrawer(m *Model, title string, open bool) tea.Cmd {
-	p := m.pane(title)
-	p.Open = open
-	r := s.selected()
-	sel := r != nil && r.kind == rowDrawer && r.title == title
-
-	order := []string{title}
-
-	for _, d := range m.drawers() {
-		if d.Title != title {
-			order = append(order, d.Title)
-		}
-	}
-
-	cmd := m.setSettings(map[string]any{"git_panes": map[string]proto.Pane{title: p}, "git_drawers": order})
-	if sel {
-		s.sel = s.heads[slices.IndexFunc(m.drawers(), func(d git.Drawer) bool { return d.Title == title })]
-	}
-
-	return tea.Batch(cmd, s.loadDrawers(m))
-}
-
-// collapseDrawers closes every open drawer in one settings write, the
-// drawers keeping the order they show in.
-func (s *scmView) collapseDrawers(m *Model) tea.Cmd {
-	panes, order := map[string]proto.Pane{}, []string{}
-
-	for _, d := range m.drawers() {
-		if p := m.pane(d.Title); p.Open {
-			p.Open = false
-			panes[d.Title] = p
-		}
-
-		order = append(order, d.Title)
-	}
-
-	if len(panes) == 0 {
-		return nil
-	}
-
-	return m.setSettings(map[string]any{"git_panes": panes, "git_drawers": order})
-}
-
-// drawerMenu hides the drawer under the pointer or toggles any other, like
-// a right click on a VS Code Source Control section.
-func (s *scmView) drawerMenu(m *Model, title string, x, y int) tea.Cmd {
-	toggle := func(name string) func(*Model) tea.Cmd {
-		return func(m *Model) tea.Cmd { return m.toggleDrawer(name) }
-	}
-
-	var items []item
-	if title == cmpTitle {
-		items = append(items, item{label: "Compare " + s.head(s.root()) + " with…", run: s.comparePicker})
-	}
-
-	if title == cmpTitle && s.cmp.spec != "" {
-		items = append(items, item{label: "Close Comparison", run: s.closeCompare})
-	}
-
-	if title != "" {
-		items = append(items, item{label: "Hide '" + title + "'", run: toggle(title)})
-	}
-
-	shown := m.drawers()
-	if slices.ContainsFunc(shown, func(d git.Drawer) bool { return m.pane(d.Title).Open }) {
-		items = append(items, item{label: "Collapse All Drawers", run: s.collapseDrawers})
-	}
-
-	if len(items) > 0 {
-		items = append(items, item{})
-	}
-
-	for _, d := range git.Drawers {
-		mark := "  "
-		if slices.ContainsFunc(shown, func(x git.Drawer) bool { return x.Title == d.Title }) {
-			mark = icCheck.s() + " "
-		}
-
-		items = append(items, item{label: mark + d.Title, run: toggle(d.Title)})
-	}
-
-	return m.menuOf(items, x, y)
 }
 
 // branchPicker loads refs for VS Code's "Select a branch or tag to checkout".
@@ -2426,9 +1770,6 @@ func (s *scmView) detachPicker(_ *Model) tea.Cmd { return s.loadRefs(s.onDetachR
 
 // branchFromPicker loads refs for VS Code's "Create Branch From…".
 func (s *scmView) branchFromPicker(_ *Model) tea.Cmd { return s.loadRefs(s.onBranchFromRefs) }
-
-// comparePicker loads refs for GitLens' "Compare <branch> with".
-func (s *scmView) comparePicker(_ *Model) tea.Cmd { return s.loadRefs(s.onCompareRefs) }
 
 // newBranch is VS Code's "Create Branch…": a name, then a branch at HEAD.
 func (s *scmView) newBranch(m *Model) tea.Cmd {
@@ -2640,31 +1981,6 @@ func (s *scmView) onBranchFromRefs(m *Model, root string, refs []git.Ref) {
 	})
 }
 
-// onCompareRefs picks what to compare HEAD with: a ref, or a revision typed
-// into the filter (GitLens' "#" prefix allowed), as `rev..HEAD`.
-func (s *scmView) onCompareRefs(m *Model, root string, refs []git.Ref) {
-	head := s.head(root)
-	with := func(rev string) tea.Cmd {
-		rev = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rev), "#"))
-		switch {
-		case rev == "":
-			return flash("type a branch, tag or commit to compare with", true)
-		case strings.HasPrefix(rev, "-"): // git diff would take it for an option
-			return flash("not a revision: "+rev, true)
-		}
-
-		return s.compare(rev+" ↔ "+head, func(string) (string, error) { return rev + "..HEAD", nil })
-	}
-
-	others := slices.DeleteFunc(slices.Clone(refs), func(r git.Ref) bool { return r.Head })
-	md := s.refPicker(m, "Compare "+head+" with", others, func(_ *Model, r git.Ref) tea.Cmd { return with(r.Name) })
-	md.input.Placeholder = "a branch, tag or commit"
-	md.items = append(md.items, item{label: "Compare with the typed revision", always: true, run: func(*Model) tea.Cmd {
-		return with(md.input.Value())
-	}})
-	md.refilter()
-}
-
 // refGroups orders the picker's refs the way VS Code groups them: local
 // branches (the checked-out one first), then remotes, then tags.
 var refGroups = map[string]string{"branch": "branches", "remote": "remote branches", "tag": "tags"}
@@ -2774,131 +2090,9 @@ func (s *scmView) createBranch(m *Model, root, name, from string) tea.Cmd {
 	})
 }
 
-// commitType is a Conventional Commits type and scope, "feat(ui): ".
-var commitType = regexp.MustCompile(`^(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([^)]*\))?!?: `)
-
-// commitLine is what a Commits or File History line shows, the commit's time
-// and its subject without its type, which its tip has with the hash; not ok
-// for any other drawer's line.
-func commitLine(text string) (when time.Time, subject string, ok bool) {
-	_, rest, _ := strings.Cut(text, " ")
-	at, subject, _ := strings.Cut(rest, " ")
-	when, err := time.Parse(time.RFC3339, at)
-
-	return when, commitType.ReplaceAllString(subject, ""), err == nil
-}
-
-var hashRe = regexp.MustCompile(`\b[0-9a-f]{7,40}\b`)
-
-// commit is the hash on a Graph, Commits or File History line, "" on any
-// other row.
-func (r scmRow) commit() string {
-	if r.kind != rowLine || !slices.Contains([]string{"Graph", "Commits", "File History"}, r.title) {
-		return ""
-	}
-
-	return hashRe.FindString(r.text)
-}
-
-// commitAt is the commit on the drawer line at view row y, "" off one.
-func (s *scmView) commitAt(m *Model, y int) string {
-	if y < 0 || len(s.repos) == 0 {
-		return ""
-	}
-
-	_, ds := s.geometry(m, s.paneH(m))
-	for j, d := range ds {
-		if j < len(s.heads) && y >= d.body && y < d.body+d.h {
-			l := list{top: s.tops[m.drawers()[j].Title]}
-			if i := l.at(y-d.body, s.drawerEnd(j)-s.heads[j]-1); i >= 0 {
-				return s.rows[s.heads[j]+1+i].commit()
-			}
-		}
-	}
-
-	return ""
-}
-
 // tipDelay is how long the pointer rests before a tip shows, a commit's
 // message or a button's name, VS Code's workbench.hover.delay.
 const tipDelay = 500 * time.Millisecond
-
-// hoverTip follows the commit under the mouse: a move onto one wakes the
-// drawers after tipDelay, any other mouse event hides the tip.
-func (s *scmView) hoverTip(m *Model, msg tea.MouseMsg) tea.Cmd {
-	h := ""
-	if _, ok := msg.(tea.MouseMotionMsg); ok {
-		h = s.commitAt(m, m.hoverRow(viewGit))
-	}
-
-	if h == s.tip.hash {
-		return nil
-	}
-
-	s.tip = tipMsg{root: s.root(), hash: h}
-	if h == "" {
-		return nil
-	}
-
-	tip := s.tip
-
-	return tea.Tick(tipDelay, func(time.Time) tea.Msg { return tip })
-}
-
-// tipBox is the hovered commit's whole message, its hash and date, in a box by the mouse.
-func (s *scmView) tipBox(m *Model) (box []string, x, y int, ok bool) {
-	if !s.tip.loaded || s.tip.msg == "" || s.commitAt(m, m.hoverRow(viewGit)) != s.tip.hash || !m.mouseAt.After(m.tipOff) {
-		return nil, 0, 0, false
-	}
-
-	lines := strings.Split(ansi.Wrap(s.tip.msg, max(min(72, m.w-6), 10), ""), "\n")
-	lines[0] = bold.Render(lines[0]) // the subject
-	box, x, y = m.hoverBox(lines[:min(len(lines), m.panelH()-2)])
-
-	return box, x, y, true
-}
-
-func (s *scmView) lineAction(m *Model, r *scmRow) tea.Cmd {
-	root := s.root()
-
-	if h := r.commit(); h != "" {
-		return tea.Batch(m.openShow(root, h), s.compare(h, func(root string) (string, error) { return git.CommitRange(root, h) }))
-	}
-
-	text := strings.TrimSpace(r.text)
-	switch r.title {
-	case cmpTitle: // its lines only stand in for a comparison
-		return s.comparePicker(m)
-	case "Stashes":
-		ref, _, _ := strings.Cut(text, ":")
-		return m.openShow(root, ref)
-
-	case "Tags":
-		return m.openShow(root, text)
-	case "Branches":
-		name := strings.Fields(strings.TrimPrefix(text, "*"))
-		if len(name) == 0 || strings.HasPrefix(text, "*") {
-			return nil
-		}
-
-		branch := name[0]
-		m.modal = newDialog("Switch to "+branch+"?",
-			item{label: "git switch " + branch, run: func(_ *Model) tea.Cmd {
-				return s.run(root, "switching", func(root string) scmMsg {
-					_, err := git.Run(root, "switch", strings.TrimPrefix(branch, "origin/"))
-					return scmMsg{text: "switched to " + branch, err: err}
-				})
-			}},
-			cancelItem())
-
-	case "Worktrees":
-		if f := strings.Fields(text); len(f) > 0 && m.workspace(f[0]) != nil {
-			return tea.Batch(m.switchWorkspace(f[0]), m.refreshGit(), flash("workspace "+f[0], false))
-		}
-	}
-
-	return nil
-}
 
 func (s *scmView) confirmDiscard(m *Model, root string, e git.Entry) tea.Cmd {
 	m.modal = newDialog("Discard changes in "+e.Path+"?",
@@ -2973,17 +2167,7 @@ func (s *scmView) items(m *Model) []item {
 		items = append(items, its...)
 	}
 
-	if r != nil && r.kind == rowFile && r.title == cmpTitle {
-		e, root, spec := r.entry, r.root, s.cmp.spec
-
-		group(item{label: "Open Changes", hint: "o", run: func(m *Model) tea.Cmd { return m.openCompare(root, spec, e, false) }})
-
-		if e.Letter != 'D' {
-			items = append(items, item{label: "Open File", hint: "O", run: func(m *Model) tea.Cmd { return m.openFile(filepath.Join(root, e.Path), false) }})
-		}
-	}
-
-	if r != nil && r.kind == rowFile && r.title != cmpTitle {
+	if r != nil && r.kind == rowFile {
 		e, root, row := r.entry, r.root, *r
 
 		group(item{label: "Open Changes", hint: "o", run: func(m *Model) tea.Cmd { return m.openDiff(root, e, false) }},
@@ -3004,34 +2188,7 @@ func (s *scmView) items(m *Model) []item {
 		}
 	}
 
-	if r != nil && r.commit() != "" {
-		root, h := s.root(), r.commit()
-
-		group(item{label: "Copy Commit Message", run: func(*Model) tea.Cmd {
-			return func() tea.Msg {
-				msg, err := git.Message(root, h)
-				if err != nil {
-					return flashMsg{"copy: " + err.Error(), true}
-				}
-
-				return setClipboard(msg, "copied the commit message")()
-			}
-		}})
-
-		with := func(label, spec string) func(*Model) tea.Cmd {
-			return func(*Model) tea.Cmd { return s.compare(label, func(string) (string, error) { return spec, nil }) }
-		}
-
-		group(item{label: "Compare with HEAD", run: with(h+" ↔ HEAD", h+"..HEAD")},
-			item{label: "Compare Working Tree to Here", run: with(h+" ↔ working tree", h)},
-			item{label: "Select for Compare", run: func(*Model) tea.Cmd { s.cmpSel = h; return flash("selected "+h+" for compare", false) }})
-
-		if sel := s.cmpSel; sel != "" && sel != h {
-			items = append(items, item{label: "Compare with " + sel, run: with(sel+" ↔ "+h, sel+".."+h)})
-		}
-	}
-
-	if r != nil && r.kind == rowDir && r.title != cmpTitle {
+	if r != nil && r.kind == rowDir {
 		dir, root := git.Entry{Path: r.path}, r.root
 		switch r.title {
 		case "Merge Changes":
@@ -3078,22 +2235,14 @@ func (s *scmView) items(m *Model) []item {
 	}
 
 	group(item{label: mode, hint: "t", run: s.toggleTree},
-		item{label: "Collapse All", run: s.collapseAll},
-		item{label: "History Drawers…", run: func(m *Model) tea.Cmd { return s.drawerMenu(m, "", 0, m.bodyH(viewGit)/2) }},
-		item{label: ifElse(m.st.Settings.GitFold, "Unfold Tools", "Fold Tools"), run: s.foldDrawers})
+		item{label: "Collapse All", run: s.collapseAll})
 
 	return items
 }
 
-// menu is the selected row's context menu. A drawer line's leaves out what
-// shapes the changes: a drawer is always a list.
+// menu is the selected row's context menu.
 func (s *scmView) menu(m *Model, x, y int) tea.Cmd {
-	items := s.items(m)
-	if r := s.selected(); r != nil && r.kind == rowLine {
-		items = slices.DeleteFunc(items, func(it item) bool { return strings.HasPrefix(it.label, "View as ") || it.label == "Collapse All" })
-	}
-
-	return m.menuOf(items, x, y)
+	return m.menuOf(s.items(m), x, y)
 }
 
 func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
@@ -3105,75 +2254,21 @@ func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return nil
 	}
 
-	ch, ds := s.geometry(m, s.paneH(m))
-
-	key, start, n, py, h := "", 0, s.changesEnd(), y, ch
-	if len(m.drawers()) > 0 && y >= ch && y < ch+toolsH { // the rule and the strip fold or unfold the drawers, but on the strip's buttons
-		switch a, ok := hit(s.toolsActions(m, m.bodyW(viewGit)), x); {
-		case !click:
-			return nil
-		case mo.Button == tea.MouseRight:
-			return s.drawerMenu(m, "", mo.X, mo.Y)
-		case ok && y > ch:
-			return a.run(m)
-		}
-
-		return s.foldDrawers(m)
-	}
-
-	if y >= ch {
-		key = "-"
-
-		for j, d := range ds {
-			if j >= len(s.heads) {
-				break
-			}
-
-			switch {
-			case y == d.head && !click:
-				return nil
-			case y == d.head:
-				s.input.Blur()
-
-				s.sel = s.heads[j]
-				if mo.Button == tea.MouseRight {
-					return s.drawerMenu(m, m.drawers()[j].Title, mo.X, mo.Y)
-				}
-
-				if t := m.drawers()[j].Title; t == cmpTitle && s.cmp.spec != "" && abs(x-s.cmpCloseX(m)) <= 1 {
-					return s.closeCompare(m)
-				}
-
-				m.drag = &drag{kind: dragPane, v: viewGit, pane: m.drawers()[j].Title, y0: mo.Y, h0: d.h}
-
-				return nil
-
-			case y >= d.body && y < d.body+d.h:
-				key, start, n, py, h = m.drawers()[j].Title, s.heads[j]+1, s.drawerEnd(j)-s.heads[j]-1, y-d.body, d.h
-			}
-		}
-
-		if key == "-" {
-			return nil
-		}
-	}
-
-	l := list{top: s.tops[key]}
+	n, h, l := len(s.rows), s.paneH(m), list{top: s.top}
 	if wheel {
 		l.wheel(wheelDelta(mo), n, h)
-		s.tops[key] = l.top
+		s.top = l.top
 
 		return nil
 	}
 
-	i := l.at(py, n)
+	i := l.at(y, n)
 	if i < 0 {
 		return nil
 	}
 
-	i += start
-	if pin := s.pinned(l.top, h); key == "" && py < len(pin) {
-		i = pin[py] // a sticky row answers for itself
+	if pin := s.pinned(l.top, h); y < len(pin) {
+		i = pin[y] // a sticky row answers for itself
 	}
 
 	if mo.Button == tea.MouseRight {
@@ -3183,12 +2278,12 @@ func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 		s.sel = i
 
-		return tea.Batch(s.onSelect(m), s.menu(m, mo.X, mo.Y))
+		return tea.Batch(s.setRepo(m, s.rows[i].root), s.menu(m, mo.X, mo.Y))
 	}
 
 	w := m.bodyW(viewGit)
-	if n > h && w > 1 && (key != "" || py >= len(s.pinned(max(l.top, 1), h)) || !s.spans(i)) {
-		w-- // the pane's scrollbar takes the last column, except beside the message box and buttons
+	if n > h && w > 1 && (y >= s.skip(h) || !s.spans(i)) {
+		w-- // the scrollbar takes the last column, except beside the message box and buttons
 	}
 
 	return s.click(m, i, x, w, mo)
@@ -3255,7 +2350,7 @@ func (s *scmView) click(m *Model, i, x, w int, mo tea.Mouse) tea.Cmd {
 
 	s.sel = i
 	s.input.Blur()
-	cmd := s.onSelect(m)
+	cmd := s.setRepo(m, s.rows[i].root)
 
 	cmd = tea.Batch(cmd, s.activate(m, &s.rows[i], true))
 	if m.clicks.double(mo.X, mo.Y) && s.rows[i].kind == rowFile {
@@ -3263,37 +2358,4 @@ func (s *scmView) click(m *Model, i, x, w int, mo tea.Mouse) tea.Cmd {
 	}
 
 	return cmd
-}
-
-// dragPane resizes an open drawer by its header, or toggles it on a plain click.
-func (s *scmView) dragPane(m *Model, d *drag, y int, release bool) tea.Cmd {
-	p := m.pane(d.pane)
-	if !release {
-		if y != d.y0 {
-			d.moved = true
-		}
-
-		if p.Open && d.moved {
-			p.H = max(1, min(d.h0+d.y0-y, s.paneH(m)))
-			if m.st.Settings.GitPanes == nil {
-				m.st.Settings.GitPanes = map[string]proto.Pane{}
-			}
-
-			m.st.Settings.GitPanes[d.pane] = p
-		}
-
-		return nil
-	}
-
-	m.drag = nil
-
-	switch {
-	case !d.moved:
-		return s.flipDrawer(m, d.pane)
-
-	case p.Open:
-		return m.setPane(d.pane, p)
-	}
-
-	return nil
 }

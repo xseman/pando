@@ -919,38 +919,6 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 
 	m.modal = nil
 
-	// Drawers are headers at the bottom of the pane area.
-	H := m.scm.paneH(m)
-
-	_, ds := m.scm.geometry(m, H)
-	if ds[len(ds)-1].head != H-1 {
-		t.Fatalf("last drawer header at %d, want %d", ds[len(ds)-1].head, H-1)
-	}
-	// Drawer headers sit under a rule, without the section shading.
-	screen := strings.Split(m.View().Content, "\n")
-	if head := ansi.Cut(screen[top+ds[0].head], 0, l.w); strings.Contains(head, bgParams(pal.sectionBg)) || !strings.Contains(ansi.Strip(screen[top+ds[0].head-1]), "───") {
-		t.Fatalf("drawer header %q under %q", ansi.Strip(head), ansi.Strip(screen[top+ds[0].head-1]))
-	}
-
-	gy := top + ds[0].head
-	click(m, 3, gy, tea.MouseLeft)
-
-	if !m.pane("Graph").Open {
-		t.Fatal("clicking a drawer header opens it")
-	}
-
-	_, ds = m.scm.geometry(m, H)
-	h0, gy := ds[0].h, top+ds[0].head
-	m.Update(tea.MouseClickMsg{X: 3, Y: gy, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 3, Y: gy - 3, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: 3, Y: gy - 3, Button: tea.MouseLeft})
-
-	if got := m.pane("Graph"); !got.Open || got.H != h0+3 {
-		t.Fatalf("dragging the header up 3 rows: %+v (was %d)", got, h0)
-	}
-
-	checkWidths(t, m)
-
 	press(m, "ctrl+f", "z")
 
 	if got := rowTexts(&m.scm); !slices.Equal(got, []string{"Changes:1", "x/y", "z.go"}) {
@@ -1357,10 +1325,10 @@ func TestGitMultiRepo(t *testing.T) {
 	// Selecting a file in the other repository makes that one active.
 	m.scm.input.Blur()
 	m.scm.sel = rowIndex(&m.scm, rowFile, root)
-	m.scm.onSelect(m)
+	m.scm.setRepo(m, m.scm.selected().root)
 
-	if m.scm.root() != root || m.scm.history != "a.go" {
-		t.Fatalf("select file: active=%s history=%q", m.scm.root(), m.scm.history)
+	if m.scm.root() != root {
+		t.Fatalf("select file: active=%s", m.scm.root())
 	}
 }
 
@@ -1929,7 +1897,7 @@ func TestStatusAndDialogHover(t *testing.T) {
 }
 
 // TestCommitButtonBusy keeps the Commit button as it is while other work
-// runs in its repository, staging or switching; its own work shimmers in
+// runs in its repository, staging or switching; its own work names itself in
 // its place.
 func TestCommitButtonBusy(t *testing.T) {
 	m := gitModel(t)
@@ -2425,7 +2393,7 @@ func TestGitSticky(t *testing.T) {
 
 	top := m.bodyTop(viewGit)
 
-	ch, _ := m.scm.geometry(m, m.scm.paneH(m))
+	ch := m.scm.paneH(m)
 	if ch < 16 {
 		t.Fatalf("changes pane of %d rows is too short for the test", ch)
 	}
@@ -2450,7 +2418,7 @@ func TestGitSticky(t *testing.T) {
 
 		for y := range 6 {
 			if slider(y) {
-				t.Fatalf("top %d: scrollbar beside row %d %q", m.scm.tops[""], y, line(y))
+				t.Fatalf("top %d: scrollbar beside row %d %q", m.scm.top, y, line(y))
 			}
 		}
 
@@ -2460,24 +2428,24 @@ func TestGitSticky(t *testing.T) {
 			}
 		}
 
-		t.Fatalf("top %d: no scrollbar beside the files", m.scm.tops[""])
+		t.Fatalf("top %d: no scrollbar beside the files", m.scm.top)
 	}
 	bar()
 	// A wheel step hides three files under the sticky rows, nothing else moves.
 	m.Update(tea.MouseWheelMsg{X: 5, Y: top + 8, Button: tea.MouseWheelDown})
 
-	if m.scm.tops[""] != 3 || !strings.Contains(line(1), "Message") || !strings.Contains(line(3), "Commit") ||
+	if m.scm.top != 3 || !strings.Contains(line(1), "Message") || !strings.Contains(line(3), "Commit") ||
 		!strings.Contains(line(5), "Staged Changes") || !strings.Contains(line(6), "s03.go") {
-		t.Fatalf("scrolled 3: top %d\n%q\n%q\n%q\n%q", m.scm.tops[""], line(1), line(3), line(5), line(6))
+		t.Fatalf("scrolled 3: top %d\n%q\n%q\n%q\n%q", m.scm.top, line(1), line(3), line(5), line(6))
 	}
 	// The next section header scrolls up to the sticky line, then takes it.
-	m.scm.tops[""] = 15
+	m.scm.top = 15
 
 	if !strings.Contains(line(5), "Staged Changes") || !strings.Contains(line(6), "Changes") {
 		t.Fatalf("top 15: %q / %q", line(5), line(6))
 	}
 
-	m.scm.tops[""] = 16
+	m.scm.top = 16
 
 	if l := line(5); !strings.Contains(l, "Changes") || strings.Contains(l, "Staged") || !strings.Contains(line(6), "c00.go") {
 		t.Fatalf("top 16: %q / %q", l, line(6))
@@ -2499,8 +2467,8 @@ func TestGitSticky(t *testing.T) {
 	// focuses the box, the section header folds its section.
 	click(m, 10, top+3, tea.MouseLeft)
 
-	if !m.scm.input.Focused() || m.scm.tops[""] != 16 {
-		t.Fatalf("sticky Commit: focused=%v top=%d", m.scm.input.Focused(), m.scm.tops[""])
+	if !m.scm.input.Focused() || m.scm.top != 16 {
+		t.Fatalf("sticky Commit: focused=%v top=%d", m.scm.input.Focused(), m.scm.top)
 	}
 
 	m.scm.input.Blur()
@@ -2509,18 +2477,18 @@ func TestGitSticky(t *testing.T) {
 	m.scm.sel = 22
 	press(m, "up")
 
-	if m.scm.sel != 21 || m.scm.tops[""] != 16 {
-		t.Fatalf("up onto the sticky header: sel %d top %d", m.scm.sel, m.scm.tops[""])
+	if m.scm.sel != 21 || m.scm.top != 16 {
+		t.Fatalf("up onto the sticky header: sel %d top %d", m.scm.sel, m.scm.top)
 	}
 
 	press(m, "up")
 
-	if m.scm.sel != 20 || m.scm.under(20, m.scm.tops[""], ch) || !strings.Contains(line(20-m.scm.tops[""]), "s14.go") {
-		t.Fatalf("up under the sticky rows: sel %d top %d", m.scm.sel, m.scm.tops[""])
+	if m.scm.sel != 20 || m.scm.under(20, m.scm.top, ch) || !strings.Contains(line(20-m.scm.top), "s14.go") {
+		t.Fatalf("up under the sticky rows: sel %d top %d", m.scm.sel, m.scm.top)
 	}
 
 	m.scm.sel = -1
-	m.scm.tops[""] = 16
+	m.scm.top = 16
 	click(m, 3, top+5, tea.MouseLeft)
 
 	if !m.scm.closed[sectionKey(root, "Changes")] {

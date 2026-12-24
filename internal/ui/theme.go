@@ -160,9 +160,6 @@ var (
 	}
 
 	// themeNames is the Settings cycle order; "vscode" follows the terminal background.
-	// defaultDrawers are the Source Control drawers shown without a setting.
-	defaultDrawers = []string{"Graph", "Commits", "Branches", "Remotes", "Stashes"}
-
 	themeNames = []string{"vscode", "vscode-dark", "vscode-light", "terminal"}
 
 	// blankModes is the Settings cycle order of render_whitespace, VS Code's.

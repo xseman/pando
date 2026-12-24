@@ -284,13 +284,13 @@ func TestDaemon(t *testing.T) {
 	}
 
 	pane := func(title string, h int) map[string]any {
-		return map[string]any{"settings": map[string]any{"git_panes": map[string]any{title: map[string]any{"open": true, "h": h}}}}
+		return map[string]any{"settings": map[string]any{"keys": map[string]any{title: strconv.Itoa(h)}}}
 	}
 	call(t, "state.set", pane("Graph", 5), nil)
 	call(t, "state.set", pane("File History", 3), nil)
 	call(t, "state.get", nil, &st)
 
-	if st.Settings.GitPanes["Graph"].H != 5 || st.Settings.GitPanes["File History"].H != 3 || st.Settings.Hidden {
+	if st.Settings.Keys["Graph"] != "5" || st.Settings.Keys["File History"] != "3" || st.Settings.Hidden {
 		t.Fatalf("merged settings = %+v", st.Settings)
 	}
 
@@ -410,7 +410,7 @@ func TestDaemon(t *testing.T) {
 	var reloaded proto.State
 	call(t, "state.get", nil, &reloaded)
 
-	if reloaded.Settings.GitPanes["File History"].H != 3 || reloaded.Settings.Hidden {
+	if reloaded.Settings.Keys["File History"] != "3" || reloaded.Settings.Hidden {
 		t.Fatalf("settings after restart: %+v", reloaded.Settings)
 	}
 
@@ -594,7 +594,7 @@ func TestConcurrentState(t *testing.T) {
 				err := proto.Call("state.set", map[string]any{
 					"drafts":   map[string]string{ws: "wip"},
 					"editors":  map[string]any{ws: map[string]any{"open": []any{map[string]any{"path": ws + "/a.go"}}}},
-					"settings": map[string]any{"git_panes": map[string]any{ws: map[string]any{"open": true, "h": n}}},
+					"settings": map[string]any{"keys": map[string]any{ws: strconv.Itoa(n)}},
 					"agents":   map[string][]string{ws: {"sh", "-c", ws}},
 				}, nil)
 				if err != nil {
@@ -619,8 +619,8 @@ func TestConcurrentState(t *testing.T) {
 	var st proto.State
 	call(t, "state.get", nil, &st)
 
-	if len(st.Drafts) != 160 || len(st.Editors) != 160 || len(st.Settings.GitPanes) != 160 {
-		t.Fatalf("drafts %d editors %d panes %d, want 160 each", len(st.Drafts), len(st.Editors), len(st.Settings.GitPanes))
+	if len(st.Drafts) != 160 || len(st.Editors) != 160 || len(st.Settings.Keys) != 160 {
+		t.Fatalf("drafts %d editors %d panes %d, want 160 each", len(st.Drafts), len(st.Editors), len(st.Settings.Keys))
 	}
 }
 
@@ -744,8 +744,8 @@ func TestConfig(t *testing.T) {
 		Settings: proto.Settings{
 			Hidden: false, Icons: "ascii", Width: 41, WidthR: 33, GitDeco: false,
 			Left: proto.Columns{{Views: []string{"agents"}, Width: 24}, {Views: []string{"files"}}}, Right: proto.Columns{{Views: []string{"git"}}}, GitTree: false,
-			GitPanes: map[string]proto.Pane{"File History": {Open: true, H: 4}}, QuickView: "tree",
-			Drawers: []string{"Graph", "Tags"}, SpSort: "updated", SpGroup: "time", SpHide: []string{"exited"}, SpProj: "updated",
+			QuickView: "tree",
+			SpSort:    "updated", SpGroup: "time", SpHide: []string{"exited"}, SpProj: "updated",
 			Theme: "terminal", DiffView: "split", TermPos: "right", TermH: 14, TermOpen: true, Borders: false, Colors: map[string]string{"accent": "#ff8800", "ok": "2"}, Keys: map[string]string{"ctrl+g": "view.showSearch"},
 			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, EdLimit: 7, TabSize: 3, Spaces: true, MDWidth: 90,
 			Sounds: true, SoundDone: "/a.oga", SoundReq: "", Sleep: 120,

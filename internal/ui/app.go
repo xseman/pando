@@ -65,7 +65,6 @@ const (
 
 const (
 	dragDivider = iota + 1
-	dragPane
 	dragSelect
 	dragTab
 	dragTerm
@@ -85,8 +84,7 @@ const actH = 2
 type drag struct {
 	kind    int
 	col     int    // dragDivider: the column being resized
-	pane    string // dragPane: Git drawer title
-	v       view   // dragTab: the tab being dragged; dragPane: viewGit
+	v       view   // dragTab: the tab being dragged
 	proj    string // dragRow: the project being moved in the Sessions list
 	to      string // dragRow: the one whose place it would take on release, "" none
 	strip   int    // dragStrip: the tab strip, stripEditor and on
@@ -746,44 +744,6 @@ func (m *Model) onGitSeen(msg gitMsg) bool {
 	return !same
 }
 
-// drawers are the Source Control history drawers the settings show, top to
-// bottom: open ones above closed ones, each in git_drawers order.
-func (m *Model) drawers() []git.Drawer {
-	want := m.st.Settings.Drawers
-	if want == nil {
-		want = defaultDrawers
-	}
-
-	var out []git.Drawer
-
-	for _, t := range want {
-		if i := slices.IndexFunc(git.Drawers, func(d git.Drawer) bool { return d.Title == t }); i >= 0 {
-			out = append(out, git.Drawers[i])
-		}
-	}
-
-	slices.SortStableFunc(out, func(a, b git.Drawer) int { return b2i(m.pane(b.Title).Open) - b2i(m.pane(a.Title).Open) })
-
-	return out
-}
-
-// toggleDrawer shows a history drawer at the bottom, or hides it.
-func (m *Model) toggleDrawer(title string) tea.Cmd {
-	var want []string
-
-	for _, d := range m.drawers() {
-		if d.Title != title {
-			want = append(want, d.Title)
-		}
-	}
-
-	if len(want) == len(m.drawers()) {
-		want = append(want, title)
-	}
-
-	return tea.Batch(m.setSettings(map[string]any{"git_drawers": want}), m.scm.loadDrawers(m))
-}
-
 func (m *Model) loadIndex() tea.Cmd {
 	ws := m.ws
 	return func() tea.Msg { return indexMsg{ws: ws, files: git.ListFiles(ws, 20000)} }
@@ -1437,7 +1397,7 @@ func (m *Model) showView(v view) tea.Cmd {
 
 	switch v {
 	case viewGit:
-		return tea.Batch(m.scm.loadDrawers(m), m.fetchScreen())
+		return m.fetchScreen()
 	case viewUsage:
 		return tea.Batch(refreshUsage(), m.fetchScreen())
 	case viewMachines: // the list; a machine's page opens from it
@@ -1563,7 +1523,7 @@ func (m *Model) dock(cs []col, v view) tea.Cmd {
 		return tea.Batch(m.setTermOpen(true, patch), m.showView(v), m.startTerm())
 	}
 
-	return tea.Batch(m.setSettings(patch), m.showView(v), m.scm.loadDrawers(m))
+	return tea.Batch(m.setSettings(patch), m.showView(v))
 }
 
 // colWith is the index of the column holding v, -1 when no column does.
@@ -2108,7 +2068,7 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icBranch, "Checkout to…  B", m.scm.branchPicker)
 		add(icCheck, "Commit  C", m.scm.commit)
 		add(ifElse(tree, icList, icTree), ifElse(tree, "View as List  t", "View as Tree  t"), m.scm.toggleTree)
-		add(icRefresh, "Refresh  r", func(m *Model) tea.Cmd { return tea.Batch(m.refreshGit(), m.scm.loadDrawers(m)) })
+		add(icRefresh, "Refresh  r", func(m *Model) tea.Cmd { return m.refreshGit() })
 		add(icCollapse, "Collapse All", m.scm.collapseAll)
 
 	case viewSearch:
@@ -2238,11 +2198,9 @@ func (m *Model) switchWorkspace(path string) tea.Cmd {
 	m.savedDrafts = nil
 	open := m.termOpen()
 
-	m.scm.cmps[m.ws] = m.scm.cmp
 	m.ws = path
 	m.ex.setRoot(m, path)
 	m.scm.reset()
-	m.scm.cmp, m.scm.cmpSel = m.scm.cmps[path], "" // each project compares on its own
 	m.sr.clear()
 	m.probs, m.refs = nil, nil
 	m.lsps.reset(path) // the servers belong to the workspace they indexed
@@ -2517,7 +2475,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.ex.rebuild(m)
 		m.scm.fit(m) // the box learns its width when drawn: a resize rewraps it
-		cmds := []tea.Cmd{tick(), m.blink(), m.tickGit(), m.ex.relist(m), m.scm.saveDraft(m), m.scm.tickDrawers(m), m.saveWorkspace(), m.saveEditors(), m.saveTerm(), m.saveDrafts()}
+		cmds := []tea.Cmd{tick(), m.blink(), m.tickGit(), m.ex.relist(m), m.scm.saveDraft(m), m.saveWorkspace(), m.saveEditors(), m.saveTerm(), m.saveDrafts()}
 		m.eachGroup(func() { cmds = append(cmds, m.pv.reloadIfLive(m)) }) // what every group shows
 		// ponytail: other projects' branches come back every 30 s, one git call
 		// per project, three with two linked branches or more (git.Forks);
@@ -2817,7 +2775,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onActions(msg)
 	case appliedMsg:
 		return m, m.onApplied(msg)
-	case scmMsg, drawerMsg, modalMsg, stageMsg, pastMsg, tipMsg, cmpMsg:
+	case scmMsg, modalMsg, stageMsg, pastMsg:
 		return m, m.scm.onMsg(m, msg)
 	case previewMsg:
 		var image tea.Cmd
@@ -2935,7 +2893,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.tipOff = time.Now()
 		}
 
-		return m, tea.Batch(cmd, m.trackSash(), m.scm.hoverTip(m, msg), m.tipLater())
+		return m, tea.Batch(cmd, m.trackSash(), m.tipLater())
 
 	case sashMsg: // the pointer has rested: View lights the sash
 		return m, nil
@@ -3521,7 +3479,7 @@ func (m *Model) refilter(v view) {
 		m.ex.rebuild(m)
 
 	case viewGit:
-		m.scm.tops = map[string]int{}
+		m.scm.top = 0
 		m.scm.build(m)
 
 	case viewUsage:
@@ -4022,9 +3980,6 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 
 	switch d.kind {
-	case dragPane:
-		return m.scm.dragPane(m, d, mo.Y, release)
-
 	case dragSelect:
 		return m.pv.dragTo(m, mo.X, mo.Y, release)
 	case dragTab:
@@ -4189,10 +4144,6 @@ func (m *Model) View() tea.View {
 		m.overlayBox(lines, box, x, y)
 	}
 
-	if box, x, y, ok := m.scm.tipBox(m); ok && m.modal == nil {
-		m.overlayBox(lines, box, x, y)
-	}
-
 	if boxes, xs, ys := m.termFindBoxes(); m.modal == nil {
 		for i, box := range boxes {
 			m.overlayBox(lines, box, xs[i], ys[i])
@@ -4276,12 +4227,10 @@ func (m *Model) divider(i int) string {
 }
 
 // sash is a divider the mouse drags to resize: a column's edge toward the
-// editor (col, its index), the bottom Terminal panel's title row, the header
-// of an open Source Control drawer (v and pane, as its dragPane names them), or the divider of a split between editor groups.
+// editor (col, its index), the bottom Terminal panel's title row, or the
+// divider of a split between editor groups.
 type sash struct {
 	col  int
-	v    view
-	pane string
 	grid *pane
 }
 
@@ -4292,9 +4241,6 @@ var (
 
 // colSash is the edge of column i toward the editor.
 func colSash(i int) sash { return sash{col: i} }
-
-// paneSash is the header of pane in view v, viewGit.
-func paneSash(v view, pane string) sash { return sash{col: -3, v: v, pane: pane} }
 
 // gridSash is the divider of split p between editor groups.
 func gridSash(p *pane) sash { return sash{col: -4, grid: p} }
@@ -4325,10 +4271,6 @@ func (m *Model) sashUnder(x, y int) sash {
 		}
 	}
 
-	if s := m.paneSashUnder(); s != noSash {
-		return s
-	}
-
 	if p := m.splitAt(x, y); p != nil && m.tiled() {
 		return gridSash(p)
 	}
@@ -4338,21 +4280,6 @@ func (m *Model) sashUnder(x, y int) sash {
 	}
 
 	return termSash
-}
-
-// paneSashUnder is the pane header under the mouse that a drag resizes: an
-// open Source Control drawer's.
-func (m *Model) paneSashUnder() sash {
-	if y := m.hoverRow(viewGit); y >= 0 && len(m.scm.repos) > 0 {
-		_, ds := m.scm.geometry(m, m.scm.paneH(m))
-		for j, d := range ds {
-			if t := m.drawers()[j].Title; j < len(m.scm.heads) && y == d.head && m.pane(t).Open {
-				return paneSash(viewGit, t)
-			}
-		}
-	}
-
-	return noSash
 }
 
 // trackSash notes the sash the mouse is on and wakes View after sashDelay
@@ -4377,31 +4304,10 @@ func (m *Model) trackSash() tea.Cmd {
 func (m *Model) sashStyle(s sash) (lipgloss.Style, bool) {
 	if d := m.drag; d != nil {
 		return fg(pal.accent), d.kind == dragDivider && colSash(d.col) == s || d.kind == dragTerm && s == termSash ||
-			d.kind == dragPane && d.moved && paneSash(d.v, d.pane) == s || d.kind == dragGrid && gridSash(d.split) == s
+			d.kind == dragGrid && gridSash(d.split) == s
 	}
 
 	return fg(pal.sashHover), m.modal == nil && s != noSash && s == m.sashAt && time.Since(m.sashSince) >= sashDelay
-}
-
-// sashRule is the rule a title row that is sash s draws across the cells
-// its segments leave free, while s lights; none otherwise.
-func (m *Model) sashRule(s sash, w int, segs ...[]seg) []seg {
-	st, ok := m.sashStyle(s)
-	if !ok {
-		return nil
-	}
-
-	for _, ss := range segs {
-		for _, x := range ss {
-			w -= ansi.StringWidth(x.s)
-		}
-	}
-
-	if w <= 2 {
-		return nil
-	}
-
-	return []seg{sg(" "+strings.Repeat("━", w-2)+" ", st)}
 }
 
 func (m *Model) sideTitle(s int) string {

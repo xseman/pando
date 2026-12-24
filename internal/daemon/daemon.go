@@ -1203,14 +1203,13 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	was := d.state.Settings
 
 	if p.Settings != nil {
-		// Onto the current values, so maps like git_panes keep the keys the
+		// Onto the current values, so maps like keys keep the keys the
 		// patch omits. Every map is cloned first: the decoder merges into the
 		// map it is handed, and a reader may still hold that one.
 		dec := json.NewDecoder(bytes.NewReader(p.Settings))
 		dec.DisallowUnknownFields()
 
 		next := d.state.Settings
-		next.GitPanes = maps.Clone(next.GitPanes)
 		next.LSP = maps.Clone(next.LSP)
 		next.Format = maps.Clone(next.Format)
 		next.Keys = maps.Clone(next.Keys)

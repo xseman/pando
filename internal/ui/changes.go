@@ -200,8 +200,8 @@ func findPlace(meta []lineMeta, k lineMeta) int {
 
 // stepFile goes to the next (d 1) or previous (d -1) file: in a commit's or
 // a pull request's diff to the next file's name, on the top row; in one
-// file's, to the diff of the next file in Source Control (in the Compare
-// drawer for a Compare diff), selected there too. Both go around the ends.
+// file's, to the diff of the next file in Source Control, selected there
+// too. Both go around the ends.
 func (m *Model) stepFile(d int) tea.Cmd {
 	p := &m.pv
 
@@ -244,20 +244,20 @@ func (m *Model) stepFile(d int) tea.Cmd {
 
 		return nil
 
-	case pvDiff, pvCmp:
+	case pvDiff:
 	default:
 		return nil
 	}
 
-	s, cmp := &m.scm, p.kind == pvCmp
+	s := &m.scm
 	cur, files := -1, []int(nil)
 
 	for i, r := range s.rows {
-		if r.kind != rowFile || (r.title == cmpTitle) != cmp {
+		if r.kind != rowFile {
 			continue
 		}
 
-		if r.entry.Path == p.path && (cmp || r.root == p.root && r.entry.Staged == p.entry.Staged) {
+		if r.entry.Path == p.path && r.root == p.root && r.entry.Staged == p.entry.Staged {
 			cur = len(files)
 		}
 
@@ -277,7 +277,7 @@ func (m *Model) stepFile(d int) tea.Cmd {
 	s.sel = i
 	s.snap(m, i)
 
-	return tea.Batch(s.onSelect(m), s.activate(m, &s.rows[i], true))
+	return tea.Batch(s.setRepo(m, s.rows[i].root), s.activate(m, &s.rows[i], true))
 }
 
 // barChanges are the diff's rows as its scrollbar counts them, wrapped or

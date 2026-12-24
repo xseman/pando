@@ -55,27 +55,24 @@ type Event struct {
 
 // Settings live in config.toml; the JSON names are the same as the TOML keys.
 type Settings struct {
-	Hidden    bool            `json:"hidden" toml:"hidden"`
-	ExSort    string          `json:"explorer_sort" toml:"explorer_sort"` // Explorer files by "name" or "type" (extension, then name), folders first
-	Reveal    bool            `json:"auto_reveal" toml:"auto_reveal"`     // Explorer selects the file the editor shows, its folders unfolded
-	Icons     string          `json:"icons" toml:"icons"`                 // "nerd" | "ascii"
-	Width     int             `json:"width" toml:"width"`                 // left sidebar
-	WidthR    int             `json:"width_right" toml:"width_right"`
-	GitDeco   bool            `json:"git_deco" toml:"git_deco"`
-	Left      Columns         `json:"left" toml:"left"` // sidebar columns from the screen edge to main; unlisted views dock left
-	Right     Columns         `json:"right" toml:"right"`
-	GitTree   bool            `json:"git_tree" toml:"git_tree"`
-	Drawers   []string        `json:"git_drawers" toml:"git_drawers"`               // visible Source Control drawers
-	GitPanes  map[string]Pane `json:"git_panes" toml:"git_panes"`                   // Git drawers by title
-	GitFold   bool            `json:"git_drawers_folded" toml:"git_drawers_folded"` // the drawers folded into one Tools row
-	QuickView string          `json:"quick_open_view" toml:"quick_open_view"`       // quick open's files: "path" | "name" (before its folder) | "tree" (in Files)
-	Theme     string          `json:"color_theme" toml:"color_theme"`               // "vscode" (dark or light by background) | "vscode-dark" | "vscode-light" | "terminal"
-	DiffView  string          `json:"diff_view" toml:"diff_view"`                   // "inline" | "split"
-	DiffFull  bool            `json:"diff_full" toml:"diff_full"`                   // a file's diff shows the whole file, not only the changes and three lines around them
-	Borders   bool            `json:"panel_borders" toml:"panel_borders"`           // frame each panel with a titled border
-	TermPos   string          `json:"terminal_position" toml:"terminal_position"`   // "bottom" (a panel under the editor) | "left" | "right"
-	TermH     int             `json:"terminal_height" toml:"terminal_height"`       // rows of the bottom panel
-	TermOpen  bool            `json:"terminal_open" toml:"terminal_open"`           // the panel's state for a workspace without one in State.Terminals: the last one set
+	Hidden    bool    `json:"hidden" toml:"hidden"`
+	ExSort    string  `json:"explorer_sort" toml:"explorer_sort"` // Explorer files by "name" or "type" (extension, then name), folders first
+	Reveal    bool    `json:"auto_reveal" toml:"auto_reveal"`     // Explorer selects the file the editor shows, its folders unfolded
+	Icons     string  `json:"icons" toml:"icons"`                 // "nerd" | "ascii"
+	Width     int     `json:"width" toml:"width"`                 // left sidebar
+	WidthR    int     `json:"width_right" toml:"width_right"`
+	GitDeco   bool    `json:"git_deco" toml:"git_deco"`
+	Left      Columns `json:"left" toml:"left"` // sidebar columns from the screen edge to main; unlisted views dock left
+	Right     Columns `json:"right" toml:"right"`
+	GitTree   bool    `json:"git_tree" toml:"git_tree"`
+	QuickView string  `json:"quick_open_view" toml:"quick_open_view"`     // quick open's files: "path" | "name" (before its folder) | "tree" (in Files)
+	Theme     string  `json:"color_theme" toml:"color_theme"`             // "vscode" (dark or light by background) | "vscode-dark" | "vscode-light" | "terminal"
+	DiffView  string  `json:"diff_view" toml:"diff_view"`                 // "inline" | "split"
+	DiffFull  bool    `json:"diff_full" toml:"diff_full"`                 // a file's diff shows the whole file, not only the changes and three lines around them
+	Borders   bool    `json:"panel_borders" toml:"panel_borders"`         // frame each panel with a titled border
+	TermPos   string  `json:"terminal_position" toml:"terminal_position"` // "bottom" (a panel under the editor) | "left" | "right"
+	TermH     int     `json:"terminal_height" toml:"terminal_height"`     // rows of the bottom panel
+	TermOpen  bool    `json:"terminal_open" toml:"terminal_open"`         // the panel's state for a workspace without one in State.Terminals: the last one set
 
 	SessHi    string              `json:"session_highlight" toml:"session_highlight"` // a session waiting, done unseen or failed: "tint" its row and tab, pulsing until clicked | "steady" | "off"
 	LSP       map[string][]string `json:"lsp" toml:"lsp"`                             // language to server command
@@ -158,13 +155,6 @@ func (c *Columns) UnmarshalTOML(data any) error {
 	}
 
 	return c.UnmarshalJSON(b)
-}
-
-// Pane is a Source Control drawer's remembered geometry: whether it is open,
-// and how many rows tall.
-type Pane struct {
-	Open bool `json:"open" toml:"open"`
-	H    int  `json:"h" toml:"h"`
 }
 
 // State is everything a client sees, the reply to state.get: the settings

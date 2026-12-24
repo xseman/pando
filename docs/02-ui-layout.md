@@ -269,7 +269,6 @@ focused one alone ([Editor groups](#editor-groups)).
 | editor or session tab over a group      | split it or move in (`gridDrop`)           |
 | Explorer file, session over one         | the same (`dragOpen`)                      |
 | the border over the bottom panel        | `terminal_height`                          |
-| Source Control drawer                   | the pane's top edge                        |
 | tab onto a bar, or the half facing main | slot between chips (`slotAt`, `placeView`) |
 | tab below a bar, toward the screen edge | a new column                               |
 | Sessions project row                    | a hairline between rows (`dropSlot`)       |

@@ -23,9 +23,8 @@ editable, and `editable` also refuses a truncated file and a rendering.
 | ---------- | ---------------------------------------------- | ---------------------------------- |
 | `file`     | a file, chroma-highlighted; or an untitled one | Explorer ⏎, quick open, search hit |
 | `diff`     | working tree or index diff of one file         | Source Control ⏎ / `o`             |
-| `show`     | a whole commit, or a range of them (`git.Show`) | `H`'s list, the blame, a drawer line |
+| `show`     | a commit, or a range of them (`git.Show`)      | `H`'s list, the blame              |
 | `rev`      | what one revision changed in the open file     | header `←` `→`, `H`                |
-| `cmp`      | one file of a range, `git diff RANGE -- file`  | a Compare drawer file              |
 
 `load` runs `fetch` and `render` in a `tea.Cmd` (chroma for files,
 `parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id`
@@ -216,7 +215,7 @@ inline                                side by side (diff_view = "split")
   change's first line, mid view, around the ends as VS Code. `}` `{`
   (`stepFile`) go to the next file of a commit's diff, its
   name on the top row and the cursor on its first change, or open the next
-  file of Source Control (of the Compare drawer for `cmp`) and select it.
+  file of Source Control and select it.
 - `s` keeps the cursor's line on its screen row (`scrollTo`). `z` and the
   2 s reload of a live diff note the cursor's and the selection's line
   numbers and screen row (`keepPlace`); `onLoad` finds them again

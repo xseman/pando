@@ -366,11 +366,11 @@ func TestSourceControlScrollbar(t *testing.T) {
 	x := m.colRect(i).x + m.colRect(i).w - 1 // the bar's column
 	top := m.bodyTop(viewGit)
 
-	ch, _ := m.scm.geometry(m, m.scm.paneH(m))
+	ch := m.scm.paneH(m)
 	b, ok := m.listBar(viewGit, ch-1)
 
 	if !ok {
-		t.Fatalf("no bar beside the last row of %d changes in %d rows", m.scm.changesEnd(), ch)
+		t.Fatalf("no bar beside the last row of %d changes in %d rows", len(m.scm.rows), ch)
 	}
 
 	y0 := top + ch - 1 - b.row // the bar's first row on screen
@@ -403,8 +403,8 @@ func TestSourceControlScrollbar(t *testing.T) {
 	bar := b.geo()
 	m.Update(tea.MouseClickMsg{X: x, Y: y0 + bar.h - 1, Button: tea.MouseLeft})
 
-	if m.scm.tops[""] == 0 || !m.barActive(b.id) {
-		t.Fatalf("track click: top %d, held %v", m.scm.tops[""], m.barActive(b.id))
+	if m.scm.top == 0 || !m.barActive(b.id) {
+		t.Fatalf("track click: top %d, held %v", m.scm.top, m.barActive(b.id))
 	}
 
 	checkWidths(t, m)
@@ -416,13 +416,13 @@ func TestSourceControlScrollbar(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: x, Y: y0 - 5, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: x, Y: y0 - 5, Button: tea.MouseLeft})
 
-	if m.scm.tops[""] != 0 || m.drag != nil {
-		t.Fatalf("dragged up: top %d, drag %+v", m.scm.tops[""], m.drag)
+	if m.scm.top != 0 || m.drag != nil {
+		t.Fatalf("dragged up: top %d, drag %+v", m.scm.top, m.drag)
 	}
 	// The wheel over the bar still scrolls the list.
 	m.Update(tea.MouseWheelMsg{X: x, Y: y0 + 2, Button: tea.MouseWheelDown})
 
-	if m.scm.tops[""] == 0 {
+	if m.scm.top == 0 {
 		t.Fatal("the wheel over the bar does not scroll")
 	}
 }
