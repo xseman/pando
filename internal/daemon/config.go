@@ -141,8 +141,19 @@ func loadConfig(path string) (config, error) {
 	}
 
 	c.QuickTree = false
+	c.Left, c.Right = dropPages(c.Left), dropPages(c.Right)
 
 	return c, nil
+}
+
+// dropPages is cs without the views that became pages: a config from before
+// still has them in a column.
+func dropPages(cs proto.Columns) proto.Columns {
+	for i := range cs {
+		cs[i].Views = slices.DeleteFunc(cs[i].Views, func(v string) bool { return v == "usage" })
+	}
+
+	return slices.DeleteFunc(cs, func(c proto.Column) bool { return len(c.Views) == 0 })
 }
 
 func tomlValue(v any) string {

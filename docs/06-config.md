@@ -142,8 +142,9 @@ right = []
 
 Columns run from the screen edge toward main. Views: `files`, `git`, `agents`,
 `search`, `machines`, `terminal`. A flat list is one column; an
-unlisted view joins the left column next to main. Without a `right` key,
-Sessions (`agents`) has the right side to itself.
+unlisted view joins the left column next to main, `usage`, a page now, is
+dropped. Without a `right` key, Sessions (`agents`) has the right side to
+itself.
 
 ## Keys
 

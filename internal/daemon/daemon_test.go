@@ -784,6 +784,39 @@ func TestConfig(t *testing.T) {
 	}
 }
 
+// TestOldConfig: settings and views that are gone load without a word, what
+// stood beside them kept.
+func TestOldConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	mustWrite(t, path, `usage_sort = "use"
+vim_mode = true
+left = [{ views = ["files", "usage"], width = 30 }, { views = ["usage"] }]
+right = ["usage", "agents"]
+`)
+
+	said, err := os.Create(filepath.Join(dir, "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stderr := os.Stderr
+	os.Stderr = said
+
+	got, err := loadConfig(path)
+	os.Stderr = stderr
+	_ = said.Close()
+
+	if out := mustRead(t, said.Name()); err != nil || out != "" {
+		t.Fatalf("it says %q, %v", out, err)
+	}
+
+	left, right := proto.Columns{{Views: []string{"files"}, Width: 30}}, proto.Columns{{Views: []string{"agents"}}}
+	if !reflect.DeepEqual(got.Left, left) || !reflect.DeepEqual(got.Right, right) {
+		t.Fatalf("left %+v, right %+v", got.Left, got.Right)
+	}
+}
+
 func TestResumeAgentAfterRestart(t *testing.T) {
 	needProc(t)
 
