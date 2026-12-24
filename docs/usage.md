@@ -545,8 +545,7 @@ does not look: they read _signed out_ there.
 - Indent guides as VS Code draws them: a `│` at each indent level, the block
   around the cursor's lit (`indent_guide`), a file indented by 2 spaces
   getting one every 2 cells.
-- A file's path shows under its tab (`breadcrumbs`); click a folder to browse
-  it, ⏎ opens a file or unfolds a folder.
+- A file's path shows under its tab (`breadcrumbs`).
 - `ctrl+shift+v` renders Markdown, `alt+v` beside the source.
 - A file opened from Explorer, Search or Source Control takes the preview
   tab, in italics, which the next one replaces; an edit or a double click

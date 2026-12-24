@@ -881,48 +881,6 @@ func TestFileHeaderIsBreadcrumbs(t *testing.T) {
 	}
 }
 
-func TestBreadcrumbMenu(t *testing.T) {
-	m := testModelSized(t, 120, 30)
-	drainInputs(m)
-
-	mustWrite(t, filepath.Join(m.ws, "sub", "deep", "x.go"), "package x\n")
-	mustWrite(t, filepath.Join(m.ws, "sub", "a.go"), "package a\n")
-	fire(m, m.openFile(filepath.Join(m.ws, "sub", "a.go"), false))
-
-	_, hits := m.pv.crumbs(m, m.mainW())
-	if len(hits) != 2 { // sub, a.go
-		t.Fatalf("hits %+v", hits)
-	}
-
-	// The file's part lists its folder with the file selected; a folder opens in place.
-	click(m, m.mainX()+hits[1].x, m.stripH(), tea.MouseLeft)
-
-	if m.modal == nil || len(m.modal.disp) != 2 || m.modal.disp[m.modal.l.sel].label != "  a.go" {
-		t.Fatalf("a.go's part lists sub: %+v", m.modal)
-	}
-
-	press(m, "up", "enter")
-
-	if len(m.modal.disp) != 3 || !strings.HasPrefix(m.modal.disp[0].label, "▾ deep") {
-		t.Fatalf("deep opens in place: %+v", m.modal.disp)
-	}
-
-	press(m, "down", "enter")
-
-	if m.modal != nil || !strings.HasSuffix(m.pv.path, "x.go") {
-		t.Fatalf("enter on a file opens it: %v %s", m.modal, m.pv.path)
-	}
-
-	m.st.Settings.Crumbs = false
-
-	_, hits = m.pv.crumbs(m, m.mainW())
-	click(m, m.mainX()+hits[0].x, m.stripH(), tea.MouseLeft)
-
-	if m.modal != nil {
-		t.Fatal("with breadcrumbs off a click on the header opens nothing")
-	}
-}
-
 func TestBreadcrumbsOffDropsTheHeaderRow(t *testing.T) {
 	m, _ := editorModel(t, "a.go", "package a\n")
 

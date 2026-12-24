@@ -857,13 +857,6 @@ func (m *Model) closeEditors() tea.Cmd {
 // breadcrumbs, rather than the ✕, the name and its context.
 func (p *preview) pathHeader() bool { return p.kind == pvFile && !p.untitled() }
 
-// crumb is a part of the path in the header: a folder, or the file last. A
-// click lists dir, the folder holding it, with path, its own entry, selected.
-type crumb struct {
-	x, w      int
-	dir, path string
-}
-
 // crumbFrom is how many leading folders of parts give way to a … for the
 // path to fit room.
 func crumbFrom(parts []string, room int) int {
@@ -875,9 +868,8 @@ func crumbFrom(parts []string, room int) int {
 	return from
 }
 
-// crumbs draws the file's path, the folders muted and the file lit, and says
-// where each part is.
-func (p *preview) crumbs(m *Model, w int) (left []seg, hits []crumb) {
+// crumbs draws the file's path, the folders muted and the file lit.
+func (p *preview) crumbs(m *Model, w int) []seg {
 	name, context := p.label(m.ws)
 
 	room := w - ansi.StringWidth(name) - 8
@@ -893,91 +885,18 @@ func (p *preview) crumbs(m *Model, w int) (left []seg, hits []crumb) {
 		}
 	}
 
-	dir := filepath.Dir(p.path)
-	abs := make([]string, len(parts))
+	left := []seg{sg(" ", plain)}
 
-	for i, cur := len(parts)-1, dir; i >= 0; i, cur = i-1, filepath.Dir(cur) {
-		abs[i] = cur
-	}
-
-	left, x, from := []seg{sg(" ", plain)}, 1, crumbFrom(parts, room)
+	from := crumbFrom(parts, room)
 	if from > 0 {
-		left, x = append(left, sg("… › ", dim)), x+4
+		left = append(left, sg("… › ", dim))
 	}
 
-	for i := from; i < len(parts); i++ {
-		w := ansi.StringWidth(parts[i])
-		hits = append(hits, crumb{x: x, w: w, dir: filepath.Dir(abs[i]), path: abs[i]})
-		left, x = append(left, sg(parts[i]+" › ", dim)), x+w+3
+	for _, s := range parts[from:] {
+		left = append(left, sg(s+" › ", dim))
 	}
 
-	icon := iconSeg(name, false, false)
-	hits = append(hits, crumb{x: x, w: ansi.StringWidth(icon.s + name), dir: dir, path: p.path})
-
-	return append(left, icon, sg(name, bold)), hits
-}
-
-// crumbClick opens the picker of the part of the path at header column x,
-// screen column sx and row sy; false when none is there.
-func (p *preview) crumbClick(m *Model, x, sx, sy int) bool {
-	if !p.pathHeader() || !m.st.Settings.Crumbs {
-		return false
-	}
-
-	_, hits := p.crumbs(m, m.mainW())
-
-	i := slices.IndexFunc(hits, func(c crumb) bool { return x >= c.x && x < c.x+c.w })
-	if i < 0 {
-		return false
-	}
-
-	m.crumbMenu(hits[i], sx-(x-hits[i].x), sy+1)
-
-	return true
-}
-
-// crumbMenu is VS Code's breadcrumb picker: the folder's entries under the
-// part clicked, its own entry selected, folders opening in place. x, y is
-// where it hangs on the screen.
-func (m *Model) crumbMenu(c crumb, x, y int) {
-	open := map[string]bool{}
-	sel := 0
-	md := &modal{x: x, y: y, keep: true}
-
-	md.build = func(m *Model) []item {
-		ex := explorer{expanded: open}
-		ex.walk(m, c.dir, 0)
-
-		items := make([]item, len(ex.nodes))
-		for i, n := range ex.nodes {
-			mark := "  "
-			if n.dir {
-				mark = map[bool]string{true: "▾ ", false: "▸ "}[open[n.path]]
-			}
-
-			if n.path == c.path {
-				sel = i
-			}
-
-			items[i] = item{label: strings.Repeat("  ", n.depth) + mark + n.name, run: func(m *Model) tea.Cmd {
-				if n.dir {
-					open[n.path] = !open[n.path]
-					return nil
-				}
-
-				m.modal = nil
-
-				return m.openFile(n.path, false)
-			}}
-		}
-
-		return items
-	}
-
-	md.items = md.build(m)
-	md.refilter()
-	md.focus(sel)
-	m.modal = md
+	return append(left, iconSeg(name, false, false), sg(name, bold))
 }
 
 // tabDirty reports unsaved changes in editor i; the active one is m.pv, ahead
@@ -3885,7 +3804,7 @@ func (p *preview) view(m *Model, w, h int) (header string, body []string, footer
 
 	switch {
 	case p.pathHeader() && m.st.Settings.Crumbs:
-		left, _ = p.crumbs(m, w)
+		left = p.crumbs(m, w)
 	case p.pathHeader(): // breadcrumbs off: the buttons only
 	default:
 		left = []seg{sg(" "+icClose.s()+" ", dim)}
@@ -5607,10 +5526,6 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		case x < 3 && !p.pathHeader(): // the ✕ in the header
 			return m.closeEditor(m.edIdx)
 		default:
-			if p.crumbClick(m, x, mo.X, mo.Y) {
-				return nil
-			}
-
 			if a, ok := hit(p.buttons(m, m.mainW()), x); ok && !m.buttonsUp() { // the header spans the scrollbar too
 				return a.run(m)
 			}
