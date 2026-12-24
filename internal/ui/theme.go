@@ -454,14 +454,13 @@ var (
 	icFlag       = glyph{"bookmark", "\ueaa5", "◆", ""} // a session's flag button
 	icRemote     = glyph{"remote", "\ueb3a", "@", ""}   // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "Usage", "📊"}
-	icSort       = glyph{"sort-precedence", "\ueb55", "↕", ""} // Usage's sort menu
 	icMachines   = glyph{"remote-explorer", "\ueb3a", "Machines", "🖥"}
 	allGlyphs    = []glyph{
 		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
 		icAdd, icRemove, icDiscard, icWorktree, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icOptions, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
-		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icFlag, icRemote, icWrap, icBell, icBellDot, icUsage, icSort, icMachines,
+		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icFlag, icRemote, icWrap, icBell, icBellDot, icUsage, icMachines,
 	}
 )
 

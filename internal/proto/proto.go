@@ -113,7 +113,6 @@ type Settings struct {
 	Switch   string                         `json:"profile_switch" toml:"profile_switch"`       // the active profile over profile_switch_at: "off" | "notify" (offer one with room) | "auto" (new sessions start on it)
 	SwitchAt int                            `json:"profile_switch_at" toml:"profile_switch_at"` // percent used of its fullest limit, 50 to 100
 	Initial  bool                           `json:"profile_initial" toml:"profile_initial"`     // a session's row in Sessions names its profile by its first letter only
-	USort    string                         `json:"usage_sort" toml:"usage_sort"`               // Usage's rows in a window: "profiles" (their order) or "use" (the fullest first)
 	// Hosts are other machines whose daemons this one follows, by the name
 	// ssh knows them by: their sessions list as host:id, their worktrees as
 	// host:/path, and session.host moves a session between the machines.
@@ -209,16 +208,6 @@ type State struct {
 	// session.new names no env, and the one a TUI's profile picker opens on:
 	// its KEY=VALUE as Seen keeps them; none for its default.
 	Active map[string][]string `json:"active_profile,omitempty"`
-	// Order is per agent its accounts in the order Usage left them, each its
-	// KEY=VALUE as Active keeps them, none for its default; the accounts it
-	// does not name follow in the daemon's order.
-	Order map[string][][]string `json:"profile_order,omitempty"`
-	// AgentOrder is the agents in the order Usage left them; the ones it does
-	// not name follow A–Z.
-	AgentOrder []string `json:"agent_order,omitempty"`
-	// Names is per agent the names Usage gave its accounts, by their KEY=VALUE
-	// as Active keeps them joined with a blank, "" for its default.
-	Names map[string]map[string]string `json:"profile_names,omitempty"`
 	// Instance is the daemon's instance, "" for the default one; state.json
 	// does not keep it.
 	Instance string `json:"instance,omitempty"`
@@ -467,16 +456,6 @@ func ConfigName(agent, dir string, taken []string) string {
 	}
 
 	return base
-}
-
-// ProfileName is what agent's account that runs with env goes by: the name
-// Usage gave it, else name, the one its config or [profiles] gives it.
-func (s *State) ProfileName(agent string, env []string, name string) string {
-	if given := s.Names[agent][strings.Join(env, " ")]; given != "" {
-		return given
-	}
-
-	return name
 }
 
 // Peak is how spent the account is, in percent: its fullest limit every

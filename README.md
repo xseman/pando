@@ -122,7 +122,7 @@ Plan limits of every claude and codex sign-in, a meter per limit window. Near a 
 
 </td>
 <td width="50%">
-    <img src="docs/demo/usage.gif" alt="the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, each window sorted by use, then the profile picker with each one's room" width="100%">
+    <img src="docs/demo/usage.gif" alt="the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, then the profile picker with each one's room" width="100%">
 </td>
 </tr>
 <tr>

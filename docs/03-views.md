@@ -583,8 +583,9 @@ for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
 `usage` event; showing the tab and `r` call `usage.refresh`. It is the tab
 after Sessions in its header (`headed`, `headTab`), there while `hasUsage`: `usage` on and an account known.
 
-Each account's limits together, as the profile picker draws them, in
-`Usage.Accounts`' order: a row per window, shortest first (`windowSpan`), the
+Each account's limits together, as the profile picker draws them, the
+one whose fullest limit resets first on top (`soonestReset`, `freesAt`), one
+that does not say last: a row per window, shortest first (`windowSpan`), the
 first naming the account with the agent's mark, then the window, a meter, the
 share and the reset. The names and the windows share a column each, so meters
 line up across agents; each pool (`Limit.Pool`) is a block after its
@@ -593,7 +594,7 @@ account's own, named after it, by the pool alone for an agent's only account
 limits known follow.
 
 ```text
-                                       by use auto  usHead, always: a drop before the first account marks it
+                                              auto  usHead: profile_switch
  ✳ ● default        5h  ━━━━━━━━╾──────  40%  2h 20m  usLimit: agentMark, ● State.Active's from usWide (50)
                     7d  ━━━┃━━━━━━━━━━─  96%   2d 2h  the block's next rows leave the name blank; ┃ a model's own (ticks)
  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  usGap: between two accounts, a cell in from either side, tab_border
@@ -627,32 +628,6 @@ color, and the names are cut to leave a meter `usMeter` (5) cells.
   model's own at its end leaves the others room. With an offer (`Usage.Offer`) it adds `use NAME`, and a click takes
   it; `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
   made active (`profile_switch = "auto"`).
-- An account drags among its agent's by any of its rows, `alt+↑↓` too
-  (`reorderProfile`): a hairline before or past the rows it would take the
-  place of marks the drop (`dropSlots`), the release moves it here and sends the agent's whole order
-  as `state.set`'s `profile_order`, which the daemon sorts `Usage.Accounts` by
-  (`ordered`).
-- `s`, the header's sort button (`icSort`) or the menu picks `usage_sort`,
-  kept over a restart (`usageSorts`, `accountOrder`): `profiles` their order,
-  `use` the fullest limit (`Peak`) first, `room` the emptiest first, `recent`
-  the account a session ran on last (`Updated`, by `profileOf`) first,
-  `reset` the one whose fullest limit resets soonest (`freesAt`) first, one
-  that does not say last. Picked again, a sort turns around (`usageOrder`: a
-  `-` before it, `-room`), `↑` after it in the menu and the heading; the
-  profiles' own order does not. The heading says the order (`by room`). Sorted,
-  nothing reorders (`usageSorted`): no drag, `alt+↑↓` and `alt+shift+↑↓` do
-  nothing.
-- An agent with one account drags among the agents by any of its rows
-  (`dragAgent`), `alt+shift+↑↓` too, `alt+↑↓` on an only
-  account (`reorderAgent`): its accounts move with it, and `state.set`'s
-  `agent_order` sends the agents whole; `ordered` puts the ones it names
-  first, the rest A–Z.
-- `R` `F2`, or the menu's _Rename Profile…_, is `renameProfile`: `state.set`'s
-  `profile_names`, the account's `env` joined with a blank to its new name,
-  empty forgetting it. The daemon names its accounts by it (`ProfileName`,
-  `setNames`), so `usage.get` and `session.profile` take the new name, and
-  refuses one another account of the agent has; the TUI's `profiles` and
-  `runsIn` read the same map.
 
 ## Machines
 

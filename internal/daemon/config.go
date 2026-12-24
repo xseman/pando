@@ -49,7 +49,7 @@ func defaultConfig() config {
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
 			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
-			Usage: true, Switch: "notify", SwitchAt: 95, USort: "profiles",
+			Usage: true, Switch: "notify", SwitchAt: 95,
 			Drawers: []string{"Commits", "Graph", "Branches", "Stashes", "Remotes"},
 			Right:   proto.Columns{{Views: []string{"agents"}}},
 		},
@@ -92,6 +92,7 @@ func loadConfig(path string) (config, error) {
 			"commit_agent",
 			"commit_style",
 			"session_position",
+			"usage_sort",
 			"vim_mode",
 		}, k.String()) && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
 			fmt.Fprintf(os.Stderr, "%s: unknown key %s\n", path, k)
@@ -273,10 +274,6 @@ func (c *config) encode() []byte {
 		"new sessions start with, \"off\" does neither. Running sessions stay where they are.", "profile_switch", s.Switch)
 	kv("", "profile_switch_at", s.SwitchAt)
 	kv("A session's profile in Sessions by its first letter only; its tip names it whole.", "profile_initial", s.Initial)
-	kv("Usage lists its profiles in the \"profiles\" order (drag, alt+up/down), by \"use\" the\n"+
-		"fullest first, \"room\" the emptiest first, \"recent\" the one a session ran on last first,\n"+
-		"or \"reset\" the one whose fullest limit resets soonest first; a \"-\" before one, \"-room\",\n"+
-		"reverses it.", "usage_sort", s.USort)
 	kv("Other machines whose pando this one follows, by the name ssh knows them by (~/.ssh/config,\n"+
 		"Tailscale), e.g. [\"beast\"]: their sessions list beside this machine's, marked with the\n"+
 		"machine, and a session moves between them with its worktree and its claude conversation.\n"+

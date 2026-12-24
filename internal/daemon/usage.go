@@ -212,7 +212,7 @@ func (d *Daemon) accounts() []proto.Account {
 			continue
 		}
 
-		out = append(out, proto.Account{Agent: agent, Name: d.state.ProfileName(agent, nil, "default")})
+		out = append(out, proto.Account{Agent: agent, Name: "default"})
 
 		profiles, keys := d.state.Settings.Profiles[agent], d.state.ResumeEnv[agent]
 		for _, name := range slices.Sorted(maps.Keys(profiles)) {
@@ -222,7 +222,7 @@ func (d *Daemon) accounts() []proto.Account {
 			})
 			if own {
 				env := homeEnv(profiles[name])
-				out = append(out, proto.Account{Agent: agent, Name: d.state.ProfileName(agent, env, name), Env: env})
+				out = append(out, proto.Account{Agent: agent, Name: name, Env: env})
 			}
 		}
 
@@ -230,12 +230,10 @@ func (d *Daemon) accounts() []proto.Account {
 			if _, ok := account(out, agent, env); !ok && len(env) > 0 {
 				_, dir, _ := strings.Cut(env[0], "=")
 				name := proto.ConfigName(agent, dir, accountNames(out, agent))
-				out = append(out, proto.Account{Agent: agent, Name: d.state.ProfileName(agent, env, name), Env: env})
+				out = append(out, proto.Account{Agent: agent, Name: name, Env: env})
 			}
 		}
 	}
-
-	ordered(out, d.state.Order, d.state.AgentOrder)
 
 	return out
 }
@@ -251,99 +249,6 @@ func accountNames(accounts []proto.Account, agent string) []string {
 	}
 
 	return names
-}
-
-// ordered sorts accounts, grouped by agent in the order agents gives, the ones
-// it does not name A–Z after them, in the order order gives each agent's; the
-// ones it does not name keep their order after them.
-func ordered(accounts []proto.Account, order map[string][][]string, agents []string) {
-	rank := func(a proto.Account) int {
-		named := order[a.Agent]
-		if i := slices.IndexFunc(named, func(env []string) bool { return slices.Equal(env, a.Env) }); i >= 0 {
-			return i
-		}
-
-		return len(named)
-	}
-
-	place := func(agent string) int {
-		if i := slices.Index(agents, agent); i >= 0 {
-			return i
-		}
-
-		return len(agents)
-	}
-
-	slices.SortStableFunc(accounts, func(x, y proto.Account) int {
-		return cmp.Or(place(x.Agent)-place(y.Agent), cmp.Compare(x.Agent, y.Agent), rank(x)-rank(y))
-	})
-}
-
-// setOrder takes each agent's account order in patch, an empty one forgetting
-// it, and puts the accounts measured last in it and in State.AgentOrder.
-// d.mu is held.
-func (d *Daemon) setOrder(patch map[string][][]string) {
-	if d.state.Order == nil {
-		d.state.Order = map[string][][]string{}
-	}
-
-	for agent, order := range patch {
-		if len(order) == 0 {
-			delete(d.state.Order, agent)
-		} else {
-			d.state.Order[agent] = order
-		}
-	}
-
-	d.usage.Accounts = slices.Clone(d.usage.Accounts) // a refresh reads the last one outside d.mu
-	ordered(d.usage.Accounts, d.state.Order, d.state.AgentOrder)
-}
-
-// setNames takes the names patch gives each agent's accounts, by their
-// KEY=VALUE joined with a blank, "" forgetting one, and puts them in the
-// accounts measured last. A name another account of the agent goes by is
-// refused, as session.profile picks by it. d.mu is held.
-func (d *Daemon) setNames(patch map[string]map[string]string) error {
-	accounts := d.accounts()
-
-	for agent, names := range patch {
-		for env, name := range names {
-			taken := slices.ContainsFunc(accounts, func(a proto.Account) bool {
-				return a.Agent == agent && a.Name == strings.TrimSpace(name) && strings.Join(a.Env, " ") != env
-			})
-			if taken {
-				return fmt.Errorf("%s already has a profile %q", agent, strings.TrimSpace(name))
-			}
-		}
-	}
-
-	if d.state.Names == nil {
-		d.state.Names = map[string]map[string]string{}
-	}
-
-	for agent, names := range patch {
-		if d.state.Names[agent] == nil {
-			d.state.Names[agent] = map[string]string{}
-		}
-
-		for env, name := range names {
-			d.state.Names[agent][env] = strings.TrimSpace(name)
-			if d.state.Names[agent][env] == "" {
-				delete(d.state.Names[agent], env)
-			}
-		}
-	}
-
-	accounts = d.accounts()
-
-	d.usage.Accounts = slices.Clone(d.usage.Accounts) // a refresh reads the last one outside d.mu
-	for i, a := range d.usage.Accounts {
-		if named, ok := account(accounts, a.Agent, a.Env); ok {
-			d.usage.Accounts[i].Name = named.Name
-		}
-	}
-
-	return nil
 }
 
 // account is agent's account that env picks, the default for none.

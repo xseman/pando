@@ -45,7 +45,7 @@ func usageModel(t *testing.T) *Model {
 			{Window: "7d", Percent: 96, Resets: soon},
 			{Window: "7d", Model: "Fable", Percent: 18, Resets: soon},
 		}},
-		{Agent: "claude", Name: ".claude-work", Env: workEnv, Plan: "Team 5x", Note: "paused: its sign-in lapsed", Limits: []proto.Limit{{Window: "7d", Percent: 30}}},
+		{Agent: "claude", Name: ".claude-work", Env: workEnv, Plan: "Team 5x", Note: "paused: its sign-in lapsed", Limits: []proto.Limit{{Window: "7d", Percent: 30, Resets: soon}}},
 		{Agent: "codex", Name: "default", Plan: "Free", Limits: []proto.Limit{{Window: "30d", Percent: 0, Resets: soon}}},
 	}}
 	m.resize()
@@ -177,13 +177,6 @@ func TestUsageWide(t *testing.T) {
 
 	if h5, d7, work := view[bodyY(t, m, " 40% ")], view[bodyY(t, m, " 96% ")], view[bodyY(t, m, " 30% ")]; !strings.Contains(h5, bgParams(sel)) || !strings.Contains(d7, bgParams(sel)) || strings.Contains(work, bgParams(sel)) {
 		t.Fatalf("the selected account's 5h row %q, 7d %q, the other's %q", h5, d7, work)
-	}
-
-	// alt+↓ moves the account past the next, and the cursor stays on it.
-	press(m, "alt+down")
-
-	if r, rows := m.us.selected(m), m.us.rows(m); r == nil || r.acct.Name != "default" || r.acct.Agent != "claude" || rows[1].acct.Name != ".claude-work" {
-		t.Fatalf("after alt+down %+v, rows %+v", r, rows[:4])
 	}
 }
 
@@ -689,139 +682,6 @@ func TestProfileShown(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestUsageDragReorder drags an account among its agent's by any of its
-// rows: no row moves while its own fade where they are, a hairline marks the
-// drop and its name rides the pointer, the release moves it
-// and saves the order, another agent's rows take no drop, and alt+↑↓ moves it
-// within its agent.
-func TestUsageDragReorder(t *testing.T) {
-	m := usageModel(t)
-	m.showView(viewUsage)
-
-	cs, _ := m.layout()
-	x := cs[m.colOf(viewUsage)].x + 1
-	from, to := bodyY(t, m, " 30% "), bodyY(t, m, " 40% ")
-	names := func() []string {
-		out := make([]string, len(m.usage.Accounts))
-		for i, a := range m.usage.Accounts {
-			out[i] = a.Agent + ":" + a.Name
-		}
-
-		return out
-	}
-	original := names()
-
-	m.Update(tea.MouseClickMsg{X: x, Y: from, Button: tea.MouseLeft})
-
-	if m.drag == nil || m.drag.kind != dragProfile || m.drag.col != 1 {
-		t.Fatalf("a press on an account starts a drag: %+v", m.drag)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: bodyY(t, m, " 0% "), Button: tea.MouseLeft})
-
-	if m.drag.slot != -1 {
-		t.Fatalf("another agent's row takes a drop: %d", m.drag.slot)
-	}
-
-	m.Update(tea.MouseMotionMsg{X: x, Y: to, Button: tea.MouseLeft})
-
-	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1}) {
-		t.Fatalf("the rows stay put while the drop is marked: slot %d, marks %v, %v", m.drag.slot, m.us.dropSlots(m, m.us.rows(m)), names())
-	}
-
-	if bodyY(t, m, " 40% ") != to || !strings.Contains(checkWidths(t, m), "▎✳ .claude-work") || !strings.Contains(checkWidths(t, m), "╎") {
-		t.Fatalf("no row moves, the held one faded and carried:\n%s", checkWidths(t, m))
-	}
-
-	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: to, Button: tea.MouseLeft})
-	if want := []string{"claude:.claude-work", "claude:default", "codex:default"}; cmd == nil || m.drag != nil || !slices.Equal(names(), want) {
-		t.Fatalf("the release saves the order: cmd %v, drag %+v, %v", cmd != nil, m.drag, names())
-	}
-
-	if r := m.us.selected(m); r == nil || r.acct.Name != ".claude-work" {
-		t.Fatalf("the moved account stays selected: %+v", r)
-	}
-
-	press(m, "alt+up")
-
-	if names()[0] != "claude:.claude-work" {
-		t.Fatalf("alt+up past the first: %v", names())
-	}
-
-	press(m, "alt+down", "alt+down")
-
-	if !slices.Equal(names(), original) {
-		t.Fatalf("alt+down stays among its agent's: %v", names())
-	}
-}
-
-// TestUsageAgentReorder drags an agent with a single account by its row: the
-// release moves its accounts with it and saves the order, the selection
-// stays on its account, and alt+↑↓ on an only account or alt+shift+↑↓ on any
-// moves its agent.
-func TestUsageAgentReorder(t *testing.T) {
-	m := usageModel(t)
-	m.showView(viewUsage)
-
-	cs, _ := m.layout()
-	x := cs[m.colOf(viewUsage)].x + 1
-	names := func() []string {
-		out := make([]string, len(m.usage.Accounts))
-		for i, a := range m.usage.Accounts {
-			out[i] = a.Agent + ":" + a.Name
-		}
-
-		return out
-	}
-	original := names()
-	codexFirst := []string{"codex:default", "claude:default", "claude:.claude-work"}
-
-	codex := bodyY(t, m, " 0% ")
-	m.Update(tea.MouseClickMsg{X: x, Y: codex, Button: tea.MouseLeft})
-
-	if m.drag == nil || m.drag.kind != dragAgent || m.drag.col != 1 {
-		t.Fatalf("a press on an only account starts its agent's drag: %+v", m.drag)
-	}
-
-	claude := bodyY(t, m, " 30% ")
-	m.Update(tea.MouseMotionMsg{X: x, Y: claude, Button: tea.MouseLeft})
-
-	if m.drag.slot != 0 || !slices.Equal(names(), original) || !slices.Equal(m.us.dropSlots(m, m.us.rows(m)), []int{1}) {
-		t.Fatalf("the rows stay put while the drop is marked: slot %d, %v", m.drag.slot, names())
-	}
-
-	if bodyY(t, m, " 30% ") != claude || !strings.Contains(checkWidths(t, m), "▎◎ Codex") {
-		t.Fatalf("no row moves, the agent carried:\n%s", checkWidths(t, m))
-	}
-
-	_, cmd := m.Update(tea.MouseReleaseMsg{X: x, Y: claude, Button: tea.MouseLeft})
-	if cmd == nil || m.drag != nil || !slices.Equal(names(), codexFirst) {
-		t.Fatalf("the release saves the order: cmd %v, drag %+v, %v", cmd != nil, m.drag, names())
-	}
-
-	if r := m.us.selected(m); r == nil || r.acct.Agent != "codex" {
-		t.Fatalf("the moved agent's account stays selected: %+v", r)
-	}
-
-	press(m, "alt+down")
-
-	if !slices.Equal(names(), original) {
-		t.Fatalf("alt+down on an only account moves its agent: %v", names())
-	}
-
-	press(m, "g", "alt+shift+up")
-
-	if !slices.Equal(names(), original) {
-		t.Fatalf("alt+shift+up past the first: %v", names())
-	}
-
-	press(m, "alt+shift+down")
-
-	if r := m.us.selected(m); !slices.Equal(names(), codexFirst) || r == nil || r.acct.Name != "default" || r.acct.Agent != "claude" {
-		t.Fatalf("alt+shift+down moves the account's agent, the account selected: %v, %+v", names(), r)
-	}
-}
-
 // TestUsagePools holds an account's pools, as agy's groups: each a block of
 // its own after the account's own, named by the pool alone for an agent's
 // only account, its meter lined up with every other agent's.
@@ -867,25 +727,6 @@ func TestUsageModelRow(t *testing.T) {
 	}
 }
 
-// TestProfileRenamed holds a session's profile by the name Usage gave it,
-// the default's too.
-func TestProfileRenamed(t *testing.T) {
-	m := usageModel(t)
-	s := &m.sessions[0]
-	s.Conversation, s.Env = &proto.Conversation{Agent: "claude", ID: "c1"}, workEnv
-	m.st.Names = map[string]map[string]string{"claude": {workEnv[0]: "stengl", "": "personal"}}
-
-	if got := m.profileOf(s); got != "stengl" {
-		t.Fatalf("renamed, it says %q", got)
-	}
-
-	s.Env, m.profileOn = nil, nil
-
-	if got := m.harnessOf(s); got != "claude · personal" {
-		t.Fatalf("on the renamed default its tip says %q", got)
-	}
-}
-
 // TestUsualProfile holds the profile a project's heading says: the one most
 // of its agent sessions run in, the default where two have as many, nothing
 // of a shell's.
@@ -908,134 +749,26 @@ func TestUsualProfile(t *testing.T) {
 	}
 }
 
-// TestUsageSortByUse holds s's Sort by Most Used: the accounts by their
-// fullest limit, the fullest first, the heading saying so, and no reordering
-// while sorted.
-func TestUsageSortByUse(t *testing.T) {
+// TestUsageOrder holds Usage's one order: the account whose fullest limit
+// resets first on top, whatever the daemon's order, one that does not say
+// after them and one with no limits known last.
+func TestUsageOrder(t *testing.T) {
 	m := usageModel(t)
-	m.usage.Accounts[0].Limits[0].Percent, m.usage.Accounts[0].Limits[1].Percent = 10, 10 // default's 5h and 7d under work's 30%
-	m.showView(viewUsage)
-	checkWidths(t, m) // the cursor on the first account
+	m.usage.Accounts = append([]proto.Account{{Agent: "agy", Name: "default", Note: "signed out"}}, m.usage.Accounts...)
+	m.usage.Accounts[1].Limits[0].Resets = time.Now().Add(time.Minute) // the 5h, not the fullest: it does not count
+	m.usage.Accounts[2].Limits[0].Resets = time.Time{}
+	m.usage.Accounts[3].Limits[0].Resets = time.Now().Add(time.Hour)
 
-	names := func() (got []string) {
-		for _, r := range m.us.rows(m) {
-			if r.kind == usLimit && r.lim.Window == "7d" {
-				got = append(got, r.acct.Name)
-			}
+	var got []string
+
+	for _, r := range m.us.rows(m) {
+		if name := r.acct.Agent + " " + r.acct.Name; !r.inert() && !slices.Contains(got, name) {
+			got = append(got, name)
 		}
-
-		return got
 	}
 
-	if got := names(); !slices.Equal(got, []string{"default", ".claude-work"}) {
-		t.Fatalf("7d in profile order %v", got)
-	}
-
-	press(m, "down", "down", "s") // on work's 7d row, the second
-	choose(t, m, "  Sort by Most Used")
-
-	if got := names(); !slices.Equal(got, []string{".claude-work", "default"}) || !strings.Contains(checkWidths(t, m), "by use") {
-		t.Fatalf("7d by use %v", got)
-	}
-
-	if r := m.us.selected(m); r == nil || r.acct.Name != ".claude-work" {
-		t.Fatalf("the cursor left its account: %+v", r)
-	}
-
-	press(m, "alt+down", "alt+shift+down")
-
-	if m.usage.Accounts[1].Name != ".claude-work" || m.usage.Accounts[2].Agent != "codex" {
-		t.Fatalf("reordered while sorted: %v", m.usage.Accounts)
-	}
-
-	press(m, "s")
-	choose(t, m, "  Sort by Profile Order")
-
-	if got := names(); !slices.Equal(got, []string{"default", ".claude-work"}) || strings.Contains(checkWidths(t, m), "by use") {
-		t.Fatalf("7d back in profile order %v", got)
-	}
-}
-
-// TestUsageSortOrders holds the header's sort button and each order it
-// offers: the most room first, the account a session ran on last first, and
-// the one whose fullest limit resets soonest first, one that does not say
-// last; a sort picked again turns around, the profiles' own order does not.
-func TestUsageSortOrders(t *testing.T) {
-	m := usageModel(t)
-	m.usage.Accounts[1].Name = "work"                                // as the daemon names the config, and profileOf the session on it
-	m.usage.Accounts[2].Limits[0].Resets = time.Now().Add(time.Hour) // codex's before default's 50h
-	m.sessions = []proto.Session{
-		{SessionSpec: proto.SessionSpec{ID: "a", Workspace: m.ws, Agent: "claude", Env: workEnv, Conversation: &proto.Conversation{Agent: "claude", ID: "a"}}, Updated: time.Now()},
-		{SessionSpec: proto.SessionSpec{ID: "b", Workspace: m.ws, Agent: "codex", Conversation: &proto.Conversation{Agent: "codex", ID: "b"}}, Updated: time.Now().Add(-time.Hour)},
-	}
-	showView(m, viewUsage)
-
-	order := func() (got []string) {
-		for _, r := range m.us.rows(m) {
-			if r.inert() || len(got) > 0 && got[len(got)-1] == r.acct.Agent+" "+r.acct.Name {
-				continue
-			}
-
-			got = append(got, r.acct.Agent+" "+r.acct.Name)
-		}
-
-		return got
-	}
-
-	s := m.colOf(viewAgents)
-	rc := m.colRect(s)
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: m.barH(s)})
-
-	acts := m.headerActions(s, viewUsage, rc.w)
-	if len(acts) == 0 || acts[0].tip != "Sort…  s" {
-		t.Fatalf("no sort button in Usage's header: %+v", acts)
-	}
-
-	for _, tc := range []struct {
-		label, word string
-		want        []string
-	}{
-		{"Sort by Most Room", "by room", []string{"codex default", "claude work", "claude default"}},
-		{"Sort by Recently Used", "by recent", []string{"claude work", "codex default", "claude default"}},
-		{"Sort by Soonest Reset", "by reset", []string{"codex default", "claude default", "claude work"}},
-	} {
-		acts[0].run(m)
-		choose(t, m, "  "+tc.label)
-
-		if got := order(); !slices.Equal(got, tc.want) || !strings.Contains(checkWidths(t, m), tc.word) {
-			t.Fatalf("%s: %v, want %v", tc.label, got, tc.want)
-		}
-
-		acts[0].run(m)
-
-		if !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "✓ "+tc.label }) {
-			t.Fatalf("%s is not checked: %+v", tc.label, m.modal.disp)
-		}
-
-		m.modal = nil
-	}
-
-	acts[0].run(m)
-	choose(t, m, "✓ Sort by Soonest Reset") // picked again, it turns around
-
-	if got := order(); !slices.Equal(got, []string{"claude work", "claude default", "codex default"}) || !strings.Contains(checkWidths(t, m), "by reset ↑") {
-		t.Fatalf("reversed: %v", got)
-	}
-
-	acts[0].run(m)
-	choose(t, m, "✓ Sort by Soonest Reset ↑")
-
-	if got := order(); !slices.Equal(got, []string{"codex default", "claude default", "claude work"}) || m.st.Settings.USort != "reset" {
-		t.Fatalf("turned back: %v %q", got, m.st.Settings.USort)
-	}
-
-	acts[0].run(m)
-	choose(t, m, "  Sort by Profile Order")
-	acts[0].run(m)
-	choose(t, m, "✓ Sort by Profile Order")
-
-	if m.st.Settings.USort != "profiles" {
-		t.Fatalf("the profiles' own order turned around: %q", m.st.Settings.USort)
+	if want := []string{"codex default", "claude default", "claude .claude-work", "agy default"}; !slices.Equal(got, want) {
+		t.Fatalf("order %q, want %q", got, want)
 	}
 }
 

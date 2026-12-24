@@ -347,11 +347,6 @@ func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 			}
 		}
 
-	case d.kind == dragProfile, d.kind == dragAgent:
-		if d.chip == "" {
-			d.chip, d.chipOff = ghostLabel(m.us.heldLabel(m, d)), 1
-		}
-
 	default:
 		return nil, 0, 0, false
 	}

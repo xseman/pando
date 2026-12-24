@@ -1765,7 +1765,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 		profile := ""
 		if p := m.profileOf(&r.s); r.s.Conversation != nil && p != usual[r.project] {
-			profile = cmp.Or(p, m.st.ProfileName(r.s.Conversation.Agent, nil, "default"))
+			profile = cmp.Or(p, "default")
 		}
 
 		// A name the row cuts shows whole in a tip, over the model its agent runs on.
@@ -2520,12 +2520,12 @@ type profile struct {
 // sets nothing, its [profiles], then each config pando saw it run in that
 // none of them sets.
 func (m *Model) profiles(agent string) []profile {
-	out := []profile{{name: m.st.ProfileName(agent, nil, "default"), hint: strings.Join(m.st.Agents[agent], " ")}}
+	out := []profile{{name: "default", hint: strings.Join(m.st.Agents[agent], " ")}}
 
 	named := m.st.Settings.Profiles[agent]
 	for _, name := range slices.Sorted(maps.Keys(named)) {
 		env := homeEnv(named[name])
-		out = append(out, profile{name: m.st.ProfileName(agent, env, name), hint: strings.Join(named[name], " "), env: env})
+		out = append(out, profile{name: name, hint: strings.Join(named[name], " "), env: env})
 	}
 
 	for _, env := range m.st.Seen[agent] {
@@ -2533,7 +2533,7 @@ func (m *Model) profiles(agent string) []profile {
 			_, dir, _ := strings.Cut(env[0], "=")
 			name := proto.ConfigName(agent, dir, profileNames(out))
 
-			out = append(out, profile{name: m.st.ProfileName(agent, env, name), hint: "seen", env: env})
+			out = append(out, profile{name: name, hint: "seen", env: env})
 		}
 	}
 
@@ -2627,7 +2627,7 @@ func (m *Model) harnessOf(s *proto.Session) string {
 
 	agent := s.Conversation.Agent
 
-	return agent + " · " + cmp.Or(m.profileOf(s), m.st.ProfileName(agent, nil, "default"))
+	return agent + " · " + cmp.Or(m.profileOf(s), "default")
 }
 
 // usualProfile is the profile most of project's agent sessions run in, as
@@ -2693,9 +2693,7 @@ func (m *Model) runsIn(s *proto.Session) string {
 
 	_, dir, _ := strings.Cut(now[0], "=") // a config no profile names, as Usage calls it
 
-	name := proto.ConfigName(s.Conversation.Agent, dir, profileNames(profiles))
-
-	return m.st.ProfileName(s.Conversation.Agent, now, name)
+	return proto.ConfigName(s.Conversation.Agent, dir, profileNames(profiles))
 }
 
 // moveProfile asks which profile session id's agent continues in. The agent

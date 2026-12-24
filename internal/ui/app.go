@@ -76,8 +76,6 @@ const (
 	dragStrip
 	dragGrid
 	dragOpen
-	dragProfile
-	dragAgent
 )
 
 // actH is the height of a sidebar's activity bar: the icons, then the row
@@ -87,7 +85,7 @@ const actH = 2
 // drag is a mouse gesture from a click until its release.
 type drag struct {
 	kind    int
-	col     int    // dragDivider: the column being resized; dragProfile: the account being moved, an index in Usage.Accounts; dragAgent: the agent, an index in usageAgents
+	col     int    // dragDivider: the column being resized
 	pane    string // dragPane: Git drawer title
 	v       view   // dragTab: the tab being dragged; dragPane: viewGit
 	proj    string // dragRow: the project being moved in the Sessions list
@@ -97,7 +95,7 @@ type drag struct {
 	strip   int    // dragStrip: the tab strip, stripEditor and on
 	tab     string // dragStrip: the tab being moved, an editor's or a session's id; dragOpen: the file's held from Explorer, or the session's from Sessions
 	org     int    // dragStrip: the screen column of the strip's first cell
-	slot    int    // dragStrip: where the tab would land, an index in stripOrder; dragProfile, dragAgent: the account or agent whose place it would take; -1 nowhere
+	slot    int    // dragStrip: where the tab would land, an index in stripOrder; -1 nowhere
 	x0      int    // dragTab, dragStrip: where it was picked up; dragRow: the row's column pressed; dragMsgSel: the message text's screen origin, with y0
 	drop    *dropTarget
 	split   *pane // dragGrid: the split whose divider moves
@@ -2129,7 +2127,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 	case viewTerm: // its buttons are in its tab strip
 
 	case viewUsage:
-		add(icSort, "Sort…  s", func(m *Model) tea.Cmd { return m.us.sortMenu(m, m.mouseX, m.mouseY+1) })
 		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return refreshUsage() })
 
 	case viewMachines:
@@ -4044,8 +4041,6 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 		return m.dragTerm(d, mo.Y, release)
 	case dragRow:
 		return m.ag.dragRowTo(m, d, mo.X, mo.Y, release)
-	case dragProfile, dragAgent:
-		return m.us.dragTo(m, d, mo.Y, release)
 	case dragScroll:
 		return m.barDragTo(d.bar, mo.X, mo.Y, release)
 	case dragStrip:
@@ -5617,7 +5612,7 @@ var hotkeys = map[view][][2]string{
 	viewGit:      {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"t", "tree"}, {"c", "message"}, {"C", "commit"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"H", "commits"}, {"d", "discard"}, {"^f", "filter"}},
 	viewSearch:   {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents:   {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"o", "view options"}, {"^f", "filter"}},
-	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"s", "sort"}, {"r", "refresh"}, {"^f", "filter"}},
+	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"a", "switch automatically"}, {"r", "refresh"}, {"^f", "filter"}},
 	viewMachines: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "page, project"}, {"n", "new session"}, {"r", "reconnect"}, {"u", "update pando"}, {"a", "add machine"}, {"del", "remove"}},
 }
 

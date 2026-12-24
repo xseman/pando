@@ -437,7 +437,7 @@ is a block of its own after its sign-in's, named after them: agy's `Gemini` and
 cursor takes a profile's every row. A sign-in whose numbers are not current
 keeps the last ones with its name in yellow, why under the mouse, with the
 plan; with none known it is listed after the others with why (`paused`,
-`signed out`). In a column 50 cells wide or more `●` marks the active
+`signed out`). The one whose fullest limit resets first is on top. In a column 50 cells wide or more `●` marks the active
 profile; narrower its name is green. An agent has a sign-in per config: _default_,
 each of its `[profiles]` that sets its config directory (`CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`), and every config pando found, by its directory without the
@@ -448,28 +448,12 @@ anything else runs on the default's sign-in and is not listed.
 | Key      | Does                                                              |
 | -------- | ----------------------------------------------------------------- |
 | `⏎`      | new sessions of that agent start with this profile (_active_)     |
-| `R` `F2` | rename the profile; empty gives back the name its config gives it |
 | `a`      | `profile_switch`: `auto`, or from it back to `notify`             |
 | `r`      | ask again; the daemon asks every 15 minutes on its own            |
 
-A profile's new name is what Usage, the profile picker, a session's row and
-`pando session profile ID NAME` go by; two profiles of one agent cannot share
-one.
-
-Drag a profile by any of its rows, or `alt+↑` `alt+↓`, to reorder an agent's
-profiles; `alt+shift+↑` `alt+shift+↓` reorders the agents, and an agent with
-one profile moves by dragging its row and `alt+↑` `alt+↓` too. `s`, or the
-sort button in the header, sorts the profiles (`usage_sort`, kept over a
-restart); picked again, a sort turns around, `↑` after it; sorted, nothing
-reorders:
-
-| Sort             | First                                     |
-| ---------------- | ----------------------------------------- |
-| Profile Order    | the order you dragged them in             |
-| Most Used        | the fullest limit                         |
-| Most Room        | the emptiest, the one to switch to        |
-| Recently Used    | the one a session ran on last             |
-| Soonest Reset    | the one whose fullest limit resets first  |
+A profile goes by the name `[profiles]` gives it, else by its config's
+directory: Usage, the profile picker, a session's row and
+`pando session profile ID NAME` all say it.
 
 The active profile is the row a new session's profile picker opens on, and
 what `pando session new` starts an agent with. The picker shows each profile
@@ -520,7 +504,7 @@ limits as _paused_ until its agent runs again.
 On macOS Claude Code and agy keep their sign-ins in the Keychain, where pando
 does not look: they read _signed out_ there.
 
-![the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, each window sorted by use, then the profile picker with each one's room](demo/usage.gif)
+![the Usage tab with claude's default and work profiles and codex, a section per limit window; the default near its weekly limit, work made the profile new sessions start with, then the profile picker with each one's room](demo/usage.gif)
 
 ## Editor
 

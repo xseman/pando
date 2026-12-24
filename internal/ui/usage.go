@@ -3,7 +3,6 @@ package ui
 import (
 	"cmp"
 	"fmt"
-	"image/color"
 	"maps"
 	"math"
 	"slices"
@@ -121,19 +120,6 @@ func (m *Model) useProfile(a proto.Account) tea.Cmd {
 	return tea.Batch(
 		do("state.set", map[string]any{"active_profile": map[string][]string{a.Agent: a.Env}}),
 		flash("new "+a.Agent+" sessions start as "+a.Name, false))
-}
-
-// renameProfile asks for the name account a goes by, in Usage, the profile
-// picker and on a session's chip, as session.profile takes it; empty gives
-// it back the one its config or [profiles] gives it.
-func (m *Model) renameProfile(a proto.Account) tea.Cmd {
-	m.modal = newPrompt("Rename profile · empty names it by its config", a.Name, func(_ *Model, v string) tea.Cmd {
-		names := map[string]map[string]string{a.Agent: {strings.Join(a.Env, " "): v}}
-
-		return do("state.set", map[string]any{"profile_names": names})
-	})
-
-	return nil
 }
 
 // activeEnv is the profile new sessions of agent start with: State.Active's,
@@ -356,7 +342,7 @@ const usWide = 50
 const usMeter = 5
 
 const (
-	usHead  = iota // the heading: "by use" and "auto" while on
+	usHead  = iota // the heading: "auto" while on
 	usLimit        // an account's limit on a window
 	usNote         // an account with no limits known, and why
 	usGap          // the rule between two accounts
@@ -477,10 +463,9 @@ func pools(a proto.Account) []string {
 }
 
 // rows are each account's limits together, as the profile picker draws
-// them: in Usage.Accounts' order, or as usage_sort sorts them
-// (accountOrder), a block per pool, the plan's own first, and in it a row per
-// window, shortest first, under a heading that says the sort and the
-// switch. A model's own allowance is a tick on the row of its window it
+// them: the one that resets first on top (soonestReset), a block per pool,
+// the plan's own first, and in it a row per window, shortest first, under a
+// heading that says the switch. A model's own allowance is a tick on the row of its window it
 // shares, else a row of its own. The accounts with no limits known follow,
 // each saying why; a dashed rule goes between two accounts. A filter keeps the
 // accounts it matches.
@@ -498,12 +483,8 @@ func (v *usageView) rows(m *Model) []usRow {
 		}
 	}
 
-	if order := m.accountOrder(); order != nil {
-		slices.SortStableFunc(shown, order)
-	}
+	slices.SortStableFunc(shown, soonestReset)
 
-	// The heading is there with no flag to say too: a drop before the first
-	// account marks the row above it.
 	out := []usRow{{kind: usHead}}
 
 	wins := roomWindows(shown)
@@ -604,10 +585,7 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 		v.move(m, 1, len(rows), m.bodyH(viewUsage))
 	}
 
-	// The cursor and the pointer take an account's every row. A drag moves
-	// no row: the held account's rows fade where they are, and a hairline
-	// under the row before each drop slot marks where it would land.
-	slots, held := v.dropSlots(m, rows), v.held(m)
+	// The cursor and the pointer take an account's every row.
 	sel, over := v.selected(m), (*usRow)(nil)
 
 	if j := v.l.top + hover; hover >= 0 && j < len(rows) && !rows[j].inert() {
@@ -615,29 +593,16 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 	}
 
 	return v.l.render(w, h, len(rows), func(i, rw int) string {
-		r, draw := rows[i], row
-		if slices.Contains(slots, i+1) {
-			draw = ruled
-		}
+		r := rows[i]
 
 		switch r.kind {
 		case usGap: // a dashed rule, a cell in from either side
 			rule := strings.Repeat("╌", max(rw-2, 0))
 
-			return draw(rw, nil, []seg{sg(" ", plain), sg(rule, fg(pal.tabBorder))})
+			return row(rw, nil, []seg{sg(" ", plain), sg(rule, fg(pal.tabBorder))})
 
 		case usHead:
-			var flags []string
-
-			if word := m.sortWord(); word != "" {
-				flags = append(flags, word)
-			}
-
-			if m.st.Settings.Switch == "auto" {
-				flags = append(flags, "auto")
-			}
-
-			return draw(rw, nil, nil, sg(strings.Join(append(flags, ""), " "), dim))
+			return row(rw, nil, nil, sg(ifElse(m.st.Settings.Switch == "auto", "auto ", ""), dim))
 		}
 
 		bg, name := m.rowColors(viewUsage, sel != nil && sameAccount(r.acct, sel.acct), over != nil && sameAccount(r.acct, over.acct))
@@ -678,15 +643,8 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 			}
 		}
 
-		if held(r) { // the place it was picked up from, faded with a dashed edge
-			draw = func(w int, _ color.Color, left []seg, right ...seg) string {
-				left = append([]seg{sg("╎", dim)}, faded(left[1:])...)
-				return row(w, nil, left, faded(right)...)
-			}
-		}
-
 		if r.kind == usNote {
-			return draw(rw, bg, append(lead, noteSegs(r.acct.Note, rw-segsWidth(lead)-1)...))
+			return row(rw, bg, append(lead, noteSegs(r.acct.Note, rw-segsWidth(lead)-1)...))
 		}
 
 		right := []seg{
@@ -698,56 +656,11 @@ func (v *usageView) lines(m *Model, w, h int) []string {
 
 		cells := rw - segsWidth(lead) - segsWidth(right)
 		if cells < 3 { // too narrow for a meter that says anything
-			return draw(rw, bg, lead, right...)
+			return row(rw, bg, lead, right...)
 		}
 
-		return draw(rw, bg, append(lead, limitMeter(cells, r.lim.Percent, r.ticks, fg(pal.accent))...), right...)
+		return row(rw, bg, append(lead, limitMeter(cells, r.lim.Percent, r.ticks, fg(pal.accent))...), right...)
 	})
-}
-
-// faded are ss in the dim color, every one: a meter's levels too.
-func faded(ss []seg) []seg {
-	out := make([]seg, len(ss))
-	for i, s := range ss {
-		out[i] = sg(s.s, dim)
-	}
-
-	return out
-}
-
-// held reports a row of the account or the agent a drag carries, once it
-// has moved.
-func (v *usageView) held(m *Model) func(usRow) bool {
-	d := m.drag
-
-	switch {
-	case d == nil || !d.moved:
-	case d.kind == dragAgent && d.col < len(usageAgents(m.usage.Accounts)):
-		agent := usageAgents(m.usage.Accounts)[d.col]
-		return func(r usRow) bool { return r.acct.Agent == agent }
-
-	case d.kind == dragProfile && d.col < len(m.usage.Accounts):
-		a := m.usage.Accounts[d.col]
-		return func(r usRow) bool { return sameAccount(r.acct, a) }
-	}
-
-	return func(usRow) bool { return false }
-}
-
-// heldLabel is the label dragGhost carries for drag d: the account's name,
-// or the agent's.
-func (v *usageView) heldLabel(m *Model, d *drag) string {
-	switch {
-	case d.kind == dragAgent && d.col < len(usageAgents(m.usage.Accounts)):
-		agent := usageAgents(m.usage.Accounts)[d.col]
-		return agentMark(agent).s + cmp.Or(agentNames[agent], agent)
-
-	case d.kind == dragProfile && d.col < len(m.usage.Accounts):
-		a := m.usage.Accounts[d.col]
-		return agentMark(a.Agent).s + a.Name
-	}
-
-	return ""
 }
 
 // limitLabel names a limit's row in the profile picker: its window, after
@@ -799,114 +712,15 @@ func (v *usageView) use(m *Model, r *usRow) tea.Cmd {
 	return m.useProfile(r.acct)
 }
 
-// usageSort is one of usage_sort's orders: its value, its label in the sort
-// menu, and the word Usage's heading says while it sorts so.
-type usageSort struct{ value, label, word string }
-
-// usageSorts are usage_sort's orders, as the sort menu lists them.
-var usageSorts = []usageSort{
-	{"profiles", "Sort by Profile Order", ""},
-	{"use", "Sort by Most Used", "by use"},
-	{"room", "Sort by Most Room", "by room"},
-	{"recent", "Sort by Recently Used", "by recent"},
-	{"reset", "Sort by Soonest Reset", "by reset"},
-}
-
-// usageOrder is usage_sort's order and whether it is reversed, a "-" before
-// it ("-room"): the sort menu's second pick of an order.
-func (m *Model) usageOrder() (string, bool) {
-	order, reversed := strings.CutPrefix(m.st.Settings.USort, "-")
-
-	return cmp.Or(order, "profiles"), reversed
-}
-
-// sortWord is what Usage's heading says of usage_sort, ↑ after it reversed;
-// "" for the profiles' own order.
-func (m *Model) sortWord() string {
-	order, reversed := m.usageOrder()
-
-	i := slices.IndexFunc(usageSorts, func(s usageSort) bool { return s.value == order })
-	if i < 0 || usageSorts[i].word == "" {
-		return ""
+// soonestReset compares two accounts by when their fullest limit resets, the
+// soonest first; one that does not say goes last.
+func soonestReset(x, y proto.Account) int {
+	tx, ty := freesAt(x), freesAt(y)
+	if tx.IsZero() != ty.IsZero() {
+		return ifElse(tx.IsZero(), 1, -1)
 	}
 
-	return usageSorts[i].word + ifElse(reversed, " ↑", "")
-}
-
-// usageSorted reports whether Usage sorts its accounts (usage_sort): nothing
-// reorders them then.
-func (m *Model) usageSorted() bool { return m.sortWord() != "" }
-
-// accountOrder compares two accounts as usage_sort orders them, turned
-// around when reversed; nil for the profiles' own order.
-func (m *Model) accountOrder() func(x, y proto.Account) int {
-	order, reversed := m.usageOrder()
-
-	by := m.accountsBy(order)
-	if by == nil || !reversed {
-		return by
-	}
-
-	return func(x, y proto.Account) int { return by(y, x) }
-}
-
-// accountsBy compares two accounts by order: "use" the fullest limit (Peak)
-// first, "room" the emptiest first, "recent" the one a session ran on last
-// first, "reset" the one whose fullest limit resets soonest first; nil for
-// any other.
-func (m *Model) accountsBy(order string) func(x, y proto.Account) int {
-	peak := func(a proto.Account) float64 {
-		p, _ := a.Peak()
-		return p
-	}
-
-	switch order {
-	case "use":
-		return func(x, y proto.Account) int { return cmp.Compare(peak(y), peak(x)) }
-	case "room":
-		return func(x, y proto.Account) int { return cmp.Compare(peak(x), peak(y)) }
-	case "recent":
-		used := m.accountsUsed()
-
-		return func(x, y proto.Account) int {
-			return used[[2]string{y.Agent, y.Name}].Compare(used[[2]string{x.Agent, x.Name}])
-		}
-
-	case "reset":
-		return func(x, y proto.Account) int {
-			tx, ty := freesAt(x), freesAt(y)
-			if tx.IsZero() != ty.IsZero() { // one that does not say goes last
-				return ifElse(tx.IsZero(), 1, -1)
-			}
-
-			return tx.Compare(ty)
-		}
-	}
-
-	return nil
-}
-
-// accountsUsed is when a session last ran on each account, by its agent and the
-// name Usage gives it: the profile it runs in (profileOf), its agent's
-// default's for none.
-func (m *Model) accountsUsed() map[[2]string]time.Time {
-	out := map[[2]string]time.Time{}
-
-	for i := range m.sessions {
-		s := &m.sessions[i]
-		if s.Conversation == nil {
-			continue
-		}
-
-		agent := s.Conversation.Agent
-		key := [2]string{agent, cmp.Or(m.profileOf(s), m.st.ProfileName(agent, nil, "default"))}
-
-		if s.Updated.After(out[key]) {
-			out[key] = s.Updated
-		}
-	}
-
-	return out
+	return tx.Compare(ty)
 }
 
 // freesAt is when a's fullest limit (Peak) resets, the soonest of those as
@@ -923,45 +737,6 @@ func freesAt(a proto.Account) time.Time {
 	}
 
 	return at
-}
-
-// sortMenu picks usage_sort: the header's sort button and s.
-func (v *usageView) sortMenu(m *Model, x, y int) tea.Cmd {
-	return m.menuOf(sortItems(m), x, y)
-}
-
-// sortItems are usage_sort's orders as menu items, the one in use checked,
-// ↑ after it reversed. Picked again, a sort turns around; the profiles' own
-// order stays as it is.
-func sortItems(m *Model) []item {
-	order, reversed := m.usageOrder()
-	items := make([]item, len(usageSorts))
-
-	for i, s := range usageSorts {
-		on := order == s.value
-		label, value := checked(on, s.label), s.value
-
-		if on && s.word != "" {
-			label += ifElse(reversed, " ↑", "")
-			value = ifElse(reversed, s.value, "-"+s.value)
-		}
-
-		items[i] = item{label: label, run: func(m *Model) tea.Cmd { return m.setSort(value) }}
-	}
-
-	return items
-}
-
-// setSort makes usage_sort order, the cursor staying on its account.
-func (m *Model) setSort(order string) tea.Cmd {
-	r := m.us.selected(m)
-	cmd := m.setSettings(map[string]any{"usage_sort": order})
-
-	if r != nil {
-		m.us.selectAccount(m, r.acct)
-	}
-
-	return cmd
 }
 
 // toggleAuto flips profile_switch between "auto" and "notify".
@@ -1006,19 +781,8 @@ func (v *usageView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		v.move(m, n, n, h)
 	case "enter", "space":
 		return v.use(m, v.selected(m))
-	case "alt+up", "alt+down":
-		return v.shift(m, map[bool]int{true: -1, false: 1}[k.String() == "alt+up"])
-	case "alt+shift+up", "alt+shift+down":
-		return v.shiftAgent(m, map[bool]int{true: -1, false: 1}[k.String() == "alt+shift+up"])
-	case "R", "f2":
-		if r := v.selected(m); r != nil {
-			return m.renameProfile(r.acct)
-		}
-
 	case "a":
 		return m.toggleAuto()
-	case "s":
-		return v.sortMenu(m, 0, h/2)
 	case "r", "ctrl+r":
 		return refreshUsage()
 	case "m":
@@ -1033,20 +797,12 @@ func (v *usageView) items(m *Model) []item {
 
 	if r := v.selected(m); r != nil {
 		if !r.solo && !m.active(r.acct) {
-			items = append(items, item{label: "Use " + r.acct.Name + " for New Sessions", hint: "⏎", run: func(m *Model) tea.Cmd { return m.useProfile(r.acct) }})
+			items = append(items, item{label: "Use " + r.acct.Name + " for New Sessions", hint: "⏎", run: func(m *Model) tea.Cmd { return m.useProfile(r.acct) }}, separator())
 		}
-
-		items = append(items,
-			item{label: "Rename Profile…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameProfile(r.acct) }},
-			separator())
 	}
 
-	items = append(items,
-		item{label: checked(m.st.Settings.Switch == "auto", "Switch Profiles Automatically"), hint: "a", run: (*Model).toggleAuto},
-		separator())
-	items = append(items, sortItems(m)...)
-
 	return append(items,
+		item{label: checked(m.st.Settings.Switch == "auto", "Switch Profiles Automatically"), hint: "a", run: (*Model).toggleAuto},
 		separator(),
 		item{label: "Refresh", hint: "r", run: func(*Model) tea.Cmd { return refreshUsage() }})
 }
@@ -1066,228 +822,7 @@ func (v *usageView) mouse(m *Model, msg tea.MouseMsg, _, y int) tea.Cmd {
 		if mo.Button == tea.MouseRight {
 			return m.menuOf(v.items(m), mo.X, mo.Y)
 		}
-
-		// An account drags among its agent's by any of its rows, an agent's
-		// only account its agent among the agents; sorted (usage_sort), the order
-		// is the sort's.
-		switch {
-		case mo.Button != tea.MouseLeft || i < 0 || rows[i].inert() || m.usageSorted():
-		case rows[i].solo:
-			m.drag = &drag{kind: dragAgent, col: slices.Index(usageAgents(m.usage.Accounts), rows[i].acct.Agent), slot: -1, y0: mo.Y}
-		default:
-			m.drag = &drag{kind: dragProfile, col: m.accountAt(rows[i].acct.Agent, rows[i].acct.Env), slot: -1, y0: mo.Y}
-		}
 	}
 
 	return nil
-}
-
-// dragTo marks where the dragged account or agent would land, a hairline
-// before or past the one whose place it takes (dropSlots), and
-// the release moves it there. Let go anywhere else it stays.
-func (v *usageView) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
-	if y != d.y0 {
-		d.moved = true
-	}
-
-	if d.moved {
-		d.slot = v.dropOn(m, d, v.rows(m))
-	}
-
-	if !release {
-		return nil
-	}
-
-	m.drag = nil
-
-	switch {
-	case d.slot < 0:
-		return nil
-	case d.kind == dragAgent:
-		return m.reorderAgent(d.col, d.slot)
-	}
-
-	return m.reorderProfile(d.col, d.slot)
-}
-
-// dropOn is the account whose place drag d takes with the pointer over one of
-// its rows: one of the dragged one's agent, not itself; dragging an agent,
-// the agent of the row, not itself. Over a heading or a blank it keeps the
-// last; -1 for none.
-func (v *usageView) dropOn(m *Model, d *drag, rows []usRow) int {
-	y := m.hoverRow(viewUsage)
-	if y < 0 || d.col >= len(m.usage.Accounts) {
-		return -1
-	}
-
-	i := v.l.top + y
-
-	switch {
-	case i >= len(rows):
-		return -1
-	case rows[i].inert():
-		return d.slot
-	case d.kind == dragAgent:
-		to := slices.Index(usageAgents(m.usage.Accounts), rows[i].acct.Agent)
-		return ifElse(to == d.col, -1, to)
-	}
-
-	to := m.accountAt(rows[i].acct.Agent, rows[i].acct.Env)
-	if to < 0 || to == d.col || m.usage.Accounts[to].Agent != m.usage.Accounts[d.col].Agent {
-		return -1
-	}
-
-	return to
-}
-
-// dropSlots are the rows a drop mark goes before while an account or an
-// agent drags: before the first row of the one whose place it takes moving
-// up, past its last moving down; none with no drop.
-func (v *usageView) dropSlots(m *Model, rows []usRow) []int {
-	d := m.drag
-
-	var on func(usRow) bool
-
-	switch {
-	case d == nil || d.slot < 0:
-		return nil
-	case d.kind == dragAgent && d.slot < len(usageAgents(m.usage.Accounts)):
-		agent := usageAgents(m.usage.Accounts)[d.slot]
-		on = func(r usRow) bool { return r.acct.Agent == agent }
-
-	case d.kind == dragProfile && d.slot < len(m.usage.Accounts):
-		to := m.usage.Accounts[d.slot]
-		on = func(r usRow) bool { return sameAccount(r.acct, to) }
-
-	default:
-		return nil
-	}
-
-	var out []int
-
-	first, last := -1, -1
-	flush := func() {
-		if first >= 0 {
-			out = append(out, ifElse(d.slot < d.col, first, last+1))
-		}
-
-		first, last = -1, -1
-	}
-
-	for i, r := range rows {
-		switch {
-		case r.inert(): // the rules between its accounts keep one mark
-		case on(r):
-			first, last = ifElse(first < 0, i, first), i
-		default:
-			flush()
-		}
-	}
-
-	flush()
-
-	return out
-}
-
-// shift moves the selected account d places among its agent's, an agent's
-// only account its agent among the agents: alt+↑↓'s half of the drag.
-func (v *usageView) shift(m *Model, d int) tea.Cmd {
-	r := v.selected(m)
-	if r == nil || m.usageSorted() {
-		return nil
-	}
-
-	if r.solo { // nothing to move among: the row is its agent's
-		return v.shiftAgent(m, d)
-	}
-
-	from := m.accountAt(r.acct.Agent, r.acct.Env)
-	to := from + d
-
-	if from < 0 || to < 0 || to >= len(m.usage.Accounts) || m.usage.Accounts[to].Agent != r.acct.Agent {
-		return nil
-	}
-
-	return m.reorderProfile(from, to)
-}
-
-// reorderProfile puts account from where account to is in Usage.Accounts, both
-// of one agent, here at once and in state.json's profile_order; the moved
-// account stays selected.
-func (m *Model) reorderProfile(from, to int) tea.Cmd {
-	a := m.usage.Accounts[from]
-	rest := slices.Delete(slices.Clone(m.usage.Accounts), from, from+1)
-	m.usage.Accounts = slices.Insert(rest, to, a)
-
-	var order [][]string
-
-	for _, b := range m.usage.Accounts {
-		if b.Agent == a.Agent {
-			order = append(order, b.Env)
-		}
-	}
-
-	m.us.selectAccount(m, a)
-
-	return do("state.set", map[string]any{"profile_order": map[string][][]string{a.Agent: order}})
-}
-
-// shiftAgent moves the selected account's agent d places among the agents:
-// alt+shift+↑↓, as dragging an only account's row moves it.
-func (v *usageView) shiftAgent(m *Model, d int) tea.Cmd {
-	r := v.selected(m)
-	if r == nil || m.usageSorted() {
-		return nil
-	}
-
-	agents := usageAgents(m.usage.Accounts)
-	from := slices.Index(agents, r.acct.Agent)
-
-	if to := from + d; from >= 0 && to >= 0 && to < len(agents) {
-		return m.reorderAgent(from, to)
-	}
-
-	return nil
-}
-
-// usageAgents are the agents of accounts, in their order.
-func usageAgents(accounts []proto.Account) []string {
-	var out []string
-
-	for _, a := range accounts {
-		if !slices.Contains(out, a.Agent) {
-			out = append(out, a.Agent)
-		}
-	}
-
-	return out
-}
-
-// reorderAgent puts agent from where agent to is among usageAgents, its
-// accounts with it, here at once and in state.json's agent_order; the
-// selected account stays selected.
-func (m *Model) reorderAgent(from, to int) tea.Cmd {
-	agents := usageAgents(m.usage.Accounts)
-	agent := agents[from]
-	agents = slices.Insert(slices.Delete(agents, from, from+1), to, agent)
-	sel := m.us.selected(m)
-
-	m.usage.Accounts = slices.Clone(m.usage.Accounts)
-	slices.SortStableFunc(m.usage.Accounts, func(x, y proto.Account) int {
-		return slices.Index(agents, x.Agent) - slices.Index(agents, y.Agent)
-	})
-
-	if sel != nil {
-		m.us.selectAccount(m, sel.acct)
-	}
-
-	return do("state.set", map[string]any{"agent_order": agents})
-}
-
-// selectAccount puts the cursor on account a's first row.
-func (v *usageView) selectAccount(m *Model, a proto.Account) {
-	if i := slices.IndexFunc(v.rows(m), func(r usRow) bool { return !r.inert() && sameAccount(r.acct, a) }); i >= 0 {
-		v.l.sel = i
-		v.l.snap(m.bodyH(viewUsage))
-	}
 }
