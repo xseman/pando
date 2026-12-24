@@ -174,11 +174,9 @@ func TestScreenEventFetchesEveryGroup(t *testing.T) {
 
 // TestGroupHoverFrame: in a split the group under the pointer is framed
 // thin, the focused one keeping its heavy frame, the corners they share
-// joining the two;
-// group_hover = false frames none.
+// joining the two.
 func TestGroupHoverFrame(t *testing.T) {
 	m := groupsModel(t)
-	m.st.Settings.GroupHov = true
 	press(m, `ctrl+\`) // .env on the right, with the keyboard
 
 	ps := m.grid.leaves()
@@ -202,13 +200,6 @@ func TestGroupHoverFrame(t *testing.T) {
 
 	checkWidths(t, m)
 
-	m.st.Settings.GroupHov = false
-
-	if c := corners(); strings.ContainsAny(c, "┌└") {
-		t.Fatalf("group_hover = false still frames the hovered group: %q", c)
-	}
-
-	m.st.Settings.GroupHov = true
 	m.Update(tea.MouseMotionMsg{X: r.x + 2, Y: r.y + 5})
 
 	if c := corners(); strings.ContainsAny(c, "┌└") {
@@ -264,18 +255,6 @@ func TestGroupFrame(t *testing.T) {
 	}
 
 	press(m, "ctrl+`")
-
-	m.st.Settings.Borders = true
-	m.resize()
-
-	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "┗━") {
-		t.Fatalf("the screen's frame closes the group's:\n%s", v)
-	}
-
-	checkWidths(t, m)
-
-	m.st.Settings.Borders = false
-	m.resize()
 
 	click(m, l.x+5, l.y+5, tea.MouseLeft)
 
@@ -567,7 +546,7 @@ func TestGroupsRestore(t *testing.T) {
 		t.Fatalf("restored: %d groups, front %q", len(ps), m.pv.path)
 	}
 
-	m.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 40})
 
 	if m.tiled() || m.mainW() != m.area().w {
 		t.Fatalf("too narrow for two: the focused group alone, %d of %d", m.mainW(), m.area().w)
@@ -860,7 +839,7 @@ func TestSplitSessions(t *testing.T) {
 // as a tab held off its strip: onto an edge it opens in a new group there.
 func TestDragFileFromExplorer(t *testing.T) {
 	m := groupsModel(t)
-	x, top := m.colRect(m.colOf(viewFiles)).x+4, m.bodyTop(viewFiles) // row 0 is src, row 1 README.md
+	x, top := m.sideRect().x+4, m.bodyTop(viewFiles) // row 0 is src, row 1 README.md
 	a := m.area()
 
 	m.Update(tea.MouseClickMsg{X: x, Y: top + 1, Button: tea.MouseLeft})
@@ -890,10 +869,10 @@ func TestDragSessionFromSpaces(t *testing.T) {
 	m := groupsModel(t)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	other := addProject(t, m, "dev", "s9")
-	m.focus = m.colOf(viewFiles)
+	m.side, m.focus = viewFiles, onSide
 	showView(m, viewAgents) // Spaces in Explorer's place
 
-	x, top := m.colRect(m.colOf(viewAgents)).x+4, m.bodyTop(viewAgents)
+	x, top := m.sideRect().x+4, m.bodyTop(viewAgents)
 	a := m.area()
 	o := slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "s9" })
 
@@ -960,10 +939,10 @@ func TestDragSessionOntoSession(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex"}, Status: "idle"})
 	fire(m, m.switchSession("s2"))
 	fire(m, m.switchSession("s1"))
-	m.focus = m.colOf(viewFiles)
+	m.side, m.focus = viewFiles, onSide
 	showView(m, viewAgents) // Spaces in Explorer's place
 
-	x, top, a := m.colRect(m.colOf(viewAgents)).x+4, m.bodyTop(viewAgents), m.area()
+	x, top, a := m.sideRect().x+4, m.bodyTop(viewAgents), m.area()
 	o := slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "s2" })
 
 	m.Update(tea.MouseClickMsg{X: x, Y: top + o, Button: tea.MouseLeft})
@@ -980,7 +959,7 @@ func TestDragSessionOntoSession(t *testing.T) {
 	}
 
 	// Into a group showing a session it has no tab for: both keep one.
-	m.focus = m.colOf(viewAgents) // the session has the keyboard, and ctrl+\ is its own
+	m.side, m.focus = viewAgents, onSide // the session has the keyboard, and ctrl+\ is its own
 	press(m, `ctrl+\`)
 
 	ps := m.grid.leaves()

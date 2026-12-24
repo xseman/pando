@@ -554,16 +554,15 @@ func TestDimPiecesCells(t *testing.T) {
 	m := benchModel(t)
 	session := func() {}
 	file := func() { openApp(t, m) }
-	borderless := func() { m.st.Settings.Borders = false }
 
-	for _, setUp := range []func(){session, file, borderless} {
+	for _, setUp := range []func(){session, file} {
 		setUp()
 
 		m.frame = nil
 		_ = m.View()
 
 		cs, c := m.layout()
-		m.frame = &frame{m.cols(), cs, c}
+		m.frame = &frame{cs, c}
 		b := m.bord()
 
 		plain, top, bot := m.baseFrame(cs, c, b, nil)

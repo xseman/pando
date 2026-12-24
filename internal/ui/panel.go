@@ -11,8 +11,7 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// The panel, VS Code's: tabs for the Terminal and the Problems, under the
-// editor or as one tab of a sidebar, which takes them both with it.
+// The panel under the editor, VS Code's: tabs for the Terminal and the Problems.
 // The Terminal's shells are a select in its strip, VS Code's, a + before it.
 
 // panelTab is one of the panel's tabs.
@@ -123,22 +122,18 @@ func (m *Model) panelTabAt(x, x0, w int) (panelTab, bool) {
 	return 0, false
 }
 
-// showPanel opens the panel on tab, where it is docked, with the keyboard
-// in it; the Terminal starts a shell if it has none.
+// showPanel opens the panel on tab with the keyboard in it; the Terminal
+// starts a shell if it has none.
 func (m *Model) showPanel(tab panelTab) tea.Cmd {
 	m.ptab = tab
 
 	var cmds []tea.Cmd
 
 	if !m.termOpen() {
-		cmds = append(cmds, m.setTermOpen(true, nil))
+		cmds = append(cmds, m.setTermOpen(true))
 	}
 
-	if m.termPos() == "bottom" {
-		m.focus = onPanel
-	} else {
-		cmds = append(cmds, m.showView(viewTerm))
-	}
+	m.focus = onPanel
 
 	if tab == ptTerm {
 		cmds = append(cmds, m.startTerm())
@@ -147,25 +142,18 @@ func (m *Model) showPanel(tab panelTab) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// panelStripClick is left click mo at cell x of the bottom panel's strip, w
+// panelStripClick is a left click at cell x of the bottom panel's strip, w
 // wide: a button runs, a tab shows.
-func (m *Model) panelStripClick(x, w int, mo tea.Mouse) tea.Cmd {
+func (m *Model) panelStripClick(x, w int) tea.Cmd {
 	if a, ok := hit(m.termButtons(), x); ok {
 		return a.run(m)
 	}
 
 	if tab, ok := m.panelTabAt(x, panelTabX, w); ok {
-		return m.pressPanelTab(tab, mo)
+		return m.pickPanelTab(tab)
 	}
 
 	return nil
-}
-
-// pressPanelTab shows tab on left click mo; dragged from there, it carries
-// the whole panel.
-func (m *Model) pressPanelTab(tab panelTab, mo tea.Mouse) tea.Cmd {
-	m.drag = &drag{kind: dragTab, v: viewTerm, x0: mo.X, y0: mo.Y}
-	return m.pickPanelTab(tab)
 }
 
 // pickPanelTab shows tab, a click on its label: the Terminal's shell, or
@@ -225,17 +213,14 @@ func (m *Model) termPick() tea.Cmd {
 // panelOrigin is the screen cell of the panel body's top left, and its size;
 // ok is false while the panel is not shown.
 func (m *Model) panelOrigin() (x, y, w, h int, ok bool) {
-	if n := m.termRows(); n > 0 {
-		return m.area().x, m.areaH() + m.panelTop(), m.area().w, n - m.panelTop(), true
-	}
-
-	if !m.shown(viewTerm) {
+	n := m.termRows()
+	if n == 0 {
 		return 0, 0, 0, 0, false
 	}
 
-	rc := m.panelRect()
+	a := m.area()
 
-	return rc.x, m.bodyTop(viewTerm) + termStripH, rc.w, m.bodyH(viewTerm) - termStripH, true
+	return a.x, a.h + m.panelTop(), a.w, n - m.panelTop(), true
 }
 
 // panelHover is the panel body's cell under the mouse; ok is false while it
@@ -307,8 +292,7 @@ func (m *Model) panelKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// panelMenu is the strip's ⋮: what the tab offers, then where the panel
-// goes.
+// panelMenu is the strip's ⋮: what the tab offers, then the panel.
 func (m *Model) panelMenu() tea.Cmd {
 	var tab []item
 

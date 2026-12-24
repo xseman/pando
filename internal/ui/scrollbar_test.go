@@ -362,8 +362,7 @@ func TestSourceControlScrollbar(t *testing.T) {
 	press(m, "ctrl+shift+g")
 	checkWidths(t, m)
 
-	i := m.colOf(viewGit)
-	x := m.colRect(i).x + m.colRect(i).w - 1 // the bar's column
+	x := m.sideRect().x + m.sideRect().w - 1 // the bar's column
 	top := m.bodyTop(viewGit)
 
 	ch := m.scm.paneH(m)
@@ -438,8 +437,7 @@ func TestExplorerScrollbar(t *testing.T) {
 	m.ex.setRoot(m, m.ws)
 	press(m, "ctrl+shift+e")
 
-	i := m.colOf(viewFiles)
-	x := m.colRect(i).x + m.colRect(i).w - 1
+	x := m.sideRect().x + m.sideRect().w - 1
 	y0 := m.bodyTop(viewFiles)
 
 	b, ok := m.listBar(viewFiles, 0)

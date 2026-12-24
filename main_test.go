@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -70,9 +69,9 @@ func TestE2E(t *testing.T) {
 	}
 
 	mustWrite(t, filepath.Join(repo, "README.md"), "# e2e changed\n")
-	// Pin the defaults that depend on installed fonts or move click targets,
-	// and give the session picker a harness that is installed everywhere.
-	mustWrite(t, filepath.Join(tmp, "cfg", "config.toml"), "icons = \"ascii\"\npanel_borders = false\nright = []\n\n[agents]\ne2e = [\"sh\"]\n")
+	// Pin the default that depends on installed fonts, and give the session
+	// picker a harness that is installed everywhere.
+	mustWrite(t, filepath.Join(tmp, "cfg", "config.toml"), "icons = \"ascii\"\n\n[agents]\ne2e = [\"sh\"]\n")
 
 	env := []string{
 		"PANDO_TEST_MAIN=1", "PANDO_RUNTIME_DIR=" + run, "PANDO_CONFIG_DIR=" + filepath.Join(tmp, "cfg"),
@@ -147,6 +146,8 @@ func TestE2E(t *testing.T) {
 		time.Sleep(150 * time.Millisecond)
 	}
 
+	wait("Sessions")
+	send("\x1be") // alt+e: the files
 	wait("README.md")
 	wait("M")           // git decoration arrives asynchronously
 	send("\x1b[103;6u") // ⌃⇧g, as the kitty keyboard protocol sends it
@@ -164,57 +165,17 @@ func TestE2E(t *testing.T) {
 		t.Fatalf("commit missing: %s", out)
 	}
 
-	// The Sessions chip on the left column's activity bar, its top row, the
-	// third of Files, Git, Sessions, Search and Machines, cut to initials at
-	// this width: the SGR column and row of its label's first cell, both
-	// counted from 1.
-	chip := func() string {
-		t.Helper()
-
-		top, _, _ := strings.Cut(screen(), "\n")
-		bar, n := []rune(top), 0
-
-		for i, r := range bar {
-			if r != ' ' && (i == 0 || bar[i-1] == ' ') {
-				n++
-			}
-
-			if n == 3 {
-				return strconv.Itoa(i+1) + ";1"
-			}
-		}
-
-		t.Fatalf("no activity bar:\n%s", screen())
-
-		return ""
-	}
-
-	at := chip()
-	send("\x1b[<0;" + at + "M\x1b[<0;" + at + "m")
-	send("n") // a new session asks which harness: sh, as e2e
+	send("\x1b")       // esc: back, Sessions in the panel
+	send("\x1b[48;5u") // ⌃0: the keyboard to it
+	send("n")          // a new session asks which harness: sh, as e2e
 	wait("e2e")
 	send("e2e\r")
 	wait("pando$")
 	send("echo E2E_$((40+2)) Upper\r")
 	wait("E2E_42 Upper")
 
-	// Right click the Sessions chip and move it right.
-	at = chip()
-	send("\x1b[<2;" + at + "M\x1b[<2;" + at + "m")
-	wait("Move to Right Sidebar")
-	send("\r")
-
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		if lines := strings.Split(screen(), "\n"); len(lines) > 0 && strings.HasSuffix(strings.TrimRight(lines[0], " "), "SESSIONS") {
-			break
-		}
-
-		if time.Now().After(deadline) {
-			t.Fatalf("Spaces did not move to the right sidebar:\n%s", screen())
-		}
-	}
-
-	send("\x10")                  // ctrl+p quick open, focus is on the right sidebar
+	send("\x1b[48;5u")
+	send("\x10")                  // ctrl+p quick open, from the panel
 	wait("Files  Sessions  Text") // quick open's tabs
 	send("a.go\r")
 	wait("package a")

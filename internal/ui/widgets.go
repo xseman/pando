@@ -1351,9 +1351,8 @@ const recentGroup = "recently opened"
 type modal struct {
 	title     string
 	items     []item
-	build     func(m *Model) []item  // rebuilds items after run when keep is set
-	back      func(m *Model) tea.Cmd // a submenu's way back to its parent: ← and its first row
-	disp      []item                 // rows as shown: filtered, ranked, grouped in tree mode
+	build     func(m *Model) []item // rebuilds items after run when keep is set
+	disp      []item                // rows as shown: filtered, ranked, grouped in tree mode
 	input     textBox
 	filter    bool
 	lineQuery bool // a trailing ":12:5" is a position, not part of the match
@@ -3071,10 +3070,6 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			m.modal = nil
 		case s == "y" && md.copies != "":
 			return setClipboard(md.copies, "copied the error")
-		case (s == "left" || s == "h" || s == "backspace") && md.back != nil:
-			return md.back(m)
-		case (s == "right" || s == "l") && md.l.sel >= 0 && md.l.sel < len(md.disp) && md.disp[md.l.sel].hint == "›": // into a submenu
-			return md.choose(m, md.l.sel)
 		}
 
 		return nil

@@ -32,36 +32,35 @@ typed text: `unspill` makes it an esc again and drops the text.
 
 T: also in a terminal; the rest are the shell's there.
 
-| Key                                                    | Action                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------- |
-| `ctrl+]` T                                             | cycle focus: left sidebar, each editor group, panel, …  |
-| `ctrl+shift+p` T, `F1`                                 | quick open's Actions; `ctrl+shift+p` over any modal too |
-| `F10`                                                  | Manage menu (⚙): palette, settings, keys, categories    |
-| `alt+e` `alt+g` T                                      | the files, the changes; again or `esc`: back            |
-| `ctrl+shift+e` `ctrl+shift+g` `ctrl+shift+f` T         | Explorer, Source Control, Search, to stay               |
-| ``ctrl+` `` T, `ctrl+j`                                | toggle the bottom panel                                 |
-| ``ctrl+shift+` `` T                                    | new shell in the panel                                  |
-| `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                             |
-| `ctrl+b` T, `ctrl+,` T                                 | hide the sidebars, Settings                             |
-| `ctrl+0` T, `ctrl+1`…`ctrl+9` T                        | focus sidebar, editor group N                           |
-| `ctrl+\`                                               | split: the active tab into a new group on the right     |
-| `alt+t` T                                              | quick open's Sessions (`@idle`, `!claude` narrow)       |
-| `alt+a` T                                              | the next session waiting on you: blocked, failed, done  |
-| `alt+n` T                                              | new tab: a file, a session of the space, new or resumed |
-| `alt+s` T                                              | new session in the space in view                        |
-| `ctrl+pgup` `ctrl+pgdn` T, `ctrl+shift+tab` `ctrl+tab` | previous, next editor                                   |
-| `alt+1`…`alt+9` T                                      | editor N                                                |
-| `ctrl+shift+pgup` `ctrl+shift+pgdn` T                  | move the tab: editor, session tab, shell                |
-| `ctrl+p` T                                             | quick open; `tab` next tab, `:` line, `@`, `>` commands |
-| `ctrl+n`, `ctrl+s`                                     | new untitled file, save                                 |
-| `ctrl+enter`                                           | commit                                                  |
-| `ctrl+g`, `ctrl+shift+o`                               | go to line, symbol                                      |
-| `alt+F5` `shift+alt+F5`                                | next, previous change of the diff or file shown         |
-| `alt+F3` `shift+alt+F3`                                | a file's next, previous change in the quick diff        |
-| `F8` `shift+F8`, `ctrl+shift+m`                        | next, previous problem; the Problems list               |
-| `ctrl+shift+v`, `alt+v` (in a file)                    | rendered Markdown, side by side                         |
-| `ctrl+alt+-` `ctrl+-` `alt+,` `super+←`                | back through visited editors                            |
-| `ctrl+shift+-` `alt+.` `super+→`                       | forward                                                 |
+| Key                                                    | Action                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------- |
+| `ctrl+]` T                                             | cycle focus: the left panel, each editor group, Terminal |
+| `ctrl+shift+p` T, `F1`                                 | quick open's Actions; `ctrl+shift+p` over any modal too  |
+| `alt+e` `alt+g` T, `ctrl+shift+e` `ctrl+shift+g`       | the files, the changes; again or `esc`: back             |
+| `ctrl+shift+f` T                                       | a search in the place of the files; `esc`: back to them  |
+| ``ctrl+` `` T, `ctrl+j`                                | toggle the bottom panel                                  |
+| ``ctrl+shift+` `` T                                    | new shell in the panel                                   |
+| `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                              |
+| `ctrl+b` T, `ctrl+,` T                                 | hide the left panel, Settings                            |
+| `ctrl+0` T, `ctrl+1`…`ctrl+9` T                        | focus the left panel, editor group N                     |
+| `ctrl+\`                                               | split: the active tab into a new group on the right      |
+| `alt+t` T                                              | quick open's Sessions (`@idle`, `!claude` narrow)        |
+| `alt+a` T                                              | the next session waiting on you: blocked, failed, done   |
+| `alt+n` T                                              | new tab: a file, a session of the space, new or resumed  |
+| `alt+s` T                                              | new session in the space in view                         |
+| `ctrl+pgup` `ctrl+pgdn` T, `ctrl+shift+tab` `ctrl+tab` | previous, next editor                                    |
+| `alt+1`…`alt+9` T                                      | editor N                                                 |
+| `ctrl+shift+pgup` `ctrl+shift+pgdn` T                  | move the tab: editor, session tab, shell                 |
+| `ctrl+p` T                                             | quick open; `tab` next tab, `:` line, `@`, `>` commands  |
+| `ctrl+n`, `ctrl+s`                                     | new untitled file, save                                  |
+| `ctrl+enter`                                           | commit                                                   |
+| `ctrl+g`, `ctrl+shift+o`                               | go to line, symbol                                       |
+| `alt+F5` `shift+alt+F5`                                | next, previous change of the diff or file shown          |
+| `alt+F3` `shift+alt+F3`                                | a file's next, previous change in the quick diff         |
+| `F8` `shift+F8`, `ctrl+shift+m`                        | next, previous problem; the Problems list                |
+| `ctrl+shift+v`, `alt+v` (in a file)                    | rendered Markdown, side by side                          |
+| `ctrl+alt+-` `ctrl+-` `alt+,` `super+←`                | back through visited editors                             |
+| `ctrl+shift+-` `alt+.` `super+→`                       | forward                                                  |
 
 The empty editor area (the welcome text) focused: `n` new session, `w` new
 worktree, `a` add project, `ctrl+n` new file, `q` close pando; in a split
@@ -76,7 +75,7 @@ worktree, `a` add project, `ctrl+n` new file, `q` close pando; in a split
 - `ctrl+f`: filter (`⏎` keeps it, `esc` clears); in Sessions `/` too, and
   `⏎` opens the row found
 - `tab`: focus main
-- `b`, `<` `>`: hide this column, narrow or widen it
+- `b`, `<` `>`: hide the panel, narrow or widen it
 - `,`, `?`: settings, help
 - `esc`: back where `alt+e` or `alt+g` came from, else the main area
 - `q`: close pando, asking first (sessions keep running)

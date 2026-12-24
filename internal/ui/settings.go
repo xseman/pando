@@ -24,18 +24,11 @@ type setting struct {
 }
 
 // checkbox is a setting that is on or off, written as key.
-func checkbox(section, group, label, key string, get func(s *Model) bool, then ...func(m *Model) tea.Cmd) setting {
+func checkbox(section, group, label, key string, get func(m *Model) bool) setting {
 	return setting{
 		section: section, group: group, label: label,
 		get: func(m *Model) string { return onOff(get(m)) },
-		set: func(m *Model, v string) tea.Cmd {
-			cmds := []tea.Cmd{m.setSettings(map[string]any{key: v == "on"})}
-			for _, f := range then {
-				cmds = append(cmds, f(m))
-			}
-
-			return tea.Batch(cmds...)
-		},
+		set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{key: v == "on"}) },
 	}
 }
 
@@ -54,7 +47,6 @@ func settingsTable() []setting {
 	pick := func(ns []int, hint func(int) string, v string) int {
 		return ns[max(slices.Index(ints(ns, hint), v), 0)]
 	}
-	screen := func(m *Model) tea.Cmd { return m.fetchScreen() }
 
 	return []setting{
 		{
@@ -62,8 +54,6 @@ func settingsTable() []setting {
 			get: func(m *Model) string { return cmp.Or(m.st.Settings.Theme, "vscode") },
 			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"color_theme": v}) },
 		},
-		checkbox("Appearance", "Window", "Panel borders", "panel_borders", func(m *Model) bool { return m.st.Settings.Borders }, screen),
-		checkbox("Appearance", "Window", "Frame group on hover", "group_hover", func(m *Model) bool { return m.st.Settings.GroupHov }),
 
 		checkbox("Files", "Tree", "Hidden files", "hidden", func(m *Model) bool { return m.st.Settings.Hidden }),
 		checkbox("Files", "Editor", "Word wrap", "word_wrap", func(m *Model) bool { return m.st.Settings.Wrap }),
@@ -82,7 +72,6 @@ func settingsTable() []setting {
 				return m.setSettings(map[string]any{"markdown_width": pick(mdWidths, mdWidthHint, v)})
 			},
 		},
-		checkbox("Files", "Editor", "Breadcrumbs", "breadcrumbs", func(m *Model) bool { return m.st.Settings.Crumbs }),
 		checkbox("Files", "Language", "Format on save", "format_on_save", func(m *Model) bool { return m.st.Settings.FmtSave }),
 		checkbox("Files", "Language", "Diagnostics", "lsp_diagnostics", func(m *Model) bool { return m.st.Settings.Diags }),
 

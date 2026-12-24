@@ -385,9 +385,6 @@ var (
 	icFiles      = glyph{"folder", "\uea83", "Files"}
 	icGit        = glyph{"code-fork (fa)", "\uf126", "Git"}
 	icSpaces     = glyph{"multiple-windows", "\ueb23", "Sessions"}
-	icTerminal   = glyph{"terminal", "", "Term"}
-	icDot        = glyph{"circle-filled", "\ueabc", "•"}
-	icGear       = glyph{"gear", "", "⚙"}
 	icNewFile    = glyph{"new-file", "", "+f"}
 	icNewDir     = glyph{"new-folder", "", "+d"}
 	icRefresh    = glyph{"refresh", "", "⟳"}
@@ -404,8 +401,6 @@ var (
 	icTwistyD    = glyph{"chevron-down (twistie)", "\ueab4", "▾"}  // an open one's
 	icClose      = glyph{"close", "", "✕"}
 	icMax        = glyph{"screen-full", "\ueb4c", "□"}
-	icSideL      = glyph{"layout-sidebar-left", "\uebf3", "◧"}  // shows the left sidebar folded away
-	icSideR      = glyph{"layout-sidebar-right", "\uebf4", "◨"} // shows the right one
 	icRestore    = glyph{"screen-normal", "\ueb4d", "❐"}
 	icBranch     = glyph{"git-branch (dev)", "\ue725", "⎇"}
 	icPublish    = glyph{"cloud-upload", "\ueac3", "☁"}
@@ -447,10 +442,10 @@ var (
 	icRemote     = glyph{"remote", "\ueb3a", "@"}   // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "%"}
 	allGlyphs    = []glyph{
-		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
-		icAdd, icRemove, icDiscard, icWorktree, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
+		icFiles, icGit, icSpaces, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
+		icAdd, icRemove, icDiscard, icWorktree, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icPreview, icSource,
-		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
+		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll,
 		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icFlag, icRemote, icWrap, icBell, icBellDot, icUsage,
 	}
 )
@@ -461,9 +456,9 @@ var (
 	icBellDot = glyph{"bell-dot", "\ueb9a", "!"}
 )
 
-// viewIcon is a view's tab and rail icon.
+// viewIcon is a view's tab icon.
 func viewIcon(v view) glyph {
-	return []glyph{icFiles, icGit, icSpaces, icSearch, icTerminal}[v]
+	return []glyph{icSpaces, icFiles, icGit, icSearch}[v]
 }
 
 // Doctor lists every UI glyph with its codepoint and the installed font that

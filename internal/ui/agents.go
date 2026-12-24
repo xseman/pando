@@ -1240,7 +1240,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	a.l.sel = min(a.l.sel, len(rows)-1)
 	a.l.top = max(min(a.l.top, n-h), 0)
 
-	hover, mx := m.hoverRow(viewAgents), m.mouseCol(viewAgents)
+	hover, mx := m.hoverRow(viewAgents), m.mouseCol()
 	a.l.bar = m.barState("list:agents")
 	every := m.mainSessions() // their tabs too, which roll up
 
@@ -3106,7 +3106,7 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			return a.menu(m, mo.X, mo.Y)
 		}
 
-		w := m.bodyW(viewAgents)
+		w := m.bodyW()
 		if len(rows) > h {
 			w-- // the scrollbar takes the last column, as lines draws it
 		}
@@ -4218,7 +4218,7 @@ func (m *Model) sessionButtons() []rowAction {
 		tip = "Close"
 	}
 
-	acts := append(append(m.sideToggle(1), m.maxAct()...), rowAction{g: icClose, tip: tip, run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(m.sess), m.hideSession()) }})
+	acts := append(m.maxAct(), rowAction{g: icClose, tip: tip, run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(m.sess), m.hideSession()) }})
 	layoutRight(acts, m.mainW(), 2)
 
 	return acts
@@ -4270,8 +4270,6 @@ func (m *Model) sessionHint() (string, lipgloss.Style) {
 		return "", plain
 	case m.focus != onMain:
 		return " ^] focus ", dim
-	case m.anyFolded():
-		return " ^] sidebar ", dim
 	}
 
 	return "", plain
@@ -4543,17 +4541,13 @@ func (m *Model) onNewSession(s proto.Session) tea.Cmd {
 			return loadSessions()
 		}
 
-		m.tv.id, m.tv.scroll = s.ID, 0
-		if m.termRows() > 0 {
-			m.focus = onPanel
-			return tea.Batch(m.fetchScreen(), loadSessions())
-		}
+		m.tv.id, m.tv.scroll, m.focus = s.ID, 0, onPanel
+		m.fixFocus() // shut meanwhile
 
-		return tea.Batch(m.showView(viewTerm), loadSessions())
+		return tea.Batch(m.fetchScreen(), loadSessions())
 	}
 
-	m.clock++
-	m.recent[viewAgents] = m.clock
+	m.side = viewAgents
 
 	return tea.Batch(m.openSession(s.ID), loadSessions())
 }
@@ -4579,8 +4573,8 @@ func (m *Model) onNewWorkspace(w proto.Workspace) tea.Cmd {
 // ordinary sessions the daemon respawns, kept out of the Agents tree.
 const termAgent = "terminal"
 
-// termPanel is the Terminal view: shells of their own, with the tab strip the
-// main area has. ⌃` opens it, and it docks and moves like any other view.
+// termPanel is the Terminal: shells of their own under the editor, with a tab
+// strip as the main area has. ⌃` opens it.
 type termPanel struct {
 	term
 	id   string
@@ -4605,21 +4599,9 @@ func (m *Model) termCols() int {
 	return w
 }
 
-// termFocused reports the keyboard in the Terminal, under the editor or in
-// a column, on its Terminal tab: the panel's other tabs are lists.
-func (m *Model) termFocused() bool {
-	if m.ptab != ptTerm {
-		return false
-	}
-
-	if m.focus == onPanel {
-		return true
-	}
-
-	v, ok := m.viewOn(m.focus)
-
-	return m.focus >= 0 && ok && v == viewTerm
-}
+// termFocused reports the keyboard in the panel on its Terminal tab: the
+// other one is a list.
+func (m *Model) termFocused() bool { return m.focus == onPanel && m.ptab == ptTerm }
 
 // termPanelKey sends a key to the Terminal's shell; ⌥z toggles its size to
 // content width instead, as in VS Code.
@@ -4737,20 +4719,15 @@ func (m *Model) clearTerm(id string) tea.Cmd {
 	return m.fetchScreen()
 }
 
-// termBody is the shell's screen: the panel's body past the column of
-// shells.
+// termBody is the size of the shell's screen, the panel's body.
 func (m *Model) termBody() (w, h int) {
-	if n := m.termRows(); n > 0 { // the panel under the editor
-		return max(m.area().w, 1), max(n-m.panelTop(), 1)
-	}
-
-	return max(m.panelRect().w, 1), max(m.bodyH(viewTerm)-termStripH, 1)
+	return max(m.area().w, 1), max(m.termRows()-m.panelTop(), 1)
 }
 
-// fetchTerm asks for the Terminal panel's screen, sized to its column.
+// fetchTerm asks for the Terminal panel's screen, sized to the panel.
 func (m *Model) fetchTerm() tea.Cmd {
 	t := &m.tv
-	if t.id == "" || !m.termShowing() {
+	if t.id == "" || !m.termOpen() {
 		return nil
 	}
 
@@ -4776,15 +4753,6 @@ func (m *Model) fetchTerm() tea.Cmd {
 
 		return screenMsg{p.ID, scr, err, seq}
 	}
-}
-
-// termShowing reports the panel being drawn, in a column or under the editor.
-func (m *Model) termShowing() bool {
-	if m.termRows() > 0 {
-		return true
-	}
-
-	return m.termOpen() && m.shown(viewTerm)
 }
 
 // termPanelLines are the bottom panel: a border, or with panel_borders the
@@ -4819,32 +4787,14 @@ func (m *Model) termPanelLines(w, h int) []string {
 	return append(append(top, m.panelStrip(w, panelTabX, x, sy), m.panelRule(w, panelTabX, x, sy)), m.panelBody(w, h-m.panelTop())...)
 }
 
-// termLines are the panel in a column: its strip, the rule, then the tab's
-// body.
-func (m *Model) termLines(w, h int) []string {
-	x, y := m.panelRect().x, m.barH(m.colOf(viewTerm))
-
-	return append([]string{m.panelStrip(w, panelTabX, x, y), m.panelRule(w, panelTabX, x, y)}, m.panelBody(w, h-termStripH)...)
-}
-
-// panelRect is the room the panel has in its column.
-func (m *Model) panelRect() rect { return m.colRect(m.colOf(viewTerm)) }
-
 // panelTabX is where the panel's tabs start in its strip.
 const panelTabX = 1
 
-// termW is the width of the Terminal's strip: the editor area's, or its column's.
-func (m *Model) termW() int {
-	if m.termRows() > 0 {
-		return m.area().w
-	}
-
-	return m.panelRect().w
-}
+// termW is the width of the Terminal's strip.
+func (m *Model) termW() int { return m.area().w }
 
 // termButtons are the buttons at the right end of the Terminal's strip, shown
-// always as the editor's are: the panel closes, under the editor it maximizes
-// too.
+// always as the editor's are.
 func (m *Model) termButtons() []rowAction {
 	var acts []rowAction
 
@@ -4855,16 +4805,10 @@ func (m *Model) termButtons() []rowAction {
 		}
 	}
 
-	acts = append(acts, rowAction{g: icEllipsis, tip: "More Actions…", run: func(m *Model) tea.Cmd { return m.panelMenu() }})
-
-	if m.termRows() > 0 {
-		acts = append(acts, rowAction{
-			g: ifElse(m.termMax, icRestore, icMax), tip: ifElse(m.termMax, "Restore Panel  ^⇧↓", "Maximize Panel  ^⇧↑"),
-			run: func(m *Model) tea.Cmd { return m.maximizeTerminal(!m.termMax) },
-		})
-	}
-
-	acts = append(acts, rowAction{g: icClose, tip: "Close Terminal  ^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }})
+	acts = append(acts, rowAction{g: icEllipsis, tip: "More Actions…", run: func(m *Model) tea.Cmd { return m.panelMenu() }}, rowAction{
+		g: ifElse(m.termMax, icRestore, icMax), tip: ifElse(m.termMax, "Restore Panel  ^⇧↓", "Maximize Panel  ^⇧↑"),
+		run: func(m *Model) tea.Cmd { return m.maximizeTerminal(!m.termMax) },
+	}, rowAction{g: icClose, tip: "Close Terminal  ^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }})
 
 	layoutRight(acts, m.termW(), 2)
 
@@ -4912,24 +4856,14 @@ func (m *Model) termTabs(w int) []sessTab {
 	return append(tabs, sessTab{x: x, w: 3, label: " + ", plus: true})
 }
 
-// termStripW is the room the tab strip has: the bottom panel keeps its buttons
-// and the space before its tabs, a column its buttons. Rendering and hit tests
-// share it.
-func (m *Model) termStripW() int {
-	if m.termRows() > 0 {
-		return max(m.area().w-1-m.termBtnW(), 1)
-	}
-
-	return max(m.panelRect().w-m.termBtnW(), 1)
-}
+// termStripW is the room the tab strip has beside its buttons and the space
+// before its tabs. Rendering and hit tests share it.
+func (m *Model) termStripW() int { return max(m.area().w-1-m.termBtnW(), 1) }
 
 // focusTerminal opens the terminal when it is shut and puts the keyboard in it.
 func (m *Model) focusTerminal() tea.Cmd {
-	switch {
-	case !m.termOpen():
+	if !m.termOpen() {
 		return m.toggleTerminal()
-	case m.termPos() != "bottom":
-		return m.showView(viewTerm)
 	}
 
 	m.focus = onPanel
@@ -4954,49 +4888,19 @@ func (m *Model) newTerm() tea.Cmd {
 	return m.spawn(m.ws, termAgent, nil, "", nil) // the daemon picks the shell
 }
 
-// toggleTerminal is ⌃`: it opens the terminal where it is docked and focuses
-// it, and closes it when it is already open, wherever the focus is.
+// toggleTerminal is ⌃`: it opens the terminal and focuses it, and closes it
+// when it is already open, wherever the focus is.
 func (m *Model) toggleTerminal() tea.Cmd {
-	if m.termOpen() && m.termPos() != "bottom" && !m.shown(viewTerm) { // behind another tab: to the front
-		return m.showView(viewTerm)
-	}
-
 	if m.termOpen() {
 		m.termMax = false
-		cmd := m.setTermOpen(false, nil)
+		cmd := m.setTermOpen(false)
 		m.fixFocus()
 
 		return tea.Batch(cmd, m.fetchScreen())
 	}
 
-	return tea.Batch(m.showTerminal(), m.startTerm())
-}
-
-// showTerminal opens the panel where it is docked and focuses it, leaving
-// what it shows to the caller: startTerm's shell, or a new one.
-func (m *Model) showTerminal() tea.Cmd {
-	if m.termOpen() {
-		return nil
-	}
-
-	cmd := m.setTermOpen(true, nil)
-	if m.termPos() == "bottom" {
-		m.focus = onPanel
-		return cmd
-	}
-
-	return tea.Batch(cmd, m.showView(viewTerm))
-}
-
-// moveTerminal parks the panel under the editor, or as a tab of the sidebar
-// next to it.
-func (m *Model) moveTerminal(pos string) tea.Cmd {
-	if pos != "bottom" {
-		return m.moveView(viewTerm, b2i(pos == "right"))
-	}
-
-	cmd := m.setTermOpen(true, map[string]any{"terminal_position": pos})
-	m.termMax, m.focus = false, onPanel
+	cmd := m.setTermOpen(true)
+	m.focus = onPanel
 
 	return tea.Batch(cmd, m.startTerm())
 }
@@ -5004,8 +4908,8 @@ func (m *Model) moveTerminal(pos string) tea.Cmd {
 // maximizeTerminal is ⌃⇧↑: the bottom panel takes the whole editor area, and
 // ⌃⇧↓ (or ⌃⇧↑ again) gives it back.
 func (m *Model) maximizeTerminal(on bool) tea.Cmd {
-	if m.termPos() != "bottom" || !m.termOpen() {
-		return flash("the terminal panel is not under the editor", true)
+	if !m.termOpen() {
+		return flash("the terminal is closed", true)
 	}
 
 	m.termMax, m.focus = on, onPanel

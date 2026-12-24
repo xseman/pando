@@ -19,16 +19,16 @@ key(m, k), mouse(m, msg, y) ──▶ the same rows (l.at(y) for a click)
 items(m) ──▶ context menu + command palette
 ```
 
-| View           | Key            | File          | Rows                                                                         |
-| -------------- | -------------- | ------------- | ---------------------------------------------------------------------------- |
-| Explorer       | `ctrl+shift+e` | `explorer.go` | directory tree, git decorations, problems (`probDecoFor`)                    |
-| Source Control | `ctrl+shift+g` | `scm.go`      | message box, action button, sections                                         |
-| Sessions       |                | `agents.go`   | project → worktree → session tree                                            |
-| Search         | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                                                 |
-| Terminal       | ``ctrl+` ``    | `agents.go`   | shells under the editor or in a sidebar                                      |
+| View           | Key            | File          | Rows                                                      |
+| -------------- | -------------- | ------------- | --------------------------------------------------------- |
+| Explorer       | `alt+e`        | `explorer.go` | directory tree, git decorations, problems (`probDecoFor`) |
+| Source Control | `alt+g`        | `scm.go`      | message box, action button, sections                      |
+| Sessions       |                | `agents.go`   | project → worktree → session tree                         |
+| Search         | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                              |
+| Terminal       | ``ctrl+` ``    | `agents.go`   | shells under the main area                                |
 
-A view with no key shows from its activity bar chip, its tab or the palette's
-Show item.
+A view with no key shows from its tab or the palette's Show item. Search has
+no tab: it takes the place of the files, `esc` gives it back.
 
 `ctrl+f` filters a list (`startFilter`) from a framed box under the header;
 Sessions' header has a search button for it.
@@ -365,9 +365,8 @@ hover before its `✕`, lists them by name in a dropdown under the pointer
 
 ## Terminal
 
-- ``ctrl+` `` toggles the panel ([keys](09-keys.md#terminals));
-  `terminal_position` makes it a tab of a sidebar, its tabs with it; drag any
-  of them there, and back under the editor, where nothing else goes.
+- ``ctrl+` `` toggles the panel ([keys](09-keys.md#terminals)); a drag on its
+  top edge sets its height, `terminal_height` in `state.json`.
 - It holds the worktree's `terminal` agent sessions (`termOwned`), hidden from
   Sessions, whichever session is shown. One a script gave a `parent` shows there
   too and dies with that session; the panel's own have none.
@@ -582,14 +581,7 @@ since it is where one is added.
 A view's `items()` feeds its context menu. The palette (`ctrl+shift+p`, `F1`)
 lists `commands()`: each view's `items()` plus `viewItems`, `settingsItems`,
 `updateItems` and the editor's `keyItems`, labels prefixed "Category: ", the
-last used first. Both come from `categories()`, which also builds ⚙'s Manage
-menu (`manageMenu`, `F10`): Command Palette, Settings, Keyboard Shortcuts,
-then one row per category (`→` too) opening its items as a menu in the
-same place (`manageSub`): its first row `‹ Category`, `←` too (`modal.back`),
-goes back, on the category it came from. A setting that is on is checked
-(✓); Preferences change in place, the menu staying open (`modal.keep`,
-rebuilt). No menu bar: it would cost a row on every screen, and `alt+`
-mnemonics are the shell's.
+last used first (`categories()`). A setting that is on is checked (✓).
 
 `commandID` turns a label into its `[keys]` id: "Git: Checkout to…" →
 `git.checkoutTo`. Renaming a label changes the id and silently breaks user

@@ -35,24 +35,24 @@ import (
 type view int
 
 const (
-	viewFiles view = iota
+	viewAgents view = iota
+	viewFiles
 	viewGit
-	viewAgents
-	viewSearch
-	viewTerm
+	viewSearch // the Files tab while a search has its tree's place
 )
 
 var (
-	viewTitles = []string{"Explorer", "Source Control", "Sessions", "Search", "Terminal"}
-	viewKeys   = []string{"files", "git", "agents", "search", "terminal"} // values of settings.left and settings.right
-	// showKeys show each view from anywhere; one with none shows from its
-	// activity bar chip or the palette. The Terminal's toggles the panel.
-	showKeys = []string{"^⇧e", "^⇧g", "", "^⇧f", "^`"}
+	viewTitles = []string{"Sessions", "Explorer", "Source Control", "Search"}
+	viewKeys   = []string{"agents", "files", "git", "search"} // the ids their lists' scrollbars go by
+	// showKeys show each view from anywhere; one with none shows from its tab
+	// or the palette.
+	showKeys = []string{"", "alt+e", "alt+g", "^⇧f"}
 )
 
-// onMain is the focus of the main area, onPanel the terminal panel under it;
-// sidebar columns are focused by index.
+// The parts of the screen the keyboard can be in: the panel on the left, the
+// main area, the terminal panel under it.
 const (
+	onSide  = 0
 	onMain  = -1
 	onPanel = -2
 )
@@ -60,7 +60,6 @@ const (
 const (
 	dragDivider = iota + 1
 	dragSelect
-	dragTab
 	dragTerm
 	dragRow
 	dragScroll
@@ -70,69 +69,46 @@ const (
 	dragOpen
 )
 
-// actH is the height of a sidebar's activity bar: the icons, then the row
+// actH is the height of the panel's activity bar: the icons, then the row
 // carrying the active border under them.
 const actH = 2
 
 // drag is a mouse gesture from a click until its release.
 type drag struct {
 	kind    int
-	col     int    // dragDivider: the column being resized
-	v       view   // dragTab: the tab being dragged
 	proj    string // dragRow: the project being moved in the Sessions list
 	to      string // dragRow: the one whose place it would take on release, "" none
 	strip   int    // dragStrip: the tab strip, stripEditor and on
 	tab     string // dragStrip: the tab being moved, an editor's or a session's id; dragOpen: the file's held from Explorer, or the session's from Sessions
 	org     int    // dragStrip: the screen column of the strip's first cell
 	slot    int    // dragStrip: where the tab would land, an index in stripOrder; -1 nowhere
-	x0      int    // dragTab, dragStrip: where it was picked up; dragRow: the row's column pressed; dragMsgSel: the message text's screen origin, with y0
+	x0      int    // dragStrip: where it was picked up; dragRow: the row's column pressed; dragMsgSel: the message text's screen origin, with y0
 	drop    *dropTarget
 	split   *pane // dragGrid: the split whose divider moves
 	dst     *pane // dragStrip, dragOpen: the group the tab would go to, or beside on side
 	side    int
 	y0, h0  int
 	moved   bool
-	hide    bool        // dragTab: pressed on the open view's own chip, so let go where it was it hides its side
 	bar     *scrollDrag // dragScroll: the scrollbar and where its slider was picked up
 	chip    string      // dragStrip, dragOpen: the tab the pointer carries (dragGhost), "" until it moves
 	chipOff int         // the chip's column under the pointer
 }
 
-// dropTarget is where a dragged tab would land, drawn as a rectangle: over
-// the whole sidebar it would open, or between the chips of the activity bar
-// it would join.
+// dropTarget is where a dragged tab would land: the group, or the half of it
+// the tab would split off, with what letting go does.
 type dropTarget struct {
 	rc    rect
-	y, h  int // the rows the rectangle covers; h 0 is the full panel height
-	side  int
-	col   int // the column joined, with at the tab's index in it; -1 otherwise
-	at    int
-	own   bool // a column of its own at that edge, instead of a tab of the one there
-	under bool // the panel's place under the editor
-	fill  bool // emptied and labelled though it covers h rows, as a group a tab splits off
+	y, h  int
 	label string
 }
 
 type rect struct{ x, w int }
 
-// frame is cols and layout as they stand for one View: drawing changes
-// neither.
-type frame struct {
-	cols  []col
-	rects []rect
-	main  rect
-}
+// frame is layout as it stands for one View: drawing does not change it.
+type frame struct{ side, main rect }
 
-// col is one sidebar column: tabs, the side of main it docks on, and its
-// configured width (0 = the side's default).
-type col struct {
-	views []view
-	right bool
-	width int
-}
-
-// Model is the whole client: the daemon's state, the views docked in the
-// sidebar columns, and the main area's editor or agent session.
+// Model is the whole client: the daemon's state, the panel with the views,
+// and the main area's editors and agent sessions.
 type Model struct {
 	w, h      int // h excludes the panel border rows
 	termH     int
@@ -141,9 +117,10 @@ type Model struct {
 	sessions  []proto.Session
 	profileOn map[string]string // per session ID, the profile its row and title name (profileOf); nil since state or sessions last came
 	ws, sess  string
-	focus     int            // a column index or onMain
-	recent    []int          // per view: when it was last shown; a column shows its most recent tab
-	visit     *visit         // the side panel before alt+e or alt+g; nil when neither brought its view
+	focus     int            // onSide, onMain or onPanel
+	side      view           // the view the panel shows
+	hidden    bool           // the panel is folded away (⌃b)
+	visit     *visit         // the panel before alt+e or alt+g; nil when neither brought its view
 	savedWs   string         // the workspace the daemon was last told about
 	savedEds  proto.Editors  // the open editors the daemon was last told about
 	savedTerm proto.Terminal // the workspace's Terminal panel, as this TUI last told the daemon
@@ -151,12 +128,9 @@ type Model struct {
 	savedDrafts map[string]string // per draft key: the unsaved text the daemon was last told about
 	branchSeen  string            // the open worktree's branch the worktree list was last reloaded for
 	ticks       int
-	clock       int      // counter behind recent
 	files       []string // files opened, most recent first, for quick open
 	opened      []string // the ids of the sessions shown, most recent first, for quick open (noteOpened)
 	open        string   // the FILE[:LINE[:COL]] pando was started on, which Init opens
-	hidden      [2]bool  // per side, left and right: folded into a rail
-	unfold      [2]bool  // per side: opened by hand while squeezed, so it stays open until the next resize
 	preview     bool     // main shows the preview instead of the session
 	dark        bool
 	fg, bg      string // host terminal colors as #rrggbb, passed to new sessions
@@ -202,7 +176,7 @@ type Model struct {
 	cur       *pane     // the group with the keyboard, its state in Model; a leaf of grid
 	maxed     bool      // the active group fills the editor area, the others waiting
 
-	filters   [viewTerm + 1]filter // per view
+	filters   [viewSearch + 1]filter // per view
 	us        usagePage
 	mp        machinesPage
 	pageBacks map[string]pageBack   // by page, what each opened over
@@ -225,7 +199,7 @@ type Model struct {
 	tipDue    time.Time            // when the tipWakeMsg on its way comes, zero for none
 	tipSeen   time.Time            // when a tip was last drawn: moving on, the next one shows at once
 	tipOff    time.Time            // a key or a click puts the tip away until the pointer moves
-	frame     *frame               // the columns while View draws, which asks for them row by row; nil otherwise
+	frame     *frame               // the layout while View draws, which asks for it row by row; nil otherwise
 	drawn     *tea.View            // the last frame View drew, which a still message gets again
 	drawnAt   time.Time            // when View drew it
 	base      *base                // the frame under a drag's overlays (baseKey)
@@ -241,8 +215,7 @@ type Model struct {
 	}
 
 	// fits and cuts are the rows fitted in this frame and the last, and cut
-	// around an overlay (overlayBox); bars each column's activity bar as last
-	// drawn.
+	// around an overlay (overlayBox); bar is the activity bar as last drawn.
 	fits memo[fitKey, string]
 	cuts memo[cutKey, [2]string]
 	dims memo[[3]string, string] // pieces of rows under a centered modal by the terminal's colors, dimmed: this dimmed frame's and the last's (dimmer)
@@ -253,7 +226,7 @@ type Model struct {
 		dark bool
 		of   map[color.Color]string
 	}
-	bars map[int]barDrawn
+	bar barDrawn
 
 	ex  explorer
 	scm scmView
@@ -479,8 +452,8 @@ func (m *Model) saveWorkspace() tea.Cmd {
 // over, reading its events from events.
 func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, events <-chan proto.Event) *Model {
 	m := &Model{
-		st: st, wss: wss, sessions: ss, recent: make([]int, len(viewKeys)), dark: true, events: events,
-		inputs: make(chan proto.InputParams, 512), mouseY: -1, edIdx: -1, navAt: -1, sashAt: noSash,
+		st: st, wss: wss, sessions: ss, dark: true, events: events,
+		inputs: make(chan proto.InputParams, 512), mouseY: -1, edIdx: -1, navAt: -1,
 		ambiguous:  true, // until the terminal answers that it disambiguates keys
 		diagIn:     newDiagBox(),
 		diags:      map[string][]lsp.Diagnostic{},
@@ -605,11 +578,7 @@ func flash(text string, err bool) tea.Cmd {
 }
 
 // setSettings applies a settings patch locally and persists it in the daemon.
-func (m *Model) setSettings(patch map[string]any) tea.Cmd { return m.setSettingsWith(patch, nil) }
-
-// setSettingsWith is setSettings with more of the state (its other state.set
-// keys) in the same call, so no state event lands between the two halves.
-func (m *Model) setSettingsWith(patch, more map[string]any) tea.Cmd {
+func (m *Model) setSettings(patch map[string]any) tea.Cmd {
 	b, _ := json.Marshal(patch)
 	_ = json.Unmarshal(b, &m.st.Settings) // optimistic: the daemon sends the settings back
 	m.look()
@@ -619,10 +588,7 @@ func (m *Model) setSettingsWith(patch, more map[string]any) tea.Cmd {
 	m.ex.rebuild(m)
 	m.scm.build(m)
 
-	p := map[string]any{"settings": patch}
-	maps.Copy(p, more)
-
-	cmds := []tea.Cmd{do("state.set", p)}
+	cmds := []tea.Cmd{do("state.set", map[string]any{"settings": patch})}
 
 	if _, ok := patch["color_theme"]; ok {
 		m.pv.raw = "" // re-render the tints in the new palette
@@ -744,339 +710,65 @@ func (m *Model) onIndex(msg indexMsg) {
 	}
 }
 
-// cols lists the sidebar columns from the left edge of the screen: left
-// columns, then right ones. Views missing from the settings (a fresh config,
-// or a view added later) join the left column next to main.
-func (m *Model) cols() []col {
+// sideW is the panel's width until it is resized, minSideW its least; under
+// narrowW columns it has no place of its own.
+const (
+	sideW    = 40
+	minSideW = 20
+	narrowW  = 80
+)
+
+// narrow reports a screen with no room for the panel beside the main area: it
+// is drawn over that then, while it has the keyboard.
+func (m *Model) narrow() bool { return m.w < narrowW }
+
+// layout places the panel and the main area right of it, a divider between
+// them; the panel narrows before the main area goes under minEditor.
+func (m *Model) layout() (side, main rect) {
 	if m.frame != nil {
-		return m.frame.cols
+		return m.frame.side, m.frame.main
 	}
 
-	return m.allCols()
+	w := max(cmp.Or(m.st.Width, sideW), minSideW)
+
+	switch {
+	case m.narrow() && m.focus == onSide:
+		return rect{0, min(w, m.w)}, rect{0, m.w}
+	case m.narrow(), m.hidden:
+		return rect{}, rect{0, m.w}
+	}
+
+	w = max(min(w, m.w-1-minEditor), minSideW)
+
+	return rect{0, w}, rect{w + 1, m.w - w - 1}
 }
 
-// allCols are the columns as the settings have them.
-func (m *Model) allCols() []col {
-	seen := make([]bool, len(viewKeys))
-
-	var out []col
-
-	for side, cs := range [2]proto.Columns{m.st.Settings.Left, m.st.Settings.Right} {
-		for _, c := range cs {
-			k := col{right: side == 1, width: c.Width}
-			for _, n := range c.Views {
-				if v := slices.Index(viewKeys, n); v >= 0 && !seen[v] {
-					seen[v] = true
-					k.views = append(k.views, view(v))
-				}
-			}
-
-			if len(k.views) > 0 {
-				out = append(out, k)
-			}
-		}
-	}
-
-	side, docked := 0, m.termPos() != "bottom"
-	if m.termPos() == "right" {
-		side = 1
-	}
-
-	if !docked || !m.termOpen() { // a shut terminal is no column of its own
-		out = slices.DeleteFunc(out, func(c col) bool { return slices.Equal(c.views, []view{viewTerm}) })
-	}
-
-	if !docked { // nor is a bottom one a tab
-		for i := range out {
-			out[i].views = slices.DeleteFunc(out[i].views, func(v view) bool { return v == viewTerm })
-		}
-	}
-
-	for v, ok := range seen {
-		if view(v) == viewTerm {
-			if docked && m.termOpen() && !slices.ContainsFunc(out, func(c col) bool { return slices.Contains(c.views, viewTerm) }) {
-				if side == 0 {
-					out = slices.Insert(out, 0, col{views: []view{viewTerm}})
-				} else {
-					out = append(out, col{views: []view{viewTerm}, right: true})
-				}
-			}
-
-			continue
-		}
-
-		if ok {
-			continue
-		}
-
-		i := leftCount(out) - 1
-		if i < 0 {
-			out, i = slices.Insert(out, 0, col{}), 0
-		}
-
-		out[i].views = append(out[i].views, view(v))
-	}
-
-	return out
+// sideRect is the panel's columns, none while it is not on screen.
+func (m *Model) sideRect() rect {
+	side, _ := m.layout()
+	return side
 }
 
-// wants are the widths columns cs ask for: their own or their side's
-// default, at least 20; a folded side's columns nothing.
-func (m *Model) wants(cs []col, fold [2]bool) []int {
-	ws := make([]int, len(cs))
-	if m.w < 40 {
-		return ws
-	}
-
-	for i, k := range cs {
-		side := b2i(k.right)
-		if fold[side] {
-			continue
-		}
-
-		w := k.width
-		if w <= 0 {
-			w = []int{m.st.Settings.Width, m.st.Settings.WidthR}[side]
-		}
-
-		if w <= 0 {
-			w = 32
-		}
-
-		ws[i] = max(w, 20)
-	}
-
-	return ws
+// setWidth makes the panel w cells wide, as far as the main area lets it.
+func (m *Model) setWidth(w int) {
+	m.st.Width = max(w, minSideW)
+	m.st.Width = m.sideRect().w
 }
 
-// overBy is how many cells columns of widths ws and a mainMin-wide editor
-// need beyond the screen.
-func (m *Model) overBy(ws []int, mainMin int) int {
-	b := m.bord()
-
-	n := mainMin + 2*b - m.w
-	for _, w := range ws {
-		if w > 0 {
-			n += w + 1 + b
-		}
-	}
-
-	return n
+// saveWidth has the daemon keep the panel's width.
+func (m *Model) saveWidth() tea.Cmd {
+	return tea.Batch(do("state.set", map[string]any{"panel_width": m.st.Width}), m.fetchScreen())
 }
 
-// folds are the sides folded away: hidden by hand, or squeezed. The
-// side without Sessions is squeezed when, its columns and the others at 20
-// cells, it would still leave the editor under minEditor: it folds before
-// Sessions gives up a cell, and its toggle opens it again (unfold), Sessions and
-// the editor then making room.
-func (m *Model) folds(cs []col) [2]bool {
-	f := m.hidden
+// shown reports whether v is the view the panel shows.
+func (m *Model) shown(v view) bool { return m.side == v && m.sideRect().w > 0 }
 
-	sp := colWith(cs, viewAgents)
-	if m.w < 40 || sp < 0 || f[b2i(cs[sp].right)] {
-		return f
-	}
-
-	other := 1 - b2i(cs[sp].right)
-	if f[other] || m.unfold[other] || !slices.ContainsFunc(cs, func(c col) bool { return b2i(c.right) == other }) {
-		return f
-	}
-
-	ws := m.wants(cs, f)
-	for i := range ws {
-		if i != sp {
-			ws[i] = min(ws[i], 20)
-		}
-	}
-
-	f[other] = m.overBy(ws, minEditor) > 0
-
-	return f
-}
-
-// leftCount is the number of left columns, which come first in cols.
-func leftCount(cs []col) int {
-	n := 0
-	for _, c := range cs {
-		n += b2i(!c.right)
-	}
-
-	return n
-}
-
-// colOf is the column holding tab v.
-func (m *Model) colOf(v view) int {
-	return slices.IndexFunc(m.cols(), func(c col) bool { return slices.Contains(c.views, v) })
-}
-
-// colViews are the tabs of column i.
-func (m *Model) colViews(i int) []view {
-	if cs := m.cols(); i >= 0 && i < len(cs) {
-		return cs[i].views
-	}
-
-	return nil
-}
-
-// side is 1 for a right column, 0 otherwise.
-func (m *Model) side(i int) int {
-	cs := m.cols()
-	return b2i(i >= 0 && i < len(cs) && cs[i].right)
-}
-
-// viewOn is the tab column i shows, its most recently shown one, the shut
-// Terminal keeping its tab but showing nothing; false when there is no such
-// column.
-func (m *Model) viewOn(i int) (view, bool) {
-	vs := m.colViews(i)
-	if len(vs) == 0 {
-		return 0, false
-	}
-
-	shut := func(v view) bool { return v == viewTerm && !m.termOpen() }
-
-	best := vs[0]
-	for _, v := range vs {
-		if !shut(v) && (shut(best) || m.recent[v] > m.recent[best]) {
-			best = v
-		}
-	}
-
-	return best, true
-}
-
-// shown reports whether v is the visible tab of an open column.
-func (m *Model) shown(v view) bool {
-	i := m.colOf(v)
-	a, ok := m.viewOn(i)
-
-	return ok && a == v && m.colRect(i).w > 0
-}
-
-// anyFolded reports a side with columns folded away.
-func (m *Model) anyFolded() bool {
-	cs := m.cols()
-	f := m.folds(cs)
-
-	return m.w >= 40 && slices.ContainsFunc(cs, func(c col) bool { return f[b2i(c.right)] })
-}
-
-// sideToggle is the button that brings side back while it is folded away,
-// VS Code's layout control: at the editor strip's left end for the left side,
-// among its buttons on the right for the right one.
-func (m *Model) sideToggle(side int) []rowAction {
-	cs := m.cols()
-	if m.w < 40 || !m.folds(cs)[side] || !slices.ContainsFunc(cs, func(c col) bool { return b2i(c.right) == side }) {
-		return nil
-	}
-
-	g := []glyph{icSideL, icSideR}[side]
-
-	return []rowAction{{g: g, w: 2 + ansi.StringWidth(g.s()), tip: "Show Sidebar  ^b", run: func(m *Model) tea.Cmd { return m.showSide(side) }}}
-}
-
-// stripLead is the width of the left side's toggle before the editor tabs.
-func (m *Model) stripLead() int { return len(m.sideToggle(0)) * (2 + ansi.StringWidth(icSideL.s())) }
-
-// showSide unfolds side and focuses its first column; opened by hand, it
-// stays open where it would be squeezed.
-func (m *Model) showSide(side int) tea.Cmd {
-	m.hidden[side], m.unfold[side] = false, true
-	if i := slices.IndexFunc(m.cols(), func(c col) bool { return b2i(c.right) == side }); i >= 0 {
-		m.focus = i
-	}
-
-	return m.fetchScreen()
-}
-
-func (m *Model) focused(v view) bool { return m.focus == m.colOf(v) && m.shown(v) }
+func (m *Model) focused(v view) bool { return m.focus == onSide && m.shown(v) }
 
 // bord is 1 when panels are framed with borders, which cost a row above and below.
-func (m *Model) bord() int { return b2i(m.st.Settings.Borders && m.termH >= 10 && m.w >= 40) }
+func (m *Model) bord() int { return 0 }
 
 func (m *Model) resize() { m.h = max(m.termH-2*m.bord(), 1) }
-
-// layout places left columns | main | right columns, separated by a divider
-// or by the facing borders of framed panels. A folded side collapses into
-// one rail. Short of room, the other columns narrow to 20 cells, the
-// outermost first, then Sessions does, then the editor gives up all but 20
-// cells; only then does a column go, the outermost first and Sessions last.
-func (m *Model) layout() (cs []rect, c rect) {
-	if m.frame != nil {
-		return m.frame.rects, m.frame.main
-	}
-
-	b := m.bord()
-	gap := 1 + b
-	cols := m.cols()
-	ws := m.wants(cols, m.folds(cols))
-	left := leftCount(cols)
-	sp := colWith(cols, viewAgents)
-
-	order := make([]int, 0, len(cols)) // right columns from the right edge, then left ones from the left edge
-	for i := len(cols) - 1; i >= left; i-- {
-		if i != sp {
-			order = append(order, i)
-		}
-	}
-
-	for i := range left {
-		if i != sp {
-			order = append(order, i)
-		}
-	}
-
-	if sp >= 0 {
-		order = append(order, sp)
-	}
-
-	for _, i := range order {
-		if d := m.overBy(ws, minEditor); d > 0 && ws[i] > 0 {
-			ws[i] = max(ws[i]-d, 20)
-		}
-	}
-
-	for _, i := range order {
-		if m.overBy(ws, 20) > 0 && ws[i] > 0 {
-			ws[i] = 0
-		}
-	}
-
-	cs = make([]rect, len(cols))
-	for i, w := range ws {
-		cs[i].w = w
-	}
-
-	x := b
-
-	for i := range left {
-		if cs[i].w > 0 {
-			cs[i].x, x = x, x+cs[i].w+gap
-		}
-	}
-
-	c.x = x
-
-	xr := m.w - b
-	for i := len(cols) - 1; i >= left; i-- {
-		if cs[i].w > 0 {
-			cs[i].x = xr - cs[i].w
-			xr = cs[i].x - gap
-		}
-	}
-
-	c.w = xr - c.x
-
-	return cs, c
-}
-
-func (m *Model) colRect(i int) rect {
-	if cs, _ := m.layout(); i >= 0 && i < len(cs) {
-		return cs[i]
-	}
-
-	return rect{}
-}
 
 // panelH is a panel's height: everything above the status bar.
 func (m *Model) panelH() int { return max(m.h-1-m.ruled(), 1) }
@@ -1086,98 +778,54 @@ func (m *Model) panelH() int { return max(m.h-1-m.ruled(), 1) }
 // bottom edge doing it when panel_borders draws one.
 func (m *Model) ruled() int { return b2i(m.bord() == 0 && m.h > 2) }
 
-// termPos is where the Terminal lives: a panel under the editor, or a sidebar.
-func (m *Model) termPos() string {
-	switch m.st.Settings.TermPos {
-	case "left", "right":
-		return m.st.Settings.TermPos
-	}
+// termOpen reports the Terminal showing in this workspace: each has its own.
+func (m *Model) termOpen() bool { return m.st.Terminals[m.ws].Open }
 
-	return "bottom"
-}
-
-// termOpen reports the Terminal showing in this workspace, wherever it sits:
-// each workspace keeps its own, and one that has none yet takes the last set.
-func (m *Model) termOpen() bool {
-	if t, ok := m.st.Terminals[m.ws]; ok {
-		return t.Open
-	}
-
-	return m.st.Settings.TermOpen
-}
-
-// setTermOpen opens or shuts the Terminal in this workspace alone, patch
-// riding along in the same state.set; terminal_open follows, as the default
-// for a workspace that has not had the panel yet.
-func (m *Model) setTermOpen(open bool, patch map[string]any) tea.Cmd {
-	if patch == nil {
-		patch = map[string]any{}
-	}
-
-	patch["terminal_open"] = open
-	t := proto.Terminal{Open: open, Tab: m.tv.id, Panel: panelIDs[m.ptab]}
-	m.keepTerm(t)
-
-	return m.setSettingsWith(patch, map[string]any{"terminals": map[string]proto.Terminal{m.ws: t}})
+// setTermOpen opens or shuts the Terminal in this workspace alone.
+func (m *Model) setTermOpen(open bool) tea.Cmd {
+	return m.putTerm(proto.Terminal{Open: open, Tab: m.tv.id, Panel: panelIDs[m.ptab]})
 }
 
 // saveTerm tells the daemon the workspace's panel and the shell it shows when
-// that changed since the last save, or when the workspace has none saved yet:
-// left behind, it keeps the state it had rather than following the default.
+// that changed since the last save.
 func (m *Model) saveTerm() tea.Cmd {
-	if m.ws == "" {
-		return nil
-	}
-
 	t := proto.Terminal{Open: m.termOpen(), Tab: m.tv.id, Max: m.termMax, Panel: panelIDs[m.ptab]}
-	if _, ok := m.st.Terminals[m.ws]; ok && t == m.savedTerm {
+	if m.ws == "" || t == m.savedTerm {
 		return nil
 	}
 
-	m.keepTerm(t)
-
-	return do("state.set", map[string]any{"terminals": map[string]proto.Terminal{m.ws: t}})
+	return m.putTerm(t)
 }
 
-// keepTerm records t as the workspace's panel ahead of the daemon's echo.
-func (m *Model) keepTerm(t proto.Terminal) {
+// putTerm keeps t as the workspace's panel, ahead of the daemon's echo.
+func (m *Model) putTerm(t proto.Terminal) tea.Cmd {
 	if m.st.Terminals == nil {
 		m.st.Terminals = map[string]proto.Terminal{}
 	}
 
 	m.st.Terminals[m.ws], m.savedTerm = t, t
+
+	return do("state.set", map[string]any{"terminals": map[string]proto.Terminal{m.ws: t}})
 }
 
-// termRows is the height of the bottom panel, 0 when it is elsewhere or shut.
-func (m *Model) termRows() int {
-	if !m.termOpen() || m.termPos() != "bottom" {
-		return 0
-	}
+// termH is the terminal panel's height until it is resized.
+const termH = 12
 
-	if m.termMax {
+// termRows is the height of the terminal panel, 0 while it is shut.
+func (m *Model) termRows() int {
+	switch {
+	case !m.termOpen():
+		return 0
+	case m.termMax:
 		return m.panelH()
 	}
 
-	h := m.st.Settings.TermH
-	if h <= 0 {
-		h = 12
-	}
-
-	return max(min(h, m.panelH()-3), m.panelTop()+2)
+	return max(min(cmp.Or(m.st.TermH, termH), m.panelH()-3), m.panelTop()+2)
 }
 
 // bodyTop is the first list row of view v, below the activity bar, the view
-// header (the session and the Terminal have none: their strips have the buttons) and the filter line.
-func (m *Model) bodyTop(v view) int {
-	return m.barH(m.colOf(v)) + headRows(v) + 3*b2i(m.filters[v].on)
-}
-
-// headRows is the rows of view header over view v's body: 1, but the
-// session's and the Terminal's strips carry their buttons instead.
-func headRows(v view) int { return b2i(v != viewTerm) }
-
-// barH is column i's activity bar height; a column with a single tab has none.
-func (m *Model) barH(i int) int { return actH * b2i(len(m.colViews(i)) > 1) }
+// header and the filter line.
+func (m *Model) bodyTop(v view) int { return actH + 1 + 3*b2i(m.filters[v].on) }
 
 // bodyH is view v's list height.
 func (m *Model) bodyH(v view) int { return max(m.panelH()-m.bodyTop(v), 1) }
@@ -1197,7 +845,7 @@ func (m *Model) hoverRow(v view) int {
 		return -1
 	}
 
-	rc := m.colRect(m.colOf(v))
+	rc := m.sideRect()
 	if m.mouseX < rc.x || m.mouseX >= rc.x+rc.w {
 		return -1
 	}
@@ -1269,111 +917,65 @@ func (m *Model) rowColors(v view, selected, hovered bool) (color.Color, lipgloss
 	return nil, plain
 }
 
-// fixFocus moves keyboard focus off a sidebar that is no longer visible.
+// fixFocus moves the keyboard off a panel that is no longer on screen.
 func (m *Model) fixFocus() {
-	if m.focus == onPanel && m.termRows() == 0 {
-		m.focus = onMain
-	}
-
-	if m.focus >= 0 && m.colRect(m.focus).w == 0 {
+	if m.focus == onPanel && m.termRows() == 0 || m.focus == onSide && m.sideRect().w == 0 {
 		m.focus = onMain
 	}
 }
 
-// cycleFocus is ctrl+]: sidebar columns and main from left to right,
-// unhiding a hidden side on the way.
-func (m *Model) cycleFocus() {
-	cs := m.cols()
-	left := leftCount(cs)
-
-	order := make([]int, 0, len(cs)+1)
-	for i := range left {
-		order = append(order, i)
+// cycleFocus is ctrl+]: the panel, unhidden on the way, each editor group,
+// then the terminal.
+func (m *Model) cycleFocus() tea.Cmd {
+	groups := []*pane{m.cur}
+	if m.tiled() {
+		groups = m.grid.leaves()
 	}
 
-	order = append(order, onMain)
-	if m.termRows() > 0 { // the panel under the editor is its own stop
-		order = append(order, onPanel)
+	switch next := slices.Index(groups, m.cur) + 1; {
+	case m.focus == onSide:
+		return tea.Batch(m.focusGroup(groups[0]), m.fetchScreen())
+	case m.focus == onMain && next < len(groups):
+		return tea.Batch(m.focusGroup(groups[next]), m.fetchScreen())
+	case m.focus == onMain && m.termRows() > 0:
+		m.focus = onPanel
+		return m.fetchScreen()
 	}
 
-	for i := left; i < len(cs); i++ {
-		order = append(order, i)
-	}
-
-	if ps := m.grid.leaves(); m.focus == onMain && m.tiled() && m.cur != ps[len(ps)-1] { // the next group is the next stop
-		_ = m.focusGroup(ps[slices.Index(ps, m.cur)+1]) // ⌃] fetches the screens
-		return
-	}
-
-	i := slices.Index(order, m.focus)
-	for range order {
-		i = (i + 1) % len(order)
-
-		f := order[i]
-		if f == onMain && m.tiled() { // into the editor area at its first group
-			_ = m.focusGroup(m.grid.leaves()[0])
-			return
-		}
-
-		if f == onMain || f == onPanel {
-			m.focus = f
-			return
-		}
-
-		side := m.side(f)
-		was, wasOpen := m.hidden[side], m.unfold[side]
-
-		m.hidden[side], m.unfold[side] = false, true
-		if m.colRect(f).w > 0 {
-			m.focus = f
-			return
-		}
-
-		m.hidden[side], m.unfold[side] = was, wasOpen
-	}
+	return m.focusSidebar()
 }
 
-// showView selects tab v, unhides its side and focuses its column; the shut
-// Terminal's tab opens it.
+// showView shows view v with the keyboard in it.
 func (m *Model) showView(v view) tea.Cmd {
-	if v == viewTerm && !m.termOpen() {
-		return tea.Batch(m.setTermOpen(true, nil), m.showView(v), m.startTerm())
-	}
+	m.side, m.visit = v, nil
 
-	i := m.colOf(v)
-	m.clock++
-	m.visit = nil
-	m.recent[v] = m.clock
-
-	if side := m.side(i); i >= 0 && m.folds(m.cols())[side] {
-		m.unfold[side] = true // opened by hand: it stays open where it would be squeezed
-	}
-
-	m.hidden[m.side(i)], m.focus = false, i
-	m.fixFocus()
-
-	return m.fetchScreen()
+	return m.focusSidebar()
 }
 
-// visit is the side panel as alt+e or alt+g found it: the view on top, the
-// sides folded away, and the part that had the keyboard.
+// visit is the panel as alt+e or alt+g found it, and the part of the screen
+// that had the keyboard.
 type visit struct {
-	view           view
-	hidden, unfold [2]bool
-	focus          int
+	side   view
+	hidden bool
+	focus  int
 }
 
 // toggleView is alt+e and alt+g: view v with the keyboard in it, and from
 // there the way back.
 func (m *Model) toggleView(v view) tea.Cmd {
-	if on, ok := m.viewOn(m.focus); ok && on == v {
+	if m.focused(v) {
 		return m.back()
 	}
 
+	return m.visitView(v)
+}
+
+// visitView shows view v until back gives the screen its panel and its
+// keyboard as they were.
+func (m *Model) visitView(v view) tea.Cmd {
 	from := m.visit
 	if from == nil {
-		on, _ := m.viewOn(m.colOf(v))
-		from = &visit{view: on, hidden: m.hidden, unfold: m.unfold, focus: m.focus}
+		from = &visit{side: m.side, hidden: m.hidden, focus: m.focus}
 	}
 
 	cmd := m.showView(v)
@@ -1382,9 +984,18 @@ func (m *Model) toggleView(v view) tea.Cmd {
 	return cmd
 }
 
-// back is esc in a list: the keyboard where it was before alt+e or alt+g,
-// else in the main area.
+// openSearch is ⌃⇧f: a search in the place of the Files tab's tree.
+func (m *Model) openSearch() tea.Cmd { return tea.Batch(m.visitView(viewSearch), m.sr.focus()) }
+
+// back is esc in a list: a search gives its place back to the tree, any other
+// view the keyboard to where it was before alt+e or alt+g, else to the main
+// area.
 func (m *Model) back() tea.Cmd {
+	if m.side == viewSearch {
+		m.side = viewFiles
+		return nil
+	}
+
 	m.focus = onMain
 	if m.visit != nil {
 		m.focus = m.visit.focus
@@ -1395,310 +1006,14 @@ func (m *Model) back() tea.Cmd {
 	return m.fetchScreen()
 }
 
-// endVisit puts the side panel back as alt+e or alt+g found it.
+// endVisit puts the panel back as alt+e or alt+g found it.
 func (m *Model) endVisit() {
-	from := m.visit
-	if from == nil {
+	if m.visit == nil {
 		return
 	}
 
-	m.clock++
-	m.recent[from.view] = m.clock
-	m.hidden, m.unfold, m.visit = from.hidden, from.unfold, nil
+	m.side, m.hidden, m.visit = m.visit.side, m.visit.hidden, nil
 	m.fixFocus()
-}
-
-// colSettings is the settings form of a column layout, without empty columns.
-func colSettings(cs []col) [2]proto.Columns {
-	sides := [2]proto.Columns{{}, {}}
-
-	for _, c := range cs {
-		if len(c.views) == 0 {
-			continue
-		}
-
-		names := make([]string, len(c.views))
-		for k, v := range c.views {
-			names[k] = viewKeys[v]
-		}
-
-		side := b2i(c.right)
-		sides[side] = append(sides[side], proto.Column{Views: names, Width: c.width})
-	}
-
-	return sides
-}
-
-// setColWidth resizes column i locally; saveCols persists it.
-func (m *Model) setColWidth(i, w int) {
-	cs := m.cols()
-	if i < 0 || i >= len(cs) {
-		return
-	}
-
-	cs[i].width = w
-	sides := colSettings(cs)
-	m.st.Settings.Left, m.st.Settings.Right = sides[0], sides[1]
-}
-
-func (m *Model) saveCols() tea.Cmd {
-	return m.setSettings(map[string]any{"left": m.st.Settings.Left, "right": m.st.Settings.Right})
-}
-
-// removeView takes tab v out of its column; a column left empty disappears.
-func removeView(cs []col, v view) []col {
-	out := cs[:0]
-	for _, c := range cs {
-		c.views = slices.DeleteFunc(slices.Clone(c.views), func(x view) bool { return x == v })
-		if len(c.views) > 0 {
-			out = append(out, c)
-		}
-	}
-
-	return out
-}
-
-// dock saves a changed column layout and shows tab v in it.
-func (m *Model) dock(cs []col, v view) tea.Cmd {
-	sides := colSettings(cs)
-	patch := map[string]any{"left": sides[0], "right": sides[1]}
-
-	if v == viewTerm { // the panel opens where its tab went
-		m.termMax = false
-		patch["terminal_position"] = ifElse(cs[colWith(cs, v)].right, "right", "left")
-
-		return tea.Batch(m.setTermOpen(true, patch), m.showView(v), m.startTerm())
-	}
-
-	return tea.Batch(m.setSettings(patch), m.showView(v))
-}
-
-// colWith is the index of the column holding v, -1 when no column does.
-func colWith(cs []col, v view) int {
-	return slices.IndexFunc(cs, func(c col) bool { return slices.Contains(c.views, v) })
-}
-
-// moveView docks tab v in the column next to main on side `to` (0 left, 1
-// right).
-func (m *Model) moveView(v view, to int) tea.Cmd {
-	cs := removeView(m.cols(), v)
-	left := leftCount(cs)
-
-	switch {
-	case to == 0 && left > 0:
-		cs[left-1].views = append(cs[left-1].views, v)
-	case to == 0:
-		cs = slices.Insert(cs, 0, col{views: []view{v}})
-	case left < len(cs):
-		cs[left].views = append(cs[left].views, v)
-	default:
-		cs = slices.Insert(cs, left, col{views: []view{v}, right: true})
-	}
-
-	return m.dock(cs, v)
-}
-
-// splitView moves tab v into a column of its own at the outer edge of its side.
-func (m *Model) splitView(v view) tea.Cmd {
-	cs := m.cols()
-	right := cs[m.colOf(v)].right
-
-	cs = removeView(cs, v)
-	if right {
-		cs = append(cs, col{views: []view{v}, right: true})
-	} else {
-		cs = slices.Insert(cs, 0, col{views: []view{v}})
-	}
-
-	return m.dock(cs, v)
-}
-
-// mergeView moves tab v into a neighboring column on its side, toward main first.
-func (m *Model) mergeView(v view) tea.Cmd {
-	cs := m.cols()
-	i := m.colOf(v)
-
-	toward := i + 1
-	if cs[i].right {
-		toward = i - 1
-	}
-
-	for _, j := range []int{toward, 2*i - toward} {
-		if j < 0 || j >= len(cs) || cs[j].right != cs[i].right {
-			continue
-		}
-
-		anchor := cs[j].views[0]
-		cs = removeView(cs, v)
-		k := slices.IndexFunc(cs, func(c col) bool { return slices.Contains(c.views, anchor) })
-		cs[k].views = append(cs[k].views, v)
-
-		return m.dock(cs, v)
-	}
-
-	return nil
-}
-
-// dropAt is where tab v dropped at x, y would go: over a sidebar's activity
-// bar, or the half of the column toward main, it joins that column at the gap
-// between the chips under the mouse; past the half toward the screen edge it
-// gets a column of its own beside it. The panel alone also goes under the
-// editor (underDrop).
-func (m *Model) dropAt(v view, x, y int) dropTarget {
-	if t, ok := m.underDrop(x, y); ok && v == viewTerm {
-		return t
-	}
-
-	cs, c := m.layout()
-	left := leftCount(m.cols())
-
-	side, i := 1, left
-	if x < c.x+c.w/2 {
-		side, i = 0, left-1
-	}
-
-	w := []int{m.st.Settings.Width, m.st.Settings.WidthR}[side]
-	w = max(min(w, m.w/3), 20)
-
-	edge := rect{x: m.bord(), w: w}
-	if side == 1 {
-		edge.x = m.w - m.bord() - w
-	}
-
-	own := dropTarget{rc: edge, side: side, col: -1, own: true, label: "New Column"}
-
-	if j := slices.IndexFunc(cs, func(r rect) bool { return r.w > 0 && x >= r.x && x < r.x+r.w }); j >= 0 {
-		i = j
-	}
-
-	if i < 0 || i >= len(cs) || cs[i].w == 0 {
-		return own
-	}
-
-	rc := cs[i]
-
-	inner := x >= rc.x+rc.w/2
-	if side == 1 {
-		inner = x < rc.x+rc.w/2
-	}
-
-	if !inner && !m.onBar(i, y) {
-		return own
-	}
-
-	return m.slotAt(v, i, x)
-}
-
-// underDrop is the drop under the editor at x, y: the panel's own rows while
-// it is there, else the lowest quarter of main.
-func (m *Model) underDrop(x, y int) (dropTarget, bool) {
-	_, c := m.layout()
-	h := max(m.termRows(), m.panelH()/4)
-
-	return dropTarget{rc: c, y: m.panelH() - h, h: h, col: -1, under: true, fill: true, label: "Bottom Panel"},
-		x >= c.x && x < c.x+c.w && y >= m.panelH()-h && y < m.panelH()
-}
-
-// onBar reports y over column i's activity bar, its top rows.
-func (m *Model) onBar(i, y int) bool { return y < m.barH(i) }
-
-// slotAt is the place in column i's activity bar tab v takes when dropped at
-// x: the gap between the chips on either side of the mouse. The rectangle
-// marks that spot.
-func (m *Model) slotAt(v view, i, x int) dropTarget {
-	rc, side := m.colRect(i), m.side(i)
-	views := m.colViews(i)
-	idx := slices.Index(views, v) // -1 from another column
-	t := dropTarget{side: side, col: i}
-
-	tabs := m.tabs(i)
-
-	g, gx, cw := len(tabs), 1, 3 // the gap before chip g, its column, and a chip's width
-	if n := len(tabs); n > 0 {
-		cw, gx = tabs[0].chipW, tabs[n-1].x+tabs[n-1].w
-	}
-
-	for k, c := range tabs {
-		if x-rc.x < c.x+c.chipW/2 {
-			g, gx = k, c.x-1
-			break
-		}
-	}
-
-	t.at = g - b2i(idx >= 0 && idx < g)
-	t.rc = rect{x: max(min(rc.x+gx-cw/2, rc.x+rc.w-cw), rc.x), w: cw}
-	t.h = actH
-
-	return t
-}
-
-// dragTabTo follows a dragged tab and docks it where it is let go. A click
-// that never moved is just a click.
-func (m *Model) dragTabTo(d *drag, x, y int, release bool) tea.Cmd {
-	if max(x-d.x0, d.x0-x) >= 2 || max(y-d.y0, d.y0-y) >= 2 {
-		d.moved = true
-	}
-
-	if d.moved {
-		t := m.dropAt(d.v, x, y)
-		d.drop = &t
-	}
-
-	if !release {
-		return nil
-	}
-
-	m.drag = nil
-
-	switch {
-	case !d.moved && d.hide: // VS Code's activity bar: a second click on the open view hides its side
-		return m.hide(m.colOf(d.v))
-	case !d.moved, d.drop.under && m.termRows() > 0:
-		return nil
-	case d.drop.under:
-		return m.moveTerminal("bottom")
-	case d.drop.own:
-		return m.splitTo(d.v, d.drop.side)
-	case d.drop.col >= 0:
-		return m.placeView(d.v, d.drop.col, d.drop.at)
-	}
-
-	return m.moveView(d.v, d.drop.side)
-}
-
-// placeView makes v the at-th tab of column i, reordering its own column or
-// joining another; a layout that does not change is not saved.
-func (m *Model) placeView(v view, i, at int) tea.Cmd {
-	cs := m.cols()
-	if i < 0 || i >= len(cs) {
-		return nil
-	}
-
-	was := cs[i].views
-	for j := range cs {
-		cs[j].views = slices.DeleteFunc(slices.Clone(cs[j].views), func(x view) bool { return x == v })
-	}
-
-	cs[i].views = slices.Insert(cs[i].views, max(min(at, len(cs[i].views)), 0), v)
-	if slices.Equal(cs[i].views, was) {
-		return m.showView(v)
-	}
-
-	cs = slices.DeleteFunc(cs, func(c col) bool { return len(c.views) == 0 })
-
-	return m.dock(cs, v)
-}
-
-// splitTo gives v a column of its own at the outer edge of side `to`.
-func (m *Model) splitTo(v view, to int) tea.Cmd {
-	cs := removeView(m.cols(), v)
-	if to == 0 {
-		cs = slices.Insert(cs, 0, col{views: []view{v}})
-	} else {
-		cs = append(cs, col{views: []view{v}, right: true})
-	}
-
-	return m.dock(cs, v)
 }
 
 // ifElse is a when c holds, else b.
@@ -1757,50 +1072,11 @@ func (m *Model) menuOf(items []item, x, y int) tea.Cmd {
 	return nil
 }
 
-func (m *Model) tabMenu(v view, x, y int) tea.Cmd {
-	cs := m.cols()
-	i := m.colOf(v)
-
-	other, label := 1, "Move to Right Sidebar"
-	if cs[i].right {
-		other, label = 0, "Move to Left Sidebar"
-	}
-
-	items := []item{{label: label, run: func(m *Model) tea.Cmd { return m.moveView(v, other) }}}
-	if v == viewTerm { // its own say where it goes
-		items = m.terminalItems()
-	}
-
-	if len(cs[i].views) > 1 {
-		items = append(items, item{label: "Move to Own Column", run: func(m *Model) tea.Cmd { return m.splitView(v) }})
-	}
-
-	if slices.ContainsFunc(cs, func(c col) bool { return c.right == cs[i].right && !slices.Contains(c.views, v) }) {
-		items = append(items, item{label: "Merge into Next Column", run: func(m *Model) tea.Cmd { return m.mergeView(v) }})
-	}
-
-	m.modal = newMenu(viewTitles[v], x, y, menuGroups(items, []item{{label: "Hide Sidebar", hint: "b", run: func(m *Model) tea.Cmd { return m.hide(i) }}})...)
-
-	return nil
-}
-
-// terminalItems are what the panel offers wherever it is: where it goes, and
-// its shells.
+// terminalItems are what the terminal panel offers.
 func (m *Model) terminalItems() []item {
 	var items []item
 
-	for _, pos := range []string{"bottom", "left", "right"} {
-		if pos == m.termPos() && m.termOpen() {
-			continue
-		}
-
-		items = append(items, item{
-			label: "Move Terminal to " + strings.ToUpper(pos[:1]) + pos[1:],
-			run:   func(m *Model) tea.Cmd { return m.moveTerminal(pos) },
-		})
-	}
-
-	if m.termOpen() && m.termPos() == "bottom" {
+	if m.termOpen() {
 		items = append(items, item{
 			label: "Toggle Terminal Maximized", hint: "^⇧↑",
 			run: func(m *Model) tea.Cmd { return m.maximizeTerminal(!m.termMax) },
@@ -1858,29 +1134,32 @@ func (m *Model) saveAll() {
 	})
 }
 
-// toggleSidebars folds both sides away, or brings them back.
-func (m *Model) toggleSidebars() tea.Cmd {
-	both := !m.hidden[0] && !m.hidden[1]
-	m.hidden, m.unfold = [2]bool{both, both}, [2]bool{!both, !both}
-	m.fixFocus()
+// toggleSidebar is ⌃b: the panel folded away, or back; on a narrow screen,
+// where it lies over the main area, it opens with the keyboard in it.
+func (m *Model) toggleSidebar() tea.Cmd {
+	switch {
+	case !m.narrow():
+		m.hidden = !m.hidden
+		m.fixFocus()
+
+	case m.focus == onSide:
+		m.focus = onMain
+	default:
+		m.focus = onSide
+	}
 
 	return m.fetchScreen()
 }
 
-// focusSidebar puts the focus on the first sidebar that is open.
+// focusSidebar puts the keyboard in the panel, unhidden.
 func (m *Model) focusSidebar() tea.Cmd {
-	for i := range m.cols() {
-		if m.colRect(i).w > 0 {
-			m.focus = i
-			return m.fetchScreen()
-		}
-	}
+	m.hidden, m.focus = false, onSide
 
-	return nil
+	return m.fetchScreen()
 }
 
-// openTerminalPanel shows the terminal wherever it is docked, without closing
-// it when it is already there.
+// openTerminalPanel shows the terminal, without closing it when it is
+// already there.
 func (m *Model) openTerminalPanel() tea.Cmd {
 	if m.termOpen() {
 		return nil
@@ -1898,24 +1177,16 @@ func (m *Model) toggleRendered() tea.Cmd {
 	return m.pv.toggleMarkdown(m, 1)
 }
 
-// hide folds column i's side into a rail.
-func (m *Model) hide(i int) tea.Cmd {
-	m.hidden[m.side(i)], m.unfold[m.side(i)] = true, false
-	m.fixFocus()
-
-	return m.fetchScreen()
-}
-
-// tab is one view chip of a sidebar's activity bar.
+// tab is one view chip of the activity bar.
 type tab struct {
 	v            view
 	x, w, chipW  int
 	label, badge string
 }
 
-// barPad is the air on each side of an activity bar icon, the gear's too, so
-// the icon is centered in a chip an odd number of cells wide; a word label,
-// without icons, is wide enough with less.
+// barPad is the air on each side of an activity bar icon, so the icon is
+// centered in a chip an odd number of cells wide; a word label, without
+// icons, is wide enough with less.
 func barPad() string {
 	if iconsNerd {
 		return "  "
@@ -1924,16 +1195,15 @@ func barPad() string {
 	return " "
 }
 
-// gearLabel is the settings gear at the activity bar's right end.
-func gearLabel() string { return barPad() + icGear.s() + barPad() }
-
-func (m *Model) tabs(s int) []tab {
+// tabs are the panel's views as its activity bar shows them; Search has no
+// chip of its own, it is in the Files one.
+func (m *Model) tabs() []tab {
 	build := func(short bool, pad string, gap int) []tab {
 		var out []tab
 
 		x := 1
 
-		for _, v := range m.colViews(s) {
+		for _, v := range []view{viewAgents, viewFiles, viewGit} {
 			label := viewIcon(v).s()
 			if short {
 				label = viewIcon(v).short()
@@ -1953,9 +1223,8 @@ func (m *Model) tabs(s int) []tab {
 		return out
 	}
 	// Chips tighten, one cell of air, then none between them, then none
-	// around the icon, and text labels shrink to their initials, rather than
-	// run into the gear: every view keeps its chip down to the narrowest
-	// sidebar.
+	// around the icon, and text labels shrink to their initials: every view
+	// keeps its chip down to the narrowest panel.
 	var out []tab
 
 	for i, l := range []struct {
@@ -1963,7 +1232,7 @@ func (m *Model) tabs(s int) []tab {
 		gap int
 	}{{barPad(), 1}, {" ", 1}, {" ", 0}, {"", 1}} {
 		out = build(i > 0, l.pad, l.gap)
-		if n := len(out); n == 0 || out[n-1].x+out[n-1].w <= m.colRect(s).w-ansi.StringWidth(gearLabel()) {
+		if n := len(out); out[n-1].x+out[n-1].w <= m.sideRect().w {
 			break
 		}
 	}
@@ -1986,8 +1255,8 @@ const actionsLinger = 3 * time.Second
 
 // headerActions lays the buttons out over the view's body width and
 // hit-tests the mouse in the same space.
-func (m *Model) headerActions(s int, v view, w int) []titleAction {
-	rc := m.colRect(s)
+func (m *Model) headerActions(v view, w int) []titleAction {
+	rc := m.sideRect()
 	if time.Since(m.mouseAt) > actionsLinger || m.mouseX < rc.x || m.mouseX >= rc.x+rc.w {
 		return nil
 	}
@@ -2019,8 +1288,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icClearAll, "Clear Results  x", func(m *Model) tea.Cmd { m.sr.query.Reset(); m.sr.clear(); return nil })
 		add(icCollapse, "Collapse All  C", func(m *Model) tea.Cmd { m.sr.collapseAll(); return nil })
 
-	case viewTerm: // its buttons are in its tab strip
-
 	case viewAgents:
 		add(icAdd, "New Session…  n", func(m *Model) tea.Cmd { return m.ag.newSession(m, m.ag.selected(m)) })
 		add(icResume, "Resume Session…", func(m *Model) tea.Cmd { return m.ag.resume(m, m.ag.selected(m)) })
@@ -2029,23 +1296,16 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return tea.Batch(loadState(), loadWorkspaces(), loadSessions()) })
 	}
 
-	if m.barH(s) == 0 { // no activity bar to hold the gear
-		add(icGear, settingsTip, func(m *Model) tea.Cmd { return m.manageMenu(m.mouseX, m.mouseY+1) })
-	}
-
 	x := w
 	for i := len(acts) - 1; i >= 0; i-- {
 		acts[i].w = ansi.StringWidth(acts[i].label)
 		x -= acts[i].w
 		acts[i].x = x
-		acts[i].hot = m.mouseY == m.barH(s) && mx >= x && mx < x+acts[i].w
+		acts[i].hot = m.mouseY == actH && mx >= x && mx < x+acts[i].w
 	}
 
 	return acts
 }
-
-// settingsTip is the tip of the gear that opens the Manage menu.
-const settingsTip = "Manage  F10"
 
 // viewTip names view v and its key, for its activity bar chip.
 func viewTip(v view) string { return strings.TrimSpace(viewTitles[v] + "  " + showKeys[v]) }
@@ -2324,7 +1584,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.termH = msg.Width, msg.Height
-		m.unfold = [2]bool{} // a new screen folds what does not fit again
 		m.resize()
 		m.fixFocus()
 
@@ -2889,7 +2148,7 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		cmd = m.pasteTo(m.tv.id, msg.Content)
 
 	case m.focus != onMain:
-		v, ok := m.viewOn(m.focus)
+		v, ok := m.side, m.focus == onSide
 		dropped := droppedPaths(msg.Content)
 
 		switch {
@@ -3237,11 +2496,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.pv.key(m, k)
 	}
 
-	v, _ := m.viewOn(m.focus)
-	if v == viewTerm { // a terminal takes every other key, a list its own
-		return m.panelKey(k)
-	}
-
+	v := m.side
 	if m.filters[v].editing {
 		return m.filterKey(v, k)
 	}
@@ -3277,16 +2532,16 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 
 	case "b":
-		return m.hide(m.focus)
+		return m.toggleSidebar()
 	case "<", ">":
 		d := 4
 		if s == "<" {
 			d = -4
 		}
 
-		m.setColWidth(m.focus, max(20, min(m.colRect(m.focus).w+d, 100)))
+		m.setWidth(m.sideRect().w + d)
 
-		return tea.Batch(m.saveCols(), m.fetchScreen())
+		return m.saveWidth()
 
 	case "tab":
 		if m.sess != "" || m.pv.kind != "" {
@@ -3325,7 +2580,7 @@ func (m *Model) viewKey(v view, k tea.KeyPressMsg) tea.Cmd {
 		return m.scm.key(m, k)
 	case viewSearch:
 		return m.sr.key(m, k)
-	default: // Agents; the Terminal and the session are handled before here.
+	default:
 		return m.ag.key(m, k)
 	}
 }
@@ -3504,10 +2759,6 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	if mo.Y == -1 && click && m.bord() > 0 { // a frame's top edge carries its panel's title
-		return m.titleMouse(mo)
-	}
-
 	if mo.Y < 0 || mo.Y >= m.h {
 		return nil // border rows
 	}
@@ -3518,25 +2769,16 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.stopEditing()
 	}
 
-	cs, c := m.layout()
-	gap := 1 + m.bord()
+	side, c := m.layout()
 
-	for i, r := range cs {
-		switch {
-		case r.w == 0:
-		case mo.X >= r.x && mo.X < r.x+r.w:
-			return m.sideMouse(i, r, msg)
-		case m.side(i) == 0 && mo.X >= r.x+r.w && mo.X < r.x+r.w+gap, m.side(i) == 1 && mo.X >= r.x-gap && mo.X < r.x:
-			// The divider on a column's main side resizes that column.
-			if click && mo.Button == tea.MouseLeft {
-				m.drag = &drag{kind: dragDivider, col: i}
-			}
-
-			return nil
+	switch {
+	case mo.X < side.w:
+		return m.sideMouse(side, msg)
+	case mo.X < c.x: // the divider resizes the panel
+		if click && mo.Button == tea.MouseLeft {
+			m.drag = &drag{kind: dragDivider}
 		}
-	}
 
-	if mo.X < c.x || mo.X >= c.x+c.w {
 		return nil
 	}
 
@@ -3561,7 +2803,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 
-		return m.panelStripClick(mo.X-c.x, c.w, mo)
+		return m.panelStripClick(mo.X-c.x, c.w)
 	}
 
 	return m.groupMouse(msg, click)
@@ -3664,108 +2906,47 @@ func (m *Model) sessionMouse(msg tea.MouseMsg, x, y, w int) tea.Cmd {
 	return m.term.mouse(m, m.sess, msg, x, y)
 }
 
-// titleMouse is a click on a framed panel's title: the editor area's session
-// gives its menu, a sidebar view is dragged or gives its menu as by its
-// header.
-func (m *Model) titleMouse(mo tea.Mouse) tea.Cmd {
-	cs, c := m.layout()
-	if mo.X >= c.x && mo.X < c.x+c.w {
-		if m.showsSession() && mo.Button == tea.MouseRight {
-			return m.sessionTitleMenu()
-		}
-
-		return nil
-	}
-
-	for i, r := range cs {
-		if r.w == 0 || mo.X < r.x || mo.X >= r.x+r.w {
-			continue
-		}
-
-		v, _ := m.viewOn(i)
-
-		switch mo.Button {
-		case tea.MouseLeft:
-			m.drag = &drag{kind: dragTab, v: v, x0: mo.X, y0: mo.Y}
-		case tea.MouseRight:
-			return m.tabMenu(v, mo.X, mo.Y)
-		}
-	}
-
-	return nil
-}
-
-func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
-	mo := msg.Mouse()
+// sideMouse is the mouse over the panel, at rc: its activity bar, the view's
+// header and filter, then the list.
+func (m *Model) sideMouse(rc rect, msg tea.MouseMsg) tea.Cmd {
+	mo, v := msg.Mouse(), m.side
 	_, click := msg.(tea.MouseClickMsg)
 
-	v, ok := m.viewOn(s)
-	if !ok {
-		return nil
-	}
-
 	if click {
-		m.focus = s
+		m.focus = onSide
 	}
 
-	x, y, bar := mo.X-rc.x, mo.Y, m.barH(s)
+	x, y := mo.X-rc.x, mo.Y
 
 	switch {
-	case y < bar:
-		if !click {
+	case y < actH:
+		if !click || mo.Button != tea.MouseLeft {
 			return nil
 		}
 
-		if x >= rc.w-ansi.StringWidth(gearLabel()) {
-			return m.manageMenu(mo.X, mo.Y+1)
-		}
-
-		for _, t := range m.tabs(s) {
+		for _, t := range m.tabs() {
 			if x >= t.x && x < t.x+t.w {
-				if mo.Button == tea.MouseRight {
-					return m.tabMenu(t.v, mo.X, mo.Y)
-				}
-
-				if mo.Button == tea.MouseLeft { // drag it to the other side
-					m.drag = &drag{kind: dragTab, v: t.v, x0: mo.X, y0: mo.Y, hide: t.v == v}
-					if t.v == v {
-						return nil
-					}
-				}
-
 				return m.showView(t.v)
 			}
 		}
 
-		if mo.Button == tea.MouseRight {
-			return m.tabMenu(v, mo.X, mo.Y)
-		}
-
 		return nil
 
-	case y == bar && headRows(v) > 0:
+	case y == actH:
 		if !click {
 			return nil
 		}
 
-		for _, a := range m.headerActions(s, v, rc.w) {
+		for _, a := range m.headerActions(v, rc.w) {
 			if x >= a.x && x < a.x+a.w {
 				return a.run(m)
 			}
 		}
 
-		if mo.Button == tea.MouseRight {
-			return m.tabMenu(v, mo.X, mo.Y)
-		}
-
-		if mo.Button == tea.MouseLeft { // the title drags the view as its tab does
-			m.drag = &drag{kind: dragTab, v: v, x0: mo.X, y0: mo.Y}
-		}
-
 		return nil
 	}
 
-	y -= bar + headRows(v)
+	y -= actH + 1
 	if m.filters[v].on {
 		if y < 3 { // the box and its frame
 			if click {
@@ -3804,9 +2985,6 @@ func (m *Model) sideMouse(s int, rc rect, msg tea.MouseMsg) tea.Cmd {
 // viewMouse routes a mouse event to view v's body, y counted from its first
 // list row.
 func (m *Model) viewMouse(v view, msg tea.MouseMsg, x, y int) tea.Cmd {
-	_, click := msg.(tea.MouseClickMsg)
-	mo := msg.Mouse()
-
 	switch v {
 	case viewFiles:
 		return m.ex.mouse(m, msg, y)
@@ -3814,26 +2992,7 @@ func (m *Model) viewMouse(v view, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return m.scm.mouse(m, msg, x, y)
 	case viewSearch:
 		return m.sr.mouse(m, msg, x, y)
-	case viewTerm:
-		if y == 0 { // the strip: its tabs and buttons
-			if a, ok := hit(m.termButtons(), x); ok && click && mo.Button == tea.MouseLeft {
-				return a.run(m)
-			}
-
-			if tab, ok := m.panelTabAt(x, panelTabX, m.termW()); ok && click && mo.Button == tea.MouseLeft {
-				return m.pressPanelTab(tab, mo)
-			}
-
-			return nil
-		}
-
-		if y == 1 { // the rule under it
-			return nil
-		}
-
-		return m.panelMouse(msg, x, y-termStripH)
-
-	default: // Agents.
+	default:
 		return m.ag.mouse(m, msg, x, y)
 	}
 }
@@ -3849,8 +3008,6 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 	switch d.kind {
 	case dragSelect:
 		return m.pv.dragTo(m, mo.X, mo.Y, release)
-	case dragTab:
-		return m.dragTabTo(d, mo.X, mo.Y, release)
 	case dragTerm:
 		return m.dragTerm(d, mo.Y, release)
 	case dragRow:
@@ -3875,18 +3032,7 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 
 	if !release {
-		r := m.colRect(d.col)
-
-		w := mo.X - r.x
-		if m.side(d.col) == 1 {
-			w = r.x + r.w - 1 - mo.X
-		}
-
-		m.setColWidth(d.col, max(20, min(w, m.w-21)))
-
-		if r := m.colRect(d.col); r.w >= 20 && r.w < w { // as wide as it shows: the editor keeps minEditor
-			m.setColWidth(d.col, r.w)
-		}
+		m.setWidth(mo.X)
 
 		d.moved = true
 
@@ -3899,7 +3045,7 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	return tea.Batch(m.saveCols(), m.fetchScreen())
+	return m.saveWidth()
 }
 
 // dragTerm resizes the bottom panel by the border over it, as VS Code's sash does;
@@ -3912,20 +3058,20 @@ func (m *Model) dragTerm(d *drag, y int, release bool) tea.Cmd {
 			return nil
 		}
 
-		return tea.Batch(m.setSettings(map[string]any{"terminal_height": m.st.Settings.TermH}), m.fetchScreen())
+		return tea.Batch(do("state.set", map[string]any{"terminal_height": m.st.TermH}), m.fetchScreen())
 	}
 
 	m.termMax, d.moved = false, true
-	m.st.Settings.TermH = max(m.panelTop()+2, min(d.h0+d.y0-y, m.panelH()-3))
+	m.st.TermH = max(m.panelTop()+2, min(d.h0+d.y0-y, m.panelH()-3))
 
 	return m.fetchScreen()
 }
 
-// minEditor is the least width the editor area keeps beside the columns.
+// minEditor is the least width the editor area keeps beside the panel.
 const minEditor = 40
 
-// View draws the columns side by side into the panel rows, then the status
-// bar, the overlays and the cursor.
+// View draws the panel and the main area side by side, then the status bar,
+// the overlays and the cursor.
 func (m *Model) View() tea.View {
 	m.frameN, m.drawing = m.frameN+1, true
 	defer func() { m.drawing = false }()
@@ -3946,8 +3092,8 @@ func (m *Model) View() tea.View {
 	m.fits.frame()
 	m.cuts.frame()
 
-	cs, c := m.layout()
-	m.frame = &frame{m.cols(), cs, c}
+	side, c := m.layout()
+	m.frame = &frame{side, c}
 
 	defer func() { m.frame = nil }()
 
@@ -3959,7 +3105,7 @@ func (m *Model) View() tea.View {
 			soften = m.dimmer()
 		}
 
-		ls, top, bot := m.baseFrame(cs, c, b, soften)
+		ls, top, bot := m.baseFrame(side, c, b, soften)
 		if m.modal != nil { // the box has the keyboard: the panels' caret goes, once for the frame kept
 			takeCaret(ls)
 
@@ -3983,7 +3129,7 @@ func (m *Model) View() tea.View {
 		if m.base.drop == nil || *m.base.drop != *d.drop { // the pointer went on to another target
 			t := *d.drop
 			m.base.drop, m.base.boxed = &t, slices.Clone(lines)
-			m.dropBox(m.base.boxed[:m.panelH()], t)
+			m.dropBox(m.base.boxed, t)
 		}
 
 		lines = m.base.boxed
@@ -4049,7 +3195,7 @@ func (m *Model) View() tea.View {
 	case caret: // a text box has the keyboard
 		v.Cursor = tea.NewCursor(cx, b+cy)
 
-	case m.termFocused() && m.termShowing():
+	case m.termFocused() && m.termOpen():
 		x, y, _, h, _ := m.panelOrigin()
 		if h > 0 && m.tv.scr.CursorVisible && !m.tv.find.editing && m.tv.term.id == m.tv.id && m.tv.scr.CursorX >= m.tv.left {
 			v.Cursor = appCursor(x+m.tv.scr.CursorX-m.tv.left, b+y+m.tv.scr.CursorY, m.tv.scr.CursorStyle)
@@ -4085,32 +3231,29 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-func (m *Model) divider(i int) string {
-	if st, ok := m.sashStyle(colSash(i)); ok {
+func (m *Model) divider() string {
+	if st, ok := m.sashStyle(sideSash); ok {
 		return renderText(st, "┃")
 	}
 
 	return renderText(fg(pal.panelBorder), "│")
 }
 
-// sash is a divider the mouse drags to resize: a column's edge toward the
-// editor (col, its index), the bottom Terminal panel's title row, or the
-// divider of a split between editor groups.
+// sash is a divider the mouse drags to resize, by the kind of that drag: the
+// panel's edge, the terminal's, or the one of a split between editor groups;
+// zero for none.
 type sash struct {
-	col  int
+	kind int
 	grid *pane
 }
 
 var (
-	noSash   = sash{col: -1}
-	termSash = sash{col: -2}
+	sideSash = sash{kind: dragDivider}
+	termSash = sash{kind: dragTerm}
 )
 
-// colSash is the edge of column i toward the editor.
-func colSash(i int) sash { return sash{col: i} }
-
 // gridSash is the divider of split p between editor groups.
-func gridSash(p *pane) sash { return sash{col: -4, grid: p} }
+func gridSash(p *pane) sash { return sash{kind: dragGrid, grid: p} }
 
 // sashDelay is how long the pointer rests on a sash before it lights, VS
 // Code's workbench.sash.hoverDelay default.
@@ -4119,31 +3262,23 @@ const sashDelay = 300 * time.Millisecond
 // sashMsg wakes View once a sash may have waited out sashDelay.
 type sashMsg struct{}
 
-// sashUnder is the sash at content cell (x, y): the gaps the mouse code
-// starts a dragDivider in, the border over the bottom panel and the pane
-// headers whose drag resizes.
+// sashUnder is the sash at content cell (x, y).
 func (m *Model) sashUnder(x, y int) sash {
-	if y < 0 || y >= m.panelH() {
-		return noSash
-	}
+	side, c := m.layout()
 
-	cs, c := m.layout()
-	gap := 1 + m.bord()
-
-	for i, r := range cs {
-		switch {
-		case r.w == 0:
-		case m.side(i) == 0 && x >= r.x+r.w && x < r.x+r.w+gap, m.side(i) == 1 && x >= r.x-gap && x < r.x:
-			return colSash(i)
-		}
+	switch {
+	case y < 0, y >= m.panelH(), x < side.w:
+		return sash{}
+	case x < c.x:
+		return sideSash
 	}
 
 	if p := m.splitAt(x, y); p != nil && m.tiled() {
 		return gridSash(p)
 	}
 
-	if m.termRows() == 0 || y < m.areaH() || y >= m.panelStripY() || x < c.x || x >= c.x+c.w {
-		return noSash
+	if m.termRows() == 0 || y < m.areaH() || y >= m.panelStripY() {
+		return sash{}
 	}
 
 	return termSash
@@ -4158,7 +3293,7 @@ func (m *Model) trackSash() tea.Cmd {
 	}
 
 	m.sashAt, m.sashSince = s, time.Now()
-	if s == noSash {
+	if s == (sash{}) {
 		return nil
 	}
 
@@ -4170,20 +3305,10 @@ func (m *Model) trackSash() tea.Cmd {
 // VS Code's sash.activeBorder and sash.hoverBorder. ok is false otherwise.
 func (m *Model) sashStyle(s sash) (lipgloss.Style, bool) {
 	if d := m.drag; d != nil {
-		return fg(pal.accent), d.kind == dragDivider && colSash(d.col) == s || d.kind == dragTerm && s == termSash ||
-			d.kind == dragGrid && gridSash(d.split) == s
+		return fg(pal.accent), s == sash{d.kind, d.split}
 	}
 
-	return fg(pal.sashHover), m.modal == nil && s != noSash && s == m.sashAt && time.Since(m.sashSince) >= sashDelay
-}
-
-func (m *Model) sideTitle(s int) string {
-	v, _ := m.viewOn(s)
-	if v == viewTerm { // its tabs say it
-		return ""
-	}
-
-	return viewTitles[v]
+	return fg(pal.sashHover), m.modal == nil && s == m.sashAt && time.Since(m.sashSince) >= sashDelay
 }
 
 // mainTitle is the editor area's frame title: where it is, the project and
@@ -4227,36 +3352,23 @@ func (m *Model) wsTitle(path string) string {
 	return wsName(*w)
 }
 
-func (m *Model) sidebar(s, w int) []string {
-	return m.sidebarBody(s, w)
-}
+// sidebar is the panel, w cells wide: its activity bar, then the view.
+func (m *Model) sidebar(w int) []string {
+	v := m.side
 
-func (m *Model) sidebarBody(s, w int) []string {
-	active, _ := m.viewOn(s)
-
-	out := make([]string, 0, m.h)
-	if m.barH(s) > 0 {
-		out = append(out, m.activityBar(s, w)...)
-	}
-
-	if headRows(active) > 0 {
-		out = append(out, m.viewHeader(s, active, w))
-	}
-
-	if f := &m.filters[active]; f.on { // a framed box, as Search's
+	out := append(m.activityBar(w), m.viewHeader(v, w))
+	if f := &m.filters[v]; f.on { // a framed box, as Search's
 		out = append(out, framedBox(&f.input, w, f.editing, m.dark)...)
 	}
 
-	h := m.bodyH(active)
-	switch active {
+	h := m.bodyH(v)
+	switch v {
 	case viewFiles:
 		out = append(out, m.ex.lines(m, w, h)...)
 	case viewGit:
 		out = append(out, m.scm.lines(m, w, h)...)
 	case viewSearch:
 		out = append(out, m.sr.lines(m, w, h)...)
-	case viewTerm:
-		out = append(out, m.termLines(w, h)...)
 	default:
 		out = append(out, m.ag.lines(m, w, h)...)
 	}
@@ -4270,21 +3382,26 @@ func (m *Model) sidebarBody(s, w int) []string {
 
 // activityBar is the view switcher: an icon chip per view, marked the way VS
 // Code marks them, with no fill behind them. The active one takes the accent
-// color and activityBarTop.activeBorder under it, a bar on the row below,
-// the one under the mouse a tint of both, and the settings gear sits on the
-// right. Under the rest runs VS Code's sideBarActivityBarTop.border, a
-// faint line through the middle of the row, air above it under the icons and
-// below it before the view; a mark is that line in its own color.
-func (m *Model) activityBar(s, w int) []string {
-	active, _ := m.viewOn(s)
-	rc := m.colRect(s)
+// color and activityBarTop.activeBorder under it, a bar on the row below, the
+// one under the mouse a tint of both. Under the rest runs VS Code's
+// sideBarActivityBarTop.border, a faint line through the middle of the row,
+// air above it under the icons and below it before the view; a mark is that
+// line in its own color.
+func (m *Model) activityBar(w int) []string {
+	rc := m.sideRect()
+
+	active := m.side
+	if active == viewSearch {
+		active = viewFiles
+	}
+
 	// Under the mouse a chip takes a tint of the accent, icon and mark both.
 	hot := func(x, w int) bool {
 		return m.mouseY < actH && time.Since(m.mouseAt) < actionsLinger && m.mouseX >= rc.x+x && m.mouseX < rc.x+x+w
 	}
 
-	tabs, gw := m.tabs(s), ansi.StringWidth(gearLabel())
-	k := barKey{w: w, active: active, hot: -1, gear: hot(w-gw, gw), gen: lookGen}
+	tabs := m.tabs()
+	k := barKey{w: w, active: active, hot: -1, gen: lookGen}
 
 	for i, t := range tabs {
 		if hot(t.x, t.chipW) {
@@ -4292,32 +3409,24 @@ func (m *Model) activityBar(s, w int) []string {
 		}
 	}
 
-	if d, ok := m.bars[s]; !ok || d.key != k || !slices.Equal(d.tabs, tabs) {
-		if m.bars == nil {
-			m.bars = map[int]barDrawn{}
-		}
-
-		m.bars[s] = barDrawn{k, tabs, drawBar(k, tabs, gw)}
+	if m.bar.key != k || !slices.Equal(m.bar.tabs, tabs) {
+		m.bar = barDrawn{k, tabs, drawBar(k, tabs)}
 	}
 
-	switch {
-	case k.gear:
-		m.tip = settingsTip
-	case k.hot >= 0:
+	if k.hot >= 0 {
 		m.tip = viewTip(tabs[k.hot].v)
 	}
 
-	return m.bars[s].lines
+	return slices.Clone(m.bar.lines)
 }
 
-// barKey is what a column's activity bar is drawn from besides its chips:
-// a bar drawn from the same is the one drawn last (Model.bars).
+// barKey is what the activity bar is drawn from besides its chips: a bar
+// drawn from the same is the one drawn last (Model.bar).
 type barKey struct {
 	w      int
 	active view
-	hot    int  // the chip under the mouse, -1 for none
-	gear   bool // the gear under the mouse
-	gen    int  // lookGen: the palette and icons it is drawn in
+	hot    int // the chip under the mouse, -1 for none
+	gen    int // lookGen: the palette and icons it is drawn in
 }
 
 // barDrawn is an activity bar as drawn from key and tabs.
@@ -4327,9 +3436,9 @@ type barDrawn struct {
 	lines []string
 }
 
-// drawBar draws an activity bar, its chips and the gear gw cells wide on a
-// row, the active chip's and the hot one's marks on the row under it.
-func drawBar(k barKey, tabs []tab, gw int) []string {
+// drawBar draws an activity bar, its chips on a row, the active chip's and
+// the hot one's marks on the row under it.
+func drawBar(k barKey, tabs []tab) []string {
 	idle := func(hot bool) lipgloss.Style {
 		if hot {
 			return fg(pal.sashHover)
@@ -4364,15 +3473,7 @@ func drawBar(k barKey, tabs []tab, gw int) []string {
 		x = t.x + t.w
 	}
 
-	gearMark := rule(gw)
-	if k.gear { // the gear is a chip too
-		gearMark = sg(strings.Repeat("─", gw), fg(pal.sashHover))
-	}
-
-	return []string{
-		row(k.w, nil, segs, sgOwn(gearLabel(), idle(k.gear))),
-		row(k.w, nil, append(marks, rule(k.w-gw-cx), gearMark)),
-	}
+	return []string{row(k.w, nil, segs), row(k.w, nil, append(marks, rule(k.w-cx)))}
 }
 
 // markColor is the active border's color for a chip: the accent for the open
@@ -4388,12 +3489,12 @@ func markColor(active, hovered bool) color.Color {
 	return nil
 }
 
-func (m *Model) viewHeader(s int, v view, w int) string {
-	title := []string{strings.ToUpper(filepath.Base(m.ws)), "SOURCE CONTROL", "SESSIONS", "SEARCH", "TERMINAL", "USAGE", "MACHINES"}[v]
+func (m *Model) viewHeader(v view, w int) string {
+	title := []string{"SESSIONS", strings.ToUpper(filepath.Base(m.ws)), "SOURCE CONTROL", "SEARCH"}[v]
 
 	var right []seg
 
-	if acts := m.headerActions(s, v, w); len(acts) > 0 {
+	if acts := m.headerActions(v, w); len(acts) > 0 {
 		for _, a := range acts {
 			st := dim
 			if a.hot {
@@ -4411,15 +3512,10 @@ func (m *Model) viewHeader(s int, v view, w int) string {
 	return row(w, nil, left, right...)
 }
 
-// dropBox paints where a dragged tab would land: a frame over the panels a
-// new column would cover, labelled and emptied, or a small one over the
-// activity bar at the chip's slot, leaving the icons inside it visible.
+// dropBox paints where a dragged tab would land: an empty frame with what
+// letting go does.
 func (m *Model) dropBox(lines []string, t dropTarget) {
 	w, y0, h := t.rc.w, t.y, t.h
-	if h == 0 {
-		y0, h = 0, len(lines)
-	}
-
 	if w < 3 || h < 2 || y0+h > len(lines) {
 		return
 	}
@@ -4435,17 +3531,15 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 	for y := y0; y < y0+h; y++ {
 		var box string
 
-		switch {
-		case y == y0:
+		switch y {
+		case y0:
 			box = renderText(st, "┌"+strings.Repeat("─", w-2)+"┐")
-		case y == y0+h-1:
+		case y0 + h - 1:
 			box = renderText(st, "└"+strings.Repeat("─", w-2)+"┘")
-		case y == y0+h/2 && (t.h == 0 || t.fill) && label != "":
+		case y0 + h/2:
 			box = bar + blank(pad) + badge + blank(w-2-pad-ansi.StringWidth(badge)) + bar
-		case t.h == 0 || t.fill:
-			box = fill
 		default:
-			box = bar + cutTail(cutHead(lines[y], t.rc.x+w-1), t.rc.x+1) + "\x1b[m" + ansi.ResetHyperlink() + bar
+			box = fill
 		}
 
 		// Each cut reads the row once, as far as it needs; a session's link the
@@ -4509,10 +3603,10 @@ func (m *Model) baseKey() baseKey {
 	return baseKey{d: d, slot: d.slot, to: d.to}
 }
 
-// baseFrame draws the columns side by side into the panel rows, then the
-// rule and the status bar, and with borders on (b) the frame's top and
-// bottom rules.
-func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) (lines []string, top, bot string) {
+// baseFrame draws the panel and the main area side by side, then the rule
+// and the status bar, and with borders on (b) the frame's top and bottom
+// rules.
+func (m *Model) baseFrame(side, c rect, b int, soften func(string) string) (lines []string, top, bot string) {
 	if soften == nil { // no modal dims the frame
 		soften = func(s string) string { return s }
 	}
@@ -4527,34 +3621,19 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 
 	var ps []panel
 
-	left := leftCount(m.cols())
-	for i := 0; i <= len(cs); i++ {
-		if i == left {
-			p := panel{c, m.mainLines(c.w), m.mainTitle(), onMain, onMain}
-			if m.termMax && m.termRows() > 0 {
-				p.title, p.lit = "", onPanel
-			}
-
-			ps = append(ps, p)
-		}
-
-		if i < len(cs) && cs[i].w > 0 {
-			ps = append(ps, panel{cs[i], m.sidebar(i, cs[i].w), m.sideTitle(i), i, i})
-		}
+	if side.w > 0 && c.x > 0 {
+		ps = append(ps, panel{side, m.sidebar(side.w), viewTitles[m.side], onSide, onSide})
 	}
+
+	p := panel{c, m.mainLines(c.w), m.mainTitle(), onMain, onMain}
+	if m.termMax && m.termRows() > 0 {
+		p.title, p.lit = "", onPanel
+	}
+
+	ps = append(ps, p)
 
 	edge := func(p panel) lipgloss.Style { return m.frameStyle(p.lit) }
 	status, _ := m.statusLine(m.w)
-
-	// owner is the column the divider before panel j resizes: the sidebar
-	// column beside it.
-	owner := func(j int) int {
-		if ps[j-1].focus != onMain && ps[j-1].focus < left {
-			return ps[j-1].focus
-		}
-
-		return ps[j].focus
-	}
 
 	// The edges either side of each panel, the same on every row.
 	ls, rs := make([]string, len(ps)), make([]string, len(ps))
@@ -4564,19 +3643,19 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 			ls[j], rs[j] = renderText(edge(p), "│"), renderText(edge(p), "│")
 
 			if j > 0 {
-				if st, ok := m.sashStyle(colSash(owner(j))); ok {
+				if st, ok := m.sashStyle(sideSash); ok {
 					ls[j] = renderText(st, "┃")
 				}
 			}
 
 			if j+1 < len(ps) {
-				if st, ok := m.sashStyle(colSash(owner(j + 1))); ok {
+				if st, ok := m.sashStyle(sideSash); ok {
 					rs[j] = renderText(st, "┃")
 				}
 			}
 
 		case j > 0:
-			ls[j] = m.divider(owner(j))
+			ls[j] = m.divider()
 		}
 
 		ls[j], rs[j] = soften(ls[j]), soften(rs[j])
@@ -4585,7 +3664,7 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 	// The edges of the editor area beside a group's frame, unless they light
 	// as a sash: main's frame edges, or the dividers before and after it.
 	mj := slices.IndexFunc(ps, func(p panel) bool { return p.focus == onMain })
-	lit := func(j int) bool { _, ok := m.sashStyle(colSash(owner(j))); return ok }
+	lit := func(int) bool { _, ok := m.sashStyle(sideSash); return ok }
 	hasL := (b == 1 || mj > 0) && (mj == 0 || !lit(mj))
 	hasR := (b == 1 || mj+1 < len(ps)) && (mj+1 == len(ps) || !lit(mj+1))
 	fs := m.frames()
@@ -4669,6 +3748,10 @@ func (m *Model) baseFrame(cs []rect, c rect, b int, soften func(string) string) 
 		}
 
 		lines[i] = sb.String()
+	}
+
+	if side.w > 0 && c.x == 0 { // over the main area
+		m.overlayBox(lines, m.sidebar(side.w), 0, 0)
 	}
 
 	if m.ruled() == 1 {
@@ -4843,13 +3926,11 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		addSegs(tip, run, sg(text, st))
 	}
 
-	searchRun := func(m *Model) tea.Cmd { return tea.Batch(m.showView(viewSearch), m.sr.focus()) }
-
 	switch n := m.sr.matches(); {
 	case m.sr.busy:
-		add(" searching… ", dim, "Show Search  ^⇧f", searchRun)
+		add(" searching… ", dim, "Show Search  ^⇧f", (*Model).openSearch)
 	case n > 0:
-		add(" "+plural(n, "result")+" ", ink, "Show Search  ^⇧f", searchRun)
+		add(" "+plural(n, "result")+" ", ink, "Show Search  ^⇧f", (*Model).openSearch)
 	}
 
 	if f, ok := m.diagFailed[m.pv.path]; ok && m.showsPreview() && m.pv.kind == pvFile { // no problems shown is not none
@@ -5086,7 +4167,7 @@ func (m *Model) stripH() int {
 // name is its tab's, nor for a file with breadcrumbs off, whose buttons are in
 // the strip, nor for the Settings, named by their tab; else 1.
 func (m *Model) headH() int {
-	if m.showsSession() || m.stripH() > 0 && (m.pv.pathHeader() && !m.st.Settings.Crumbs || m.pv.page()) { // the tab names Settings
+	if m.showsSession() || m.stripH() > 0 && m.pv.page() { // the tab names it
 		return 0
 	}
 
@@ -5212,7 +4293,7 @@ func welcome(w, h int, sess, files, focused bool) []string {
 		"alt+n  new tab, as the + above",
 		"^p     quick open",
 		"^]     next panel",
-		"^, F10 settings",
+		"^,     settings",
 		"",
 		ifElse(focused, "In this area:", unfocusedHint),
 		"n      new session",
@@ -5240,11 +4321,11 @@ func welcome(w, h int, sess, files, focused bool) []string {
 var hotkeys = map[view][][2]string{
 	viewFiles:  {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new"}, {"R", "rename"}, {"D", "delete"}, {"s", "stage"}, {"e", "edit"}, {"^x ^c ^v", "cut/copy/paste"}, {".", "dotfiles"}, {"^f", "filter"}},
 	viewGit:    {{"↑↓", "move"}, {"⏎", "stage"}, {"o", "diff"}, {"c", "message"}, {"C", "commit"}, {"S", "sync/publish"}, {"a u", "stage/unstage all"}, {"U", "stage untracked"}, {"O", "open file"}, {"B", "branch"}, {"H", "commits"}, {"d", "discard"}, {"^f", "filter"}},
-	viewSearch: {{"^f /", "query"}, {"^h", "replace"}, {"r R", "replace file/all"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
+	viewSearch: {{"^f /", "query"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^r", "rerun"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents: {{"↑↓", "move"}, {"alt+↑↓", "reorder"}, {"⏎", "switch"}, {"n", "session"}, {"w", "worktree"}, {"a", "project"}, {"x", "kill"}, {"z", "sleep"}, {"^f", "filter"}},
 }
 
-var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"alt+e", "files"}, {"alt+g", "changes"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"^⇧u", "output"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"F10", "manage"}, {"esc", "back"}, {"q", "quit"}}
+var globalKeys = [][2]string{{"^]", "focus"}, {"^0 ^1", "side/editor"}, {"alt+e", "files"}, {"alt+g", "changes"}, {"^p", "open file"}, {"^⇧p", "commands"}, {"alt+t", "agents"}, {"alt+a", "next alarm"}, {"alt+n", "new tab"}, {"alt+s", "new session"}, {"^tab", "editors"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^f", "find"}, {"^⇧m", "problems"}, {"alt+, alt+.", "back/forward"}, {"^`", "terminal"}, {"^b", "hide"}, {"< >", "width"}, {"^,", "settings"}, {"esc", "back"}, {"q", "quit"}}
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"s", "split diff"}, {"m", "stage/revert lines"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"w", "wrap"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"f12", "definition"}, {"⇧f12", "references"}, {"^k", "hover"}, {"^.", "code action"}, {"e", "edit"}, {"q", "close"}}
 
@@ -5281,13 +4362,7 @@ func heading(s string) item { return item{label: renderText(bold, s), styled: tr
 // viewItems are the commands that belong to no view.
 func (m *Model) viewItems() []item {
 	show := func(v view) func(*Model) tea.Cmd {
-		return func(m *Model) tea.Cmd {
-			if v == viewSearch {
-				return tea.Batch(m.showView(v), m.sr.focus())
-			}
-
-			return m.showView(v)
-		}
+		return func(m *Model) tea.Cmd { return m.showView(v) }
 	}
 
 	items := []item{
@@ -5299,7 +4374,7 @@ func (m *Model) viewItems() []item {
 		{label: "Show Explorer", hint: showKeys[viewFiles], run: show(viewFiles)},
 		{label: "Show Source Control", hint: showKeys[viewGit], run: show(viewGit)},
 		{label: "Show Sessions", hint: showKeys[viewAgents], run: show(viewAgents)},
-		{label: "Show Search", hint: showKeys[viewSearch], run: show(viewSearch)},
+		{label: "Show Search", hint: showKeys[viewSearch], run: (*Model).openSearch},
 		{label: "Toggle Terminal", hint: "^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }},
 	}
 
@@ -5326,9 +4401,9 @@ func (m *Model) viewItems() []item {
 	}
 
 	items = append(items, []item{
-		{label: "Focus Next Panel", hint: "^]", run: func(m *Model) tea.Cmd { m.cycleFocus(); return m.fetchScreen() }},
-		{label: "Focus Sidebar", hint: "^0", run: func(m *Model) tea.Cmd { return m.focusSidebar() }},
-		{label: "Toggle Sidebars", hint: "^b", run: func(m *Model) tea.Cmd { return m.toggleSidebars() }},
+		{label: "Focus Next Panel", hint: "^]", run: (*Model).cycleFocus},
+		{label: "Focus Sidebar", hint: "^0", run: (*Model).focusSidebar},
+		{label: "Toggle Sidebar", hint: "^b", run: (*Model).toggleSidebar},
 		{label: "Open Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
 		{label: "Open Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }},
 		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
@@ -5410,69 +4485,6 @@ func (m *Model) categories() []category {
 	}
 
 	return append(cs, category{"Preferences", settingsItems(m)}, category{"Pando", m.updateItems()})
-}
-
-// manageMenu is the gear's menu, F10's too, at x, y: VS Code's Manage, then
-// each of the palette's categories, a menu of its own in the same place.
-func (m *Model) manageMenu(x, y int) tea.Cmd {
-	items := []item{
-		{label: "Command Palette", hint: "^⇧p", run: func(m *Model) tea.Cmd { return m.openQuick(qoActions) }},
-		{label: "Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
-		{label: "Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }},
-		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
-		{sep: true},
-	}
-
-	for _, c := range m.categories() {
-		if !slices.ContainsFunc(c.items, func(it item) bool { return it.run != nil }) {
-			continue
-		}
-
-		name := c.name
-		items = append(items, item{label: name, hint: "›", run: func(m *Model) tea.Cmd { return m.manageSub(name, x, y) }})
-	}
-
-	return m.menuOf(items, x, y)
-}
-
-// manageSub is category name's menu in the Manage menu's place: its first
-// row, ← too, goes back there. A setting that is on has its check, and the
-// Preferences change in place, the menu staying open on them.
-func (m *Model) manageSub(name string, x, y int) tea.Cmd {
-	back := func(m *Model) tea.Cmd {
-		cmd := m.manageMenu(x, y)
-		m.modal.focus(slices.IndexFunc(m.modal.disp, func(it item) bool { return it.label == name }))
-
-		return cmd
-	}
-
-	build := func(m *Model) []item {
-		var sub []item
-
-		for _, c := range m.categories() {
-			if c.name == name {
-				sub = c.items
-			}
-		}
-
-		for i, it := range sub {
-			switch it.hint {
-			case "on":
-				sub[i].hint = "✓"
-			case "off":
-				sub[i].hint = ""
-			}
-		}
-
-		return append([]item{{label: "‹ " + name, hint: "←", run: back}, {sep: true}}, sub...)
-	}
-
-	m.menuOf(build(m), x, y)
-	m.modal.back = back
-	m.modal.keep, m.modal.build = name == "Preferences", build
-	m.modal.focus(min(2, len(m.modal.disp)-1)) // the first of its own, past the way back
-
-	return nil
 }
 
 // boxOver is a modal's box over the frame: its rows at x, y, w cells wide.
@@ -5592,7 +4604,7 @@ func commandID(label string) string {
 
 // renamedCommands are the ids of renamed commands, old to new, so a binding
 // to the old one keeps working.
-var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "view.showUsage": "view.openUsage", "view.showMachines": "view.openMachines"}
+var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "view.showUsage": "view.openUsage", "view.showMachines": "view.openMachines", "view.toggleSidebars": "view.toggleSidebar"}
 
 // runCommand runs the command [keys] names; "" is a key unbound on purpose.
 func (m *Model) runCommand(id string) tea.Cmd {
@@ -5698,7 +4710,7 @@ func staleModal(sessions int) *modal {
 				return flashMsg{"daemon restarted", false}
 			}
 		}},
-		item{label: "Keep it", hint: "layout and tree settings will not be saved", run: func(*Model) tea.Cmd {
+		item{label: "Keep it", hint: "settings and layout will not be saved", run: func(*Model) tea.Cmd {
 			return flash("old daemon kept · pando stop restarts it", true)
 		}})
 }
@@ -5708,15 +4720,13 @@ func (m *Model) helpModal() *modal {
 	items := []item{heading("Everywhere")}
 
 	items = append(items, keyRows(globalKeys)...)
-	for _, v := range []view{viewFiles, viewGit, viewSearch, viewAgents} {
+	for v := range viewTitles {
 		items = append(items, item{}, heading(viewTitles[v]))
-		items = append(items, keyRows(hotkeys[v])...)
+		items = append(items, keyRows(hotkeys[view(v)])...)
 	}
 
 	items = append(items, item{}, heading("Preview"))
 	items = append(items, keyRows(previewKeys)...)
-
-	items = append(items, item{}, item{label: dim.Render("drag a tab or a title to either side to dock it · right click it for more · drag │ to resize"), styled: true})
 
 	return newMenu("Keys", -1, 0, items...)
 }

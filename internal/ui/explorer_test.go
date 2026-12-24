@@ -220,7 +220,7 @@ func TestFindInFolder(t *testing.T) {
 	m.ex.reveal(m, filepath.Join(m.ws, "src", "deep"))
 	press(m, "F")
 
-	if v, _ := m.viewOn(m.colOf(viewSearch)); v != viewSearch || !m.sr.query.Focused() || !m.sr.showDetails || m.sr.include.Value() != "src/deep/**" {
+	if v := m.side; v != viewSearch || !m.sr.query.Focused() || !m.sr.showDetails || m.sr.include.Value() != "src/deep/**" {
 		t.Fatalf("Find in Folder: view=%d include=%q details=%v", v, m.sr.include.Value(), m.sr.showDetails)
 	}
 
@@ -472,7 +472,7 @@ func TestExplorerAutoReveal(t *testing.T) {
 		t.Fatalf("Explorer selected %+v", n)
 	}
 
-	if m.recent[viewFiles] > m.recent[viewAgents] {
+	if m.side != viewAgents {
 		t.Fatal("Explorer covered Sessions")
 	}
 
@@ -484,11 +484,11 @@ func TestExplorerAutoReveal(t *testing.T) {
 	fire(m, m.showView(viewAgents))
 	fire(m, m.showEditor(0))
 
-	if n := m.ex.selected(); n == nil || n.path != deep || m.recent[viewFiles] > m.recent[viewAgents] {
-		t.Fatalf("tab: Explorer selected %+v, in front %v", n, m.recent[viewFiles] > m.recent[viewAgents])
+	if n := m.ex.selected(); n == nil || n.path != deep || m.side != viewAgents {
+		t.Fatalf("tab: Explorer selected %+v, in front %v", n, m.side)
 	}
 
-	// Opened from Search in Explorer's column, the file is selected behind it.
+	// Opened from Search, the file is selected behind it.
 	fire(m, m.showView(viewSearch))
 	fire(m, m.openFile(readme, true))
 
@@ -496,7 +496,7 @@ func TestExplorerAutoReveal(t *testing.T) {
 		t.Fatalf("search: Explorer selected %+v", n)
 	}
 
-	if m.colOf(viewSearch) == m.colOf(viewFiles) && m.recent[viewFiles] > m.recent[viewSearch] {
+	if m.side != viewSearch {
 		t.Fatal("search: Explorer covered the view the file was opened from")
 	}
 
@@ -530,7 +530,7 @@ func TestExplorerDrop(t *testing.T) {
 	mustWrite(t, from, "dropped\n")
 
 	m.showView(viewFiles)
-	m.focus = m.colOf(viewFiles)
+	m.side, m.focus = viewFiles, onSide
 	m.ex.reveal(m, filepath.Join(m.ws, "src"))
 
 	_, cmd := m.Update(tea.PasteMsg{Content: from})

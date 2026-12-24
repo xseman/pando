@@ -85,7 +85,8 @@ func TestMoveTab(t *testing.T) {
 	}
 
 	m.tv.id = "p1"
-	m.st.Settings.TermOpen, m.st.Settings.TermPos, m.st.Settings.TermH = true, "bottom", 8
+	m.st.TermH = 8
+	m.setTermOpen(true)
 	m.resize()
 	m.focus = onPanel
 	press(m, "ctrl+shift+pgdown")
@@ -287,7 +288,8 @@ func TestPlusButtonHovers(t *testing.T) {
 
 	m.sessions = append(m.sessions, termSession(m.ws, "p1"))
 	m.tv.id = "p1"
-	m.st.Settings.TermOpen, m.st.Settings.TermPos, m.st.Settings.TermH = true, "bottom", 8
+	m.st.TermH = 8
+	m.setTermOpen(true)
 	m.resize()
 
 	for _, c := range []struct {
@@ -322,7 +324,8 @@ func TestCloseHovers(t *testing.T) {
 
 	m.sessions = append(m.sessions, termSession(m.ws, "p1"))
 	m.tv.id = "p1"
-	m.st.Settings.TermOpen, m.st.Settings.TermPos, m.st.Settings.TermH = true, "bottom", 8
+	m.st.TermH = 8
+	m.setTermOpen(true)
 	m.resize()
 
 	var tab sessTab
@@ -498,7 +501,8 @@ func TestTerminalStripCarriesTheButtons(t *testing.T) {
 
 	m.sessions = append(m.sessions, termSession(m.ws, "p1"))
 	m.tv.id = "p1"
-	m.st.Settings.TermOpen, m.st.Settings.TermPos, m.st.Settings.TermH = true, "bottom", 8
+	m.st.TermH = 8
+	m.setTermOpen(true)
 	m.resize()
 	m.focus = onPanel
 

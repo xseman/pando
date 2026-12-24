@@ -15,7 +15,7 @@ func TestAsleepSession(t *testing.T) {
 	m.sessions[0].Name = "napper"
 	m.sessions[0].Status = "asleep"
 	m.sessions[0].Updated = time.Now().Add(-3 * time.Hour)
-	m.st.Settings.Width = 40
+	m.st.Width = 40
 	m.showView(viewAgents)
 	openMore(m)
 	m.ag.openInPlace(m.ws) // every session asleep, it lists under the caption

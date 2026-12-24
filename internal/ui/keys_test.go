@@ -97,7 +97,7 @@ func TestKeyContexts(t *testing.T) {
 
 	press(m, "alt+t")
 
-	if v, _ := m.viewOn(m.focus); v != viewSearch || m.modal != nil {
+	if v := m.side; v != viewSearch || m.modal != nil {
 		t.Fatalf("alt+t is rebound: view %v, modal %+v", v, m.modal)
 	}
 }
@@ -106,8 +106,6 @@ func TestKeyContexts(t *testing.T) {
 // session, and the same key or esc goes back to it, the side panel as it was.
 func TestPanelKeys(t *testing.T) {
 	m := testModel(t)
-	m.st.Settings.Left = proto.Columns{{Views: []string{"files", "git", "agents"}}}
-	m.st.Settings.Right = nil
 	m.showView(viewAgents)
 	m.switchSession("s1")
 	m.focus = onMain
@@ -115,20 +113,26 @@ func TestPanelKeys(t *testing.T) {
 	at := func(when string, focused bool, v view) {
 		t.Helper()
 
-		on, _ := m.viewOn(0)
-		if on != v || (m.focus == 0) != focused || m.modal != nil {
-			t.Fatalf("%s: view %v, want %v; focus %d, modal %+v", when, on, v, m.focus, m.modal)
+		if m.side != v || (m.focus == onSide) != focused || m.modal != nil {
+			t.Fatalf("%s: view %v, want %v; focus %d, modal %+v", when, m.side, v, m.focus, m.modal)
 		}
 	}
 
 	at("a session", false, viewAgents)
 
-	for _, back := range []string{"alt+e", "esc"} {
+	for _, back := range []string{"alt+e", "ctrl+shift+e", "esc"} {
 		press(m, "alt+e")
 		at("alt+e", true, viewFiles)
 		press(m, back)
 		at("alt+e, "+back, false, viewAgents)
 	}
+
+	press(m, "ctrl+shift+f")
+	at("ctrl+shift+f", true, viewSearch)
+	press(m, "esc", "esc")
+	at("esc from the query and the results", true, viewFiles)
+	press(m, "esc")
+	at("esc from the tree", false, viewAgents)
 
 	press(m, "alt+e", "alt+g")
 	at("alt+g from the files", true, viewGit)
@@ -136,8 +140,10 @@ func TestPanelKeys(t *testing.T) {
 	at("esc from the changes", false, viewAgents)
 
 	// A view opened another way is where esc leaves the panel.
-	press(m, "alt+e", "ctrl+shift+g", "esc")
-	at("ctrl+shift+g, esc", false, viewGit)
+	press(m, "alt+e")
+	showView(m, viewGit)
+	press(m, "esc")
+	at("Show Source Control, esc", false, viewGit)
 
 	// Folded away, the panel folds away again.
 	m.showView(viewAgents)
@@ -146,7 +152,7 @@ func TestPanelKeys(t *testing.T) {
 	at("alt+e, folded away", true, viewFiles)
 	press(m, "esc")
 
-	if !m.hidden[0] || m.focus != onMain {
+	if !m.hidden || m.focus != onMain {
 		t.Fatalf("esc left the panel open: hidden %v focus %d", m.hidden, m.focus)
 	}
 }
@@ -158,8 +164,6 @@ func TestEscLeavesFile(t *testing.T) {
 	m := testModel(t)
 	mustWrite(t, filepath.Join(m.ws, "notes.txt"), "one\n")
 	mustWrite(t, filepath.Join(m.ws, "todo.txt"), "two\n")
-	m.st.Settings.Left = proto.Columns{{Views: []string{"files", "git", "agents"}}}
-	m.st.Settings.Right = nil
 	m.showView(viewAgents)
 	m.switchSession("s1")
 	m.focus = onMain
@@ -178,7 +182,7 @@ func TestEscLeavesFile(t *testing.T) {
 	back := func(when string, tabs int) {
 		t.Helper()
 
-		v, _ := m.viewOn(0)
+		v := m.side
 		if !m.showsSession() || m.focus != onMain || v != viewAgents || len(m.editors) != tabs || m.modal != nil {
 			t.Fatalf("%s: session %v, focus %d, view %v, %d tabs, modal %+v", when, m.showsSession(), m.focus, v, len(m.editors), m.modal)
 		}

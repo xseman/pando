@@ -4,7 +4,7 @@ Where pando keeps its files, every `config.toml` setting with its default, and
 what `state.json` remembers. Keys: [09-keys.md](09-keys.md).
 
 [Files](#files) · [Changes](#changes) · [Settings](#settings) ·
-[Tables](#tables) · [Shell](#shell) · [Columns](#columns) · [Keys](#keys) ·
+[Tables](#tables) · [Shell](#shell) · [Keys](#keys) ·
 [Language servers](#language-servers-and-formatters) · [Indentation](#indentation) · [Colors](#colors) ·
 [state.json](#statejson) · [Drafts](#drafts)
 
@@ -41,7 +41,8 @@ config.toml edited ───────────┘  └─ "state" event �
 
 - `pando set KEY VALUE` takes VALUE as JSON, else a string; unknown keys fail.
 - `encode` rewrites the file with its own comments; yours are lost. Unknown
-  keys in it are logged, bar those of settings that are gone.
+  keys in it are logged, bar those of settings that are gone. The first save
+  over a file that has some keeps it as `config.toml.bak`.
 - A file that does not parse is kept; the last good values (at startup the
   defaults) stay and saving is refused until it is fixed.
 - A save keeps the file's mode.
@@ -52,17 +53,8 @@ config.toml edited ───────────┘  └─ "state" event �
 | ------------------- | ----------- | ------------------------------------------------------------------------------ |
 | `color_theme`       | `vscode`    | `vscode` (by background), `vscode-dark`, `vscode-light`, `terminal` (ANSI)     |
 | `icons`             | `nerd`      | `nerd`, `ascii` (plain text; the default on Windows and over SSH without them) |
-| `panel_borders`     | `true`      | titled border around each panel                                                |
-| `group_hover`       | `true`      | in a split, a thin frame around the editor group under the pointer             |
-| `width`             | `40`        | default column width                                                           |
-| `width_right`       | `32`        | right                                                                          |
-| `left`, `right`     | `[]`        | sidebar columns: [Columns](#columns); `right` starts with Sessions             |
 | `hidden`            | `true`      | Explorer shows dotfiles                                                        |
 | `diff_view`         | `inline`    | `inline`, `split` (from 90 columns)                                            |
-| `breadcrumbs`       | `true`      | a file's path under its tab                                                    |
-| `terminal_position` | `bottom`    | `bottom`, `left`, `right`                                                      |
-| `terminal_height`   | `12`        | bottom panel rows                                                              |
-| `terminal_open`     | `false`     | panel state for a worktree without its own: the last set                       |
 | `shell`             | `""`        | command every terminal opens: [Shell](#shell)                                  |
 | `session_highlight` | `tint`      | waiting, done or failed session: `tint` (pulsing), `steady`, `off`             |
 | `sleep_after`       | `60`        | minutes idle and unused before a session sleeps; `0` never                     |
@@ -113,19 +105,6 @@ kind's `[agents]` preset, then `shell`'s; `$SHELL` (else `/etc/passwd`);
 `bash`; `/bin/sh`. One that fails within two seconds hands over to the next in
 the same session (`fallBack`), which says so on screen. On Windows the `shell`
 preset is `powershell`, and `powershell`, `cmd` stand in for `bash`, `/bin/sh`.
-
-## Columns
-
-```toml
-left  = [{ views = ["agents"], width = 22 }, { views = ["files", "git", "search"] }]
-right = []
-```
-
-Columns run from the screen edge toward main. Views: `files`, `git`, `agents`,
-`search`, `terminal`. A flat list is one column; an
-unlisted view joins the left column next to main; `usage` and `machines`,
-pages now, are dropped. Without a `right` key, Sessions (`agents`) has the right side to
-itself.
 
 ## Keys
 
@@ -204,19 +183,21 @@ Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 Written by the daemon (`save`). A TUI sends its per-workspace entries on its
 tick, on leaving the workspace and on quitting.
 
-| Key              | Holds; how an entry is forgotten                                |
-| ---------------- | --------------------------------------------------------------- |
-| `projects`       | project paths in Sessions order                                 |
-| `worktrees`      | per project, worktree order from `workspace.move`               |
-| `sessions`       | session specs a restarted daemon respawns                       |
-| `drafts`         | per repository, the commit message; `""`                        |
-| `editors`        | per workspace, the editor groups; `null`, nothing open, gone    |
-| `terminals`      | per workspace, panel `open`, `tab`, `max`, `panel`; `null`/gone |
-| `last_workspace` | reopened when pando starts outside a repository                 |
-| `spaces_folded`  | folded Sessions headings, paths, `time:…`; sent whole           |
-| `spaces_pinned`  | pinned project paths, in order; sent whole                      |
-| `seen_env`       | per program, the configs seen or found; never, edit it out      |
-| `active_profile` | per agent, what a session with no `env` starts with; `[]`       |
+| Key               | Holds; how an entry is forgotten                                |
+| ----------------- | --------------------------------------------------------------- |
+| `projects`        | project paths in Sessions order                                 |
+| `worktrees`       | per project, worktree order from `workspace.move`               |
+| `sessions`        | session specs a restarted daemon respawns                       |
+| `drafts`          | per repository, the commit message; `""`                        |
+| `editors`         | per workspace, the editor groups; `null`, nothing open, gone    |
+| `terminals`       | per workspace, panel `open`, `tab`, `max`, `panel`; `null`/gone |
+| `last_workspace`  | reopened when pando starts outside a repository                 |
+| `spaces_folded`   | folded Sessions headings, paths, `time:…`; sent whole           |
+| `spaces_pinned`   | pinned project paths, in order; sent whole                      |
+| `seen_env`        | per program, the configs seen or found; never, edit it out      |
+| `panel_width`     | columns of the left panel, 40 unless dragged                    |
+| `terminal_height` | rows of the Terminal panel, 12 unless dragged                   |
+| `active_profile`  | per agent, what a session with no `env` starts with; `[]`       |
 
 ```json
 "editors": { "/home/me/app": { "row": true, "ratio": 0.5,
@@ -232,9 +213,8 @@ come before a session tab moved among them) or a split: `a` and `b` side by side
 (`row`) or stacked, `a` taking `ratio` of the room. `focus` marks the group
 with the keyboard, `max` on the top entry the focused group alone. It keeps
 files, not diffs: 0-based cursor, top row, `md` (0 source, 1 rendered, 2
-both); no `path` is untitled. `terminals` is sent with `terminal_open` and
-`left`/`right`, the fallback for a worktree without an entry. "Gone": a workspace no longer on disk when
-the daemon starts.
+both); no `path` is untitled. A worktree without an entry in `terminals` has
+its panel shut. "Gone": a workspace no longer on disk when the daemon starts.
 
 ## Drafts
 

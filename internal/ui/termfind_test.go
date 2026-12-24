@@ -144,7 +144,8 @@ func TestTerminalFindWidget(t *testing.T) {
 
 	m.tv.id = "t1"
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "t1", Workspace: m.ws, Agent: termAgent}, Status: "idle"})
-	m.st.Settings.TermOpen, m.st.Settings.TermPos, m.st.Settings.TermH = true, "bottom", 10
+	m.st.TermH = 10
+	m.setTermOpen(true)
 	m.resize()
 	m.focus = onPanel
 

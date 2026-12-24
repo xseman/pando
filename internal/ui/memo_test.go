@@ -109,7 +109,7 @@ func TestFrameMemos(t *testing.T) {
 					press(m, "ctrl+shift+p", "g")
 
 				case r < 26:
-					c := m.colRect(rng.IntN(len(m.cols()))) // the activity bar: its chips and the gear
+					c := m.sideRect() // the activity bar
 					x, y := c.x+rng.IntN(max(c.w, 1)), rng.IntN(actH+1)
 					op = fmt.Sprintf("bar hover %d,%d", x, y)
 					m.Update(tea.MouseMotionMsg{X: x, Y: y})
@@ -184,7 +184,7 @@ func TestFrameMemosExplorer(t *testing.T) {
 			press(m, op)
 
 		case r < 7:
-			x, y := rng.IntN(m.colRect(0).w), rng.IntN(m.h)
+			x, y := rng.IntN(m.sideRect().w), rng.IntN(m.h)
 			op = fmt.Sprintf("move %d,%d", x, y)
 			m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
@@ -215,7 +215,7 @@ func TestFrameMemosExplorer(t *testing.T) {
 
 // dropMemos forgets every row and line kept from the frames drawn before.
 func dropMemos(m *Model) {
-	m.pv.rowsNow, m.pv.rowsWas, m.bars = nil, nil, nil
+	m.pv.rowsNow, m.pv.rowsWas, m.bar = nil, nil, barDrawn{}
 	m.fits, m.cuts, m.ex.rows = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, memo[exRow, string]{}
 }
 

@@ -504,16 +504,16 @@ func (s *scmView) actions(r scmRow, w int) []rowAction {
 	return acts
 }
 
-// bodyW is how wide view v's rows are drawn: its column's width.
-func (m *Model) bodyW(v view) int { return m.colRect(m.colOf(v)).w }
+// bodyW is how wide the panel's rows are drawn.
+func (m *Model) bodyW() int { return m.sideRect().w }
 
-// mouseCol is the mouse's column in view v's rows, as clicks count it.
-func (m *Model) mouseCol(v view) int { return m.mouseX - m.colRect(m.colOf(v)).x }
+// mouseCol is the mouse's column in the panel's rows, as clicks count it.
+func (m *Model) mouseCol() int { return m.mouseX - m.sideRect().x }
 
 // actionSegs draws row r's hover buttons, the one under the mouse raised and
 // its tip noted.
 func (s *scmView) actionSegs(m *Model, r scmRow, w int) []seg {
-	acts, mx := s.actions(r, w), m.mouseCol(viewGit)
+	acts, mx := s.actions(r, w), m.mouseCol()
 	if a, ok := hit(acts, mx); ok {
 		m.tip = a.tip
 	}
@@ -960,7 +960,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 		edge := map[int]string{b - 1: "▁", b: "", b + 1: "▔"}[i]
 
-		return s.commitRow(m, r.root, w, s.hovRow >= 0 && s.buttonOf(s.hovRow) == b, m.mouseCol(viewGit), edge)
+		return s.commitRow(m, r.root, w, s.hovRow >= 0 && s.buttonOf(s.hovRow) == b, m.mouseCol(), edge)
 	}
 
 	bg, base := m.rowColors(viewGit, i == s.sel && !s.input.Focused(), hovered)
@@ -2176,7 +2176,7 @@ func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return tea.Batch(s.setRepo(m, s.rows[i].root), s.menu(m, mo.X, mo.Y))
 	}
 
-	w := m.bodyW(viewGit)
+	w := m.bodyW()
 	if n > h && w > 1 && (y >= s.skip(h) || !s.spans(i)) {
 		w-- // the scrollbar takes the last column, except beside the message box and buttons
 	}

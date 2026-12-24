@@ -59,7 +59,7 @@ type keybinding struct {
 // goes to the focused part: the shell, the editor, the input or the list.
 var keybindings = []keybinding{
 	// Ways out of a terminal and the chords VS Code keeps from its shell.
-	{keys: []string{"ctrl+]"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { m.cycleFocus(); return m.fetchScreen() }},
+	{keys: []string{"ctrl+]"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.cycleFocus() }},
 	{keys: []string{"ctrl+shift+p"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoActions) }},
 	// VS Code skips the shell and a text box for Quick Open too. Outside the
 	// kitty protocol ⌃⇧p arrives as ⌃p, so this keeps a palette in reach.
@@ -84,7 +84,7 @@ var keybindings = []keybinding{
 
 		return t.findGo(m, id, -1)
 	}},
-	{keys: []string{"ctrl+shift+f"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return tea.Batch(m.showView(viewSearch), m.sr.focus()) }},
+	{keys: []string{"ctrl+shift+f"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openSearch() }},
 	// ⌃space is VS Code's Trigger Suggest, which an editable file gets first.
 	// Outside the kitty protocol a terminal sends NUL for ⌃` too, so the
 	// terminal stays on ⌃j there, and on ⌃` where the protocol tells them apart.
@@ -104,10 +104,8 @@ var keybindings = []keybinding{
 		return m.maximizeTerminal(s == "ctrl+shift+up" && !m.termMax)
 	}},
 	{keys: []string{"ctrl+shift+`"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return tea.Batch(m.openTerminalPanel(), m.newTerm()) }},
-	{keys: []string{"ctrl+b"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleSidebars() }},
+	{keys: []string{"ctrl+b"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleSidebar() }},
 	{keys: []string{"ctrl+,"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openSettings() }},
-	{keys: []string{"ctrl+shift+e"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.showView(viewFiles) }},
-	{keys: []string{"ctrl+shift+g"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.showView(viewGit) }},
 	{keys: []string{"ctrl+0"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.focusSidebar() }},
 	{keys: []string{"ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5", "ctrl+6", "ctrl+7", "ctrl+8", "ctrl+9"}, when: ctxAny, run: func(m *Model, s string) tea.Cmd {
 		m.focus = onMain
@@ -115,8 +113,8 @@ var keybindings = []keybinding{
 	}},
 	// VS Code's Split Editor; a terminal keeps ⌃\, its quit signal.
 	{keys: []string{`ctrl+\`}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.splitEditor(sideRight) }},
-	{keys: []string{"alt+e"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewFiles) }},
-	{keys: []string{"alt+g"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewGit) }},
+	{keys: []string{"alt+e", "ctrl+shift+e"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewFiles) }},
+	{keys: []string{"alt+g", "ctrl+shift+g"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewGit) }},
 	{keys: []string{"alt+t"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoSessions) }},
 	{keys: []string{"alt+n"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.newTabMenu() }},
 	{keys: []string{"alt+s"}, when: ctxAny, cond: func(m *Model) bool { return m.ws != "" }, run: func(m *Model, _ string) tea.Cmd { return m.harnessPicker(m.ws) }},
@@ -133,7 +131,6 @@ var keybindings = []keybinding{
 	// Everywhere but a terminal, where these are the shell's or the app's:
 	// ⌃⏎ a newline to an agent, F1 help, ⇧⌃v a paste, ⌃s the terminal's own.
 	{keys: []string{"f1"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoActions) }},
-	{keys: []string{"f10"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.manageMenu(0, 0) }},
 	{keys: []string{"ctrl+shift+v"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.toggleRendered() }},
 	{keys: []string{"ctrl+enter"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd {
 		return m.scm.commit(m)

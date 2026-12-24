@@ -29,7 +29,7 @@ func TestSettingsBox(t *testing.T) {
 	press(m, "ctrl+,")
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"╭ Settings ─", "Appearance", "Files", "Git", "Sessions", "Usage", "Theme ─", "Color theme", "❱ vscode", "▼", "Panel borders", "[ ]", "esc close"} {
+	for _, want := range []string{"╭ Settings ─", "Appearance", "Files", "Git", "Sessions", "Usage", "Theme ─", "Color theme", "❱ vscode", "▼", "esc close"} {
 		if settingsBox(m) == nil || !strings.Contains(out, want) {
 			t.Fatalf("no %q in the Settings box:\n%s", want, out)
 		}
@@ -45,20 +45,24 @@ func TestSettingsBox(t *testing.T) {
 		t.Fatalf("box at %d,%d size %dx%d on %dx%d", x, y, w, h, m.w, m.h)
 	}
 
-	// The keyboard: down to Panel borders, space flips it; tab to Files, ⏎ flips Hidden files.
-	press(m, "down", "space")
-
-	if !m.st.Settings.Borders {
-		t.Fatal("space on Panel borders leaves it off")
-	}
-
+	// The keyboard: tab to Files, ⏎ flips Hidden files, space Word wrap, twice.
 	press(m, "tab", "enter")
+
+	if !strings.Contains(checkWidths(t, m), "[ ]") {
+		t.Fatal("no checkbox that is off")
+	}
 
 	if _, _, _, h2, _ := m.modal.rect(m); !m.st.Settings.Hidden || h2 != h {
 		t.Fatalf("⏎ on Hidden files: hidden %v, height %d was %d", m.st.Settings.Hidden, h2, h)
 	}
 
-	press(m, "down", "down", "right") // Tab size: 4 → 8
+	press(m, "down", "space")
+
+	if !m.st.Settings.Wrap {
+		t.Fatal("space on Word wrap leaves it off")
+	}
+
+	press(m, "space", "down", "right") // Tab size: 4 → 8
 
 	if m.st.Settings.TabSize != 8 {
 		t.Fatalf("→ on a dropdown: %d", m.st.Settings.TabSize)
@@ -68,9 +72,9 @@ func TestSettingsBox(t *testing.T) {
 	at := func(text string) (int, int) {
 		t.Helper()
 
-		for y, l := range strings.Split(checkWidths(t, m), "\n") {
-			if i := strings.Index(l, text); i >= 0 {
-				return ansi.StringWidth(l[:i]), y
+		for i, l := range strings.Split(checkWidths(t, m), "\n") {
+			if at := strings.Index(l, text); at >= 0 && i >= y && i < y+h {
+				return ansi.StringWidth(l[:at]), i
 			}
 		}
 
@@ -79,12 +83,12 @@ func TestSettingsBox(t *testing.T) {
 		return 0, 0
 	}
 	for _, name := range []string{"Git", "Files"} {
-		x, y = at(name)
-		click(m, x, y, tea.MouseLeft)
+		tx, ty := at(name)
+		click(m, tx, ty, tea.MouseLeft)
 	}
 
-	x, y = at("Format on save")
-	click(m, x-2+settingsCtrlX+1, y, tea.MouseLeft)
+	fx, fy := at("Format on save")
+	click(m, fx-2+settingsCtrlX+1, fy, tea.MouseLeft)
 
 	if !m.st.Settings.FmtSave {
 		t.Fatal("a click on Format on save's checkbox leaves it off")
@@ -164,7 +168,9 @@ func TestSettingsHover(t *testing.T) {
 		t.Fatalf("the section under the mouse is not lit: %q", b[1+settingsSecY+1])
 	}
 
-	r := 1 + settingsTopH + 4                                           // Panel borders, under its group
+	click(m, x+3, y+1+settingsSecY+1, tea.MouseLeft)
+
+	r := 1 + settingsTopH + 4                                           // Word wrap, under its group
 	m.Update(tea.MouseMotionMsg{X: x + 1 + settingsNavW + 4, Y: y + r}) // in the rows
 
 	if b := box(); !strings.Contains(b[r], bgParams(pal.hoverBg)) || strings.Contains(b[r+1], bgParams(pal.hoverBg)) {

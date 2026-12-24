@@ -219,7 +219,7 @@ func TestDaemon(t *testing.T) {
 	var st proto.State
 	call(t, "state.get", nil, &st)
 
-	if st.Settings.Hidden || st.Settings.Width != 40 || !st.Settings.Borders || st.Drafts[root] != "wip" || st.Agents["shell"] == nil {
+	if st.Settings.Hidden || st.Settings.TabSize != 4 || !st.Settings.Sounds || st.Drafts[root] != "wip" || st.Agents["shell"] == nil {
 		t.Fatalf("state = %+v", st)
 	}
 
@@ -246,14 +246,14 @@ func TestDaemon(t *testing.T) {
 	if len(fresh.Editors) != 0 {
 		t.Fatalf("forgotten editors = %+v", fresh.Editors)
 	}
-	// So is the Terminal panel, with the settings patch in the same call.
-	call(t, "state.set", map[string]any{"settings": map[string]any{"terminal_open": false}, "terminals": map[string]proto.Terminal{root: {Open: true, Tab: "t1"}}}, nil)
+	// So is the Terminal panel, its height and the left panel's width with it.
+	call(t, "state.set", map[string]any{"panel_width": 48, "terminal_height": 9, "terminals": map[string]proto.Terminal{root: {Open: true, Tab: "t1"}}}, nil)
 
 	var terms proto.State
 	call(t, "state.get", nil, &terms)
 
-	if terms.Terminals[root] != (proto.Terminal{Open: true, Tab: "t1"}) || terms.Settings.TermOpen {
-		t.Fatalf("terminals = %+v, default open %v", terms.Terminals, terms.Settings.TermOpen)
+	if terms.Terminals[root] != (proto.Terminal{Open: true, Tab: "t1"}) || terms.Width != 48 || terms.TermH != 9 {
+		t.Fatalf("terminals = %+v, panel %d wide, terminal %d high", terms.Terminals, terms.Width, terms.TermH)
 	}
 
 	call(t, "state.set", map[string]any{"terminals": map[string]any{root: nil}}, nil)
@@ -731,7 +731,7 @@ func TestConfig(t *testing.T) {
 	touch(t, path)
 	d.reloadConfig()
 
-	if _, err := d.setState(json.RawMessage(`{"settings":{"width":30}}`)); err == nil || d.state.Settings.Hidden {
+	if _, err := d.setState(json.RawMessage(`{"settings":{"tab_size":2}}`)); err == nil || d.state.Settings.Hidden {
 		t.Fatalf("broken config: err=%v settings=%+v", err, d.state.Settings)
 	}
 
@@ -742,9 +742,8 @@ func TestConfig(t *testing.T) {
 	// Every field survives a write and a read.
 	c := config{
 		Settings: proto.Settings{
-			Hidden: false, Icons: "ascii", Width: 41, WidthR: 33,
-			Left: proto.Columns{{Views: []string{"agents"}, Width: 24}, {Views: []string{"files"}}}, Right: proto.Columns{{Views: []string{"git"}}},
-			Theme: "terminal", DiffView: "split", TermPos: "right", TermH: 14, TermOpen: true, Borders: false, Colors: map[string]string{"accent": "#ff8800", "ok": "2"}, Keys: map[string]string{"ctrl+g": "view.showSearch"},
+			Hidden: false, Icons: "ascii",
+			Theme: "terminal", DiffView: "split", Colors: map[string]string{"accent": "#ff8800", "ok": "2"}, Keys: map[string]string{"ctrl+g": "view.showSearch"},
 			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, TabSize: 3, Spaces: true, MDWidth: 90,
 			Sounds: true, Sleep: 120,
 			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}}, Hosts: []string{"beast", "me@box.lan"},
@@ -762,36 +761,29 @@ func TestConfig(t *testing.T) {
 		t.Fatalf("round trip: %v\n got %+v\nwant %+v\n%s", err, got, c, c.encode())
 	}
 
-	// A flat view list, the format before columns, is one column in TOML and JSON.
-	mustWrite(t, round, `left = ["files", "git"]`)
-
-	var fromJSON proto.Settings
-	if err := json.Unmarshal([]byte(`{"left":["files","git"]}`), &fromJSON); err != nil {
-		t.Fatal(err)
-	}
-
-	want := proto.Columns{{Views: []string{"files", "git"}}}
-	if got, err := loadConfig(round); err != nil || !reflect.DeepEqual(got.Left, want) || !reflect.DeepEqual(fromJSON.Left, want) {
-		t.Fatalf("flat columns: %v toml %+v json %+v", err, got.Left, fromJSON.Left)
-	}
-
 	// A fresh config directory gets the defaults.
 	fresh, err := New(t.TempDir(), t.TempDir(), t.TempDir())
-	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.Borders || s.Width != 40 || s.Theme != "vscode" || s.Icons == "" {
+	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.Sounds || s.TabSize != 4 || s.Theme != "vscode" || s.Icons == "" {
 		t.Fatalf("defaults: %v %+v", err, s)
 	}
 }
 
-// TestOldConfig: settings and views that are gone load without a word, what
-// stood beside them kept.
+// TestOldConfig: settings that are gone load without a word, what stood
+// beside them kept, and the width and height that moved to state.json with
+// them. The first write of the file leaves a copy of it as it was.
 func TestOldConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.toml")
-	mustWrite(t, path, `usage_sort = "use"
+	old := `usage_sort = "use"
 vim_mode = true
+panel_borders = false
+tab_size = 3
+width = 32
+terminal_height = 9
 left = [{ views = ["files", "usage"], width = 30 }, { views = ["machines"] }]
 right = ["usage", "agents"]
-`)
+`
+	mustWrite(t, path, old)
 
 	said, err := os.Create(filepath.Join(dir, "stderr"))
 	if err != nil {
@@ -801,7 +793,8 @@ right = ["usage", "agents"]
 	stderr := os.Stderr
 	os.Stderr = said
 
-	got, err := loadConfig(path)
+	d, err := New(dir, dir, t.TempDir())
+
 	os.Stderr = stderr
 	_ = said.Close()
 
@@ -809,9 +802,41 @@ right = ["usage", "agents"]
 		t.Fatalf("it says %q, %v", out, err)
 	}
 
-	left, right := proto.Columns{{Views: []string{"files"}, Width: 30}}, proto.Columns{{Views: []string{"agents"}}}
-	if !reflect.DeepEqual(got.Left, left) || !reflect.DeepEqual(got.Right, right) {
-		t.Fatalf("left %+v, right %+v", got.Left, got.Right)
+	if d.state.Settings.TabSize != 3 || d.state.Width != 30 || d.state.TermH != 9 {
+		t.Fatalf("tab size %d, panel %d wide, terminal %d high", d.state.Settings.TabSize, d.state.Width, d.state.TermH)
+	}
+
+	bak := path + ".bak"
+
+	for _, size := range []string{"5", "6"} { // the second write has nothing old to keep
+		if _, err := d.setState(json.RawMessage(`{"settings":{"tab_size":` + size + `}}`)); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := mustRead(t, bak); got != old {
+			t.Fatalf("config.toml.bak: %q", got)
+		}
+	}
+
+	if got := mustRead(t, path); strings.Contains(got, "vim_mode") || strings.Contains(got, "left =") {
+		t.Fatalf("written with what is gone:\n%s", got)
+	}
+}
+
+// TestOldWidth: a config.toml whose columns say no width gave them all one.
+func TestOldWidth(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	for text, want := range map[string]int{
+		`left = ["files", "git"]` + "\nwidth = 44": 44,
+		`left = [{ views = ["files"] }]`:           0,
+		`left = "files"` + "\nwidth = 44":          44,
+	} {
+		mustWrite(t, path, text)
+
+		if got, _ := oldLayout(path); got != want {
+			t.Errorf("%q: %d wide, want %d", text, got, want)
+		}
 	}
 }
 

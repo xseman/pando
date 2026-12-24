@@ -26,7 +26,6 @@ func benchModel(tb testing.TB) *Model {
 	m := testModelSized(tb, 220, 55)
 	drainInputs(m)
 
-	m.st.Settings.Borders = true
 	m.Update(tea.WindowSizeMsg{Width: 220, Height: 55})
 	m.Update(focusSessionMsg("s1"))
 
@@ -49,7 +48,7 @@ func profilesModel(tb testing.TB) *Model {
 	tb.Helper()
 
 	m := benchModel(tb)
-	m.st.Settings.Right = proto.Columns{{Views: []string{"agents"}}}
+	m.side = viewAgents
 	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"work": workEnv, "fast": {"ANTHROPIC_MODEL=x"}}}
 	m.st.Agents["claude"] = []string{"claude"}
 
@@ -246,7 +245,7 @@ func tabHeld(tb testing.TB) *Model {
 
 	a := m.area()
 	tab := m.editorTabs(m.mainW())[0]
-	m.Update(tea.MouseClickMsg{X: a.x + tab.x + 1, Y: a.y + 1, Button: tea.MouseLeft}) // under the frame's top
+	m.Update(tea.MouseClickMsg{X: a.x + tab.x + 1, Y: a.y, Button: tea.MouseLeft})
 
 	return m
 }
@@ -256,7 +255,7 @@ func BenchmarkDragFile(b *testing.B) {
 	m := benchModel(b)
 	openApp(b, m)
 
-	x, top := m.colRect(m.colOf(viewFiles)).x+4, m.bodyTop(viewFiles) // the root, src, README.md
+	x, top := m.sideRect().x+4, m.bodyTop(viewFiles) // the root, src, README.md
 	m.Update(tea.MouseClickMsg{X: x, Y: top + 2, Button: tea.MouseLeft})
 
 	if m.drag == nil || m.drag.kind != dragOpen || filepath.Base(m.pv.path) != "README.md" {
@@ -364,8 +363,7 @@ func TestAllocBudgets(t *testing.T) {
 // sessions, as each mouse motion redraws.
 func BenchmarkHoverMachines(b *testing.B) {
 	m := benchModel(b)
-	m.st.Settings.Left = proto.Columns{{Views: []string{"files"}}}
-	m.st.Settings.Right = proto.Columns{{Views: []string{"agents"}}}
+	m.side = viewAgents
 
 	base := m.sessions[0]
 	m.wss, m.sessions, m.st.Projects = nil, nil, nil

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -36,12 +37,9 @@ func defaultConfig() config {
 
 	return config{
 		Settings: proto.Settings{
-			Hidden: true, Icons: "ascii", Width: 40, WidthR: 32, Crumbs: true,
-			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true,
-			TermPos: "bottom", TermH: 12, SessHi: "tint",
-			Sounds: true, Updates: true, GroupHov: true, ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
+			Hidden: true, Icons: "ascii", Theme: "vscode", DiffView: "inline", FmtSave: true, Diags: true, SessHi: "tint",
+			Sounds: true, Updates: true, ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95,
-			Right: proto.Columns{{Views: []string{"agents"}}},
 		},
 		Agents: map[string][]string{
 			"claude": {"claude"}, "codex": {"codex"}, "gemini": {"gemini"}, "agy": {"agy"}, "grok": {"grok"},
@@ -61,6 +59,50 @@ func defaultConfig() config {
 	}
 }
 
+// dropped are the settings that went with their features: a config.toml from
+// before still has them.
+var dropped = []string{
+	"activity_bar",
+	"animations",
+	"auto_reveal",
+	"breadcrumbs",
+	"commit_agent",
+	"commit_style",
+	"databases",
+	"diff_full",
+	"editor_limit",
+	"explorer_sort",
+	"git_deco",
+	"git_drawers",
+	"git_drawers_folded",
+	"git_panes",
+	"git_tree",
+	"group_hover",
+	"left",
+	"nerd_font_offer",
+	"panel_borders",
+	"profile_initial",
+	"quick_open_tree",
+	"quick_open_view",
+	"render_whitespace",
+	"right",
+	"session_position",
+	"sound_done",
+	"sound_request",
+	"spaces_group",
+	"spaces_hide",
+	"spaces_project_sort",
+	"spaces_sort",
+	"terminal_height",
+	"terminal_open",
+	"terminal_position",
+	"tooltips",
+	"usage_sort",
+	"vim_mode",
+	"width",
+	"width_right",
+}
+
 // loadConfig reads path over the defaults. An [agents] table replaces the
 // default presets, so a preset can be removed by leaving it out.
 func loadConfig(path string) (config, error) {
@@ -74,40 +116,7 @@ func loadConfig(path string) (config, error) {
 	}
 
 	for _, k := range md.Undecoded() {
-		// These went with their features: a config from before still has them.
-		// left and right decode themselves (Columns), so toml counts their keys
-		// as undecoded.
-		if !slices.Contains([]string{
-			"activity_bar",
-			"animations",
-			"auto_reveal",
-			"commit_agent",
-			"commit_style",
-			"databases",
-			"diff_full",
-			"editor_limit",
-			"explorer_sort",
-			"git_deco",
-			"git_drawers",
-			"git_drawers_folded",
-			"git_panes",
-			"git_tree",
-			"nerd_font_offer",
-			"profile_initial",
-			"quick_open_tree",
-			"quick_open_view",
-			"render_whitespace",
-			"session_position",
-			"sound_done",
-			"sound_request",
-			"spaces_group",
-			"spaces_hide",
-			"spaces_project_sort",
-			"spaces_sort",
-			"tooltips",
-			"usage_sort",
-			"vim_mode",
-		}, k[0]) && k[0] != "left" && k[0] != "right" {
+		if !slices.Contains(dropped, k[0]) {
 			fmt.Fprintf(os.Stderr, "%s: unknown key %s\n", path, k)
 		}
 	}
@@ -144,19 +153,60 @@ func loadConfig(path string) (config, error) {
 		c.Icons = "ascii"
 	}
 
-	c.Left, c.Right = dropPages(c.Left), dropPages(c.Right)
-
 	return c, nil
 }
 
-// dropPages is cs without the views that became pages: a config from before
-// still has them in a column.
-func dropPages(cs proto.Columns) proto.Columns {
-	for i := range cs {
-		cs[i].Views = slices.DeleteFunc(cs[i].Views, func(v string) bool { return v == "usage" || v == "machines" })
+// oldLayout is the left column's width and the Terminal panel's height in a
+// config.toml from when both were settings, 0 for one it does not have.
+func oldLayout(path string) (width, termH int) {
+	var c struct {
+		Width int `toml:"width"`
+		Left  any `toml:"left"`
+		TermH int `toml:"terminal_height"`
 	}
 
-	return slices.DeleteFunc(cs, func(c proto.Column) bool { return len(c.Views) == 0 })
+	_, _ = toml.DecodeFile(path, &c) // one that does not parse says so in loadConfig
+
+	cols, _ := c.Left.([]any)
+	for _, col := range cols {
+		if col, ok := col.(map[string]any); ok {
+			if w, ok := col["width"].(int64); ok {
+				return int(w), c.TermH
+			}
+		}
+	}
+
+	return c.Width, c.TermH
+}
+
+// keepOld copies a config.toml that has settings pando dropped to
+// config.toml.bak, once: the write that follows leaves them out.
+func keepOld(path string) error {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	var keys map[string]any
+	if err == nil {
+		err = toml.Unmarshal(b, &keys)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	bak := path + ".bak"
+	if !gone(bak) || !slices.ContainsFunc(dropped, func(k string) bool { return keys[k] != nil }) {
+		return nil
+	}
+
+	st, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(bak, b, st.Mode().Perm())
 }
 
 func tomlValue(v any) string {
@@ -174,25 +224,6 @@ func list(l []string) []string {
 	}
 
 	return l
-}
-
-func tomlColumns(cs proto.Columns) string {
-	parts := make([]string, len(cs))
-	for i, c := range cs {
-		views := c.Views
-		if views == nil {
-			views = []string{}
-		}
-
-		parts[i] = "{ views = " + tomlValue(views)
-		if c.Width > 0 {
-			parts[i] += fmt.Sprintf(", width = %d", c.Width)
-		}
-
-		parts[i] += " }"
-	}
-
-	return "[" + strings.Join(parts, ", ") + "]"
 }
 
 // table writes a settings map under the heading already in b; toml sorts the
@@ -228,16 +259,12 @@ func (c *config) encode() []byte {
 	kv("Icons: \"nerd\", which pando adds to your fonts when no Nerd Font is there, or \"ascii\", plain\ntext for a terminal that does not draw them.", "icons", s.Icons)
 	kv("Diffs: \"inline\" or \"split\" (side by side when the main area has 90 columns).", "diff_view", s.DiffView)
 	kv("Show dotfiles in Files.", "hidden", s.Hidden)
-	kv("Frame each panel with a titled border.", "panel_borders", s.Borders)
-	kv("Default widths of left and right sidebar columns without their own width.", "width", s.Width)
-	kv("", "width_right", s.WidthR)
 	kv("Format a file with its [format] tool when it is saved.", "format_on_save", s.FmtSave)
 	kv("Start a file's [lsp] server when it opens, and show the errors and warnings it reports\n"+
 		"in editors, diffs, the status bar, Explorer and Source Control.", "lsp_diagnostics", s.Diags)
 	kv("Resume claude as a background session (`pando claude`, claude --bg): Claude Code runs\n"+
 		"it, not pando's terminal, so a pando restart does not stop it or its subagents, and\n"+
 		"pando attaches to it again. Type `pando claude` in a shell to start one that way.", "claude_background", s.ClaudeBg)
-	kv("Show a file's path under its tab, as VS Code's breadcrumbs.enabled.", "breadcrumbs", s.Crumbs)
 	kv("Editors wrap long lines at the edge; off, they scroll sideways under a horizontal\nscrollbar. alt+z toggles it.", "word_wrap", s.Wrap)
 	kv("A tab's width in editors, VS Code's editor.tabSize, and whether the tab key indents\n"+
 		"with that many spaces instead (editor.insertSpaces): the defaults for a file whose\n"+
@@ -248,10 +275,6 @@ func (c *config) encode() []byte {
 	kv("Play the desktop's sound when a session out of view finishes a run or waits for an\n"+
 		"answer; without a player for it the terminal's bell rings.", "sounds", s.Sounds)
 	kv("Check GitHub once a day for a newer pando and offer it in the status bar.\nThe update replaces the pando binary; restart pando to run it.", "update_check", s.Updates)
-	kv("In a split, the editor group under the pointer is framed thin, the focused one heavy.", "group_hover", s.GroupHov)
-	kv("Terminal panel: \"bottom\" (under the editor), \"left\" or \"right\" (a tab of that\nsidebar), its height in rows, and whether it is open.", "terminal_position", s.TermPos)
-	kv("", "terminal_height", s.TermH)
-	kv("", "terminal_open", s.TermOpen)
 	kv("The shell every terminal opens - a session, a session's tab, the Terminal panel - as a\n"+
 		"command with its arguments, e.g. \"fish\" or \"zsh -l\". \"\" opens the [agents] shell preset,\n"+
 		"else your login shell. One that is missing or fails at once falls back on bash.", "shell", s.Shell)
@@ -275,11 +298,6 @@ func (c *config) encode() []byte {
 		"ssh must log in without asking, and pando must be installed there.", "hosts", list(s.Hosts))
 	kv("Most megabytes a drop of files sends to a host without asking, all of them together:\n"+
 		"a bigger one asks first, a video may be a mistake. 0: no limit.", "upload_limit", s.Upload)
-	b.WriteString("\n# Sidebar columns per side, from the screen edge toward main, each with its tabs\n" +
-		"# and optional width. Views: \"files\", \"git\", \"agents\", \"search\", \"machines\", \"session\"; unlisted\n" +
-		"# views join the left column next to main.\n")
-	fmt.Fprintf(&b, "left = %s\nright = %s\n", tomlColumns(s.Left), tomlColumns(s.Right))
-
 	b.WriteString("\n# Language servers, keyed by file extension or LSP language id; pando starts one\n" +
 		"# on the first F12 in a matching file, e.g. zig = [\"zls\"] or python = [\"pyright-langserver\", \"--stdio\"].\n" +
 		"# go and typescript/javascript work out of the box when their server is installed.\n[lsp]\n")

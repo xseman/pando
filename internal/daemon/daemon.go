@@ -140,6 +140,10 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 
 	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv
 
+	if d.state.Width == 0 && d.state.TermH == 0 {
+		d.state.Width, d.state.TermH = oldLayout(d.cfgPath)
+	}
+
 	if errors.Is(err, os.ErrNotExist) {
 		if font.Ready() { // a first config: icons where they show
 			d.state.Settings.Icons = "nerd"
@@ -1086,6 +1090,8 @@ func (d *Daemon) save() error {
 		Drafts    map[string]string         `json:"drafts"`
 		Editors   map[string]proto.Editors  `json:"editors"`
 		Terminals map[string]proto.Terminal `json:"terminals"`
+		Width     int                       `json:"panel_width,omitempty"`
+		TermH     int                       `json:"terminal_height,omitempty"`
 		Sessions  []proto.SessionSpec       `json:"sessions"`
 		Worktrees map[string][]string       `json:"worktrees,omitempty"`
 		Last      string                    `json:"last_workspace,omitempty"`
@@ -1093,7 +1099,7 @@ func (d *Daemon) save() error {
 		Pinned    []string                  `json:"spaces_pinned,omitempty"`
 		Seen      map[string][][]string     `json:"seen_env,omitempty"`
 		Active    map[string][]string       `json:"active_profile,omitempty"`
-	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active}, "", "  ")
+	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -1105,6 +1111,10 @@ func (d *Daemon) save() error {
 func (d *Daemon) saveConfig() error {
 	if d.cfgErr != nil {
 		return fmt.Errorf("not saved, fix it first: %w", d.cfgErr)
+	}
+
+	if err := keepOld(d.cfgPath); err != nil {
+		return fmt.Errorf("not saved: %w", err)
 	}
 
 	c := config{d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv}
@@ -1187,6 +1197,8 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		Drafts    map[string]string          `json:"drafts"`
 		Editors   map[string]*proto.Editors  `json:"editors"`   // null or no tabs forgets the workspace
 		Terminals map[string]*proto.Terminal `json:"terminals"` // null forgets the workspace
+		Width     *int                       `json:"panel_width"`
+		TermH     *int                       `json:"terminal_height"`
 		Last      *string                    `json:"last_workspace"`
 		Folded    *[]string                  `json:"spaces_folded"`  // the whole list, replacing the last
 		Pinned    *[]string                  `json:"spaces_pinned"`  // the whole list, replacing the last
@@ -1263,6 +1275,14 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		err = d.saveConfig()
 	}
 
+	if p.Width != nil {
+		d.state.Width = *p.Width
+	}
+
+	if p.TermH != nil {
+		d.state.TermH = *p.TermH
+	}
+
 	if p.Last != nil {
 		d.state.LastWorkspace = *p.Last
 	}
@@ -1296,7 +1316,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		usage, _ = json.Marshal(d.usage) // strings, numbers and times
 	}
 
-	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || moved {
+	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || moved {
 		err = errors.Join(err, d.save())
 	}
 	d.mu.Unlock()

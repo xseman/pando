@@ -762,7 +762,7 @@ func (m *Model) gridDrop(x, y int, id string) (dst *pane, side int, t dropTarget
 	if m.tiled() && m.grid.lowest() > 1 && x >= a.x+a.w/3 && x < a.x+a.w-a.w/3 && b.y+b.h == a.y+a.h && y >= a.y+a.h-max(qh/2, 1) {
 		h := a.h / (len(m.grid.units(false)) + 1)
 
-		return m.grid, sideDown, dropTarget{rc: rect{a.x, a.w}, y: a.y + a.h - h, h: h, fill: true, col: -1, label: "New Row"}
+		return m.grid, sideDown, dropTarget{rc: rect{a.x, a.w}, y: a.y + a.h - h, h: h, label: "New Row"}
 	}
 
 	if x < b.x || x >= b.x+b.w || y < b.y || y >= b.y+b.h {
@@ -788,7 +788,7 @@ func (m *Model) gridDrop(x, y int, id string) (dst *pane, side int, t dropTarget
 
 	label := []string{"Move Here", "Split Left", "Split Right", "Split Up", "Split Down"}[side]
 
-	return dst, side, dropTarget{rc: rect{b.x, b.w}, y: b.y, h: b.h, fill: true, col: -1, label: label}
+	return dst, side, dropTarget{rc: rect{b.x, b.w}, y: b.y, h: b.h, label: label}
 }
 
 // dragOpenTo follows a file held from Explorer, or a session from Sessions,
@@ -1003,7 +1003,7 @@ func (m *Model) ownFrame() (st lipgloss.Style, alert, thin, ok bool) {
 		return fg(pal.sashHover), false, false, true
 	}
 
-	hovered := m.st.Settings.GroupHov && m.modal == nil && m.paneAt(m.mouseX, m.mouseY) == m.cur
+	hovered := m.modal == nil && m.paneAt(m.mouseX, m.mouseY) == m.cur
 
 	return fg(pal.sashHover), false, true, hovered
 }

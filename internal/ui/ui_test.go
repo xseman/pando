@@ -161,13 +161,13 @@ func testModelSized(tb testing.TB, w, h int) *Model {
 	mustWrite(tb, filepath.Join(root, "README.md"), "# hi\n")
 	mustWrite(tb, filepath.Join(root, ".env"), "A=1\n")
 	st := proto.State{
-		Settings: proto.Settings{Width: 30, Icons: "ascii", Crumbs: true}, Projects: []string{root},
+		Width: 30, Settings: proto.Settings{Icons: "ascii"}, Projects: []string{root},
 		Agents: map[string][]string{"shell": {"sh"}, "claude": {"claude"}, "codex": {"codex"}},
 	}
 	wss := []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}
 	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "shell"}, Status: "idle"}}
 	m := New(st, wss, ss, root, nil)
-	m.sess = "" // nothing on screen: a test that wants the session opens it
+	m.sess, m.side = "", viewFiles // nothing on screen but the tree: a test that wants the session opens it
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 
 	return m
@@ -255,8 +255,7 @@ func showView(m *Model, v view) tea.Cmd {
 // for an esc a mouse motion lands right behind: it closes, the report types nothing.
 func TestMouseReportSpilledByTmux(t *testing.T) {
 	m := testModel(t)
-	col := m.colOf(viewFiles)
-	w := m.colRect(col).w
+	w := m.sideRect().w
 
 	var d uv.EventDecoder
 
@@ -277,17 +276,16 @@ func TestMouseReportSpilledByTmux(t *testing.T) {
 		t.Fatalf("esc must leave the list, focus %d modal %+v", m.focus, m.modal)
 	}
 
-	if v, _ := m.viewOn(col); v != viewFiles || m.sr.query.Value() != "" || m.colRect(col).w != w || m.spill != "" {
-		t.Fatalf("report acted as keys: view=%d query=%q width %d, was %d, spill=%q", v, m.sr.query.Value(), m.colRect(col).w, w, m.spill)
+	if v := m.side; v != viewFiles || m.sr.query.Value() != "" || m.sideRect().w != w || m.spill != "" {
+		t.Fatalf("report acted as keys: view=%d query=%q width %d, was %d, spill=%q", v, m.sr.query.Value(), m.sideRect().w, w, m.spill)
 	}
 }
 
 // tabAt is a screen column inside view v's activity chip.
 func tabAt(m *Model, v view) int {
-	s := m.colOf(v)
-	for _, t := range m.tabs(s) {
+	for _, t := range m.tabs() {
 		if t.v == v {
-			return m.colRect(s).x + t.x + 1
+			return m.sideRect().x + t.x + 1
 		}
 	}
 
@@ -349,9 +347,9 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 	m := testModel(t)
 	lines := strings.Split(checkWidths(t, m), "\n")
 	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
-	l := m.colRect(0)
-	// Spaces and Search share an "S" chip: the ascii set trades the letter for a true label.
-	if !strings.Contains(lines[0], "F   G   S   S") || !strings.Contains(raw[0], fgParams(pal.headerAccent)) || !strings.Contains(lines[1], "───") {
+	l := m.sideRect()
+
+	if !strings.Contains(lines[0], "Sessions   Files   Git") || !strings.Contains(raw[0], fgParams(pal.headerAccent)) || !strings.Contains(lines[1], "───") {
 		t.Fatalf("activity bar is the chips with the active one underlined:\n%s\n%s", lines[0], lines[1])
 	}
 
@@ -370,7 +368,7 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 		t.Fatalf("hover header = %q", header)
 	}
 
-	acts := m.headerActions(0, viewFiles, l.w)
+	acts := m.headerActions(viewFiles, l.w)
 	click(m, acts[0].x, actH, tea.MouseLeft)
 
 	if m.modal == nil || !strings.HasPrefix(m.modal.title, "New file") {
@@ -384,84 +382,12 @@ func TestActivityBarHeaderFooter(t *testing.T) {
 	if !strings.Contains(m.View().Content, bgParams(pal.hoverBg)) {
 		t.Fatal("hovered row is not highlighted")
 	}
-	// The gear opens the Manage menu: the palette, the settings, the keys,
-	// then the palette's categories, each a menu of its own.
-	click(m, l.w-2, 0, tea.MouseLeft)
-
-	if m.modal == nil || !slices.Contains(labels(m), "Command Palette") || !slices.Contains(labels(m), "Git") {
-		t.Fatalf("the gear's menu: %v", m.modal != nil && slices.Contains(labels(m), "Git"))
-	}
-
-	checkWidths(t, m)
-	choose(t, m, "Git")
-
-	if m.modal == nil || !slices.Contains(labels(m), "Collapse All") {
-		t.Fatalf("Git's menu: %v", labels(m))
-	}
-
-	checkWidths(t, m)
-	choose(t, m, "Collapse All")
-
-	if m.modal != nil {
-		t.Fatal("running an item closes the menu")
-	}
-
-	click(m, l.w-2, 0, tea.MouseLeft)
-	choose(t, m, "Preferences")
-
-	if !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "Sounds" && it.hint == ifElse(m.st.Settings.Sounds, "✓", "") }) {
-		t.Fatalf("a setting carries its check: %+v", m.modal.disp)
-	}
-
-	// A setting changes in place, the menu open on it, its check following.
-	on := m.st.Settings.Sounds
-	choose(t, m, "Sounds")
-
-	if m.modal == nil || m.st.Settings.Sounds == on || !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "Sounds" && it.hint == ifElse(!on, "✓", "") }) {
-		t.Fatalf("Sounds flipped in place: %v, menu %v", m.st.Settings.Sounds, m.modal != nil)
-	}
-
-	// ← goes back to the first menu, on the category it came from; its
-	// first row too.
-	press(m, "left")
-
-	if m.modal == nil || !slices.Contains(labels(m), "Command Palette") || m.modal.disp[m.modal.l.sel].label != "Preferences" {
-		t.Fatalf("back to Manage, on Preferences: %v", labels(m))
-	}
-
-	press(m, "right")
-
-	if !slices.Contains(labels(m), "‹ Preferences") {
-		t.Fatalf("→ opens the category: %v", labels(m))
-	}
-
-	choose(t, m, "‹ Preferences")
-
-	if !slices.Contains(labels(m), "Command Palette") {
-		t.Fatalf("its first row goes back: %v", labels(m))
-	}
-
-	m.modal = nil
-	press(m, "f10")
-
-	if m.modal == nil || !slices.Contains(labels(m), "Keyboard Shortcuts") {
-		t.Fatal("F10 opens the Manage menu")
-	}
-
-	choose(t, m, "Settings")
-
-	if settingsBox(m) == nil {
-		t.Fatal("Manage's Settings opens the Settings box")
-	}
-
-	checkWidths(t, m)
-
-	m.modal = nil
-	// A second click on the open view's icon hides the sidebar whole.
+	// Files' chip gives the tree back from a search in its place.
+	press(m, "ctrl+shift+f")
 	click(m, tabAt(m, viewFiles), 0, tea.MouseLeft)
 
-	if l = m.colRect(0); l.w != 0 {
-		t.Fatalf("the open view's icon hides the sidebar: w=%d", l.w)
+	if m.side != viewFiles || m.focus != onSide {
+		t.Fatalf("a click on Files: view %d, focus %d", m.side, m.focus)
 	}
 
 	checkWidths(t, m)
@@ -473,13 +399,13 @@ func TestViewsModalsAndFocus(t *testing.T) {
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	if v, _ := m.viewOn(0); v != viewAgents || !strings.Contains(out, "codex") || !strings.Contains(out, "main") {
+	if v := m.side; v != viewAgents || !strings.Contains(out, "codex") || !strings.Contains(out, "main") {
 		t.Fatalf("agents view:\n%s", out)
 	}
 
 	click(m, tabAt(m, viewGit), 0, tea.MouseLeft)
 
-	if v, _ := m.viewOn(0); v != viewGit {
+	if v := m.side; v != viewGit {
 		t.Fatalf("tab click: view = %d", v)
 	}
 
@@ -546,43 +472,27 @@ func TestViewsModalsAndFocus(t *testing.T) {
 
 	press(m, "b") // session focus: b goes to the session too
 	<-m.inputs
-	press(m, "ctrl+]", "b") // main → (no right sidebar) → left, then hide it
+	press(m, "ctrl+]", "b") // main → the panel, then hide it
 
-	if l := m.colRect(0); l.w != 0 || m.focus != onMain {
+	if l := m.sideRect(); l.w != 0 || m.focus != onMain {
 		t.Fatalf("b hides the sidebar and focuses main: left=%d focus=%d", l.w, m.focus)
 	}
 
 	checkWidths(t, m)
 }
 
-func TestTwoSidebarsAndDrag(t *testing.T) {
+// TestPanelLayout: the panel has the left of the screen with a divider the
+// mouse drags, down to its least width and never past the editor's; ⌃] goes
+// round the parts of the screen.
+func TestPanelLayout(t *testing.T) {
 	m := testModel(t)
-	click(m, tabAt(m, viewAgents), 0, tea.MouseRight)
 
-	if m.modal == nil || m.modal.title != "Sessions" {
-		t.Fatalf("right click on a view chip opens its menu: %+v", m.modal)
+	side, c := m.layout()
+	if side != (rect{0, 30}) || c != (rect{31, 69}) {
+		t.Fatalf("panel %+v main %+v", side, c)
 	}
 
-	press(m, "enter") // Move to Right Sidebar
-
-	if m.colOf(viewAgents) != 1 || !m.cols()[1].right || m.focus != 1 {
-		t.Fatalf("right = %v, focus = %d", m.st.Settings.Right, m.focus)
-	}
-
-	cs, c := m.layout()
-
-	l, r := cs[0], cs[1]
-	if r.w == 0 || c.w < 20 || l.x+l.w+1 != c.x || c.x+c.w+1 != r.x {
-		t.Fatalf("layout l=%+v c=%+v r=%+v", l, c, r)
-	}
-
-	checkWidths(t, m)
-
-	if header := ansi.Strip(ansi.Cut(strings.Split(m.View().Content, "\n")[0], r.x, m.w)); !strings.Contains(header, "SESSIONS") {
-		t.Fatalf("right sidebar header = %q", header)
-	}
-
-	for _, want := range []int{0, onMain, 1} {
+	for _, want := range []int{onMain, onSide} {
 		press(m, "ctrl+]")
 
 		if m.focus != want {
@@ -590,141 +500,67 @@ func TestTwoSidebarsAndDrag(t *testing.T) {
 		}
 	}
 
-	m.Update(tea.MouseClickMsg{X: l.w, Y: 5, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 24, Y: 5, Button: tea.MouseLeft})
+	for _, d := range []struct{ to, want int }{{24, 24}, {90, 100 - 1 - minEditor}, {3, minSideW}} {
+		x := m.sideRect().w
+		m.Update(tea.MouseClickMsg{X: x, Y: 5, Button: tea.MouseLeft})
+		m.Update(tea.MouseMotionMsg{X: d.to, Y: 5, Button: tea.MouseLeft})
 
-	if m.drag == nil || !strings.Contains(m.View().Content, "┃") {
-		t.Fatal("dragging highlights the divider")
+		if m.drag == nil || !strings.Contains(m.View().Content, "┃") {
+			t.Fatal("dragging highlights the divider")
+		}
+
+		checkWidths(t, m)
+		m.Update(tea.MouseReleaseMsg{X: d.to, Y: 5, Button: tea.MouseLeft})
+
+		if w := m.sideRect().w; m.drag != nil || w != d.want || m.st.Width != d.want {
+			t.Fatalf("dragged to %d: %d wide, saved %d, want %d", d.to, w, m.st.Width, d.want)
+		}
 	}
-
-	checkWidths(t, m)
-	m.Update(tea.MouseReleaseMsg{X: 24, Y: 5, Button: tea.MouseLeft})
-
-	if l = m.colRect(0); m.drag != nil || m.st.Settings.Left[0].Width != 24 || l.w != 24 {
-		t.Fatalf("left width = %d (setting %v)", l.w, m.st.Settings.Left)
-	}
-
-	// Past the editor's minEditor cells it stops, and keeps the width it shows.
-	m.Update(tea.MouseClickMsg{X: l.w, Y: 5, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 60, Y: 5, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: 60, Y: 5, Button: tea.MouseLeft})
-
-	_, c = m.layout()
-	if l = m.colRect(0); c.w != minEditor || m.st.Settings.Left[0].Width != l.w {
-		t.Fatalf("dragged past the editor: left %d (setting %v), editor %d", l.w, m.st.Settings.Left, c.w)
-	}
-
-	m.Update(tea.MouseClickMsg{X: l.w, Y: 5, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 24, Y: 5, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: 24, Y: 5, Button: tea.MouseLeft})
-
-	r = m.colRect(1)
-	m.Update(tea.MouseClickMsg{X: r.x - 1, Y: 5, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 70, Y: 5, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: 70, Y: 5, Button: tea.MouseLeft})
-
-	if r = m.colRect(1); r.x != 71 || r.w != 29 {
-		t.Fatalf("right sidebar after drag: %+v", r)
-	}
-
-	checkWidths(t, m)
-
-	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
-
-	if _, c = m.layout(); c.w < 20 {
-		t.Fatalf("main shrank to %d", c.w)
-	}
-
-	checkWidths(t, m)
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
-
-	click(m, tabAt(m, viewAgents), 0, tea.MouseRight)
-	press(m, "enter")
-
-	if len(m.cols()) != 1 || m.colOf(viewAgents) != 0 {
-		t.Fatalf("move back: cols=%+v", m.cols())
-	}
-
-	checkWidths(t, m)
 }
 
-// A screen too narrow for everything: the side without Spaces folds into its
-// rail, Spaces narrows last and never goes; a wider screen brings it all
-// back, nothing saved on the way.
+// TestNarrowScreen: with no room beside the main area the panel lies over it
+// while it has the keyboard, the session keeping its width; a wider screen
+// has it beside again, as wide as it was.
 func TestNarrowScreen(t *testing.T) {
-	m := testModelSized(t, 280, 30)
-	m.st.Settings.Left = proto.Columns{{Views: []string{"files", "git", "search", "github"}, Width: 42}}
-	m.st.Settings.Right = proto.Columns{{Views: []string{"agents"}, Width: 63}}
-	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
-	fire(m, m.pv.load(m))
+	m := testModel(t)
+	m.showView(viewAgents)
+	m.switchSession("s1")
+	m.focus = onMain
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
 
-	spaces := func() int { return m.colRect(m.colOf(viewAgents)).w }
-	saved := fmt.Sprint(m.st.Settings.Left, m.st.Settings.Right)
+	at := func(when string, open bool) {
+		t.Helper()
 
-	for _, c := range []struct{ w, spaces, main int }{{120, 63, 120 - 1 - 63}, {80, 80 - 1 - minEditor, minEditor}, {50, 20, 50 - 1 - 20}} {
-		m.Update(tea.WindowSizeMsg{Width: c.w, Height: 30})
-
-		if _, main := m.layout(); m.colRect(0).w != 0 || spaces() != c.spaces || main.w != c.main {
-			t.Fatalf("%d wide, the left side folds, then Spaces narrows: left %d, Spaces %d, editor %d",
-				c.w, m.colRect(0).w, spaces(), main.w)
+		if m.sideRect().w > 0 != open || m.mainW() != 60 {
+			t.Fatalf("%s: panel %+v, main %d wide", when, m.sideRect(), m.mainW())
 		}
 
 		checkWidths(t, m)
 	}
 
-	// Its toggle opens it again: it and Spaces narrow so the editor keeps minEditor.
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	m.showView(viewFiles)
+	at("in the session", false)
 
-	if _, main := m.layout(); m.colRect(0).w != 20 || main.w != minEditor || spaces() != 120-20-minEditor-2 {
-		t.Fatalf("opened by hand: left %d, editor %d, Spaces %d", m.colRect(0).w, main.w, spaces())
+	for _, keys := range [][2]string{{"alt+e", "esc"}, {"alt+g", "alt+g"}, {"ctrl+b", "ctrl+b"}, {"ctrl+0", "b"}} {
+		press(m, keys[0])
+		at(keys[0], true)
+
+		if out := checkWidths(t, m); !strings.Contains(out, ansi.Strip(m.sidebar(30)[2])) {
+			t.Fatalf("%s: the panel is not drawn:\n%s", keys[0], out)
+		}
+
+		press(m, keys[1])
+		at(keys[1], false)
 	}
 
-	checkWidths(t, m)
-	m.Update(tea.WindowSizeMsg{Width: 280, Height: 30})
+	press(m, "alt+e")
+	click(m, 50, 10, tea.MouseLeft)
+	at("a click beside it", false)
 
-	if spaces() != 63 || m.colRect(0).w != 42 {
-		t.Fatalf("280 wide again: Spaces %d, left %d", spaces(), m.colRect(0).w)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+
+	if m.sideRect().w != 30 {
+		t.Fatalf("wide again: %+v", m.sideRect())
 	}
-
-	if now := fmt.Sprint(m.st.Settings.Left, m.st.Settings.Right); now != saved {
-		t.Fatalf("the layout saved nothing:\n%s\n%s", saved, now)
-	}
-
-	checkWidths(t, m)
-}
-
-func TestPanelBorders(t *testing.T) {
-	m := testModel(t)
-	m.switchSession("s1")
-	m.setSettings(map[string]any{"panel_borders": true})
-
-	if m.bord() != 1 || m.h != 18 {
-		t.Fatalf("borders: bord=%d h=%d", m.bord(), m.h)
-	}
-
-	lines := strings.Split(checkWidths(t, m), "\n")
-	if !strings.HasPrefix(lines[0], "┌─ Explorer") || !strings.Contains(lines[0], "┌─ 001 · main") || !strings.HasPrefix(lines[len(lines)-2], "└") || !strings.Contains(lines[len(lines)-1], "^⇧p") {
-		t.Fatalf("frame and status bar:\n%s\n%s\n%s", lines[0], lines[len(lines)-2], lines[len(lines)-1])
-	}
-
-	click(m, tabAt(m, viewGit), 1, tea.MouseLeft) // one row lower under the frame
-
-	if v, _ := m.viewOn(0); v != viewGit {
-		t.Fatal("clicks are offset by the top border")
-	}
-
-	cs, _ := m.layout()
-	l := cs[0]
-	m.Update(tea.MouseClickMsg{X: l.x + l.w, Y: 6, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 41, Y: 6, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: tea.MouseLeft})
-
-	if cs, c := m.layout(); cs[0].w != 40 || c.x != cs[0].x+cs[0].w+2 {
-		t.Fatalf("framed drag: l=%+v c=%+v", cs[0], c)
-	}
-
-	checkWidths(t, m)
 }
 
 func gitModel(t *testing.T) *Model {
@@ -839,11 +675,11 @@ func TestGitHeaderBranch(t *testing.T) {
 	repo := filepath.Base(m.scm.repos[0])
 	w := ansi.StringWidth(" SOURCE CONTROL") + 3 + ansi.StringWidth(repo) + 3
 
-	if got := ansi.Strip(m.viewHeader(m.colOf(viewGit), viewGit, w)); !strings.HasSuffix(got, " "+repo+" ") {
+	if got := ansi.Strip(m.viewHeader(viewGit, w)); !strings.HasSuffix(got, " "+repo+" ") {
 		t.Fatalf("header %q", got)
 	}
 
-	if got := ansi.Strip(m.viewHeader(m.colOf(viewGit), viewGit, 80)); !strings.Contains(got, repo+" · ") {
+	if got := ansi.Strip(m.viewHeader(viewGit, 80)); !strings.Contains(got, repo+" · ") {
 		t.Fatalf("wide header %q", got)
 	}
 }
@@ -903,7 +739,7 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 		t.Fatalf("unstaged commit: busy=%q focused=%v msg=%q", m.scm.busy, m.scm.input.Focused(), m.msg)
 	}
 	// ∨ opens the commit menu.
-	l := m.colRect(0)
+	l := m.sideRect()
 	click(m, l.w-2, top+rowIndex(&m.scm, rowCommit, ""), tea.MouseLeft)
 
 	if m.modal == nil || len(m.modal.disp) != 3 || m.modal.disp[1].label != "Commit (Amend)" || m.modal.disp[2].label != "Commit & Push" {
@@ -946,7 +782,7 @@ func TestCommitMessageLines(t *testing.T) {
 		t.Fatalf("three lines drawn:\n%s", out)
 	}
 
-	top, w := m.bodyTop(viewGit)+rowIndex(&m.scm, rowMsg, m.ws), m.colRect(m.colOf(viewGit)).w
+	top, w := m.bodyTop(viewGit)+rowIndex(&m.scm, rowMsg, m.ws), m.sideRect().w
 	for i := range 3 {
 		if got := ansi.Strip(ansi.Cut(strings.Split(m.View().Content, "\n")[top+i], w-5, w)); got != "   ▕ " {
 			t.Fatalf("line %d ends %q", i, got)
@@ -1048,7 +884,7 @@ func TestCommitMessageSelect(t *testing.T) {
 	m.scm.fit(m)
 
 	top := m.bodyTop(viewGit) + rowIndex(&m.scm, rowMsg, m.ws)
-	x := m.colRect(m.colOf(viewGit)).x + 3
+	x := m.sideRect().x + 3
 
 	m.Update(tea.MouseClickMsg{X: x + 1, Y: top, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x + 1, Y: top + 1, Button: tea.MouseLeft})
@@ -1068,7 +904,7 @@ func TestCommitSplitHover(t *testing.T) {
 	m := gitModel(t)
 	m.scm.onGit(m, gitMsg{ws: m.ws, repos: []string{m.ws}, status: map[string]git.Status{m.ws: {Branch: "main", Staged: []git.Entry{{Path: "a.go", Letter: 'M', Staged: true}}}}})
 	top := m.bodyTop(viewGit) + rowIndex(&m.scm, rowCommit, m.ws)
-	rc := m.colRect(m.colOf(viewGit))
+	rc := m.sideRect()
 	hot := bgParams(pal.buttonHoverBg)
 	line := func() string { return strings.Split(m.View().Content, "\n")[top] }
 	// The hover color is the one the label's or the ∨'s text is drawn on.
@@ -1668,7 +1504,7 @@ func scmRowAt(m *Model, kind int, title, file string) int {
 // sidebarRow is row i of the Source Control body as drawn in the first column.
 func sidebarRow(t *testing.T, m *Model, i int) string {
 	t.Helper()
-	return ansi.Cut(strings.Split(checkWidths(t, m), "\n")[m.bodyTop(viewGit)+i], 0, m.colRect(0).w)
+	return ansi.Cut(strings.Split(checkWidths(t, m), "\n")[m.bodyTop(viewGit)+i], 0, m.sideRect().w)
 }
 
 // TestPickerMatches marks a picker query's matched characters in the accent
@@ -1752,19 +1588,6 @@ func TestStatusAndDialogHover(t *testing.T) {
 	if out := checkWidths(t, m); !strings.Contains(out, "│ Show All Commands │") {
 		t.Fatalf("no tip over the status bar:\n%s", out)
 	}
-	// Framed, the tip stays over the frame's bottom edge, off the bar.
-	m.st.Settings.Borders = true
-	m.resize()
-	m.Update(tea.MouseMotionMsg{X: palette(), Y: m.h - 1 + 2*m.bord()}) // the screen's row: the frame's top edge comes first
-	elapse(m, tipDelay)
-
-	out := strings.Split(checkWidths(t, m), "\n")
-	if !strings.Contains(out[len(out)-1], "^⇧p") || !strings.Contains(out[len(out)-4], "│ Show All Commands │") {
-		t.Fatalf("the tip covers the status bar:\n%s", strings.Join(out, "\n"))
-	}
-
-	m.st.Settings.Borders = false
-	m.resize()
 
 	ran := ""
 	m.modal = newDialog("Delete it?",
@@ -1797,7 +1620,7 @@ func TestStatusAndDialogHover(t *testing.T) {
 // its place.
 func TestCommitButtonBusy(t *testing.T) {
 	m := gitModel(t)
-	root, w := m.scm.root(), m.colRect(0).w
+	root, w := m.scm.root(), m.sideRect().w
 	idle := m.scm.commitRow(m, root, w, false, -1, "")
 
 	for _, label := range []string{"staging", "switching"} {
@@ -1838,7 +1661,7 @@ func TestTips(t *testing.T) {
 		elapse(m, tipDelay)
 	}
 
-	top, rc := m.bodyTop(viewGit), m.colRect(0)
+	top, rc := m.bodyTop(viewGit), m.sideRect()
 	ch := scmRowAt(m, rowSection, "Changes", "")
 	x := rc.x + m.scm.actions(m.scm.rows[ch], rc.w)[0].x
 
@@ -1894,10 +1717,10 @@ func TestTips(t *testing.T) {
 		t.Fatalf("the next tip waits:\n%s", out)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: m.barH(0)})
+	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: actH})
 
-	commit := m.headerActions(0, viewGit, rc.w)[1]
-	rest(rc.x+commit.x+1, m.barH(0))
+	commit := m.headerActions(viewGit, rc.w)[1]
+	rest(rc.x+commit.x+1, actH)
 
 	if out := checkWidths(t, m); !tip("Commit  C") {
 		t.Fatalf("no tip on the header's Commit:\n%s", out)
@@ -1905,14 +1728,14 @@ func TestTips(t *testing.T) {
 
 	rest(tabAt(m, viewFiles), 0)
 
-	if out := checkWidths(t, m); !tip("Explorer  ^⇧e") {
+	if out := checkWidths(t, m); !tip("Explorer  alt+e") {
 		t.Fatalf("no tip on Explorer's chip:\n%s", out)
 	}
 
 	click(m, tabAt(m, viewFiles), 0, tea.MouseLeft)
 	elapse(m, tipDelay)
 
-	if tip("Explorer  ^⇧e") {
+	if tip("Explorer  alt+e") {
 		t.Fatal("a click puts the tip away, its release too")
 	}
 
@@ -1941,7 +1764,7 @@ func TestSectionActions(t *testing.T) {
 	m := gitModel(t)
 	top := m.bodyTop(viewGit)
 
-	l := m.colRect(0)
+	l := m.sideRect()
 	if !strings.Contains(m.View().Content, bgParams(pal.sectionBg)) || !strings.Contains(m.View().Content, bgParams(pal.badgeBg)) {
 		t.Fatal("section headers are shaded with a grey count badge")
 	}
@@ -2043,7 +1866,7 @@ func TestDiscardFolder(t *testing.T) {
 		t.Fatalf("hovered folder row = %q", got)
 	}
 
-	click(m, m.scm.actions(m.scm.rows[d], m.colRect(0).w)[0].x, top+d, tea.MouseLeft)
+	click(m, m.scm.actions(m.scm.rows[d], m.sideRect().w)[0].x, top+d, tea.MouseLeft)
 
 	if m.modal == nil || m.modal.title != "Discard changes in a?" {
 		t.Fatalf("↶ on a folder: %+v", m.modal)
@@ -2194,66 +2017,6 @@ func choose(t *testing.T, m *Model, label string) {
 	m.modal.choose(m, i)
 }
 
-func TestColumns(t *testing.T) {
-	m := testModelSized(t, 140, 20)
-	m.setSettings(map[string]any{"left": proto.Columns{{Views: []string{"agents"}, Width: 24}, {Views: []string{"files", "git"}}}})
-
-	cs, c := m.layout()
-	if len(cs) != 2 || cs[0] != (rect{0, 24}) || cs[1] != (rect{25, 30}) || c.x != 56 {
-		t.Fatalf("columns %+v main %+v", cs, c)
-	}
-
-	out := strings.Split(checkWidths(t, m), "\n")
-	if !strings.HasPrefix(out[0], " SESSIONS") || !strings.Contains(ansi.Cut(out[actH], 25, 55), strings.ToUpper(filepath.Base(m.ws))) {
-		t.Fatalf("a single-tab column starts with its header:\n%s\n%s", out[0], out[actH])
-	}
-
-	m.Update(tea.MouseMotionMsg{X: 2, Y: 0})
-	acts := m.headerActions(0, viewAgents, 24) // …, ⚙ at the end
-	click(m, acts[len(acts)-1].x, 0, tea.MouseLeft)
-	choose(t, m, "Settings")
-
-	if settingsBox(m) == nil {
-		t.Fatalf("the header gear opened %+v", m.modal)
-	}
-
-	m.modal = nil
-
-	m.focus = 0
-	for _, want := range []int{1, onMain, 0} {
-		press(m, "ctrl+]")
-
-		if m.focus != want {
-			t.Fatalf("ctrl+] focus = %d, want %d", m.focus, want)
-		}
-	}
-
-	layout := func() string { return fmt.Sprint(m.st.Settings.Left, m.st.Settings.Right) }
-	// Git moves into its own column at the outer edge, then merges back toward main.
-	click(m, tabAt(m, viewGit), 0, tea.MouseRight)
-	choose(t, m, "Move to Own Column")
-
-	if got := layout(); got != "[{[git] 0} {[agents] 24} {[files search] 0}] []" || m.focus != 0 {
-		t.Fatalf("own column: %s focus=%d", got, m.focus)
-	}
-
-	checkWidths(t, m)
-	click(m, tabAt(m, viewGit), 0, tea.MouseRight)
-	choose(t, m, "Merge into Next Column")
-
-	if got := layout(); got != "[{[agents git] 24} {[files search] 0}] []" {
-		t.Fatalf("merge: %s", got)
-	}
-	// Hiding the side folds all its columns away.
-	press(m, "b")
-
-	if cs, _ := m.layout(); cs[0].w != 0 || cs[1].w != 0 {
-		t.Fatalf("rail: %+v", cs)
-	}
-
-	checkWidths(t, m)
-}
-
 // TestGitSticky keeps the message box, Commit and the section header of the
 // top rows in place while the changes scroll under them.
 func TestGitSticky(t *testing.T) {
@@ -2288,7 +2051,7 @@ func TestGitSticky(t *testing.T) {
 		t.Helper()
 		checkWidths(t, m)
 
-		return ansi.Cut(strings.Split(m.View().Content, "\n")[top+y], 0, m.colRect(0).w)
+		return ansi.Cut(strings.Split(m.View().Content, "\n")[top+y], 0, m.sideRect().w)
 	}
 
 	line := func(y int) string { return ansi.Strip(raw(y)) }
@@ -2340,7 +2103,7 @@ func TestGitSticky(t *testing.T) {
 	bar()
 	// With no scrollbar beside them, the message box and Commit keep the same
 	// one-cell margin on both sides, and the ∨ has room inside the button.
-	w := m.colRect(0).w
+	w := m.sideRect().w
 	if l := line(1); ansi.Cut(l, 1, 2) != "▏" || ansi.Cut(l, w-2, w-1) != "▕" {
 		t.Fatalf("message box edges in %q", l)
 	}
@@ -2358,7 +2121,7 @@ func TestGitSticky(t *testing.T) {
 	}
 
 	m.scm.input.Blur()
-	m.focus = m.colOf(viewGit)
+	m.side, m.focus = viewGit, onSide
 	// ↑ onto a row under the sticky ones scrolls it out from under them.
 	m.scm.sel = 22
 	press(m, "up")

@@ -65,7 +65,7 @@ func TestSearchView(t *testing.T) {
 	m := testModel(t)
 	press(m, "ctrl+shift+f")
 
-	if v, _ := m.viewOn(m.colOf(viewSearch)); v != viewSearch || !m.sr.query.Focused() {
+	if v := m.side; v != viewSearch || !m.sr.query.Focused() {
 		t.Fatal("⌃⇧f opens Search with the caret in the query")
 	}
 
@@ -88,7 +88,7 @@ func TestSearchView(t *testing.T) {
 		t.Fatalf("open match: kind=%q path=%q anchor=%v cur=%v", m.pv.kind, m.pv.path, m.pv.anchor, m.pv.cur)
 	}
 
-	rc := m.colRect(m.colOf(viewSearch))
+	rc := m.sideRect()
 	click(m, rc.x+m.sr.toggles(rc.w)[2].x+1, m.bodyTop(viewSearch), tea.MouseLeft) // the query row, the first
 
 	if !m.sr.regex || !m.sr.busy {
@@ -316,7 +316,7 @@ func TestSearchHeader(t *testing.T) {
 	press(m, "ctrl+shift+f", "p", "a", "c", "k")
 	searchNow(m)
 
-	rc, top := m.colRect(m.colOf(viewSearch)), m.bodyTop(viewSearch)
+	rc, top := m.sideRect(), m.bodyTop(viewSearch)
 
 	if out := checkWidths(t, m); !strings.Contains(out, "❱ pack") || !strings.Contains(out, "   1 package x") {
 		t.Fatalf("header and match:\n%s", out)

@@ -78,12 +78,6 @@ func TestIcons(t *testing.T) {
 	}
 
 	checkWidths(t, m)
-	m.hidden = [2]bool{true, true}
-
-	if out := checkWidths(t, m); !strings.Contains(out, icSideL.s()) {
-		t.Fatal("a hidden side leaves its toggle in the strip")
-	}
-
 	m.setSettings(map[string]any{"icons": "ascii"})
 
 	if got := icFiles.short(); got != "F" || iconSeg("a.go", false, false).s != "" {

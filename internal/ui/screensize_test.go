@@ -47,7 +47,7 @@ func drain(l *fetchLab, r *rand.Rand, errs bool) {
 // wrong lists the terminals on screen at a size their session does not have.
 func wrong(l *fetchLab, s *sizes) (bad []string) {
 	m := l.m
-	if m.tv.id != "" && m.termShowing() {
+	if m.tv.id != "" && m.termOpen() {
 		_, h := m.termBody()
 		if want := [2]int{m.termCols(), h}; h > 0 && s.of(m.tv.id) != want {
 			bad = append(bad, fmt.Sprintf("panel %s at %v, room %v", m.tv.id, s.of(m.tv.id), want))
@@ -92,7 +92,7 @@ func walk(t *testing.T, seed int64, errs bool) string {
 		func() (string, tea.Cmd) { return "hide", m.hideSession() },
 		func() (string, tea.Cmd) { return "term", m.toggleTerminal() },
 		func() (string, tea.Cmd) { return "cycle", m.cycleTerm(1) },
-		func() (string, tea.Cmd) { return "sidebars", m.toggleSidebars() },
+		func() (string, tea.Cmd) { return "sidebar", m.toggleSidebar() },
 		func() (string, tea.Cmd) { return "wide", m.toggleTermWide() },
 		func() (string, tea.Cmd) {
 			if m.grid.g != nil {

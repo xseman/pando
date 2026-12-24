@@ -336,16 +336,12 @@ func (m *Model) termFindBoxes() (boxes [][]string, xs, ys []int) {
 		add(&m.term, m.sess, m.mainX(), m.mainY()+m.headH()+m.stripH(), m.mainW(), m.sessH())
 	}
 
-	if !m.termShowing() || m.ptab != ptTerm {
+	if !m.termOpen() || m.ptab != ptTerm {
 		return boxes, xs, ys
 	}
 
-	w, h := m.termBody() // the screen, left of the column of shells
-	if m.termRows() > 0 {
-		add(&m.tv.term, m.tv.id, m.area().x, m.areaH()+m.panelTop(), w, h)
-	} else {
-		add(&m.tv.term, m.tv.id, m.panelRect().x, m.bodyTop(viewTerm)+termStripH, w, h)
-	}
+	w, h := m.termBody()
+	add(&m.tv.term, m.tv.id, m.area().x, m.areaH()+m.panelTop(), w, h)
 
 	return boxes, xs, ys
 }

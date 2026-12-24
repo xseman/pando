@@ -674,7 +674,7 @@ func (s *searchView) lines(m *Model, w, h int) []string {
 
 	out = append(out, s.summary(w), row(w, nil, []seg{sg(" "+strings.Repeat("─", max(w-2, 0)), fg(pal.inputBorder))}))
 
-	switch y, x := m.hoverRow(viewSearch), m.mouseCol(viewSearch); {
+	switch y, x := m.hoverRow(viewSearch), m.mouseCol(); {
 	case y == srRuleY && x >= w-3:
 		m.tip = "Toggle Files to Include  ^i"
 	case y == len(out)-2 && x >= w-4:
@@ -725,7 +725,7 @@ func (s *searchView) inputRow(m *Model, in *textBox, w int, label string) string
 			tw += a.w
 		}
 
-		if a, ok := hit(acts, m.mouseCol(viewSearch)); ok && m.hoverRow(viewSearch) == 0 {
+		if a, ok := hit(acts, m.mouseCol()); ok && m.hoverRow(viewSearch) == 0 {
 			m.tip = a.tip
 		}
 	}
@@ -940,7 +940,7 @@ func matchSegs(ln searchLine, w int, base, rest lipgloss.Style) []seg {
 // items are the Search commands for the command palette.
 func (s *searchView) items(_ *Model) []item {
 	return []item{
-		{label: "Focus Query", hint: showKeys[viewSearch], run: func(m *Model) tea.Cmd { return tea.Batch(m.showView(viewSearch), s.focus()) }},
+		{label: "Focus Query", hint: showKeys[viewSearch], run: (*Model).openSearch},
 		{label: "Toggle Match Case", hint: "alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
 		{label: "Toggle Whole Word", hint: "alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
 		{label: "Toggle Regular Expression", hint: "alt+r", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+r") }},
@@ -1136,7 +1136,7 @@ func (s *searchView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return nil
 	}
 
-	w := m.bodyW(viewSearch)
+	w := m.bodyW()
 
 	switch {
 	case y == 0:

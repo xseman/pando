@@ -73,8 +73,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 
 	m.modal = nil
 	o := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
-	i := m.colOf(viewAgents)
-	x := m.colRect(i).x + ansi.StringWidth(" ▾ ○ "+filepath.Base(other)+"  ")
+	x := m.sideRect().x + ansi.StringWidth(" ▾ ○ "+filepath.Base(other)+"  ")
 	click(m, x+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
 
 	if m.ws != other || m.ag.collapsed[other] {
@@ -94,7 +93,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 		t.Fatalf("a click on the name switches to its checkout, as enter, folding nothing: ws %q", m.ws)
 	}
 
-	click(m, m.colRect(i).x+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
+	click(m, m.sideRect().x+1, m.bodyTop(viewAgents)+o, tea.MouseLeft)
 
 	if !m.ag.collapsed[other] || slices.ContainsFunc(m.ag.rows(m), func(r agRow) bool { return r.project == other && r.merged() }) {
 		t.Fatal("a click on the chevron folds it, the branch with it")
@@ -108,7 +107,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 		t.Fatalf("a linked worktree gives the checkout its row back: %+v", rows[:2])
 	}
 
-	head := m.colRect(i).x + 5
+	head := m.sideRect().x + 5
 	click(m, head, m.bodyTop(viewAgents), tea.MouseLeft)
 
 	if m.ag.collapsed[m.wss[0].Project] || m.ws != m.wss[0].Path {
@@ -212,7 +211,7 @@ func TestSpacesEmptyWorktrees(t *testing.T) {
 		t.Fatal("the heading's menu does not delete the linked worktree it holds")
 	}
 
-	click(m, m.colRect(m.colOf(viewAgents)).x+6, m.bodyTop(viewAgents)+2, tea.MouseLeft)
+	click(m, m.sideRect().x+6, m.bodyTop(viewAgents)+2, tea.MouseLeft)
 
 	if got := kinds(); !slices.Equal(got, open) {
 		t.Fatalf("clicked, rows %v", got)
@@ -250,7 +249,7 @@ func TestSpacesFoldedCount(t *testing.T) {
 	}
 
 	y := m.bodyTop(viewAgents) + slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.project == other })
-	x := m.colRect(m.colOf(viewAgents)).x
+	x := m.sideRect().x
 	row := func() string { return strings.Split(m.View().Content, "\n")[y] }
 
 	m.Update(tea.MouseMotionMsg{X: x + 5, Y: y})
@@ -469,7 +468,7 @@ func TestSpacesSticky(t *testing.T) {
 	}
 
 	m.ag.l.top = o + 2
-	click(m, m.colRect(m.colOf(viewAgents)).x+1, m.bodyTop(viewAgents), tea.MouseLeft)
+	click(m, m.sideRect().x+1, m.bodyTop(viewAgents), tea.MouseLeft)
 
 	if !m.ag.collapsed[other] {
 		t.Fatal("a click on the sticky heading folds its project")
@@ -548,8 +547,7 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 			t.Fatal("no such row")
 		}
 
-		col := m.colOf(viewAgents)
-		click(m, m.colRect(col).x+dx, m.bodyTop(viewAgents)+i-m.ag.l.top, tea.MouseLeft)
+		click(m, m.sideRect().x+dx, m.bodyTop(viewAgents)+i-m.ag.l.top, tea.MouseLeft)
 	}
 
 	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == p }, 8) // its name, not the chevron
@@ -812,7 +810,7 @@ func TestSpacesPinProjectButton(t *testing.T) {
 	other := addProject(t, m, "main", "o1")
 	showView(m, viewAgents)
 
-	w, name := m.bodyW(viewAgents), filepath.Base(other)
+	w, name := m.bodyW(), filepath.Base(other)
 	headings := func() (out []string) {
 		for _, l := range m.ag.lines(m, w, m.bodyH(viewAgents)) {
 			if l = ansi.Strip(l); strings.Contains(l, name) {
@@ -830,7 +828,7 @@ func TestSpacesPinProjectButton(t *testing.T) {
 	rows := m.ag.rows(m)
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
 	pin, _ := hit(m.ag.actions(m, rows[i], w), w-1)
-	x, y := m.colRect(m.colOf(viewAgents)).x+pin.x+1, m.bodyTop(viewAgents)+i
+	x, y := m.sideRect().x+pin.x+1, m.bodyTop(viewAgents)+i
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if hs := headings(); !strings.HasSuffix(hs[0], " ⊙ ") || m.tip != "Pin Project  p" {
@@ -1096,7 +1094,7 @@ func TestSessionsCalm(t *testing.T) {
 	for i := 20; i < 60; i++ {
 		m = calmModel(t)
 		m.ag.l.top = 0
-		x, y := m.colRect(m.colOf(viewAgents)).x+8, m.bodyTop(viewAgents)+6
+		x, y := m.sideRect().x+8, m.bodyTop(viewAgents)+6
 		aimed := m.ag.rows(m)[6].s.ID
 
 		m.Update(used(m, fmt.Sprintf("s%02d", i)))
@@ -1126,7 +1124,7 @@ func TestSessionsOrderHeld(t *testing.T) {
 		return strings.Join(ids[:n], " ")
 	}
 
-	m.Update(tea.MouseMotionMsg{X: m.colRect(m.colOf(viewAgents)).x + 5, Y: m.bodyTop(viewAgents) + 3})
+	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 5, Y: m.bodyTop(viewAgents) + 3})
 	m.Update(used(m, "s02"))
 
 	if got := first(3); got != "s00 s01 s02" {
@@ -1141,7 +1139,7 @@ func TestSessionsOrderHeld(t *testing.T) {
 		t.Fatalf("a new session comes in, one gone goes, the rest stays: %s", got)
 	}
 
-	m.focus = m.colOf(viewAgents)
+	m.side, m.focus = viewAgents, onSide
 	m.Update(tea.MouseMotionMsg{X: 60, Y: 5})
 
 	if got := first(3); got != "new s01 s02" {
@@ -1155,7 +1153,7 @@ func TestSessionsOrderHeld(t *testing.T) {
 		t.Fatalf("both left, the order settles: %s", got)
 	}
 
-	m.focus = m.colOf(viewAgents)
+	m.side, m.focus = viewAgents, onSide
 	m.ag.l.sel = 0
 	m.Update(used(m, "s05"))
 	press(m, "p")

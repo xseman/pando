@@ -193,7 +193,7 @@ func TestUsageOpens(t *testing.T) {
 
 		leave()
 
-		if !m.showsSession() || m.focus != m.colOf(viewAgents) || len(m.editors) != 0 {
+		if !m.showsSession() || m.focus != onSide || m.side != viewAgents || len(m.editors) != 0 {
 			t.Fatalf("left on %q, session %v, focus %d", m.pv.kind, m.showsSession(), m.focus)
 		}
 	}
@@ -338,7 +338,7 @@ func TestProfileRoom(t *testing.T) {
 	m.modal = nil
 	rows := m.ag.rows(m)
 	sess := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
-	w := m.bodyW(viewAgents)
+	w := m.bodyW()
 
 	acts := m.ag.actions(m, rows[sess], w)
 	if len(acts) != 3 || acts[0].g != icProfile || acts[1].g != icFlag || acts[2].g != icClose || acts[0].x+acts[0].w != acts[1].x || acts[1].x+acts[1].w != acts[2].x {
@@ -502,7 +502,7 @@ func TestProfileShown(t *testing.T) {
 	}
 
 	s.Env, m.profileOn = append(s.Env, workEnv...), nil // as a sessions message does
-	m.st.Settings.Right, m.st.Settings.WidthR = proto.Columns{{Views: []string{"agents"}}}, 47
+	m.side, m.st.Width = viewAgents, 47
 	m.resize()
 
 	if got := m.profileOf(s); got != "work" {
@@ -550,7 +550,7 @@ func TestProfileShown(t *testing.T) {
 
 	// A column a profile would leave a name too little room in goes without
 	// it: the tip says it.
-	m.st.Settings.WidthR = 32
+	m.st.Width = 32
 	m.resize()
 
 	if l := line("other"); strings.Contains(l, " d ") || strings.Contains(l, "default") {

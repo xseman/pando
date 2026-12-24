@@ -55,25 +55,15 @@ type Event struct {
 
 // Settings live in config.toml; the JSON names are the same as the TOML keys.
 type Settings struct {
-	Hidden   bool    `json:"hidden" toml:"hidden"`
-	Icons    string  `json:"icons" toml:"icons"` // "nerd" | "ascii"
-	Width    int     `json:"width" toml:"width"` // left sidebar
-	WidthR   int     `json:"width_right" toml:"width_right"`
-	Left     Columns `json:"left" toml:"left"` // sidebar columns from the screen edge to main; unlisted views dock left
-	Right    Columns `json:"right" toml:"right"`
-	Theme    string  `json:"color_theme" toml:"color_theme"`             // "vscode" (dark or light by background) | "vscode-dark" | "vscode-light" | "terminal"
-	DiffView string  `json:"diff_view" toml:"diff_view"`                 // "inline" | "split"
-	Borders  bool    `json:"panel_borders" toml:"panel_borders"`         // frame each panel with a titled border
-	TermPos  string  `json:"terminal_position" toml:"terminal_position"` // "bottom" (a panel under the editor) | "left" | "right"
-	TermH    int     `json:"terminal_height" toml:"terminal_height"`     // rows of the bottom panel
-	TermOpen bool    `json:"terminal_open" toml:"terminal_open"`         // the panel's state for a workspace without one in State.Terminals: the last one set
-
+	Hidden   bool                `json:"hidden" toml:"hidden"`
+	Icons    string              `json:"icons" toml:"icons"`                         // "nerd" | "ascii"
+	Theme    string              `json:"color_theme" toml:"color_theme"`             // "vscode" (dark or light by background) | "vscode-dark" | "vscode-light" | "terminal"
+	DiffView string              `json:"diff_view" toml:"diff_view"`                 // "inline" | "split"
 	SessHi   string              `json:"session_highlight" toml:"session_highlight"` // a session waiting, done unseen or failed: "tint" its row and tab, pulsing until clicked | "steady" | "off"
 	LSP      map[string][]string `json:"lsp" toml:"lsp"`                             // language to server command
 	Format   map[string][]string `json:"format" toml:"format"`                       // language to formatter command, the file on stdin
 	FmtSave  bool                `json:"format_on_save" toml:"format_on_save"`       // run that formatter when a file is saved
 	Diags    bool                `json:"lsp_diagnostics" toml:"lsp_diagnostics"`     // language servers run as files open and report their problems
-	Crumbs   bool                `json:"breadcrumbs" toml:"breadcrumbs"`             // a file's path under its tab
 	Wrap     bool                `json:"word_wrap" toml:"word_wrap"`                 // editors wrap long lines instead of scrolling them sideways
 	TabSize  int                 `json:"tab_size" toml:"tab_size"`                   // cells a tab takes in editors, and the spaces one indent is with insert_spaces
 	Spaces   bool                `json:"insert_spaces" toml:"insert_spaces"`         // tab indents with tab_size spaces instead of a tab
@@ -84,7 +74,6 @@ type Settings struct {
 	Shell    string              `json:"shell" toml:"shell"`                         // the shell a terminal opens, "zsh -l"; "" for the [agents] shell preset, else the login shell
 	Sounds   bool                `json:"sounds" toml:"sounds"`                       // play a sound when a background session finishes or blocks
 	Updates  bool                `json:"update_check" toml:"update_check"`           // ask GitHub once a day whether a newer pando was released
-	GroupHov bool                `json:"group_hover" toml:"group_hover"`             // in a split, the editor group under the pointer is framed thin
 	Sleep    int                 `json:"sleep_after" toml:"sleep_after"`             // minutes an idle session goes unused before it is put to sleep; 0 never
 	// Profiles is per agent preset what a new session of it can run with:
 	// profile name to KEY=VALUE, such as CLAUDE_CONFIG_DIR=~/.claude-work.
@@ -97,48 +86,6 @@ type Settings struct {
 	// host:/path, and session.host moves a session between the machines.
 	Hosts  []string `json:"hosts" toml:"hosts"`
 	Upload int      `json:"upload_limit" toml:"upload_limit"` // most MB a drop sends to a host, the files together; 0 = no limit
-}
-
-// Column is one sidebar column: views shown as tabs, and its width in cells
-// (0 = the side's default width).
-type Column struct {
-	Views []string `json:"views" toml:"views"`
-	Width int      `json:"width,omitempty" toml:"width,omitempty"`
-}
-
-// Columns are one side's sidebar columns. A flat list of views, the format
-// before columns, reads as a single column.
-type Columns []Column
-
-// UnmarshalJSON decodes either shape; a flat list of views becomes one column.
-func (c *Columns) UnmarshalJSON(b []byte) error {
-	var flat []string
-	if json.Unmarshal(b, &flat) == nil {
-		*c = nil
-		if len(flat) > 0 {
-			*c = Columns{{Views: flat}}
-		}
-
-		return nil
-	}
-
-	var cols []Column
-
-	err := json.Unmarshal(b, &cols)
-	*c = cols
-
-	return err
-}
-
-// UnmarshalTOML accepts `["files", "git"]` and `[{ views = ["files"], width = 40 }]`,
-// the same two shapes as JSON, so one decoder does both.
-func (c *Columns) UnmarshalTOML(data any) error {
-	b, err := json.Marshal(data)
-	if err != nil {
-		return fmt.Errorf("columns: %w", err)
-	}
-
-	return c.UnmarshalJSON(b)
 }
 
 // State is everything a client sees, the reply to state.get: the settings
@@ -157,7 +104,11 @@ type State struct {
 	// Terminals is per workspace: whether its Terminal panel was open, and
 	// the shell it showed.
 	Terminals map[string]Terminal `json:"terminals"`
-	Sessions  []SessionSpec       `json:"sessions"`
+	// Width is the left panel's width in cells and TermH the Terminal
+	// panel's height in rows, as last dragged; 0 for the defaults.
+	Width    int           `json:"panel_width,omitempty"`
+	TermH    int           `json:"terminal_height,omitempty"`
+	Sessions []SessionSpec `json:"sessions"`
 	// Worktrees is each project's worktree paths in the order workspace.move
 	// left them; git's order for any it does not name, after these.
 	Worktrees map[string][]string `json:"worktrees,omitempty"`

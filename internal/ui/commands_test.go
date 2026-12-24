@@ -395,7 +395,7 @@ func TestCommandPalette(t *testing.T) {
 	checkWidths(t, m)
 	choose(t, m, "View: Show Search")
 
-	if v, _ := m.viewOn(m.colOf(viewSearch)); v != viewSearch || !m.sr.query.Focused() {
+	if v := m.side; v != viewSearch || !m.sr.query.Focused() {
 		t.Fatal("the chosen command runs")
 	}
 
@@ -705,8 +705,7 @@ func TestAgentsTreeGaps(t *testing.T) {
 
 	m.ag.l.sel = gap - 1
 	// A click on the rule keeps the selection where it was.
-	cs, _ := m.layout()
-	click(m, cs[0].x+1, top+gap, tea.MouseLeft)
+	click(m, m.sideRect().x+1, top+gap, tea.MouseLeft)
 
 	if m.ag.l.sel != gap-1 {
 		t.Fatalf("click on the gap moved the selection to %d", m.ag.l.sel)
@@ -731,7 +730,7 @@ func TestAgentsTreeGaps(t *testing.T) {
 		}
 	}
 
-	if acts := m.ag.actions(m, folded[len(folded)-1], m.bodyW(viewAgents)); len(acts) != 1 || acts[0].g != icPin {
+	if acts := m.ag.actions(m, folded[len(folded)-1], m.bodyW()); len(acts) != 1 || acts[0].g != icPin {
 		t.Fatalf("a project asleep shows its pin alone: %+v", acts)
 	}
 	// ↑ and home off the bottom walk the padding back to a project.
@@ -783,14 +782,11 @@ func TestSpacesPage(t *testing.T) {
 	}
 }
 
-// TestSpacesDragReorder drags a project down the Spaces list: the tree
-// stays put under the pointer, the release moves it and saves the order, and a press that
-// never moves is still the click that folds the project.
 // A project folded in Spaces stays folded when pando opens again, even the
 // one holding the workspace it opens on, and a fold is saved.
 func TestSpacesFoldsRestored(t *testing.T) {
 	root := t.TempDir()
-	st := proto.State{Settings: proto.Settings{Width: 30, Icons: "ascii"}, Projects: []string{root}, Folded: []string{root}, Agents: map[string][]string{"codex": {"codex"}}}
+	st := proto.State{Settings: proto.Settings{Icons: "ascii"}, Projects: []string{root}, Folded: []string{root}, Agents: map[string][]string{"codex": {"codex"}}}
 	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "codex"}, Status: "idle"}} // with no session it is a row of No Sessions, no fold
 	m := New(st, []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}, ss, root, nil)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
@@ -808,6 +804,9 @@ func TestSpacesFoldsRestored(t *testing.T) {
 	}
 }
 
+// TestSpacesDragReorder drags a project down the Spaces list: the tree
+// stays put under the pointer, the release moves it and saves the order, and a press that
+// never moves is still the click that folds the project.
 func TestSpacesDragReorder(t *testing.T) {
 	m := testModel(t)
 	other := t.TempDir()
@@ -818,8 +817,7 @@ func TestSpacesDragReorder(t *testing.T) {
 	showView(m, viewAgents)
 	checkWidths(t, m) // the list settles its scroll offset when it draws
 
-	cs, _ := m.layout()
-	x, top := cs[m.colOf(viewAgents)].x+1, m.bodyTop(viewAgents)
+	x, top := m.sideRect().x+1, m.bodyTop(viewAgents)
 	at := func(p string) int {
 		return slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agProject && r.project == p })
 	}
@@ -998,8 +996,7 @@ func TestSpacesDragProjectMark(t *testing.T) {
 	}
 
 	checkWidths(t, m)
-	cs, _ := m.layout()
-	x, top := cs[m.colOf(viewAgents)].x+1, m.bodyTop(viewAgents)
+	x, top := m.sideRect().x+1, m.bodyTop(viewAgents)
 	second, third := m.st.Projects[1], m.st.Projects[2]
 	to := func(dy int) string {
 		m.Update(tea.MouseMotionMsg{X: x, Y: top + dy, Button: tea.MouseLeft})
@@ -1065,8 +1062,7 @@ func TestSpacesSelectionFollowsSort(t *testing.T) {
 	showView(m, viewAgents)
 	leaveList(m)
 	checkWidths(t, m)
-	cs, _ := m.layout()
-	x, top := cs[m.colOf(viewAgents)].x+4, m.bodyTop(viewAgents) // past the pin in the gutter
+	x, top := m.sideRect().x+4, m.bodyTop(viewAgents) // past the pin in the gutter
 
 	click(m, x, top+2-m.ag.l.top, tea.MouseLeft) // project holding its checkout, s1, s2
 
@@ -1159,10 +1155,8 @@ func TestSpacesNewSession(t *testing.T) {
 	checkWidths(t, m)
 
 	// The project row's New Worktree under the pointer asks for the branch, not a drag.
-	cs, _ := m.layout()
-	i := m.colOf(viewAgents)
-	acts := m.ag.actions(m, rows[0], m.bodyW(viewAgents))
-	x, y := cs[i].x+acts[0].x+1, m.bodyTop(viewAgents)
+	acts := m.ag.actions(m, rows[0], m.bodyW())
+	x, y := m.sideRect().x+acts[0].x+1, m.bodyTop(viewAgents)
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if line := ansi.Strip(m.ag.lines(m, 40, len(rows))[0]); !strings.Contains(line, filepath.Base(root)+" +⎇ New Worktree") {
@@ -1292,7 +1286,7 @@ func TestSpacesResume(t *testing.T) {
 		return out
 	}
 
-	m.Update(tea.MouseMotionMsg{X: m.colRect(m.colOf(viewAgents)).x + 1, Y: m.bodyTop(viewAgents) + 1})
+	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 1, Y: m.bodyTop(viewAgents) + 1})
 	checkWidths(t, m)
 
 	if line := ansi.Strip(m.ag.lines(m, 40, len(rows))[1]); !strings.Contains(line, "main + New Session  ↺ Resume ") {
@@ -1340,11 +1334,10 @@ func TestSpacesHeaderResume(t *testing.T) {
 	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}}
 	showView(m, viewAgents)
 
-	s := m.colOf(viewAgents)
-	rc := m.colRect(s)
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: m.barH(s)})
+	rc := m.sideRect()
+	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: actH})
 
-	acts := m.headerActions(s, viewAgents, rc.w)
+	acts := m.headerActions(viewAgents, rc.w)
 	if len(acts) < 2 || acts[0].tip != "New Session…  n" || acts[1].tip != "Resume Session…" {
 		t.Fatalf("Resume follows New Session in the header: %+v", acts)
 	}
@@ -1380,20 +1373,19 @@ func TestSpacesHeaderSearch(t *testing.T) {
 	m := testModel(t)
 	showView(m, viewAgents)
 
-	s := m.colOf(viewAgents)
-	rc := m.colRect(s)
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: m.barH(s)})
+	rc := m.sideRect()
+	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: actH})
 
-	acts := m.headerActions(s, viewAgents, rc.w)
+	acts := m.headerActions(viewAgents, rc.w)
 
 	i := slices.IndexFunc(acts, func(a titleAction) bool { return a.tip == "Search  ^f" })
 	if i < 0 {
 		t.Fatal("Spaces' header has a search button")
 	}
 
-	click(m, rc.x+acts[i].x, m.barH(s), tea.MouseLeft)
+	click(m, rc.x+acts[i].x, actH, tea.MouseLeft)
 
-	if f := m.filters[viewAgents]; !f.on || !f.editing || m.focus != s {
+	if f := m.filters[viewAgents]; !f.on || !f.editing || m.focus != onSide {
 		t.Fatalf("the click opens the filter and focuses Spaces: on=%v editing=%v focus=%d", f.on, f.editing, m.focus)
 	}
 
@@ -1430,7 +1422,7 @@ func TestSpacesNoHandSorting(t *testing.T) {
 		}
 	}
 
-	x, top := m.colRect(m.colOf(viewAgents)).x+4, m.bodyTop(viewAgents)
+	x, top := m.sideRect().x+4, m.bodyTop(viewAgents)
 	m.Update(tea.MouseClickMsg{X: x, Y: top + 4, Button: tea.MouseLeft}) // project, main, s1, s2, feat
 
 	if m.drag != nil || m.ws != wt {
@@ -1471,13 +1463,13 @@ func TestConfigKeys(t *testing.T) {
 	m.st.Settings.Keys = map[string]string{"b": "", "ctrl+g": "view.showSearch"}
 	press(m, "b")
 
-	if m.hidden[0] {
+	if m.hidden {
 		t.Fatal(`an empty binding unbinds the key`)
 	}
 
 	press(m, "ctrl+g")
 
-	if v, _ := m.viewOn(m.colOf(viewSearch)); v != viewSearch || !m.sr.query.Focused() {
+	if v := m.side; v != viewSearch || !m.sr.query.Focused() {
 		t.Fatal("a bound key runs its command")
 	}
 	// While typing, keys are text.
@@ -1517,7 +1509,7 @@ func TestQuitConfirmation(t *testing.T) {
 		t.Fatal("cancel closes the popup and quits nothing")
 	}
 
-	m.focus = m.colOf(viewFiles)
+	m.side, m.focus = viewFiles, onSide
 	press(m, "q")
 
 	if m.modal == nil {
@@ -1629,43 +1621,6 @@ func TestDialogButtons(t *testing.T) {
 	row("Cancel", "Delete Worktree")
 }
 
-func TestDragTabToOtherSide(t *testing.T) {
-	m := testModelSized(t, 120, 30)
-	m.Update(tea.MouseClickMsg{X: tabAt(m, viewSearch), Y: 0, Button: tea.MouseLeft})
-
-	if m.drag == nil || m.drag.kind != dragTab {
-		t.Fatalf("pressing a tab picks it up: %+v", m.drag)
-	}
-	// Still just a click until the mouse actually moves.
-	if m.drag.drop != nil {
-		t.Fatal("no drop target before the tab moves")
-	}
-
-	_, c := m.layout()
-	inner := c.x + c.w + 2 // just past main, the right sidebar's half toward it
-	m.Update(tea.MouseMotionMsg{X: inner, Y: 10, Button: tea.MouseLeft})
-
-	if m.drag.drop == nil || m.drag.drop.side != 1 {
-		t.Fatalf("drop target = %+v", m.drag.drop)
-	}
-
-	if out := checkWidths(t, m); !strings.Contains(out, "┌") || !strings.Contains(out, "New Column") == m.drag.drop.own {
-		t.Fatal("the rectangle says where the tab would land")
-	}
-
-	m.Update(tea.MouseReleaseMsg{X: inner, Y: 10, Button: tea.MouseLeft})
-
-	if m.drag != nil || !m.cols()[m.colOf(viewSearch)].right {
-		t.Fatalf("dropped on the right: left=%v right=%v", m.st.Settings.Left, m.st.Settings.Right)
-	}
-	// And back: a plain click on a chip still only shows the view.
-	click(m, tabAt(m, viewFiles), 0, tea.MouseLeft)
-
-	if v, _ := m.viewOn(m.colOf(viewFiles)); v != viewFiles || m.cols()[m.colOf(viewFiles)].right {
-		t.Fatal("a click that never moved is a click")
-	}
-}
-
 func TestTerminalPanel(t *testing.T) {
 	m := testModelSized(t, 130, 30)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
@@ -1694,10 +1649,6 @@ func TestTerminalPanel(t *testing.T) {
 
 	if m.tv.id != "t1" {
 		t.Fatalf("the panel shows the running shell, got %q", m.tv.id)
-	}
-
-	if m.colOf(viewTerm) >= 0 {
-		t.Fatal("a bottom panel is no sidebar column")
 	}
 
 	out := strings.Split(checkWidths(t, m), "\n")
@@ -1740,8 +1691,8 @@ func TestTerminalPanel(t *testing.T) {
 	m.focus = 0
 	press(m, "ctrl+`")
 
-	if m.termRows() != 0 || m.st.Settings.TermOpen {
-		t.Fatalf("⌃` closes the panel: rows=%d open=%v", m.termRows(), m.st.Settings.TermOpen)
+	if m.termRows() != 0 || m.termOpen() {
+		t.Fatalf("⌃` closes the panel: rows=%d open=%v", m.termRows(), m.termOpen())
 	}
 
 	// When its last shell goes, the panel goes with it.
@@ -1756,146 +1707,6 @@ func TestTerminalPanel(t *testing.T) {
 	if m.termOpen() || m.termRows() != 0 {
 		t.Fatal("the last terminal tab closing shuts the panel")
 	}
-
-	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
-
-	// Moved to a side it becomes a column of its own, never a tab of another.
-	m.moveTerminal("right")
-
-	i := m.colOf(viewTerm)
-	if i < 0 || !m.cols()[i].right || len(m.cols()[i].views) != 1 {
-		t.Fatalf("a side terminal stands alone: %v", m.cols())
-	}
-
-	if m.termRows() != 0 {
-		t.Fatal("no bottom panel while it is docked to a side")
-	}
-
-	checkWidths(t, m)
-	press(m, "ctrl+`")
-
-	if m.colOf(viewTerm) >= 0 || m.st.Settings.TermOpen {
-		t.Fatal("⌃` closes a docked terminal too")
-	}
-}
-
-// TestSidebarToggle hides a sidebar whole: it takes no room, and its layout
-// button at the editor strip's left end, before the tabs and their +, brings
-// it back.
-func TestSidebarToggle(t *testing.T) {
-	m := testModelSized(t, 120, 30)
-	press(m, "ctrl+b")
-
-	if m.colRect(0).w != 0 || len(m.sideToggle(0)) == 0 || m.tabPlus(m.editorTabs(m.mainW()))[0].x != m.stripLead() {
-		t.Fatalf("hidden, the side takes no room: w %d, toggle %+v", m.colRect(0).w, m.sideToggle(0))
-	}
-
-	out := strings.Split(checkWidths(t, m), "\n")
-	if y := m.mainY(); !strings.HasPrefix(strings.TrimLeft(ansi.Cut(out[y], m.mainX(), m.w), " "), icSideL.s()) {
-		t.Fatalf("the strip starts with the left toggle: %q", out[y])
-	}
-
-	click(m, m.mainX()+1, m.mainY(), tea.MouseLeft)
-
-	if m.colRect(0).w == 0 || m.focus != 0 || len(m.sideToggle(0)) > 0 {
-		t.Fatalf("its toggle shows the side and goes: w %d, focus %d", m.colRect(0).w, m.focus)
-	}
-}
-
-func TestDropIntoOwnColumn(t *testing.T) {
-	m := testModelSized(t, 140, 30)
-	// Dropped on the half of the sidebar toward main, the tab joins it.
-	rc := m.colRect(0)
-	m.Update(tea.MouseClickMsg{X: tabAt(m, viewSearch), Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: rc.x + rc.w - 2, Y: 10, Button: tea.MouseLeft})
-
-	if m.drag.drop == nil || m.drag.drop.own {
-		t.Fatalf("the inner half keeps it a tab: %+v", m.drag.drop)
-	}
-	// Dropped past it, toward the screen edge, it gets a column of its own.
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: 10, Button: tea.MouseLeft})
-
-	if m.drag.drop == nil || !m.drag.drop.own || m.drag.drop.side != 0 {
-		t.Fatalf("the outer half opens a column: %+v", m.drag.drop)
-	}
-
-	if out := checkWidths(t, m); !strings.Contains(out, "New Column") {
-		t.Fatal("the rectangle names the drop")
-	}
-
-	m.Update(tea.MouseReleaseMsg{X: rc.x + 1, Y: 10, Button: tea.MouseLeft})
-
-	cs := m.cols()
-	if i := m.colOf(viewSearch); i != 0 || len(cs[i].views) != 1 || cs[i].right {
-		t.Fatalf("Search stands in its own left column: %v", cs)
-	}
-
-	if len(cs) < 2 {
-		t.Fatalf("the other views keep their column: %v", cs)
-	}
-
-	checkWidths(t, m)
-}
-
-// TestDragTabReorders drags a chip along its own activity bar: the drop sets
-// the tab's place, and the rectangle marks the gap between icons, not the
-// whole column.
-func TestDragTabReorders(t *testing.T) {
-	m := testModelSized(t, 140, 30)
-	rc := m.colRect(0)
-
-	views := slices.Clone(m.colViews(0))
-	if len(views) < 3 {
-		t.Fatalf("views = %v", views)
-	}
-
-	last := m.tabs(0)[len(views)-1]
-	m.Update(tea.MouseClickMsg{X: tabAt(m, views[0]), Y: 0, Button: tea.MouseLeft})
-	// Over the bar, even on the outer half, the mouse picks a slot, not a new column.
-	m.Update(tea.MouseMotionMsg{X: rc.x + last.x + last.w - 1, Y: 0, Button: tea.MouseLeft})
-
-	d := m.drag.drop
-	if d == nil || d.own || d.col != 0 || d.at != len(views)-1 {
-		t.Fatalf("drop = %+v", d)
-	}
-
-	if d.h != actH || d.rc.w >= rc.w/2 {
-		t.Fatalf("a small box over the bar, not the column: %+v", d)
-	}
-
-	out := strings.Split(checkWidths(t, m), "\n")
-	if !strings.Contains(out[0], "┌") || !strings.Contains(out[actH-1], "└") || strings.Contains(out[actH], "└") {
-		t.Fatalf("the box spans the bar rows only:\n%s\n%s\n%s", out[0], out[actH-1], out[actH])
-	}
-
-	m.Update(tea.MouseReleaseMsg{X: rc.x + last.x + last.w - 1, Y: 0, Button: tea.MouseLeft})
-
-	got := m.colViews(0)
-	if want := slices.Concat(views[1:], views[:1]); !slices.Equal(got, want) {
-		t.Fatalf("order = %v, want %v", got, want)
-	}
-	// Dropped where it already is, nothing is saved.
-	m.Update(tea.MouseClickMsg{X: tabAt(m, views[1]), Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: tabAt(m, views[1]) + 2, Y: 1, Button: tea.MouseLeft})
-
-	if d := m.drag.drop; d == nil || d.col != 0 || d.at != 0 {
-		t.Fatalf("drop = %+v", d)
-	}
-
-	m.Update(tea.MouseReleaseMsg{X: tabAt(m, views[1]) + 2, Y: 1, Button: tea.MouseLeft})
-
-	if !slices.Equal(m.colViews(0), got) {
-		t.Fatalf("order = %v, want %v", m.colViews(0), got)
-	}
-	// Below the bar the outer half still opens a column.
-	m.Update(tea.MouseClickMsg{X: tabAt(m, got[0]), Y: 0, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: rc.x + 1, Y: 10, Button: tea.MouseLeft})
-
-	if d := m.drag.drop; d == nil || !d.own || d.h != 0 {
-		t.Fatalf("drop = %+v", d)
-	}
-
-	m.drag = nil
 }
 
 // A project found in the navigator selects its first session, and ⏎ shows
@@ -1922,20 +1733,20 @@ func TestVSCodeKeys(t *testing.T) {
 	m := testModelSized(t, 130, 30)
 	press(m, "ctrl+b")
 
-	if !m.hidden[0] || !m.hidden[1] {
-		t.Fatal("ctrl+b folds both sidebars")
+	if m.sideRect().w != 0 || m.mainW() != m.w {
+		t.Fatal("ctrl+b folds the panel away")
 	}
 
 	press(m, "ctrl+b")
 	press(m, "ctrl+shift+g")
 
-	if v, _ := m.viewOn(m.focus); v != viewGit {
+	if v := m.side; v != viewGit {
 		t.Fatalf("ctrl+shift+g shows Source Control, got %v", v)
 	}
 
 	press(m, "ctrl+shift+e")
 
-	if v, _ := m.viewOn(m.focus); v != viewFiles {
+	if v := m.side; v != viewFiles {
 		t.Fatalf("ctrl+shift+e shows Explorer, got %v", v)
 	}
 
@@ -2100,8 +1911,8 @@ func TestKeyCommands(t *testing.T) {
 	m.st.Settings.Keys = map[string]string{"ctrl+b": ""}
 	press(m, "ctrl+b")
 
-	if m.hidden[0] || m.hidden[1] {
-		t.Fatal("an unbound ctrl+b still folded the sidebars")
+	if m.hidden {
+		t.Fatal("an unbound ctrl+b still folded the panel")
 	}
 
 	m.st.Settings.Keys = nil
@@ -2250,15 +2061,15 @@ func TestTerminalResize(t *testing.T) {
 
 	m.Update(tea.MouseReleaseMsg{X: x, Y: y - 4, Button: tea.MouseLeft})
 
-	if m.drag != nil || m.st.Settings.TermH != rows+4 {
-		t.Fatalf("release: drag %v, saved height %d", m.drag, m.st.Settings.TermH)
+	if m.drag != nil || m.st.TermH != rows+4 {
+		t.Fatalf("release: drag %v, saved height %d", m.drag, m.st.TermH)
 	}
 
 	m.Update(tea.MouseClickMsg{X: x, Y: y - 4, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x, Y: 0, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: x, Y: 0, Button: tea.MouseLeft})
 
-	if m.termRows() != m.panelH()-3 || m.st.Settings.TermH != m.panelH()-3 {
+	if m.termRows() != m.panelH()-3 || m.st.TermH != m.panelH()-3 {
 		t.Fatalf("dragged to the top: %d rows of %d", m.termRows(), m.panelH())
 	}
 
@@ -2432,27 +2243,6 @@ func TestPickerPage(t *testing.T) {
 		if m.modal.l.top != c.want {
 			t.Fatalf("help %s: top %d, want %d", c.key, m.modal.l.top, c.want)
 		}
-	}
-}
-
-// TestDragByTitle picks a view up by its header title, not only its tab.
-func TestDragByTitle(t *testing.T) {
-	m := testModelSized(t, 120, 30)
-	i := m.colOf(viewFiles)
-	v, _ := m.viewOn(i)
-	m.Update(tea.MouseClickMsg{X: m.colRect(i).x + 2, Y: m.barH(i), Button: tea.MouseLeft})
-
-	if m.drag == nil || m.drag.kind != dragTab || m.drag.v != v {
-		t.Fatalf("pressing the title picks the view up: %+v", m.drag)
-	}
-
-	_, c := m.layout()
-	inner := c.x + c.w + 2
-	m.Update(tea.MouseMotionMsg{X: inner, Y: 10, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: inner, Y: 10, Button: tea.MouseLeft})
-
-	if m.drag != nil || !m.cols()[m.colOf(v)].right {
-		t.Fatalf("dropped on the right: left=%v right=%v", m.st.Settings.Left, m.st.Settings.Right)
 	}
 }
 
@@ -2860,8 +2650,7 @@ func TestSessionNameTips(t *testing.T) {
 	m.sessions[0].Program, m.sessions[0].Title = "claude", "✳ "+long
 	showView(m, viewAgents)
 
-	i := m.colOf(viewAgents)
-	x, y := m.colRect(i).x+8, m.bodyTop(viewAgents)+1 // s1's row, under its project holding its checkout
+	x, y := m.sideRect().x+8, m.bodyTop(viewAgents)+1 // s1's row, under its project holding its checkout
 	rest(x, y)
 
 	if out := checkWidths(t, m); !tip(long) {
@@ -2916,33 +2705,30 @@ func TestWorkspaceBranchRefresh(t *testing.T) {
 	}
 }
 
-// TestActivityBarAir centers Nerd Font icons with two cells of air each side,
-// caps the active chip above and below into a button, fills the one under the
-// mouse the same way, and keeps the gear clickable at its width.
+// TestActivityBarAir centers Nerd Font icons with two cells of air each side
+// and marks the open view's chip and the one under the mouse.
 func TestActivityBarAir(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 
 	applyLook("vscode", true, "nerd", nil)
 	defer applyLook("vscode", true, "ascii", nil)
 
-	m.setColWidth(0, 36) // room for five chips with their air
-
-	tabs := m.tabs(0)
+	tabs := m.tabs()
 	if len(tabs) < 2 || !strings.HasPrefix(tabs[0].label, "  ") || !strings.HasSuffix(tabs[0].label, "  ") || tabs[0].w != 5 || tabs[1].x != tabs[0].x+tabs[0].w+1 {
 		t.Fatalf("chips %+v", tabs)
 	}
 
-	active, _ := m.viewOn(0)
+	active := m.side
 
 	other := tabs[1]
 	if other.v == active {
 		other = tabs[0]
 	}
 
-	rc := m.colRect(0)
+	rc := m.sideRect()
 	// The row under the icons is a line across the column, parting the bar
 	// from the view; the active chip's stretch of it takes the accent.
-	bar := m.activityBar(0, rc.w)
+	bar := m.activityBar(rc.w)
 	if len(bar) != actH || !strings.Contains(bar[0], fgParams(pal.headerAccent)) ||
 		!strings.Contains(bar[1], fgParams(pal.headerAccent)) || strings.Trim(ansi.Strip(bar[1]), "─") != "" || ansi.StringWidth(bar[1]) != rc.w {
 		t.Fatalf("the active chip is underlined on the rule, nothing behind it: %q", bar)
@@ -2950,30 +2736,15 @@ func TestActivityBarAir(t *testing.T) {
 	// The one under the mouse takes a tint of the accent, icon and mark.
 	m.Update(tea.MouseMotionMsg{X: rc.x + other.x + 1, Y: 0})
 
-	if bar = m.activityBar(0, rc.w); !strings.Contains(bar[1], fgParams(pal.headerAccent)) ||
+	if bar = m.activityBar(rc.w); !strings.Contains(bar[1], fgParams(pal.headerAccent)) ||
 		!strings.Contains(bar[1], fgParams(pal.sashHover)) || !strings.Contains(bar[0], fgParams(pal.sashHover)) {
 		t.Fatalf("the chip under the mouse is marked, not filled: %q", bar)
 	}
-
-	click(m, rc.x+rc.w-ansi.StringWidth(gearLabel()), 0, tea.MouseLeft)
-	choose(t, m, "Settings")
-
-	if settingsBox(m) == nil {
-		t.Fatalf("gear at its left edge opened %+v", m.modal)
-	}
-
-	m.modal = nil
-	// A narrow sidebar tightens the chips rather than run into the gear.
-	m.setColWidth(0, 22)
-
-	tabs = m.tabs(0)
-	if last := tabs[len(tabs)-1]; tabs[0].w != 3 || last.x+last.w > m.colRect(0).w-ansi.StringWidth(gearLabel()) {
-		t.Fatalf("narrow chips %+v in %d", tabs, m.colRect(0).w)
-	}
 }
 
-// TestActivityBarNarrowest keeps every view's chip before the gear down to the
-// narrowest sidebar, the open one underlined under its own icon.
+// TestActivityBarNarrowest keeps every view's chip down to the narrowest
+// panel, the open one underlined under its own icon; a search is in the
+// Files one.
 func TestActivityBarNarrowest(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 
@@ -2983,16 +2754,16 @@ func TestActivityBarNarrowest(t *testing.T) {
 	m.showView(viewSearch)
 
 	for _, w := range []int{20, 26, 34} {
-		m.setColWidth(0, w)
-		rc := m.colRect(0)
+		m.setWidth(w)
+		rc := m.sideRect()
 
-		tabs := m.tabs(0)
-		if last := tabs[len(tabs)-1]; len(tabs) != 4 || last.v != viewSearch || last.x+last.w > rc.w-ansi.StringWidth(gearLabel()) {
+		tabs := m.tabs()
+		if last := tabs[len(tabs)-1]; rc.w != w || len(tabs) != 3 || last.x+last.w > rc.w {
 			t.Fatalf("width %d: chips %+v", rc.w, tabs)
 		}
 
-		bar, open := m.activityBar(0, rc.w), tabs[3]
-		if !strings.Contains(ansi.Strip(bar[0]), icSearch.s()) || strings.Contains(ansi.Strip(bar[0]), "…") ||
+		bar, open := m.activityBar(rc.w), tabs[1]
+		if !strings.Contains(ansi.Strip(bar[0]), viewIcon(viewFiles).s()) || strings.Contains(ansi.Strip(bar[0]), "…") ||
 			!strings.Contains(ansi.Cut(bar[1], open.x, open.x+open.chipW), fgParams(pal.headerAccent)) {
 			t.Fatalf("width %d: bar %q", rc.w, bar)
 		}
@@ -3055,7 +2826,7 @@ func TestSessionRowKeepsTab(t *testing.T) {
 	rows := m.ag.rows(m)
 	k := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession })
 	m.ag.activate(m, &rows[k])
-	m.focus = m.colOf(viewAgents)
+	m.side, m.focus = viewAgents, onSide
 	m.ag.activate(m, &rows[k])
 
 	if !m.showsSession() || !slices.Contains(m.stripSessions(), "s1") || m.focus != onMain {
@@ -3210,7 +2981,7 @@ func TestTerminalPanelAttachesAtStart(t *testing.T) {
 	// A panel saved open showed its tab strip over an empty body until it was
 	// closed and opened again: nothing pointed it at the shell it had.
 	root := t.TempDir()
-	st := proto.State{Settings: proto.Settings{Width: 30, Icons: "ascii", TermOpen: true}, Projects: []string{root}}
+	st := proto.State{Settings: proto.Settings{Icons: "ascii"}, Projects: []string{root}, Terminals: map[string]proto.Terminal{root: {Open: true}}}
 	wss := []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}
 	m := New(st, wss, []proto.Session{termSession(root, "t1")}, root, nil)
 
@@ -3227,7 +2998,7 @@ func TestTerminalPanelAttachesAtStart(t *testing.T) {
 		t.Fatalf("an open panel without a shell starts one, id=%q", m.tv.id)
 	}
 
-	st.Settings.TermOpen = false
+	st.Terminals = nil
 	if m = New(st, wss, nil, root, nil); m.ensureTerm() != nil {
 		t.Fatal("a shut panel starts nothing")
 	}
@@ -3251,7 +3022,7 @@ func TestTerminalTabsBelongToTheWorktree(t *testing.T) {
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "shell"}, Status: "idle"},
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "w1", Workspace: wt, Agent: "shell"}, Status: "idle"},
 		owned("t0", ""), owned("t1", "s1"), owned("t2", "s2"), termSession(wt, "w2"))
-	m.st.Settings.TermOpen = true
+	m.setTermOpen(true)
 
 	ids := func() []string {
 		var out []string
@@ -3503,58 +3274,48 @@ func TestSpacesCloseOrDelete(t *testing.T) {
 
 // TestSashHover lights a divider once the pointer has rested on it, VS
 // Code's sash.hoverBorder after its hover delay, in a shade apart from the
-// accent it drags in: a column's edge with and without panel borders, and
-// the Terminal panel's title row.
+// accent it drags in: the side panel's edge and the Terminal's title row.
 func TestSashHover(t *testing.T) {
-	for _, borders := range []bool{false, true} {
-		m := testModelSized(t, 130, 30)
-		m.sessions = append(m.sessions, termSession(m.ws, "t1"))
-		drainInputs(m)
-		m.st.Settings.Borders = borders
-		m.resize()
-
-		cs, _ := m.layout()
-		x, y := cs[0].x+cs[0].w, 5 // the gap on the Explorer's editor side
-		hover := fgParams(pal.sashHover)
-
-		if _, cmd := m.Update(tea.MouseMotionMsg{X: x + m.bord(), Y: y + m.bord()}); m.sashAt != colSash(0) || cmd == nil {
-			t.Fatalf("borders %v: the pointer on the divider is noted and waits: sash %v", borders, m.sashAt)
-		}
-
-		if strings.Contains(m.View().Content, hover) {
-			t.Fatalf("borders %v: a divider does not light before the delay", borders)
-		}
-
-		m.sashSince = time.Now().Add(-sashDelay)
-
-		if view := m.View().Content; !strings.Contains(view, hover) || !strings.Contains(ansi.Strip(view), "┃") {
-			t.Fatalf("borders %v: a divider the pointer rests on lights", borders)
-		}
-
-		m.Update(tea.MouseClickMsg{X: x + m.bord(), Y: y + m.bord(), Button: tea.MouseLeft})
-
-		if st, ok := m.sashStyle(colSash(0)); !ok || st.GetForeground() != pal.accent || strings.Contains(m.View().Content, hover) {
-			t.Fatalf("borders %v: dragged, the divider is the accent, not the hover shade", borders)
-		}
-
-		m.Update(tea.MouseReleaseMsg{X: x + m.bord(), Y: y + m.bord(), Button: tea.MouseLeft})
-		m.Update(tea.MouseMotionMsg{X: x + 10 + m.bord(), Y: y + m.bord()})
-
-		if m.sashAt != noSash || strings.Contains(m.View().Content, hover) {
-			t.Fatalf("borders %v: off the divider it goes out", borders)
-		}
-
-		checkWidths(t, m)
-	}
-
 	m := testModelSized(t, 130, 30)
 	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
 	drainInputs(m)
+
+	x, y := m.sideRect().w, 5 // the panel's edge
+	hover := fgParams(pal.sashHover)
+
+	if _, cmd := m.Update(tea.MouseMotionMsg{X: x, Y: y}); m.sashAt != sideSash || cmd == nil {
+		t.Fatalf("the pointer on the divider is noted and waits: sash %v", m.sashAt)
+	}
+
+	if strings.Contains(m.View().Content, hover) {
+		t.Fatal("a divider does not light before the delay")
+	}
+
+	m.sashSince = time.Now().Add(-sashDelay)
+
+	if view := m.View().Content; !strings.Contains(view, hover) || !strings.Contains(ansi.Strip(view), "┃") {
+		t.Fatal("a divider the pointer rests on lights")
+	}
+
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+
+	if st, ok := m.sashStyle(sideSash); !ok || st.GetForeground() != pal.accent || strings.Contains(m.View().Content, hover) {
+		t.Fatal("dragged, the divider is the accent, not the hover shade")
+	}
+
+	m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 10, Y: y})
+
+	if m.sashAt != (sash{}) || strings.Contains(m.View().Content, hover) {
+		t.Fatal("off the divider it goes out")
+	}
+
+	checkWidths(t, m)
 	press(m, "ctrl+j")
 
 	_, c := m.layout()
-	x, y := c.x+c.w/2+20, m.mainH() // the border over the strip
-	m.Update(tea.MouseMotionMsg{X: x + m.bord(), Y: y + m.bord()})
+	x, y = c.x+c.w/2+20, m.mainH() // the border over the strip
+	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if m.sashAt != termSash {
 		t.Fatalf("the border over the panel is a sash: %v", m.sashAt)
@@ -3584,8 +3345,8 @@ func TestSashHover(t *testing.T) {
 // never had it takes the last state set.
 func TestTerminalPanelPerWorkspace(t *testing.T) {
 	m := testModel(t)
-	root, wt, fresh := m.ws, t.TempDir(), t.TempDir()
-	m.wss = append(m.wss, proto.Workspace{Path: wt, Project: root, Branch: "feat"}, proto.Workspace{Path: fresh, Project: root, Branch: "new"})
+	root, wt := m.ws, t.TempDir()
+	m.wss = append(m.wss, proto.Workspace{Path: wt, Project: root, Branch: "feat"})
 	m.sessions = []proto.Session{termSession(root, "t1"), termSession(root, "t2"), termSession(wt, "t3")}
 
 	m.toggleTerminal()
@@ -3597,8 +3358,14 @@ func TestTerminalPanelPerWorkspace(t *testing.T) {
 
 	m.switchWorkspace(wt)
 
+	if m.termOpen() {
+		t.Fatal("a worktree it was never opened in has it shut")
+	}
+
+	m.toggleTerminal()
+
 	if !m.termOpen() || m.tv.id != "t3" {
-		t.Fatalf("a worktree without a panel of its own takes the last state: open %v, on %q", m.termOpen(), m.tv.id)
+		t.Fatalf("opened on the worktree's own shell: open %v, on %q", m.termOpen(), m.tv.id)
 	}
 
 	m.toggleTerminal()
@@ -3612,12 +3379,6 @@ func TestTerminalPanelPerWorkspace(t *testing.T) {
 
 	if m.termOpen() {
 		t.Fatal("the worktree it was shut in keeps it shut")
-	}
-
-	m.switchWorkspace(fresh)
-
-	if m.termOpen() {
-		t.Fatal("a worktree never visited follows the last state set: shut")
 	}
 }
 
@@ -3672,7 +3433,7 @@ func TestSpacesKillButton(t *testing.T) {
 
 	rows := m.ag.rows(m)
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agSession })
-	w := m.bodyW(viewAgents)
+	w := m.bodyW()
 	line := func() string { return strings.TrimRight(ansi.Strip(m.ag.lines(m, w, m.bodyH(viewAgents))[i]), " ") }
 
 	if l := line(); strings.Contains(l, icClose.s()) {
@@ -3681,7 +3442,7 @@ func TestSpacesKillButton(t *testing.T) {
 
 	acts := m.ag.actions(m, rows[i], w)
 	kill := acts[len(acts)-1]
-	x, y := m.colRect(m.colOf(viewAgents)).x+kill.x+1, m.bodyTop(viewAgents)+i
+	x, y := m.sideRect().x+kill.x+1, m.bodyTop(viewAgents)+i
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if l := line(); !strings.HasSuffix(l, "idle "+icFlag.s()+"  "+icClose.s()) || m.tip != "Kill Session…  x" {
@@ -3705,7 +3466,7 @@ func TestSpacesKillButton(t *testing.T) {
 
 	acts = m.ag.actions(m, m.ag.rows(m)[i], w-1)
 	kill = acts[len(acts)-1]
-	click(m, m.colRect(m.colOf(viewAgents)).x+kill.x, y, tea.MouseLeft)
+	click(m, m.sideRect().x+kill.x, y, tea.MouseLeft)
 
 	if m.modal == nil {
 		t.Fatal("the ✕'s first cell left of the scrollbar asks to kill too")
@@ -3820,7 +3581,7 @@ func TestSpacesFlag(t *testing.T) {
 
 	m.sessions[0].Status = "idle"
 
-	acts := m.ag.actions(m, m.ag.rows(m)[i], m.bodyW(viewAgents))
+	acts := m.ag.actions(m, m.ag.rows(m)[i], m.bodyW())
 	if len(acts) < 2 || acts[len(acts)-2].g != icFlag || acts[len(acts)-2].tip != "Remove Flag  f" {
 		t.Fatalf("the row's buttons: %+v", acts)
 	}
@@ -3865,7 +3626,7 @@ func TestSpacesSubagents(t *testing.T) {
 		t.Fatalf("↓ walks past the subagent onto s2: %+v", r)
 	}
 
-	click(m, m.colRect(m.colOf(viewAgents)).x+10, m.bodyTop(viewAgents)+i+1-m.ag.l.top, tea.MouseLeft)
+	click(m, m.sideRect().x+10, m.bodyTop(viewAgents)+i+1-m.ag.l.top, tea.MouseLeft)
 
 	if m.ag.l.sel != i || m.sess != "s1" {
 		t.Fatalf("a click on the subagent goes to s1: sel %d, on screen %q", m.ag.l.sel, m.sess)
@@ -3877,7 +3638,7 @@ func TestSpacesSubagents(t *testing.T) {
 	m.Update(sessionsMsg{s1, s2})
 
 	tip := func(row int) string {
-		m.Update(tea.MouseMotionMsg{X: m.colRect(m.colOf(viewAgents)).x + 10, Y: m.bodyTop(viewAgents) + row - m.ag.l.top})
+		m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 10, Y: m.bodyTop(viewAgents) + row - m.ag.l.top})
 		m.tip = "" // as each frame starts
 		m.ag.lines(m, 40, m.bodyH(viewAgents))
 
@@ -3910,7 +3671,7 @@ func TestSpacesWorktreeKillButton(t *testing.T) {
 	rows := m.ag.rows(m)
 	main := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Main })
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agWorkspace && r.ws.Path == wt })
-	w := m.bodyW(viewAgents)
+	w := m.bodyW()
 	line := func() string { return strings.TrimRight(ansi.Strip(m.ag.lines(m, w, m.bodyH(viewAgents))[i]), " ") }
 
 	if acts := m.ag.actions(m, rows[main], w); slices.ContainsFunc(acts, func(a rowAction) bool { return a.g == icClose }) {
@@ -3923,7 +3684,7 @@ func TestSpacesWorktreeKillButton(t *testing.T) {
 
 	acts := m.ag.actions(m, rows[i], w)
 	kill := acts[len(acts)-1]
-	x, y := m.colRect(m.colOf(viewAgents)).x+kill.x+1, m.bodyTop(viewAgents)+i
+	x, y := m.sideRect().x+kill.x+1, m.bodyTop(viewAgents)+i
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if l := line(); !strings.HasSuffix(l, " "+icClose.s()) || m.tip != "Delete Worktree…  x" {

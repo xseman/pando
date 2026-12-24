@@ -125,7 +125,7 @@ func (l *fetchLab) check() (bad []string) {
 		}
 	}
 
-	if m.tv.id != "" && m.termShowing() {
+	if m.tv.id != "" && m.termOpen() {
 		see("panel", m.tv.id, &m.tv.term)
 	}
 
@@ -171,7 +171,7 @@ func fetchModel(t *testing.T, groups int) *fetchLab {
 		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "shell"}, Status: "idle"}
 	}
 	m.sessions = []proto.Session{sess("s1"), sess("s2"), sess("s3"), sess("s4"), termSession(m.ws, "t1"), termSession(m.ws, "t2")}
-	m.st.Settings.TermOpen = true
+	m.setTermOpen(true)
 	m.tv.id = "t1"
 	m.sess, m.focus = "s1", onMain
 	m.sessTabs = map[string][]string{m.ws: {"s1"}}
@@ -409,10 +409,10 @@ func pumpScreens(m *Model, flying func() map[string]bool, seq func(id string) in
 func TestFetchScreenSettlesSessionAndPanel(t *testing.T) {
 	m := testModel(t)
 	m.sess, m.tv.id = "s1", "t1"
-	m.st.Settings.TermOpen = true
+	m.setTermOpen(true)
 
-	if !m.termShowing() || !m.showsSession() {
-		t.Fatalf("two terminals on screen: panel %v, session %v", m.termShowing(), m.showsSession())
+	if !m.termOpen() || !m.showsSession() {
+		t.Fatalf("two terminals on screen: panel %v, session %v", m.termOpen(), m.showsSession())
 	}
 
 	m.fetchScreen()
@@ -435,7 +435,7 @@ func TestFetchScreenSettlesSessionAndPanel(t *testing.T) {
 // Three groups and the panel, the layout the loop was seen on.
 func TestFetchScreenSettlesGroups(t *testing.T) {
 	m := testModel(t)
-	m.st.Settings.TermOpen = true
+	m.setTermOpen(true)
 	m.w = 220
 	m.Update(tea.WindowSizeMsg{Width: 220, Height: 56})
 

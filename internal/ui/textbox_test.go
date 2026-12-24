@@ -22,7 +22,7 @@ func TestTextBoxesEditAsAFile(t *testing.T) {
 
 	for name, open := range map[string]func(m *Model) *textBox{
 		"a list's filter": func(m *Model) *textBox {
-			m.focus = m.colOf(viewFiles)
+			m.side, m.focus = viewFiles, onSide
 			press(m, "ctrl+f")
 
 			return &m.filters[viewFiles].input

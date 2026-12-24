@@ -837,26 +837,6 @@ func TestFileHeaderIsBreadcrumbs(t *testing.T) {
 	}
 }
 
-func TestBreadcrumbsOffDropsTheHeaderRow(t *testing.T) {
-	m, _ := editorModel(t, "a.go", "package a\n")
-
-	on := m.pvH()
-	if m.headH() != 1 || !m.buttonsUp() || len(m.pv.buttons(m, m.mainW())) == 0 {
-		t.Fatalf("breadcrumbs on: header %d, buttons up %v", m.headH(), m.buttonsUp())
-	}
-
-	m.st.Settings.Crumbs = false
-
-	if m.headH() != 0 || m.pvH() != on+1 {
-		t.Fatalf("breadcrumbs off: the header row goes to the body: header %d, body %d, was %d", m.headH(), m.pvH(), on)
-	}
-
-	lines := strings.Split(checkWidths(t, m), "\n")
-	if strip := ansi.Strip(lines[0]); !strings.Contains(strip, "a.go") || !strings.Contains(strip, "wrap") {
-		t.Fatalf("the tab and the buttons share the first row: %q", strip)
-	}
-}
-
 // An empty file opens as a buffer to type into. Its "" matched a fresh
 // preview's raw, so the first load counted as unchanged and the file never
 // became editable: New File and New Prompt opened a dead tab.

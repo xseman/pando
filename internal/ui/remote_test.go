@@ -27,7 +27,7 @@ import (
 func TestHostSessions(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
-	m.st.Settings.Width = 60
+	m.st.Width = 60
 	m.st.Settings.Hosts = []string{"box", "beast"}
 	m.hosts = []proto.Host{{Name: "box", State: "connected"}, {Name: "beast", State: "unreachable"}}
 	root := m.wss[0].Path
@@ -64,9 +64,9 @@ func TestHostSessions(t *testing.T) {
 
 	// A host's heading has its buttons where they are drawn, after the
 	// host's name: the pointer over one lights that one.
-	m.focus = m.colOf(viewAgents)
+	m.side, m.focus = viewAgents, onSide
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agProject && r.project == "box:/srv/tool" })
-	acts := m.ag.actions(m, m.ag.rows(m)[m.ag.l.sel], m.st.Settings.Width)
+	acts := m.ag.actions(m, m.ag.rows(m)[m.ag.l.sel], m.st.Width)
 	line := strings.Split(checkWidths(t, m), "\n")[lineOf("remote-two")-1]
 
 	if at := strings.Index(line, acts[0].label()); at < 0 || ansi.StringWidth(line[:at]) != acts[0].x {
