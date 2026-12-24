@@ -162,7 +162,7 @@ func TestSettingsHover(t *testing.T) {
 		t.Fatalf("the section under the mouse is not lit: %q", b[1+settingsSecY+1])
 	}
 
-	r := 1 + settingsTopH + 1                                           // Color theme
+	r := 1 + settingsTopH + 4                                           // Panel borders, under its group
 	m.Update(tea.MouseMotionMsg{X: x + 1 + settingsNavW + 4, Y: y + r}) // in the rows
 
 	if b := box(); !strings.Contains(b[r], bgParams(pal.hoverBg)) || strings.Contains(b[r+1], bgParams(pal.hoverBg)) {

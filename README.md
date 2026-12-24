@@ -88,7 +88,7 @@ VS Code's Source Control beside the session: diffs inline or side by side with w
 
 ### Language servers
 
-An editor, not a pager: references, code actions, rename and completion from any language server you configure. Find &amp; replace, format on save, folding, git blame, and drafts that survive a restart.
+An editor, not a pager: references, code actions, rename and completion from any language server you configure. Find &amp; replace, format on save, folding, and drafts that survive a restart.
 
 [Docs →](docs/usage.md#editor)
 

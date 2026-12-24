@@ -527,8 +527,6 @@ does not look: they read _signed out_ there.
   a file with no `[format]` tool its language server.
 - Indentation follows the file: its `.editorconfig`, else what its lines show,
   else `tab_size` and `insert_spaces`; the status bar says which.
-- The status bar names who last changed the cursor's line and when (`Not
-  Committed Yet` for a line typed since); a click opens the commit.
 
 ![quick open listing changed files, then files and lines for a word, the lines under their files on the Text tab, the Sessions tree and the commands](demo/quickopen.gif)
 

@@ -99,6 +99,16 @@ func row(w int, bg color.Color, left []seg, right ...seg) string {
 	return b.String()
 }
 
+// segsWidth is the cells segments take.
+func segsWidth(ss []seg) int {
+	n := 0
+	for _, s := range ss {
+		n += ansi.StringWidth(s.s)
+	}
+
+	return n
+}
+
 // ruled is row with its every cell underlined in the accent: a hairline
 // under it, thinner than a ▁, as the tab strip's │ marks a drop between
 // tabs, and nothing moves to make room for it.
