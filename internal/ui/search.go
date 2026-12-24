@@ -1029,8 +1029,8 @@ func (s *searchView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	in := &s.query
-	if s.include.Focused() {
-		in = &s.include
+	if i := slices.IndexFunc(s.boxes(), (*textBox).Focused); i >= 0 {
+		in = s.boxes()[i]
 	}
 
 	before := in.Value()

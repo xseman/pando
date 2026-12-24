@@ -340,3 +340,15 @@ func TestSearchHeader(t *testing.T) {
 		t.Fatal("the summary's button turns the list into a tree")
 	}
 }
+
+// A key typed with the files to exclude focused goes in that box.
+func TestSearchTypesInFilesToExclude(t *testing.T) {
+	m := testModel(t)
+	press(m, "ctrl+shift+f")
+	m.sr.showDetails = true
+	press(m, "tab", "tab", "x")
+
+	if m.sr.exclude.Value() != "x" {
+		t.Fatalf("query %q, include %q, exclude %q", m.sr.query.Value(), m.sr.include.Value(), m.sr.exclude.Value())
+	}
+}
