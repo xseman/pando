@@ -277,6 +277,14 @@ it (`endTerm`). The API still lists every session.
 - A session row says its name, then its title where the name does not say
   it (`titleAfter`). A title starting with the issue key a set name ends in
   (`DEV-43739 …` for `jira-dev-43739`) takes the name's place (`keyedBy`).
+- The list is calm. While the pointer is over it or the keyboard in it, the
+  ranks its order is made of are kept (`ranks`, `hold`): rows change state,
+  come and go, but none changes places. They settle once both left, and
+  after a new session, a kill or a pin.
+- Rows that come or go above it leave the selected row on its line, or, with
+  the list scrolled away from it, the first row in view (`anchor`). A list at
+  its top that nobody uses stays at its top. A press within `clickGrace` of
+  a change is for the row drawn there before it (`pressed`).
 - Scrolled down, the heading of the tree's first row covers that line
   (`sticky`), VS Code's sticky scroll: a click there is the heading's, and a
   selection under it scrolls into view. Off while a row drags.

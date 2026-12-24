@@ -1328,6 +1328,7 @@ func TestSpacesSelectionFollowsSort(t *testing.T) {
 	}
 	m.Update(sessionsMsg{sess("s1", time.Minute), sess("s2", time.Hour)})
 	showView(m, viewAgents)
+	leaveList(m)
 	checkWidths(t, m)
 	cs, _ := m.layout()
 	x, top := cs[m.colOf(viewAgents)].x+4, m.bodyTop(viewAgents) // past the pin in the gutter
@@ -1678,6 +1679,7 @@ func TestSpacesDragWorktree(t *testing.T) {
 		{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: wt, Agent: "codex"}, Status: "idle"},
 	})
 	showView(m, viewAgents)
+	leaveList(m)
 	checkWidths(t, m)
 	cs, _ := m.layout()
 	x, top := cs[m.colOf(viewAgents)].x+1, m.bodyTop(viewAgents)
@@ -4687,7 +4689,7 @@ func TestSpacesFlag(t *testing.T) {
 	s1.Status = "asleep"
 	m.Update(sessionsMsg{s1})
 
-	if sessionState(s1) != "flag" || !m.awake()[m.projectOf(s1.Workspace)] {
+	if sessionState(s1) != "flag" || !m.ranks()[rankKey{agProject, m.projectOf(s1.Workspace)}].awake {
 		t.Fatal("asleep, it is still flagged and keeps its project on top")
 	}
 
@@ -4816,6 +4818,7 @@ func TestSpacesWorktreeKillButton(t *testing.T) {
 		t.Fatalf("the hovered row ends in its ✕, its tip under the pointer: %q, tip %q", l, m.tip)
 	}
 
+	leaveList(m)
 	click(m, x, y, tea.MouseLeft)
 
 	if m.modal == nil || m.modal.items[0].label != "Delete Worktree" {

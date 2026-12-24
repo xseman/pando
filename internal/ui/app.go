@@ -2386,8 +2386,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gitAwake()
 	}
 
+	if _, ok := msg.(tea.KeyPressMsg); ok { // what a key changed, the user saw change
+		m.ag.before.at = time.Time{}
+	}
+
 	_, cmd := m.update(msg)
 	cmd = tea.Batch(cmd, m.prune())
+
+	m.ag.hold(m)
 
 	m.noteFx()
 	m.noteDiags()
@@ -2574,10 +2580,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case draftsMsg:
 		return m, m.onDrafts(msg)
 	case stateMsg:
-		full, sel, active := m.st.Settings.DiffFull, m.ag.selected(m), m.st.Active
+		full, still, active := m.st.Settings.DiffFull, m.ag.anchor(m), m.st.Active
 		m.st, m.profileOn = proto.State(msg), nil
 		m.dropUsageTab()
-		m.ag.follow(m, sel) // another TUI's pin adds rows above it
+		still() // another TUI's pin adds rows above it
 		m.look()
 		m.resize()
 		m.syncWrap()
@@ -2602,7 +2608,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case fontMsg, fontDoneMsg:
 		return m, m.onFont(msg)
 	case workspacesMsg:
+		still := m.ag.anchor(m)
 		m.wss = msg
+
+		still()
 
 		return m, nil
 
@@ -2668,17 +2677,16 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		cmd := m.sound(m.soundFor(msg))
-		sel, prev := m.ag.selected(m), m.sessions
+		still, prev := m.ag.anchor(m), m.sessions
+
+		if slices.ContainsFunc(m.ag.killed, func(id string) bool { return m.session(id) != nil && !alive(id) }) {
+			m.ag.kept, m.ag.killed = nil, nil
+		}
 
 		m.sessions, m.profileOn = msg, nil
 		cmd = tea.Batch(cmd, m.ag.unfoldRunning(m, prev))
 
-		at := m.ag.l.sel
-		m.ag.follow(m, sel)
-
-		if m.ag.l.sel != at { // projects went under bareHead or back on top: the selection stays in view
-			m.ag.snap(m)
-		}
+		still()
 
 		if m.showsSession() { // what the focused group shows is seen as it changes; another group's pulses on its frame
 			m.acknowledge(m.sess)

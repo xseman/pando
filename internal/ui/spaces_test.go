@@ -30,6 +30,9 @@ func addProject(t *testing.T, m *Model, branch string, ids ...string) string {
 	return p
 }
 
+// leaveList is Sessions a moment later, its order not held.
+func leaveList(m *Model) { m.ag.kept, m.ag.before.at = nil, time.Time{} }
+
 // TestSpacesMergedCheckout shows a project's only worktree, its own
 // checkout, on the project's heading: its sessions hang straight off it, its
 // buttons are the checkout's and the project's, n asks only for the harness,
@@ -711,7 +714,8 @@ func TestSessionsTailUsedFirst(t *testing.T) {
 		t.Fatalf("the caption counts its own: %q", l)
 	}
 
-	m.ag.reveal(m, ps[3])
+	leaveList(m)
+	m.ag.reveal(m, ps[5])
 
 	if !m.ag.collapsed[timeKey(bareHead)] {
 		t.Fatal("a switch into a project under the caption shuts it")
@@ -721,7 +725,8 @@ func TestSessionsTailUsedFirst(t *testing.T) {
 // TestSessionsSwitchIntoTail clicks into a project asleep under Other
 // Projects: its session goes on screen, the project on top, and the
 // selection on its row there; a click on an asleep session opened in place
-// keeps the selection on that session.
+// keeps the selection on that session, which goes on top once the pointer
+// left the list.
 func TestSessionsSwitchIntoTail(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 	p, q := addProject(t, m, "main"), addProject(t, m, "main")
@@ -743,6 +748,7 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 	}
 
 	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == p }, 8) // its name, not the chevron
+	m.Update(tea.MouseMotionMsg{X: 60, Y: 5})
 
 	if r := m.ag.selected(m); m.sess != "p1" || r == nil || !r.shows(p) || r.tail {
 		t.Fatalf("a switch into it selects its row on top: sess %q, %+v", m.sess, r)
@@ -750,6 +756,12 @@ func TestSessionsSwitchIntoTail(t *testing.T) {
 
 	clickRow(func(r agRow) bool { return r.kind == agProject && r.project == q }, 1) // the chevron: open in place
 	clickRow(func(r agRow) bool { return r.kind == agSession && r.s.ID == "q1" }, 8)
+
+	if r := m.ag.selected(m); m.sess != "q1" || r == nil || r.s.ID != "q1" || !r.tail {
+		t.Fatalf("the session clicked stays under the pointer: sess %q, %+v", m.sess, r)
+	}
+
+	m.Update(tea.MouseMotionMsg{X: 60, Y: 5})
 
 	if r := m.ag.selected(m); m.sess != "q1" || r == nil || r.kind != agSession || r.s.ID != "q1" || r.tail {
 		t.Fatalf("the session clicked stays selected, on top: sess %q, %+v", m.sess, r)
@@ -1187,7 +1199,167 @@ func TestSessionsLastClosedStaysOnTop(t *testing.T) {
 
 	m.ag.picked[p] = time.Now().Add(-pickFor) // the time is up
 
+	leaveList(m)
+
 	if onTop() {
 		t.Fatal("nothing started in time: it sinks back under Other Projects")
+	}
+}
+
+// calmModel is a model with 60 sessions of one project in a panel of 15 rows,
+// s00 used last, sorted by use. The pointer and the keyboard are elsewhere.
+func calmModel(t *testing.T) *Model {
+	t.Helper()
+
+	m := testModelSized(t, 100, 20)
+	m.st.Settings.SpSort = "updated"
+	m.sessions = nil
+	now := time.Now()
+
+	for i := range 60 {
+		m.sessions = append(m.sessions, proto.Session{
+			SessionSpec: proto.SessionSpec{ID: fmt.Sprintf("s%02d", i), Name: fmt.Sprintf("s%02d", i), Workspace: m.ws, Agent: "codex"},
+			Status:      "idle", Updated: now.Add(-time.Duration(i+1) * time.Hour),
+		})
+	}
+
+	showView(m, viewAgents)
+
+	if h := m.bodyH(viewAgents); h != 15 {
+		t.Fatalf("a panel of %d rows, want 15", h)
+	}
+
+	m.focus = onMain
+	m.Update(tea.MouseMotionMsg{X: 60, Y: 5})
+
+	return m
+}
+
+// used is the next sessions list, with session id used just now.
+func used(m *Model, id string) sessionsMsg {
+	next := slices.Clone(m.sessions)
+	next[slices.IndexFunc(next, func(s proto.Session) bool { return s.ID == id })].Updated = time.Now()
+
+	return next
+}
+
+// TestSessionsCalm uses each of 60 sessions once, 15 rows in view: a list
+// scrolled down keeps the selected row on its line, one scrolled away from
+// the selection what it shows, and a click right after a change lands on the
+// session that was drawn there.
+func TestSessionsCalm(t *testing.T) {
+	row := func(m *Model, id string) int {
+		return slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
+	}
+
+	m := calmModel(t)
+	m.ag.l.sel, m.ag.l.top = row(m, "s30"), row(m, "s30")-7
+
+	moved := 0
+
+	for i := range 52 { // the ones after them bring it to the list's end, with no rows left to scroll
+		if i == 30 {
+			continue
+		}
+
+		line := row(m, "s30") - m.ag.l.top
+		m.Update(used(m, fmt.Sprintf("s%02d", i)))
+		moved += b2i(row(m, "s30")-m.ag.l.top != line || m.ag.selected(m).s.ID != "s30")
+	}
+
+	m = calmModel(t)
+	m.ag.l.sel, m.ag.l.top = 0, 30
+	jumped := 0
+
+	for i := range 60 {
+		first := m.ag.rows(m)[m.ag.l.top].s.ID
+		if id := fmt.Sprintf("s%02d", i); id != first { // the first row itself goes up
+			m.Update(used(m, id))
+			jumped += b2i(m.ag.rows(m)[m.ag.l.top].s.ID != first)
+		}
+
+		m.ag.l.top = 30
+	}
+
+	missed := 0
+
+	for i := 20; i < 60; i++ {
+		m = calmModel(t)
+		m.ag.l.top = 0
+		x, y := m.colRect(m.colOf(viewAgents)).x+8, m.bodyTop(viewAgents)+6
+		aimed := m.ag.rows(m)[6].s.ID
+
+		m.Update(used(m, fmt.Sprintf("s%02d", i)))
+		click(m, x, y, tea.MouseLeft)
+		missed += b2i(m.sess != aimed)
+	}
+
+	if moved+jumped+missed > 0 {
+		t.Fatalf("the selected row left its line %d times of 51, the scrolled list jumped %d of 60, %d clicks of 40 missed", moved, jumped, missed)
+	}
+}
+
+// TestSessionsOrderHeld holds the order while the pointer is over the list or
+// the keyboard in it: a session used stays where it is, a new one comes in,
+// one gone goes; both left, or a pin asked for, it settles.
+func TestSessionsOrderHeld(t *testing.T) {
+	m := calmModel(t)
+	first := func(n int) string {
+		var ids []string
+
+		for _, r := range m.ag.rows(m) {
+			if r.kind == agSession {
+				ids = append(ids, r.s.ID)
+			}
+		}
+
+		return strings.Join(ids[:n], " ")
+	}
+
+	m.Update(tea.MouseMotionMsg{X: m.colRect(m.colOf(viewAgents)).x + 5, Y: m.bodyTop(viewAgents) + 3})
+	m.Update(used(m, "s02"))
+
+	if got := first(3); got != "s00 s01 s02" {
+		t.Fatalf("under the pointer a session used moves: %s", got)
+	}
+
+	next := slices.DeleteFunc(used(m, "s02"), func(s proto.Session) bool { return s.ID == "s00" })
+	next = append(next, proto.Session{SessionSpec: proto.SessionSpec{ID: "new", Workspace: m.ws, Agent: "codex"}, Status: "running", Updated: time.Now()})
+	m.Update(next)
+
+	if got := first(3); got != "new s01 s02" {
+		t.Fatalf("a new session comes in, one gone goes, the rest stays: %s", got)
+	}
+
+	m.focus = m.colOf(viewAgents)
+	m.Update(tea.MouseMotionMsg{X: 60, Y: 5})
+
+	if got := first(3); got != "new s01 s02" {
+		t.Fatalf("the pointer left, the keyboard is still in it: %s", got)
+	}
+
+	m.focus = onMain
+	m.Update(tea.MouseMotionMsg{X: 61, Y: 5})
+
+	if got := first(3); got != "new s02 s01" {
+		t.Fatalf("both left, the order settles: %s", got)
+	}
+
+	m.focus = m.colOf(viewAgents)
+	m.ag.l.sel = 0
+	m.Update(used(m, "s05"))
+	press(m, "p")
+
+	if got := first(3); got != "s05 new s02" {
+		t.Fatalf("a pin settles the order: %s", got)
+	}
+
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.s.ID == "new" })
+	m.Update(used(m, "s09"))
+	press(m, "x", "enter")
+	m.Update(sessionsMsg(slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool { return s.ID == "new" })))
+
+	if got := first(3); got != "s09 s05 s02" {
+		t.Fatalf("a kill settles the order once the session is gone: %s", got)
 	}
 }
