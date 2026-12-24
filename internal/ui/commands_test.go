@@ -2286,7 +2286,7 @@ func TestKeyCommands(t *testing.T) {
 	}
 
 	g := gitModel(t)
-	for _, id := range []string{"git.commitSync", "git.commitAmend", "git.collapseAll"} {
+	for _, id := range []string{"git.commitPush", "git.commitAmend", "git.collapseAll"} {
 		if !hasCommand(g, id) {
 			t.Fatalf("no %s", id)
 		}

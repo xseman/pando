@@ -176,12 +176,6 @@ leading dashes go, so "fix the login?" makes `fix-the-login-`.
   (`diff --numstat`, `Show`), committed work only. `mainBranch` is the branch
   a remote's `HEAD` names, else the one the project's own checkout is on.
 - `Sync`: `pull --rebase --autostash`, then `push`.
-- `Publish`: `remote add` when given a URL, then `push -u REMOTE HEAD`.
-  Commit & Sync publishes instead while the branch has no upstream.
-
-## GitHub
-
-`github.go` holds the gh calls, run without the timeout: `HasGH`, `GHLogin`
-and `PublishGitHub` (`repo create NAME --public|--private --source ROOT
---remote origin --push`), which Source Control offers a repository with no
-remote.
+- `Publish`: `push -u REMOTE HEAD`. Commit & Push syncs, and publishes
+  instead while the branch has no upstream. `Stat` asks for the remotes only
+  then (`NoRemote`): without any there is nothing to press.

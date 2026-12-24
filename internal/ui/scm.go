@@ -85,7 +85,7 @@ type scmMsg struct {
 	root, text string
 	err        error
 	clear      bool
-	publish    bool   // a commit was to sync but the branch has no upstream: publish it
+	publish    bool   // a commit was to push but the branch has no upstream: publish it
 	worktree   string // a checkout found the branch in this worktree: open it
 	menu       *modal // a question it leaves, as deleting a branch not fully merged
 }
@@ -107,13 +107,10 @@ type refsMsg struct {
 	pick func(m *Model, root string, refs []git.Ref) // opens the picker the refs were loaded for
 }
 
-// remotesMsg answers publish: the remotes to pick from, and whether gh can
-// publish to GitHub when there is none.
+// remotesMsg answers publish: the remotes to pick from.
 type remotesMsg struct {
 	root    string
 	remotes []git.Remote
-	gh      bool
-	login   string // the gh user, "" when not signed in
 	err     error
 }
 
@@ -1166,8 +1163,9 @@ const (
 
 // action picks what the button under the message box does, in VS Code's
 // order: Commit while there is anything to commit or an operation to
-// continue, else Publish Branch without an upstream, else Sync Changes when
-// the branch is ahead or behind, else a Commit that has nothing to do.
+// continue, else Publish Branch without an upstream but with a remote, else
+// Sync Changes when the branch is ahead or behind, else a Commit that has
+// nothing to do.
 func (s *scmView) action(root string) string {
 	st := s.status[root]
 	if act := map[string]string{"publishing": actPublish, "syncing": actSync}[s.busy]; act != "" && s.busyRoot == root {
@@ -1177,7 +1175,7 @@ func (s *scmView) action(root string) string {
 	switch {
 	case st.Op != "" || len(st.Staged)+len(st.Changes)+len(st.Conflicts) > 0:
 		return actCommit
-	case st.Branch != "" && st.Upstream == "":
+	case st.Branch != "" && st.Upstream == "" && !st.NoRemote:
 		return actPublish
 	case st.Upstream != "" && st.Ahead+st.Behind > 0:
 		return actSync
@@ -1337,7 +1335,7 @@ func (s *scmView) run(root, label string, fn func(root string) scmMsg) tea.Cmd {
 func (s *scmView) commit(_ *Model) tea.Cmd { return s.commitWith(false, false) }
 
 // commitWith commits the active repository's message, optionally amending
-// the last commit or syncing afterwards.
+// the last commit or pushing afterwards.
 func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 	root, msg := s.root(), strings.TrimSpace(s.input.Value())
 
@@ -1387,7 +1385,7 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 				return scmMsg{text: text, clear: true, publish: true}
 			}
 
-			if err := git.Publish(root, rs[0].Name, ""); err != nil {
+			if err := git.Publish(root, rs[0].Name); err != nil {
 				return scmMsg{err: err, clear: true}
 			}
 
@@ -1399,7 +1397,7 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 				return scmMsg{err: err, clear: true}
 			}
 
-			text += " and synced"
+			text += " and pushed"
 		}
 
 		return scmMsg{text: text, clear: true}
@@ -1410,8 +1408,8 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 func (s *scmView) commitMenu(m *Model, x, y int) {
 	m.modal = newMenu("", x, y,
 		item{label: "Commit", hint: "C", run: s.commit},
-		item{label: "Commit & Sync", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }},
-		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }})
+		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
+		item{label: "Commit & Push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }})
 }
 
 // sync pulls and pushes; a branch without an upstream is published instead,
@@ -1425,8 +1423,7 @@ func (s *scmView) sync(m *Model) tea.Cmd {
 }
 
 // publish is VS Code's Publish Branch: the only remote is pushed to, several
-// are picked from (or a new one added), and without any the branch can go to
-// a new GitHub repository through gh, as the GitHub extension offers.
+// are picked from.
 func (s *scmView) publish(_ *Model) tea.Cmd {
 	root := s.root()
 	if root == "" {
@@ -1440,104 +1437,35 @@ func (s *scmView) publish(_ *Model) tea.Cmd {
 	return func() tea.Msg {
 		rs, err := git.Remotes(root)
 
-		msg := remotesMsg{root: root, remotes: rs, err: err}
-		if err == nil && len(rs) == 0 && git.HasGH() {
-			msg.gh, msg.login = true, git.GHLogin()
-		}
-
-		return msg
+		return remotesMsg{root: root, remotes: rs, err: err}
 	}
 }
 
 func (s *scmView) onRemotes(m *Model, msg remotesMsg) tea.Cmd {
-	root, branch := msg.root, s.status[msg.root].Branch
+	root := msg.root
 	switch {
 	case msg.err != nil:
 		return flash(msg.err.Error(), true)
 	case len(msg.remotes) == 1:
-		return s.publishTo(root, msg.remotes[0].Name, "")
-	case len(msg.remotes) == 0 && !msg.gh:
-		return flash("your repository has no remotes configured to publish to (gh would publish to GitHub)", true)
+		return s.publishTo(root, msg.remotes[0].Name)
 	case len(msg.remotes) == 0:
-		s.githubPicker(m, root, msg.login)
-		return nil
+		return flash("the repository has no remote to push to", true)
 	}
 
-	items := make([]item, 0, len(msg.remotes)+1)
-	for _, r := range msg.remotes {
-		items = append(items, item{label: r.Name, hint: r.URL, run: func(_ *Model) tea.Cmd { return s.publishTo(root, r.Name, "") }})
+	items := make([]item, len(msg.remotes))
+	for i, r := range msg.remotes {
+		items[i] = item{label: r.Name, hint: r.URL, run: func(_ *Model) tea.Cmd { return s.publishTo(root, r.Name) }}
 	}
 
-	items = append(items, item{label: icAdd.s() + " Add a new remote…", always: true, run: func(m *Model) tea.Cmd {
-		return s.addRemote(m, root, branch)
-	}})
-	m.modal = newPicker(fmt.Sprintf("Pick a remote to publish the branch %q to", branch), items)
+	m.modal = newPicker(fmt.Sprintf("Pick a remote to publish the branch %q to", s.status[root].Branch), items)
 
 	return nil
 }
 
-func (s *scmView) publishTo(root, remote, url string) tea.Cmd {
+func (s *scmView) publishTo(root, remote string) tea.Cmd {
 	return s.run(root, "publishing", func(root string) scmMsg {
-		return scmMsg{text: "published to " + remote, err: git.Publish(root, remote, url)}
+		return scmMsg{text: "published to " + remote, err: git.Publish(root, remote)}
 	})
-}
-
-// addRemote asks for the URL and then the name, VS Code's Add Remote, and
-// publishes branch to it.
-func (s *scmView) addRemote(m *Model, root, branch string) tea.Cmd {
-	m.modal = newPrompt("Remote URL", "", func(m *Model, url string) tea.Cmd {
-		if url == "" {
-			return nil
-		}
-
-		m.modal = newPrompt(fmt.Sprintf("Remote name to publish the branch %q to", branch), "", func(_ *Model, name string) tea.Cmd {
-			if name == "" {
-				return nil
-			}
-
-			return s.publishTo(root, name, url)
-		})
-
-		return nil
-	})
-
-	return nil
-}
-
-var repoNameRe = regexp.MustCompile(`[^a-zA-Z0-9_.]`)
-
-// githubPicker is the GitHub extension's Publish to GitHub: the repository
-// name is typed into the picker, prefilled with the folder's, and the two
-// items pick its visibility.
-func (s *scmView) githubPicker(m *Model, root, login string) {
-	md := newPicker("Repository name to publish to GitHub", nil)
-	md.input.SetValue(filepath.Base(root))
-	md.input.CursorEnd()
-
-	detail := "github.com"
-	if login != "" {
-		detail += "/" + login
-	}
-
-	pick := func(private bool) func(*Model) tea.Cmd {
-		return func(m *Model) tea.Cmd {
-			name := repoNameRe.ReplaceAllString(strings.TrimSpace(md.input.Value()), "-")
-			if name == "" {
-				m.modal = md
-				return nil
-			}
-
-			return s.run(root, "publishing", func(root string) scmMsg {
-				return scmMsg{text: "published to " + detail + "/" + name, err: git.PublishGitHub(root, name, private)}
-			})
-		}
-	}
-	md.items = []item{
-		{label: "Publish to GitHub private repository", hint: detail, always: true, run: pick(true)},
-		{label: "Publish to GitHub public repository", hint: detail, always: true, run: pick(false)},
-	}
-	md.refilter()
-	m.modal = md
 }
 
 func (s *scmView) selected() *scmRow {
@@ -2211,14 +2139,13 @@ func (s *scmView) items(m *Model) []item {
 	}
 
 	group(item{label: "Commit", hint: "C", run: s.commit},
-		item{label: "Commit & Sync", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }},
-		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }})
+		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
+		item{label: "Commit & Push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }})
 	group(item{label: "Stage All", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
 		item{label: "Unstage All", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
 		item{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
 		item{label: "Stage All Merge Changes", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }})
-	group(item{label: "Sync", hint: "S", run: s.sync},
-		item{label: "Publish Branch", run: s.publish})
+	group(item{label: "Sync", hint: "S", run: s.sync})
 	group(item{label: "Show Commits", hint: "H", run: s.commitPicker})
 	group(item{label: "Checkout to…", hint: "B", run: s.branchPicker},
 		item{label: "Checkout to (Detached)…", run: s.detachPicker},

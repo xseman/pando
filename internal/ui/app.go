@@ -5038,13 +5038,14 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		button(" "+icBranch.s()+" "+headLabel(st)+" ", "Checkout Branch/Tag…", ink, func(m *Model) tea.Cmd { return m.scm.branchPicker(m) })
 
 		// VS Code's sync item: the counts behind and ahead once there are
-		// any, Publish Branch's cloud without an upstream.
+		// any, Publish Branch's cloud without an upstream, nothing without a
+		// remote.
 		switch {
 		case st.Upstream != "" && st.Ahead+st.Behind > 0:
 			button(" "+icSync.s()+" "+strconv.Itoa(st.Behind)+"↓ "+strconv.Itoa(st.Ahead)+"↑"+" ", "Synchronize Changes", ink, func(m *Model) tea.Cmd { return m.scm.sync(m) })
 		case st.Upstream != "":
 			button(" "+icSync.s()+" ", "Synchronize Changes", ink, func(m *Model) tea.Cmd { return m.scm.sync(m) })
-		case st.Branch != "":
+		case st.Branch != "" && !st.NoRemote:
 			button(" "+icPublish.s()+" ", "Publish Branch", ink, func(m *Model) tea.Cmd { return m.scm.publish(m) })
 		}
 

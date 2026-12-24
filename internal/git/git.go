@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-// Error is a command that failed: a git call or a gh one (github.go).
+// Error is a git call that failed.
 // Stderr is what it printed; Code is its exit status, or -1 when it never
 // ran or a signal killed it.
 type Error struct {
@@ -181,6 +181,7 @@ type Entry struct {
 type Status struct {
 	Branch    string
 	Upstream  string
+	NoRemote  bool // the branch has no upstream and there is no remote to push it to
 	Ahead     int
 	Behind    int
 	Staged    []Entry
@@ -205,6 +206,11 @@ func Stat(root string) (Status, error) {
 
 	s := parseStatus(out)
 	s.Op, s.MergeMsg = operation(root)
+
+	if s.Branch != "" && s.Upstream == "" {
+		rs, err := Remotes(root)
+		s.NoRemote = err == nil && len(rs) == 0
+	}
 
 	return s, nil
 }
@@ -1161,14 +1167,8 @@ func Sync(root string) error {
 }
 
 // Publish pushes the current branch to remote and sets it as the upstream,
-// VS Code's Publish Branch; url, when given, first adds the remote.
-func Publish(root, remote, url string) error {
-	if url != "" {
-		if _, err := Run(root, "remote", "add", remote, url); err != nil {
-			return err
-		}
-	}
-
+// VS Code's Publish Branch.
+func Publish(root, remote string) error {
 	_, err := Run(root, "push", "-u", remote, "HEAD")
 
 	return err

@@ -913,7 +913,7 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 	l := m.colRect(0)
 	click(m, l.w-2, top+rowIndex(&m.scm, rowCommit, ""), tea.MouseLeft)
 
-	if m.modal == nil || len(m.modal.disp) != 3 || m.modal.disp[2].label != "Commit (Amend)" {
+	if m.modal == nil || len(m.modal.disp) != 3 || m.modal.disp[1].label != "Commit (Amend)" || m.modal.disp[2].label != "Commit & Push" {
 		t.Fatalf("commit menu: %+v", m.modal)
 	}
 
@@ -1136,6 +1136,7 @@ func TestGitActionButton(t *testing.T) {
 		{git.Status{Branch: "main", Upstream: "origin/main", Ahead: 2, Behind: 1}, "⇅ Sync Changes 1↓ 2↑", false},
 		{git.Status{Branch: "main", Upstream: "origin/main", Ahead: 1}, "⇅ Sync Changes 1↑", false},
 		{git.Status{Branch: "main", Upstream: "origin/main"}, "✓ Commit", true},
+		{git.Status{Branch: "feat", NoRemote: true}, "✓ Commit", true},
 		{git.Status{Upstream: "", Branch: ""}, "✓ Commit", true}, // detached HEAD: nothing to publish
 	}
 	for _, c := range cases {
@@ -1195,16 +1196,10 @@ func TestGitActionButton(t *testing.T) {
 			t.Fatalf("publish command = %#v", msg)
 		}
 	}
-
-	if !hasCommand(m, "git.publishBranch") {
-		t.Fatal("no git.publishBranch command")
-	}
 }
 
 // TestPublishFlow is VS Code's Publish Branch: one remote is pushed to at
-// once, several are picked from with an Add remote item that asks for the
-// URL and the name, and none falls back to Publish to GitHub through gh or
-// to a warning.
+// once, several are picked from, and none is a warning.
 func TestPublishFlow(t *testing.T) {
 	m := gitModel(t)
 	root := m.ws
@@ -1221,81 +1216,28 @@ func TestPublishFlow(t *testing.T) {
 	reset()
 	m.scm.onRemotes(m, remotesMsg{root: root, remotes: []git.Remote{{Name: "origin", URL: "git@x:a.git"}, {Name: "fork", URL: "git@y:b.git"}}})
 
-	if m.modal == nil || !strings.Contains(m.modal.title, `branch "feat"`) || len(m.modal.items) != 3 || m.scm.busy != "" {
+	if m.modal == nil || !strings.Contains(m.modal.title, `branch "feat"`) || len(m.modal.items) != 2 || m.scm.busy != "" {
 		t.Fatalf("two remotes: modal=%+v", m.modal)
 	}
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"origin", "git@x:a.git", "fork", "Add a new remote"} {
+	for _, want := range []string{"origin", "git@x:a.git", "fork"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("remote picker lacks %q:\n%s", want, out)
 		}
 	}
 
-	press(m, "down", "down", "enter") // Add remote sits first, then origin, fork
+	press(m, "down", "enter")
 
 	if m.scm.busy != "publishing" || m.modal != nil {
 		t.Fatalf("picking fork: busy=%q", m.scm.busy)
 	}
 
 	reset()
-	m.scm.onRemotes(m, remotesMsg{root: root, remotes: []git.Remote{{Name: "origin"}, {Name: "fork"}}})
-	press(m, "enter")
-
-	if m.modal == nil || m.modal.submit == nil || m.modal.title != "Remote URL" {
-		t.Fatalf("Add remote asks for the URL first: %+v", m.modal)
-	}
-
-	press(m, "g", "i", "t", "@", "z", "enter")
-
-	if m.modal == nil || m.modal.submit == nil || !strings.Contains(m.modal.title, "Remote name") {
-		t.Fatalf("then for the name: %+v", m.modal)
-	}
-
-	press(m, "u", "p", "enter")
-
-	if m.scm.busy != "publishing" || m.modal != nil {
-		t.Fatalf("publishing to the new remote: busy=%q", m.scm.busy)
-	}
-
-	if rs, _ := git.Remotes(root); len(rs) != 0 { // nothing ran yet: the command does
-		t.Fatalf("remotes added synchronously: %v", rs)
-	}
-
-	reset()
 
 	cmd := m.scm.onRemotes(m, remotesMsg{root: root})
-	if msg, _ := cmd().(flashMsg); m.modal != nil || m.scm.busy != "" || !strings.Contains(msg.text, "no remotes") || !msg.err {
-		t.Fatalf("no remotes without gh: modal=%v flash=%+v", m.modal != nil, msg)
-	}
-
-	reset()
-	m.scm.onRemotes(m, remotesMsg{root: root, gh: true, login: "me"})
-
-	if m.modal == nil || m.modal.input.Value() != filepath.Base(root) || len(m.modal.items) != 2 {
-		t.Fatalf("Publish to GitHub picker: %+v", m.modal)
-	}
-
-	out = checkWidths(t, m)
-	for _, want := range []string{"private repository", "public repository", "github.com/me"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("GitHub picker lacks %q:\n%s", want, out)
-		}
-	}
-
-	press(m, "ctrl+u") // an empty name keeps the picker open
-	m.modal.input.SetValue("")
-	press(m, "enter")
-
-	if m.modal == nil || m.scm.busy != "" {
-		t.Fatal("an empty repository name publishes")
-	}
-
-	m.modal.input.SetValue("My Repo!")
-	press(m, "enter")
-
-	if m.scm.busy != "publishing" || m.modal != nil {
-		t.Fatalf("publishing to GitHub: busy=%q", m.scm.busy)
+	if msg, _ := cmd().(flashMsg); m.modal != nil || m.scm.busy != "" || !strings.Contains(msg.text, "no remote ") || !msg.err {
+		t.Fatalf("no remotes: modal=%v flash=%+v", m.modal != nil, msg)
 	}
 }
 

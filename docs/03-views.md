@@ -119,14 +119,15 @@ The action button (`scmView.action`):
 | ---------------------------------------- | ------------------------------------- |
 | merge, rebase or cherry-pick in progress | _Continue_                            |
 | anything staged, changed or conflicted   | Commit, with a `∨` menu               |
-| no upstream                              | _Publish Branch_ (`push -u`); `S` too |
+| no upstream, but a remote                | _Publish Branch_ (`push -u`); `S` too |
 | ahead or behind                          | _Sync Changes_                        |
 | otherwise                                | muted Commit                          |
 
 A Commit with nothing staged is muted too, and a click on it does nothing.
 
-- Publish (`git.Publish`): one remote pushes, several open a picker, none
-  offers _Publish to GitHub_ via `gh`.
+- The `∨` menu has _Commit_, _Commit (Amend)_ and _Commit & Push_.
+- Publish (`git.Publish`): one remote pushes, several open a picker. Without a
+  remote the button is not offered, here or in the status bar, and `S` warns.
 - During a merge or cherry-pick an empty box commits `MERGE_MSG`.
 - The box grows to `maxMsgLines` (10).
 - `↑` on the box's top line walks back through `git.Messages`, the draft

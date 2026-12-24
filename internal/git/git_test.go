@@ -817,7 +817,7 @@ func TestRefs(t *testing.T) {
 }
 
 // TestPublish pushes a branch without an upstream and sets it, as VS Code's
-// Publish Branch, adding the remote first when given a URL.
+// Publish Branch.
 func TestPublish(t *testing.T) {
 	root := repo(t)
 	mustWrite(t, filepath.Join(root, "f"), "1\n")
@@ -828,7 +828,11 @@ func TestPublish(t *testing.T) {
 		t.Fatalf("remotes of a fresh repo: %v %v", rs, err)
 	}
 
-	if err := Publish(root, "origin", ""); err == nil {
+	if st, _ := Stat(root); !st.NoRemote {
+		t.Fatalf("a repository with no remote: %+v", st)
+	}
+
+	if err := Publish(root, "origin"); err == nil {
 		t.Fatal("publish to a missing remote succeeded")
 	}
 
@@ -836,8 +840,14 @@ func TestPublish(t *testing.T) {
 	mustGit(t, root, "init", "-q", "--bare", bare)
 	mustGit(t, root, "checkout", "-q", "-b", "feat")
 
-	if err := Publish(root, "origin", bare); err != nil {
-		t.Fatalf("publish to a new remote: %v", err)
+	mustGit(t, root, "remote", "add", "origin", bare)
+
+	if st, _ := Stat(root); st.NoRemote {
+		t.Fatalf("a repository with a remote: %+v", st)
+	}
+
+	if err := Publish(root, "origin"); err != nil {
+		t.Fatalf("publish: %v", err)
 	}
 
 	if rs, err := Remotes(root); err != nil || len(rs) != 1 || rs[0] != (Remote{"origin", bare}) {
