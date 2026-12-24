@@ -2023,7 +2023,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icCollapse, "Collapse All", m.scm.collapseAll)
 
 	case viewSearch:
-		add(icReplace, "Toggle Replace  ^h", func(*Model) tea.Cmd { return m.sr.toggleReplace() })
 		add(icRefresh, "Rerun Search  ^r", m.sr.restart)
 		add(icClearAll, "Clear Results  x", func(m *Model) tea.Cmd { m.sr.query.Reset(); m.sr.clear(); return nil })
 		add(icCollapse, "Collapse All  C", func(m *Model) tea.Cmd { m.sr.collapseAll(); return nil })

@@ -1939,12 +1939,6 @@ func TestVSCodeKeys(t *testing.T) {
 		t.Fatalf("ctrl+shift+e shows Explorer, got %v", v)
 	}
 
-	press(m, "ctrl+shift+h")
-
-	if v, _ := m.viewOn(m.focus); v != viewSearch || !m.sr.showReplace {
-		t.Fatalf("ctrl+shift+h opens Search with replace: view=%v replace=%v", v, m.sr.showReplace)
-	}
-
 	press(m, "ctrl+,")
 
 	if settingsBox(m) == nil {

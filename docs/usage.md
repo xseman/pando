@@ -218,18 +218,18 @@ checkout.
   menu pins it: Sessions keeps it on top, asleep or not; folded, it stays
   there with its worktrees and sessions hidden.
 
-| Mark | State     | Means                                                     |
-| ---- | --------- | --------------------------------------------------------- |
-| `×`  | `blocked` | waits for you: a permission or a question                 |
-| `⊘`  | `limit`   | stopped at a plan limit, its plate says when it resets    |
-| `⠋`  | `running` | works                                                     |
-| `⠋`  | `shell`   | at its prompt, a shell command running under it (blue)    |
-| `✓`  | `done`    | finished, not looked at yet                               |
-| `◆`  | `flag`    | flagged to come back to (`f`), until the flag comes off   |
+| Mark | State     | Means                                                      |
+| ---- | --------- | ---------------------------------------------------------- |
+| `×`  | `blocked` | waits for you: a permission or a question                  |
+| `⊘`  | `limit`   | stopped at a plan limit, its plate says when it resets     |
+| `⠋`  | `running` | works                                                      |
+| `⠋`  | `shell`   | at its prompt, a shell command running under it (blue)     |
+| `✓`  | `done`    | finished, not looked at yet                                |
+| `◆`  | `flag`    | flagged to come back to (`f`), until the flag comes off    |
 | `∞`  | `watch`   | between runs of a recurring job: its turns end unannounced |
-| `○`  | `idle`    | at its prompt                                             |
-| `◌`  | `asleep`  | stopped to free memory; opening it brings it back         |
-| `✕`  | `exited`  | failed (`exit N`); a clean exit closes the session        |
+| `○`  | `idle`    | at its prompt                                              |
+| `◌`  | `asleep`  | stopped to free memory; opening it brings it back          |
+| `✕`  | `exited`  | failed (`exit N`); a clean exit closes the session         |
 
 One needing you has a tinted row with its status on a colored plate, pulses
 until clicked (`session_highlight`) and can play a sound (`sounds`). One

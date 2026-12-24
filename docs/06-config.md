@@ -49,49 +49,49 @@ config.toml edited ───────────┘  └─ "state" event �
 
 ## Settings
 
-| Key                    | Default        | Meaning                                                                        |
-| ---------------------- | -------------- | ------------------------------------------------------------------------------ |
-| `color_theme`          | `vscode`       | `vscode` (by background), `vscode-dark`, `vscode-light`, `terminal` (ANSI)     |
-| `icons`                | `nerd`         | `nerd`, `ascii` (plain text; the default on Windows and over SSH without them) |
-| `panel_borders`        | `true`         | titled border around each panel                                                |
-| `tooltips`             | `true`         | an icon button's name and key, or a cut session name, in a box by the pointer  |
-| `group_hover`          | `true`         | in a split, a thin frame around the editor group under the pointer             |
-| `width`                | `40`           | default column width                                                           |
-| `width_right`          | `32`           | right                                                                          |
-| `left`, `right`        | `[]`           | sidebar columns: [Columns](#columns); `right` starts with Sessions             |
-| `hidden`               | `true`         | Explorer shows dotfiles                                                        |
-| `explorer_sort`        | `name`         | Explorer files by `name` or `type` (extension, then name), folders first       |
-| `auto_reveal`          | `true`         | Explorer selects the editor's file or diff                                     |
-| `git_deco`             | `true`         | Explorer colors entries by git status                                          |
-| `git_tree`             | `true`         | Source Control changes as a tree                                               |
-| `diff_view`            | `inline`       | `inline`, `split` (from 90 columns)                                            |
-| `diff_full`            | `false`        | a file's diff shows the whole file, not only the changes (`z`)                 |
-| `quick_open_view`      | `name`         | a file in quick open: `path`, `name` (its folder after), `tree`; `ctrl+t`      |
-| `breadcrumbs`          | `true`         | a file's path under its tab                                                      |
-| `terminal_position`    | `bottom`       | `bottom`, `left`, `right`                                                      |
-| `terminal_height`      | `12`           | bottom panel rows                                                              |
-| `terminal_open`        | `false`        | panel state for a worktree without its own: the last set                       |
-| `shell`                | `""`           | command every terminal opens: [Shell](#shell)                                  |
-| `session_highlight`    | `tint`         | waiting, done or failed session: `tint` (pulsing), `steady`, `off`             |
-| `sleep_after`          | `60`           | minutes idle and unused before a session sleeps; `0` never                     |
-| `usage`                | `true`         | ask each agent's service for its plan limits: the Usage page, the status bar   |
-| `profile_switch`       | `notify`       | the active profile near a limit: `notify` (offer another), `auto`, `off`       |
-| `profile_switch_at`    | `95`           | percent of its fullest shared limit that counts as near, within 50 to 100      |
-| `hosts`                | `[]`           | ssh destinations whose pando this one follows: `pando host add box`            |
-| `upload_limit`         | `10`           | most MB a drop sends to a host without asking, files together; `0` none        |
-| `sounds`               | `true`         | sound for a session out of view                                                |
-| `sound_done`           | desktop        | file on finish; `""`: bell                                                     |
-| `sound_request`        | desktop        | file on a question; `""`: bell                                                 |
-| `update_check`         | `true`         | ask GitHub daily for a newer pando                                             |
-| `claude_background`    | `true`         | resume claude in the background (`pando claude`)                               |
-| `word_wrap`            | `false`        | wrap long lines; off, a horizontal scrollbar                                   |
-| `tab_size`             | `4`            | cells a tab draws, spaces per indent, unless the file says its own (below)     |
-| `insert_spaces`        | `false`        | `tab` inserts `tab_size` spaces, unless the file says its own                  |
-| `render_whitespace`    | `selection`    | `·` `→` for blanks: `none`, `boundary`, `selection`, `trailing`, `all`         |
-| `markdown_width`       | `80`           | rendered Markdown width, margins included; `0` fills the panel                 |
-| `editor_limit`         | `0`            | most editor tabs, least recent closing; `0` none                               |
-| `format_on_save`       | `true`         | `ctrl+s` runs the `[format]` tool, else the file's language server             |
-| `lsp_diagnostics`      | `true`         | a file's `[lsp]` server starts as it opens; its errors and warnings show       |
+| Key                 | Default     | Meaning                                                                        |
+| ------------------- | ----------- | ------------------------------------------------------------------------------ |
+| `color_theme`       | `vscode`    | `vscode` (by background), `vscode-dark`, `vscode-light`, `terminal` (ANSI)     |
+| `icons`             | `nerd`      | `nerd`, `ascii` (plain text; the default on Windows and over SSH without them) |
+| `panel_borders`     | `true`      | titled border around each panel                                                |
+| `tooltips`          | `true`      | an icon button's name and key, or a cut session name, in a box by the pointer  |
+| `group_hover`       | `true`      | in a split, a thin frame around the editor group under the pointer             |
+| `width`             | `40`        | default column width                                                           |
+| `width_right`       | `32`        | right                                                                          |
+| `left`, `right`     | `[]`        | sidebar columns: [Columns](#columns); `right` starts with Sessions             |
+| `hidden`            | `true`      | Explorer shows dotfiles                                                        |
+| `explorer_sort`     | `name`      | Explorer files by `name` or `type` (extension, then name), folders first       |
+| `auto_reveal`       | `true`      | Explorer selects the editor's file or diff                                     |
+| `git_deco`          | `true`      | Explorer colors entries by git status                                          |
+| `git_tree`          | `true`      | Source Control changes as a tree                                               |
+| `diff_view`         | `inline`    | `inline`, `split` (from 90 columns)                                            |
+| `diff_full`         | `false`     | a file's diff shows the whole file, not only the changes (`z`)                 |
+| `quick_open_view`   | `name`      | a file in quick open: `path`, `name` (its folder after), `tree`; `ctrl+t`      |
+| `breadcrumbs`       | `true`      | a file's path under its tab                                                    |
+| `terminal_position` | `bottom`    | `bottom`, `left`, `right`                                                      |
+| `terminal_height`   | `12`        | bottom panel rows                                                              |
+| `terminal_open`     | `false`     | panel state for a worktree without its own: the last set                       |
+| `shell`             | `""`        | command every terminal opens: [Shell](#shell)                                  |
+| `session_highlight` | `tint`      | waiting, done or failed session: `tint` (pulsing), `steady`, `off`             |
+| `sleep_after`       | `60`        | minutes idle and unused before a session sleeps; `0` never                     |
+| `usage`             | `true`      | ask each agent's service for its plan limits: the Usage page, the status bar   |
+| `profile_switch`    | `notify`    | the active profile near a limit: `notify` (offer another), `auto`, `off`       |
+| `profile_switch_at` | `95`        | percent of its fullest shared limit that counts as near, within 50 to 100      |
+| `hosts`             | `[]`        | ssh destinations whose pando this one follows: `pando host add box`            |
+| `upload_limit`      | `10`        | most MB a drop sends to a host without asking, files together; `0` none        |
+| `sounds`            | `true`      | sound for a session out of view                                                |
+| `sound_done`        | desktop     | file on finish; `""`: bell                                                     |
+| `sound_request`     | desktop     | file on a question; `""`: bell                                                 |
+| `update_check`      | `true`      | ask GitHub daily for a newer pando                                             |
+| `claude_background` | `true`      | resume claude in the background (`pando claude`)                               |
+| `word_wrap`         | `false`     | wrap long lines; off, a horizontal scrollbar                                   |
+| `tab_size`          | `4`         | cells a tab draws, spaces per indent, unless the file says its own (below)     |
+| `insert_spaces`     | `false`     | `tab` inserts `tab_size` spaces, unless the file says its own                  |
+| `render_whitespace` | `selection` | `·` `→` for blanks: `none`, `boundary`, `selection`, `trailing`, `all`         |
+| `markdown_width`    | `80`        | rendered Markdown width, margins included; `0` fills the panel                 |
+| `editor_limit`      | `0`         | most editor tabs, least recent closing; `0` none                               |
+| `format_on_save`    | `true`      | `ctrl+s` runs the `[format]` tool, else the file's language server             |
+| `lsp_diagnostics`   | `true`      | a file's `[lsp]` server starts as it opens; its errors and warnings show       |
 
 Desktop: freedesktop `complete.oga`, `dialog-information.oga`.
 

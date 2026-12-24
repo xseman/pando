@@ -108,10 +108,6 @@ var keybindings = []keybinding{
 	{keys: []string{"ctrl+,"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openSettings() }},
 	{keys: []string{"ctrl+shift+e"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.showView(viewFiles) }},
 	{keys: []string{"ctrl+shift+g"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.showView(viewGit) }},
-	{keys: []string{"ctrl+shift+h"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd {
-		m.sr.showReplace = true
-		return tea.Batch(m.showView(viewSearch), m.sr.focus())
-	}},
 	{keys: []string{"ctrl+0"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.focusSidebar() }},
 	{keys: []string{"ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5", "ctrl+6", "ctrl+7", "ctrl+8", "ctrl+9"}, when: ctxAny, run: func(m *Model, s string) tea.Cmd {
 		m.focus = onMain

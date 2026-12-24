@@ -405,8 +405,7 @@ hands over the matches so far, sorted, at once and then every
 on its line.
 
 ```text
- ▾ ❱ query                    Aa ab .*   ▾ opens replace (ctrl+h); ❱ in the accent with the keyboard
-   ❱ replace                      AB ⇄   AB preserve case, ⇄ replace all
+   ❱ query                    Aa ab .*   ❱ in the accent with the keyboard
  ──────────────────────────────────── ▾   ▾ opens include / exclude (ctrl+i)
    include ❱ e.g. *.ts, src/**
    exclude ❱ e.g. **/dist
@@ -421,9 +420,6 @@ first match, which shows whole (`matchSegs`); the text around it is dimmed.
 Matches are marked in `match_bg` (yellow on the light theme), their text
 in `match_fg` where a theme gives one (the terminal theme), as in the
 references peek.
-
-`r` replaces the selected line or file, `R` all after asking. A file changed
-since the search is refused; there is no undo.
 
 ## Quick open
 

@@ -89,7 +89,7 @@ func TestSearchView(t *testing.T) {
 	}
 
 	rc := m.colRect(m.colOf(viewSearch))
-	click(m, rc.x+m.sr.toggles(rc.w, &m.sr.query)[2].x+1, m.bodyTop(viewSearch), tea.MouseLeft) // the query row, the first
+	click(m, rc.x+m.sr.toggles(rc.w)[2].x+1, m.bodyTop(viewSearch), tea.MouseLeft) // the query row, the first
 
 	if !m.sr.regex || !m.sr.busy {
 		t.Fatal("clicking .* turns on regex and searches again")
@@ -106,40 +106,6 @@ func TestReplaceLine(t *testing.T) {
 
 	if out, n := replaceLine("a1 b2", re, "$2", false, false); out != "$2 $2" || n != 2 {
 		t.Fatalf("literal replace = %q (%d)", out, n)
-	}
-}
-
-func TestSearchReplace(t *testing.T) {
-	m := testModel(t)
-	path := filepath.Join(m.ws, "a.txt")
-	mustWrite(t, path, "foo bar\nfoo foo\n")
-	press(m, "ctrl+shift+f")
-	press(m, "f", "o", "o")
-	searchNow(m)
-	press(m, "ctrl+h")
-
-	if !m.sr.replace.Focused() {
-		t.Fatal("ctrl+h opens the replace box")
-	}
-
-	press(m, "b", "a", "z")
-
-	if out := checkWidths(t, m); !strings.Contains(out, "baz") {
-		t.Fatalf("replace preview:\n%s", out)
-	}
-
-	press(m, "enter", "up") // to the file header
-	send(m, keyMsg("r"))
-
-	if b := mustRead(t, path); b != "baz bar\nbaz baz\n" {
-		t.Fatalf("after replace: %q", b)
-	}
-	// A file that changed since the search is refused, not guessed at.
-	mustWrite(t, path, "nothing\n")
-
-	f := searchFile{path: "a.txt", lines: []searchLine{{line: 1, text: "foo bar"}}}
-	if _, err := replaceFile(path, f, matcher(searchOpts{query: "foo"}), "x", false, false); err == nil {
-		t.Fatal("a changed file must be refused")
 	}
 }
 
@@ -238,17 +204,6 @@ func TestSearchPage(t *testing.T) {
 	}
 }
 
-// TestSearchPreserveCaseKey toggles Preserve Case with alt+p while a box of
-// Search's has the keyboard, as its button's tip says.
-func TestSearchPreserveCaseKey(t *testing.T) {
-	m := testModel(t)
-	press(m, "ctrl+shift+f", "ctrl+h", "alt+p")
-
-	if !m.sr.editing() || !m.sr.preserveCase {
-		t.Fatalf("alt+p in the query box: editing %v, preserve case %v", m.sr.editing(), m.sr.preserveCase)
-	}
-}
-
 // searchNow runs the search the query waits for and hands Update every
 // batch, the last included.
 func searchNow(m *Model) {
@@ -315,7 +270,7 @@ func TestMatchSegs(t *testing.T) {
 		{searchLine{text: "  no ranges in this one"}, 9, "no ranges"},
 	} {
 		var b strings.Builder
-		for _, s := range matchSegs(c.ln, c.w, plain, dim, nil) {
+		for _, s := range matchSegs(c.ln, c.w, plain, dim) {
 			b.WriteString(s.s)
 		}
 
@@ -367,13 +322,13 @@ func TestSearchHeader(t *testing.T) {
 		t.Fatalf("header and match:\n%s", out)
 	}
 
-	click(m, rc.x+rc.w-2, top+m.sr.ruleY(), tea.MouseLeft)
+	click(m, rc.x+rc.w-2, top+srRuleY, tea.MouseLeft)
 
 	if out := checkWidths(t, m); !m.sr.showDetails || !strings.Contains(out, "include ❱") || !strings.Contains(out, "exclude ❱") {
 		t.Fatalf("the rule's ▾ opens include and exclude:\n%s", out)
 	}
 
-	click(m, rc.x+m.sr.ruleY()+12, top+m.sr.ruleY()+1, tea.MouseLeft)
+	click(m, rc.x+srRuleY+12, top+srRuleY+1, tea.MouseLeft)
 
 	if !m.sr.include.Focused() {
 		t.Fatal("a click on include gives it the keyboard")
