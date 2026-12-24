@@ -327,7 +327,7 @@ func (c *Client) Rename(path string, line, col int, name string) error {
 		return errors.New("nothing to rename here")
 	}
 
-	return applyWorkspaceEdit(raw)
+	return c.applyWorkspaceEdit(raw)
 }
 
 // Run applies an action: the edit it came with, the edit a resolve fills in,
@@ -342,7 +342,7 @@ func (c *Client) Run(a Action) error {
 	}
 
 	if a.edit != nil {
-		return applyWorkspaceEdit(a.edit)
+		return c.applyWorkspaceEdit(a.edit)
 	}
 
 	if a.cmd != nil {
@@ -414,8 +414,9 @@ type textEdit struct {
 
 // applyWorkspaceEdit writes a server's edits straight to the files, in the
 // order it sent them: create, rename and delete a file, or splice text into
-// one. ponytail: no undo; git is the undo.
-func applyWorkspaceEdit(raw json.RawMessage) error {
+// one. A file that is not as the server has it stops them all. ponytail: no
+// undo; git is the undo.
+func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
 	var we struct {
 		Changes         map[string][]textEdit `json:"changes"`
 		DocumentChanges []struct {
@@ -434,6 +435,15 @@ func applyWorkspaceEdit(raw json.RawMessage) error {
 		} `json:"documentChanges"`
 	}
 	if err := json.Unmarshal(raw, &we); err != nil {
+		return err
+	}
+
+	edited := slices.Collect(maps.Keys(we.Changes))
+	for _, dc := range we.DocumentChanges {
+		edited = append(edited, dc.TextDocument.URI)
+	}
+
+	if err := c.checkEdited(edited); err != nil {
 		return err
 	}
 
@@ -532,6 +542,29 @@ func deleteFile(uri string) error {
 }
 
 // applyEdits splices edits into a file.
+// checkEdited refuses edits of a file that reads other than the server's text
+// of it: written by an agent since, or not saved in another tab. They would
+// land on other lines.
+func (c *Client) checkEdited(uris []string) error {
+	c.dmu.Lock()
+	defer c.dmu.Unlock()
+
+	text := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
+
+	for _, u := range uris {
+		path, err := fromURI(u)
+		if err != nil || c.docs[path] == nil {
+			continue
+		}
+
+		if b, err := os.ReadFile(path); err == nil && text(string(b)) != text(c.docs[path].text) {
+			return fmt.Errorf("%s reads differently on disk: save it or look at it again first", filepath.Base(path))
+		}
+	}
+
+	return nil
+}
+
 func applyEdits(path string, edits []textEdit) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -1218,7 +1251,7 @@ func (c *Client) read(out io.Reader) {
 
 				err := json.Unmarshal(msg.Params, &p)
 				if err == nil {
-					err = applyWorkspaceEdit(p.Edit)
+					err = c.applyWorkspaceEdit(p.Edit)
 				}
 
 				res = map[string]any{"applied": err == nil}

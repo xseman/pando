@@ -345,6 +345,38 @@ func TestSpliceInsertsInOrder(t *testing.T) {
 	}
 }
 
+// TestStaleWorkspaceEdit writes none of a rename's edits when a file reads
+// other than the server's text of it: an agent wrote to it meanwhile. Line
+// endings and a last newline alone are no difference.
+func TestStaleWorkspaceEdit(t *testing.T) {
+	dir := t.TempDir()
+	path, other := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
+	c := &Client{docs: map[string]*doc{path: {text: "package a\n\nvar old = 1"}}}
+	edit := fmt.Sprintf(`{"documentChanges":[
+		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"// b\n"}]},
+		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":7}},"newText":"fresh"}]}]}`,
+		uri(other), uri(path))
+	apply := func(src string) (got string, err error) {
+		mustWrite(t, path, src)
+		mustWrite(t, other, "package a\n")
+
+		err = c.applyWorkspaceEdit(json.RawMessage(edit))
+		a, _ := os.ReadFile(path)
+		b, _ := os.ReadFile(other)
+
+		return string(a) + "|" + string(b), err
+	}
+
+	const moved = "// agent\npackage a\n\nvar old = 1\n"
+	if got, err := apply(moved); err == nil || got != moved+"|package a\n" {
+		t.Fatalf("over a file written since: %v, %q", err, got)
+	}
+
+	if got, err := apply("package a\r\n\r\nvar old = 1\r\n"); err != nil || got != "package a\r\n\r\nvar fresh = 1\r\n|// b\npackage a\n" {
+		t.Fatalf("over the file it was made for: %v, %q", err, got)
+	}
+}
+
 func TestApplyWorkspaceEdit(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.go")
@@ -357,7 +389,7 @@ func TestApplyWorkspaceEdit(t *testing.T) {
 		{"range":{"start":{"line":3,"character":8},"end":{"line":3,"character":9}},"newText":"42"},
 		{"range":{"start":{"line":2,"character":5},"end":{"line":2,"character":7}},"newText":"Sum"}]}}`,
 		"file://"+path)
-	if err := applyWorkspaceEdit(json.RawMessage(edit)); err != nil {
+	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(edit)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -415,7 +447,7 @@ func TestApplyWorkspaceEditFiles(t *testing.T) {
 		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"package a\n\nfunc A() {}\n"}]},
 		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":2,"character":0},"end":{"line":3,"character":0}},"newText":""}]}]}`,
 		"file://"+filepath.Join(dir, "b.go"), "file://"+filepath.Join(dir, "b.go"), "file://"+src)
-	if err := applyWorkspaceEdit(json.RawMessage(edit)); err != nil {
+	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(edit)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -430,7 +462,7 @@ func TestApplyWorkspaceEditFiles(t *testing.T) {
 	// Rename and delete, the other two operations servers send.
 	ren := fmt.Sprintf(`{"documentChanges":[{"kind":"rename","oldUri":%q,"newUri":%q}]}`,
 		"file://"+filepath.Join(dir, "b.go"), "file://"+filepath.Join(dir, "c.go"))
-	if err := applyWorkspaceEdit(json.RawMessage(ren)); err != nil {
+	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(ren)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -439,7 +471,7 @@ func TestApplyWorkspaceEditFiles(t *testing.T) {
 	}
 
 	del := fmt.Sprintf(`{"documentChanges":[{"kind":"delete","uri":%q}]}`, "file://"+filepath.Join(dir, "c.go"))
-	if err := applyWorkspaceEdit(json.RawMessage(del)); err != nil {
+	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(del)); err != nil {
 		t.Fatal(err)
 	}
 
