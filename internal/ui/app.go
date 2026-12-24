@@ -263,10 +263,8 @@ type Model struct {
 	failed      *failure // the last error in full, nil before the first
 	lastCommand string   // the command palette entry run last, listed first next time
 	pv          preview
-	ptab        panelTab  // the bottom panel's tab: Terminal, Problems, References, Output
-	probs, refs *peek     // the panel's Problems and References; nil for none
-	out         outputLog // the panel's Output
-	logIn       *logBox   // Output lines from the language servers' readers
+	ptab        panelTab // the bottom panel's tab: Terminal, Problems
+	probs, refs *peek    // the panel's Problems and References; nil for none
 	lsps        lspPool
 	// lsp_diagnostics: the servers' readers leave diagnostics in diagIn;
 	// diags are each file's, probDeco the colors they give Explorer and
@@ -486,7 +484,6 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 		inputs: make(chan proto.InputParams, 512), mouseY: -1, edIdx: -1, navAt: -1, sashAt: noSash,
 		ambiguous:  true, // until the terminal answers that it disambiguates keys
 		diagIn:     newDiagBox(),
-		logIn:      newLogBox(),
 		diags:      map[string][]lsp.Diagnostic{},
 		diagFailed: map[string]diagFailMsg{}, diagWarned: map[string]bool{},
 	}
@@ -494,7 +491,7 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 	m.grid = newPane()
 	m.cur = m.grid
 
-	m.lsps.sink, m.lsps.log = m.diagIn.put, m.logIn.put
+	m.lsps.sink = m.diagIn.put
 	for i := range m.filters {
 		m.filters[i] = newFilter()
 	}
@@ -526,7 +523,7 @@ func (m *Model) Init() tea.Cmd {
 	// m.pv is the editor New restored for the workspace; its content loads here.
 	cmds := []tea.Cmd{
 		waitEvent(m.events), tick(), tea.RequestBackgroundColor, tea.RequestForegroundColor, m.kitty.ask(),
-		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), loadHosts(), m.ensureTerm(), m.diagIn.waitDiags(), m.logIn.waitLogs(),
+		m.refreshGit(), m.pv.load(m), m.loadDrafts(), loadUpdate(), loadUsage(), loadHosts(), m.ensureTerm(), m.diagIn.waitDiags(),
 	}
 	if m.st.Settings.Icons == "nerd" {
 		cmds = append(cmds, checkFont())
@@ -2759,10 +2756,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flash(msg.text, msg.err)
 		return m, nil
 
-	case logsMsg:
-		m.out.add(msg...)
-		return m, m.logIn.waitLogs()
-
 	case fileOpMsg:
 		if i := slices.Index(m.ex.clip, msg.moved); msg.moved != "" && i >= 0 { // a moved entry is pasted once, as in VS Code
 			m.ex.clip = slices.Delete(m.ex.clip, i, i+1)
@@ -3118,7 +3111,6 @@ func (m *Model) flash(text string, isErr bool) {
 	m.msg, m.msgErr, m.msgAt = errLine(text), isErr, time.Now()
 	if isErr { // the whole of it, which the status bar cuts to a line
 		m.failed = &failure{title: "Error", out: text}
-		m.out.add(outputLine{at: m.msgAt, src: "pando", msg: text, err: true})
 	}
 }
 
@@ -5318,7 +5310,6 @@ func (m *Model) viewItems() []item {
 		{label: "Open in a New Tab…", hint: "alt+n", run: (*Model).newTabMenu},
 		{label: "Show Problems", hint: "^⇧m", run: (*Model).showProblems},
 		{label: "Show Last Error", run: (*Model).showFailure},
-		{label: "Show Output", hint: "^⇧u", run: func(m *Model) tea.Cmd { return m.showPanel(ptOutput) }},
 		{label: "Show Explorer", hint: showKeys[viewFiles], run: show(viewFiles)},
 		{label: "Show Source Control", hint: showKeys[viewGit], run: show(viewGit)},
 		{label: "Show Sessions", hint: showKeys[viewAgents], run: show(viewAgents)},

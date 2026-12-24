@@ -119,9 +119,8 @@ checkout.
   palette.
 - ``ctrl+` `` or `ctrl+j` toggles the bottom panel; `ctrl+shift+↑`
   maximizes it. Its tabs: Terminal (`+` a new shell, the select beside it picks
-  one or kills it),
-  Problems (`ctrl+shift+m`) and Output
-  (`ctrl+shift+u`: the language servers' logs and every error in full).
+  one or kills it) and
+  Problems (`ctrl+shift+m`).
 - Editor groups, as VS Code's: drag a file's or a session's tab to a group's
   edge to split it there, onto its middle or tab strip to move the tab in.
   With two groups or more side by side, the very bottom of the editor

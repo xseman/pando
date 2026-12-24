@@ -47,7 +47,6 @@ type Client struct {
 	said   []string      // the server's last stderrTail lines on stderr
 	mute   chan struct{} // closed once its stderr ends
 	sink   Sink          // the server's diagnostics go here; nil drops them
-	logf   Logger        // the server's stderr and log messages go here; nil drops them
 	pull   bool          // the server answers textDocument/diagnostic: asked after each sync
 	// dmu guards docs: a version bump and the didChange that carries it go
 	// out together. The reader never takes it, so a server blocked writing
@@ -76,11 +75,6 @@ type Diagnostic struct {
 // them. It runs on the client's reader and must not block.
 type Sink func(path string, ds []Diagnostic)
 
-// Logger takes a line the server wrote to its stderr, a log or a message it
-// sent, or why it stopped. It runs on the client's goroutines and must not
-// block.
-type Logger func(line string)
-
 type result struct {
 	body json.RawMessage
 	err  error
@@ -90,9 +84,8 @@ type result struct {
 const stderrTail = 20
 
 // Start runs a language server in root and initializes it. opts are its
-// initializationOptions, nil for none; sink gets its diagnostics, logf what
-// it logs.
-func Start(root string, argv []string, opts map[string]any, sink Sink, logf Logger) (*Client, error) {
+// initializationOptions, nil for none; sink gets its diagnostics.
+func Start(root string, argv []string, opts map[string]any, sink Sink) (*Client, error) {
 	if len(argv) == 0 {
 		return nil, errors.New("no language server configured")
 	}
@@ -123,7 +116,7 @@ func Start(root string, argv []string, opts map[string]any, sink Sink, logf Logg
 		return nil, err
 	}
 
-	c := newClient(in, out, errOut, sink, logf)
+	c := newClient(in, out, errOut, sink)
 
 	c.cmd = cmd
 	if err := c.initialize(root, opts); err != nil {
@@ -135,8 +128,8 @@ func Start(root string, argv []string, opts map[string]any, sink Sink, logf Logg
 }
 
 // newClient wires a client to a server's pipes; tests use it directly.
-func newClient(in io.WriteCloser, out, errOut io.Reader, sink Sink, logf Logger) *Client {
-	c := &Client{in: in, pend: map[int]chan result{}, uris: map[string]string{}, seen: map[string]json.RawMessage{}, docs: map[string]*doc{}, sink: sink, logf: logf, mute: make(chan struct{})}
+func newClient(in io.WriteCloser, out, errOut io.Reader, sink Sink) *Client {
+	c := &Client{in: in, pend: map[int]chan result{}, uris: map[string]string{}, seen: map[string]json.RawMessage{}, docs: map[string]*doc{}, sink: sink, mute: make(chan struct{})}
 	go c.listen(errOut)
 	go c.read(out)
 
@@ -152,10 +145,6 @@ func (c *Client) listen(errOut io.Reader) {
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 
 	for sc.Scan() {
-		if c.logf != nil {
-			c.logf(sc.Text())
-		}
-
 		c.mu.Lock()
 		c.said = append(c.said, sc.Text())
 		c.said = c.said[max(len(c.said)-stderrTail, 0):]
@@ -1197,14 +1186,11 @@ func (c *Client) read(out io.Reader) {
 			} `json:"error"`
 		}
 		if json.Unmarshal(buf, &msg) != nil || len(msg.ID) == 0 || string(msg.ID) == "null" {
-			switch msg.Method {
-			case "textDocument/publishDiagnostics":
+			if msg.Method == "textDocument/publishDiagnostics" {
 				c.publish(msg.Params)
-			case "window/logMessage", "window/showMessage":
-				c.logMessage(msg.Params)
 			}
 
-			continue // the other notifications: progress
+			continue // the other notifications: progress, logs
 		}
 
 		if msg.Method != "" { // a request from the server
@@ -1264,29 +1250,6 @@ func (c *Client) read(out io.Reader) {
 	}
 }
 
-// logMessage hands a server's log or message to logf, its type ahead of an
-// error's or a warning's text.
-func (c *Client) logMessage(params json.RawMessage) {
-	var p struct {
-		Type    int    `json:"type"`
-		Message string `json:"message"`
-	}
-	if c.logf == nil || json.Unmarshal(params, &p) != nil {
-		return
-	}
-
-	switch p.Type {
-	case 1:
-		p.Message = "error: " + p.Message
-	case 2:
-		p.Message = "warning: " + p.Message
-	}
-
-	for line := range strings.SplitSeq(strings.TrimRight(p.Message, "\n"), "\n") {
-		c.logf(line)
-	}
-}
-
 // fail wakes every caller when the server goes away, with its last words.
 func (c *Client) fail(err error) {
 	select {
@@ -1301,10 +1264,6 @@ func (c *Client) fail(err error) {
 		c.dead = fmt.Errorf("language server stopped: %w", err)
 		if len(c.said) > 0 {
 			c.dead = fmt.Errorf("%w\n%s", c.dead, strings.Join(c.said, "\n"))
-		}
-
-		if c.logf != nil {
-			c.logf(c.dead.Error())
 		}
 	}
 

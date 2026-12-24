@@ -11,8 +11,8 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// The panel, VS Code's: tabs for the Terminal, the Problems and the Output,
-// under the editor or as one tab of a sidebar, which takes them all with it.
+// The panel, VS Code's: tabs for the Terminal and the Problems, under the
+// editor or as one tab of a sidebar, which takes them both with it.
 // The Terminal's shells are a select in its strip, VS Code's, a + before it.
 
 // panelTab is one of the panel's tabs.
@@ -21,13 +21,12 @@ type panelTab int
 const (
 	ptTerm panelTab = iota
 	ptProblems
-	ptOutput
 )
 
 var (
-	panelTitles = []string{"Terminal", "Problems", "Output"}
-	panelShort  = []string{"Term", "Probs", "Out"}   // a strip too narrow for the titles
-	panelIDs    = []string{"", "problems", "output"} // the tab a workspace keeps, proto.Terminal's Panel
+	panelTitles = []string{"Terminal", "Problems"}
+	panelShort  = []string{"Term", "Probs"} // a strip too narrow for the titles
+	panelIDs    = []string{"", "problems"}  // the tab a workspace keeps, proto.Terminal's Panel
 )
 
 // panelChip is a tab's label in the panel's strip, x cells from its start.
@@ -179,7 +178,6 @@ func (m *Model) pickPanelTab(tab panelTab) tea.Cmd {
 		return m.startTerm()
 	case ptProblems: // the list as the problems are now, which then follows them
 		return m.showProblems()
-	case ptOutput:
 	}
 
 	return nil
@@ -254,8 +252,6 @@ func (m *Model) panelBody(w, h int) []string {
 	switch m.ptab {
 	case ptProblems:
 		return m.peekBody(m.probs, "No problems have been detected in the workspace.", w, h)
-	case ptOutput:
-		return m.out.view(m, w, h)
 	case ptTerm:
 	}
 
@@ -286,8 +282,6 @@ func (m *Model) panelMouse(msg tea.MouseMsg, x, y int) tea.Cmd {
 
 		return nil
 
-	case ptOutput:
-		return m.out.mouse(m, msg, x, y)
 	case ptTerm:
 	}
 
@@ -300,8 +294,6 @@ func (m *Model) panelKey(k tea.KeyPressMsg) tea.Cmd {
 	switch m.ptab {
 	case ptTerm:
 		return m.termPanelKey(k)
-	case ptOutput:
-		return m.out.key(m, k)
 	case ptProblems:
 		if m.probs != nil {
 			return m.probs.key(m, k)
@@ -325,11 +317,6 @@ func (m *Model) panelMenu() tea.Cmd {
 		if m.session(m.tv.id) != nil {
 			tab = append(tab, item{label: "Clear", run: func(m *Model) tea.Cmd { return m.clearTerm(m.tv.id) }})
 		}
-
-	case ptOutput:
-		tab = append(tab,
-			item{label: "Copy All", run: func(m *Model) tea.Cmd { return setClipboard(m.out.text(), "copied the output") }},
-			item{label: "Clear Output", run: func(m *Model) tea.Cmd { m.out = outputLog{}; return nil }})
 
 	case ptProblems:
 		if m.probs != nil {

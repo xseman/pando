@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/xseman/pando/internal/proto"
 )
 
 // panelModel is a model with two shells and the panel open under the
@@ -104,113 +105,30 @@ func TestPanelTabs(t *testing.T) {
 // The last shell gone shuts the panel on the Terminal, not on another tab.
 func TestPanelStaysForItsLists(t *testing.T) {
 	m := panelModel(t)
-	m.ptab = ptOutput
+	m.ptab = ptProblems
 	m.Update(sessionsMsg(m.mainSessions()))
 
 	if !m.termOpen() {
-		t.Fatal("the last shell gone shuts the panel on the Output tab")
+		t.Fatal("the last shell gone shuts the panel on the Problems tab")
 	}
 }
 
-// The Output keeps every error the status bar flashes, a line of each of
-// its lines; ctrl+shift+u shows it; it keeps outputMax lines, following the
-// newest.
-func TestPanelOutput(t *testing.T) {
-	m := panelModel(t)
-	m.flash("git push: rejected\nhint: fetch first", true)
-	m.flash("saved a.go", false)
-	m.focus = 0
-	press(m, "ctrl+shift+u")
+// A worktree a state.json leaves on a tab there is no more, as the Output of
+// before, opens on the Terminal.
+func TestPanelTabGone(t *testing.T) {
+	m := testModel(t)
+	wt := t.TempDir()
+	m.wss = append(m.wss, proto.Workspace{Path: wt, Project: m.ws, Branch: "feat"})
+	m.st.Terminals = map[string]proto.Terminal{wt: {Open: true, Panel: "output"}}
 
-	out := checkWidths(t, m)
-	if m.ptab != ptOutput || m.focus != onPanel || !strings.Contains(out, "pando git push: rejected") || !strings.Contains(out, "pando hint: fetch first") || len(m.out.lines) != 2 {
-		t.Fatalf("the Output, tab %d, %d lines:\n%s", m.ptab, len(m.out.lines), out)
+	m.showPanel(ptProblems)
+	m.switchWorkspace(wt)
+
+	if m.ptab != ptTerm || !m.termOpen() {
+		t.Fatalf("a saved Output: open %v, on %v", m.termOpen(), m.ptab)
 	}
 
-	x, y := at(t, m, icEllipsis.s())
-	click(m, x, y, tea.MouseLeft)
-
-	if m.modal == nil || !slices.Contains(labels(m), "Clear Output") {
-		t.Fatalf("the Output's ⋮: %+v", m.modal)
-	}
-
-	m.modal = nil
-
-	x, y = at(t, m, "pando git push: rejected") // above the selected line
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
-
-	if !slices.ContainsFunc(m.out.view(m, m.mainW(), m.out.h), func(l string) bool {
-		return strings.Contains(ansi.Strip(l), "git push: rejected") && strings.Contains(l, bgParams(pal.hoverBg))
-	}) {
-		t.Fatal("the Output's line under the mouse lights")
-	}
-
-	m.out.add(outputLine{src: "lsp:x", msg: "\tindented\x1b[31m red\x1b[m\r"})
 	checkWidths(t, m)
-
-	if got := m.out.lines[len(m.out.lines)-1].msg; got != "    indented red" {
-		t.Fatalf("a line with a tab and escapes: %q", got)
-	}
-
-	// A line wider than the panel: a bar under the lines pans them.
-	m.out.add(outputLine{src: "lsp:x", msg: strings.Repeat("w", 300) + "END"})
-	m.focus = onPanel
-
-	_, _, w, h, _ := m.panelOrigin()
-	if body := m.panelBody(w, h); !strings.Contains(body[h-1], "▄") || strings.Contains(strings.Join(body, ""), "END") {
-		t.Fatalf("a wide line: no bar, or no cut:\n%s", strings.Join(body, "\n"))
-	}
-
-	press(m, "G")
-
-	for range 40 {
-		press(m, "right")
-	}
-
-	if body := m.panelBody(w, h); m.out.left == 0 || !strings.Contains(strings.Join(body, ""), "END") {
-		t.Fatalf("→ pans to the end: left %d", m.out.left)
-	}
-
-	x0, y0, _, _, _ := m.panelOrigin()
-	m.Update(tea.MouseWheelMsg{X: x0 + 5, Y: y0 + 1, Button: tea.MouseWheelUp, Mod: tea.ModShift})
-	left := m.out.left
-	click(m, x0, y0+h-1, tea.MouseLeft) // the bar's left end
-
-	if left >= m.out.wide-m.out.w || m.out.left != 0 {
-		t.Fatalf("shift+wheel pans back (%d), a click at the bar's left end to the start (%d)", left, m.out.left)
-	}
-
-	var o outputLog
-	for range outputMax + 100 {
-		o.add(outputLine{msg: "x"})
-	}
-
-	if len(o.lines) > outputMax || o.l.sel != len(o.lines)-1 {
-		t.Fatalf("%d lines, the selection on %d", len(o.lines), o.l.sel)
-	}
-}
-
-// A language server's stderr reaches the Output.
-func TestOutputFromServer(t *testing.T) {
-	m, _ := serverModel(t, "a.go", "package a\n\nfunc B() { A(1, 2) }\n")
-	m.pv.gotoLine(m, 2, 11)
-
-	_, cmd := m.Update(keyMsg("ctrl+k"))
-	deliver(m, cmd)
-
-	done := make(chan tea.Msg, 1)
-	go func() { done <- m.logIn.waitLogs()() }()
-
-	select {
-	case msg := <-done:
-		m.Update(msg)
-	case <-time.After(5 * time.Second):
-		t.Fatal("no output from the server")
-	}
-
-	if !slices.ContainsFunc(m.out.lines, func(l outputLine) bool { return strings.HasPrefix(l.src, "lsp:") && l.msg == "fake server ready" }) {
-		t.Fatalf("output %+v", m.out.lines)
-	}
 }
 
 // In a column the panel keeps its tabs.
@@ -218,11 +136,11 @@ func TestPanelColumn(t *testing.T) {
 	m := panelModel(t)
 	m.moveTerminal("right")
 
-	x, y := at(t, m, "Out") // a narrow column's short titles
+	x, y := at(t, m, "Probs") // a narrow column's short titles
 	click(m, x+1, y, tea.MouseLeft)
 
-	if m.ptab != ptOutput || !strings.Contains(checkWidths(t, m), "Language servers' output") {
-		t.Fatalf("the column's Output: %d", m.ptab)
+	if m.ptab != ptProblems || !strings.Contains(checkWidths(t, m), "No problems have been") {
+		t.Fatalf("the column's Problems: %d", m.ptab)
 	}
 }
 
@@ -275,7 +193,7 @@ func TestTermSelect(t *testing.T) {
 // A tab under the mouse is marked on the rule under it, in the hover tint.
 func TestPanelTabHover(t *testing.T) {
 	m := panelModel(t)
-	x, y := at(t, m, "Output")
+	x, y := at(t, m, "Problems")
 	m.Update(tea.MouseMotionMsg{X: x + 1, Y: y})
 
 	if rule := strings.Split(m.View().Content, "\n")[y+1]; !strings.Contains(rule, fgParams(pal.sashHover)) {
@@ -431,20 +349,20 @@ func TestPanelSharesSidebar(t *testing.T) {
 func TestPanelDrags(t *testing.T) {
 	m := framedPanel(t, false)
 	tab := func() (int, int) {
-		return m.area().x + 1 + m.panelChips(panelTabX, m.area().w)[ptOutput].x, m.panelStripY()
+		return m.area().x + 1 + m.panelChips(panelTabX, m.area().w)[ptProblems].x, m.panelStripY()
 	}
 
 	x, y := tab()
 	dragTo(m, x, y, x+20, y)
 
-	if m.termPos() != "bottom" || m.ptab != ptOutput {
+	if m.termPos() != "bottom" || m.ptab != ptProblems {
 		t.Fatalf("a drag along its own strip moved it: %s, tab %d", m.termPos(), m.ptab)
 	}
 
 	x, y = tab()
 	dragTo(m, x, y, tabAt(m, viewGit), 0)
 
-	if m.termPos() != "left" || m.colOf(viewTerm) != m.colOf(viewFiles) || m.ptab != ptOutput || m.termRows() != 0 {
+	if m.termPos() != "left" || m.colOf(viewTerm) != m.colOf(viewFiles) || m.ptab != ptProblems || m.termRows() != 0 {
 		t.Fatalf("dropped on the tabs: %s %+v tab %d", m.termPos(), m.cols(), m.ptab)
 	}
 

@@ -156,7 +156,6 @@ var keybindings = []keybinding{
 		return m.gotoProblem(ifElse(k == "f8", 1, -1))
 	}},
 	{keys: []string{"ctrl+shift+m"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.showProblems() }},
-	{keys: []string{"ctrl+shift+u"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.showPanel(ptOutput) }},
 	// VS Code's Go to Next and Previous Change, wherever the keyboard is while
 	// a diff shows: a file opened from Source Control leaves it in the list.
 	{keys: []string{"alt+f5", "alt+shift+f5"}, when: ctxPanels, cond: func(m *Model) bool { return m.showsPreview() && m.pv.meta != nil }, run: func(m *Model, k string) tea.Cmd {

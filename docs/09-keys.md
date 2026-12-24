@@ -40,7 +40,6 @@ T: also in a terminal; the rest are the shell's there.
 | `alt+e` `alt+g` T                                      | the files, the changes; again or `esc`: back            |
 | `ctrl+shift+e` `ctrl+shift+g` `ctrl+shift+f` T         | Explorer, Source Control, Search, to stay               |
 | ``ctrl+` `` T, `ctrl+j`                                | toggle the bottom panel                                 |
-| `ctrl+shift+u`                                         | the panel's Output                                      |
 | ``ctrl+shift+` `` T                                    | new shell in the panel                                  |
 | `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                             |
 | `ctrl+b` T, `ctrl+,` T                                 | hide the sidebars, Settings                             |
@@ -192,8 +191,6 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   `]` `[` the section, `/` search (`↑` `↓` `⏎` what it found, `tab` to the
   rows, `esc` empty it), `q` `esc` `ctrl+,` close.
 - The last error: `↑` `↓` `PgUp` `PgDn` scroll, `y` copies it, `esc` `q` close.
-- Output (`ctrl+shift+u`): `j` `k` `b` `f` `g` `G` move, `h` `l` `←` `→`
-  pan a line wider than the panel, `y` copy the line, `esc` `q` `tab` leave.
 - References (`shift+F12`): `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎` go
   and close, `o` `space` go and keep the list, `esc` `q` `tab` close.
 

@@ -209,7 +209,7 @@ a column keeps a column of its own, and with no column it gets one.
   another tab, then closes it.
 
 The strip holds the panel's tabs (`panel.go`, `panelChips`: Terminal,
-Problems with their count, Output; short titles in a strip too
+Problems with their count; short titles in a strip too
 narrow for them), the active one bold and marked on the rule under it, then
 the buttons (`termButtons`: on the Terminal `+` and the select, then ⋮ the
 tab's menu and where the panel goes,
@@ -220,7 +220,7 @@ not, on the tab it showed, a restart too (`terminals`' `open`, `max`,
 `panel`); one never visited takes the last open or shut, on the Terminal.
 
 ```text
- Terminal   Problems 3   Output              +  1: fish ▾  ⋯  □  ✕
+ Terminal   Problems 3                       +  1: fish ▾  ⋯  □  ✕
  ────────                                          └ the select: every shell,
  ~ $ make test                                       New Terminal, Kill Terminal…
  ok   ./...
@@ -230,16 +230,15 @@ not, on the tab it showed, a restart too (`terminals`' `open`, `max`,
 | ---------- | ------------------------------------------------------ | ------------------------------ |
 | Terminal   | the shell shown, the others behind the select          | ``ctrl+` ``, `ctrl+j`          |
 | Problems   | every file's problems (`m.probs`, a `peek`)            | `ctrl+shift+m`, the status bar |
-| Output     | servers' stderr and logs, every error flashed (`out`)  | `ctrl+shift+u`                 |
 
 - `ptab` is the tab; `showPanel` opens the panel on one, focused. On the
-  Terminal the keyboard is the shell's (`termFocused`); on the others it is
-  a list's, and pando's keys work (`panelKey`).
+  Terminal the keyboard is the shell's (`termFocused`); on the Problems it is
+  the list's, and pando's keys work (`panelKey`).
 - The shells are VS Code's select (`termSelect`: `N: name ▾`, `N ▾` in a
   strip under 60 cells; `termPick` its list, the one shown checked), the
   screen the panel's whole width. The last shell gone shuts the panel only
   on the Terminal tab.
-- A row under the mouse lights in every tab (`panelHover`, `hover_bg`).
+- A row under the mouse lights in the Problems (`panelHover`, `hover_bg`).
 - Problems take the whole width, no source beside them. The References
   open inline in the editor instead (`04-preview.md`).
 
@@ -363,7 +362,7 @@ Model.mouse
 | ------------------------- | -------------------------------------------------------------- |
 | editor, session, Terminal | `vbar` in the last column, always reserved                     |
 | editor, word wrap off     | `hbar` row under the text while a line overflows (`hbarH`)     |
-| table, panel's Output     | a row under the rows while one overflows (`outputLog.hbar`)    |
+| table                     | a row under the rows while one overflows                       |
 | sidebar lists             | the same `vbar` cells (`listBar`); one per Source Control pane |
 
 - Colors `scrollbar_slider`, `scrollbar_slider_hover`,

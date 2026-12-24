@@ -395,10 +395,6 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
 - A server that stops, or would not start, says so with the last 20 lines of
   its stderr (`Client.fail`, `stderrTail`): the status bar shows the first
   line, _Show Last Error_ all of them.
-- A server's stderr, its `window/logMessage` and `showMessage` and why it
-  stopped go to the panel's Output (`lsp.Logger`, the pool's `log`, the
-  `logBox`), tagged `lsp:<binary>`, as does every error the status bar
-  flashes, whole.
 - Hover (`hover.go`): a pointer resting `tipDelay` on a word (with `tips`)
   asks through `lspPool.background`, `ctrl+k` through `get`; `seq` drops a
   stale answer. The box renders the Markdown (`renderMarkdown`, its margins

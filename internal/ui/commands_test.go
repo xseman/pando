@@ -1701,7 +1701,7 @@ func TestTerminalPanel(t *testing.T) {
 	}
 
 	out := strings.Split(checkWidths(t, m), "\n")
-	if !strings.Contains(out[m.mainH()+1], "Terminal   Problems   Output") || strings.Trim(ansi.Strip(out[m.mainH()]), "│─ ") != "" ||
+	if !strings.Contains(out[m.mainH()+1], "Terminal   Problems ") || strings.Trim(ansi.Strip(out[m.mainH()]), "│─ ") != "" ||
 		!strings.Contains(out[m.mainH()+1], "1: bash ▾") {
 		t.Fatalf("the panel's tabs sit under its border, the shell shown in a select: %q", out[m.mainH():m.mainH()+panelTopH+2])
 	}
@@ -3635,7 +3635,7 @@ func TestPanelTabPerWorkspace(t *testing.T) {
 		t.Fatalf("a worktree never visited starts on the Terminal: %v", m.ptab)
 	}
 
-	m.showPanel(ptOutput)
+	m.showPanel(ptTerm)
 	m.switchWorkspace(root)
 
 	if !m.termOpen() || m.ptab != ptProblems {
@@ -3644,20 +3644,21 @@ func TestPanelTabPerWorkspace(t *testing.T) {
 
 	m.switchWorkspace(wt)
 
-	if !m.termOpen() || m.ptab != ptOutput {
-		t.Fatalf("back on its Output: open %v, on %v", m.termOpen(), m.ptab)
+	if !m.termOpen() || m.ptab != ptTerm {
+		t.Fatalf("back on its Terminal: open %v, on %v", m.termOpen(), m.ptab)
 	}
 
-	m.toggleTerminal()
 	m.switchWorkspace(root)
-
-	if !m.termOpen() || m.ptab != ptProblems {
-		t.Fatalf("shut elsewhere, open here on its Problems: open %v, on %v", m.termOpen(), m.ptab)
-	}
-
+	m.toggleTerminal()
 	m.switchWorkspace(wt)
 
-	if m.termOpen() || m.ptab != ptOutput {
+	if !m.termOpen() || m.ptab != ptTerm {
+		t.Fatalf("shut elsewhere, open here on its Terminal: open %v, on %v", m.termOpen(), m.ptab)
+	}
+
+	m.switchWorkspace(root)
+
+	if m.termOpen() || m.ptab != ptProblems {
 		t.Fatalf("shut where it was shut, its tab kept: open %v, on %v", m.termOpen(), m.ptab)
 	}
 }

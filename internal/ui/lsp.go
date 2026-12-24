@@ -39,7 +39,6 @@ type lspPool struct {
 	servers map[string]*lsp.Client
 	failed  map[string]error
 	sink    lsp.Sink
-	log     func(src, line string) // every server's stderr and log messages, by source; nil drops them
 }
 
 var errOtherRoot = errors.New("the workspace changed")
@@ -96,21 +95,10 @@ func (p *lspPool) server(root, path, lang string, argv []string, asked bool) (*l
 		return c, nil
 	}
 
-	var logf lsp.Logger
-
-	if p.log != nil {
-		src := "lsp:" + filepath.Base(argv[0])
-		logf = func(line string) { p.log(src, line) }
-	}
-
-	c, err := lsp.Start(root, argv, opts, p.sinkFor(gen), logf) // outside the lock: starting takes seconds
+	c, err := lsp.Start(root, argv, opts, p.sinkFor(gen)) // outside the lock: starting takes seconds
 	if err != nil {
 		if _, look := exec.LookPath(argv[0]); look != nil && argv[0] == "typescript-language-server" {
 			err = fmt.Errorf("%w: npm i -g typescript-language-server, or TypeScript 7 in the project", err)
-		}
-
-		if p.log != nil {
-			p.log("lsp:"+filepath.Base(argv[0]), err.Error())
 		}
 
 		p.fail(root, key, err)
