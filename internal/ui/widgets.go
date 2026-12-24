@@ -1380,7 +1380,7 @@ type modal struct {
 	reveal  bool   // the selection scrolls into view at the next draw: refilter knows no height
 	l       list
 	x, y    int     // anchor; x < 0 centers
-	form    formBox // a form the box is instead of a list: the indentation
+	form    formBox // a form the box is instead of a list: the folder picker
 	mid     bool    // the form in the middle of the screen, the frame under it dimmed and drawn anew for each key
 	w       int     // the widest the box has been: it does not narrow while open
 	rows    int     // a picker's list rows: it does not shrink while open either

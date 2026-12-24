@@ -192,8 +192,6 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   dropdown (`↑` `↓` `⏎` pick, `esc` back), `←` `→` change the value, `tab`
   `]` `[` the section, `/` search (`↑` `↓` `⏎` what it found, `tab` to the
   rows, `esc` empty it), `q` `esc` `ctrl+,` close.
-- The indentation dialog: `↑` `↓` `tab` pick a row, `←` `→` its value, `1`–`8`
-  the width, `a` Auto, `⏎` the button (else Apply), `esc` cancel.
 - Output (`ctrl+shift+u`): `j` `k` `b` `f` `g` `G` move, `h` `l` `←` `→`
   pan a line wider than the panel, `y` copy the line, `esc` `q` `tab` leave.
 - References (`shift+F12`): `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎` go

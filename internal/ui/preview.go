@@ -198,7 +198,7 @@ type preview struct {
 	lineRow                       []int   // first screen row of each line
 	buf                           *buffer // the editable text of a file; nil for diffs and revisions
 	trunc                         bool    // the file was too big to load whole, so it stays read-only
-	ind                           indent  // the file's own indentation: .editorconfig, its lines, the status bar's picker
+	ind                           indent  // the file's own indentation: .editorconfig, its lines
 	find                          filter  // ⌃f box over the file; hits are selected one at a time
 	hits                          []findHit
 	hit                           int
@@ -360,7 +360,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 			p.cur, p.top, p.left, p.md = e.cur, e.top, e.left, e.md
 		}
 
-		if e := m.editors[i]; p.buf == nil { // its text, unsaved edits and all, and the indentation picked for it
+		if e := m.editors[i]; p.buf == nil { // its text, unsaved edits and all, and its indentation till the load tells it
 			p.buf, p.ind = e.buf, e.ind
 		}
 
@@ -1890,9 +1890,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	}
 
 	if p.kind == pvFile {
-		if p.trunc = msg.trunc; !p.ind.picked {
-			p.ind = msg.ind
-		}
+		p.trunc, p.ind = msg.trunc, msg.ind
 
 		switch {
 		case p.dirty(): // unsaved edits survive a reload, a tab switch, a reopen
@@ -4872,7 +4870,6 @@ func (p *preview) keyItems(_ *Model) []item {
 
 	items := []item{
 		{label: "Toggle Word Wrap", hint: "alt+z", run: chord('z', tea.ModAlt)},
-		{label: "Change Indentation…", run: func(m *Model) tea.Cmd { return m.indentPicker() }}, // the status bar's Tab Size
 		{label: "Expand Selection", hint: "alt+⇧→", run: chord(tea.KeyRight, tea.ModAlt|tea.ModShift)},
 		{label: "Shrink Selection", hint: "alt+⇧←", run: chord(tea.KeyLeft, tea.ModAlt|tea.ModShift)},
 	}

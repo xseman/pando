@@ -5228,14 +5228,14 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	if m.showsPreview() && m.pv.ready && m.pv.md != 1 && !m.pv.side(m) && !m.pv.page() { // a side-by-side diff keeps its cursor line
 		// VS Code's editor items: the cursor, going to a line; a file's
-		// indentation, changing it. A rendering has no cursor to show, nor a
-		// tab still loading.
+		// indentation. A rendering has no cursor to show, nor a tab still
+		// loading.
 		if pos, ln := m.cursorPos(); ln > 0 { // a hunk gap or a commit message has no line of the file
 			add(pos, ink, "Go to Line…  ^g", func(m *Model) tea.Cmd { return m.gotoLineQuery(":") })
 		}
 
 		if m.pv.kind == pvFile || m.pv.kind == pvRev {
-			add(" "+m.indentLabel()+" ", ink, "Change Indentation…", func(m *Model) tea.Cmd { return m.indentPicker() })
+			add(" "+m.indentLabel()+" ", ink, "", nil)
 		}
 	}
 
@@ -6144,39 +6144,6 @@ func (m *Model) indentLabel() string {
 	}
 
 	return fmt.Sprintf("Tab Size: %d", size)
-}
-
-// indentPicker is the indentation dialog: spaces or tabs, how wide. A file
-// takes it as its own, as VS Code's model does, and Auto gives it its own
-// back (its .editorconfig, else its lines); a revision has none, so it sets
-// the settings.
-func (m *Model) indentPicker() tea.Cmd {
-	spaces, size := m.indentation()
-	f := &indentForm{title: "Default Indentation", spaces: spaces, width: min(size, len(indentSizes)), at: indentSize}
-
-	f.apply = func(m *Model, spaces bool, n int) tea.Cmd {
-		return m.setSettings(map[string]any{"tab_size": n, "insert_spaces": spaces})
-	}
-
-	if m.pv.kind == pvFile {
-		f.title = "Editor Indentation"
-		f.apply = func(m *Model, spaces bool, n int) tea.Cmd {
-			m.pv.ind = indent{style: ifElse(spaces, "space", "tab"), size: n, picked: true}
-			m.saveSpot() // the tab keeps it
-
-			return m.syncTabs()
-		}
-		f.reset = func(m *Model) tea.Cmd {
-			m.pv.ind = fileIndent(m.pv.path, m.pv.text())
-			m.saveSpot()
-
-			return m.syncTabs()
-		}
-	}
-
-	m.modal = &modal{form: f, x: -1}
-
-	return nil
 }
 
 // syncTabs makes the active editor's tab width (tabWidth) the width of a

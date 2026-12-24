@@ -748,7 +748,7 @@ func TestInsertSpaces(t *testing.T) {
 }
 
 // The status bar carries VS Code's editor items: Ln and Col, with what is
-// selected, going to a line; the indentation, changing it.
+// selected, going to a line; the indentation, which is text only.
 func TestStatusBarEditorItems(t *testing.T) {
 	t.Cleanup(func() { tabW = 4 })
 
@@ -768,10 +768,6 @@ func TestStatusBarEditorItems(t *testing.T) {
 
 		m.modal = nil
 		m.statusMouse(ansi.StringWidth(s[:i]) + 1)
-
-		if m.modal == nil {
-			t.Fatalf("a click on %q opened nothing", label)
-		}
 	}
 
 	if s := status(); !strings.Contains(s, "Ln 1, Col 10") || !strings.Contains(s, "Tab Size: 4") {
@@ -789,34 +785,16 @@ func TestStatusBarEditorItems(t *testing.T) {
 
 	click("Ln 2")
 
-	if m.modal.title != "Go to Line" {
-		t.Fatalf("Ln and Col open %q", m.modal.title)
+	if m.modal == nil || m.modal.title != "Go to Line" {
+		t.Fatalf("Ln and Col open %+v", m.modal)
 	}
 
 	click("Tab Size")
-	press(m, "up", "left", "2", "enter") // Spaces, 2 wide
 
-	// The file takes it as its own, as VS Code's model does: the settings stay.
-	if m.pv.ind != (indent{"space", 2, true}) || m.st.Settings.Spaces || tabW != 2 {
-		t.Fatalf("indentation %+v, insert_spaces %v, tab width %d", m.pv.ind, m.st.Settings.Spaces, tabW)
+	if m.modal != nil {
+		t.Fatalf("Tab Size opens %+v", m.modal)
 	}
 
-	if s := status(); !strings.Contains(s, "Spaces: 2") {
-		t.Fatalf("after the picker: %q", s)
-	}
-	// The same menu is a command, for the palette and [keys].
-	m.modal = nil
-	runCommand(t, m, "editor.changeIndentation")
-
-	if m.modal == nil {
-		t.Fatal("editor.changeIndentation opened nothing")
-	}
-
-	if _, ok := m.modal.form.(*indentForm); !ok {
-		t.Fatalf("editor.changeIndentation opened %+v", m.modal)
-	}
-
-	m.modal = nil
 	// Over a session or with no editor there is none.
 	m.pv.md = 1
 

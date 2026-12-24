@@ -10,12 +10,10 @@ import (
 
 // indent is how a file indents, as far as it says: style "tab", "space" or
 // "" for the settings' insert_spaces, size the columns of one level (a
-// tab's width), 0 for the settings' tab_size. picked is the status bar's
-// choice, which a reload keeps.
+// tab's width), 0 for the settings' tab_size.
 type indent struct {
-	style  string
-	size   int
-	picked bool
+	style string
+	size  int
 }
 
 // fileIndent is a file's own indentation: its .editorconfig, then what its

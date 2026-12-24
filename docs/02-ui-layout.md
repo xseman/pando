@@ -50,10 +50,10 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
   workspace: the branch opens the branch picker, sync (behind↓ ahead↑)
   syncs, or publishes a branch without an upstream, the problems (with
   `lsp_diagnostics`, zero too) list them. Right, the results open Search,
-  Ln/Col go to line, the indentation its picker, the project a project
-  switcher, `^⇧p` the palette, the update installs or restarts, and the
-  bell at the end, VS Code's, the agents waiting on you (dotted, counted),
-  the navigator. Each lights under the pointer and has a tip.
+  Ln/Col go to line, the project a project switcher, `^⇧p` the palette, the
+  update installs or restarts, and the bell at the end, VS Code's, the agents
+  waiting on you (dotted, counted), the navigator. Each lights under the
+  pointer and has a tip; the indentation is text only.
 - Focus is a column index, `onMain` or `onPanel`; `ctrl+]` cycles left →
   main → panel → right (`cycleFocus`).
 
@@ -436,7 +436,7 @@ group has one strip, the files' tabs then the sessions'.
 ## Modals
 
 One at a time (`Model.modal`): menu, picker (fuzzy), prompt, dialog
-(`newDialog`), or a form (`modal.form`, a `formBox`: the indentation, the
+(`newDialog`), or a form (`modal.form`, a `formBox`: the
 folder picker, Settings). In the middle of the
 screen over the frame dimmed halfway to the background (`dims`, not under
 a box that previews there, as Go to Line; `dimmer` rewrites each panel's

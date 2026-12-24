@@ -92,10 +92,7 @@ vrow{line, from, to}   screen rows; wrapped when wrap is on
 - A file's own indentation (`p.ind`, `indent.go`) is read in the load's
   command, with the render: `editorConfig` over `detectIndent`, field by
   field; `indentOf` puts it over `insert_spaces` and `tab_size`. The status
-  bar's Tab Size opens the indentation dialog (`indentForm`, a `formBox`):
-  Apply sets it `picked`, which a reload keeps; Auto reads it again
-  (`fileIndent`) and drops `picked`. Without a file the dialog sets the
-  settings and has no Auto. The tab key inserts spaces or a tab by it.
+  bar says it (`indentLabel`); the tab key inserts spaces or a tab by it.
 - `render_whitespace`: `blankMarks` picks `·`/`→` per rune, `markBlanks`
   paints them over the styled line. Files only.
 - The cursor's line is lit the whole width, its number bold, in
