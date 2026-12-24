@@ -706,11 +706,12 @@ func (m *Model) onIndex(msg indexMsg) {
 	}
 }
 
-// sideW is the panel's width until it is resized, minSideW its least; under
-// narrowW columns it has no place of its own.
+// sideW is the panel's width until it is resized, minSideW its least, where
+// the tabs of all three views still fit; under narrowW columns it has no place
+// of its own.
 const (
 	sideW    = 40
-	minSideW = 20
+	minSideW = 26
 	narrowW  = 80
 )
 
@@ -750,10 +751,17 @@ func (m *Model) sideRect() rect {
 	return rect{side.x + 1, side.w - 2}
 }
 
-// setWidth makes the panel w cells wide inside, as far as the main area lets it.
+// setWidth makes the panel w cells wide inside, as far as the main area lets
+// it: wider than there is room for keeps the width set on a wider screen.
 func (m *Model) setWidth(w int) {
+	was, drawn := m.st.Width, m.sideRect().w
 	m.st.Width = max(w, minSideW)
-	m.st.Width = m.sideRect().w
+
+	if now := m.sideRect().w; now != drawn {
+		was = now
+	}
+
+	m.st.Width = was
 }
 
 // saveWidth has the daemon keep the panel's width.
@@ -965,11 +973,15 @@ func (m *Model) toggleView(v view) tea.Cmd {
 }
 
 // visitView shows view v until back gives the screen its panel and its
-// keyboard as they were.
+// keyboard as they were: with a file open from an earlier visit, the panel as
+// that one found it.
 func (m *Model) visitView(v view) tea.Cmd {
-	from := m.visit
-	if from == nil {
-		from = &visit{side: m.side, hidden: m.hidden, focus: m.focus}
+	from := &visit{side: m.side, hidden: m.hidden, focus: m.focus}
+	if m.visit != nil {
+		from.side, from.hidden = m.visit.side, m.visit.hidden
+		if m.focus == onSide {
+			from.focus = m.visit.focus
+		}
 	}
 
 	cmd := m.showView(v)
@@ -1078,7 +1090,7 @@ func (m *Model) terminalItems() []item {
 	}
 
 	items = append(items, item{label: "Focus Terminal", run: func(m *Model) tea.Cmd { return m.focusTerminal() }},
-		item{label: "New Terminal", hint: "^⇧`", run: func(m *Model) tea.Cmd { return tea.Batch(m.openTerminalPanel(), m.newTerm()) }})
+		item{label: "New Terminal", hint: "^⇧`", run: func(m *Model) tea.Cmd { return tea.Batch(m.showPanel(ptTerm), m.newTerm()) }})
 	if m.session(m.tv.id) != nil {
 		items = append(items, item{label: "Kill Terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(m.tv.id) }})
 	}
@@ -1131,6 +1143,8 @@ func (m *Model) saveAll() {
 // toggleSidebar is ⌃b: the panel folded away, or back; on a narrow screen,
 // where it lies over the main area, it opens with the keyboard in it.
 func (m *Model) toggleSidebar() tea.Cmd {
+	m.visit = nil // hidden or shown by hand, it stays so
+
 	switch {
 	case !m.narrow():
 		m.hidden = !m.hidden
@@ -1150,16 +1164,6 @@ func (m *Model) focusSidebar() tea.Cmd {
 	m.hidden, m.focus = false, onSide
 
 	return m.fetchScreen()
-}
-
-// openTerminalPanel shows the terminal, without closing it when it is
-// already there.
-func (m *Model) openTerminalPanel() tea.Cmd {
-	if m.termOpen() {
-		return nil
-	}
-
-	return m.toggleTerminal()
 }
 
 // toggleRendered is ⌃⇧v: Markdown as source or rendered.
@@ -1388,6 +1392,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if m.focus == onMain { // nothing covers what has the keyboard
 		m.termMax = false
+	}
+
+	if m.focus != onSide && !m.showsPreview() { // left for a session or a shell, nothing opened: the view stays
+		m.visit = nil
 	}
 
 	m.ag.hold(m)
@@ -1652,6 +1660,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			next = nextTab(m.spaceSessions(), m.sess, msg)
 
 			m.sess, m.term = "", term{}
+			if m.showsPreview() && m.holder(next) == nil { // it ended behind a file, which stays: the neighbour waits there now
+				m.sess, next = next, ""
+			}
 		}
 
 		termNext := ""
@@ -2410,10 +2421,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case ",":
 		return m.openSettings()
 
-	case "?":
-		m.modal = m.helpModal()
-		return nil
-
 	case "b":
 		return m.toggleSidebar()
 	case "<", ">":
@@ -2628,14 +2635,26 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	switch side, _ := m.layout(); {
-	case mo.X < side.w:
+	switch m.partAt(mo.X, mo.Y) {
+	case onSide:
 		return m.sideMouse(msg)
-	case m.termRows() > 0 && mo.Y >= m.areaH():
+	case onPanel:
 		return m.termMouse(msg, click)
 	}
 
 	return m.groupMouse(msg, click)
+}
+
+// partAt is the part of the screen cell x, y is in, as focus names them.
+func (m *Model) partAt(x, y int) int {
+	switch side, _ := m.layout(); {
+	case x < side.w:
+		return onSide
+	case m.termRows() > 0 && y >= m.areaH():
+		return onPanel
+	}
+
+	return onMain
 }
 
 // termMouse is the mouse over the bottom panel: its tabs, then the body.
@@ -2941,7 +2960,7 @@ func (m *Model) View() tea.View {
 
 		ls := m.baseFrame(side, c, soften)
 		if m.modal != nil { // the box has the keyboard: the panels' caret goes, once for the frame kept
-			takeCaret(ls)
+			takeCaret(ls, nil)
 
 			if !m.graphemes { // made safe here and in the box, not in the rows the box covers for each key
 				m.safes.frame()
@@ -2968,10 +2987,6 @@ func (m *Model) View() tea.View {
 
 	lines = slices.Clone(lines)
 
-	if box, x, y, ok := m.dragGhost(); ok {
-		m.overlayBox(lines, box, x, y)
-	}
-
 	if box, x, y, ok := m.pv.findBox(m); ok && m.modal == nil {
 		m.overlayBox(lines, box, x, y)
 	}
@@ -2994,6 +3009,18 @@ func (m *Model) View() tea.View {
 		}
 	}
 
+	if m.modal == nil && side.w > c.x { // on a narrow screen the panel lies over the main area, its boxes too
+		for i, l := range m.base.lines {
+			if lines[i] != l {
+				lines[i] = m.cutAround(l, side.w, 0)[0] + "\x1b[m" + ansi.ResetHyperlink() + m.cutAround(lines[i], side.w, 0)[1]
+			}
+		}
+	}
+
+	if box, x, y, ok := m.dragGhost(); ok {
+		m.overlayBox(lines, box, x, y)
+	}
+
 	if m.tip != "" && m.tipShown() && m.modal == nil && m.drag == nil {
 		box, x, y := m.hoverBox(strings.Split(m.tip, "\n"))
 		m.overlayBox(lines, box, x, y)
@@ -3007,7 +3034,7 @@ func (m *Model) View() tea.View {
 	)
 
 	if m.modal == nil { // under a modal the frame kept has none
-		cx, cy, caret = takeCaret(lines)
+		cx, cy, caret = takeCaret(lines, func(x, y int) bool { return m.partAt(x, y) == m.focus })
 	}
 
 	switch {
@@ -3746,10 +3773,17 @@ func (m *Model) runCommand(id string) tea.Cmd {
 	return flash("no command "+id, true)
 }
 
-// typing reports a focused text input, where keys are text, not commands.
+// typing reports a text box with the keyboard, where keys are text, not
+// commands. One left by a key keeps its caret for when the keyboard is back.
 func (m *Model) typing() bool {
-	return m.scm.input.Focused() || m.sr.editing() || m.pv.find.editing ||
-		slices.ContainsFunc(m.filters[:], func(f filter) bool { return f.editing })
+	switch m.focus {
+	case onSide:
+		return m.side == viewGit && m.scm.input.Focused() || m.side == viewSearch && m.sr.editing() || m.filters[m.side].editing
+	case onMain:
+		return m.showsPreview() && m.pv.find.editing
+	}
+
+	return false
 }
 
 // CommandIDs lists every command with the name config.toml binds keys to.

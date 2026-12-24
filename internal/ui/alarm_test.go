@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -51,5 +52,24 @@ func TestNextAlarmNoneWaiting(t *testing.T) {
 
 	if m.sess != was || len(m.alarms()) != 0 {
 		t.Fatalf("nothing waits, but session %q is on screen, was %q", m.sess, was)
+	}
+}
+
+// TestNextAlarmBehindAFile: a session behind an open file is not on screen: it
+// waits as any other.
+func TestNextAlarmBehindAFile(t *testing.T) {
+	m := testModel(t)
+	m.switchSession("s1")
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+	m.sessions = []proto.Session{waiting(m, "s1", "blocked", time.Hour), waiting(m, "s2", "blocked", time.Minute)}
+
+	if s, more := m.nextUp(); s == nil || s.ID != "s1" || more != 1 {
+		t.Fatalf("next up is %+v and %d more, want s1 and one", s, more)
+	}
+
+	press(m, "alt+a")
+
+	if m.sess != "s1" || !m.showsSession() {
+		t.Fatalf("alt+a goes to %q, on screen %v", m.sess, m.showsSession())
 	}
 }

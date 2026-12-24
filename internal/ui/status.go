@@ -256,7 +256,7 @@ func (m *Model) statusRight() []statusItem {
 // none does but the one on screen.
 func (m *Model) nextUp() (s *proto.Session, more int) {
 	q := m.alarms()
-	i := slices.IndexFunc(q, func(s proto.Session) bool { return s.ID == m.sess })
+	i := slices.IndexFunc(q, func(s proto.Session) bool { return m.showsSession() && s.ID == m.sess })
 
 	if more = len(q) - 1 - b2i(i >= 0); more < 0 {
 		return nil, 0
@@ -288,9 +288,13 @@ func (m *Model) hints() string {
 
 // sideHints are hints with the keyboard in the panel on the left.
 func (m *Model) sideHints() string {
+	back := ifElse(m.filters[m.side].on, "esc clear", "esc back")
+
 	switch v := m.side; {
 	case m.filters[v].editing:
 		return "⏎ to the list  esc clear"
+	case v == viewGit && m.scm.root() == "": // no repository
+		return "esc back"
 	case v == viewGit && m.scm.input.Focused():
 		return "⏎ commit  ⇧⏎ new line  ↑ last message  esc to the list"
 	case v == viewSearch && m.sr.editing():
@@ -298,14 +302,14 @@ func (m *Model) sideHints() string {
 	case v == viewSearch:
 		return "⏎ open  ↑ query  alt+c case  alt+w word  alt+r regex  esc back to the tree"
 	case v == viewGit && m.scm.count() == 0:
-		return "S push and pull  H history  B branches  c message  esc back"
+		return "S push and pull  H history  B branches  c message  " + back
 	case v == viewGit:
-		return m.scm.rowHints() + "  c message  C commit  H history  / filter  esc back"
+		return m.scm.rowHints() + "  c message  C commit  H history  / filter  " + back
 	case v == viewFiles:
-		return "⏎ open  n new file  R rename  / filter  esc back"
+		return "⏎ open  n new file  R rename  / filter  " + back
 	}
 
-	return "⏎ open  n new session  w new worktree  a add project  / filter  esc back"
+	return "⏎ open  n new session  w new worktree  a add project  / filter  " + back
 }
 
 // firstHints are the first n of hints.

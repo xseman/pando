@@ -1595,7 +1595,7 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 		return a.activate(m, r)
 
-	case "left", "right": // as a folder in Files
+	case "left", "h", "right": // as a folder in Files
 		if r != nil && (r.kind == agProject && !r.bare || r.kind == agEmpty || r.kind == agMore) && r.closed == (k.String() == "right") {
 			return a.activate(m, r)
 		}
@@ -3019,7 +3019,7 @@ func (m *Model) nextAlarm() tea.Cmd {
 		return flash("nothing is waiting", false)
 	}
 
-	i := slices.IndexFunc(q, func(s proto.Session) bool { return s.ID == m.sess })
+	i := slices.IndexFunc(q, func(s proto.Session) bool { return m.showsSession() && s.ID == m.sess })
 
 	return m.openSession(q[(i+1)%len(q)].ID)
 }
@@ -3946,8 +3946,7 @@ func (m *Model) onNewSession(s proto.Session) tea.Cmd {
 			return loadSessions()
 		}
 
-		m.tv.id, m.tv.scroll, m.focus = s.ID, 0, onPanel
-		m.fixFocus() // shut meanwhile
+		m.tv.id, m.tv.scroll = s.ID, 0
 
 		return tea.Batch(m.fetchScreen(), loadSessions())
 	}
@@ -4214,7 +4213,7 @@ func (m *Model) cycleTerm(d int) tea.Cmd {
 	i := slices.IndexFunc(ts, func(s proto.Session) bool { return s.ID == m.tv.id })
 	m.tv.id, m.tv.scroll = ts[((i+d)%len(ts)+len(ts))%len(ts)].ID, 0
 
-	return tea.Batch(m.openTerminalPanel(), m.fetchScreen())
+	return tea.Batch(m.showPanel(ptTerm), m.fetchScreen())
 }
 
 func (m *Model) newTerm() tea.Cmd {
@@ -4232,10 +4231,7 @@ func (m *Model) toggleTerminal() tea.Cmd {
 		return tea.Batch(cmd, m.fetchScreen())
 	}
 
-	cmd := m.setTermOpen(true)
-	m.focus = onPanel
-
-	return tea.Batch(cmd, m.startTerm())
+	return tea.Batch(m.showPanel(m.ptab), m.startTerm())
 }
 
 // maximizeTerminal is ⌃⇧↑: the bottom panel takes the whole editor area, and

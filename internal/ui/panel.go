@@ -57,24 +57,16 @@ func (m *Model) termTabs() []frameTab {
 	return layTabsOut(append(tabs, frameTab{id: problemsTab, i: -1, name: name, mark: " ", active: !onTerm}), tabRoom(m.area().w))
 }
 
-// showPanel opens the panel on tab with the keyboard in it; the Terminal
-// starts a shell if it has none.
+// showPanel opens the panel on tab with the keyboard in it. Which shell the
+// Terminal shows is the caller's: startTerm's, or a new one.
 func (m *Model) showPanel(tab panelTab) tea.Cmd {
-	m.ptab = tab
+	m.ptab, m.focus = tab, onPanel
 
-	var cmds []tea.Cmd
-
-	if !m.termOpen() {
-		cmds = append(cmds, m.setTermOpen(true))
+	if m.termOpen() {
+		return nil
 	}
 
-	m.focus = onPanel
-
-	if tab == ptTerm {
-		cmds = append(cmds, m.startTerm())
-	}
-
-	return tea.Batch(cmds...)
+	return m.setTermOpen(true)
 }
 
 // panelStripMouse is a click on the panel's top edge, x cells from its first

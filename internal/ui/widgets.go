@@ -1478,15 +1478,15 @@ func realCaret(line string) string {
 
 // takeCaret takes every caretMark out of lines and reports the cell the
 // first one stood at.
-func takeCaret(lines []string) (x, y int, ok bool) {
+func takeCaret(lines []string, in func(x, y int) bool) (x, y int, ok bool) {
 	for i, l := range lines {
 		j := strings.Index(l, caretMark)
 		if j < 0 {
 			continue
 		}
 
-		if !ok {
-			x, y, ok = ansi.StringWidth(l[:j]), i, true
+		if at := ansi.StringWidth(l[:j]); !ok && (in == nil || in(at, i)) {
+			x, y, ok = at, i, true
 		}
 
 		lines[i] = strings.ReplaceAll(l, caretMark, "")
@@ -2481,7 +2481,7 @@ func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
 	}
 
 	lines, x, y := md.lines(m)
-	cx, cy, caret := takeCaret(lines)
+	cx, cy, caret := takeCaret(lines, nil)
 
 	if !m.graphemes { // made safe once while it stays, as the frame under it is
 		for i, l := range lines {

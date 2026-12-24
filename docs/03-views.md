@@ -74,6 +74,8 @@ and Show Hidden Files added.
 - Cut `ctrl+x` / Copy `ctrl+c` keep the selection in `explorer.clip`, pando's
   own clipboard. Paste `ctrl+v` copies onto a taken name as `name copy.ext`; a move
   never replaces and falls back to copy + delete across file systems.
+- A rename or a move takes the files open from it along, unsaved text too, in
+  every group (`followMove`).
 - Duplicate offers `main copy.go`, then `main copy 2.go` (`os.CopyFS` for a
   folder).
 - Find in Folder opens Search with `dir/**`, globs escaped.
@@ -111,7 +113,8 @@ and Show Hidden Files added.
 - `d` discards after a dialog: tracked files go back to the index
   (`confirmDiscard`), untracked ones are deleted (`confirmDeleteUntracked`,
   `git.DeleteUntracked`). On a folder or the group both, the tracked first,
-  then a second question for the untracked.
+  then a second question for the untracked. A repository or a worktree of its
+  own in there is never deleted: its folder says to do it in Files.
 - The message box is there while there is something to commit, and `c` brings
   it otherwise. `⏎` in it or `C` commits what is staged (`commitWith`), during
   a merge, rebase or cherry-pick it continues that (`git.Continue`), an empty

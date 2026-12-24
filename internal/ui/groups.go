@@ -97,13 +97,18 @@ func (p *pane) lowest() int {
 // even shares the room under p evenly, VS Code's distribute: the groups in a
 // row as wide as each other, those in a column as tall.
 func (p *pane) even() {
+	p.splits(func(s *pane) { s.ratio = float64(len(s.a.units(s.row))) / float64(len(s.units(s.row))) })
+}
+
+// splits runs f on every split under p, itself included.
+func (p *pane) splits(f func(s *pane)) {
 	if p.g != nil {
 		return
 	}
 
-	p.ratio = float64(len(p.a.units(p.row))) / float64(len(p.units(p.row)))
-	p.a.even()
-	p.b.even()
+	f(p)
+	p.a.splits(f)
+	p.b.splits(f)
 }
 
 // units are the panes p puts side by side (row) or one over the other, left
@@ -339,6 +344,24 @@ func (m *Model) splitPane(p *pane, side int) *pane {
 	return q
 }
 
+// trySplit is splitPane, or nil and the grid as it was with no room for
+// another group.
+func (m *Model) trySplit(p *pane, side int) *pane {
+	was := map[*pane]float64{}
+
+	m.grid.splits(func(s *pane) { was[s] = s.ratio })
+
+	q := m.splitPane(p, side)
+	if m.grid.fits(m.area()) {
+		return q
+	}
+
+	m.dropPane(q)
+	m.grid.splits(func(s *pane) { s.ratio = was[s] })
+
+	return nil
+}
+
 // dropPane takes group p out of the grid, the others sharing its room
 // evenly.
 func (m *Model) dropPane(p *pane) {
@@ -403,9 +426,7 @@ func (m *Model) moveTabTo(id string, dst *pane, side int) tea.Cmd {
 	}
 
 	if side != sideInto {
-		dst = m.splitPane(dst, side)
-		if !m.grid.fits(m.area()) {
-			m.dropPane(dst)
+		if dst = m.trySplit(dst, side); dst == nil {
 			return flash("no room for another group", true)
 		}
 	}
@@ -523,13 +544,7 @@ func (m *Model) besideSession() *pane {
 		return n
 	}
 
-	dst := m.splitPane(m.cur, sideRight)
-	if !m.grid.fits(m.area()) {
-		m.dropPane(dst)
-		return nil
-	}
-
-	return dst
+	return m.trySplit(m.cur, sideRight)
 }
 
 // moveEditor is VS Code's Move Editor into Left/Right/Above/Below Group: the

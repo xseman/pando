@@ -107,7 +107,11 @@ change (`gitGen`) or its file's time or size moved (`readStamp`):
   with git's `MERGE_MSG` (`--cleanup=strip`) when the box is empty.
 - `Discard`: `checkout -- PATH`, a file or a folder, an untracked one
   removed; `DiscardTracked`: `checkout -- .`; `DeleteUntracked` removes
-  paths, refusing one outside the root.
+  paths, refusing one outside the root and a repository of its own (`Nested`).
+- A path goes to git as `:(literal)PATH` (`literal`): `[id].ts` is a name, not
+  a pattern that takes `i.ts` with it.
+- `Sync` pulls with `--rebase --autostash` and pushes, and says so when the
+  uncommitted changes conflict on their way back.
 
 ## Staging selected lines
 
@@ -121,7 +125,9 @@ VS Code does, so no hunk offsets go wrong:
 ```
 
 `MODE` comes from `git ls-files -s`, so an executable bit survives. Reverting
-lines writes the working tree file instead.
+lines writes the working tree file instead. The diff is read again first: one
+that changed since it was drawn is refused, as its line numbers are of another
+text.
 
 ## Revisions
 

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -167,5 +169,46 @@ func TestPanelTabHover(t *testing.T) {
 
 	if !strings.Contains(edge(), bgParams(pal.hoverBg)) {
 		t.Fatalf("the hovered tab: %q", edge())
+	}
+}
+
+// TestNewShellTakesNoKeyboard: a shell the panel starts for itself leaves the
+// keyboard where it is; New Terminal has it, starts one shell and shows it.
+func TestNewShellTakesNoKeyboard(t *testing.T) {
+	started := 0
+
+	fakeDaemon(t, func(method, _ string) proto.Response {
+		if method == "session.new" {
+			started++
+			return proto.Response{Result: json.RawMessage(fmt.Sprintf(`{"id":"new%d","agent":"terminal","status":"idle"}`, started))}
+		}
+
+		return proto.Response{}
+	})
+
+	m := testModelSized(t, 120, 30)
+	m.switchSession("s1")
+	m.focus = onMain
+	m.setTermOpen(true)
+	m.Update(newSessionMsg(termSession(m.ws, "own")))
+
+	if m.focus != onMain || m.tv.id != "own" {
+		t.Fatalf("the panel's own shell: focus %d, shell %q", m.focus, m.tv.id)
+	}
+
+	m.ptab = ptProblems
+	press(m, "ctrl+shift+`")
+
+	if m.focus != onPanel || m.ptab != ptTerm {
+		t.Fatalf("New Terminal over the Problems: focus %d, tab %d", m.focus, m.ptab)
+	}
+
+	m.sessions = m.mainSessions()
+	m.tv.id = ""
+	m.setTermOpen(false)
+	runAll(m.key(keyMsg("ctrl+shift+`")))
+
+	if started != 1 {
+		t.Fatalf("New Terminal with the panel shut started %d shells", started)
 	}
 }

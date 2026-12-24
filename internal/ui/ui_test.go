@@ -507,7 +507,7 @@ func TestPanelLayout(t *testing.T) {
 
 	// The pointer holds the panel's right edge, so the panel is one narrower
 	// than the column it is dragged to.
-	for _, d := range []struct{ to, want int }{{25, 24}, {90, 100 - minEditor - 2}, {3, minSideW}} {
+	for _, d := range []struct{ to, want int }{{31, 30}, {90, 100 - minEditor - 2}, {3, minSideW}} {
 		x := m.sideRect().w + 1
 		m.Update(tea.MouseClickMsg{X: x, Y: 5, Button: tea.MouseLeft})
 		m.Update(tea.MouseMotionMsg{X: d.to, Y: 5, Button: tea.MouseLeft})
@@ -523,6 +523,26 @@ func TestPanelLayout(t *testing.T) {
 		if w := m.sideRect().w; m.drag != nil || w != d.want || m.st.Width != d.want {
 			t.Fatalf("dragged to %d: %d wide, saved %d, want %d", d.to, w, m.st.Width, d.want)
 		}
+	}
+}
+
+// TestWidthKeptOnNarrowerScreen: > with no more room keeps the width set on a
+// wider screen, < sets a new one.
+func TestWidthKeptOnNarrowerScreen(t *testing.T) {
+	m := testModelSized(t, 90, 24)
+	m.st.Width = 60
+	m.focus = onSide
+	press(m, ">")
+
+	if m.st.Width != 60 {
+		t.Fatalf("> with no room saved %d", m.st.Width)
+	}
+
+	drawn := m.sideRect().w
+	press(m, "<")
+
+	if m.st.Width != drawn-4 {
+		t.Fatalf("< from %d drawn saved %d", drawn, m.st.Width)
 	}
 }
 

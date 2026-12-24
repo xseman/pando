@@ -758,8 +758,6 @@ func (m *Model) leaveEditor(i int) tea.Cmd {
 			return cmd
 		}
 
-		m.endVisit()
-
 		return tea.Batch(cmd, m.closeGroup())
 	}
 
@@ -768,7 +766,6 @@ func (m *Model) leaveEditor(i int) tea.Cmd {
 	}
 
 	m.edIdx = -1 // the tabs left wait behind the session, none of them loaded
-	m.endVisit()
 
 	return m.pv.closeNow(m)
 }
@@ -4742,7 +4739,11 @@ func wordAfter(l []rune, i int) int {
 func (p *preview) closeNow(m *Model) tea.Cmd {
 	p.close(m)
 
-	if m.sess == "" && m.sideRect().w > 0 {
+	if m.focus != onSide {
+		m.endVisit()
+	}
+
+	if m.sess == "" && m.grid.g != nil && m.sideRect().w > 0 { // in a split the group beside it takes the keyboard
 		m.focus = onSide
 	}
 

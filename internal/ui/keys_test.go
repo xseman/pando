@@ -3,10 +3,12 @@ package ui
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -207,6 +209,194 @@ func TestEscLeavesFile(t *testing.T) {
 
 	if m.pv.path != filepath.Join(m.ws, "notes.txt") {
 		t.Fatalf("the other tab shows %q", m.pv.path)
+	}
+}
+
+// TestVisitEnds: what the user did to the panel or the keyboard since alt+e is
+// not undone by a later one, and a file opened from the tree gives the panel
+// back however it closes.
+func TestVisitEnds(t *testing.T) {
+	visited := func() *Model {
+		m := testModel(t)
+		m.showView(viewAgents)
+		m.switchSession("s1")
+		m.focus = onMain
+		press(m, "alt+e")
+
+		return m
+	}
+
+	m := visited()
+	click(m, m.mainX()+5, m.mainY()+3, tea.MouseLeft) // into the session
+	m.setTermOpen(true)
+	press(m, "ctrl+]", "alt+e", "alt+e") // from the terminal, there and back
+
+	if m.focus != onPanel || m.side != viewFiles {
+		t.Fatalf("alt+e twice from the terminal: focus %d, view %v", m.focus, m.side)
+	}
+
+	m = visited()
+	press(m, "ctrl+b", "alt+e", "alt+e")
+
+	if !m.hidden {
+		t.Fatal("the panel hidden with ctrl+b is back after alt+e twice")
+	}
+
+	m = visited()
+	m.ex.reveal(m, filepath.Join(m.ws, "README.md"))
+	pressFire(m, "enter")
+	press(m, "ctrl+b", "esc")
+
+	if !m.hidden || !m.showsSession() {
+		t.Fatalf("the panel hidden over the file is back with the session: hidden %v, session %v", m.hidden, m.showsSession())
+	}
+
+	m = visited()
+	press(m, "esc")
+	m.setTermOpen(true)
+	press(m, "ctrl+]", "alt+e") // from the terminal
+	m.ex.reveal(m, filepath.Join(m.ws, "README.md"))
+	pressFire(m, "enter")
+	press(m, "alt+e", "esc") // from the file it opened
+
+	if m.focus != onMain || !m.showsPreview() {
+		t.Fatalf("alt+e, esc over the file: focus %d, a file shows %v", m.focus, m.showsPreview())
+	}
+
+	for _, k := range []string{"esc", "ctrl+w"} {
+		m = visited()
+		m.ex.reveal(m, filepath.Join(m.ws, "README.md"))
+		pressFire(m, "enter")
+		press(m, "alt+e", "esc") // another look, and back to the file
+
+		if m.focus != onMain || !m.showsPreview() || m.side != viewAgents {
+			t.Fatalf("alt+e, esc over the file: focus %d, view %v", m.focus, m.side)
+		}
+
+		press(m, "alt+e")
+		pressFire(m, "enter")
+		press(m, k)
+
+		if m.side != viewAgents || m.focus != onMain || !m.showsSession() {
+			t.Errorf("%s closes the file: view %v, focus %d, session %v", k, m.side, m.focus, m.showsSession())
+		}
+	}
+}
+
+// TestBoxLeftByKey: a text box the keyboard went from has no caret and takes no
+// key, and is there to type on when the keyboard is back.
+func TestBoxLeftByKey(t *testing.T) {
+	m := gitModel(t)
+	m.pv, m.preview = preview{kind: pvShow, path: "c0ffee", root: m.ws}, true // read-only: a letter is a command there
+	m.pv.onLoad(m, previewMsg{key: m.pv.id(), raw: "a line", lines: []string{"a line"}, plain: []string{"a line"}, numW: 1})
+	press(m, "c", "o")
+
+	in := func() bool { c := m.View().Cursor; return c != nil && c.X < m.mainX() }
+
+	if !in() || m.keyContext() != ctxInput {
+		t.Fatalf("typing the message: cursor %+v", m.View().Cursor)
+	}
+
+	press(m, "ctrl+1")
+
+	if in() || m.keyContext() != ctxEditor {
+		t.Fatalf("in the file: cursor %+v, context %v", m.View().Cursor, m.keyContext())
+	}
+
+	press(m, "ctrl+0", "k")
+
+	if got := m.scm.input.Value(); got != "ok" || !in() {
+		t.Fatalf("back in the message: %q, cursor %+v", got, m.View().Cursor)
+	}
+
+	press(m, "ctrl+1", "ctrl+f")
+	at := m.View().Cursor
+
+	if at == nil || at.X < m.mainX() || at.Y != m.mainY()+1 {
+		t.Fatalf("the file's find has the caret: %+v", at)
+	}
+
+	press(m, "ctrl+0", "!")
+
+	if got := m.scm.input.Value(); got != "ok!" || !in() {
+		t.Fatalf("back over an open find: %q, cursor %+v", got, m.View().Cursor)
+	}
+}
+
+// TestPanelOverFind: on a narrow screen the panel lies over the file and over
+// its find box, which has no caret then.
+func TestPanelOverFind(t *testing.T) {
+	m := testModelSized(t, 70, 24)
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+	m.focus = onMain
+	press(m, "ctrl+f", "alt+e", "/", "R")
+
+	w := m.sideRect().w + 2
+	panel := m.sidebar(w)
+
+	for y, l := range strings.Split(checkWidths(t, m), "\n")[:m.panelH()] {
+		if want := ansi.Strip(strings.ReplaceAll(panel[y], caretMark, "")); !strings.HasPrefix(l, want) {
+			t.Fatalf("row %d of the panel is %q, want %q", y, l, want)
+		}
+	}
+
+	if c := m.View().Cursor; c == nil || c.X >= w {
+		t.Fatalf("typing in the tree's filter: cursor %+v", c)
+	}
+
+	press(m, "ctrl+1")
+
+	if s := checkWidths(t, m); !strings.Contains(s, "▸ Find") {
+		t.Fatalf("back in the file its find box is gone:\n%s", s)
+	}
+}
+
+// TestHelpKey: ? lists the keys wherever a letter is a command and nowhere it
+// is text.
+func TestHelpKey(t *testing.T) {
+	empty := testModel(t)
+	empty.sess, empty.focus = "", onMain
+	list := testModel(t)
+	list.showView(viewFiles)
+
+	for name, m := range map[string]*Model{"the empty main area": empty, "a list": list, "a diff": previewModel(t, pvDiff, "a")} {
+		press(m, "?")
+
+		if m.modal == nil {
+			t.Errorf("no help in %s", name)
+		}
+	}
+
+	m, _ := editorModel(t, "a.txt", "")
+	press(m, "?")
+
+	if m.modal != nil || m.pv.buf.text() != "?" {
+		t.Fatalf("? in a file: %q, modal %+v", m.pv.buf.text(), m.modal)
+	}
+}
+
+// TestSideHints promise only what works: esc clears a filter first, and no git
+// key is named without a repository.
+func TestSideHints(t *testing.T) {
+	m := testModel(t)
+	m.scm.repos = nil
+	m.showView(viewGit)
+
+	if h := m.hints(); h != "esc back" {
+		t.Fatalf("no repository: %q", h)
+	}
+
+	m.showView(viewFiles)
+	press(m, "/", "R", "enter")
+
+	if h := m.hints(); !strings.HasSuffix(h, "esc clear") {
+		t.Fatalf("a filter is on: %q", h)
+	}
+
+	press(m, "esc")
+
+	if h := m.hints(); m.focus != onSide || !strings.HasSuffix(h, "esc back") {
+		t.Fatalf("the filter cleared: %q, focus %d", h, m.focus)
 	}
 }
 

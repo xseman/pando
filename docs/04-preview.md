@@ -302,7 +302,12 @@ Every dirty editor is a draft: `saveDrafts` sends it on the tick, on quit and
 before a workspace switch, diffing against `savedDrafts` so two TUIs do not
 rewrite each other. `onDrafts` puts drafts back on open. A draft keeps its
 mtime, so `errChangedOnDisk` still fires after a restart. Closing unsaved
-text asks; Close All Editors skips dirty tabs.
+text asks; Close All Editors skips dirty tabs. Unsaved text outlives its file:
+one deleted under it stays open, comes back after a restart, and `ctrl+s`
+writes it again.
+
+A file keeps the line endings it has (`buffer.crlf`), and one that is not UTF-8
+opens read-only: saving it would rewrite the bytes the text does not show.
 
 ## Merge conflicts
 
@@ -382,7 +387,8 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
 - Code actions carry the server's own diagnostics under the range (`near`,
   from `seen`), which its quick fixes need. They and rename write to disk:
   `saveForServer` saves first, the `WorkspaceEdit` is applied file by file,
-  then preview and git reload. Git is the undo.
+  then preview and git reload; one for a file that reads other than the server
+  has it changes nothing (`checkEdited`). Git is the undo.
 - Go to Symbol flattens the symbol tree; Markdown uses `mdSymbols` (ATX
   headings) without a server.
 - The References (`peek.go`, `m.refs`) open inline, under the cursor's line

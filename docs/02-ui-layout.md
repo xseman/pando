@@ -105,8 +105,10 @@ One terminal cursor, styled by the terminal unless an app asks otherwise:
   it into 0, the terminal's own, which is also what pando leaves on exit.
 - Text boxes draw their caret, static, as a reverse cell: `realCaret` gives it
   the next cell's style and a zero-width APC mark, `takeCaret` finds the mark
-  in the frame and puts the cursor there. Bubbles' own real cursor counts
-  runes from the value's start, not cells from where the box scrolled to.
+  in the frame and puts the cursor there. A box left by a key keeps its
+  caret for when the keyboard is back: only a mark in the part that has it
+  counts (`partAt`). Bubbles' own real cursor counts runes from the value's
+  start, not cells from where the box scrolled to.
 
 ## Panel
 
@@ -114,12 +116,13 @@ One panel on the left holds the views, a tab each: Sessions, Files, Changes
 (`m.side` is the one it shows). Search has no tab: it takes the tree's place in
 Files (`viewSearch`) until `esc` gives it back.
 
-- Its width is `panel_width` in `state.json` (40 until dragged, at least 20),
-  its place fixed.
+- Its width is `panel_width` in `state.json` (40 until dragged, at least 26,
+  where the three tabs still fit), its place fixed.
 - `showView` makes a view stay. `alt+e` and `alt+g` only visit one
   (`visitView`): `visit` keeps the view, the hidden panel and the focus it found, and `back`
   (`esc`, or the same key again) puts them back. A file opened from a visit
-  closes into the same place.
+  closes into the same place. A click or a key into a session or a shell makes
+  the view stay, and the panel stays hidden after `ctrl+b`.
 - `ctrl+b` hides the panel (`m.hidden`).
 - Top to bottom inside the frame: the filter and a blank row while `/` is on
   (`field`), in Files the project's own row (`rootRow`), then the list from
@@ -203,10 +206,11 @@ Problems with their count (`panel.go`, `termTabs`).
 - Its height is `terminal_height` in `state.json`, dragged by the edge over it;
   maximized (`ctrl+shift+↑`) it takes the main area. New Terminal, Clear, Kill and the
   rest are keys and the menu a right click on its tabs opens (`panelMenu`).
-- Each worktree keeps its panel open or shut, maximized or not, on the tab it
-  showed, a restart too (`terminals`' `open`, `max`, `panel`); one never
-  visited has it shut. The last shell gone shuts it, not while the Problems
-  show.
+- Each worktree keeps its panel open or shut, on the tab it showed, a restart
+  too (`terminals`' `open`, `max`, `panel`), and maximized unless the main area
+  has the keyboard; one never visited has it shut. The last shell gone shuts
+  it, not while the Problems show. A shell it starts to have one to show
+  (`ensureTerm`) takes no keyboard.
 - The References open inline in the editor instead (`04-preview.md`).
 
 ## Short of room
@@ -215,7 +219,7 @@ Nothing is saved; a wider screen undoes it.
 
 | Screen                             | What gives way                                                                      |
 | ---------------------------------- | ----------------------------------------------------------------------------------- |
-| main area under `minEditor` (40)   | the panel narrows to 20 cells                                                       |
+| main area under `minEditor` (40)   | the panel narrows                                                                   |
 | under `narrowW` (80 columns)       | the panel leaves; with the keyboard in it, it lies over the main area (`m.narrow`)  |
 | groups that do not fit             | the focused one alone ([Editor groups](#editor-groups))                             |
 

@@ -2691,25 +2691,31 @@ func TestWorkspaceBranchRefresh(t *testing.T) {
 }
 
 // TestSideTabsNarrowest keeps every view's tab down to the narrowest panel,
-// the open one in front on the accent's plate; a search is in the Files one.
+// whichever is open, the open one in front on the accent's plate; a search is
+// in the Files one.
 func TestSideTabsNarrowest(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 
 	applyLook("vscode", true, "nerd", nil)
 	defer applyLook("vscode", true, "ascii", nil)
 
-	m.showView(viewSearch)
+	m.scm.repos = []string{m.ws}
+	m.scm.status = map[string]git.Status{m.ws: {Changes: make([]git.Entry, 1234)}}
 
-	for _, w := range []int{20, 26, 34} {
+	for _, w := range []int{minSideW, 34} {
 		m.setWidth(w)
-		rc := m.sideRect()
 
-		tabs := m.sideTabs()
-		if last := tabs[len(tabs)-1]; rc.w != w || len(tabs) != 3 || last.x+last.w > tabRoom(rc.w+2) {
-			t.Fatalf("width %d: tabs %+v", rc.w, tabs)
+		for _, v := range []view{viewAgents, viewGit, viewSearch} {
+			m.side = v
+
+			tabs := m.sideTabs()
+			if last := tabs[len(tabs)-1]; m.sideRect().w != w || len(tabs) != 3 || last.x+last.w > tabRoom(w+2) {
+				t.Fatalf("%s, width %d: tabs %+v", viewTitles[v], m.sideRect().w, tabs)
+			}
 		}
 
-		open := tabs[1]
+		rc := m.sideRect()
+		open := m.sideTabs()[1]
 		top := m.sidebar(rc.w + 2)[0]
 
 		if !open.active || open.name != "Files" || !strings.Contains(ansi.Strip(top), viewIcon(viewFiles).nerd) || strings.Contains(ansi.Strip(top), "…") ||

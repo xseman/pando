@@ -672,6 +672,67 @@ func TestSessionBehindFiles(t *testing.T) {
 	}
 }
 
+// TestSessionEndsBehindFile: a session that ends behind an open file leaves
+// the file on screen, the session beside it waiting there in its place.
+func TestSessionEndsBehindFile(t *testing.T) {
+	m := testModel(t)
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "shell"}, Status: "idle"})
+	m.switchSession("s2")
+	m.switchSession("s1")
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+	m.focus = onMain
+
+	m.Update(sessionsMsg{m.sessions[1]})
+
+	if !m.showsPreview() || m.sess != "s2" {
+		t.Fatalf("s1 ended behind the file: it shows %v, session %q", m.showsPreview(), m.sess)
+	}
+
+	press(m, "esc")
+
+	if !m.showsSession() || m.term.id != "" {
+		t.Fatalf("esc in the file: a session shows %v, with the screen of %q", m.showsSession(), m.term.id)
+	}
+}
+
+// TestCloseLastInGroup: the group beside the one whose last tab closed takes
+// the keyboard, not the panel.
+func TestCloseLastInGroup(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+	fire(m, m.openFile(filepath.Join(m.ws, ".env"), false))
+	m.focus = onMain
+	press(m, `ctrl+\`, "ctrl+w")
+
+	if len(m.grid.leaves()) != 1 || m.focus != onMain || !m.showsPreview() {
+		t.Fatalf("%d groups, focus %d, a file shows %v", len(m.grid.leaves()), m.focus, m.showsPreview())
+	}
+
+	press(m, "ctrl+w")
+
+	if m.focus != onSide {
+		t.Fatalf("nothing left in the main area, focus %d", m.focus)
+	}
+}
+
+// TestSplitRefused leaves the groups as wide as they were dragged.
+func TestSplitRefused(t *testing.T) {
+	m := testModelSized(t, 80, 30)
+
+	for _, f := range []string{"README.md", ".env", "src/deep/x.go"} {
+		fire(m, m.openFile(filepath.Join(m.ws, f), false))
+	}
+
+	m.focus = onMain
+	press(m, `ctrl+\`, "ctrl+1")
+	m.grid.ratio = 0.6
+	fire(m, m.splitEditor(sideRight))
+
+	if m.grid.ratio != 0.6 || len(m.grid.leaves()) != 2 || m.msg != "no room for another group" {
+		t.Fatalf("ratio %v, %d groups, %q", m.grid.ratio, len(m.grid.leaves()), m.msg)
+	}
+}
+
 // TestSessionTabBesideFile: a session's tab stays on a top edge its name is too
 // long for: the name is cut, the tip keeps it whole, short names keep their
 // width, and the files give way only when the cut would leave too little.

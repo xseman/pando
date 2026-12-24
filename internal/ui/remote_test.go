@@ -262,6 +262,7 @@ func TestCallsRefused(t *testing.T) {
 	}
 
 	calls = nil
+
 	fire(m, flagSession(proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Flagged: true}})(m)) // "Remove Flag", taken off by a script since
 
 	if want := []string{`session.flag {"flagged":false,"id":"s1"}`}; !slices.Equal(calls, want) || m.sessions[0].Flagged {
@@ -269,6 +270,7 @@ func TestCallsRefused(t *testing.T) {
 	}
 
 	calls = nil
+
 	killThen([]string{"gone", "live"}, "workspace.remove", map[string]string{"path": "/w"})()
 
 	if len(calls) != 3 || !strings.HasPrefix(calls[2], "workspace.remove") {

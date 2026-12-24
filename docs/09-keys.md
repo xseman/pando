@@ -70,13 +70,14 @@ worktree, `a` add project, `ctrl+n` new file, `q` close pando; in a split
 
 - `↑` `↓` `j` `k`, `pgup` `pgdn`: move, a page
 - `g` `home`, `G` `end`: first, last row
-- `⏎` `space`, `→` `l`, `←` `h`: activate, unfold, fold or go to the parent
+- `⏎` `space`, `→` `l`, `←` `h`: activate, unfold, fold (in Files a file's `←`
+  goes to its folder)
 - `m`, right click: context menu
 - `/`, `ctrl+f`: filter (`⏎` keeps it, `esc` clears); in Sessions `⏎` opens
   the row found
 - `tab`: focus main
 - `b`, `<` `>`: hide the panel, narrow or widen it
-- `,`, `?`: settings, help
+- `,`, `?`: settings, help; `?` in a diff and the empty main area too
 - `esc`: back where `alt+e` or `alt+g` came from, else the main area
 - `q`: close pando, asking first (sessions keep running)
 - `ctrl+c`: close pando at once (in Files: copy)

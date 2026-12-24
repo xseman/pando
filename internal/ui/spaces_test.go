@@ -634,6 +634,29 @@ func TestSessionsSelectionSinks(t *testing.T) {
 	}
 }
 
+// TestSessionsFoldKeys: h folds a project as ← does, l unfolds it as → does.
+func TestSessionsFoldKeys(t *testing.T) {
+	m := testModelSized(t, 100, 30)
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex"}, Status: "idle"})
+	showView(m, viewAgents)
+	press(m, "g")
+
+	for _, ks := range [][2]string{{"left", "right"}, {"h", "l"}} {
+		open := len(m.ag.rows(m))
+		press(m, ks[0])
+
+		if len(m.ag.rows(m)) >= open {
+			t.Fatalf("%s folds nothing: %d rows", ks[0], open)
+		}
+
+		press(m, ks[1])
+
+		if len(m.ag.rows(m)) != open {
+			t.Fatalf("%s leaves %d of %d rows", ks[1], len(m.ag.rows(m)), open)
+		}
+	}
+}
+
 // TestSessionsLastMoreGone keeps a row selected as the last project under the
 // caption, the row selected, is removed.
 func TestSessionsLastMoreGone(t *testing.T) {

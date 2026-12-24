@@ -103,9 +103,10 @@ var keybindings = []keybinding{
 	{keys: []string{"ctrl+shift+up", "ctrl+shift+down"}, when: ctxAny, run: func(m *Model, s string) tea.Cmd {
 		return m.maximizeTerminal(s == "ctrl+shift+up" && !m.termMax)
 	}},
-	{keys: []string{"ctrl+shift+`"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return tea.Batch(m.openTerminalPanel(), m.newTerm()) }},
+	{keys: []string{"ctrl+shift+`"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return tea.Batch(m.showPanel(ptTerm), m.newTerm()) }},
 	{keys: []string{"ctrl+b"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleSidebar() }},
 	{keys: []string{"ctrl+,"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openSettings() }},
+	{keys: []string{"?"}, when: ctxList | ctxEditor, run: func(m *Model, _ string) tea.Cmd { m.modal = m.helpModal(); return nil }},
 	{keys: []string{"ctrl+0"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.focusSidebar() }},
 	{keys: []string{"ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5", "ctrl+6", "ctrl+7", "ctrl+8", "ctrl+9"}, when: ctxAny, run: func(m *Model, s string) tea.Cmd {
 		m.focus = onMain
