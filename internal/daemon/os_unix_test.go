@@ -85,3 +85,48 @@ func TestSuspendedSessionContinues(t *testing.T) {
 
 	call(t, "session.wait", proto.WaitParams{ID: s.ID, Match: "BACK", Timeout: 15000}, &s)
 }
+
+// Keys typed into a session whose program takes none, failed and still listed
+// or alive and not reading, hold up neither the sender nor the other sessions.
+func TestInputNobodyReads(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	for name, script := range map[string]string{"failed": "exit 3", "busy": "stty raw; echo READY; sleep 60"} {
+		var s proto.Session
+		call(t, "session.new", map[string]any{"workspace": t.TempDir(), "cmd": []string{"sh", "-c", script}}, &s)
+		waitFor(t, "the program to stop reading", func() bool {
+			var text string
+			call(t, "session.get", map[string]string{"id": s.ID}, &s)
+			call(t, "session.read", proto.ReadParams{ID: s.ID}, &text)
+
+			return s.Status == "exited" || strings.Contains(text, "READY")
+		})
+
+		done := make(chan error, 1)
+
+		go func() {
+			for range 3 {
+				p := proto.InputParams{ID: s.ID, Keys: []proto.Key{{Code: 'a', Text: "a"}}, Paste: strings.Repeat("x", 200_000)}
+				if err := proto.Call("session.input", p, nil); err != nil {
+					done <- err
+					return
+				}
+			}
+
+			time.Sleep(time.Second) // a tick of the daemon looks at every session
+
+			done <- proto.Call("session.list", nil, new([]proto.Session))
+		}()
+
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+
+		case <-time.After(15 * time.Second):
+			t.Fatalf("%s: the daemon answers nobody", name)
+		}
+	}
+}

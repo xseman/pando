@@ -155,7 +155,8 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 
 	write := func(b []byte) { _, _ = s.emu.Write(b) } // the emulator absorbs anything
 
-	go func() { _, _ = io.Copy(f, s.emu) }() // emulator replies + encoded keys -> app
+	go feed(f, s.emu)
+
 	go func() {
 		buf := make([]byte, 32*1024)
 
@@ -237,6 +238,36 @@ func (s *session) setMode(m ansi.Mode, on bool) {
 			s.mouse[int(d)] = on
 		case ansi.ModeMouseExtSgrPixel:
 			s.pixelMouse = on
+		}
+	}
+}
+
+// feed copies what the emulator has for the app, its replies and the keys
+// typed, to the app's terminal until the input pipe closes. It takes every
+// piece at once: who types holds s.mu, and would wait for an app that has
+// failed or reads nothing with the whole daemon behind it. What a full queue
+// has no room for is dropped.
+func feed(app io.Writer, emu io.Reader) {
+	typed := make(chan []byte, 1024)
+	defer close(typed)
+
+	go func() {
+		for b := range typed {
+			_, _ = app.Write(b) // an app that has ended takes nothing more
+		}
+	}()
+
+	buf := make([]byte, 32*1024)
+
+	for {
+		n, err := emu.Read(buf)
+		if err != nil {
+			return
+		}
+
+		select {
+		case typed <- bytes.Clone(buf[:n]):
+		default:
 		}
 	}
 }
