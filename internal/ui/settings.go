@@ -9,8 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/xseman/pando/internal/git"
 )
 
 // setting is one row of Settings: its section and group, its label (the
@@ -104,18 +102,6 @@ func settingsTable() []setting {
 				return m.toggleDiffFull()
 			},
 		},
-		{
-			section: "Source Control", group: "Commit messages", label: "Message agent", opts: append([]string{"auto"}, git.SuggestAgents...),
-			get:  func(m *Model) string { return cmp.Or(m.st.Settings.MsgAgent, "auto") },
-			set:  func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"commit_agent": v}) },
-			note: agentNote,
-		},
-		{
-			section: "Source Control", group: "Commit messages", label: "Message style", opts: []string{"conventional", "repository", "plain"},
-			get: func(m *Model) string { return cmp.Or(m.st.Settings.MsgStyle, "conventional") },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"commit_style": v}) },
-		},
-
 		checkbox("Editor", "Code", "Format on save", "format_on_save", func(m *Model) bool { return m.st.Settings.FmtSave }),
 		checkbox("Editor", "Code", "Diagnostics", "lsp_diagnostics", func(m *Model) bool { return m.st.Settings.Diags }),
 		checkbox("Editor", "View", "Breadcrumbs", "breadcrumbs", func(m *Model) bool { return m.st.Settings.Crumbs }),
@@ -192,19 +178,6 @@ func settingsTable() []setting {
 var switchAts = []int{80, 90, 95, 100}
 
 func switchHint(n int) string { return strconv.Itoa(n) + "%" }
-
-// agentNote is what a Message agent value stands for: the agent "auto"
-// picks, or that the one named is not installed.
-func agentNote(v string) string {
-	switch {
-	case v == "auto":
-		return cmp.Or(git.SuggestAgent(v), "none")
-	case !git.Installed(v):
-		return "missing"
-	}
-
-	return ""
-}
 
 // uploadLimits are the megabytes Settings cycles upload_limit through; 0 none.
 var uploadLimits = []int{0, 5, 10, 50, 100}
@@ -325,20 +298,6 @@ func newSettingsPage(m *Model) *settingsPage {
 
 // query is the search typed, "" for none.
 func (sp *settingsPage) query() string { return strings.TrimSpace(sp.q.Value()) }
-
-// openSetting shows the Settings box with the keyboard on the setting
-// labelled label.
-func (m *Model) openSetting(label string) tea.Cmd {
-	table := settingsTable()
-	i := slices.IndexFunc(table, func(s setting) bool { return s.label == label })
-	sp := newSettingsPage(m)
-	sp.sec = slices.Index(settingsSections(), table[i].section)
-	k := slices.IndexFunc(sp.rows(), func(r settingsRow) bool { return r.i == i })
-	sp.at = slices.Index(sp.settings(), k)
-	m.modal = &modal{form: sp, x: -1, mid: true}
-
-	return nil
-}
 
 // settingsRow is one row of a section: a group's heading or a setting (i
 // into the table), -1 for neither.

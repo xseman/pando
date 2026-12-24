@@ -12,9 +12,9 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// Text effects, after the message box's scramble. A name that changes morphs
-// into the new one through ASCII noise, a session or worktree that appears
-// decodes out of it and a session killed from here dissolves into it; a
+// Text effects. A name that changes morphs into the new one through ASCII
+// noise, a session or worktree that appears decodes out of it and a session
+// killed from here dissolves into it; a
 // session that starts waiting has a band of light cross its name, a count
 // rolls its digits like an odometer, and a label that stands for work in
 // progress shimmers. The band of light fades in and out over a gradient

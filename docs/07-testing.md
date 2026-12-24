@@ -69,7 +69,7 @@ color is the point.
 
 ## Fuzzing
 
-Targets: `parseStatus`, `pickLines`, `ConflictText`, `parseSuggestion`,
+Targets: `parseStatus`, `pickLines`, `ConflictText`,
 `parseBlame`, the merge message (`internal/git`); `parseSignature`
 (`internal/lsp`); `ecGlob`, `detectIndent`, `splitLoc`, `binaryCard`,
 `refine`, `foldRanges`, `parseUserDirs`, terminal links, `renderText`,

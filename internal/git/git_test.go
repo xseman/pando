@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -137,9 +136,6 @@ func must(t *testing.T, op string, err error) {
 
 func TestWorkflow(t *testing.T) {
 	root := repo(t)
-	if _, err := Suggest(root, SuggestOpts{}); err == nil {
-		t.Error("Suggest on a clean tree")
-	}
 
 	mustWrite(t, filepath.Join(root, "a", "b.txt"), "hi\n")
 	mustWrite(t, filepath.Join(root, ".gitignore"), "build/\n*.log\n")
@@ -1282,118 +1278,6 @@ func FuzzPickLines(f *testing.F) {
 			y, erry := pickLines(diff, side.c, side.d, !side.fromOld)
 			if x != y || (errx == nil) != (erry == nil) {
 				t.Fatalf("%s side: %q (%v) != %q (%v) for %q", side.what, x, errx, y, erry, diff)
-			}
-		}
-	})
-}
-
-func TestSuggestPrompt(t *testing.T) {
-	if p := suggestPrompt(SuggestOpts{}); !strings.Contains(p, "ONLY the subject line") || strings.Contains(p, "body") {
-		t.Errorf("subject prompt: %q", p)
-	}
-
-	p := suggestPrompt(SuggestOpts{Body: true, Style: "repository", Current: "wip", Avoid: "fix: x"})
-	for _, want := range []string{"Rewrite", "blank line and a body", "Recent commits", "Previous suggestion", "ONLY the message."} {
-		if !strings.Contains(p, want) {
-			t.Errorf("prompt lacks %q: %q", want, p)
-		}
-	}
-
-	for style, conventional := range map[string]bool{"": true, "conventional": true, "repository": false, "plain": false} {
-		if p := suggestPrompt(SuggestOpts{Style: style}); strings.Contains(p, "Conventional Commits") != conventional {
-			t.Errorf("style %q asks for Conventional Commits: %v", style, !conventional)
-		}
-	}
-
-	if p := suggestPrompt(SuggestOpts{Style: "plain"}); strings.Contains(p, "Recent commits") {
-		t.Errorf("a plain message looks at recent commits: %q", p)
-	}
-
-	in := suggestInput(SuggestOpts{Current: "wip\n"}, " \n", "+x\n")
-	if in != "Current message:\nwip\n\nDiff:\n+x\n" {
-		t.Errorf("input = %q", in)
-	}
-}
-
-// TestSuggestAgent runs a stand-in codex: the prompt its last argument, the
-// diff on stdin, its stdout the message. A repository with no commits has no
-// style to follow, so "repository" falls back on Conventional Commits.
-func TestSuggestAgent(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a shell script stands in for the agent")
-	}
-
-	bin := t.TempDir()
-	codex := filepath.Join(bin, "codex")
-	mustWrite(t, codex, "#!/bin/sh\nfor a; do last=$a; done\nprintf '%s' \"$last\" > \"$0.prompt\"\ncat > \"$0.stdin\"\necho '\"feat(b): add b\"'\n")
-	must(t, "chmod", os.Chmod(codex, 0o755))
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	saved := installed
-	installed = func() map[string]bool { return map[string]bool{"codex": true} }
-
-	t.Cleanup(func() { installed = saved })
-
-	root := repo(t)
-	mustWrite(t, filepath.Join(root, "b.txt"), "b\n")
-	mustGit(t, root, "add", "b.txt")
-
-	msg, err := Suggest(root, SuggestOpts{Style: "repository"})
-	if err != nil || msg != "feat(b): add b" {
-		t.Fatalf("Suggest = %q, %v", msg, err)
-	}
-
-	if p := mustRead(t, codex+".prompt"); !strings.Contains(p, "Conventional Commits") {
-		t.Errorf("no history, no Conventional Commits: %q", p)
-	}
-
-	if in := mustRead(t, codex+".stdin"); !strings.Contains(in, "Diff:\n") || !strings.Contains(in, "+b") {
-		t.Errorf("stdin = %q", in)
-	}
-
-	for agent, want := range map[string]string{"gemini": "gemini is not installed", "vim": `commit_agent "vim"`} {
-		if _, err := Suggest(root, SuggestOpts{Agent: agent}); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("Suggest with %s: %v", agent, err)
-		}
-	}
-}
-
-func TestParseSuggestion(t *testing.T) {
-	for _, c := range []struct {
-		out  string
-		body bool
-		want string
-	}{
-		{"\"fix: x\"\n", false, "fix: x"},
-		{"fix: x\n\nwhy  \nit is\n", false, "fix: x"},
-		{"fix: x\n\nwhy  \nit is\n", true, "fix: x\n\nwhy\nit is"},
-		{"```\nfeat: y\n\nbody\n```", true, "feat: y\n\nbody"},
-		{"```text\n`feat: y`\n```", false, "feat: y"},
-	} {
-		if got := parseSuggestion(c.out, c.body); got != c.want {
-			t.Errorf("parseSuggestion(%q, %v) = %q, want %q", c.out, c.body, got, c.want)
-		}
-	}
-}
-
-// FuzzParseSuggestion checks the message lands clean in the box: trimmed,
-// no trailing blanks on any line, one line unless a body was asked for.
-func FuzzParseSuggestion(f *testing.F) {
-	f.Add("fix: x\n\nbody  \n", true)
-	f.Add("```\n\"a\"\n```", false)
-	f.Fuzz(func(t *testing.T, out string, body bool) {
-		got := parseSuggestion(out, body)
-		if got != strings.TrimSpace(got) {
-			t.Fatalf("untrimmed %q", got)
-		}
-
-		if !body && strings.Contains(got, "\n") {
-			t.Fatalf("a subject with a newline: %q", got)
-		}
-
-		for _, l := range strings.Split(got, "\n") {
-			if l != strings.TrimRight(l, " \t") {
-				t.Fatalf("trailing blanks in %q", got)
 			}
 		}
 	})

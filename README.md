@@ -74,7 +74,7 @@ Projects → worktrees → sessions, one agent per branch. Sessions shows each o
 
 ### Review and commit in place
 
-VS Code's Source Control beside the session: diffs inline or side by side with word-level highlights, line-level staging, AI commit messages, GitLens-style history, merge conflicts with VS Code's accept actions.
+VS Code's Source Control beside the session: diffs inline or side by side with word-level highlights, line-level staging, GitLens-style history, merge conflicts with VS Code's accept actions.
 
 [Docs →](docs/usage.md#review-and-commit)
 
@@ -193,7 +193,6 @@ Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
 | ----------------------------------------------- | --------------- |
 | `rg`                                            | search          |
 | `gopls` or another language server              | the editor      |
-| `claude`, `codex`, `gemini` or `opencode`       | commit messages |
 | a Nerd Font; _Symbols Nerd Font Mono_ is enough | icons           |
 
 ## Quick start

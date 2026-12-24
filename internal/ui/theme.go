@@ -405,7 +405,6 @@ var (
 	icRemove     = glyph{"remove", "", "−", ""}
 	icDiscard    = glyph{"discard", "", "↶", ""}
 	icWorktree   = glyph{"repo-forked", "", "+⎇", ""}
-	icSparkle    = glyph{"star-full", "\ueb59", "✦", ""} // a codicon: one cell, where mdi's creation often draws two
 	icCheck      = glyph{"check", "", "✓", ""}
 	icChevron    = glyph{"chevron-down", "", "∨", ""}
 	icTwistyR    = glyph{"chevron-right (twistie)", "\ueab6", "▸", ""} // a folded tree node's, VS Code's twistie
@@ -459,7 +458,7 @@ var (
 	icMachines   = glyph{"remote-explorer", "\ueb3a", "Machines", "🖥"}
 	allGlyphs    = []glyph{
 		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
-		icAdd, icRemove, icDiscard, icWorktree, icSparkle, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
+		icAdd, icRemove, icDiscard, icWorktree, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
 		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icOptions, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
 		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icFlag, icRemote, icWrap, icBell, icBellDot, icUsage, icSort, icMachines,

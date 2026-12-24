@@ -984,12 +984,11 @@ func TestCommitMessageLines(t *testing.T) {
 	if !strings.Contains(out, "▏ fix") || !strings.Contains(out, "▏ body") || !strings.Contains(out, "▏ end") {
 		t.Fatalf("three lines drawn:\n%s", out)
 	}
-	// The ∨ stays in the top-right corner behind its ▏, against the edge;
-	// the lines under it run on.
+
 	top, w := m.bodyTop(viewGit)+rowIndex(&m.scm, rowMsg, m.ws), m.colRect(m.colOf(viewGit)).w
-	for i, want := range []string{" ▏" + icChevron.s() + "▕ ", "   ▕ ", "   ▕ "} {
-		if got := ansi.Strip(ansi.Cut(strings.Split(m.View().Content, "\n")[top+i], w-5, w)); got != want {
-			t.Fatalf("line %d ends %q, want %q", i, got, want)
+	for i := range 3 {
+		if got := ansi.Strip(ansi.Cut(strings.Split(m.View().Content, "\n")[top+i], w-5, w)); got != "   ▕ " {
+			t.Fatalf("line %d ends %q", i, got)
 		}
 	}
 
@@ -1140,132 +1139,6 @@ func TestCommitSplitHover(t *testing.T) {
 	}
 
 	checkWidths(t, m)
-}
-
-// TestSuggestHover raises the ∨ button under the mouse, and only there, up to
-// the box's edge; a click opens its menu, whose item generates the message.
-func TestSuggestHover(t *testing.T) {
-	m := gitModel(t)
-	top := m.bodyTop(viewGit) + rowIndex(&m.scm, rowMsg, m.ws)
-	rc := m.colRect(m.colOf(viewGit))
-	hot := bgParams(pal.keycapBg)
-	line := func() string { return strings.Split(m.View().Content, "\n")[top] }
-
-	m.Update(tea.MouseMotionMsg{X: rc.x + 5, Y: top})
-
-	if strings.Contains(line(), hot) {
-		t.Fatal("the button is raised with the mouse over the text")
-	}
-
-	m.Update(tea.MouseMotionMsg{X: rc.x + rc.w - 4, Y: top})
-
-	if !strings.Contains(line(), hot) {
-		t.Fatalf("the button is not raised under the mouse: %q", line())
-	}
-
-	if edge := ansi.Cut(line(), rc.w-2, rc.w-1); !strings.Contains(edge, hot) {
-		t.Fatalf("the raised button stops short of the edge: %q", edge)
-	}
-
-	checkWidths(t, m)
-	m.st.Settings.MsgAgent = "codex"
-	click(m, rc.x+rc.w-4, top, tea.MouseLeft)
-
-	labels := func() []string {
-		var out []string
-		for _, it := range m.modal.items {
-			out = append(out, it.label)
-		}
-
-		return out
-	}
-
-	if m.modal == nil || !slices.Equal(labels(), []string{"Generate Commit Message", "Generate with Description", "", "codex · conventional"}) {
-		t.Fatalf("the ∨ opens its menu: %v", labels())
-	}
-	// Rewrite shows with text in the box, Regenerate once a suggestion landed.
-	m.modal = nil
-	m.scm.input.SetValue("wip")
-	m.scm.last = &git.SuggestOpts{Body: true}
-	m.Update(scmMsg{root: m.ws, message: "feat: add x"})
-	click(m, rc.x+rc.w-4, top, tea.MouseLeft)
-
-	if got := labels(); len(got) != 6 || got[2] != "Rewrite Current Message" || got[3] != "Regenerate" {
-		t.Fatalf("with a message and a suggestion: %v", got)
-	}
-
-	// The last row opens Settings on Message agent; → under it changes the style.
-	choose(t, m, "codex · conventional")
-
-	sp := settingsBox(m)
-	if sp == nil {
-		t.Fatalf("the agent row opens %+v", m.modal)
-	}
-
-	if s, ok := sp.selected(); !ok || s.label != "Message agent" {
-		t.Fatalf("the agent row opens Settings on %+v", s)
-	}
-
-	if out := checkWidths(t, m); !strings.Contains(out, "Commit messages ─") || !strings.Contains(out, "❱ codex") {
-		t.Fatalf("no commit messages group:\n%s", out)
-	}
-
-	press(m, "down", "right")
-
-	if m.st.Settings.MsgStyle != "repository" {
-		t.Fatalf("→ on Message style: %q", m.st.Settings.MsgStyle)
-	}
-}
-
-// TestSuggestScramble is the message box while ✦ writes a message: ASCII
-// noise that settles into "Generating…", typing held off, the suggestion
-// decoding into the box, and the ticker stopping once it has.
-func TestSuggestScramble(t *testing.T) {
-	m := gitModel(t)
-	root := m.ws
-	m.st.Settings.Anim = true
-	press(m, "c")
-
-	m.scm.busy, m.scm.busyRoot, m.scm.frame = "suggesting", root, 0
-
-	out := ansi.Strip(checkWidths(t, m))
-	if strings.Contains(out, "Message (") || strings.Contains(out, "Generating") {
-		t.Fatalf("frame 0 is noise, not the placeholder or the phrase:\n%s", out)
-	}
-
-	for m.scm.frame < 31 { // every phrase holds settled at frame 31
-		m.Update(fxTickMsg{})
-	}
-
-	if out := ansi.Strip(checkWidths(t, m)); !strings.Contains(out, "Generating") {
-		t.Fatalf("frame %d settles on the phrase:\n%s", m.scm.frame, out)
-	}
-
-	press(m, "z")
-
-	if m.scm.input.Value() != "" {
-		t.Fatalf("typing while suggesting: %q", m.scm.input.Value())
-	}
-
-	m.Update(scmMsg{root: root, message: "feat: add z"})
-
-	if out := ansi.Strip(checkWidths(t, m)); strings.Contains(out, "feat: add z") || m.scm.input.Value() != "feat: add z" {
-		t.Fatalf("the suggestion decodes in, value %q:\n%s", m.scm.input.Value(), out)
-	}
-
-	for i := 0; ; i++ {
-		if _, cmd := m.Update(fxTickMsg{}); cmd == nil {
-			break
-		}
-
-		if i == 100 {
-			t.Fatal("the ticker runs on after the suggestion landed")
-		}
-	}
-
-	if out := ansi.Strip(checkWidths(t, m)); !strings.Contains(out, "feat: add z") {
-		t.Fatalf("the suggestion shows:\n%s", out)
-	}
 }
 
 // TestGitActionButton is VS Code's SCM action button: Commit while there is
@@ -2056,14 +1929,14 @@ func TestStatusAndDialogHover(t *testing.T) {
 }
 
 // TestCommitButtonBusy keeps the Commit button as it is while other work
-// runs in its repository, staging or a message being written; its own work
-// shimmers in its place.
+// runs in its repository, staging or switching; its own work shimmers in
+// its place.
 func TestCommitButtonBusy(t *testing.T) {
 	m := gitModel(t)
 	root, w := m.scm.root(), m.colRect(0).w
 	idle := m.scm.commitRow(m, root, w, false, -1, "")
 
-	for _, label := range []string{"staging", "suggesting", "switching"} {
+	for _, label := range []string{"staging", "switching"} {
 		m.scm.busy, m.scm.busyRoot = label, root
 		if got := m.scm.commitRow(m, root, w, false, -1, ""); got != idle {
 			t.Fatalf("%s changes the button: %q, want %q", label, ansi.Strip(got), ansi.Strip(idle))

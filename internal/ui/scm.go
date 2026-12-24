@@ -81,9 +81,7 @@ type scmView struct {
 	tops     map[string]int // scroll offset per pane, "" = changes
 	busy     string
 	busyRoot string
-	frame    int               // frames the busy work has run: the scramble while ✦ writes a message, the shimmer of the button
-	last     *git.SuggestOpts  // the last suggestion's request, for Regenerate
-	lastMsg  string            // and what it came back with
+	frame    int               // frames the busy work has run: the shimmer of the button
 	past     []string          // the draft, then the commit messages ↑ walks back through
 	tip      tipMsg            // the drawer commit under the mouse, with its message once loaded
 	cmp      cmpMsg            // what the Compare drawer compares, and the files that differ
@@ -125,7 +123,6 @@ type scmMsg struct {
 	err        error
 	clear      bool
 	publish    bool   // a commit was to sync but the branch has no upstream: publish it
-	message    string // suggestion to put in the input
 	worktree   string // a checkout found the branch in this worktree: open it
 	menu       *modal // a question it leaves, as deleting a branch not fully merged
 }
@@ -206,7 +203,6 @@ func (s *scmView) reset() {
 	s.repos, s.status, s.repo = nil, map[string]git.Status{}, 0
 	s.closed, s.drawers, s.tops = map[string]bool{}, map[string][]string{}, map[string]int{}
 	s.rows, s.heads, s.sel, s.draft, s.history = nil, nil, -1, "", ""
-	s.last, s.lastMsg = nil, ""
 	s.input.Reset()
 	s.input.Blur()
 }
@@ -341,8 +337,6 @@ func (s *scmView) setRepo(m *Model, root string) tea.Cmd {
 			s.repo = i
 		}
 	}
-
-	s.last, s.lastMsg = nil, "" // Regenerate belongs to the repository it wrote for
 
 	s.drawers, s.history, s.cmp, s.cmpSel = map[string][]string{}, "", cmpMsg{}, ""
 	for k := range s.tops {
@@ -1348,14 +1342,6 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 
 		var box anim
 
-		if msg.message != "" && msg.root == s.root() {
-			s.lastMsg = msg.message
-			s.input.SetValue(msg.message)
-			s.input.CursorEnd()
-
-			box = anim{kind: fxMorph, to: msg.message}
-		}
-
 		if msg.clear && msg.root == s.root() {
 			first, _, _ := strings.Cut(s.input.View(), "\n") // what the box showed
 			box = anim{kind: fxMorph, from: strings.TrimRight(ansi.Strip(first), " ")}
@@ -1363,14 +1349,9 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 			s.faint = s.input.Value() == ""
 
 			s.input.Reset()
-			s.last, s.lastMsg = nil, ""
 		}
 
 		s.fit(m)
-
-		if box.to != "" { // the last line starts two frames a line after the first
-			box.dur = fxNoise + fxSpread + fxJitter + 2*s.input.Height()
-		}
 
 		m.fx.run("box:"+msg.root, box)
 
@@ -1516,7 +1497,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 	r := s.rows[i]
 	switch r.kind {
 	case rowMsg:
-		return s.messageRow(m, r.root, r.line, w, hovered)
+		return s.messageRow(m, r.root, r.line, w)
 	case rowGap, rowCommit:
 		b := s.buttonOf(i)
 		if b < 0 {
@@ -1695,28 +1676,13 @@ func (s *scmView) frameRow(i, w int) string {
 }
 
 // messageRow is line of a repository's message box like VS Code's input:
-// a tinted field between thin edges, inset one column, with the ∨ of
-// suggestMenu at the right end of its first line behind a ▏, split off like
-// the Commit button's, and raised under the mouse like the rows' hover
-// buttons. The ▏ draws on its cell's left edge, so the raised button starts
-// at the line, not half a cell past it as it would behind a │.
-func (s *scmView) messageRow(m *Model, root string, line, w int, hovered bool) string {
+// a tinted field between thin edges, inset one column.
+func (s *scmView) messageRow(m *Model, root string, line, w int) string {
 	active := root == s.root()
 	box := lipgloss.NewStyle().Background(pal.inputBg)
 	edge := s.edge(root).Background(pal.inputBg)
 
-	suggesting := s.busy == "suggesting" && s.busyRoot == root
-
-	sparkle := icChevron.s() // the ∨ opens suggestMenu
-	if suggesting {
-		sparkle = []string{"✦", "✧", "·", "✧"}[s.frame/3%4] // the star twinkles
-	}
-
-	if line > 0 {
-		sparkle = blank(ansi.StringWidth(sparkle))
-	}
-
-	field := w - 7 - ansi.StringWidth(sparkle) // the text gets a space before it
+	field := w - 6 // the text gets a space either side
 	if field < 1 {
 		return blank(w)
 	}
@@ -1726,11 +1692,6 @@ func (s *scmView) messageRow(m *Model, root string, line, w int, hovered bool) s
 	var text string
 
 	switch {
-	case suggesting && line == 0 && !m.fx.on:
-		text = fg(pal.accent).Background(pal.inputBg).Bold(true).Render(suggestPhrase(field))
-	case suggesting && line == 0:
-		text = scramble(suggestPhrase(field), s.frame, box)
-	case suggesting:
 	case active:
 		s.styleInput(m.dark)
 		s.input.Placeholder = commitPlaceholder(st, field)
@@ -1741,7 +1702,7 @@ func (s *scmView) messageRow(m *Model, root string, line, w int, hovered bool) s
 			text = realCaret(lines[line])
 		}
 
-		if fx := s.boxFx(m, root, line, lines, box); fx != "" {
+		if fx := s.boxFx(m, root, line, box); fx != "" {
 			text = fx
 		}
 
@@ -1763,100 +1724,26 @@ func (s *scmView) messageRow(m *Model, root string, line, w int, hovered bool) s
 		text = ansi.Truncate(text, field, "")
 	}
 
-	btn, sep, end := box, edge, edge
-	if mx := m.mouseCol(viewGit); hovered && line == 0 && !suggesting && mx >= w-4 && mx < w-1 { // click's hit box
-		// The raised button runs into the edge: ▕ only draws the cell's right
-		// sliver, so its own background would leave a gap before the border.
-		btn, sep, end = keycapHot(), sep.Background(pal.keycapBg), end.Background(pal.keycapBg)
-		m.tip = "Generate Commit Message…"
-	}
-
-	bar := sep.Render("▏") // splits the ∨ off as the Commit button does
-	if line > 0 {
-		bar = box.Render(" ")
-	}
-
-	return " " + edge.Render("▏") + box.Render(" ") + text + box.Render(" ") + bar + btn.Render(sparkle) + end.Render("▕") + " "
+	return " " + edge.Render("▏") + box.Render(" ") + text + box.Render(" ") + edge.Render("▕") + " "
 }
 
-// boxFx is line of root's message box while an effect runs on it: a
-// suggestion decoding out of noise a line after another, as the box wraps
-// it, or the committed message dissolving from its first line. "" when none
-// runs.
-func (s *scmView) boxFx(m *Model, root string, line int, lines []string, box lipgloss.Style) string {
+// boxFx is line of root's message box while the committed message dissolves
+// from its first line. "" when nothing runs.
+func (s *scmView) boxFx(m *Model, root string, line int, box lipgloss.Style) string {
 	a, t, ok := m.fx.at("box:" + root)
-	if !ok {
+	if !ok || line > 0 {
 		return ""
 	}
 
-	var from, to string
-
-	switch {
-	case a.to != "" && line < len(lines):
-		to, t = strings.TrimRight(ansi.Strip(lines[line]), " "), t-2*line
-	case a.to == "" && line == 0:
-		from = a.from
-
-		if s.faint {
-			box = box.Foreground(pal.descFg) // the placeholder's, as inputStyles paints it
-		}
-
-	default:
-		return ""
+	if s.faint {
+		box = box.Foreground(pal.descFg) // the placeholder's, as inputStyles paints it
 	}
 
-	return paintSegs(m.fx.cellSegs(morphCells(from, to, t), box, lit(box)))
+	return paintSegs(m.fx.cellSegs(morphCells(a.from, "", t), box, lit(box)))
 }
 
-// suggestPhrase is what the scramble settles on, the longest that fits.
-func suggestPhrase(width int) string {
-	for _, t := range []string{"Generating commit message", "Generating message", "Generating", "…"} {
-		if ansi.StringWidth(t) <= width {
-			return t
-		}
-	}
-
-	return ""
-}
-
-// scrambleGlyphs is the noise a scrambled character cycles through.
+// scrambleGlyphs is the noise a changing text cycles through.
 const scrambleGlyphs = `!#$%&*+-/<=>?@[\]^_{|}~01`
-
-// scramble renders phrase p frames into mixing it out of ASCII noise once:
-// characters settle one by one (each a few frames off its neighbour), then
-// the phrase holds with dots counting up. Settled characters take the
-// accent, noise stays faint.
-func scramble(phrase string, p int, box lipgloss.Style) string {
-	rs := []rune(phrase)
-	n := len(rs)
-
-	const jitter = 6
-
-	on := fg(pal.accent).Background(pal.inputBg).Bold(true)
-	off := dim.Background(pal.inputBg)
-
-	var b strings.Builder
-
-	for i, r := range rs {
-		at := i + fxHash(i, 0)%jitter
-		settled := p >= at
-
-		switch {
-		case settled:
-			b.WriteString(on.Render(string(r)))
-		case r == ' ' && fxHash(i, p)%3 == 0: // gaps keep the noise from reading as one word
-			b.WriteString(box.Render(" "))
-		default:
-			b.WriteString(off.Render(string(scrambleGlyphs[fxHash(i, p)%len(scrambleGlyphs)])))
-		}
-	}
-
-	if p >= n+jitter {
-		b.WriteString(on.Render(strings.Repeat(".", (p-n-jitter)/6%4)))
-	}
-
-	return b.String()
-}
 
 // Actions of the button under the message box, VS Code's SCM action button.
 const (
@@ -2117,64 +2004,12 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 	})
 }
 
-// suggestMenu is the message box's ∨: ways to have an agent write the
-// message. Rewrite needs text in the box, Regenerate a suggestion to redo;
-// the last row names the agent and the style Settings pick, and opens them.
-func (s *scmView) suggestMenu(m *Model, x, y int) {
-	with := func(o git.SuggestOpts) func(*Model) tea.Cmd {
-		return func(m *Model) tea.Cmd { return s.suggestWith(m, o) }
-	}
-
-	items := []item{
-		{label: "Generate Commit Message", hint: "A", run: s.suggest},
-		{label: "Generate with Description", run: with(git.SuggestOpts{Body: true})},
-	}
-
-	if cur := strings.TrimSpace(s.input.Value()); cur != "" {
-		items = append(items, item{label: "Rewrite Current Message", run: with(git.SuggestOpts{Current: cur, Body: strings.Contains(cur, "\n")})})
-	}
-
-	if s.last != nil && s.lastMsg != "" {
-		o := *s.last
-		o.Avoid = s.lastMsg
-		items = append(items, item{label: "Regenerate", run: with(o)})
-	}
-
-	agent := cmp.Or(git.SuggestAgent(m.st.Settings.MsgAgent), "no agent")
-	style := cmp.Or(m.st.Settings.MsgStyle, "conventional")
-	items = append(items, item{sep: true}, item{label: agent + " · " + style, hint: "›", run: func(m *Model) tea.Cmd { return m.openSetting("Message agent") }})
-
-	m.modal = newMenu("", x, y, items...)
-}
-
 // commitMenu opens the Commit button's ∨ menu at x, y.
 func (s *scmView) commitMenu(m *Model, x, y int) {
 	m.modal = newMenu("", x, y,
 		item{label: "Commit", hint: "C", run: s.commit},
 		item{label: "Commit & Sync", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }},
 		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }})
-}
-
-// suggest asks the agent for a subject line.
-func (s *scmView) suggest(m *Model) tea.Cmd { return s.suggestWith(m, git.SuggestOpts{}) }
-
-// suggestWith asks the agent commit_agent picks for a message shaped by o in
-// the commit_style; the box scrambles until it lands.
-func (s *scmView) suggestWith(m *Model, o git.SuggestOpts) tea.Cmd {
-	o.Agent, o.Style = m.st.Settings.MsgAgent, m.st.Settings.MsgStyle
-
-	cmd := s.run(s.root(), "suggesting", func(root string) scmMsg {
-		msg, err := git.Suggest(root, o)
-		return scmMsg{message: msg, err: err}
-	})
-	if cmd == nil {
-		return nil
-	}
-
-	o.Avoid = "" // Regenerate sets its own
-	s.last, s.lastMsg = &o, ""
-
-	return cmd
 }
 
 // sync pulls and pushes; a branch without an upstream is published instead,
@@ -2337,10 +2172,6 @@ func (s *scmView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return setClipboard(text, fmt.Sprintf("copied %d characters", utf8.RuneCountInString(text)))
 	}
 
-	if s.busy == "suggesting" && s.busyRoot == s.root() {
-		return nil // the suggestion replaces the box: typing now would be lost unseen
-	}
-
 	li := s.input.LineInfo()
 
 	switch {
@@ -2432,8 +2263,6 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return s.focusMessage(m)
 	case "C":
 		return s.commit(m)
-	case "A":
-		return s.suggest(m)
 	case "S":
 		return s.sync(m)
 	case "r":
@@ -3208,8 +3037,7 @@ func (s *scmView) items(m *Model) []item {
 
 	group(item{label: "Commit", hint: "C", run: s.commit},
 		item{label: "Commit & Sync", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }},
-		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
-		item{label: icSparkle.text + " Suggest Message", hint: "A", run: s.suggest})
+		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }})
 	group(item{label: "Stage All", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
 		item{label: "Unstage All", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
 		item{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
@@ -3380,13 +3208,9 @@ func (s *scmView) click(m *Model, i, x, w int, mo tea.Mouse) tea.Cmd {
 
 	case rowMsg:
 		cmd := s.setRepo(m, r.root)
-		if r.line == 0 && x >= w-4 && x < w-1 {
-			s.suggestMenu(m, mo.X, mo.Y)
-			return cmd
-		}
 		// A press places the cursor and starts a selection a drag extends;
 		// the text starts after " ▏ ".
-		if mo.Button == tea.MouseLeft && s.busy != "suggesting" {
+		if mo.Button == tea.MouseLeft {
 			s.input.BeginSelection(x-3, r.line)
 			m.drag = &drag{kind: dragMsgSel, x0: mo.X - x + 3, y0: mo.Y - r.line}
 		}

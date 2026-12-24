@@ -294,7 +294,7 @@ func TestCommitDissolvesPlaceholder(t *testing.T) {
 	checkWidths(t, m)
 	m.Update(scmMsg{root: m.ws, text: "merge continued", clear: true}) // nothing typed: the placeholder goes
 
-	if out := m.scm.boxFx(m, m.ws, 0, nil, lipgloss.NewStyle()); !strings.Contains(out, fgParams(pal.descFg)) {
+	if out := m.scm.boxFx(m, m.ws, 0, lipgloss.NewStyle()); !strings.Contains(out, fgParams(pal.descFg)) {
 		t.Fatalf("dissolving in %q", out)
 	}
 }

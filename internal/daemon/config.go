@@ -45,7 +45,7 @@ func defaultConfig() config {
 	return config{
 		Settings: proto.Settings{
 			Hidden: true, Icons: "ascii", Width: 40, WidthR: 32, GitDeco: true, GitTree: true, Crumbs: true, Reveal: true,
-			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, MsgAgent: "auto", MsgStyle: "conventional", QuickView: "name",
+			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, QuickView: "name",
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
 			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
@@ -84,11 +84,16 @@ func loadConfig(path string) (config, error) {
 	}
 
 	for _, k := range md.Undecoded() {
-		// session_position went with the session's column, vim_mode,
-		// activity_bar and [databases] with their features: a config from
-		// before still has them. left and right decode themselves (Columns),
-		// so toml counts their keys as undecoded.
-		if !slices.Contains([]string{"session_position", "vim_mode", "activity_bar"}, k.String()) && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
+		// These and [databases] went with their features: a config from before
+		// still has them. left and right decode themselves (Columns), so toml
+		// counts their keys as undecoded.
+		if !slices.Contains([]string{
+			"activity_bar",
+			"commit_agent",
+			"commit_style",
+			"session_position",
+			"vim_mode",
+		}, k.String()) && k[0] != "databases" && k[0] != "left" && k[0] != "right" {
 			fmt.Fprintf(os.Stderr, "%s: unknown key %s\n", path, k)
 		}
 	}
@@ -207,10 +212,6 @@ func (c *config) encode() []byte {
 	kv("Quick open (ctrl+p) lists a file by its \"path\", its \"name\" before its folder, or in a \"tree\"\nof folders (in its Files tab). ctrl+t in it switches.", "quick_open_view", s.QuickView)
 	kv("Source Control history drawers to show: Graph, Commits, File History, Branches,\nWorktrees, Remotes, Stashes, Tags.", "git_drawers", list(s.Drawers))
 	kv("Fold those drawers into one Tools row.", "git_drawers_folded", s.GitFold)
-	kv("The agent that writes a commit message (A, or the message box's menu): \"auto\", the first\n"+
-		"installed of \"claude\", \"codex\", \"gemini\" and \"opencode\", or one of them.", "commit_agent", s.MsgAgent)
-	kv("Its style: \"conventional\" (Conventional Commits, worded as the repository's recent\n"+
-		"subjects), \"repository\" (whatever convention those follow) or \"plain\" (an imperative subject).", "commit_style", s.MsgStyle)
 	kv("Frame each panel with a titled border.", "panel_borders", s.Borders)
 	kv("Default widths of left and right sidebar columns without their own width.", "width", s.Width)
 	kv("", "width_right", s.WidthR)

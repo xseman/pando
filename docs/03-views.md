@@ -92,7 +92,7 @@ Show Hidden Files and Sort by Type / Name (`explorer_sort`) added.
 ```text
  SOURCE CONTROL                repo · main
  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   input boxes framed in input_border
- ▏Message (⏎ to commit on "main")       ▏∨▕   message box, ∨ suggest menu
+ ▏Message (⏎ to commit on "main")         ▕   message box
  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔   accent while focused
                ✓ Commit                 ▏∨    action button
  ▾ Merge Changes                       [1]   only while conflicts exist
@@ -132,10 +132,7 @@ A Commit with nothing staged is muted too, and a click on it does nothing.
 - Publish (`git.Publish`): one remote pushes, several open a picker, none
   offers _Publish to GitHub_ via `gh`.
 - During a merge or cherry-pick an empty box commits `MERGE_MSG`.
-- The box grows to `maxMsgLines` (10). The `∨` opens `suggestMenu`
-  (`git.SuggestOpts`): Generate Commit Message (`A`) and variants, then a row
-  naming `commit_agent` and `commit_style` that opens them in Settings; while
-  the agent writes, the box draws `scramble`.
+- The box grows to `maxMsgLines` (10).
 - `↑` on the box's top line walks back through `git.Messages`, the draft
   first in `scmView.past`; `↓` on the bottom line walks forward to it.
 - Drawers (`Graph`, `Commits`, `File History`, `Compare`, `Branches`,
@@ -713,7 +710,7 @@ effect keyed by its subject (`sess:ID`, `ws:PATH`); drawing asks `fx.text` or
 | Effect   | On                                                    |
 | -------- | ----------------------------------------------------- |
 | morph    | session renamed, branch switched, update version      |
-| decode   | new session or worktree, a flash, a commit suggestion |
+| decode   | new session or worktree, a flash                       |
 | dissolve | message committed                                     |
 | sweep    | session starts waiting or finishes                    |
 | roll     | counts: changes, ahead/behind, results, sessions      |
