@@ -1582,9 +1582,14 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "enter", "space":
 		return s.activate(m, r, false)
-	case "o":
+	case "o": // into the diff, as ⏎ in Explorer goes into the file
 		if r != nil && r.kind == rowFile {
-			return m.openDiff(r.root, r.entry, true)
+			cmd := m.openDiff(r.root, r.entry, true)
+			if m.showsPreview() {
+				m.focus = onMain
+			}
+
+			return cmd
 		}
 
 	case "B":

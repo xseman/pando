@@ -206,6 +206,19 @@ func TestEscLeavesFile(t *testing.T) {
 	}
 }
 
+// TestDiffKeyEnters: o on a changed file goes into its diff, where the line
+// keys work at once.
+func TestDiffKeyEnters(t *testing.T) {
+	m := gitModel(t)
+	m.scm.sel = rowIndex(&m.scm, rowFile, "")
+
+	press(m, "o")
+
+	if m.pv.kind != pvDiff || m.focus != onMain {
+		t.Fatalf("o: %q in front, focus %d", m.pv.kind, m.focus)
+	}
+}
+
 // TestWordMoves is VS Code's ctrl+← and ctrl+→ in an editor: past the
 // blanks, then over one run of word characters or of punctuation, and over
 // a line break at the ends; with shift they select.
