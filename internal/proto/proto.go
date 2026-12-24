@@ -96,18 +96,13 @@ type Settings struct {
 	GroupHov  bool                `json:"group_hover" toml:"group_hover"`             // in a split, the editor group under the pointer is framed thin
 	SoundDone string              `json:"sound_done" toml:"sound_done"`               // the files played, "" for the terminal bell
 	SoundReq  string              `json:"sound_request" toml:"sound_request"`
-	SpSort    string              `json:"spaces_sort" toml:"spaces_sort"`                 // sessions by "created" or "updated"
-	SpGroup   string              `json:"spaces_group" toml:"spaces_group"`               // Sessions rows: "workspace" (the project tree), "project" (a project's sessions in one list), "time" (Today, Yesterday, …) or "state" (Blocked, Working, …)
-	SpProj    string              `json:"spaces_project_sort" toml:"spaces_project_sort"` // Sessions projects in their "manual" order or by "updated" (their sessions' last output)
-	SpHide    []string            `json:"spaces_hide" toml:"spaces_hide"`                 // session states Sessions leaves out: blocked, limit, running, done, flag, watch, idle, asleep, exited
-	Sleep     int                 `json:"sleep_after" toml:"sleep_after"`                 // minutes an idle session goes unused before it is put to sleep; 0 never
+	Sleep     int                 `json:"sleep_after" toml:"sleep_after"` // minutes an idle session goes unused before it is put to sleep; 0 never
 	// Profiles is per agent preset what a new session of it can run with:
 	// profile name to KEY=VALUE, such as CLAUDE_CONFIG_DIR=~/.claude-work.
 	Profiles map[string]map[string][]string `json:"profiles" toml:"profiles"`
 	Usage    bool                           `json:"usage" toml:"usage"`                         // ask each agent's service for its plan limits, with the sign-in its CLI keeps
 	Switch   string                         `json:"profile_switch" toml:"profile_switch"`       // the active profile over profile_switch_at: "off" | "notify" (offer one with room) | "auto" (new sessions start on it)
 	SwitchAt int                            `json:"profile_switch_at" toml:"profile_switch_at"` // percent used of its fullest limit, 50 to 100
-	Initial  bool                           `json:"profile_initial" toml:"profile_initial"`     // a session's row in Sessions names its profile by its first letter only
 	// Hosts are other machines whose daemons this one follows, by the name
 	// ssh knows them by: their sessions list as host:id, their worktrees as
 	// host:/path, and session.host moves a session between the machines.

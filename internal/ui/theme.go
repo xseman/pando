@@ -427,7 +427,6 @@ var (
 	icRegex      = glyph{"regex", "\ueb38", ".*"}
 	icEllipsis   = glyph{"ellipsis", "\uea7c", "⋯"}
 	icClearAll   = glyph{"clear-all", "\ueabf", "✕"}
-	icOptions    = glyph{"settings", "\ueb52", "☰"} // VS Code's view options: sliders, not the gear
 	icPreview    = glyph{"open-preview", "\ueb28", "md"}
 	icSource     = glyph{"go-to-file", "\uea94", "src"}
 	icPrevRev    = glyph{"arrow-left", "\uea9b", "←"}
@@ -454,7 +453,7 @@ var (
 	allGlyphs    = []glyph{
 		icFiles, icGit, icSpaces, icGear, icNewFile, icNewDir, icRefresh, icCollapse, icTree, icList,
 		icAdd, icRemove, icDiscard, icWorktree, icCheck, icChevron, icTwistyR, icTwistyD, icClose, icMax, icSideL, icSideR, icRestore, icBranch, icPublish, icSync, icError, icWarning, icSplit, icSplitAll, icInline, icUnfold, icFold,
-		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icOptions, icPreview, icSource,
+		icSearch, icCase, icWord, icRegex, icEllipsis, icClearAll, icPreview, icSource,
 		icPrevRev, icNextRev, icUp, icDown, icHistory, icTag, icDetach, icReplace, icPreserve, icReplaceAll, icTerminal, icDot,
 		icMainWt, icLinkedWt, icResume, icPin, icPinned, icProfile, icFlag, icRemote, icWrap, icBell, icBellDot, icUsage, icMachines,
 	}

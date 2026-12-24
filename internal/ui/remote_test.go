@@ -22,7 +22,7 @@ import (
 )
 
 // TestHostSessions: a host's projects list among this machine's, marked
-// with the host, a project of the same place too; grouped by Time a host's session says where it runs. Its menu moves or
+// with the host, a project of the same place too. Its menu moves or
 // copies it back here, as a session here goes to a host reached.
 func TestHostSessions(t *testing.T) {
 	m := testModelSized(t, 120, 30)
@@ -38,7 +38,7 @@ func TestHostSessions(t *testing.T) {
 	m.sessions = append(m.sessions,
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r1", Name: "remote-one", Workspace: "box:/home/b/wt/feat", Agent: "codex"}, Status: "idle"},
 		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r2", Name: "remote-two", Workspace: "box:/srv/tool", Agent: "codex"}, Status: "idle"})
-	m.wss = append(m.wss, proto.Workspace{Path: "/srv/idle", Project: "/srv/idle", Branch: "main", Main: true}) // under Other Projects
+	m.wss = append(m.wss, proto.Workspace{Path: "/srv/idle", Project: "/srv/idle", Branch: "main", Main: true}) // under the caption
 	m.st.Projects = append(m.st.Projects, "/srv/idle")
 	m.sessions[0].Name = "local-one"
 	m.showView(viewAgents)
@@ -73,7 +73,7 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("the first button is drawn apart from where it is hit, x %d: %q", acts[0].x, line)
 	}
 
-	if lineOf("remote-one") > lineOf(strings.ToLower(bareHead)) || lineOf("remote-two") > lineOf(strings.ToLower(bareHead)) || strings.Contains(out, thisMachine) {
+	if strings.Contains(out, thisMachine) {
 		t.Fatalf("a host's sessions are not among this machine's, on top:\n%s", out)
 	}
 
@@ -90,25 +90,6 @@ func TestHostSessions(t *testing.T) {
 
 	if r := m.ag.selected(m); r == nil || r.ws.Path != "box:/srv/idle" {
 		t.Fatalf("a switch to a host's project with no session selects %+v", r)
-	}
-
-	m.st.Settings.SpGroup = "time"
-	out = checkWidths(t, m)
-
-	if line := strings.Split(out, "\n")[lineOf("remote-one")]; !strings.Contains(line, "@ box") {
-		t.Fatalf("grouped by Time a host's session is not marked: %q", line)
-	}
-
-	if line := strings.Split(out, "\n")[lineOf("local-one")]; strings.Contains(line, "box") {
-		t.Fatalf("a session here is marked: %q", line)
-	}
-
-	m.wss[slices.IndexFunc(m.wss, func(w proto.Workspace) bool { return w.Path == "box:/home/b/wt/feat" })].Branch = "feat-a-branch-long-enough-to-crowd-the-row"
-	m.st.Settings.Width = 46
-	out = checkWidths(t, m)
-
-	if line := strings.Split(out, "\n")[lineOf("remote-one")]; !strings.Contains(line, "@ box") {
-		t.Fatalf("a long branch crowds out the session's name or its host: %q", line)
 	}
 
 	menuOf := func(id string) []string {

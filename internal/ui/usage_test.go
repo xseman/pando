@@ -548,19 +548,13 @@ func TestProfileShown(t *testing.T) {
 		t.Fatalf("the heading's profile ends at %d, the session's at %d", a, b)
 	}
 
-	// profile_initial, or a column a whole profile would leave a name too
-	// little room in, puts its first letter there.
-	m.st.Settings.Initial = true
-
-	if l := line("other"); !strings.Contains(l, " d ") || strings.Contains(l, "default") {
-		t.Fatalf("profile_initial does not cut the profile to a letter: %q", l)
-	}
-
-	m.st.Settings.Initial, m.st.Settings.WidthR = false, 32
+	// A column a profile would leave a name too little room in goes without
+	// it: the tip says it.
+	m.st.Settings.WidthR = 32
 	m.resize()
 
-	if l := line("other"); !strings.Contains(l, " d ") || strings.Contains(l, "default") {
-		t.Fatalf("a narrow column keeps the whole profile: %q", l)
+	if l := line("other"); strings.Contains(l, " d ") || strings.Contains(l, "default") {
+		t.Fatalf("a narrow column keeps the profile: %q", l)
 	}
 
 	s = &m.sessions[0]

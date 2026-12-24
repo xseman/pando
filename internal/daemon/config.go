@@ -47,7 +47,7 @@ func defaultConfig() config {
 			Hidden: true, Icons: "ascii", Width: 40, WidthR: 32, GitDeco: true, GitTree: true, Crumbs: true, Reveal: true,
 			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, QuickView: "name",
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
-			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
+			ExSort: "name",
 			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95,
 			Right: proto.Columns{{Views: []string{"agents"}}},
@@ -96,7 +96,12 @@ func loadConfig(path string) (config, error) {
 			"git_drawers_folded",
 			"git_panes",
 			"nerd_font_offer",
+			"profile_initial",
 			"session_position",
+			"spaces_group",
+			"spaces_hide",
+			"spaces_project_sort",
+			"spaces_sort",
 			"usage_sort",
 			"vim_mode",
 		}, k[0]) && k[0] != "left" && k[0] != "right" {
@@ -270,16 +275,9 @@ func (c *config) encode() []byte {
 	kv("A session that waits for an answer, finished unseen or ended with an error: \"tint\"\n"+
 		"its tab, and color its status in Sessions, in its symbol's color and pulse until it is clicked\n"+
 		"(colors blocked_bg, done_bg and their _soft_bg), \"steady\" to tint without the pulse, or \"off\".", "session_highlight", s.SessHi)
-	kv("Sessions view: sessions sorted by \"created\" or \"updated\" (last input or change of state),\n"+
-		"grouped by \"workspace\" (project and worktree) or \"time\" (Today, Yesterday, …), and\n"+
-		"the states left out: blocked, running, done, flag, watch, idle, asleep, exited.", "spaces_sort", s.SpSort)
-	kv("", "spaces_group", s.SpGroup)
-	kv("", "spaces_hide", list(s.SpHide))
 	kv("Put an agent's session to sleep once it has been idle and unused - nobody typed into it,\n"+
 		"looked at it or saw it change - for this many minutes: its process, and a claude's background\n"+
 		"job, stop to free their memory; opening it brings the agent back. 0: never.", "sleep_after", s.Sleep)
-	kv("Sessions view: projects in their \"manual\" order (drag, alt+up/down) or by \"updated\",\n"+
-		"the one whose sessions changed last first.", "spaces_project_sort", s.SpProj)
 	kv("Ask each agent's service for its plan limits, shown in Sessions' Usage tab and the status\n"+
 		"bar: claude's with the sign-in each profile's Claude Code keeps, codex's through its own\n"+
 		"app-server. Nothing is asked while it is off.", "usage", s.Usage)
@@ -287,7 +285,6 @@ func (c *config) encode() []byte {
 		"limit (50 to 100): \"notify\" offers the profile with the most room, \"auto\" makes it the one\n"+
 		"new sessions start with, \"off\" does neither. Running sessions stay where they are.", "profile_switch", s.Switch)
 	kv("", "profile_switch_at", s.SwitchAt)
-	kv("A session's profile in Sessions by its first letter only; its tip names it whole.", "profile_initial", s.Initial)
 	kv("Other machines whose pando this one follows, by the name ssh knows them by (~/.ssh/config,\n"+
 		"Tailscale), e.g. [\"beast\"]: their sessions list beside this machine's, marked with the\n"+
 		"machine, and a session moves between them with its worktree and its claude conversation.\n"+

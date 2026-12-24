@@ -166,7 +166,6 @@ type Model struct {
 	up          *upload // the drop on its way to a host
 	msgAt       time.Time
 	soundAt     time.Time         // when the last sound cue played
-	reconnAt    time.Time         // when the daemon came back: the agents it resumed start out running
 	seen        map[string]string // session to the state it was last clicked or shown in
 	blinkOn     bool              // a pulsing tint is at its full shade
 	blinking    bool              // its ticker runs
@@ -2053,7 +2052,6 @@ func (m *Model) headerActions(s int, v view, w int) []titleAction {
 		add(icWorktree, "New Worktree…  w", func(m *Model) tea.Cmd { return m.ag.newWorktree(m, m.ag.selected(m)) })
 		add(icFind, "Search  ^f", func(m *Model) tea.Cmd { return m.startFilter(viewAgents) })
 		add(icRefresh, "Refresh  r", func(*Model) tea.Cmd { return tea.Batch(loadState(), loadWorkspaces(), loadSessions()) })
-		add(icOptions, "View Options…  o", func(m *Model) tea.Cmd { return m.ag.viewMenu(m, m.mouseX, m.mouseY+1) })
 	}
 
 	if m.barH(s) == 0 { // no activity bar to hold the gear
@@ -2457,7 +2455,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, reconnect()
 		}
 
-		m.events, m.reconnAt = msg.ch, time.Now()
+		m.events = msg.ch
 		m.flash("reconnected", false)
 
 		return m, tea.Batch(waitEvent(m.events), loadState(), loadWorkspaces(), loadSessions(), loadHosts(), m.fetchScreen())
@@ -2567,7 +2565,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		m.sessions, m.profileOn = msg, nil
-		cmd = tea.Batch(cmd, m.ag.unfoldRunning(m, prev))
+		m.ag.noteWoken(m, prev)
 
 		still()
 

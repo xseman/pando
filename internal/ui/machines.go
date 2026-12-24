@@ -35,7 +35,7 @@ func (m *Model) machines() []machine {
 		out = append(out, machine{host: h.Name, h: h})
 	}
 
-	for _, s := range m.listedSessions() {
+	for _, s := range m.sorted(m.mainSessions()) {
 		host, _ := proto.SplitHost(s.ID)
 		if i := slices.IndexFunc(out, func(mc machine) bool { return mc.host == host }); i >= 0 {
 			out[i].ss = append(out[i].ss, s)
@@ -936,7 +936,7 @@ func (m *Model) sessionsByProject() map[string][]proto.Session {
 
 	by := map[string][]proto.Session{}
 
-	for _, s := range m.listedSessions() {
+	for _, s := range m.sorted(m.mainSessions()) {
 		if p, ok := project[s.Workspace]; ok {
 			by[p] = append(by[p], s)
 		}

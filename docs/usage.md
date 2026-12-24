@@ -31,15 +31,20 @@ app                      project: pando ~/code/app, or `a` in Sessions
 
 A project with sessions in one worktree shows it on its line, `app  ⌂ main`,
 the sessions right under it; a click on the branch switches to it. Worktrees
-with no session are one row, `▸ 2 worktrees, no session`, that opens on them.
+with no session are one row, `▸ 2 more worktrees`, that opens on them.
 A worktree made from another one hangs under it, after its sessions.
-A session idle or asleep says since when (`3h`). On top are
-only the projects where something is awake, and the one on screen. The rest
-wait at the bottom under a dim _projects_ caption, the one used last
-first: folded, all
+A session idle or asleep says since when (`3h`).
+
+What waits for you comes first, a project, a worktree and a session alike:
+blocked, stopped at a limit, ended with an error, done, then flagged. After
+them go the projects where something is awake, the one on screen and the
+pinned ones, in your order (`alt+↑↓` or a drag), and in each the sessions used
+last first. A project that no longer waits goes back to its place. The rest
+wait at the bottom under `▸ 13 more projects`, the one used last first: all
 asleep (`◌` and a count; the chevron opens one in place), or with no session
-(a dimmed name: a click switches to it, `n` starts a session in it). A
-project goes back on top, at its place, once a session in it wakes.
+(a dimmed name: a click switches to it, `n` starts a session in it).
+While the pointer is over the list or the keyboard in it nothing changes
+places.
 Scrolled down, the project of the top row stays on the first line.
 A worktree with two sessions or more has a split button on hover: its
 sessions open side by side, a group each.
@@ -51,7 +56,6 @@ sessions open side by side, a group each.
 | `n`      | start an agent or a terminal in the worktree, or a row's `+`                  |
 | `x`      | kill a session, delete a worktree or close a project; a row's `✕` too         |
 | `/`      | find a project or session by words, accents and `-_./` optional; `⏎` opens it |
-| `o`      | filter, sort and group the list                                               |
 | `alt+↑↓` | move a project, as dragging its row does                                      |
 
 A session runs an agent: the picker lists the installed `[agents]` presets
@@ -464,8 +468,7 @@ A project's line in Sessions names the profile most of its sessions run in,
 at its right end, when that is not the agent's default. A session names its
 own before its status only when it runs in another one; the tip of every
 session names it, and the terminal's title does when it is not the default.
-`profile_initial` (Settings, _Profile initial only_) shows only the profile's
-first letter; a narrow column does too.
+A column too narrow for both leaves the profile out.
 
 _Move to Profile…_ in a session's menu moves a running claude session: the
 agent ends and continues the same conversation under the other profile, whose

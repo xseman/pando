@@ -434,11 +434,10 @@ func TestQuickOpenSessionTree(t *testing.T) {
 
 	press(m, "ctrl+u")
 
-	m.st.Settings.SpHide = []string{"asleep"} // the panel's Filter: a search still finds them
 	typeText(m, "@asleep")
 
 	if got := labels(m); !slices.Equal(got, want[3:5]) {
-		t.Fatalf("@asleep, hidden in the panel: %q", got)
+		t.Fatalf("@asleep: %q", got)
 	}
 
 	press(m, "ctrl+u")

@@ -153,22 +153,21 @@ it (`endTerm`). The API still lists every session.
    │  ↪ Explore · Trace tabs        a subagent it runs (agSub): ↑↓ walk past, a click is its session's; its tip, and a session's, the model and effort it runs on (claude, codex, grok, copilot, agy, gemini), under the agent and its profile in the row's color (harnessOf); an agent one of its commands runs (`↪ grok · review the diff`, `Subagent.Agent`) names no profile
    │  ∞ */5 * * * * · Check CI      a recurring job its agent set up (agSub, `job`): as a subagent's row, the cadence and the prompt's first line
    └─ ○ shell            3h   idle since (shortAgo); a shell running an agent says shell, other states their word
-   └─ ○ pr-737     work  2m   the profile it runs in (profileOf), only where it is not the project's usual one (usualProfile), dimmed, in a column before the status (profileSeg); its first letter with profile_initial or on a row too narrow for a name's 12 cells
+   └─ ○ pr-737     work  2m   the profile it runs in (profileOf), only where it is not the project's usual one (usualProfile), dimmed, in a column before the status (profileSeg); left out where a name would keep under 12 cells
    ⑂ feat/x         ✕   linked worktree, ✕ deletes it (hover)
    ├─ ○ shell          idle   no Updated yet
    └─ ⑂ feat/x-tests      a worktree made from it (nested), after its sessions
       └─ ○ claude      2m
-   ▸ 2 worktrees, no session   the ones nothing runs in, in one row (agEmpty): a click, ⏎ or space opens it on them
+   ▸ 2 more worktrees     the ones nothing runs in, in one row (agEmpty): a click, ⏎ or space opens it on them
 ──────────────────────────  a rule over every open heading but the first (withGaps)
 ▾ ○ other  ⌂ main + ↺ ⎇   work ⊙  one worktree with a session: on the heading (merged), buttons as glyphs with tips; the usual profile before the pin when it is not the default (headProfile)
    └─ ○ shell           12m
                           a blank, no rule; blanks sink what follows to the bottom edge (pinFolded)
-▾ projects           24   a dim caption over the rest (bareHead), folds as a heading
-▸ ◌ beratung          1   used last first (lastUsed), a tight list: every session asleep, or folded: not bold, no button, a session count
+▾ 24 more projects        a dim caption over the rest (agMore), folded until opened
+▸ ◌ beratung          1   used last first, a tight list: every session asleep: not bold, no button, a session count
      dotfiles  + ⎇       no session (bare): dimmed, no glyph, no fold, buttons as a heading holding its checkout
 ▾ ◌ super.dental  ⌂ main  asleep and opened in place (opened): its sessions under it, in its place
    └─ ◌ wails-v3         3d   asleep since, all grey
-▸ ⠋ templates         1   folded by hand, here though a session works
 ```
 
 - A project heading holds its worktree when sessions run in one alone, a
@@ -179,8 +178,7 @@ it (`endTerm`). The API still lists every session.
   again.
 - A worktree made from another one with a session (`Workspace.Parent`)
   hangs under it, after its sessions, on the tree's guides, its sessions a
-  level deeper (`nested`).
-  A filter, Group by Project and quick open list it as any other.
+  level deeper (`nested`). A filter and quick open list it as any other.
 - The worktrees no session runs in are one row under the rest (`agEmpty`,
   `emptyRows`), open while the one in view is among them or a filter is on.
 - A project heading folds on a click on its chevron or `space` (`click`); a
@@ -192,15 +190,23 @@ it (`endTerm`). The API still lists every session.
   count of a folded one (`pinSeg`): dim under the
   pointer, lit once the project is pinned. The
   buttons after the name stop before it.
-- On top go the projects with a session awake (`awake`: not asleep, or the
-  one on screen) and not folded, in the project Sort's order
-  (`topProjects`). A pin holds a project there, asleep or folded
-  (`pinHeld`): a fold shuts it in place, and it never goes under the captions. Every other project goes under _projects_
-  (`bareHead`), a row each, used last first (`lastUsed`: their newest
-  session's Updated), those with no session A–Z after them: folded, every session asleep, or no session
-  at all (`bare`). A switch into one of those with no session lifts it on
-  top for five minutes (`pick`, `pickFor`, `lift`): a session started there
-  keeps it, else it sinks back. The caption counts them.
+- The order is one, on every level: what waits for the user first
+  (`waitRank`: blocked, stopped at a limit, ended with an error, done, then
+  flagged), the longest waiting first as `alt+a` walks them, and back in its
+  own place once it does not. A session that runs, finishes in view and goes
+  idle moves no project.
+
+  | Level     | After the ones that wait                                                    |
+  | --------- | --------------------------------------------------------------------------- |
+  | projects  | awake, on screen or pinned: the user's order (`topProjects`)                |
+  | the rest  | under the caption, used last first, the ones with no session A–Z after them |
+  | worktrees | their own order; one waits with those made from it                          |
+  | sessions  | used last first (`Updated`: input, a question, real work)                   |
+
+- The rest, every session asleep or none at all (`bare`), is a row each under
+  _24 more projects_ (`agMore`), which only the user opens and folds. A
+  switch into one with no session lifts it on top for five minutes (`pick`,
+  `pickFor`, `lift`): a session started there keeps it, else it sinks back.
 - One asleep opens in place on its chevron (`openInPlace`, `opened`) and goes
   on top once a session in it wakes, at its place in the order; asleep
   again, it is shut. A switch into one opens it so (`reveal`). The project
@@ -208,12 +214,11 @@ it (`endTerm`). The API still lists every session.
 - A project with no session: a click or `⏎` switches to its checkout, `n`
   starts a session as on a heading.
 - A host's projects are among this machine's, on top with a session awake,
-  else under the _Projects_ caption, their heading followed by the host's
+  else under the caption, their heading followed by the host's
   name in its color, `offline` after it while it is not reached (`hostTag`,
   `hostColor`), and this machine's by nothing;
-  the heading's buttons follow the tag. They do not move by hand. Grouped
-  by Time or State a host's session says `@ box` before where it runs. Its
-  menu has _Machine Details_.
+  the heading's buttons follow the tag. They do not move by hand. Its menu
+  has _Machine Details_.
 - A new session's picker (`harnessPickerOn`) has a tab per machine reached
   (`machineTabs`); another machine's tab starts it in the same worktree there,
   else its project's checkout there, else after `project.host` makes the
@@ -232,7 +237,7 @@ it (`endTerm`). The API still lists every session.
 - The list is calm. While the pointer is over it or the keyboard in it, the
   ranks its order is made of are kept (`ranks`, `hold`): rows change state,
   come and go, but none changes places. They settle once both left, and
-  after a new session, a kill or a pin.
+  after a new session, a kill, a pin or a move.
 - Rows that come or go above it leave the selected row on its line, or, with
   the list scrolled away from it, the first row in view (`anchor`). A list at
   its top that nobody uses stays at its top. A press within `clickGrace` of
@@ -289,7 +294,7 @@ dimmed; `bypass` is left out.
 
 - The right-click menu groups by action, rules from `menuGroups`: create
   (New Session, Resume Session, New Worktree, Add / Open Project), the row's
-  own (Rename, Pin, Move Project), go to / view options, then remove. A session's title
+  own (Rename, Pin, Move Project), go to, then remove. A session's title
   menu: Rename and Pin, then Close, Sleep and Kill.
 - `x` kills the sessions in the way first (`killThen`), after asking; a
   session's or a linked worktree's `✕` (on hover, at its row's right end)
@@ -298,35 +303,18 @@ dimmed; `bypass` is left out.
 - A worktree with two sessions or more has _Split Sessions_ (`▥`, hover,
   `splitSessions`): a group each, side by side and as wide as each other,
   the files of the groups it had in the first.
-- Group by Project (`flat`, `flatRows`) keeps the projects as the tree has
-  them and drops the worktree rows: a project's sessions in one list in
-  `sessionRank`'s order, the Sort's within a state, each saying its
-  worktree's last path segment before its status in that worktree's color
-  (`wtColor`: the checkout in the accent, linked ones through `wtColors` in
-  the project's order). A worktree no session runs in keeps its row, after
-  them. A session's menu adds its worktree's _Split Sessions_ and _Delete
-  Worktree…_.
-- Group by State puts a line under each session (`agPlace`, `withPlaces`):
-  its worktree in its color, then its project. Never selected; a click is
-  its session's.
 - Sessions and worktrees do not move by hand here; `session.move` and
   `workspace.move` stay for scripts, the first for the Terminal panel's tabs
-  too. A project on top moves under Sort Projects Manually only.
+  too. A project on top moves, one that waits for the user does not
+  (`topProjects`).
 - `p` or the menu on a project pins it, or unpins it (`togglePin`, its path
-  in `spaces_pinned`): the pin holds it on top in the tree (`pinHeld`),
-  folded or not, with no copy of it elsewhere. Sessions are not pinned on
+  in `spaces_pinned`): the pin holds it on top in the tree, asleep or
+  not, with no copy of it elsewhere. Sessions are not pinned on
   their own; a session id left in `spaces_pinned` from before is skipped and
   dropped at the next pin.
-- A folded project goes under _projects_ (`spaces_folded` keeps the
-  folds); unfolded, it goes back to its place on top. A pinned one folds in
-  place on top, its worktrees and sessions hidden; unpinned, a folded one goes
-  under _projects_. _Collapse All Groups_
-  leaves the caption open.
-- A session going to work (to `running`) opens its folded project
-  (`unfoldRunning`); folded again while it works, it stays shut. A session
-  the list did not hold yet, every one on start, opens nothing; nor does one
-  in the first 30 s after a reconnect, a restarted daemon's agents coming back
-  (`resumeGrace`).
+- A folded project on top stays in its place, shut (`spaces_folded` keeps the
+  folds). Nothing but a switch into it opens it; a pinned one stays shut then
+  too.
 - `alt+t` opens quick open on its Sessions tab (`sessionTree`), with
   `@blocked`, `@limit`, `@running`, `@shell`, `@done`, `@flag`, `@watch`, `@idle`, `@exited`, `@asleep`
   and `!agent` filters.
@@ -334,24 +322,6 @@ dimmed; `bypass` is left out.
   stopped at a plan limit, then ended with an error, then finished unseen,
   the one waiting longest first in each. Each press walks on from the
   session on screen.
-
-### View options
-
-`o` or the header's sliders (`agents.viewMenu`). Filter, Sort and Group are
-settings (`spaces_hide`, `spaces_sort`, `spaces_group`) read by
-`listedSessions`; the projects' Sort (`spaces_project_sort`) by `projects`.
-
-| Option              | Effect                                               |
-| ------------------- | ---------------------------------------------------- |
-| Filter ›            | the states shown                                     |
-| Sort by Created     | creation order (`SessionSpec.Created`)               |
-| Sort by Updated     | newest input, question or real work (`Updated`)      |
-| Sort Projects …     | saved order, or newest session change first          |
-| Group by Workspace  | the tree above                                       |
-| Group by Project    | the tree, a project's sessions in one list (below)   |
-| Group by Time       | `agTime` headings Today … Older; rows add the branch |
-| Group by State      | Blocked … Asleep, counted; age, a line where it runs |
-| Collapse All Groups | folds every project or heading                       |
 
 ### Sessions and tabs
 

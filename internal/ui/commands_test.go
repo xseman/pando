@@ -449,7 +449,7 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"▾ × " + filepath.Base(m.ws) + "  ⌂ main", "├─ ○ codex", "└─ × claude"} { // the project carries its most demanding session, and its only checkout
+	for _, want := range []string{"▾ × " + filepath.Base(m.ws) + "  ⌂ main", "├─ × claude", "└─ ○ codex"} { // the project carries its most demanding session, and its only checkout
 		if !strings.Contains(out, want) {
 			t.Fatalf("agents tree lacks %q:\n%s", want, out)
 		}
@@ -711,15 +711,18 @@ func TestAgentsTreeGaps(t *testing.T) {
 	if m.ag.l.sel != gap-1 {
 		t.Fatalf("click on the gap moved the selection to %d", m.ag.l.sel)
 	}
-	// Two folded projects are two rows under Other Projects, no gap between
-	// them, pinned to the panel's bottom edge by the blank rows above them: no
-	// rule over either, and no New Worktree on them.
-	m.ag.collapsed = map[string]bool{m.ws: true, other: true}
+	// Two projects asleep are two rows under the caption, no gap between them,
+	// pinned to the panel's bottom edge by the blank rows above them: no rule
+	// over either, and no New Worktree on them.
+	m.sessions[0].Status, m.sessions[1].Status = "asleep", "asleep"
+	m.sess, m.ag.picked = "", nil
+	openMore(m)
+	leaveList(m)
 
 	folded := m.ag.rows(m)
-	if n := len(folded); n != m.bodyH(viewAgents) || folded[n-3].when != bareHead || folded[n-2].kind != agProject || folded[n-1].kind != agProject ||
+	if n := len(folded); n != m.bodyH(viewAgents) || folded[n-3].kind != agMore || folded[n-2].kind != agProject || folded[n-1].kind != agProject ||
 		slices.ContainsFunc(folded[:n-3], func(r agRow) bool { return r.kind != agGap }) {
-		t.Fatalf("folded projects stack without a gap at the bottom: %+v", folded)
+		t.Fatalf("projects asleep stack without a gap at the bottom: %+v", folded)
 	}
 
 	for i, l := range m.ag.lines(m, 30, len(folded))[:len(folded)-3] {
@@ -729,7 +732,7 @@ func TestAgentsTreeGaps(t *testing.T) {
 	}
 
 	if acts := m.ag.actions(m, folded[len(folded)-1], m.bodyW(viewAgents)); len(acts) != 1 || acts[0].g != icPin {
-		t.Fatalf("a folded project shows its pin alone: %+v", acts)
+		t.Fatalf("a project asleep shows its pin alone: %+v", acts)
 	}
 	// ↑ and home off the bottom walk the padding back to a project.
 	m.ag.l.sel = len(folded) - 1
@@ -738,14 +741,16 @@ func TestAgentsTreeGaps(t *testing.T) {
 	if r := m.ag.selected(m); r == nil || r.kind == agGap {
 		t.Fatalf("home over the padding: sel %d", m.ag.l.sel)
 	}
-	// Unfolded, the first one goes back on top, a blank before the caption
-	// over the second.
-	m.ag.collapsed[m.ws] = false
+	// Switched into, the first one goes back on top, a blank before the
+	// caption over the second.
+	m.ag.pick(m.ws)
+	leaveList(m)
+
 	mixed := m.ag.rows(m)
 
 	n := len(mixed)
-	if mixed[0].project != m.ws || mixed[n-1].project != other || mixed[n-2].when != bareHead || mixed[n-3].kind != agGap {
-		t.Fatalf("a gap follows an unfolded project: %+v", mixed)
+	if mixed[0].project != m.ws || mixed[n-1].project != other || mixed[n-2].kind != agMore || mixed[n-3].kind != agGap {
+		t.Fatalf("a gap follows a project on top: %+v", mixed)
 	}
 }
 
@@ -757,6 +762,7 @@ func TestSpacesPage(t *testing.T) {
 	m.st.Projects = append(m.st.Projects, other)
 	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
 	showView(m, viewAgents)
+	openMore(m)
 
 	if n, h := len(m.ag.rows(m)), m.bodyH(viewAgents); n <= h {
 		t.Fatalf("the tree must be taller than the pane: %d rows, %d high", n, h)
@@ -774,118 +780,6 @@ func TestSpacesPage(t *testing.T) {
 
 	if m.ag.l.sel != 0 || m.ag.l.top != 0 {
 		t.Fatalf("pgup back to the top: sel %d, top %d", m.ag.l.sel, m.ag.l.top)
-	}
-}
-
-// TestSpacesViewOptions drives VS Code's view menu: Group by Time files
-// sessions under day headings, the Sort orders them, the Filter leaves states
-// out and stays open, and Collapse All Groups folds every heading.
-func TestSpacesViewOptions(t *testing.T) {
-	m := testModel(t)
-	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
-	now := time.Now()
-	m.sessions[0].Created, m.sessions[0].Updated = now.Add(-time.Minute), now.Add(-time.Minute)
-	m.sessions = append(m.sessions, proto.Session{
-		SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex", Created: now.AddDate(0, 0, -3)},
-		Status:      "exited", Updated: now,
-	})
-	showView(m, viewAgents)
-
-	choose := func(label string) {
-		t.Helper()
-
-		i := slices.IndexFunc(m.modal.disp, func(it item) bool { return strings.TrimSpace(strings.TrimPrefix(it.label, "✓")) == label })
-		if i < 0 {
-			t.Fatalf("no %q in %+v", label, m.modal.disp)
-		}
-
-		m.modal.choose(m, i)
-	}
-	ids := func() (out []string) {
-		for _, r := range m.ag.rows(m) {
-			switch r.kind {
-			case agTime:
-				out = append(out, r.when)
-			case agSession:
-				out = append(out, r.s.ID)
-			}
-		}
-
-		return out
-	}
-
-	press(m, "o")
-
-	if m.modal == nil || !slices.ContainsFunc(m.modal.disp, func(it item) bool { return it.label == "✓ Sort by Created" }) {
-		t.Fatalf("the view menu checks the default sort: %+v", m.modal)
-	}
-
-	choose("Group by Time")
-
-	if got := ids(); !slices.Equal(got, []string{"Today", "s1", "Last 7 Days", "s2"}) {
-		t.Fatalf("by time, created: %v", got)
-	}
-
-	press(m, "o")
-	choose("Sort by Updated")
-
-	if got := ids(); !slices.Equal(got, []string{"Today", "s2", "s1"}) {
-		t.Fatalf("by time, updated: %v", got)
-	}
-
-	checkWidths(t, m)
-
-	press(m, "o")
-	choose("Group by Workspace")
-
-	if got := ids(); !slices.Equal(got, []string{"s2", "s1"}) {
-		t.Fatalf("the tree sorted by updated: %v", got)
-	}
-
-	press(m, "o")
-	choose("Filter")
-
-	md := m.modal
-
-	choose("Exited")
-
-	if m.modal != md || !slices.Equal(m.st.Settings.SpHide, []string{"exited"}) {
-		t.Fatalf("the filter stays open and hides exited: %v", m.st.Settings.SpHide)
-	}
-
-	if got := ids(); !slices.Equal(got, []string{"s1"}) {
-		t.Fatalf("exited left out: %v", got)
-	}
-
-	choose("Show All")
-
-	m.modal = nil
-	m.st.Settings.SpGroup = "time"
-
-	press(m, "o")
-	choose("Collapse All Groups")
-
-	if got := ids(); !slices.Equal(got, []string{"Today"}) {
-		t.Fatalf("collapsed: %v", got)
-	}
-}
-
-func TestTimeBucket(t *testing.T) {
-	now := time.Date(2026, 9, 23, 10, 0, 0, 0, time.Local)
-	for _, c := range []struct {
-		t    time.Time
-		want string
-	}{
-		{now.Add(-9 * time.Hour), "Today"},
-		{now.Add(-11 * time.Hour), "Yesterday"},
-		{now.AddDate(0, 0, -6), "Last 7 Days"},
-		{now.AddDate(0, 0, -7), "Last 30 Days"},
-		{now.AddDate(0, 0, -30), "Older"},
-		{time.Time{}, "Older"},
-	} {
-		if got := timeBucket(c.t, now); got != c.want {
-			t.Errorf("%v: %s, want %s", c.t, got, c.want)
-		}
 	}
 }
 
@@ -954,16 +848,21 @@ func TestSpacesDragReorder(t *testing.T) {
 	if r := m.ag.selected(m); r == nil || r.project != first {
 		t.Fatalf("the moved row stays selected: %+v", r)
 	}
-	// Folded, it goes under Other Projects, A–Z: alt+↑↓ leaves it there.
-	m.ag.fold(first, true)
-	m.ag.l.sel = at(first)
-	press(m, "alt+up")
+	// Waiting for the user, it lists first and alt+↑↓ leaves it there, saying why.
+	m.sessions[0].Agent, m.sessions[0].Status = "codex", "blocked"
+	leaveList(m)
 
-	if !slices.Equal(m.st.Projects, []string{other, first}) || m.ag.projectMovable(m, first) {
-		t.Fatalf("alt+up moves a folded project: %v", m.st.Projects)
+	m.ag.l.sel = at(first)
+	press(m, "alt+down")
+
+	if !slices.Equal(m.st.Projects, []string{other, first}) || at(first) != 0 || !strings.Contains(m.msg, "lists first") {
+		t.Fatalf("alt+down moves a project that waits: %v, row %d, %q", m.st.Projects, at(first), m.msg)
 	}
-	// On top, alt+↑↓ does what the drag does, in the saved project order.
-	m.ag.fold(first, false)
+	// alt+↑↓ does what the drag does, in the saved project order, folded too.
+	m.sessions[0].Status = "idle"
+	leaveList(m)
+	m.ag.fold(first, true)
+
 	m.ag.l.sel = at(first)
 	press(m, "alt+up")
 
@@ -972,67 +871,11 @@ func TestSpacesDragReorder(t *testing.T) {
 	}
 }
 
-// TestSpacesProjectSort sorts the projects by Updated from the view menu: the
-// one whose session printed last goes first, and no open project moves by
-// hand until they are sorted manually again.
-func TestSpacesProjectSort(t *testing.T) {
-	m := testModel(t)
-	first, other := m.ws, t.TempDir()
-	m.st.Projects = append(m.st.Projects, other)
-	m.wss = append(m.wss, proto.Workspace{Path: other, Project: other, Branch: "main", Main: true})
-	now := time.Now()
-	sess := func(id, ws string, ago time.Duration) proto.Session {
-		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: ws, Agent: "codex"}, Status: "idle", Updated: now.Add(-ago)}
-	}
-	m.Update(sessionsMsg{sess("s1", first, time.Hour), sess("s2", other, time.Minute)})
-	showView(m, viewAgents)
-
-	choose := func(label string) {
-		t.Helper()
-		press(m, "o")
-
-		i := slices.IndexFunc(m.modal.disp, func(it item) bool { return strings.TrimSpace(strings.TrimPrefix(it.label, "✓")) == label })
-		if i < 0 {
-			t.Fatalf("no %q in the view menu: %+v", label, m.modal.disp)
-		}
-
-		m.modal.choose(m, i)
-	}
-
-	choose("Sort Projects by Updated")
-
-	if got := m.ag.topProjects(m); !slices.Equal(got, []string{other, first}) || !slices.Equal(m.st.Projects, []string{first, other}) {
-		t.Fatalf("by updated, the saved order kept: shown %v, saved %v", got, m.st.Projects)
-	}
-
-	checkWidths(t, m)
-
-	m.ag.l.sel = 0
-	press(m, "alt+down")
-
-	if got := m.ag.topProjects(m); got[0] != other || !slices.Equal(m.st.Projects, []string{first, other}) {
-		t.Fatalf("alt+down leaves a project sorted by updated: shown %v, saved %v", got, m.st.Projects)
-	}
-
-	m.Update(sessionsMsg{sess("s1", first, 0), sess("s2", other, time.Minute)})
-
-	if r := m.ag.selected(m); r == nil || r.kind != agProject || r.project != other {
-		t.Fatalf("the selection follows the project down: %+v", r)
-	}
-
-	choose("Sort Projects Manually")
-
-	if got := m.ag.topProjects(m); !slices.Equal(got, []string{first, other}) {
-		t.Fatalf("manually, the saved order: %v", got)
-	}
-}
-
-// TestSpacesFoldedSink folds projects: each goes under Other Projects, A–Z
-// whatever order it was folded or saved in, the selection with it, and
-// unfolded it goes back to its place on top. A project whose sessions all
-// sleep goes there too, unless one is on screen; opened there it stays in
-// place till one wakes.
-func TestSpacesFoldedSink(t *testing.T) {
+// TestSpacesFoldInPlace folds projects on top: each stays where it is, shut,
+// the selection on it. One whose sessions all sleep goes under the caption
+// whether folded or not, unless one is on screen; opened there it stays in
+// place till one wakes, and asleep again it is shut.
+func TestSpacesFoldInPlace(t *testing.T) {
 	m := testModel(t)
 	first, second, third := m.ws, t.TempDir(), t.TempDir()
 
@@ -1042,12 +885,17 @@ func TestSpacesFoldedSink(t *testing.T) {
 		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: p, Workspace: p, Agent: "codex"}, Status: "idle"})
 	}
 
+	m.sessions[0].Agent = "codex" // a harness: the tree lists no plain terminal
 	m.sess = ""
 	showView(m, viewAgents)
+	openMore(m)
 
-	projects := func() []string {
-		var out []string
+	heading := func(p string) agRow {
+		rows := m.ag.rows(m)
 
+		return rows[slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == p })]
+	}
+	projects := func() (out []string) {
 		for _, r := range m.ag.rows(m) {
 			if r.kind == agProject {
 				out = append(out, r.project)
@@ -1056,76 +904,65 @@ func TestSpacesFoldedSink(t *testing.T) {
 
 		return out
 	}
+	toggle := func(p string) tea.Cmd {
+		r := heading(p)
 
-	m.ag.activate(m, &agRow{kind: agProject, project: third})
-	m.ag.activate(m, &agRow{kind: agProject, project: first})
-
-	if got := projects(); !slices.Equal(got, []string{second, first, third}) {
-		t.Fatalf("folded projects go under Other Projects, A–Z: %v", got)
+		return m.ag.activate(m, &r)
 	}
 
-	if r := m.ag.selected(m); r == nil || r.project != first {
-		t.Fatalf("the selection goes with the folded project: %+v", r)
-	}
+	toggle(third)
 
-	if rows := m.ag.rows(m); len(rows) != m.bodyH(viewAgents) || rows[len(rows)-1].project != third {
-		t.Fatalf("the folded sit on the panel's bottom edge: %d rows of %d", len(rows), m.bodyH(viewAgents))
-	}
-
-	if cmd := m.ag.activate(m, &agRow{kind: agProject, project: third}); cmd == nil {
+	if cmd := toggle(first); cmd == nil {
 		t.Fatal("a fold is saved")
 	}
 
-	if got := projects(); !slices.Equal(got, []string{third, second, first}) || !slices.Equal(m.st.Projects, []string{third, first, second}) {
-		t.Fatalf("an unfolded project goes back to its place: shown %v, saved %v", got, m.st.Projects)
+	if got := projects(); !slices.Equal(got, []string{third, first, second}) || !heading(first).closed || heading(first).tail {
+		t.Fatalf("folded projects stay in place: %v", got)
 	}
 
-	asleep := slices.IndexFunc(m.sessions, func(s proto.Session) bool { return s.ID == second })
+	if r := m.ag.selected(m); r == nil || r.project != first {
+		t.Fatalf("the selection stays on the folded project: %+v", r)
+	}
+
+	toggle(third)
+
+	asleep := slices.IndexFunc(m.sessions, func(s proto.Session) bool { return s.ID == third })
 	m.sessions[asleep].Status = "asleep"
 
-	if got := projects(); !slices.Equal(got, []string{third, first, second}) {
-		t.Fatalf("every session asleep, a project goes under Other Projects: %v", got)
+	leaveList(m)
+
+	if got := projects(); !slices.Equal(got, []string{first, second, third}) || !heading(third).tail || !heading(third).closed {
+		t.Fatalf("every session asleep, a project goes under the caption: %v", got)
 	}
 
-	m.sess = second
-	if got := projects(); !slices.Equal(got, []string{third, second, first}) {
+	m.sess = third
+	if got := projects(); !slices.Equal(got, []string{third, first, second}) {
 		t.Fatalf("the project on screen stays on top: %v", got)
 	}
 
 	m.sess = ""
-	rows := m.ag.rows(m)
-	m.ag.activate(m, &rows[slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == second })])
 
-	rows = m.ag.rows(m)
-	if i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == second }); !rows[i].tail || rows[i].closed || rows[i+1].kind != agSession {
-		t.Fatalf("an asleep project opens in place: %+v", rows[i])
+	toggle(third)
+
+	if r := heading(third); !r.tail || r.closed {
+		t.Fatalf("an asleep project opens in place: %+v", r)
 	}
 
-	m.sess = second // on screen before a sessions event: folded, it goes under the caption shut
-	m.ag.activate(m, &agRow{kind: agProject, project: second})
+	next := slices.Clone(m.sessions)
+	next[asleep].Status = "idle"
+	m.Update(sessionsMsg(next))
+	leaveList(m)
+	m.Update(sessionsMsg(slices.Clone(next)))
 
-	if rows := m.ag.rows(m); rows[len(rows)-1].project != second || !rows[len(rows)-1].closed {
-		t.Fatalf("folded, a project opened in place goes shut: %+v", rows[len(rows)-1])
-	}
-
-	m.sess = ""
-	m.ag.activate(m, &agRow{kind: agProject, project: second, tail: true, closed: true})
-	m.sessions[asleep].Status = "idle"
-	m.ag.unfoldRunning(m, m.sessions)
-
-	if got := projects(); !slices.Equal(got, []string{third, second, first}) {
-		t.Fatalf("a session awake takes it back on top: %v", got)
+	if r := heading(third); r.tail || r.closed {
+		t.Fatalf("a session awake takes it back on top: %+v", r)
 	}
 
 	m.sessions[asleep].Status = "asleep"
-	if rows := m.ag.rows(m); rows[len(rows)-1].project != second || !rows[len(rows)-1].closed {
-		t.Fatalf("asleep again, it goes back shut: %+v", rows[len(rows)-1])
-	}
+	leaveList(m)
 
-	m.ag.collapseAll(m)
-
-	if got := projects(); !slices.Equal(got, []string{first, second, third}) || m.ag.collapsed[timeKey(bareHead)] {
-		t.Fatalf("collapse all leaves them A–Z, under a caption that stays open: %v", got)
+	if r := heading(third); !r.tail || !r.closed {
+		t.Fatalf("asleep again, it goes back shut: %+v", r)
 	}
 
 	if !slices.Equal(m.st.Projects, []string{third, first, second}) {
@@ -1215,12 +1052,11 @@ func TestSpacesDragProjectMark(t *testing.T) {
 	}
 }
 
-// TestSpacesSelectionFollowsSort clicks a session sorted by Updated whose
+// TestSpacesSelectionFollowsSort clicks a session whose
 // output then moves it to the top: the selection goes with it, not onto the
 // session that took its row.
 func TestSpacesSelectionFollowsSort(t *testing.T) {
 	m := testModel(t)
-	m.st.Settings.SpSort = "updated"
 	now := time.Now()
 	sess := func(id string, ago time.Duration) proto.Session {
 		return proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "codex"}, Status: "idle", Updated: now.Add(-ago)}
@@ -2508,7 +2344,7 @@ func TestStatusProjects(t *testing.T) {
 	// Agents selects the project's worktree, as a click on it does: its
 	// heading, which holds its only checkout, lifted on top, and No Sessions
 	// it came from shut.
-	if r := m.ag.selected(m); r == nil || !r.shows(other) || !m.ag.collapsed[timeKey(bareHead)] {
+	if r := m.ag.selected(m); r == nil || !r.shows(other) || m.ag.opened[moreKey("")] {
 		t.Fatalf("agents selection after the switch: %+v", r)
 	}
 

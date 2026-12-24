@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// TestAsleepSession: Spaces marks an asleep session ◌ and the Filter can
-// leave it out; z puts a session to sleep, asking first while it works;
+// TestAsleepSession: Spaces marks an asleep session ◌; z puts a session to sleep, asking first while it works;
 // opening one, or a key typed into it, wakes it once, and the strip says so.
 func TestAsleepSession(t *testing.T) {
 	m := testModelSized(t, 120, 30)
@@ -18,19 +17,13 @@ func TestAsleepSession(t *testing.T) {
 	m.sessions[0].Updated = time.Now().Add(-3 * time.Hour)
 	m.st.Settings.Width = 40
 	m.showView(viewAgents)
-	m.ag.openInPlace(m.ws) // every session asleep, it lists under Other Projects
+	openMore(m)
+	m.ag.openInPlace(m.ws) // every session asleep, it lists under the caption
 
 	out := checkWidths(t, m)
 	if !strings.Contains(out, "◌ napper") || !strings.Contains(out, " 3h ") || strings.Contains(out, "asleep") {
 		t.Fatalf("Spaces:\n%s", out)
 	}
-
-	m.st.Settings.SpHide = []string{"asleep"}
-	if out := checkWidths(t, m); strings.Contains(out, "napper") {
-		t.Fatalf("the Filter keeps an asleep session:\n%s", out)
-	}
-
-	m.st.Settings.SpHide = nil
 
 	// Asleep: nothing to put to sleep, so no z and no menu item.
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession })
