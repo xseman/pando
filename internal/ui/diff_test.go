@@ -426,20 +426,6 @@ func TestPreviewLoadingQuiet(t *testing.T) {
 	}
 }
 
-// TestAskingShowsPlain shows "asking gopls…" as text from its first frame:
-// the answer clears it before a decode would settle, leaving only noise.
-func TestAskingShowsPlain(t *testing.T) {
-	m := testModelSized(t, 100, 20)
-	m.st.Settings.Anim = true
-	m.noteFx() // the first look, after which a new flash decodes in
-	m.flash("asking gopls…", false)
-	m.noteFx()
-
-	if status := strings.Split(checkWidths(t, m), "\n")[m.h-1]; !strings.Contains(status, "asking gopls…") {
-		t.Fatalf("status %q", status)
-	}
-}
-
 // TestEditorHintsByServer offers a server's keys only where one is set up,
 // and Markdown's views in a Markdown file.
 func TestEditorHintsByServer(t *testing.T) {

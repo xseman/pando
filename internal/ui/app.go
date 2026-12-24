@@ -178,10 +178,8 @@ type Model struct {
 	seen        map[string]string // session to the state it was last clicked or shown in
 	blinkOn     bool              // a pulsing tint is at its full shade
 	blinking    bool              // its ticker runs
-	spinWake    bool              // a spinMsg is on its way
 	waking      map[string]bool   // sessions a session.wake is on its way for
 	carrying    map[string]string // sessions session.host moves now: the machine each goes to
-	fx          effects           // text effects running, and what they compare against
 	events      <-chan proto.Event
 	inputs      chan proto.InputParams
 	gitBusy     bool
@@ -321,7 +319,6 @@ type (
 	sessionsMsg   []proto.Session
 	tickMsg       struct{}
 	blinkMsg      struct{}
-	spinMsg       struct{} // turns every working session's ⠋
 	flashMsg      struct {
 		text string
 		err  bool
@@ -2393,7 +2390,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	m.ag.hold(m)
 
-	m.noteFx()
 	m.noteDiags()
 	m.noteOpened()
 
@@ -2411,7 +2407,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.base = nil
 	}
 
-	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.noteBlame(), m.animate(), m.spinLater(), m.motionFrame(msg))
+	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.noteBlame(), m.motionFrame(msg))
 }
 
 // noteOpened puts the session on screen first in opened, however it got
@@ -2510,13 +2506,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.blinkOn = !m.blinkOn
 
 		return m, blinkTick()
-
-	case fxTickMsg:
-		return m, m.onFxTick()
-
-	case spinMsg: // View turns the spinners; Update's spinLater sends the next
-		m.spinWake = false
-		return m, nil
 
 	case redrawMsg:
 		m.redrawDue = false
@@ -5143,13 +5132,13 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	if root := m.scm.root(); root != "" {
 		st := m.scm.status[root]
 
-		button(" "+icBranch.s()+" "+m.headLabel(root, st)+" ", "Checkout Branch/Tag…", ink, func(m *Model) tea.Cmd { return m.scm.branchPicker(m) })
+		button(" "+icBranch.s()+" "+headLabel(st)+" ", "Checkout Branch/Tag…", ink, func(m *Model) tea.Cmd { return m.scm.branchPicker(m) })
 
 		// VS Code's sync item: the counts behind and ahead once there are
 		// any, Publish Branch's cloud without an upstream.
 		switch {
 		case st.Upstream != "" && st.Ahead+st.Behind > 0:
-			button(" "+icSync.s()+" "+m.aheadBehind(root, st, "%[2]s↓ %[1]s↑")+" ", "Synchronize Changes", ink, func(m *Model) tea.Cmd { return m.scm.sync(m) })
+			button(" "+icSync.s()+" "+strconv.Itoa(st.Behind)+"↓ "+strconv.Itoa(st.Ahead)+"↑"+" ", "Synchronize Changes", ink, func(m *Model) tea.Cmd { return m.scm.sync(m) })
 		case st.Upstream != "":
 			button(" "+icSync.s()+" ", "Synchronize Changes", ink, func(m *Model) tea.Cmd { return m.scm.sync(m) })
 		case st.Branch != "":
@@ -5171,11 +5160,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		}
 
 		left = append(left, sg(" ", st))
-		if strings.HasPrefix(m.msg, "asking ") { // the answer clears it sooner than a decode settles: noise
-			left = append(left, sg(m.msg, st))
-		} else {
-			left = append(left, m.fx.segs("flash", m.msg, st)...)
-		}
+		left = append(left, sg(m.msg, st))
 	}
 
 	if up := m.up; up != nil { // a drop on its way to a host; a click cancels it
@@ -5196,7 +5181,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		tips []string
 	)
 
-	// An item is one or more segments: a shimmering label is several.
+	// An item is one or more segments.
 	var items [][]seg
 
 	blameAt := -1 // the blame's item, the first to go when the bar is full
@@ -5212,9 +5197,9 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	switch n := m.sr.matches(); {
 	case m.sr.busy:
-		addSegs("Show Search  ^⇧f", searchRun, m.shimmer(" searching… ", dim, bold)...)
+		add(" searching… ", dim, "Show Search  ^⇧f", searchRun)
 	case n > 0:
-		add(" "+m.fx.text("results", strconv.Itoa(n))+strings.TrimPrefix(plural(n, "result"), strconv.Itoa(n))+" ", ink, "Show Search  ^⇧f", searchRun)
+		add(" "+plural(n, "result")+" ", ink, "Show Search  ^⇧f", searchRun)
 	}
 
 	if f, ok := m.diagFailed[m.pv.path]; ok && m.showsPreview() && m.pv.kind == pvFile { // no problems shown is not none
@@ -5263,7 +5248,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	// count in the attention color while any is.
 	navigate := func(m *Model) tea.Cmd { return m.openQuick(qoSessions) }
 	if n := m.attentionCount(); n > 0 {
-		add(" "+icBellDot.s()+" "+m.fx.text("attention", strconv.Itoa(n))+" ", fg(pal.attention), "Go to Agent or Worktree…  alt+t", navigate)
+		add(" "+icBellDot.s()+" "+strconv.Itoa(n)+" ", fg(pal.attention), "Go to Agent or Worktree…  alt+t", navigate)
 	} else {
 		add(" "+icBell.s()+" ", ink, "Go to Agent or Worktree…  alt+t", navigate)
 	}

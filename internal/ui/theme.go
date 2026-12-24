@@ -59,6 +59,13 @@ type palette struct {
 func hex(s string) color.Color { return lipgloss.Color(s) }
 func ansi16(n int) color.Color { return lipgloss.Color(strconv.Itoa(n)) }
 
+// isRGB reports a color that is not one of the terminal's palette.
+func isRGB(c color.Color) bool {
+	_, ok := c.(color.RGBA)
+
+	return ok
+}
+
 var (
 	// vscodeDark is VS Code's Dark 2026: flat neutral greys, a teal accent,
 	// translucent list colors flattened over the editor and sidebar

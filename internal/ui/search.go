@@ -814,11 +814,6 @@ func (s *searchView) summary(m *Model, w int) string {
 	n := s.matches()
 	text, st := "", dim
 
-	// count is plural(k, word) with its number rolling as it changes.
-	count := func(key string, k int, word string) string {
-		return m.fx.text(key, strconv.Itoa(k)) + strings.TrimPrefix(plural(k, word), strconv.Itoa(k))
-	}
-
 	switch {
 	case s.err != "":
 		text, st = s.err, fg(pal.errc)
@@ -827,7 +822,7 @@ func (s *searchView) summary(m *Model, w int) string {
 	case n == 0:
 		text = "No results found."
 	default:
-		text = count("results", n, "result") + " in " + count("files", len(s.files), "file")
+		text = plural(n, "result") + " in " + plural(len(s.files), "file")
 		if s.truncated {
 			text += " (limit reached)"
 		}
@@ -835,7 +830,7 @@ func (s *searchView) summary(m *Model, w int) string {
 
 	left := []seg{sg("  "+text, st)}
 	if s.busy && s.err == "" {
-		left = append([]seg{sg("  ", st)}, m.shimmer("Searching…", st, bold)...)
+		left = []seg{sg("  Searching…", st)}
 	}
 
 	mode := icTree

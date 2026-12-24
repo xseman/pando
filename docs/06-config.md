@@ -54,7 +54,6 @@ config.toml edited ───────────┘  └─ "state" event �
 | `color_theme`          | `vscode`       | `vscode` (by background), `vscode-dark`, `vscode-light`, `terminal` (ANSI)     |
 | `icons`                | `ascii`        | `ascii`, `nerd` (needs a Nerd Font, first run picks it if installed), `emoji`  |
 | `panel_borders`        | `true`         | titled border around each panel                                                |
-| `animations`           | `true`         | names morph, counts roll, busy labels shimmer                                  |
 | `tooltips`             | `true`         | an icon button's name and key, or a cut session name, in a box by the pointer  |
 | `group_hover`          | `true`         | in a split, a thin frame around the editor group under the pointer             |
 | `width`                | `40`           | default column width                                                           |

@@ -2916,7 +2916,6 @@ func TestStatusSyncAndProblems(t *testing.T) {
 
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Upstream: "origin/main", Ahead: 1, Behind: 2}}})
 	m.st.Settings.Diags = true
-	settle(t, m)
 
 	s, zones := status()
 	if want := " " + icSync.s() + " 2↓ 1↑  " + icError.s() + " 0 " + icWarning.s() + " 0 "; !strings.Contains(s, want) {

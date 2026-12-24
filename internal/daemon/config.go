@@ -48,7 +48,7 @@ func defaultConfig() config {
 			Theme: "vscode", DiffView: "inline", Borders: true, FmtSave: true, Diags: true, QuickView: "name",
 			TermPos: "bottom", TermH: 12, SessHi: "tint",
 			SpSort: "created", SpGroup: "workspace", SpProj: "manual", ExSort: "name",
-			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Anim: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
+			Sounds: true, SoundDone: done, SoundReq: req, Updates: true, FontOffer: true, Tips: true, GroupHov: true, Blanks: "selection", ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95,
 			Drawers: []string{"Commits", "Graph", "Branches", "Stashes", "Remotes"},
 			Right:   proto.Columns{{Views: []string{"agents"}}},
@@ -89,6 +89,7 @@ func loadConfig(path string) (config, error) {
 		// counts their keys as undecoded.
 		if !slices.Contains([]string{
 			"activity_bar",
+			"animations",
 			"commit_agent",
 			"commit_style",
 			"session_position",
@@ -241,8 +242,6 @@ func (c *config) encode() []byte {
 	kv("Check GitHub once a day for a newer pando and offer it in the status bar.\nThe update replaces the pando binary; restart pando to run it.", "update_check", s.Updates)
 	kv("Offer Symbols Nerd Font Mono, the icons alone, in the status bar while no Nerd Font is\n"+
 		"installed, for icons = \"nerd\"; not over SSH, nor in kitty, WezTerm or Ghostty, which bring them.", "nerd_font_offer", s.FontOffer)
-	kv("Text effects: a renamed session or a switched branch morphs through noise, a new one\n"+
-		"decodes in, counts roll and busy labels shimmer.", "animations", s.Anim)
 	kv("An icon button the pointer rests on names itself and its key in a box by the pointer,\n"+
 		"as VS Code's hovers do.", "tooltips", s.Tips)
 	kv("In a split, the editor group under the pointer is framed thin, the focused one heavy.", "group_hover", s.GroupHov)

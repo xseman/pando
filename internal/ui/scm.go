@@ -70,7 +70,6 @@ type scmView struct {
 	status   map[string]git.Status
 	repo     int // active repository: the message box input and drawers belong to it
 	input    textarea.Model
-	faint    bool            // the box dissolving held its placeholder, git's own message: it dissolves in that color
 	draft    string          // last draft sent to the daemon for the active repo
 	closed   map[string]bool // collapsed repos, sections ("root|Changes") and tree dirs
 	drawers  map[string][]string
@@ -81,7 +80,6 @@ type scmView struct {
 	tops     map[string]int // scroll offset per pane, "" = changes
 	busy     string
 	busyRoot string
-	frame    int               // frames the busy work has run: the shimmer of the button
 	past     []string          // the draft, then the commit messages ↑ walks back through
 	tip      tipMsg            // the drawer commit under the mouse, with its message once loaded
 	cmp      cmpMsg            // what the Compare drawer compares, and the files that differ
@@ -223,22 +221,11 @@ func (s *scmView) summary(m *Model, w int) string {
 	}
 
 	repo := filepath.Base(s.repos[0])
-	if sum := repo + " · " + m.headLabel(s.repos[0], s.status[s.repos[0]]); ansi.StringWidth(sum) <= w {
+	if sum := repo + " · " + headLabel(s.status[s.repos[0]]); ansi.StringWidth(sum) <= w {
 		return sum
 	}
 
 	return ansi.Truncate(repo, w, "…")
-}
-
-// headLabel is headLabel with the branch morphing while it switches.
-func (m *Model) headLabel(root string, st git.Status) string {
-	return m.fx.text("branch:"+root, st.Branch) + strings.TrimPrefix(headLabel(st), st.Branch)
-}
-
-// aheadBehind fills format with the commits ahead and behind, rolling as
-// they change.
-func (m *Model) aheadBehind(root string, st git.Status, format string) string {
-	return fmt.Sprintf(format, m.fx.text("ahead:"+root, strconv.Itoa(st.Ahead)), m.fx.text("behind:"+root, strconv.Itoa(st.Behind)))
 }
 
 // headLabel is the branch with a * for any change and, as in VS Code, a !
@@ -447,6 +434,9 @@ func (s *scmView) build(m *Model) {
 		s.sel = -1
 	}
 }
+
+// abs is n without its sign.
+func abs(n int) int { return max(n, -n) }
 
 // follow is where the selection goes once the rows changed under it, row
 // prev at index was before: onto the same row, the same line of a reloaded
@@ -1340,20 +1330,11 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 			msg.text = "opened the worktree of " + filepath.Base(msg.worktree)
 		}
 
-		var box anim
-
 		if msg.clear && msg.root == s.root() {
-			first, _, _ := strings.Cut(s.input.View(), "\n") // what the box showed
-			box = anim{kind: fxMorph, from: strings.TrimRight(ansi.Strip(first), " ")}
-			box.dur = morphDur(box.from, "")
-			s.faint = s.input.Value() == ""
-
 			s.input.Reset()
 		}
 
 		s.fit(m)
-
-		m.fx.run("box:"+msg.root, box)
 
 		switch {
 		case msg.err != nil:
@@ -1522,9 +1503,9 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 			name = name.Foreground(pal.descFg)
 		}
 
-		branch := icBranch.s() + " " + m.headLabel(r.root, st)
+		branch := icBranch.s() + " " + headLabel(st)
 		if st.Ahead+st.Behind > 0 {
-			branch += " " + m.aheadBehind(r.root, st, "%s↑ %s↓")
+			branch += " " + fmt.Sprintf("%d↑ %d↓", st.Ahead, st.Behind)
 		}
 
 		return row(w, bg, []seg{sg(" "+chevron(!s.closed[r.root]), base.Bold(true)), iconSeg("", true, false), sg(filepath.Base(r.root), name)},
@@ -1540,7 +1521,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 			right = s.actionSegs(m, r, w)
 		}
 
-		right = append(right, badge(m.fx.text(sectionFx(r.root, r.title), r.text)), sg(" ", plain))
+		right = append(right, badge(r.text), sg(" ", plain))
 
 		return row(w, bg, []seg{sg(" "+chevron(!s.closed[sectionKey(r.root, r.title)]), base.Bold(true)), sg(r.title, base.Bold(true))}, right...)
 
@@ -1702,10 +1683,6 @@ func (s *scmView) messageRow(m *Model, root string, line, w int) string {
 			text = realCaret(lines[line])
 		}
 
-		if fx := s.boxFx(m, root, line, box); fx != "" {
-			text = fx
-		}
-
 	case m.st.Drafts[root] != "":
 		first, _, more := strings.Cut(m.st.Drafts[root], "\n")
 		if more {
@@ -1726,24 +1703,6 @@ func (s *scmView) messageRow(m *Model, root string, line, w int) string {
 
 	return " " + edge.Render("▏") + box.Render(" ") + text + box.Render(" ") + edge.Render("▕") + " "
 }
-
-// boxFx is line of root's message box while the committed message dissolves
-// from its first line. "" when nothing runs.
-func (s *scmView) boxFx(m *Model, root string, line int, box lipgloss.Style) string {
-	a, t, ok := m.fx.at("box:" + root)
-	if !ok || line > 0 {
-		return ""
-	}
-
-	if s.faint {
-		box = box.Foreground(pal.descFg) // the placeholder's, as inputStyles paints it
-	}
-
-	return paintSegs(m.fx.cellSegs(morphCells(a.from, "", t), box, lit(box)))
-}
-
-// scrambleGlyphs is the noise a changing text cycles through.
-const scrambleGlyphs = `!#$%&*+-/<=>?@[\]^_{|}~01`
 
 // Actions of the button under the message box, VS Code's SCM action button.
 const (
@@ -1796,11 +1755,11 @@ func (s *scmView) commitRow(m *Model, root string, w int, hovered bool, mx int, 
 	case act == actSync:
 		text = icSync.s() + " Sync Changes"
 		if st.Behind > 0 {
-			text += " " + m.fx.text("behind:"+root, strconv.Itoa(st.Behind)) + "↓"
+			text += " " + strconv.Itoa(st.Behind) + "↓"
 		}
 
 		if st.Ahead > 0 {
-			text += " " + m.fx.text("ahead:"+root, strconv.Itoa(st.Ahead)) + "↑"
+			text += " " + strconv.Itoa(st.Ahead) + "↑"
 		}
 
 	case st.Op != "" && busy:
@@ -1846,17 +1805,8 @@ func (s *scmView) commitRow(m *Model, root string, w int, hovered bool, mx int, 
 		return st.Render(str)
 	}
 
-	// face is the label centred in n cells, shimmering while its work runs.
-	face := func(n int) string {
-		tw := ansi.StringWidth(text)
-		if edge != "" || !busy || tw >= n {
-			return part(label, n, center(text, n))
-		}
-
-		l := (n - tw) / 2
-
-		return label.Render(blank(l)) + paintSegs(m.shimmer(text, label.Faint(true), label.Bold(true))) + label.Render(blank(n-tw-l))
-	}
+	// face is the label centred in n cells.
+	face := func(n int) string { return part(label, n, center(text, n)) }
 
 	if w < 12 {
 		return face(w)
@@ -1927,7 +1877,7 @@ func (s *scmView) run(root, label string, fn func(root string) scmMsg) tea.Cmd {
 		return nil
 	}
 
-	s.busy, s.busyRoot, s.frame = label, root, 0
+	s.busy, s.busyRoot = label, root
 
 	return func() tea.Msg { msg := fn(root); msg.root = root; return msg }
 }
@@ -2147,8 +2097,6 @@ func (s *scmView) selected() *scmRow {
 }
 
 func (s *scmView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
-	m.fx.stop("box:" + s.root()) // what is typed shows at once
-
 	switch k.String() {
 	case "enter":
 		return s.commit(m)

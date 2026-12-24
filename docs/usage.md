@@ -218,7 +218,7 @@ checkout.
 | ---- | --------- | --------------------------------------------------------- |
 | `×`  | `blocked` | waits for you: a permission or a question                 |
 | `⊘`  | `limit`   | stopped at a plan limit, its plate says when it resets    |
-| `⠋`  | `running` | works; it turns while it does                             |
+| `⠋`  | `running` | works                                                     |
 | `⠋`  | `shell`   | at its prompt, a shell command running under it (blue)    |
 | `✓`  | `done`    | finished, not looked at yet                               |
 | `◆`  | `flag`    | flagged to come back to (`f`), until the flag comes off   |

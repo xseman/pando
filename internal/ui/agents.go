@@ -1353,66 +1353,6 @@ func sessionGlyph(s proto.Session) (string, color.Color) {
 	return "○ ", pal.ok
 }
 
-// spinFrames are a working session's braille spinner: unlike ◐, JetBrains
-// Mono has every frame, so no terminal draws it from a fallback font of its own.
-var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
-// spinStep is how long a working session's ⠋ holds each frame: a turn a
-// second, every spinner on screen in step.
-const spinStep = 100 * time.Millisecond
-
-// spinGlyph is glyph g at moment t: ⠋ turned a frame per spinStep, any
-// other glyph as it is.
-func spinGlyph(g string, t time.Time) string {
-	rest, ok := strings.CutPrefix(g, spinFrames[0])
-	if !ok {
-		return g
-	}
-
-	return spinFrames[t.UnixMilli()/spinStep.Milliseconds()%int64(len(spinFrames))] + rest
-}
-
-// spin is glyph g of sessions ss as drawn now: ⠋ turns while one of them
-// works, with animations on.
-func (m *Model) spin(g string, ss ...proto.Session) string {
-	if !m.fx.on || !slices.ContainsFunc(ss, works) {
-		return g
-	}
-
-	return spinGlyph(g, time.Now())
-}
-
-// works reports s running for real: an agent by its screen, a plain shell,
-// which has no screen to read, only while a program other than the shell is
-// in front; a prompt's echo or redraw reads as running for a moment too.
-func works(s proto.Session) bool {
-	if g, _ := sessionGlyph(s); g != "⠋ " {
-		return false
-	}
-
-	plain := s.Agent == "shell"
-
-	return !plain || s.Program != "" && !slices.Contains(shells, s.Program)
-}
-
-// spinning reports a session whose ⠋ turns: in Sessions or on a plain
-// terminal's tab.
-func (m *Model) spinning() bool {
-	return m.fx.on && slices.ContainsFunc(m.sessions, func(s proto.Session) bool { return s.Agent != termAgent && works(s) })
-}
-
-// spinLater sends the next spinMsg while a session works, one at a time, on
-// the clock's spinStep boundaries, so no frame is skipped.
-func (m *Model) spinLater() tea.Cmd {
-	if m.spinWake || !m.spinning() {
-		return nil
-	}
-
-	m.spinWake = true
-
-	return tea.Every(spinStep, func(time.Time) tea.Msg { return spinMsg{} })
-}
-
 // sessionState names what a session's symbol says: blocked, running,
 // asleep, exited, limit (stopped at a plan limit), watch (idle between the
 // runs of a recurring job), done (finished unseen), flag (flagged by the
@@ -1659,7 +1599,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				return markedRow(rule, rw, bg, []seg{sg(" "+chevron(open), dim), sg(strings.ToLower(r.when), dim)}, right...)
 			}
 
-			return markedRow(rule, rw, bg, []seg{sg(" "+chevron(open), dim), sg(m.spin(glyph, ss...), fg(c)), sg(r.when, base.Bold(true))}, right...)
+			return markedRow(rule, rw, bg, []seg{sg(" "+chevron(open), dim), sg(glyph, fg(c)), sg(r.when, base.Bold(true))}, right...)
 
 		case agProject:
 			open := !r.closed
@@ -1705,7 +1645,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				nameSt = dim // nothing awake in it: it steps back with its sessions
 			}
 
-			left := append([]seg{chev, sg(m.spin(glyph, ss...), fg(c)), sg(agLabel(r), nameSt)}, host...)
+			left := append([]seg{chev, sg(glyph, fg(c)), sg(agLabel(r), nameSt)}, host...)
 			if r.merged() {
 				left = append(append(left, sg("  ", plain)), m.wsSegs(r.ws, base)...)
 			}
@@ -1878,7 +1818,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		}
 
 		// A name the row cuts shows whole in a tip, over the model its agent runs on.
-		g, right := m.spin(glyph, r.s), " "+status+" "
+		g, right := glyph, " "+status+" "
 
 		// A permission mode other than its profile's goes before its status;
 		// not bypass, which the user knows they started.
@@ -1926,7 +1866,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		on := m.sess == r.s.ID
 		nameplate := fg(pal.buttonFg).Background(pal.buttonBg).Bold(true)
 
-		name := m.fx.segs("sess:"+r.s.ID, fullName(r.s), ifElse(on, nameplate, nameSt))
+		name := []seg{sg(fullName(r.s), ifElse(on, nameplate, nameSt))}
 		if on {
 			for i := range name {
 				name[i].ownBg = true
@@ -3215,7 +3155,16 @@ func (m *Model) wsSegs(w proto.Workspace, base lipgloss.Style) []seg {
 		nameSt = base.Bold(true)
 	}
 
-	return append([]seg{sg(wtGlyph(w).s()+" ", dim)}, m.fx.segs("ws:"+w.Path, wsName(w), nameSt)...)
+	return []seg{sg(wtGlyph(w).s()+" ", dim), sg(wsName(w), nameSt)}
+}
+
+// wsName is what a worktree row says: its branch, else its directory.
+func wsName(w proto.Workspace) string {
+	if w.Branch != "" {
+		return w.Branch
+	}
+
+	return filepath.Base(w.Path)
 }
 
 // wtGlyph marks a project's own checkout apart from its linked worktrees.
@@ -4484,7 +4433,7 @@ func (m *Model) tabGlyph(s proto.Session) (string, color.Color) {
 
 	g, c := sessionGlyph(s)
 
-	return m.spin(g, s), c
+	return g, c
 }
 
 // tint is c percent of the way from the terminal's background to it: at 7 a
@@ -4521,7 +4470,7 @@ func (m *Model) sessLabel(s proto.Session, closable bool, room int) (label, tip 
 		glyph += icRemote.s() + " "
 	}
 
-	name, end := ansi.Truncate(m.fx.text("sess:"+s.ID, fullName(s)), 32, "…"), " "+tabClose(closable)
+	name, end := ansi.Truncate(fullName(s), 32, "…"), " "+tabClose(closable)
 	// A name too long for the strip on its own is cut, so every tab, the
 	// active one above all, can show; its tip has it whole.
 	frame := ansi.StringWidth(" "+glyph+end) + tabGap

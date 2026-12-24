@@ -77,7 +77,7 @@ func (m *Model) machineGlyph(mc machine) seg {
 
 	g, c := groupGlyph(mc.ss)
 
-	return sg(m.spin(g, mc.ss...), fg(c))
+	return sg(g, fg(c))
 }
 
 // machineState is mc's sessions, how many run, or why there are none to see.
@@ -1007,7 +1007,7 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 			g, c := sessionGlyph(s)
 			rows = append(rows, pgRow{
 				key:   "s:" + id,
-				left:  []seg{sg("     "+guide, dim), sg(m.spin(g, s), fg(c)), sg(ansi.Truncate(sessionName(s), max(w-24, 10), "…"), plain)},
+				left:  []seg{sg("     "+guide, dim), sg(g, fg(c)), sg(ansi.Truncate(sessionName(s), max(w-24, 10), "…"), plain)},
 				right: []seg{sg(shortAgo(s.Updated, time.Now())+" ", dim)},
 				act:   func(m *Model) tea.Cmd { return m.switchSession(id) },
 			})

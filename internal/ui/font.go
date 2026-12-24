@@ -38,7 +38,7 @@ func (m *Model) onFont(msg tea.Msg) tea.Cmd {
 }
 
 // fontChip is the status bar's offer of Symbols Nerd Font Mono while no Nerd
-// Font is installed: a click installs it, a shimmer runs while it does.
+// Font is installed: a click installs it.
 func (m *Model) fontChip() ([]seg, func(m *Model) tea.Cmd) {
 	if m.nf == "" || !m.st.Settings.FontOffer {
 		return nil, nil
@@ -46,7 +46,7 @@ func (m *Model) fontChip() ([]seg, func(m *Model) tea.Cmd) {
 
 	accent := fg(pal.headerAccent)
 	if m.nf == "installing" {
-		return append(append([]seg{sg(" ", accent)}, m.shimmer("installing Nerd Font…", accent.Faint(true), accent.Bold(true))...), sg(" ", accent)), nil
+		return []seg{sg(" installing Nerd Font… ", accent)}, nil
 	}
 
 	return []seg{sg(" "+icDown.s()+" Nerd Font ", accent)}, (*Model).installFont

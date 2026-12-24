@@ -58,16 +58,16 @@ func (m *Model) updateChip() ([]seg, func(m *Model) tea.Cmd) {
 
 	switch m.upd.State {
 	case "available":
-		return chip(icUp, accent, m.fx.segs("update", "v"+m.upd.Latest, accent)...), (*Model).startUpdate
+		return chip(icUp, accent, sg("v"+m.upd.Latest, accent)), (*Model).startUpdate
 	case "downloading":
 		if m.upd.Total == 0 {
-			return chip(icDown, accent, m.shimmer("downloading…", accent.Faint(true), accent.Bold(true))...), nil
+			return chip(icDown, accent, sg("downloading…", accent)), nil
 		}
 
 		return chip(icDown, accent, sg(meter(m.upd.Percent(), barCells)+" "+strconv.Itoa(m.upd.Percent())+"%", accent)), nil
 
 	case "ready":
-		return chip(icRefresh, fg(pal.ok), m.fx.segs("update", "restart to update", fg(pal.ok))...), (*Model).finishUpdate
+		return chip(icRefresh, fg(pal.ok), sg("restart to update", fg(pal.ok))), (*Model).finishUpdate
 	}
 
 	return nil, nil

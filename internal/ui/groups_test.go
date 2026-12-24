@@ -451,7 +451,7 @@ func TestDragBase(t *testing.T) {
 		}
 	}
 
-	m.Update(spinMsg{})
+	m.Update(nil)
 	checkWidths(t, m)
 
 	if m.base == b {
@@ -485,7 +485,7 @@ func TestModalBase(t *testing.T) {
 	}
 
 	b = m.base
-	m.Update(spinMsg{})
+	m.Update(nil)
 	checkWidths(t, m)
 
 	if m.base == b {

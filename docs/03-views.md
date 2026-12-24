@@ -6,7 +6,7 @@ geometry is in [02-ui-layout.md](02-ui-layout.md).
 Contents: [Shape](#shape) · [Explorer](#explorer) ·
 [Source Control](#source-control) · [Sessions](#sessions) ·
 [Terminal](#terminal) · [Search](#search) · [Quick open](#quick-open) ·
-[Usage](#usage) · [Commands](#commands) · [Text effects](#text-effects)
+[Usage](#usage) · [Commands](#commands)
 
 ## Shape
 
@@ -304,12 +304,6 @@ A `Mode` (a permission mode not its profile's) goes before the status,
 dimmed; `bypass` is left out.
 
 - Rows roll up the most demanding glyph of what they hold (`groupGlyph`).
-- A working `⠋` steps a braille frame every `spinStep` (100 ms), in Sessions
-  and on tabs, every one in step (`spinGlyph`); `spinMsg` ticks only while one
-  works, and `animations = false` stops it. A plain shell, with no screen to
-  read, turns only with a program other than itself in front (`works`): its
-  prompt's echo reads as running for a moment. A server printing in one
-  keeps it turning, a redraw every 250 ms.
 - A tab strip draws the glyph on an agent's tab only, one started by hand
   in a Terminal panel tab too (`runsAgent`, its `Program`):
   a shell's screen reads like an agent's, so a server's logs would show as
@@ -688,23 +682,3 @@ mnemonics are the shell's.
 `git.checkoutTo`. Renaming a label changes the id and silently breaks user
 bindings ([06-config.md](06-config.md#keys), [09-keys.md](09-keys.md)):
 `renamedCommands` maps the old id to the new one (`git.switchBranch`).
-
-## Text effects
-
-`fx.go`: `noteFx` compares shown text after every `Update` and starts an
-effect keyed by its subject (`sess:ID`, `ws:PATH`); drawing asks `fx.text` or
-`fx.segs`. One `fxTickMsg` ticker (`fxFrame`) runs while anything animates;
-`animations = false` turns it off.
-
-| Effect   | On                                                    |
-| -------- | ----------------------------------------------------- |
-| morph    | session renamed, branch switched, update version      |
-| decode   | new session or worktree, a flash                       |
-| dissolve | message committed                                     |
-| sweep    | session starts waiting or finishes                    |
-| roll     | counts: changes, ahead/behind, results, sessions      |
-| shimmer  | Syncing…, Committing…, Searching…, Loading…           |
-
-A morph or decode is as wide as the new text from its first frame, so a
-shorter name never waits to shrink, and is over in about half a second
-(`fxNoise`, `fxSpread`, `fxJitter`, `morphW`); a dissolve keeps the old width.
