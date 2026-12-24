@@ -4,6 +4,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,13 +21,15 @@ import (
 )
 
 // Error is a git call that failed.
-// Stderr is what it printed; Code is its exit status, or -1 when it never
-// ran or a signal killed it.
+// Stdout and Stderr are what it printed; Code is its exit status, or -1 when
+// it never ran or a signal killed it.
 type Error struct {
-	Args   []string // the arguments, without the leading -C dir
-	Stderr string
-	Code   int
-	err    error // the *exec.ExitError, or why the command could not run
+	Args           []string // the arguments, without the leading -C dir
+	Stdout, Stderr string
+	Code           int
+	Hook           string // the hook that failed it, as pre-commit, from a command runHooks ran
+	HookCode       int    // the hook's exit status: git's own is 1 whatever the hook's
+	err            error  // the *exec.ExitError, or why the command could not run
 }
 
 // Error is the command's stderr, or the exec error when it printed nothing.
@@ -37,6 +40,10 @@ func (e *Error) Error() string {
 
 	return e.err.Error()
 }
+
+// Output is all the command printed: a merge's conflicts and a pre-push
+// hook's words are on stdout, everything else on stderr.
+func (e *Error) Output() string { return strings.TrimSpace(e.Stdout + "\n" + e.Stderr) }
 
 // Unwrap returns the exec error, so errors.Is finds context.DeadlineExceeded
 // after the 60 s timeout and exec.ErrNotFound when git is missing.
@@ -76,12 +83,69 @@ func ExitCode(err error) int {
 // Run executes `git -C dir args...` and returns its stdout; when git fails
 // the error is an *Error carrying its stderr and exit status, and stdout is
 // still returned.
-func Run(dir string, args ...string) (string, error) { return run(dir, nil, args...) }
+func Run(dir string, args ...string) (string, error) { return run(dir, nil, nil, args...) }
+
+// runHooks is Run for a command the repository's hooks can fail: git does not
+// say which one did, only its trace, which goes to a file for the call.
+func runHooks(dir string, args ...string) (string, error) {
+	tmp, err := os.MkdirTemp("", "pando-git-*") // a directory: a process git leaves behind cannot make the file again
+	if err != nil {
+		return Run(dir, args...)
+	}
+
+	defer func() { _ = os.RemoveAll(tmp) }() // at worst a small file stays in the temp directory
+
+	trace := filepath.Join(tmp, "trace")
+	out, err := run(dir, nil, []string{"GIT_TRACE2_EVENT=" + trace}, args...)
+
+	var e *Error
+	if errors.As(err, &e) {
+		b, _ := os.ReadFile(trace) // none: the error names no hook
+		e.Hook, e.HookCode = failedHook(b)
+	}
+
+	return out, err
+}
+
+// failedHook is the last hook that failed in a git command's trace, in
+// trace2's event format, and its exit status; "" and 0 when none did. A git
+// the hook itself runs writes there too, under a session id of its own.
+func failedHook(trace []byte) (hook string, code int) {
+	var sid string
+
+	hooks := map[int]string{}
+
+	for line := range bytes.Lines(trace) {
+		var ev struct {
+			Event, Sid string
+			ID         int    `json:"child_id"`
+			Hook       string `json:"hook_name"`
+			Code       int
+		}
+		if json.Unmarshal(line, &ev) != nil {
+			continue
+		}
+
+		if sid == "" {
+			sid = ev.Sid
+		}
+
+		switch {
+		case ev.Sid != sid:
+		case ev.Event == "child_start":
+			hooks[ev.ID] = ev.Hook
+		case ev.Event == "child_exit" && ev.Code != 0 && hooks[ev.ID] != "":
+			hook, code = hooks[ev.ID], ev.Code
+		}
+	}
+
+	return hook, code
+}
 
 // timeout bounds one git invocation.
 const timeout = 60 * time.Second
 
-func run(dir string, stdin io.Reader, args ...string) (string, error) {
+func run(dir string, stdin io.Reader, env []string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
@@ -89,13 +153,17 @@ func run(dir string, stdin io.Reader, args ...string) (string, error) {
 	// LANGUAGE=en: git's messages stay English in any locale, for the few
 	// that are matched and read, as VS Code's are.
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LANGUAGE=en")
+	cmd.Env = append(cmd.Env, env...)
 	cmd.Stdin = stdin
 
 	var out, errb bytes.Buffer
 
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return out.String(), newError(args, errb.String(), ctx.Err(), err)
+		e := newError(args, errb.String(), ctx.Err(), err)
+		e.Stdout = out.String()
+
+		return e.Stdout, e
 	}
 
 	return out.String(), nil
@@ -717,7 +785,7 @@ func writeIndex(root, path, content string) error {
 		mode = strings.Fields(out)[0]
 	}
 
-	sha, err := run(root, strings.NewReader(content), "hash-object", "-w", "--no-filters", "--stdin")
+	sha, err := run(root, strings.NewReader(content), nil, "hash-object", "-w", "--no-filters", "--stdin")
 	if err != nil {
 		return err
 	}
@@ -775,7 +843,7 @@ func Checkout(root string, r Ref, detach bool) error {
 		args = []string{"switch", "--track", r.Name}
 	}
 
-	_, err := Run(root, args...)
+	_, err := runHooks(root, args...)
 
 	return err
 }
@@ -787,7 +855,7 @@ func CreateBranch(root, name, from string) error {
 		args = append(args, from)
 	}
 
-	_, err := Run(root, args...)
+	_, err := runHooks(root, args...)
 
 	return err
 }
@@ -826,7 +894,7 @@ var conflictRe = regexp.MustCompile(`(?m)^CONFLICT `)
 
 // Merge merges ref into HEAD.
 func Merge(root, ref string) error {
-	out, err := Run(root, "merge", ref)
+	out, err := runHooks(root, "merge", ref)
 	if err != nil && conflictRe.MatchString(out) { // the conflicts go to stdout, stderr has nothing
 		return errConflict
 	}
@@ -1058,7 +1126,7 @@ func hasHead(root string) bool {
 }
 
 // Commit runs `git commit -m msg`, committing what is staged.
-func Commit(root, msg string) error { _, err := Run(root, "commit", "-q", "-m", msg); return err }
+func Commit(root, msg string) error { _, err := runHooks(root, "commit", "-q", "-m", msg); return err }
 
 // Continue finishes the operation op (see operation) once its conflicts are
 // staged: a merge or cherry-pick is a commit, with the message git prepared
@@ -1066,11 +1134,11 @@ func Commit(root, msg string) error { _, err := Run(root, "commit", "-q", "-m", 
 func Continue(root, op, msg string) error {
 	switch {
 	case op == "rebase":
-		_, err := Run(root, "-c", "core.editor=true", "rebase", "--continue")
+		_, err := runHooks(root, "-c", "core.editor=true", "rebase", "--continue")
 		return err
 
 	case msg == "": // --no-edit alone would keep the "# Conflicts:" comments
-		_, err := Run(root, "commit", "-q", "--no-edit", "--cleanup=strip")
+		_, err := runHooks(root, "commit", "-q", "--no-edit", "--cleanup=strip")
 		return err
 	}
 
@@ -1101,18 +1169,18 @@ func Amend(root, msg string) error {
 		args = []string{"commit", "-q", "--amend", "-m", msg}
 	}
 
-	_, err := Run(root, args...)
+	_, err := runHooks(root, args...)
 
 	return err
 }
 
 // Sync runs `pull --rebase --autostash` then `push`, VS Code's Sync Changes.
 func Sync(root string) error {
-	if _, err := Run(root, "pull", "--rebase", "--autostash"); err != nil {
+	if _, err := runHooks(root, "pull", "--rebase", "--autostash"); err != nil {
 		return err
 	}
 
-	_, err := Run(root, "push")
+	_, err := runHooks(root, "push")
 
 	return err
 }
@@ -1120,7 +1188,7 @@ func Sync(root string) error {
 // Publish pushes the current branch to remote and sets it as the upstream,
 // VS Code's Publish Branch.
 func Publish(root, remote string) error {
-	_, err := Run(root, "push", "-u", remote, "HEAD")
+	_, err := runHooks(root, "push", "-u", remote, "HEAD")
 
 	return err
 }

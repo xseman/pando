@@ -252,7 +252,8 @@ func (m *Model) stageChange() tea.Cmd {
 // change did not stage.
 func (m *Model) onChangeStaged(msg changeStagedMsg) tea.Cmd {
 	if msg.err != nil {
-		return flash(msg.err.Error(), true)
+		m.gitFailed(msg.err, "")
+		return nil
 	}
 
 	return tea.Batch(m.pv.load(m), m.refreshGit(), flash("change staged", false))

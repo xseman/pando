@@ -65,20 +65,6 @@ func (o *outputLog) add(lines ...outputLine) {
 	}
 }
 
-// printable is a line as one row shows it: no escapes, a tab as spaces, no
-// other control characters.
-func printable(s string) string {
-	s = strings.ReplaceAll(ansi.Strip(s), "\t", "    ")
-
-	return strings.Map(func(r rune) rune {
-		if r < ' ' || r == 0x7f {
-			return -1
-		}
-
-		return r
-	}, s)
-}
-
 // text is every line, as Copy All puts it on the clipboard.
 func (o *outputLog) text() string {
 	var b strings.Builder

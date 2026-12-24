@@ -180,7 +180,7 @@ func TestClient(t *testing.T) {
 		}
 	}()
 
-	c := newClient(cw, cr, nil, nil)
+	c := newClient(cw, cr, strings.NewReader(""), nil, nil)
 	if err := c.initialize(dir, map[string]any{"tsserver": map[string]any{"path": "/ts/lib/tsserver.js"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +591,7 @@ func TestDiagnostics(t *testing.T) {
 		}()
 
 		got := make(chan []Diagnostic, 1)
-		c := newClient(cw, cr, func(path string, ds []Diagnostic) {
+		c := newClient(cw, cr, strings.NewReader(""), func(path string, ds []Diagnostic) {
 			if path == file {
 				got <- ds
 			}

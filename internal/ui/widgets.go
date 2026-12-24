@@ -1378,6 +1378,7 @@ type modal struct {
 	setTab func(m *Model, i int) tea.Cmd
 	alt    func(m *Model) tea.Cmd // alt+⏎
 	note   string                 // dim at the right end of the title row
+	copies string                 // what y copies, in a box that only shows text
 	foot   bool                   // the selected item's detail in a last row under a rule, not under the item: the list stays put
 	fit    bool                   // a filtered list as tall as its items however few, not 8 rows: a short list that is all there is
 	hints  string                 // keys in the bottom edge, the last dropped where they do not fit
@@ -3218,6 +3219,8 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			md.step(1, rows)
 		case s == "q":
 			m.modal = nil
+		case s == "y" && md.copies != "":
+			return setClipboard(md.copies, "copied the error")
 		case (s == "left" || s == "h" || s == "backspace") && md.back != nil:
 			return md.back(m)
 		case (s == "right" || s == "l") && md.l.sel >= 0 && md.l.sel < len(md.disp) && md.disp[md.l.sel].hint == "›": // into a submenu

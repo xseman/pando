@@ -53,7 +53,8 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
   Ln/Col go to line, the project a project switcher, `^⇧p` the palette, the
   update installs or restarts, and the bell at the end, VS Code's, the agents
   waiting on you (dotted, counted), the navigator. Each lights under the
-  pointer and has a tip; the indentation is text only.
+  pointer and has a tip; the indentation is text only. A click on an error
+  opens it in full.
 - Focus is a column index, `onMain` or `onPanel`; `ctrl+]` cycles left →
   main → panel → right (`cycleFocus`).
 
@@ -454,6 +455,15 @@ pointer has square corners, a centered box round ones. A context menu's
 groups are `menuGroups`, a rule between them; the editor's go as VS Code's:
 the code (definition, references, symbol, rename, quick fix, hover),
 formatting, undo, the clipboard, Select All, find, then the file's own.
+
+**The last error** (`failure.go`). `Model.failed` keeps the last error flashed,
+whole, and `showFailure` lists it in a menu with nothing to run: what
+happened in a sentence, then the output in its own lines without escapes, a
+line wider than the screen wrapped; `y` copies it. `gitFailed` opens it by
+itself when a git command the user ran printed more than one line or a hook
+stopped it, unless another box is open. Everything else (a refresh, a
+language server, the daemon) only flashes; the palette's _Show Last Error_ and
+a click on the error in the status bar open it.
 
 A hint row too long for its width drops whole hints from its end, the
 closing one kept last (`fitHints`), rather than cut one.

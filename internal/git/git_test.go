@@ -1265,3 +1265,52 @@ func TestStageChange(t *testing.T) {
 		t.Fatal("the staged text moved: no stage")
 	}
 }
+
+// A command a hook stops names the hook, its exit status, which git's own is
+// not, and has all it printed; one that fails by itself names none.
+func TestHookError(t *testing.T) {
+	root := repo(t)
+	hook := filepath.Join(root, ".git", "hooks", "commit-msg")
+	mustWrite(t, hook, "#!/bin/sh\necho out\necho err >&2\nexit 3\n")
+	must(t, "chmod", os.Chmod(hook, 0o755))
+	mustWrite(t, filepath.Join(root, "a.txt"), "a\n")
+	must(t, "stage", StageAll(root))
+
+	var e *Error
+	if err := Commit(root, "add a"); !errors.As(err, &e) || e.Hook != "commit-msg" || e.HookCode != 3 || e.Code != 1 || e.Output() != "out\nerr" {
+		t.Fatalf("the hook's error: %+v", e)
+	}
+
+	must(t, "remove the hook", os.Remove(hook))
+	must(t, "commit", Commit(root, "add a"))
+
+	if err := Commit(root, "nothing"); !errors.As(err, &e) || e.Hook != "" || !strings.Contains(e.Output(), "nothing to commit") {
+		t.Fatalf("a commit of nothing: %+v", e)
+	}
+}
+
+// The hook of a git that a hook runs is not the command's own.
+func TestFailedHookSkipsNestedGit(t *testing.T) {
+	trace := `{"event":"start","sid":"a"}
+{"event":"child_start","sid":"a/b","child_id":0,"hook_name":"pre-push"}
+{"event":"child_exit","sid":"a/b","child_id":0,"code":3}
+`
+	if hook, _ := failedHook([]byte(trace)); hook != "" {
+		t.Fatalf("a nested git's hook: %q", hook)
+	}
+}
+
+// FuzzFailedHook checks a trace names a failed hook together with an exit
+// status, or neither.
+func FuzzFailedHook(f *testing.F) {
+	f.Add(`{"event":"child_start","sid":"a","child_id":0,"hook_name":"pre-commit"}` + "\n" + `{"event":"child_exit","sid":"a","child_id":0,"code":3}`)
+	f.Add(`{"event":"start","sid":"a"}` + "\n" + `{"event":"child_start","sid":"a/b","child_id":0,"hook_name":"pre-commit"}` + "\n" + `{"event":"child_exit","sid":"a/b","child_id":0,"code":3}`)
+	f.Add("not json\n{}")
+
+	f.Fuzz(func(t *testing.T, trace string) {
+		hook, code := failedHook([]byte(trace))
+		if (hook == "") != (code == 0) {
+			t.Fatalf("%q: hook %q, exit %d", trace, hook, code)
+		}
+	})
+}

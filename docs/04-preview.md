@@ -392,6 +392,9 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
   (three fifths), hits grouped by file right, a hit too long for its row cut
   at its start so the match shows. They have the keys while open;
   ⏎ goes there and closes them, `o` keeps them, `esc` or ✕ closes.
+- A server that stops, or would not start, says so with the last 20 lines of
+  its stderr (`Client.fail`, `stderrTail`): the status bar shows the first
+  line, _Show Last Error_ all of them.
 - A server's stderr, its `window/logMessage` and `showMessage` and why it
   stopped go to the panel's Output (`lsp.Logger`, the pool's `log`, the
   `logBox`), tagged `lsp:<binary>`, as does every error the status bar

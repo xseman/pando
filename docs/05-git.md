@@ -9,13 +9,20 @@ whose output is parsed once.
 `Run` is `git -C root …` with a 60 s timeout, `GIT_TERMINAL_PROMPT=0` (a
 credential prompt fails instead of hanging), `GIT_OPTIONAL_LOCKS=0` and
 `LANGUAGE=en` (its messages English in any locale, as VS Code's).
-Every failure is a `*git.Error` carrying the arguments, stderr
-(its `Error()` text) and the exit status. Test the status, never the message:
+Every failure is a `*git.Error` carrying the arguments, what it printed
+(`Error()` is stderr, `Output()` stdout too) and the exit status. Test the
+status, never the message:
 
 ```go
 if git.ExitCode(err) == 1 { … }          // diff --quiet: the file differs
 errors.Is(err, context.DeadlineExceeded) // the 60 s timeout fired
 ```
+
+A command that runs the repository's hooks (commit, merge, push, pull,
+switch) goes through `runHooks`: git says neither which hook failed nor its
+exit status, only its trace does, so `GIT_TRACE2_EVENT` writes one to a
+temporary directory for the call and `failedHook` reads `Error.Hook` and
+`HookCode` from it.
 
 ## Projects and worktrees
 

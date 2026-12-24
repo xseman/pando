@@ -14,9 +14,15 @@ import (
 // a test points [lsp] at os.Args[0] with it set. It answers hover with A's
 // doc, signature help inside A( with A's parameters, and formatting by
 // trimming each line's end and turning leading tabs into spaces when asked.
+// Set to "die" it says why on stderr and exits.
 const fakeLSPEnv = "PANDO_FAKE_LSP"
 
 func fakeLSP() {
+	if os.Getenv(fakeLSPEnv) == "die" {
+		fmt.Fprintln(os.Stderr, "cannot find the config")
+		return
+	}
+
 	r, docs := bufio.NewReader(os.Stdin), map[string]string{}
 
 	reply := func(id json.RawMessage, result any) {

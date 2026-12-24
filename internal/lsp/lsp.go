@@ -44,9 +44,11 @@ type Client struct {
 	uris   map[string]string          // a synced document's URI to its path, as the reader names files
 	seen   map[string]json.RawMessage // each file's last diagnostics as the server wrote them, for its quick fixes
 	dead   error
-	sink   Sink   // the server's diagnostics go here; nil drops them
-	logf   Logger // the server's stderr and log messages go here; nil drops them
-	pull   bool   // the server answers textDocument/diagnostic: asked after each sync
+	said   []string      // the server's last stderrTail lines on stderr
+	mute   chan struct{} // closed once its stderr ends
+	sink   Sink          // the server's diagnostics go here; nil drops them
+	logf   Logger        // the server's stderr and log messages go here; nil drops them
+	pull   bool          // the server answers textDocument/diagnostic: asked after each sync
 	// dmu guards docs: a version bump and the didChange that carries it go
 	// out together. The reader never takes it, so a server blocked writing
 	// to us cannot hold up a sync.
@@ -84,6 +86,9 @@ type result struct {
 	err  error
 }
 
+// stderrTail is how many of its last stderr lines a server's death tells.
+const stderrTail = 20
+
 // Start runs a language server in root and initializes it. opts are its
 // initializationOptions, nil for none; sink gets its diagnostics, logf what
 // it logs.
@@ -118,18 +123,7 @@ func Start(root string, argv []string, opts map[string]any, sink Sink, logf Logg
 		return nil, err
 	}
 
-	go func() { // drained whether anyone listens or not: a full pipe would stall the server
-		sc := bufio.NewScanner(errOut)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-
-		for sc.Scan() {
-			if logf != nil {
-				logf(sc.Text())
-			}
-		}
-	}()
-
-	c := newClient(in, out, sink, logf)
+	c := newClient(in, out, errOut, sink, logf)
 
 	c.cmd = cmd
 	if err := c.initialize(root, opts); err != nil {
@@ -141,11 +135,32 @@ func Start(root string, argv []string, opts map[string]any, sink Sink, logf Logg
 }
 
 // newClient wires a client to a server's pipes; tests use it directly.
-func newClient(in io.WriteCloser, out io.Reader, sink Sink, logf Logger) *Client {
-	c := &Client{in: in, pend: map[int]chan result{}, uris: map[string]string{}, seen: map[string]json.RawMessage{}, docs: map[string]*doc{}, sink: sink, logf: logf}
+func newClient(in io.WriteCloser, out, errOut io.Reader, sink Sink, logf Logger) *Client {
+	c := &Client{in: in, pend: map[int]chan result{}, uris: map[string]string{}, seen: map[string]json.RawMessage{}, docs: map[string]*doc{}, sink: sink, logf: logf, mute: make(chan struct{})}
+	go c.listen(errOut)
 	go c.read(out)
 
 	return c
+}
+
+// listen keeps the last lines the server writes to its stderr. It reads on
+// whether anyone asks for them or not: a full pipe would stall the server.
+func (c *Client) listen(errOut io.Reader) {
+	defer close(c.mute)
+
+	sc := bufio.NewScanner(errOut)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+
+	for sc.Scan() {
+		if c.logf != nil {
+			c.logf(sc.Text())
+		}
+
+		c.mu.Lock()
+		c.said = append(c.said, sc.Text())
+		c.said = c.said[max(len(c.said)-stderrTail, 0):]
+		c.mu.Unlock()
+	}
 }
 
 func (c *Client) initialize(root string, opts map[string]any) error {
@@ -1095,6 +1110,12 @@ func (c *Client) call(method string, params any) (json.RawMessage, error) {
 	c.mu.Unlock()
 
 	if err := c.send(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
+		select {
+		case r := <-ch: // it stopped: fail says why, in its own words
+			return r.body, r.err
+		case <-time.After(2 * time.Second):
+		}
+
 		c.mu.Lock()
 		delete(c.pend, id) // nothing was sent: no reply will ever arrive
 		c.mu.Unlock()
@@ -1266,13 +1287,22 @@ func (c *Client) logMessage(params json.RawMessage) {
 	}
 }
 
-// fail wakes every caller when the server goes away.
+// fail wakes every caller when the server goes away, with its last words.
 func (c *Client) fail(err error) {
+	select {
+	case <-c.mute: // its stderr ends with it
+	case <-time.After(time.Second): // unless a process it started holds that
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.dead == nil {
 		c.dead = fmt.Errorf("language server stopped: %w", err)
+		if len(c.said) > 0 {
+			c.dead = fmt.Errorf("%w\n%s", c.dead, strings.Join(c.said, "\n"))
+		}
+
 		if c.logf != nil {
 			c.logf(c.dead.Error())
 		}

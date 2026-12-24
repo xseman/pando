@@ -883,11 +883,7 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 					_, err = git.Run(root, append([]string{"add", "-A", "--"}, paths...)...)
 				}
 
-				if err != nil {
-					return flashMsg{"stage: " + err.Error(), true}
-				}
-
-				return scmMsg{root: root, text: "staged " + pickedName(paths)}
+				return scmMsg{root: root, text: "staged " + pickedName(paths), err: err}
 			}
 		}
 

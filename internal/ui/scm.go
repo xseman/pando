@@ -886,7 +886,7 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 
 		switch {
 		case msg.err != nil:
-			m.flash(msg.err.Error(), true)
+			m.gitFailed(msg.err, ifElse(msg.clear, "The commit was made.", ""))
 		case msg.text != "":
 			m.flash(msg.text, false)
 		}
@@ -1445,7 +1445,10 @@ func (s *scmView) onRemotes(m *Model, msg remotesMsg) tea.Cmd {
 	root := msg.root
 	switch {
 	case msg.err != nil:
-		return flash(msg.err.Error(), true)
+		m.gitFailed(msg.err, "")
+
+		return nil
+
 	case len(msg.remotes) == 1:
 		return s.publishTo(root, msg.remotes[0].Name)
 	case len(msg.remotes) == 0:
@@ -1847,14 +1850,13 @@ func (s *scmView) head(root string) string {
 	return cmp.Or(s.status[root].Branch, "HEAD")
 }
 
-func (s *scmView) onRefs(m *Model, msg refsMsg) tea.Cmd {
+func (s *scmView) onRefs(m *Model, msg refsMsg) {
 	if msg.err != nil {
-		return flash(msg.err.Error(), true)
+		m.gitFailed(msg.err, "")
+		return
 	}
 
 	msg.pick(m, msg.root, msg.refs)
-
-	return nil
 }
 
 // onCheckoutRefs is VS Code's "Select a branch or tag to checkout", its

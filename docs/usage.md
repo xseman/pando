@@ -406,6 +406,12 @@ unstage or revert (`m`). Side by side, a click picks the half the cursor
 moves on, and a copy holds that half's lines only. The commit button turns into _Continue_ during a
 merge, rebase or cherry-pick.
 
+When a commit, push, pull or checkout fails, a window shows all it printed,
+its hooks' output too, and says what became of it: a commit a hook stopped
+made nothing and keeps your message. `y` copies the output, `esc` closes. An
+error of one line stays in the status bar; a click on it, or the palette's
+_Show Last Error_, shows the last one again.
+
 ![a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message](demo/diff.gif)
 
 ## Usage
@@ -552,7 +558,7 @@ problem; `ctrl+shift+m` (or a click on the counts) lists them all, worst
 first, information and hints too, and keeps up while open; `ctrl+.` on a
 squiggle offers its server's quick fixes. Source Control's changed files are
 checked without being opened, 50 at most. A file whose server would not start
-says `⚠ no diagnostics` in the status bar (its tip says why); a project with
+says `⚠ no diagnostics` in the status bar (its tip says why, a click shows the server's last lines); a project with
 no TypeScript of its own uses a TypeScript 7 `tsc` on the `PATH`. A daemon
 started before this setting existed needs `pando stop` to know it.
 

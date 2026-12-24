@@ -260,7 +260,8 @@ type Model struct {
 	ag  agents
 	sr  searchView
 
-	lastCommand string // the command palette entry run last, listed first next time
+	failed      *failure // the last error in full, nil before the first
+	lastCommand string   // the command palette entry run last, listed first next time
 	pv          preview
 	ptab        panelTab  // the bottom panel's tab: Terminal, Problems, References, Output
 	probs, refs *peek     // the panel's Problems and References; nil for none
@@ -2666,7 +2667,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, msg.q.onText(m, msg.searchMsg)
 
 	case refsMsg:
-		return m, m.scm.onRefs(m, msg)
+		m.scm.onRefs(m, msg)
+
+		return m, nil
+
 	case remotesMsg:
 		return m, m.scm.onRemotes(m, msg)
 	case lspMsg:
@@ -3113,6 +3117,7 @@ func errLine(s string) string {
 func (m *Model) flash(text string, isErr bool) {
 	m.msg, m.msgErr, m.msgAt = errLine(text), isErr, time.Now()
 	if isErr { // the whole of it, which the status bar cuts to a line
+		m.failed = &failure{title: "Error", out: text}
 		m.out.add(outputLine{at: m.msgAt, src: "pando", msg: text, err: true})
 	}
 }
@@ -4812,6 +4817,8 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		button(fmt.Sprintf(" %s %d %s %d ", icError.s(), errs, icWarning.s(), warns), "Problems  ^⇧m", ink, (*Model).showProblems)
 	}
 
+	x := segsWidth(left)
+
 	if m.msg != "" && time.Since(m.msgAt) < 5*time.Second {
 		st := fg(pal.ok)
 		if m.msgErr {
@@ -4820,6 +4827,14 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 		left = append(left, sg(" ", st))
 		left = append(left, sg(m.msg, st))
+	}
+
+	if w := segsWidth(left) - x; w > 0 && m.msgErr { // an error on show: a click opens the whole of it
+		zones = append(zones, rowAction{x: x, w: w, run: (*Model).showFailure})
+
+		if over(x, w) {
+			m.tip = "Show Last Error"
+		}
 	}
 
 	if up := m.up; up != nil { // a drop on its way to a host; a click cancels it
@@ -4860,7 +4875,10 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	}
 
 	if f, ok := m.diagFailed[m.pv.path]; ok && m.showsPreview() && m.pv.kind == pvFile { // no problems shown is not none
-		add(" ⚠ no diagnostics ", fg(pal.warn), f.server+": "+firstLine(f.err.Error()), nil)
+		add(" ⚠ no diagnostics ", fg(pal.warn), f.server+": "+firstLine(f.err.Error()), func(m *Model) tea.Cmd {
+			m.failed = &failure{f.server + " failed", "", f.err.Error()}
+			return m.showFailure()
+		})
 	}
 
 	if m.showsPreview() && m.pv.ready && m.pv.md != 1 && !m.pv.side(m) && !m.pv.page() { // a side-by-side diff keeps its cursor line
@@ -5299,6 +5317,7 @@ func (m *Model) viewItems() []item {
 		{label: "Quick Open…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }},
 		{label: "Open in a New Tab…", hint: "alt+n", run: (*Model).newTabMenu},
 		{label: "Show Problems", hint: "^⇧m", run: (*Model).showProblems},
+		{label: "Show Last Error", run: (*Model).showFailure},
 		{label: "Show Output", hint: "^⇧u", run: func(m *Model) tea.Cmd { return m.showPanel(ptOutput) }},
 		{label: "Show Explorer", hint: showKeys[viewFiles], run: show(viewFiles)},
 		{label: "Show Source Control", hint: showKeys[viewGit], run: show(viewGit)},
