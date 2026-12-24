@@ -780,7 +780,7 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 				e.forget()
 				e.reveal(m, to)
 
-				return m.refreshGit()
+				return tea.Batch(m.followMove(path, to), m.refreshGit())
 			})
 
 			// VS Code's rename selects the name up to its extension, a dotfile's whole.
@@ -883,7 +883,7 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 			return func() tea.Msg {
 				root, err := git.Root(filepath.Dir(path))
 				if err == nil {
-					_, err = git.Run(root, append([]string{"add", "-A", "--"}, paths...)...)
+					err = git.StageFiles(root, paths)
 				}
 
 				return scmMsg{root: root, text: "staged " + pickedName(paths), err: err}
@@ -1133,6 +1133,41 @@ func pasteFile(from, dir string, cut bool) tea.Cmd {
 
 		return fileOpMsg{to, "pasted " + filepath.Base(to), ""}
 	}
+}
+
+// followMove keeps the files open at from, or under that folder, open at to:
+// what is saved there goes to the file moved, not to a new one at its old path.
+func (m *Model) followMove(from, to string) tea.Cmd {
+	follow := func(p *preview) bool {
+		if p.kind != pvFile || !within(p.path, from) {
+			return false
+		}
+
+		p.path = to + strings.TrimPrefix(p.path, from)
+
+		return true
+	}
+
+	var cmds []tea.Cmd
+
+	m.eachGroup(func() {
+		for i := range m.editors {
+			was := m.editors[i].id()
+			if follow(&m.editors[i]) {
+				m.renameTab(was, m.editors[i].id())
+			}
+		}
+
+		if follow(&m.pv) {
+			cmds = append(cmds, m.pv.load(m))
+		}
+	})
+
+	for i := range m.nav {
+		follow(&m.nav[i])
+	}
+
+	return tea.Batch(cmds...)
 }
 
 // move renames from to to, copying and deleting across file systems where a

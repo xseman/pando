@@ -84,6 +84,10 @@ func runFormatter(argv []string, path, src string) (string, error) {
 		return "", fmt.Errorf("%s: %w", args[0], err)
 	}
 
+	if out.Len() == 0 && src != "" { // one that writes the file itself, or read none: not a file to empty
+		return "", errors.New(args[0] + ": printed nothing")
+	}
+
 	return out.String(), nil
 }
 

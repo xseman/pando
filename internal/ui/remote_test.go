@@ -730,7 +730,7 @@ func TestHostEditorRestored(t *testing.T) {
 	m.st.Editors = map[string]proto.Editors{m.ws: {Open: []proto.Editor{{Path: path}}}}
 
 	m.restoreEditors()
-	m.onDrafts([]proto.Draft{{Path: path, Text: "unsaved edit\n"}})
+	m.onDrafts([]proto.Draft{{WS: m.ws, Path: path, Text: "unsaved edit\n"}})
 
 	if len(m.editors) != 1 || m.editors[0].path != path {
 		t.Fatalf("restored editors: %+v", m.editors)

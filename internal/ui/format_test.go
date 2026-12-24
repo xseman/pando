@@ -50,6 +50,14 @@ func TestFormatDocument(t *testing.T) {
 		t.Fatalf("flash = %+v", msg)
 	}
 
+	// One that rewrites the file itself and prints nothing does not empty it.
+	m.st.Settings.Format = map[string][]string{"go": {"true"}}
+
+	msg, _ := m.pv.formatDoc(m)().(flashMsg)
+	if got := m.pv.buf.text(); got != "package  a" || !msg.err {
+		t.Fatalf("a tool that prints nothing: %q, %+v", got, msg)
+	}
+
 	// $FILE reaches the tool; the file has no formatter of its own.
 	m.st.Settings.Format = map[string][]string{"go": {"sh", "-c", `cat >/dev/null; basename "$FILE"`}}
 	m.pv.formatDoc(m)

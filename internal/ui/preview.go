@@ -194,7 +194,7 @@ type preview struct {
 	visKey                        string
 	lineRow                       []int   // first screen row of each line
 	buf                           *buffer // the editable text of a file; nil for diffs and revisions
-	trunc                         bool    // the file was too big to load whole, so it stays read-only
+	trunc                         bool    // read-only: too big to load whole, or not UTF-8, which a save would not write back as it was
 	ind                           indent  // the file's own indentation: .editorconfig, its lines
 	find                          filter  // ⌃f box over the file; hits are selected one at a time
 	hits                          []findHit
@@ -357,9 +357,9 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 
 		m.editors[i], m.edIdx = p.snapshot(), i
 
-	case m.edIdx >= 0 && m.edIdx < len(m.editors) && sameFile(m.editors[m.edIdx], p):
+	case m.edIdx >= 0 && m.edIdx < len(m.editors) && sameFile(m.editors[m.edIdx], p) && !m.editors[m.edIdx].dirty():
 		m.renameTab(m.editors[m.edIdx].id(), p.id())
-		m.editors[m.edIdx] = p.snapshot() // a revision of the open file stays in its tab
+		m.editors[m.edIdx] = p.snapshot() // a revision of the open file stays in its tab, unless that holds unsaved text
 
 	case p.transient && t >= 0:
 		m.renameTab(m.editors[t].id(), p.id())
@@ -683,7 +683,12 @@ func (m *Model) closeTab(i int, drop func(i int) tea.Cmd) tea.Cmd {
 						return m.saveAsPrompt(i, func(*Model) tea.Cmd { return drop(i) })
 					}
 
-					return tea.Batch(m.saveEditor(i), drop(i))
+					cmd := m.saveEditor(i)
+					if m.tabDirty(i) { // not saved: it stays, in front, under the question or the error
+						return tea.Batch(cmd, m.showEditor(i))
+					}
+
+					return tea.Batch(cmd, drop(i))
 				})
 			}},
 			item{label: "Close anyway", run: func(m *Model) tea.Cmd {
@@ -1198,10 +1203,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 			p.buf.dirty = p.draft != ""
 		}
 
-		p.draft, p.err, p.ready = "", "", true
-		p.refreshAll(m)
-		p.cur.line = min(p.cur.line, p.lastLine())
-		p.revealCursor(m)
+		p.showBuffer(m)
 
 		return nil
 	}
@@ -1268,10 +1270,10 @@ func (p *preview) load(m *Model) tea.Cmd {
 			msg.base, msg.head = stagedText(cp.path)
 
 			msg.trunc = strings.Contains(raw, "\n[truncated at 1 MiB]") ||
-				strings.Count(raw, "\n") >= maxPreviewLines
+				strings.Count(raw, "\n") >= maxPreviewLines || !utf8.ValidString(raw)
 		}
 
-		if err == nil && (raw != cp.raw || !cp.ready) { // an empty file is "" before its first load too
+		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again
 			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, raw, dark)
 
 			if cp.kind == pvFile {
@@ -1337,9 +1339,9 @@ func (p *preview) dirty() bool {
 }
 
 // editable reports a file that can be typed into: not a diff, a revision, a
-// rendering or a file too big to hold whole.
+// rendering, a file too big to hold whole or one that could not be read.
 func (p *preview) editable() bool {
-	return p.kind == pvFile && p.ready && p.buf != nil && !p.trunc && p.md != 1
+	return p.kind == pvFile && p.ready && p.err == "" && p.buf != nil && !p.trunc && p.md != 1
 }
 
 // hostFile is a host's file as fetch reads one here, through its pando,
@@ -1485,6 +1487,16 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		p.entry.Staged = !p.entry.Staged
 	}
 
+	if msg.err != nil && p.kind == pvFile && p.dirty() { // the file is gone or cannot be read: the unsaved text is what is left
+		p.showBuffer(m)
+
+		if errors.Is(msg.err, os.ErrNotExist) {
+			m.flash(filepath.Base(p.path)+" is gone from disk: ^s writes it again", true)
+		}
+
+		return
+	}
+
 	if msg.err != nil {
 		if msg.err.Error() != p.err { // another file, or this one changed: its image goes again
 			p.img = fileImage{}
@@ -1530,7 +1542,10 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	}
 
 	if p.kind == pvFile {
-		p.trunc, p.ind = msg.trunc, msg.ind
+		p.trunc, p.ind = msg.trunc && !p.dirty(), msg.ind // unsaved text was whole when it was read
+		if opened && len(msg.raw) <= maxPreviewBytes && !utf8.ValidString(msg.raw) {
+			m.flash(filepath.Base(p.path)+" is not UTF-8: read-only", false)
+		}
 
 		switch {
 		case p.dirty(): // unsaved edits survive a reload, a tab switch, a reopen
@@ -1542,6 +1557,8 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 			p.buf.dirty, p.draft = true, ""
 			p.refreshAll(m)
 
+		case p.buf != nil && p.buf.disk() == msg.raw: // as this editor saved it: its undo stays
+			p.buf.modAt = msg.mod
 		default:
 			p.buf = newBuffer(msg.raw, msg.mod)
 		}
@@ -1569,6 +1586,15 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		a := pos{min(p.anchor.line, p.lastLine()), p.anchor.col}
 		p.anchor = &a
 	}
+}
+
+// showBuffer draws the editor from its buffer alone: an untitled one, or one
+// whose file is gone.
+func (p *preview) showBuffer(m *Model) {
+	p.draft, p.err, p.ready = "", "", true
+	p.refreshAll(m)
+	p.cur.line = min(p.cur.line, p.lastLine())
+	p.revealCursor(m)
 }
 
 // revealCursor centres a cursor that came from a search hit, a jump or a
@@ -4521,18 +4547,21 @@ func (p *preview) applyLines(m *Model, op git.LineOp) tea.Cmd {
 	}
 
 	verb := [...][2]string{{"staging", "staged"}, {"unstaging", "unstaged"}, {"reverting", "reverted"}}[op]
-	e := p.entry
+	e, shown := p.entry, *p
 	p.anchor = nil
 
 	return m.scm.run(p.root, verb[0], func(root string) scmMsg {
+		if now, err := shown.fetch(shown.full || shown.unfolds()); err != nil || now != shown.raw { // the lines are numbered as in the diff on screen
+			return scmMsg{err: cmp.Or(err, errors.New("the diff changed meanwhile: look at it again"))}
+		}
+
 		return scmMsg{text: fmt.Sprintf("%s %s in %s", verb[1], plural(n, "changed line"), e.Path), err: git.ApplyLines(root, e, op, dels, adds)}
 	})
 }
 
 func (p *preview) confirmRevert(m *Model) tea.Cmd {
-	m.modal = newDialog("Revert the selected changes in "+p.path+"?",
-		item{label: "Revert", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, git.RevertLines) }},
-		cancelItem())
+	revert := p.own([]item{{label: "Revert", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, git.RevertLines) }}})
+	m.modal = newDialog("Revert the selected changes in "+p.path+"?", append(revert, cancelItem())...)
 	m.modal.x, m.modal.y = p.menuAt(m) // off the lines it asks about, where the menu that asked was
 
 	return nil

@@ -152,6 +152,19 @@ func TestCommitPush(t *testing.T) {
 		t.Fatalf("over their commit: %q, remote %q", m.msg, log())
 	}
 
+	// Uncommitted lines that meet theirs come back as a conflict, with git's
+	// word that all went well.
+	theirs("b.txt", "b2\n")
+	mustWrite(t, filepath.Join(root, "b.txt"), "mine\n")
+	fireAll(m, m.scm.sync(m))
+
+	if !strings.Contains(m.msg, "git stash still has them") {
+		t.Fatalf("uncommitted lines in conflict: %q", m.msg)
+	}
+
+	mustGit(t, root, "checkout", "-q", "HEAD", "--", "b.txt")
+	mustGit(t, root, "stash", "drop", "-q")
+
 	theirs("a.txt", "a3\n")
 	push("a.txt", "a4\n", "three")
 
@@ -163,7 +176,7 @@ func TestCommitPush(t *testing.T) {
 		t.Fatalf("after the conflict: %+v %v", st, err)
 	}
 
-	if log() != "theirs: a.txt, two, theirs: b.txt, one" {
+	if log() != "theirs: a.txt, theirs: b.txt, two, theirs: b.txt, one" {
 		t.Fatalf("the remote after the conflict: %q", log())
 	}
 }

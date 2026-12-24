@@ -129,6 +129,7 @@ func TestBufferSave(t *testing.T) {
 		t.Fatalf("mode = %v, want 600", st.Mode().Perm())
 	}
 	// Someone else writes: the save refuses until it is forced.
+	mustWrite(t, path, "theirs\n")
 	touch(t, path)
 	b.apply(pos{0, 4}, pos{0, 4}, "?", pos{0, 4})
 
@@ -805,5 +806,67 @@ func TestEmptyFileEditable(t *testing.T) {
 
 	if got := m.pv.buf; got == nil || got.text() != "x" {
 		t.Fatalf("typed into the empty file: %v", got)
+	}
+}
+
+// TestSaveKeepsLineEndings saves a file as it found it: \\r\\n stays, and
+// bytes that are not UTF-8 make it read-only, as a save would replace them.
+func TestSaveKeepsLineEndings(t *testing.T) {
+	m, path := editorModel(t, "a.txt", "one\r\ntwo\r\n")
+	press(m, "X")
+
+	if d := m.pv.draftOf(m.ws); d.Text != "Xone\r\ntwo\r\n" {
+		t.Fatalf("draft %q", d.Text)
+	}
+
+	press(m, "ctrl+s")
+
+	if got := mustRead(t, path); got != "Xone\r\ntwo\r\n" {
+		t.Fatalf("saved %q", got)
+	}
+
+	latin := filepath.Join(m.ws, "latin.txt")
+	mustWrite(t, latin, "caf\xe9\n")
+	fire(m, m.openFile(latin, false))
+	press(m, "X")
+
+	if m.pv.dirty() || !strings.Contains(m.msg, "not UTF-8") {
+		t.Fatalf("dirty %v, msg %q", m.pv.dirty(), m.msg)
+	}
+}
+
+// TestSaveAfterTouch saves over a file whose time alone moved, as a branch
+// left and come back to leaves it: nobody else changed it.
+func TestSaveAfterTouch(t *testing.T) {
+	m, path := editorModel(t, "a.txt", "aaa\n")
+
+	touch(t, path)
+	press(m, "X", "ctrl+s")
+
+	if got := mustRead(t, path); m.modal != nil || got != "Xaaa\n" {
+		t.Fatalf("asks %v, saved %q", m.modal != nil, got)
+	}
+}
+
+// TestReloadAfterSave reads a saved file again: its undo is still there, and a
+// file an agent empties then shows empty.
+func TestReloadAfterSave(t *testing.T) {
+	m, path := editorModel(t, "a.txt", "aaa\n")
+
+	press(m, "X", "ctrl+s")
+	fire(m, m.pv.reloadIfLive(m))
+	press(m, "ctrl+z")
+
+	if got := m.pv.text(); got != "aaa\n" {
+		t.Fatalf("undone to %q", got)
+	}
+
+	press(m, "ctrl+s")
+	mustWrite(t, path, "")
+	touch(t, path)
+	fire(m, m.pv.reloadIfLive(m))
+
+	if got := m.pv.buf.text(); got != "" {
+		t.Fatalf("shows %q of an empty file", got)
 	}
 }

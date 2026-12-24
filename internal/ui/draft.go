@@ -44,7 +44,7 @@ func (p *preview) draftOf(ws string) proto.Draft {
 	d := proto.Draft{WS: ws, Path: p.path, Name: p.name}
 	switch {
 	case p.dirty():
-		d.Text, d.Mod = p.unsavedOr(p.buf.text()), p.buf.modAt
+		d.Text, d.Mod = p.buf.disk(), p.buf.modAt
 		if d.Text == "" { // an emptied buffer still has to come back empty
 			d.Text = "\n"
 		}
@@ -134,7 +134,7 @@ func (m *Model) saveDrafts() tea.Cmd {
 		cmds = append(cmds, do("draft.set", d))
 	}
 
-	return tea.Batch(cmds...)
+	return tea.Batch(append(cmds, m.scm.saveDraft(m))...) // the commit message with them
 }
 
 // loadDrafts asks for the workspace's unsaved text.
@@ -166,13 +166,7 @@ func (m *Model) onDrafts(ds []proto.Draft) tea.Cmd {
 		i := slices.IndexFunc(m.editors, func(e preview) bool {
 			return e.kind == pvFile && e.path == d.Path && e.name == d.Name
 		})
-		if i < 0 {
-			if d.Path != "" && !onHost(d.Path) { // the file is gone, or was never in this strip; a host's load says
-				if st, err := os.Stat(d.Path); err != nil || st.IsDir() {
-					return
-				}
-			}
-
+		if i < 0 { // never in this strip, or its file is gone: the text is all there is of it
 			m.editors = append(m.editors, preview{kind: pvFile, path: d.Path, name: d.Name})
 			i = len(m.editors) - 1
 		}
@@ -193,7 +187,7 @@ func (m *Model) onDrafts(ds []proto.Draft) tea.Cmd {
 	}
 
 	for _, d := range ds {
-		if d.Text == "" {
+		if d.Text == "" || d.WS != m.ws { // an answer to the worktree left meanwhile
 			continue
 		}
 

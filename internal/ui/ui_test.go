@@ -1731,6 +1731,41 @@ func TestDiscardFolder(t *testing.T) {
 	}
 }
 
+// TestDiscardLeavesRepositories: d on Changes with an agent's worktree among
+// the untracked files deletes the files alone, and on the worktree says why not.
+func TestDiscardLeavesRepositories(t *testing.T) {
+	m := commitModel(t)
+	work, stray := filepath.Join(m.ws, "a-wt", "work.txt"), filepath.Join(m.ws, "stray.txt")
+
+	mustGit(t, m.ws, "worktree", "add", "-q", "-b", "agent", filepath.Dir(work))
+	mustWrite(t, work, "not committed\n")
+	mustWrite(t, stray, "x\n")
+	m.Update(gitRefresh(t, m))
+
+	on := func(at func(r scmRow) bool) {
+		t.Helper()
+
+		if m.scm.sel = slices.IndexFunc(m.scm.rows, at); m.scm.sel < 0 {
+			t.Fatalf("no such row in %+v", m.scm.rows)
+		}
+
+		pressFire(m, "d")
+	}
+
+	on(func(r scmRow) bool { return r.entry.Path == "a-wt/" })
+
+	if m.modal != nil || !strings.Contains(m.msg, "repository of its own") {
+		t.Fatalf("on the worktree: asks %v, says %q", m.modal != nil, m.msg)
+	}
+
+	on(func(r scmRow) bool { return r.kind == rowSection && r.title == secChanges })
+	fire(m, m.modal.choose(m, 0))
+
+	if _, err := os.Stat(stray); !os.IsNotExist(err) || mustRead(t, work) != "not committed\n" {
+		t.Fatalf("the stray file: %v; the worktree's reads %q", err, mustRead(t, work))
+	}
+}
+
 func TestSplitDiff(t *testing.T) {
 	_, _, meta, _ := render(pvDiff, "src/app.ts", sampleDiff, true)
 	if got := splitRows(meta); !slices.Equal(got, []splitRow{{0, 0, false}, {1, 2, false}, {-1, 3, false}, {4, 4, false}}) {
@@ -2134,6 +2169,64 @@ func TestMergeChanges(t *testing.T) {
 
 	if m.scm.busy != "committing" {
 		t.Fatalf("C continues the merge: busy=%q msg=%q", m.scm.busy, m.msg)
+	}
+}
+
+// TestCommitMessageStays keeps what was typed for the next commit: over the
+// message a commit took while its hooks ran, right before another worktree
+// opened, and during a rebase, which has messages of its own.
+func TestCommitMessageStays(t *testing.T) {
+	m := testModelSized(t, 120, 40)
+	root, other := m.ws, t.TempDir()
+	m.wss = append(m.wss, proto.Workspace{Path: other, Project: root, Branch: "b"})
+
+	show := func(op string) {
+		st := git.Status{Branch: "main", Op: op, Staged: []git.Entry{{Path: "x", Letter: 'A', Staged: true}}}
+		m.scm.onGit(m, gitMsg{ws: m.ws, repos: []string{m.ws}, status: map[string]git.Status{m.ws: st}})
+	}
+	done := func() { m.Update(scmMsg{root: root, text: "committed", clear: true}) }
+
+	show("")
+	press(m, "ctrl+shift+g", "c", "o", "n", "e", "enter", "c", " ", "t", "w", "o")
+	done()
+
+	if got := m.scm.input.Value(); got != "one two" {
+		t.Fatalf("typed while the hooks ran, left %q", got)
+	}
+
+	press(m, "enter")
+	done()
+
+	if got := m.scm.input.Value(); got != "" {
+		t.Fatalf("the committed message stays: %q", got)
+	}
+
+	press(m, "c", "n", "e", "x", "t")
+	m.switchWorkspace(other)
+	show("")
+	m.switchWorkspace(root)
+	show("")
+
+	if got := m.scm.input.Value(); got != "next" {
+		t.Fatalf("back in the worktree the box has %q", got)
+	}
+
+	press(m, "c", "enter")
+	m.switchWorkspace(other) // before the commit ends
+	show("")
+	done()
+
+	if got := m.st.Drafts[root]; got != "" {
+		t.Fatalf("the committed message comes back as a draft: %q", got)
+	}
+
+	m.switchWorkspace(root)
+	show("rebase")
+	press(m, "c", "m", "i", "n", "e", "enter")
+	done()
+
+	if got := m.scm.input.Value(); got != "mine" {
+		t.Fatalf("after a rebase went on the box has %q", got)
 	}
 }
 

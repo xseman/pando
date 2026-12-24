@@ -390,11 +390,21 @@ func TestDiffEmpty(t *testing.T) {
 // row, as the menu that asked, not centred over the line it is about.
 func TestDiffRevertAsksUnderLine(t *testing.T) {
 	m := diffModel(t, 80, 30)
+	m.pv.setLine(m, changes(m.pv.meta)[0][0])
+
 	_, below := m.lightbulb(0)
 	m.pv.confirmRevert(m)
 
 	if _, y, _, _, _ := m.modal.rect(m); y != below {
 		t.Fatalf("dialog at row %d, the cursor's next row is %d", y, below)
+	}
+
+	// An agent opens another diff under it: Revert is not about that one.
+	m.pv.path, m.pv.entry.Path = "other.go", "other.go"
+	choose(t, m, "Revert")
+
+	if m.scm.busy != "" {
+		t.Fatalf("%s other.go", m.scm.busy)
 	}
 }
 
@@ -485,5 +495,42 @@ func TestDiffMenuAtCursor(t *testing.T) {
 
 	if _, y, _, _, _ := m.modal.rect(m); y != below {
 		t.Fatalf("menu at row %d, the cursor's next row is %d", y, below)
+	}
+}
+
+// TestRevertOfAChangedDiff refuses to revert lines of a diff that is not the
+// file's any more: an agent wrote it under the question, and moved them.
+func TestRevertOfAChangedDiff(t *testing.T) {
+	m := commitModel(t)
+	path := filepath.Join(m.ws, "f.txt")
+
+	mustWrite(t, path, "1\n2\n3\n4\n5\n")
+	mustGit(t, m.ws, "add", "-A")
+	mustGit(t, m.ws, "commit", "-qm", "lines")
+	mustWrite(t, path, "1\n2\n3\n4\nFIVE\n")
+
+	fire(m, m.openDiff(m.ws, git.Entry{Path: "f.txt", Letter: 'M'}, false))
+	m.focus = onMain
+
+	revert := func(change int) {
+		t.Helper()
+		m.pv.setLine(m, changes(m.pv.meta)[change][0])
+		m.pv.confirmRevert(m)
+	}
+
+	revert(0)
+	mustWrite(t, path, "a\nb\n1\n2\n3\n4\nFIVE\n")
+	fire(m, m.modal.choose(m, 0))
+
+	if got := mustRead(t, path); got != "a\nb\n1\n2\n3\n4\nFIVE\n" || !strings.Contains(m.msg, "diff changed") {
+		t.Fatalf("says %q, the file reads %q", m.msg, got)
+	}
+
+	fire(m, m.pv.load(m))
+	revert(1)
+	fire(m, m.modal.choose(m, 0))
+
+	if got := mustRead(t, path); got != "a\nb\n1\n2\n3\n4\n5\n" {
+		t.Fatalf("the second change taken back: %q", got)
 	}
 }

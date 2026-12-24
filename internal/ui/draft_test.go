@@ -301,12 +301,137 @@ func TestDraftRestoresAFileEdit(t *testing.T) {
 		t.Fatalf("saved %q", b)
 	}
 
-	// A draft for a file that is gone is dropped rather than reopened.
+	// A draft for a file that is gone, as after an agent's checkout, comes back
+	// too: it is in no commit, and forgotten here it would be lost for good.
 	m2 := testModelSized(t, 100, 24)
-	m2.Update(draftsMsg([]proto.Draft{{WS: m2.ws, Path: filepath.Join(m2.ws, "gone.go"), Text: "x"}}))
+	gone := filepath.Join(m2.ws, "gone.go")
 
-	if len(m2.editors) != 0 {
-		t.Fatalf("reopened a file that is gone: %+v", m2.editors)
+	_, cmd := m2.Update(draftsMsg([]proto.Draft{{WS: m2.ws, Path: gone, Text: "package a // wip\n"}}))
+	fireAll(m2, cmd)
+
+	m2.focus = onMain
+
+	if out := checkWidths(t, m2); !strings.Contains(out, "package a // wip") || !m2.pv.dirty() {
+		t.Fatalf("the draft of a file that is gone, dirty %v:\n%s", m2.pv.dirty(), out)
+	}
+
+	press(m2, "ctrl+s")
+
+	if got := mustRead(t, gone); got != "package a // wip\n" {
+		t.Fatalf("saved %q", got)
+	}
+
+	// The answer to a worktree left while it was on its way opens nothing here.
+	m2.Update(draftsMsg([]proto.Draft{{WS: m.ws, Path: path, Text: "package a // wip\n"}}))
+
+	if len(m2.editors) != 1 {
+		t.Fatalf("another worktree's draft opened: %+v", m2.editors)
+	}
+}
+
+// openBoth is a model with a.txt and b.txt open, b.txt in front and what is
+// unsaved typed into the one named.
+func openBoth(t *testing.T, edited string) (m *Model, a, b string) {
+	t.Helper()
+	m = testModelSized(t, 120, 30)
+	a, b = filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "b.txt")
+
+	mustWrite(t, a, "aaa\n")
+	mustWrite(t, b, "bbb\n")
+
+	for _, path := range []string{a, b} {
+		fire(m, m.openFile(path, false))
+		m.focus = onMain
+
+		if filepath.Base(path) == edited {
+			press(m, "X")
+		}
+	}
+
+	return m, a, b
+}
+
+// TestSaveAndCloseKeepsAnUnsavedTab closes a tab over a file an agent wrote
+// meanwhile: with nothing saved it stays, in front, its text still in it.
+func TestSaveAndCloseKeepsAnUnsavedTab(t *testing.T) {
+	for i, name := range []string{"a.txt", "b.txt"} { // behind the other tab, and in front
+		m, a, b := openBoth(t, name)
+		path := []string{a, b}[i]
+
+		mustWrite(t, path, "agent\n")
+		touch(t, path)
+		m.closeEditor(i)
+		choose(t, m, "Save and close")
+
+		if len(m.editors) != 2 || m.pv.path != path || !m.pv.dirty() || !strings.HasPrefix(m.pv.text(), "X") {
+			t.Fatalf("%s: %d tabs, %s in front, dirty %v, %q", name, len(m.editors), m.pv.path, m.pv.dirty(), m.pv.text())
+		}
+
+		if got := mustRead(t, path); got != "agent\n" {
+			t.Fatalf("%s: wrote %q over the agent's text", name, got)
+		}
+	}
+}
+
+// TestSaveQuestionKeepsItsFile answers "changed on disk" after an agent opened
+// another file under the box: neither file is written.
+func TestSaveQuestionKeepsItsFile(t *testing.T) {
+	m, a, b := openBoth(t, "b.txt")
+
+	mustWrite(t, b, "agent\n")
+	touch(t, b)
+	press(m, "ctrl+s")
+
+	if m.modal == nil {
+		t.Fatal("no question over a file an agent wrote")
+	}
+
+	fire(m, m.openFile(a, false))
+	mustWrite(t, a, "agent\n")
+	choose(t, m, "Overwrite it")
+
+	if got := mustRead(t, a) + mustRead(t, b); got != "agent\nagent\n" {
+		t.Fatalf("wrote %q", got)
+	}
+}
+
+// TestUnsavedTextOutlivesItsFile goes back to a tab whose file an agent
+// deleted: with unsaved text it shows and saves it, without it takes no typing.
+func TestUnsavedTextOutlivesItsFile(t *testing.T) {
+	m, a, b := openBoth(t, "a.txt")
+
+	mustRemove(t, a)
+	fire(m, m.showEditor(0))
+
+	if out := checkWidths(t, m); !strings.Contains(out, "Xaaa") || !strings.Contains(m.msg, "gone from disk") {
+		t.Fatalf("msg %q, screen:\n%s", m.msg, out)
+	}
+
+	press(m, "Y", "ctrl+s")
+
+	if got := mustRead(t, a); got != "XYaaa\n" {
+		t.Fatalf("saved %q", got)
+	}
+
+	mustRemove(t, b)
+	fire(m, m.showEditor(1))
+	press(m, "Z")
+
+	if m.pv.err == "" || m.pv.dirty() {
+		t.Fatalf("typed into a file that is not shown: err %q, dirty %v", m.pv.err, m.pv.dirty())
+	}
+}
+
+// TestRevisionLeavesUnsavedText opens a revision of a file with unsaved text
+// in a tab of its own: in the file's, the text would go with it.
+func TestRevisionLeavesUnsavedText(t *testing.T) {
+	m, a, _ := openBoth(t, "a.txt")
+	fire(m, m.showEditor(0))
+
+	fire(m, m.setPreview(preview{kind: pvRev, path: a}))
+
+	if len(m.editors) != 3 || m.dirtyEditors() != 1 {
+		t.Fatalf("%d tabs, %d unsaved", len(m.editors), m.dirtyEditors())
 	}
 }
 

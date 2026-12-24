@@ -159,6 +159,43 @@ func runesLines(plain [][]rune) []string {
 	return out
 }
 
+// TestPasteFollowsTheKeyboard pastes where the next key would go, not into a
+// text box left with its caret in a view the keyboard has gone from.
+func TestPasteFollowsTheKeyboard(t *testing.T) {
+	paste := func(m *Model) { m.Update(tea.PasteMsg{Content: "PASTED"}) }
+
+	m := gitModel(t)
+	drainInputs(m)
+	m.switchSession("s1")
+	press(m, "c", "o")
+
+	if m.focus = onMain; !m.scm.input.Focused() || !m.showsSession() {
+		t.Fatal("no session beside an open commit message")
+	}
+
+	paste(m)
+
+	if got := m.scm.input.Value(); got != "o" {
+		t.Fatalf("the commit message took the session's paste: %q", got)
+	}
+
+	press(m, "ctrl+shift+f", "q")
+	m.focus = onMain
+	paste(m)
+
+	if got := m.sr.query.Value(); got != "q" {
+		t.Fatalf("Search took the session's paste: %q", got)
+	}
+
+	m.focus = onSide
+	press(m, "ctrl+i", "tab", "tab")
+	paste(m)
+
+	if got := m.sr.exclude.Value(); got != "PASTED" || m.sr.query.Value() != "q" {
+		t.Fatalf("files to exclude %q, query %q", got, m.sr.query.Value())
+	}
+}
+
 // TestPasteIntoFind: ctrl+v in a find box pastes the desktop's clipboard
 // into the query and searches, in a file and over a terminal, where the
 // shell never sees it.

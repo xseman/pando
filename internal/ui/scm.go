@@ -66,6 +66,7 @@ type scmView struct {
 	top      int // scroll offset
 	busy     string
 	busyRoot string
+	sent     string   // the message the running commit took
 	past     []string // the draft, then the commit messages ↑ walks back through
 	guides   guides   // the active indent guide in the frame being drawn
 }
@@ -266,6 +267,26 @@ func (s *scmView) saveDraft(m *Model) tea.Cmd {
 	return do("state.set", map[string]any{"drafts": map[string]string{root: v}})
 }
 
+// forgetSent drops the message a commit took from root's box or, with another
+// repository shown by then, from its draft. One typed over it while the hooks
+// ran is the next commit's and stays.
+func (s *scmView) forgetSent(m *Model, root string) tea.Cmd {
+	switch {
+	case s.sent == "":
+	case root == s.root():
+		if strings.TrimSpace(s.input.Value()) == s.sent {
+			s.input.Reset()
+		}
+
+	case strings.TrimSpace(m.st.Drafts[root]) == s.sent:
+		delete(m.st.Drafts, root)
+
+		return do("state.set", map[string]any{"drafts": map[string]string{root: ""}})
+	}
+
+	return nil
+}
+
 // setRepo makes root the active repository.
 func (s *scmView) setRepo(m *Model, root string) tea.Cmd {
 	if root == "" || root == s.root() {
@@ -372,12 +393,13 @@ func (s *scmView) follow(prev scmRow, was int) int {
 	return near
 }
 
-// untrackedPaths are the untracked files of st, or those under dir.
+// untrackedPaths are the untracked files of st, or those under dir, without
+// the repositories among them.
 func untrackedPaths(st git.Status, dir string) []string {
 	var out []string
 
 	for _, e := range st.Changes {
-		if e.Letter == 'U' && within(e.Path, dir) {
+		if e.Letter == 'U' && !git.Nested(e.Path) && within(e.Path, dir) {
 			out = append(out, e.Path)
 		}
 	}
@@ -698,8 +720,9 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 			msg.text = "opened the worktree of " + filepath.Base(msg.worktree)
 		}
 
-		if msg.clear && msg.root == s.root() {
-			s.input.Reset()
+		var forgot tea.Cmd
+		if msg.clear {
+			forgot = s.forgetSent(m, msg.root)
 		}
 
 		s.fit(m)
@@ -720,7 +743,7 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 			publish = s.publish(m)
 		}
 
-		return tea.Batch(switched, publish, m.refreshGit(), s.saveDraft(m), m.pv.reloadIfLive(m))
+		return tea.Batch(switched, publish, forgot, m.refreshGit(), s.saveDraft(m), m.pv.reloadIfLive(m))
 	}
 
 	return nil
@@ -850,7 +873,7 @@ func commitPlaceholder(st git.Status, width int) string {
 	case prepared != "":
 		text = prepared
 	case st.Op != "":
-		text = "Message, ⏎ continues the " + st.Op
+		text = ifElse(st.Op == "rebase", "", "Message, ") + "⏎ continues the " + st.Op // a rebase keeps each commit's own
 	case len(st.Staged) > 0:
 		text = "Message, ⏎ commits " + strconv.Itoa(len(st.Staged)) + " staged"
 	}
@@ -960,7 +983,12 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 		return flash("nothing staged (a stages all)", true)
 	}
 
+	if st.Op == "rebase" { // each commit goes on with the message it has: what the box holds is for a later one
+		msg = ""
+	}
+
 	s.input.Blur()
+	s.sent = msg
 
 	return s.run(root, "committing", func(root string) scmMsg {
 		commit := git.Commit
@@ -1683,7 +1711,11 @@ func (s *scmView) confirmDiscard(m *Model, root string, e git.Entry) tea.Cmd {
 // all of them. They are in no commit, so the dialog says they go for good.
 func (s *scmView) confirmDeleteUntracked(m *Model, root, dir string) tea.Cmd {
 	paths := untrackedPaths(s.status[root], dir)
-	if len(paths) == 0 {
+
+	switch {
+	case git.Nested(dir):
+		return flash(dir+" is a repository of its own: delete it in Files", true)
+	case len(paths) == 0:
 		return flash("no untracked files", false)
 	}
 

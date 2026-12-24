@@ -1526,7 +1526,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.ex.rebuild(m)
 		m.scm.fit(m) // the box learns its width when drawn: a resize rewraps it
-		cmds := []tea.Cmd{tick(), m.blink(), m.tickGit(), m.ex.relist(m), m.scm.saveDraft(m), m.saveWorkspace(), m.saveEditors(), m.saveTerm(), m.saveDrafts()}
+		cmds := []tea.Cmd{tick(), m.blink(), m.tickGit(), m.ex.relist(m), m.saveWorkspace(), m.saveEditors(), m.saveTerm(), m.saveDrafts()}
 		m.eachGroup(func() { cmds = append(cmds, m.pv.reloadIfLive(m)) }) // what every group shows
 		// ponytail: other projects' branches come back every 30 s, one git call
 		// per project, three with two linked branches or more (git.Forks);
@@ -1879,15 +1879,21 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case fileOpMsg:
-		if i := slices.Index(m.ex.clip, msg.moved); msg.moved != "" && i >= 0 { // a moved entry is pasted once, as in VS Code
-			m.ex.clip = slices.Delete(m.ex.clip, i, i+1)
-			m.ex.cut = len(m.ex.clip) > 0
+		var follow tea.Cmd
+
+		if msg.moved != "" {
+			follow = m.followMove(msg.moved, msg.path)
+
+			if i := slices.Index(m.ex.clip, msg.moved); i >= 0 { // pasted once, as in VS Code
+				m.ex.clip = slices.Delete(m.ex.clip, i, i+1)
+				m.ex.cut = len(m.ex.clip) > 0
+			}
 		}
 
 		m.ex.forget() // a host's folders show it
 		m.ex.reveal(m, msg.path)
 
-		return m, tea.Batch(flash(msg.text, false), m.refreshGit())
+		return m, tea.Batch(flash(msg.text, false), follow, m.refreshGit())
 
 	case sendMsg:
 		return m, m.askSend(msg.host, msg.paths, msg.start)
@@ -1954,7 +1960,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, cmd)
 	}
 
-	for _, in := range []*textBox{&m.sr.query, &m.sr.include} {
+	for _, in := range m.sr.boxes() {
 		if in.Focused() {
 			cmd := in.Update(msg)
 			cmds = append(cmds, cmd)
@@ -1988,10 +1994,13 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		cmd = t.find.input.Update(msg)
 		cmd = tea.Batch(cmd, t.search(m, id, 2))
 
-	case m.pv.find.editing && m.pv.repl.Focused():
-		cmd = m.pv.repl.Update(msg)
-	case m.pv.find.editing:
-		cmd = m.pv.find.input.Update(msg)
+	case m.focus == onMain && m.showsPreview() && m.pv.find.editing: // left open under a session, it takes nothing
+		in := &m.pv.find.input
+		if m.pv.repl.Focused() {
+			in = &m.pv.repl
+		}
+
+		cmd = in.Update(msg)
 		m.pv.refind(m)
 
 	case m.focus == onMain && m.showsPreview() && m.pv.editable():
@@ -2002,15 +2011,13 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 		cmd = m.pv.edit(m, a, z, msg.Content)
 
-	case m.scm.input.Focused():
+	case m.focused(viewGit) && m.scm.input.Focused(): // the box keeps its caret while the keyboard is elsewhere
 		m.scm.input, cmd = m.scm.input.Update(msg)
 		m.scm.fit(m)
 
-	case m.sr.editing():
-		in := &m.sr.query
-		if m.sr.include.Focused() {
-			in = &m.sr.include
-		}
+	case m.focused(viewSearch) && m.sr.editing():
+		boxes := m.sr.boxes()
+		in := boxes[max(slices.IndexFunc(boxes, (*textBox).Focused), 0)]
 
 		cmd = in.Update(msg)
 		cmd = tea.Batch(cmd, m.sr.restart(m))

@@ -648,3 +648,48 @@ func TestExplorerMultiSelect(t *testing.T) {
 
 	mustRead(t, readme)
 }
+
+// TestOpenFilesFollowMoves keeps a file open where Files renamed it to, in every
+// group, or pasted its folder: a save goes there and makes no new one behind.
+func TestOpenFilesFollowMoves(t *testing.T) {
+	m, path := editorModel(t, "docs/a.txt", "aaa\n")
+	at := func(names ...string) string { return filepath.Join(append([]string{m.ws}, names...)...) }
+	press(m, "X")
+	fire(m, m.splitEditor(sideRight))
+
+	rename := func(from, to string) {
+		t.Helper()
+		m.ex.rebuild(m)
+		m.ex.reveal(m, from)
+		fire(m, m.ex.action("R")(m))
+		m.modal.input.SetValue(to)
+		fireAll(m, m.key(keyMsg("enter")))
+	}
+
+	rename(path, "z.txt")
+	fire(m, m.pv.save(m, false))
+
+	if _, err := os.Stat(path); err == nil || mustRead(t, at("docs", "z.txt")) != "Xaaa\n" {
+		t.Fatalf("saved to %s, the old name is back: %v", m.pv.path, err == nil)
+	}
+
+	m.eachGroup(func() {
+		if m.pv.path != at("docs", "z.txt") || m.editors[m.edIdx].path != m.pv.path {
+			t.Fatalf("a group shows %s, its tab %s", m.pv.path, m.editors[m.edIdx].path)
+		}
+	})
+
+	rename(at("docs"), "texts")
+
+	if m.pv.path != at("texts", "z.txt") {
+		t.Fatalf("after its folder's rename: %s", m.pv.path)
+	}
+
+	m.ex.clip, m.ex.cut = []string{at("texts")}, true
+	mustWrite(t, at("new", "x"), "")
+	fireAll(m, pasteFile(at("texts"), at("new"), true))
+
+	if m.pv.path != at("new", "texts", "z.txt") || len(m.ex.clip) != 0 {
+		t.Fatalf("after its folder was moved: %s, still cut %q", m.pv.path, m.ex.clip)
+	}
+}

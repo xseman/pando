@@ -22,6 +22,7 @@ var errChangedOnDisk = errors.New("the file changed on disk")
 type buffer struct {
 	lines  [][]rune
 	endNL  bool // the file ended with a newline, so saving keeps one
+	crlf   bool // most of its lines ended in \r\n, so saving ends all of them so, as VS Code does
 	dirty  bool
 	saved  string // the text as read or saved: undo back to it is clean again
 	undos  []edit
@@ -41,11 +42,12 @@ type edit struct {
 // newBuffer holds the same lines the preview shows: render() drops a trailing
 // newline, so the buffer does too and save puts it back.
 func newBuffer(text string, mod time.Time) *buffer {
+	crlf := 2*strings.Count(text, "\r\n") > strings.Count(text, "\n")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	endNL := strings.HasSuffix(text, "\n") || text == ""
 	raw := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 
-	b := &buffer{lines: make([][]rune, len(raw)), modAt: mod, endNL: endNL, saved: strings.TrimSuffix(text, "\n")}
+	b := &buffer{lines: make([][]rune, len(raw)), modAt: mod, endNL: endNL, crlf: crlf, saved: strings.TrimSuffix(text, "\n")}
 	for i, l := range raw {
 		b.lines[i] = []rune(l)
 	}
@@ -60,6 +62,30 @@ func (b *buffer) text() string {
 	}
 
 	return strings.Join(out, "\n")
+}
+
+// disk is the text as a save writes it: with the final newline and the line
+// endings its file had.
+func (b *buffer) disk() string {
+	text := b.text()
+	if b.endNL {
+		text += "\n"
+	}
+
+	if b.crlf {
+		text = strings.ReplaceAll(text, "\n", "\r\n")
+	}
+
+	return text
+}
+
+// asRead reports file path as the buffer last read or wrote it: a branch left
+// and come back to moves its time alone.
+func (b *buffer) asRead(path string) bool {
+	raw, err := os.ReadFile(path)
+	now := newBuffer(string(raw), time.Time{})
+
+	return err == nil && now.saved == b.saved && now.endNL == b.endNL && now.crlf == b.crlf
 }
 
 func (b *buffer) line(i int) []rune {
@@ -187,7 +213,7 @@ func (b *buffer) save(path string, force bool) error {
 
 	st, err := os.Stat(path)
 	switch {
-	case err == nil && !force && !st.ModTime().Equal(b.modAt):
+	case err == nil && !force && !st.ModTime().Equal(b.modAt) && !b.asRead(path):
 		return errChangedOnDisk
 	case err != nil && !os.IsNotExist(err):
 		return err
@@ -202,12 +228,7 @@ func (b *buffer) save(path string, force bool) error {
 		return err
 	}
 
-	text := b.text()
-	if b.endNL { // the file had a final newline; keep it
-		text += "\n"
-	}
-
-	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+	if err := os.WriteFile(path, []byte(b.disk()), mode); err != nil {
 		return err
 	}
 
@@ -221,12 +242,7 @@ func (b *buffer) save(path string, force bool) error {
 
 // saveThere is save for a host's file, through its pando (fs.write).
 func (b *buffer) saveThere(path string, force bool) error {
-	text := b.text()
-	if b.endNL {
-		text += "\n"
-	}
-
-	f := proto.File{Path: path, Data: []byte(text), Mod: b.modAt}
+	f := proto.File{Path: path, Data: []byte(b.disk()), Mod: b.modAt}
 	if force {
 		f.Mod = time.Time{}
 	}
@@ -638,14 +654,14 @@ func (p *preview) save(m *Model, force bool) tea.Cmd {
 
 	switch err := p.buf.save(p.path, force); {
 	case errors.Is(err, errChangedOnDisk):
-		path := p.path
-		m.modal = newDialog(filepath.Base(path)+" changed on disk",
-			item{label: "Overwrite it", run: func(m *Model) tea.Cmd { return m.pv.save(m, true) }},
-			item{label: "Reload and lose my edits", run: func(m *Model) tea.Cmd {
+		ways := p.own([]item{
+			{label: "Overwrite it", run: func(m *Model) tea.Cmd { return m.pv.save(m, true) }},
+			{label: "Reload and lose my edits", run: func(m *Model) tea.Cmd {
 				m.pv.buf = nil
 				return m.pv.load(m)
 			}},
-			cancelItem())
+		})
+		m.modal = newDialog(filepath.Base(p.path)+" changed on disk", append(ways, cancelItem())...)
 
 		return nil
 
