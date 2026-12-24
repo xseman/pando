@@ -90,8 +90,9 @@ project.remove project.move workspace.list workspace.new workspace.remove
 workspace.move focus session.new session.get session.list session.kill
 session.rename session.flag session.move session.sleep session.wake session.profile
 session.host session.input session.screen session.read session.wait usage.get
-usage.refresh update.status update.check update.install host.list subscribe
-shutdown
+usage.refresh update.status update.check update.install host.list host.find
+host.add host.remove host.reconnect host.update project.host fs.list fs.read
+fs.write fs.change subscribe shutdown
 
 The API covers sessions, workspaces, projects and settings — everything a
 script needs to drive pando. Files, Changes, Search and the editor
@@ -829,7 +830,7 @@ func session(rest []string) error {
 		return nil
 	}
 
-	return errors.New("session new | ls | get | kill | sleep | wake | switch | rename | flag | unflag | send | keys | wait | read")
+	return errors.New("session new | ls | get | kill | sleep | wake | switch | rename | flag | unflag | profile | host | move | send | keys | wait | read")
 }
 
 func serve() error {
