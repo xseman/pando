@@ -234,6 +234,14 @@ func TestSplitDiffSelection(t *testing.T) {
 	if got := m.pv.halfText(); got != "console.log(\"scm oh yeah\");\n// TODO: debounce input\nsearch(\"hello\");" {
 		t.Fatalf("dragged over to the old half, the new half's lines: %q", got)
 	}
+
+	// The diff an agent took back while its menu was open.
+	m.pv.anchor, m.pv.meta = nil, []lineMeta{}
+	fire(m, m.pv.applyLines(m, git.StageLines))
+
+	if m.msg != "no changed lines selected" {
+		t.Fatalf("staging a diff with no lines left: %q", m.msg)
+	}
 }
 
 func TestOpenFileFromDiff(t *testing.T) {

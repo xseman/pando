@@ -60,8 +60,8 @@ type (
 	}
 )
 
-// srRow is a result row: a directory (file -1), a file header (line -1), one
-// of a file's matching lines, or the blank between two files.
+// srRow is a result row: one of a file's matching lines, or with line -1 the
+// file's header, a directory or the blank between two files (both file -1).
 type srRow struct {
 	file, line   int
 	dir, label   string
@@ -210,7 +210,7 @@ func (s *searchView) rows() []srRow {
 				}
 			}
 
-			out = append(out, srRow{file: -1, dir: p, label: label, depth: depth, count: s.dirCount(p)})
+			out = append(out, srRow{file: -1, line: -1, dir: p, label: label, depth: depth, count: s.dirCount(p)})
 			if !s.closed["dir:"+p] {
 				walk(child, p, depth+1)
 			}
@@ -647,7 +647,7 @@ const (
 )
 
 func (s *searchView) lines(m *Model, w, h int) []string {
-	out := []string{field(&s.query, w, icSearch.s(), m.dark, s.found()...)}
+	out := []string{field(&s.query, w, icFind.s(), m.dark, s.found()...)}
 	if s.showDetails {
 		out = append(out, field(&s.include, w, incLead, m.dark), field(&s.exclude, w, excLead, m.dark))
 	}
@@ -874,32 +874,36 @@ func (s *searchView) items(_ *Model) []item {
 
 func (s *searchView) collapseAll() {
 	for _, r := range s.rows() {
-		if r.file < 0 {
-			s.closed["dir:"+r.dir] = true
-		} else {
-			s.closed[s.files[r.file].path] = true
-		}
+		s.closed[s.foldKey(r)] = true
 	}
+
+	s.l = list{sel: -1} // the rows it stood among are gone
 }
 
-// open reveals the selected match in the preview; on a file row it folds.
+// foldKey is what closed knows a file or a folder by.
+func (s *searchView) foldKey(r srRow) string {
+	if r.file < 0 {
+		return "dir:" + r.dir
+	}
+
+	return s.files[r.file].path
+}
+
+// open reveals the selected match in the preview; a file or a folder it folds.
 func (s *searchView) open(m *Model, rows []srRow) tea.Cmd {
 	if s.l.sel < 0 || s.l.sel >= len(rows) {
 		return nil
 	}
 
 	r := rows[s.l.sel]
-	if r.file < 0 {
-		s.closed["dir:"+r.dir] = !s.closed["dir:"+r.dir]
+	if r.line < 0 {
+		k := s.foldKey(r)
+		s.closed[k] = !s.closed[k]
+
 		return nil
 	}
 
 	f := s.files[r.file]
-	if r.line < 0 {
-		s.closed[f.path] = !s.closed[f.path]
-		return nil
-	}
-
 	ln := f.lines[r.line]
 	col, n := ln.span()
 
@@ -928,7 +932,7 @@ func (s *searchView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		s.blur()
 
 		if rows := s.rows(); len(rows) > 1 && s.l.sel < 0 {
-			s.l.sel = 1 // the first match
+			s.l.sel = b2i(!rows[1].gap) // the first match, or its file's name when that is folded
 		}
 
 		return nil
@@ -1013,7 +1017,7 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "l", "right":
 		if r != nil && r.line < 0 {
-			s.closed[s.files[r.file].path] = false
+			s.closed[s.foldKey(*r)] = false
 		}
 
 	case "h", "left":
@@ -1028,7 +1032,7 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 
-		s.closed[s.files[r.file].path] = true
+		s.closed[s.foldKey(*r)] = true
 
 	case "i":
 		return s.focus()
@@ -1070,7 +1074,7 @@ func (s *searchView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 	switch {
 	case y == 0:
-		return s.clickBox(m, &s.query, icSearch.s(), x)
+		return s.clickBox(m, &s.query, icFind.s(), x)
 	case s.showDetails && y == 1:
 		return s.clickBox(m, &s.include, incLead, x)
 	case s.showDetails && y == 2:

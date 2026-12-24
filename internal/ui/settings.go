@@ -431,7 +431,7 @@ func (sp *settingsPage) field(w int) string {
 // row draws row r of the section w cells wide, the words of q lit in its
 // label: lit has the keyboard, hot the mouse.
 func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, q string, lit, hot bool, w int) string {
-	if r.i < 0 {
+	if r.i < 0 || w < 2 {
 		return row(w, nil, []seg{sg("  "+r.group, dim)})
 	}
 
@@ -460,7 +460,7 @@ func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, q string, 
 // inner row y, or over it where the box has no room below.
 func (sp *settingsPage) drawDrop(m *Model, inner []string, iw, y int) {
 	d := sp.drop
-	dw := settingsDropW
+	dw := min(settingsDropW, iw)
 	x := max(iw-dw-1, 0)
 
 	h := len(d.s.opts) + 2
@@ -593,11 +593,11 @@ func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "up", "k":
 		sp.at = max(sp.at-1, 0)
 	case "down", "j":
-		sp.at = min(sp.at+1, n-1)
+		sp.at = max(min(sp.at+1, n-1), 0) // 0 with no setting found too
 	case "home", "g":
 		sp.at = 0
 	case "end", "G":
-		sp.at = n - 1
+		sp.at = max(n-1, 0)
 	case "tab", "]":
 		sp.section(sp.sec + 1)
 	case "shift+tab", "[":

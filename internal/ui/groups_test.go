@@ -497,6 +497,33 @@ func TestGroupDivider(t *testing.T) {
 	checkWidths(t, m)
 }
 
+// A key closes the middle one of three groups with the pointer resting on
+// its divider: what is no longer there does not light.
+func TestGroupDividerGone(t *testing.T) {
+	m := groupsModel(t)
+	mustWrite(t, filepath.Join(m.ws, "third.txt"), "three\n")
+	fire(m, m.openFile(filepath.Join(m.ws, "third.txt"), false))
+	press(m, `ctrl+\`)
+	m.focusGroupN(0)
+	press(m, `ctrl+\`)
+
+	mid := m.grid.leaves()[1].boxIn(m.area())
+	m.Update(tea.MouseMotionMsg{X: mid.x, Y: 10})
+	m.sashSince = time.Now().Add(-sashDelay)
+
+	lit := fgParams(pal.sashHover) + "m┃┃"
+	if !strings.Contains(m.View().Content, lit) {
+		t.Fatal("the divider the pointer rests on does not light")
+	}
+
+	press(m, "ctrl+w")
+	checkWidths(t, m)
+
+	if n := len(m.grid.leaves()); n != 2 || strings.Contains(m.View().Content, lit) {
+		t.Fatalf("%d groups, or the divider still lights", n)
+	}
+}
+
 // TestGroupsRestore saves the groups with the workspace's editors and opens
 // them again, the focused one with the keyboard; a narrow screen draws the
 // focused group alone, and Maximize Group does the same on purpose.
@@ -1032,5 +1059,23 @@ func TestBrowserBesideSession(t *testing.T) {
 
 	if name := fullName(proto.Session{SessionSpec: proto.SessionSpec{Agent: "browser"}, Program: "electron"}); name != "browser" {
 		t.Fatalf("the browser's tab is named %q, not by its program", name)
+	}
+}
+
+// TestDropBoxOverWideName: the frame of a drop target cuts a tab's name in the
+// middle of a wide character, and the row stays the window's width.
+func TestDropBoxOverWideName(t *testing.T) {
+	m := testModelSized(t, 100, 20)
+	path := filepath.Join(m.ws, "漢字漢字漢字.txt")
+	mustWrite(t, path, "x\n")
+	runInto(m, m.openFile(path, true))
+
+	for x := range 60 {
+		lines := strings.Split(m.View().Content, "\n")
+		m.dropBox(lines, dropTarget{rc: rect{x, 11}, y: 0, h: 4, label: "Open"})
+
+		if w := ansi.StringWidth(lines[0]); w != m.w {
+			t.Fatalf("at %d the tabs' row is %d wide: %q", x, w, ansi.Strip(lines[0]))
+		}
 	}
 }

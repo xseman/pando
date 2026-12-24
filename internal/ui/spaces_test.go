@@ -1180,6 +1180,32 @@ func TestSessionsOrderHeld(t *testing.T) {
 	}
 }
 
+// A pointer left lying over the list does not keep what waits from the top.
+func TestSessionsOrderPointerAtRest(t *testing.T) {
+	m := calmModel(t)
+	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 5, Y: m.bodyTop(viewAgents) + 3})
+
+	waits := slices.Clone(m.sessions)
+	at := slices.IndexFunc(waits, func(s proto.Session) bool { return s.ID == "s05" })
+	waits[at].Status = "blocked"
+	top := func() string {
+		return m.ag.rows(m)[slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession })].s.ID
+	}
+
+	m.Update(sessionsMsg(waits))
+
+	if got := top(); got != "s00" {
+		t.Fatalf("%s goes on top under a pointer that just moved", got)
+	}
+
+	m.mouseAt = m.mouseAt.Add(-pointerRest)
+	m.Update(sessionsMsg(waits))
+
+	if got := top(); got != "s05" {
+		t.Fatalf("%s is on top, not the session that waits", got)
+	}
+}
+
 // TestSessionsWaitingFirst lists what waits for the user first, on every
 // level and in alt+a's order, and puts it back in its own place after. A
 // project whose sessions run, finish and go idle never moves.

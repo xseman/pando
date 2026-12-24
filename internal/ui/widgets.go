@@ -1373,7 +1373,8 @@ type modal struct {
 	cancel   func(m *Model)                   // closed without choosing
 	complete func(v string) []string          // a prompt's suggestions for what is typed: the rest shows dimmed, tab or → takes it
 	// tabs are a picker's kinds, drawn in place of the title: tab and
-	// shift+tab or a click go to another through setTab. Quick open's.
+	// shift+tab or a click go to another through setTab: quick open's, and
+	// the machines a new session can start on.
 	tabs   []string
 	tab    int
 	setTab func(m *Model, i int) tea.Cmd
@@ -1889,7 +1890,7 @@ func (md *modal) dialogBody(iw int) (msg []string, hints [][]string, hintH int) 
 }
 
 func newPicker(title string, items []item) *modal {
-	md := &modal{title: title, items: items, filter: true, x: -1, input: modalInput(icSearch.s() + " ")}
+	md := &modal{title: title, items: items, filter: true, x: -1, input: modalInput(icFind.s() + " ")}
 	md.refilter()
 
 	return md
@@ -3016,6 +3017,10 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			}
 
 		case s == "up" || s == "down": // through the other suggestions
+			if len(md.input.MatchedSuggestions()) == 0 { // bubbles would go to the one before the first and crash on it
+				return nil
+			}
+
 			cmd := md.input.Update(k)
 
 			return cmd

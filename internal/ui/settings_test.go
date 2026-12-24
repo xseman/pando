@@ -128,8 +128,25 @@ func TestSettingsBox(t *testing.T) {
 		t.Fatal("esc on a dropdown closes the box")
 	}
 
+	// A click takes a value as ⏎ does.
+	press(m, "enter")
+
+	vx, vy := at("vscode ")
+	click(m, vx, vy, tea.MouseLeft)
+
+	if m.st.Settings.Theme != "vscode" || sp.drop != nil {
+		t.Fatalf("a click on vscode sets %q", m.st.Settings.Theme)
+	}
+
+	press(m, "enter", "down", "enter")
+
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
 	checkWidths(t, m)
+
+	press(m, "enter")
+	m.Update(tea.WindowSizeMsg{Width: 24, Height: 20}) // narrower than the dropdown
+	checkWidths(t, m)
+	press(m, "esc")
 
 	// ctrl+, again closes it; the palette still lists every setting.
 	press(m, "ctrl+,")
@@ -223,7 +240,9 @@ func TestSettingsSearch(t *testing.T) {
 		t.Fatalf("no match:\n%s", out)
 	}
 
-	press(m, "esc")
+	press(m, "tab", "G", "j") // no row to go to
+	checkWidths(t, m)
+	press(m, "/", "esc")
 
 	if sp.q.Value() != "" || sp.q.Focused() || settingsBox(m) == nil || !strings.Contains(checkWidths(t, m), "Color theme") {
 		t.Fatal("esc in the search closes it or keeps its words")

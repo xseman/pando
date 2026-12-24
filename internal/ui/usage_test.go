@@ -171,6 +171,8 @@ func TestUsageWidths(t *testing.T) {
 			t.Fatalf("in %d cells the page takes %d, its meter %d:\n%s", w, cw, meter, text)
 		}
 	}
+
+	m.us.rows(m, 24) // no room for a meter, and a model's tick to put on it
 }
 
 // TestUsageOpens holds how the page opens and closes: the limits in the

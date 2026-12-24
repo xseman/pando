@@ -392,7 +392,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 
 	// The session over the editor area keeps its tab beside the file's, as
 	// VS Code's editor terminals do.
-	m.preview = true
+	m.preview, m.termMax = true, false
 	tabW = m.tabWidth() // drawn at its own width from the start: the cursor it comes back with counts in it
 	cmd := m.pv.load(m)
 	m.saveSpot() // an untitled buffer loads in place: the tab takes it now
@@ -665,11 +665,7 @@ func (m *Model) closeTab(i int, drop func(i int) tea.Cmd) tea.Cmd {
 
 	id := m.editors[i].id()
 	again := func(m *Model, then func(i int) tea.Cmd) tea.Cmd {
-		if i < len(m.editors) && m.editors[i].id() == id { // where it was: Save As can open a file twice
-			return then(i)
-		}
-
-		if i := slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == id }); i >= 0 {
+		if i := m.tabNow(i, id); i >= 0 {
 			return then(i)
 		}
 
@@ -699,6 +695,17 @@ func (m *Model) closeTab(i int, drop func(i int) tea.Cmd) tea.Cmd {
 	}
 
 	return drop(i)
+}
+
+// tabNow is where tab id stands: at i, where a box opened over it left it
+// (Save As can open a file twice), else where it moved to, -1 once it is gone:
+// closed, or left behind in another worktree.
+func (m *Model) tabNow(i int, id string) int {
+	if i >= 0 && i < len(m.editors) && m.editors[i].id() == id {
+		return i
+	}
+
+	return slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == id })
 }
 
 // saveEditor saves tab i, which is not always the one on screen: a middle
@@ -4329,7 +4336,29 @@ func (p *preview) items(m *Model) []item {
 
 	// VS Code's groups: going somewhere in the code, changing it, history,
 	// the clipboard, the selection, finding; the file's own last.
-	return menuGroups(review, code, format, history, clip, []item{{label: "Select All", hint: "^a", run: editorChord('a', tea.ModCtrl)}}, find, more)
+	return p.own(menuGroups(review, code, format, history, clip, []item{{label: "Select All", hint: "^a", run: editorChord('a', tea.ModCtrl)}}, find, more))
+}
+
+// own binds items to the file they were made for: by the time one is picked,
+// an agent may have opened another, or a session, under the menu or the palette.
+func (p *preview) own(items []item) []item {
+	id := p.id()
+
+	for i, it := range items {
+		if it.run == nil {
+			continue
+		}
+
+		items[i].run = func(m *Model) tea.Cmd {
+			if m.pv.id() != id || !m.showsPreview() {
+				return flash("its file is no longer on screen", true)
+			}
+
+			return it.run(m)
+		}
+	}
+
+	return items
 }
 
 // editorChord runs a key in the editor, as its key would with the keyboard
@@ -4412,7 +4441,7 @@ func (p *preview) keyItems(_ *Model) []item {
 			}})
 	}
 
-	return items
+	return p.own(items)
 }
 
 // menu opens the preview's context menu at x, y.
@@ -4454,7 +4483,7 @@ func (p *preview) changedLines(m *Model) (dels, adds map[int]bool) {
 		rows := splitRows(p.meta)
 		ra, rz := p.splitRange(rows)
 
-		for _, sr := range rows[ra : rz+1] {
+		for _, sr := range rows[ra:min(rz+1, len(rows))] { // none once an agent took the changes back
 			for _, i := range []int{sr.l, sr.r} {
 				if i >= 0 {
 					note(i)

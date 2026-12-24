@@ -73,7 +73,7 @@ func (p *preview) revealZone(m *Model) {
 
 	end := slices.IndexFunc(rows, func(vr vrow) bool { return vr.line < 0 }) + p.qd.h - 1
 	if end >= p.top+h {
-		p.top = min(end-h+1, p.lineRow[p.changes[p.qd.i].b0])
+		p.top = min(end-h+1, p.lineRow[min(p.changes[p.qd.i].b0, len(p.lineRow)-1)]) // lines deleted at the end stood past the last
 	}
 }
 

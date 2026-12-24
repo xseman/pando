@@ -430,6 +430,38 @@ func TestSessionFrameHint(t *testing.T) {
 
 // TestTerminalFrame sets the Terminal's tabs into its frame's top line with no
 // buttons beside them: they are in the menu a right click on the tabs opens.
+// TestMaximizedTerminalGivesWay: whatever is opened, or gets the keyboard, in
+// the main area is not left behind a maximized terminal.
+func TestMaximizedTerminalGivesWay(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	drainInputs(m)
+
+	m.sessions = append(m.sessions, termSession(m.ws, "p1"))
+	m.tv.id = "p1"
+	m.setTermOpen(true)
+
+	file := filepath.Join(m.ws, "README.md")
+
+	for name, open := range map[string]func(){
+		"the keyboard in the main area": func() { m.focus = onSide; press(m, "ctrl+]") },
+		"a file shown from Files":       func() { m.focus = onSide; m.openFile(file, true) },
+		"a session shown from Sessions": func() { m.focus = onSide; m.switchSession("s1") },
+	} {
+		m.maximizeTerminal(true)
+		m.Update(tea.FocusMsg{})
+
+		if !m.termMax {
+			t.Fatalf("%s: the terminal does not stay maximized", name)
+		}
+
+		open()
+
+		if m.termMax {
+			t.Errorf("%s: still behind the terminal", name)
+		}
+	}
+}
+
 func TestTerminalFrame(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	drainInputs(m)

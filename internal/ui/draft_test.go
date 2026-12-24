@@ -405,6 +405,45 @@ func TestTypingBeatsALateDraft(t *testing.T) {
 	}
 }
 
+// TestSaveAsNoSuggestions: ↑ in Save As with nothing suggested, then a name no
+// file has and →, which would take a suggestion.
+func TestSaveAsNoSuggestions(t *testing.T) {
+	m := untitledModel(t, "wip")
+	runCommand(t, m, "editor.saveAs")
+	press(m, "up", "q", "right")
+
+	if m.modal == nil || !strings.HasSuffix(m.modal.input.Value(), "q") {
+		t.Fatalf("Save As after ↑: %+v", m.modal)
+	}
+}
+
+// TestSaveAsAfterAnotherWorktree: an agent switches the worktree under an open
+// Save As; what the other worktree has open is not written to the path typed.
+func TestSaveAsAfterAnotherWorktree(t *testing.T) {
+	m := untitledModel(t, "wip")
+	runCommand(t, m, "editor.saveAs")
+
+	other, to := t.TempDir(), filepath.Join(t.TempDir(), "saved.txt")
+	m.switchWorkspace(other)
+	mustWrite(t, filepath.Join(other, "b.txt"), "not this")
+	fire(m, m.openFile(filepath.Join(other, "b.txt"), false))
+
+	if m.modal == nil {
+		t.Fatal("the box closed with the worktree")
+	}
+
+	m.modal.input.SetValue(to)
+	fire(m, m.key(keyMsg("enter")))
+
+	if raw, err := os.ReadFile(to); err == nil {
+		t.Fatalf("Save As wrote %q", raw)
+	}
+
+	if m.modal != nil || !strings.Contains(m.msg, "no longer open") {
+		t.Fatalf("the message is %q", m.msg)
+	}
+}
+
 // Save As picks the formatter from the name just given, so a buffer typed
 // without one still lands on disk formatted, as an ordinary ⌃s would.
 func TestSaveAsFormatsWithTheNewName(t *testing.T) {

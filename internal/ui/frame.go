@@ -150,7 +150,7 @@ func (f *panelFrame) segs(t *frameTab, over, onMark bool) []seg {
 func (f *panelFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 	line := func(n int) seg { return sg(strings.Repeat(f.line, max(n, 0)), f.st) }
 
-	segs := make([]seg, 0, 8+6*len(tabs))
+	segs := m.segBuf[:0]
 	segs = append(segs, sg(f.tl, f.st))
 
 	x := 1
@@ -178,6 +178,7 @@ func (f *panelFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 	}
 
 	segs = append(segs, line(w-firstTab-strWidth(right.s)-x), right, line(firstTab-1), sg(f.tr, f.st))
+	m.segBuf = segs
 
 	return row(w, nil, segs)
 }
@@ -341,7 +342,7 @@ func (m *Model) sideTabs() []frameTab {
 // litSash is the sash that draws as more than two edges: the one dragged, or
 // the one the pointer has rested on, in its color; zero for none.
 func (m *Model) litSash() (sash, lipgloss.Style) {
-	s := m.sashAt
+	s := m.sashUnder(m.mouseX, m.mouseY) // not sashAt: a key may have taken that one away
 	if d := m.drag; d != nil {
 		s = sash{d.kind, d.split}
 	}
@@ -354,7 +355,8 @@ func (m *Model) litSash() (sash, lipgloss.Style) {
 }
 
 // drawSash lights the sash of a divider over lines, the frames' rows: the
-// two edges that face each other across it, or the bottom edge over a title.
+// two edges that face each other across it, or the bottom edge over a title;
+// none once a key took the divider away under the pointer.
 func (m *Model) drawSash(lines []string) {
 	s, st := m.litSash()
 
@@ -372,12 +374,12 @@ func (m *Model) drawSash(lines []string) {
 		lines[y] = cutHead(lines[y], x+1) + "\x1b[m" + renderText(st, strings.Repeat("━", max(w-2, 0))) + cutTail(lines[y], x+w-1)
 	}
 
-	switch s.kind {
-	case dragDivider:
+	switch {
+	case s.kind == dragDivider && c.x > 0:
 		across(c.x, 0, m.panelH())
-	case dragTerm:
+	case s.kind == dragTerm && a.h > 0 && m.termRows() > 0:
 		along(c.x, a.h-1, c.w)
-	case dragGrid:
+	case s.kind == dragGrid && m.tiled():
 		b := s.grid.boxIn(a)
 		if _, second := s.grid.halves(b); s.grid.row {
 			across(second.x, b.y, b.y+b.h)

@@ -225,6 +225,15 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 		return flash("nothing to save", true)
 	}
 
+	id := p.id()
+	save := func(m *Model, to string) tea.Cmd {
+		if i = m.tabNow(i, id); i < 0 { // an agent went to another worktree under the box
+			return flash("its tab is no longer open here", true)
+		}
+
+		return m.saveAs(i, to, then)
+	}
+
 	base := m.ws // a host's worktree too: its pando saves there (saveThere)
 
 	start := base + string(filepath.Separator)
@@ -258,13 +267,13 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 
 		if there {
 			m.modal = newDialog(filepath.Base(to)+" already exists",
-				item{label: "Overwrite it", run: func(m *Model) tea.Cmd { return m.saveAs(i, to, then) }},
+				item{label: "Overwrite it", run: func(m *Model) tea.Cmd { return save(m, to) }},
 				cancelItem())
 
 			return nil
 		}
 
-		return m.saveAs(i, to, then)
+		return save(m, to)
 	})
 
 	return nil

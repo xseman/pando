@@ -1718,6 +1718,17 @@ func TestDiscardFolder(t *testing.T) {
 	if got := mustRead(t, filepath.Join(m.ws, "a", "b.go")); got != "package a\n" {
 		t.Fatalf("Discard puts the folder back: %q", got)
 	}
+
+	// The heading's menu does the same to everything under it.
+	mustWrite(t, filepath.Join(m.ws, "a", "b.go"), "package c\n")
+	m.scm.sel = slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.kind == rowSection && r.title == secChanges })
+	press(m, "m")
+	choose(t, m, "Discard All Changes…")
+	fire(m, m.modal.choose(m, 0))
+
+	if got := mustRead(t, filepath.Join(m.ws, "a", "b.go")); got != "package a\n" {
+		t.Fatalf("Discard All Changes leaves %q", got)
+	}
 }
 
 func TestSplitDiff(t *testing.T) {

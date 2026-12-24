@@ -293,4 +293,10 @@ func TestNewSessionOnMachine(t *testing.T) {
 	if path, note := m.wsOn(root, "box"); path != "" || !strings.Contains(note, "pando finds it there by its origin") {
 		t.Fatalf("a project not on box: %q %q", path, note)
 	}
+
+	press(m, "ctrl+shift+p") // the machines are not quick open's tabs
+
+	if m.modal == nil || !slices.Equal(m.modal.tabs, qoTabs) || m.modal.tab != qoActions {
+		t.Fatalf("the palette from the picker: %+v", m.modal)
+	}
 }

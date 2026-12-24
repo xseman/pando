@@ -113,7 +113,7 @@ func (m *Model) openQuick(tab int) tea.Cmd {
 // tab for each kind and All for the lot. A "path:12:5" query opens that line
 // and column.
 func (m *Model) quickOpen(msg indexMsg, tab int) tea.Cmd {
-	md := &modal{filter: true, x: -1, input: modalInput(icSearch.s() + " "), tabs: qoTabs}
+	md := &modal{filter: true, x: -1, input: modalInput(icFind.s() + " "), tabs: qoTabs}
 	alarms := m.alarms()
 	q := &quickOpenState{
 		md:      md,

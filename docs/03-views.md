@@ -217,7 +217,8 @@ it (`endTerm`). The API still lists every session.
 - The list is calm. While the pointer is over it or the keyboard in it, the
   ranks its order is made of are kept (`ranks`, `hold`): rows change state,
   come and go, but none changes places. They settle once both left, and
-  after a new session, a kill, a pin or a move.
+  after a new session, a kill, a pin or a move. A pointer left lying over it
+  counts for `pointerRest`.
 - Rows that come or go above it leave the selected row on its line, or, with
   the list scrolled away from it, the first row in view (`anchor`). A list at
   its top that nobody uses stays at its top. A press within `clickGrace` of

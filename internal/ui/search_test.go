@@ -310,6 +310,46 @@ func TestSearchKeepsSelection(t *testing.T) {
 	}
 }
 
+// TestSearchFolds: the selection never stands on the blank between two files,
+// and a folder of the tree folds like a file, with ← → ⏎.
+func TestSearchFolds(t *testing.T) {
+	m := testModel(t)
+	press(m, "ctrl+shift+f", "x")
+
+	b := searchFile{path: "src/b.go", count: 1, lines: []searchLine{{line: 7, text: "x"}}}
+	c := searchFile{path: "src/c.go", count: 1, lines: []searchLine{{line: 3, text: "x"}}}
+	found := searchMsg{gen: m.sr.gen, files: []searchFile{b, c}}
+	m.Update(found)
+	press(m, "enter", "C", "right", "down", "right")
+
+	if rows := m.sr.rows(); len(rows) != 4 || rows[1].line != 0 || m.sr.l.sel != 0 {
+		t.Fatalf("collapsed, then b.go opened: %+v, on %d", rows, m.sr.l.sel)
+	}
+
+	press(m, "C", "up")
+	m.Update(found)
+	press(m, "enter", "right") // from the query, b.go still folded
+
+	if rows := m.sr.rows(); len(rows) != 4 || m.sr.l.sel != 0 {
+		t.Fatalf("from the query to a folded file: %+v, on %d", rows, m.sr.l.sel)
+	}
+
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+	press(m, "ctrl+shift+f", "enter", "t", "down", "left")
+
+	if rows := m.sr.rows(); len(rows) != 1 || m.sr.l.sel != 0 {
+		t.Fatalf("← on a folder: %+v, on %d", rows, m.sr.l.sel)
+	}
+
+	press(m, "enter")
+
+	if n := len(m.sr.rows()); n != 4 || m.focus != onSide {
+		t.Fatalf("⏎ on a folder: %d rows, the keyboard in %d", n, m.focus)
+	}
+
+	checkWidths(t, m)
+}
+
 // ctrl+i opens the files to include and exclude under the query, t turns the
 // list into a tree; a match shows its line.
 func TestSearchHeader(t *testing.T) {

@@ -238,6 +238,39 @@ func TestQuickDiff(t *testing.T) {
 	}
 }
 
+// TestQuickDiffAtEnd: a change that deleted the file's last lines shows in a
+// window too low for it, whose last line it stands under.
+func TestQuickDiffAtEnd(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "a")
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 9})
+
+	m.pv.base = []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	m.pv.changes = diffChanges(m.pv.base, m.pv.rawLines())
+	m.showChange(0)
+
+	if out := checkWidths(t, m); m.pv.qd == nil || !strings.Contains(out, "1 of 1 change") {
+		t.Fatalf("no quick diff of the deleted end:\n%s", out)
+	}
+}
+
+// An agent unstages the new file a quick diff is open in: with nothing to
+// compare it with, the quick diff closes.
+func TestQuickDiffFileUnstaged(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "a\nb\n")
+	m.pv.base = []string{"a"}
+	m.pv.changes = diffChanges(m.pv.base, m.pv.rawLines())
+	m.showChange(0)
+
+	m.pv.base = nil
+	m.noteGutter()
+
+	checkWidths(t, m)
+
+	if m.pv.qd != nil {
+		t.Fatal("the quick diff stays open")
+	}
+}
+
 // TestFileScrollbarChanges marks a file's changes on its scrollbar as VS
 // Code's overview ruler does, a problem over them, and a click on a change's
 // mark goes to it.

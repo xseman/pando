@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/xseman/pando/internal/font"
 )
 
 // palette holds every color the UI draws with. Nothing else defines a color,
@@ -361,27 +362,24 @@ func Doctor(w io.Writer) {
 	for _, g := range allGlyphs {
 		r, _ := utf8.DecodeRuneInString(g.nerd)
 		out, _ := exec.Command("fc-list", fmt.Sprintf(":charset=%x", r), "family").Output()
-		font := "no installed font"
+		has := "no installed font"
 
 		for i, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			if l != "" && (i == 0 || strings.Contains(strings.ToLower(l), "nerd")) {
-				font = l
+				has = l
 			}
 		}
 
-		_, _ = fmt.Fprintf(w, "%-16s U+%04X  %s  %-6s  %s\n", g.name, r, g.nerd, g.text, font)
+		_, _ = fmt.Fprintf(w, "%-16s U+%04X  %s  %-6s  %s\n", g.name, r, g.nerd, g.text, has)
 	}
 
 	switch fam := terminalFont(); {
-	case fam == "":
-		_, _ = fmt.Fprintln(w, "\nThis terminal does not report its font (Alacritty does). The icons above need a\nNerd Font set as the terminal font; otherwise run `pando set icons ascii`.")
-	case !nerdFamily(fam):
-		_, _ = fmt.Fprintf(w, "\nTerminal font %q is not a Nerd Font, so icons show as boxes or random glyphs.\n"+
-			"Set a Nerd Font in the terminal config and restart the terminal (a running terminal\n"+
-			"may have missed the config change), or run `pando set icons ascii`.\n", fam)
-
-	default:
+	case nerdFamily(fam):
 		_, _ = fmt.Fprintf(w, "\nTerminal font: %s\n", fam)
+	case font.Ready():
+		_, _ = fmt.Fprintln(w, "\nA terminal takes the icons from any installed font that has them. If they show as\nboxes, restart it, set a Nerd Font in it, or run `pando set icons ascii`.")
+	default:
+		_, _ = fmt.Fprintln(w, "\nNo font here has the icons. Set a Nerd Font in the terminal, or run\n`pando set icons ascii`.")
 	}
 
 	p := vscodeDark

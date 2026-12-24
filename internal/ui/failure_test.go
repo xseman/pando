@@ -102,6 +102,72 @@ func TestHookFailureWindow(t *testing.T) {
 	}
 }
 
+// TestCommitPush commits and pushes for real: a branch without an upstream is
+// published to the only remote, the next commit goes on top of what someone
+// else pushed meanwhile, and one that conflicts with it stays made, its rebase
+// left to finish in Changes.
+func TestCommitPush(t *testing.T) {
+	m := hookModel(t)
+	root, dir := m.ws, t.TempDir()
+	bare, other := filepath.Join(dir, "o.git"), filepath.Join(dir, "other")
+	mustGit(t, root, "init", "-q", "--bare", "-b", "main", bare)
+	mustGit(t, root, "remote", "add", "origin", bare)
+
+	push := func(file, text, msg string) {
+		mustWrite(t, filepath.Join(root, file), text)
+		mustGit(t, root, "add", file)
+
+		m.modal, m.gitBusy = nil, false
+		fireAll(m, m.refreshGit())
+		m.scm.input.SetValue(msg)
+		fireAll(m, m.scm.commitWith(false, true))
+	}
+	theirs := func(file, text string) {
+		mustGit(t, other, "pull", "-q")
+		mustWrite(t, filepath.Join(other, file), text)
+		mustGit(t, other, "add", file)
+		mustGit(t, other, "-c", "user.email=o@o", "-c", "user.name=o", "commit", "-q", "-m", "theirs: "+file)
+		mustGit(t, other, "push", "-q")
+	}
+	log := func() string {
+		out, err := git.Run(bare, "log", "--format=%s", "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return strings.ReplaceAll(strings.TrimSpace(out), "\n", ", ")
+	}
+
+	push("a.txt", "a\n", "one")
+
+	if m.modal != nil || m.msg != "committed and published to origin" || log() != "one" || m.scm.input.Value() != "" {
+		t.Fatalf("the first push: %q, remote %q", m.msg, log())
+	}
+
+	mustGit(t, root, "clone", "-q", bare, other)
+	theirs("b.txt", "b\n")
+	push("a.txt", "a2\n", "two")
+
+	if m.modal != nil || m.msg != "committed and pushed" || log() != "two, theirs: b.txt, one" {
+		t.Fatalf("over their commit: %q, remote %q", m.msg, log())
+	}
+
+	theirs("a.txt", "a3\n")
+	push("a.txt", "a4\n", "three")
+
+	if out := checkWidths(t, m); m.modal == nil || !strings.Contains(out, "The commit was made.") {
+		t.Fatalf("a conflict with theirs: %q\n%s", m.msg, out)
+	}
+
+	if st, err := git.Stat(root); err != nil || st.Op != "rebase" || len(st.Conflicts) != 1 {
+		t.Fatalf("after the conflict: %+v %v", st, err)
+	}
+
+	if log() != "theirs: a.txt, two, theirs: b.txt, one" {
+		t.Fatalf("the remote after the conflict: %q", log())
+	}
+}
+
 // An error of one line stays in the status bar, and none opens over a box
 // the user is in.
 func TestFailureStaysInStatusBar(t *testing.T) {

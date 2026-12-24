@@ -76,6 +76,9 @@ func (m *Model) noteGutter() tea.Cmd {
 
 	if p.base == nil {
 		p.chg, p.changes, p.chgKey = nil, nil, gutterKey{}
+
+		m.followQuickDiff() // an agent unstaged the new file it was open in
+
 		return nil
 	}
 

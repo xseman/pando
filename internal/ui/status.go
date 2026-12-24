@@ -66,7 +66,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	}
 
 	var (
-		segs  []seg
+		segs  = m.segBuf[:0]
 		zones []rowAction
 		x     int
 	)
@@ -110,6 +110,8 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		put(max(end, x), it)
 		end = x + 1
 	}
+
+	m.segBuf = segs
 
 	return row(w, pal.barBg, segs), zones
 }

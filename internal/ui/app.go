@@ -213,7 +213,10 @@ type Model struct {
 	fits  memo[fitKey, string]
 	onBgs memo[bgKey, string] // the rows in their panels' frames
 	cuts  memo[cutKey, [2]string]
-	dims  memo[[3]string, string] // pieces of rows under a centered modal by the terminal's colors, dimmed: this dimmed frame's and the last's (dimmer)
+	// segBuf holds the pieces of a frame's edge or of the status row while it
+	// is put together: they are drawn anew on every frame.
+	segBuf []seg
+	dims   memo[[3]string, string] // pieces of rows under a centered modal by the terminal's colors, dimmed: this dimmed frame's and the last's (dimmer)
 	// halves are dimmed's colors halfway to the background, for the
 	// terminal's colors they were blended with.
 	halves struct {
@@ -1334,7 +1337,7 @@ func (m *Model) switchSession(id string) tea.Cmd {
 		m.term = term{}
 	}
 
-	m.sess, m.preview = id, false
+	m.sess, m.preview, m.termMax = id, false, false
 	m.openSessTab(id)
 
 	return tea.Batch(switched, m.ensureTerm(), m.fetchScreen(), m.refreshGit(), m.wake(id))
@@ -1383,6 +1386,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	_, cmd := m.update(msg)
 	cmd = tea.Batch(cmd, m.prune())
+
+	if m.focus == onMain { // nothing covers what has the keyboard
+		m.termMax = false
+	}
 
 	m.ag.hold(m)
 
@@ -2311,7 +2318,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.modal != nil {
 		// The palette and Quick Open replace any modal; a list keeps ⌃p as ↑.
 		switch s := k.String(); {
-		case s == "ctrl+shift+p" && m.modal.setTab != nil: // quick open: its Actions tab
+		case s == "ctrl+shift+p" && slices.Equal(m.modal.tabs, qoTabs): // quick open: its Actions tab
 			return m.modal.setTab(m, qoActions)
 
 		case s == "ctrl+shift+p":
@@ -3178,26 +3185,22 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 	pad := (w - 2 - ansi.StringWidth(badge)) / 2
 
 	bar := renderText(st, "│")
-	fill := bar + blank(w-2) + bar
+	box := make([]string, h)
 
-	for y := y0; y < y0+h; y++ {
-		var box string
-
-		switch y {
-		case y0:
-			box = renderText(st, "┌"+strings.Repeat("─", w-2)+"┐")
-		case y0 + h - 1:
-			box = renderText(st, "└"+strings.Repeat("─", w-2)+"┘")
-		case y0 + h/2:
-			box = bar + blank(pad) + badge + blank(w-2-pad-ansi.StringWidth(badge)) + bar
+	for i := range box {
+		switch i {
+		case 0:
+			box[i] = renderText(st, "┌"+strings.Repeat("─", w-2)+"┐")
+		case h - 1:
+			box[i] = renderText(st, "└"+strings.Repeat("─", w-2)+"┘")
+		case h / 2:
+			box[i] = bar + blank(pad) + badge + blank(w-2-pad-ansi.StringWidth(badge)) + bar
 		default:
-			box = fill
+			box[i] = bar + blank(w-2) + bar
 		}
-
-		// Each cut reads the row once, as far as it needs; a session's link the
-		// box cuts through stops at it and goes on past it.
-		lines[y] = cutHead(lines[y], t.rc.x) + "\x1b[m" + ansi.ResetHyperlink() + box + "\x1b[m" + cutTail(lines[y], t.rc.x+w)
 	}
+
+	m.overlayBox(lines, box, t.rc.x, y0)
 }
 
 // wcSafeLines is wcSafe line by line, a line the last frame had in its row

@@ -965,6 +965,26 @@ func TestSpacesFoldInPlace(t *testing.T) {
 	}
 }
 
+// ← and → fold a project in Sessions as they fold a folder in Files.
+func TestSessionsArrowsFold(t *testing.T) {
+	m := testModel(t)
+	showView(m, viewAgents)
+
+	at := slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agProject })
+	m.ag.l.sel = at
+
+	for _, step := range []struct {
+		key  string
+		shut bool
+	}{{"right", false}, {"left", true}, {"left", true}, {"right", false}} {
+		press(m, step.key)
+
+		if r := m.ag.rows(m)[at]; r.closed != step.shut {
+			t.Fatalf("%s: folded %v", step.key, r.closed)
+		}
+	}
+}
+
 // dropRow is the row the Spaces drag's mark goes before.
 func dropRow(m *Model) int {
 	return m.ag.dropSlot(m, m.ag.rows(m))
@@ -1760,6 +1780,39 @@ func runCommand(t *testing.T, m *Model, id string) {
 	}
 
 	t.Fatalf("no command %s", id)
+}
+
+// TestCommandsOfAnotherFile: an agent opens a file, then a session, under the
+// open palette; what it lists for the file before does not run on them.
+func TestCommandsOfAnotherFile(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "one\ntwo\n")
+	press(m, "x")
+
+	refused := func(listed []item) {
+		t.Helper()
+
+		for _, it := range listed {
+			if strings.HasPrefix(it.label, "Editor: ") {
+				fire(m, it.run(m))
+			}
+		}
+
+		if m.pv.path != filepath.Join(m.ws, "b.txt") || m.pv.dirty() || m.modal != nil || !strings.Contains(m.msg, "no longer on screen") {
+			t.Fatalf("%s, dirty %v, box %v, message %q", m.pv.path, m.pv.dirty(), m.modal != nil, m.msg)
+		}
+	}
+
+	listed := m.commands()
+
+	mustWrite(t, filepath.Join(m.ws, "b.txt"), "three\n")
+	fire(m, m.openFile(filepath.Join(m.ws, "b.txt"), false))
+
+	refused(listed)
+
+	listed = m.commands()
+	m.sess, m.preview, m.msg = "s1", false, ""
+
+	refused(listed)
 }
 
 func hasCommand(m *Model, id string) bool {
@@ -3229,7 +3282,24 @@ func TestSashHover(t *testing.T) {
 		}
 	}
 
-	checkWidths(t, m)
+	// A key takes the divider from under the resting pointer: nothing lights.
+	for key, at := range map[string][2]int{"ctrl+shift+up": {x, m.termBox().y - 1}, "ctrl+b": {c.x, 5}} {
+		m.Update(tea.MouseMotionMsg{X: at[0], Y: at[1]})
+		m.sashSince = time.Now().Add(-sashDelay)
+
+		if !strings.Contains(m.View().Content, hover) {
+			t.Fatalf("%s: the sash is not lit", key)
+		}
+
+		press(m, key)
+		checkWidths(t, m)
+
+		if strings.Contains(m.View().Content, hover+"m") {
+			t.Fatalf("%s: the sash still lights", key)
+		}
+
+		press(m, key)
+	}
 }
 
 // TestTerminalPanelPerWorkspace shuts the panel in one worktree and finds it

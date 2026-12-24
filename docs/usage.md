@@ -42,7 +42,7 @@ wait at the bottom under `▸ 13 more projects`, the one used last first: all
 asleep (`◌` and a count; the chevron opens one in place), or with no session
 (a dimmed name: a click switches to it, `n` starts a session in it).
 While the pointer is over the list or the keyboard in it nothing changes
-places.
+places; a pointer left lying there counts for ten seconds.
 Scrolled down, the project of the top row stays on the first line.
 A worktree with two sessions or more has _Split Sessions_ in its menu: they
 open side by side, a group each.

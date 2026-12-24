@@ -163,3 +163,33 @@ func TestGotoLineCancelAfterAnotherFile(t *testing.T) {
 
 	checkWidths(t, m)
 }
+
+// TestPickerCancelInShorterFile: an agent cuts the file short while Go to Line
+// or Go to Symbol is open; esc brings the cursor back inside it.
+func TestPickerCancelInShorterFile(t *testing.T) {
+	m, path := editorModel(t, "a.go", "a\nb\nc\nd\n")
+
+	for name, open := range map[string]func(){
+		"line":   func() { m.gotoLineQuery(":") },
+		"symbol": func() { m.openSymbols(symbolsMsg{path: path, query: "@", syms: []lsp.Symbol{{Name: "a", EndCol: 1}}}) },
+	} {
+		mustWrite(t, path, "a\nb\nc\nd\n")
+		fire(m, m.pv.load(m))
+		m.pv.cur, m.pv.anchor = pos{3, 1}, &pos{2, 0}
+
+		open()
+
+		if m.modal == nil {
+			t.Fatalf("%s: no picker", name)
+		}
+
+		mustWrite(t, path, "a\n")
+		fire(m, m.pv.load(m))
+		press(m, "esc")
+		checkWidths(t, m)
+
+		if m.modal != nil || m.pv.cur.line != 0 || m.pv.anchor != nil {
+			t.Fatalf("%s: back at %v, selection from %v", name, m.pv.cur, m.pv.anchor)
+		}
+	}
+}

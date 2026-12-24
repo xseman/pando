@@ -94,7 +94,7 @@ func (m *Model) openSymbols(msg symbolsMsg) tea.Cmd {
 	md.move = func(m *Model) { md.disp[md.l.sel].run(m) }
 	md.cancel = func(m *Model) {
 		if mine(m) {
-			m.pv.cur, m.pv.top, m.pv.left, m.pv.anchor = cur, top, left, anchor
+			m.pv.comeBack(cur, top, left, anchor)
 		}
 	}
 	md.change = func(m *Model, v string) tea.Cmd {
@@ -148,7 +148,8 @@ func (m *Model) gotoLineQuery(query string) tea.Cmd {
 			return
 		}
 
-		m.pv.cur, m.pv.top, m.pv.left, m.pv.anchor, m.pv.rangeHi = cur, top, left, anchor, 0
+		m.pv.comeBack(cur, top, left, anchor)
+		m.pv.rangeHi = 0
 	}
 	last, side := p.lastLine()+1, func(l int) lineMeta { return lineMeta{b: l} }
 
@@ -226,6 +227,17 @@ func (m *Model) gotoLineQuery(query string) tea.Cmd {
 	md.moved(m)
 
 	return nil
+}
+
+// comeBack puts the cursor, the selection and the scroll where a picker over
+// the file found them, inside what the file holds now: an agent may have cut
+// it shorter under the open picker.
+func (p *preview) comeBack(cur pos, top, left int, anchor *pos) {
+	p.cur, p.top, p.left, p.anchor = pos{min(cur.line, p.lastLine()), cur.col}, top, left, anchor
+
+	if anchor != nil && anchor.line > p.lastLine() {
+		p.anchor = nil
+	}
 }
 
 // charCol is the character a display position is on, a tab counting as one.

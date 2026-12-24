@@ -73,6 +73,10 @@ type agents struct {
 // still aimed at the rows before the change.
 const clickGrace = 150 * time.Millisecond
 
+// pointerRest is how long after its last move a pointer over the list still
+// holds the order: one left lying there would keep what waits from the top.
+const pointerRest = 10 * time.Second
+
 // rankKey names what a rank is of: a project, a worktree or a session, by its
 // kind of row.
 type rankKey struct {
@@ -589,7 +593,8 @@ func (a *agents) ranks(m *Model) map[rankKey]rank {
 // hold keeps the order while the pointer is over the list or the keyboard in
 // it, so nothing changes places under the hand, and settles it once both left.
 func (a *agents) hold(m *Model) {
-	if m.focused(viewAgents) || m.hoverRow(viewAgents) >= 0 {
+	pointed := m.hoverRow(viewAgents) >= 0 && time.Since(m.mouseAt) < pointerRest
+	if pointed || m.focused(viewAgents) {
 		if a.kept == nil {
 			a.kept = m.ranks()
 		}

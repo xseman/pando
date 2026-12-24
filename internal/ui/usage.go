@@ -710,7 +710,7 @@ func limitMeter(w int, pct float64, ticks []proto.Limit, tone lipgloss.Style) []
 	}
 
 	for _, t := range ticks {
-		if t.Percent > 0 {
+		if t.Percent > 0 && w > 0 {
 			cells[min(int(t.Percent/100*float64(w)), w-1)] = sg("┃", levelStyle(t.Percent, plain))
 		}
 	}
