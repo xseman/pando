@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,9 @@ const (
 	// command) goes after it, so the files cannot fill the temporary
 	// directory.
 	kittyFileKeep = 5 * time.Second
+	// kittyAnswerWait is how long after a query keys may be its answer, see
+	// typedAnswer.
+	kittyAnswerWait = 5 * time.Second
 	// passthroughMax bounds one tmux passthrough, well under tmux's
 	// input-buffer-size (1 MiB by default), past which tmux drops it.
 	passthroughMax = 256 << 10
@@ -63,12 +67,16 @@ type kittyOut struct {
 	cell  [2]int         // its cell in pixels, once it said
 	from  map[string]int // the Screen.GraphicsNext drawn up to, by session
 	files int            // the image files sent, whose count picks the next one's id
+	asked time.Time      // the last query
+	typed string         // the answer tmux is typing out, see typedAnswer
 }
 
 // ask asks the terminal whether it draws kitty images and how many pixels
 // its cell has; the answers are a uv.KittyGraphicsEvent and a
 // uv.CellSizeEvent. tmux answers for the cell itself.
 func (k *kittyOut) ask() tea.Cmd {
+	k.asked = time.Now()
+
 	return tea.Raw(passthrough("\x1b_Gi=31,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\") + "\x1b[16t")
 }
 
@@ -88,10 +96,49 @@ func (k *kittyOut) askFile(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 
-	k.probe = path
+	k.probe, k.asked = path, time.Now()
 	query := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(path)))
 
 	return tea.Raw(passthrough(query))
+}
+
+// typedAnswer takes the keys tmux with extended keys makes of an answer that
+// comes after the first frame: ⌥_, the answer's text, ⌥\. The last one gives
+// the event the answer is without tmux; the others, true alone.
+//
+// shortcut: ⌥_ pressed right after a start or a resize is lost, replay it if
+// that is missed.
+func (k *kittyOut) typedAnswer(key tea.KeyPressMsg) (tea.Msg, bool) {
+	s := key.String()
+
+	switch {
+	case time.Since(k.asked) > kittyAnswerWait:
+		k.typed = ""
+		return nil, false
+
+	case s == "alt+_":
+		k.typed = "_"
+		return nil, true
+
+	case k.typed == "":
+		return nil, false
+
+	case s == "alt+\\":
+		id, payload, _ := strings.Cut(strings.TrimPrefix(k.typed, "_Gi="), ";")
+		k.typed = ""
+
+		n, _ := strconv.Atoi(id) // 0, no query's id, when it is no answer
+
+		return uv.KittyGraphicsEvent{Options: kitty.Options{ID: n}, Payload: []byte(payload)}, true
+
+	case key.Text == "" || !strings.HasPrefix(k.typed+key.Text, "_G"): // the user's own
+		k.typed = ""
+		return nil, false
+	}
+
+	k.typed += key.Text
+
+	return nil, true
 }
 
 // forgetProbe removes the file query's file: the terminal deleted it if it

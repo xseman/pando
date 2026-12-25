@@ -1953,6 +1953,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return msg.msg }
 
 	case tea.KeyPressMsg:
+		if answer, ok := m.kitty.typedAnswer(msg); answer != nil {
+			return m.Update(answer)
+		} else if ok {
+			return m, nil
+		}
+
 		m.tipOff = time.Now()
 
 		k, ok := m.unspill(msg)

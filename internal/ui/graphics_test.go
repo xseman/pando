@@ -73,6 +73,48 @@ func TestKittyImages(t *testing.T) {
 	}
 }
 
+// TestKittyAnswerTyped: tmux with extended keys types an answer out that comes
+// after the first frame; it counts, and no key of it runs. Long after a query
+// the same keys are the user's.
+func TestKittyAnswerTyped(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+
+	m := testModel(t)
+	m.kitty.ask()
+	m.Update(uv.CellSizeEvent{Width: 10, Height: 20})
+
+	answer := []tea.KeyPressMsg{{Code: '_', Mod: tea.ModAlt}}
+	for _, r := range "Gi=31;OK" {
+		answer = append(answer, tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+
+	answer = append(answer, tea.KeyPressMsg{Code: '\\', Mod: tea.ModAlt})
+
+	for _, k := range answer[:len(answer)-1] {
+		if event, took := m.kitty.typedAnswer(k); event != nil || !took {
+			t.Fatalf("%s of the answer is taken for a key", k)
+		}
+	}
+
+	m.Update(answer[len(answer)-1])
+
+	if !m.kitty.on {
+		t.Fatal("the answer tmux typed out is lost")
+	}
+
+	m.kitty.typedAnswer(answer[0])
+
+	if _, took := m.kitty.typedAnswer(tea.KeyPressMsg{Code: 'x', Text: "x"}); took {
+		t.Error("a key that is no answer is swallowed")
+	}
+
+	m.kitty.asked = time.Now().Add(-2 * kittyAnswerWait)
+
+	if _, took := m.kitty.typedAnswer(answer[0]); took {
+		t.Error("⌥_ is swallowed with no query out")
+	}
+}
+
 // TestKittyImagesViaFiles: a terminal on this machine that answers the file
 // query reads each image from a temporary file, which it deletes, in place
 // of the payload inline; a delete, and an image with no file, go as they came.

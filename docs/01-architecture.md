@@ -101,7 +101,9 @@ Events are notifications; the client re-reads what changed: `sessions` →
   output for a frame instead of its base64; files it never reads go after
   5 s. Under tmux (`allow-passthrough on`) the commands go in as few
   passthroughs as fit 256 KiB: tmux resets the cursor and mouse modes after
-  each. An
+  each. With `extended-keys on` it types out an answer that comes after the
+  first frame as keys (`⌥_`, its text, `⌥\`), which `typedAnswer` turns back
+  into the answer for 5 s after a query. An
   app is told its images are drawn (`a=q`, and its cell by `CSI 14 t` and
   `16 t`) while a client asked that way within the last minute; the TUI asks
   every 30 s for the sessions on screen. Inline images shown at once only
