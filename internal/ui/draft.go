@@ -177,9 +177,8 @@ func (m *Model) onDrafts(ds []proto.Draft) tea.Cmd {
 
 		e := &m.editors[i]
 		e.draft, e.draftM = d.Text, d.Mod
-		e.buf = newBuffer(d.Text, d.Mod)
+		e.buf = draftBuffer(d.Text, d.Mod)
 
-		e.buf.dirty = true
 		if m.edIdx == i && m.pv.id() == e.id() {
 			m.pv.draft, m.pv.draftM, m.pv.buf = d.Text, d.Mod, e.buf
 			cmds = append(cmds, m.pv.load(m))

@@ -24,6 +24,7 @@ type buffer struct {
 	endNL  bool // the file ended with a newline, so saving keeps one
 	crlf   bool // most of its lines ended in \r\n, so saving ends all of them so, as VS Code does
 	dirty  bool
+	draft  bool   // a restored draft no save has written yet: no undo step is the file's text, so none is clean
 	saved  string // the text as read or saved: undo back to it is clean again
 	undos  []edit
 	redos  []edit
@@ -51,6 +52,14 @@ func newBuffer(text string, mod time.Time) *buffer {
 	for i, l := range raw {
 		b.lines[i] = []rune(l)
 	}
+
+	return b
+}
+
+// draftBuffer holds the text of a restored draft, which no file has yet.
+func draftBuffer(text string, mod time.Time) *buffer {
+	b := newBuffer(text, mod)
+	b.dirty, b.draft = true, true
 
 	return b
 }
@@ -194,7 +203,7 @@ func (b *buffer) step(from, to *[]edit) (pos, bool) {
 	prev := b.textIn(e.a, e.z)
 	end := b.replace(e.a, e.z, e.text)
 	*to = append(*to, edit{a: e.a, z: end, text: prev, cur: e.cur})
-	b.dirty, b.typing = b.text() != b.saved, false
+	b.dirty, b.typing = b.draft || b.text() != b.saved, false
 
 	if e.text == "" { // the change was an insert: come back to where it started
 		return e.a, true
@@ -232,7 +241,7 @@ func (b *buffer) save(path string, force bool) error {
 		return err
 	}
 
-	b.dirty, b.typing, b.saved = false, false, b.text()
+	b.dirty, b.draft, b.typing, b.saved = false, false, false, b.text()
 	if st, err := os.Stat(path); err == nil {
 		b.modAt = st.ModTime()
 	}
@@ -258,7 +267,7 @@ func (b *buffer) saveThere(path string, force bool) error {
 		return err
 	}
 
-	b.dirty, b.typing, b.saved, b.modAt = false, false, b.text(), got.Mod
+	b.dirty, b.draft, b.typing, b.saved, b.modAt = false, false, false, b.text(), got.Mod
 
 	return nil
 }

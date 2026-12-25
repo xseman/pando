@@ -1196,8 +1196,10 @@ func (p *preview) load(m *Model) tea.Cmd {
 	// at so a foreign write is still caught on save.
 	if p.untitled() {
 		if p.buf == nil {
-			p.buf = newBuffer(p.draft, p.draftM)
-			p.buf.dirty = p.draft != ""
+			p.buf = newBuffer("", time.Time{})
+			if p.draft != "" {
+				p.buf = draftBuffer(p.draft, p.draftM)
+			}
 		}
 
 		p.showBuffer(m)
@@ -1550,8 +1552,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 			p.refreshAll(m)
 
 		case p.draft != "": // and a restart: the draft the daemon kept comes back
-			p.buf = newBuffer(p.draft, p.draftM)
-			p.buf.dirty, p.draft = true, ""
+			p.buf, p.draft = draftBuffer(p.draft, p.draftM), ""
 			p.refreshAll(m)
 
 		case p.buf != nil && p.buf.disk() == msg.raw: // as this editor saved it: its undo stays

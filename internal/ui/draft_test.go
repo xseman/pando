@@ -329,6 +329,42 @@ func TestDraftRestoresAFileEdit(t *testing.T) {
 	}
 }
 
+// TestUndoKeepsARestoredDraft types into a restored draft and undoes it: the
+// file on disk still has none of the draft, so it stays unsaved until a save.
+func TestUndoKeepsARestoredDraft(t *testing.T) {
+	m, path := editorModel(t, "a.txt", "aaa\n")
+	m.editors, m.edIdx = []preview{m.pv.snapshot()}, 0
+	st, _ := os.Stat(path)
+	_, cmd := m.Update(draftsMsg([]proto.Draft{{WS: m.ws, Path: path, Text: "draft\n", Mod: st.ModTime()}}))
+	fireAll(m, cmd)
+
+	press(m, "X", "ctrl+z")
+	m.saveDrafts()
+
+	if got := m.savedDrafts[path]; got != "draft\n" || !m.pv.dirty() {
+		t.Fatalf("after undo the draft is %q, dirty %v", got, m.pv.dirty())
+	}
+
+	press(m, "ctrl+s", "X", "ctrl+z")
+
+	if got := mustRead(t, path); got != "draft\n" || m.pv.dirty() {
+		t.Fatalf("after a save and undo the file is %q, dirty %v", got, m.pv.dirty())
+	}
+
+	m2 := testModelSized(t, 100, 24)
+	_, cmd = m2.Update(draftsMsg([]proto.Draft{{WS: m2.ws, Name: "Untitled-1", Text: "draft\n"}}))
+	fireAll(m2, cmd)
+
+	m2.focus = onMain
+
+	press(m2, "X", "ctrl+z")
+	m2.saveDrafts()
+
+	if got := m2.savedDrafts["untitled:Untitled-1"]; got != "draft\n" || !m2.pv.dirty() {
+		t.Fatalf("after undo the untitled draft is %q, dirty %v", got, m2.pv.dirty())
+	}
+}
+
 // openBoth is a model with a.txt and b.txt open, b.txt in front and what is
 // unsaved typed into the one named.
 func openBoth(t *testing.T, edited string) (m *Model, a, b string) {
