@@ -108,8 +108,9 @@ type frame struct{ side, main, right rect }
 // Model is the whole client: the daemon's state, the panel with the views,
 // and the main area's editors and agent sessions.
 type Model struct {
-	w, h      int // the terminal, in cells, less the menu row
-	barH      int // the rows of the menu row over it, 0 where it does not show
+	w, h      int    // the terminal, in cells, less the menu row
+	barH      int    // the rows of the menu row over it, 0 where it does not show
+	shape     string // the mouse pointer's, as last set
 	st        proto.State
 	wss       []proto.Workspace
 	sessions  []proto.Session
@@ -370,6 +371,10 @@ func Run(dir, open string) error {
 
 	m.kitty.forgetSent(time.Now()) // the terminal read those it ever will
 	m.kitty.forgetProbe()
+
+	if m.shape != "" {
+		_, _ = os.Stdout.WriteString(passthrough(ansi.SetPointerShape("default"))) // the terminal's own again; it is gone or it listens
+	}
 
 	return err
 }
@@ -2057,8 +2062,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.tipOff = time.Now()
 		}
 
-		return m, tea.Batch(cmd, m.trackSash(), m.tipLater())
+		return m, tea.Batch(cmd, m.trackSash(), m.tipLater(), m.setPointer(m.pointerShape()))
 
+	case tea.BlurMsg:
+		return m, m.setPointer("default")
 	case sashMsg: // the pointer has rested: View lights the sash
 		return m, nil
 	case tipWakeMsg: // the pointer has rested: View shows the tip under it, or takes it down
@@ -2066,7 +2073,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.tipDue = time.Time{}
 		}
 
-		return m, m.tipLater()
+		return m, tea.Batch(m.tipLater(), m.setPointer(m.pointerShape())) // over a button, as the frame since found out
 	}
 	// Other input messages.
 	var cmds []tea.Cmd
@@ -3063,6 +3070,7 @@ func (m *Model) View() tea.View {
 	v.AltScreen = true
 
 	v.MouseMode = tea.MouseModeAllMotion // hover rows and header actions
+	v.ReportFocus = true                 // the pointer's shape is for this window alone
 
 	if m.w == 0 || m.h == 0 {
 		return v

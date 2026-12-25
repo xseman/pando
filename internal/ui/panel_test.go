@@ -139,6 +139,8 @@ func TestProblemsTabLists(t *testing.T) {
 	press(m, "ctrl+j")
 
 	x, y := at(t, m, "Problems")
+	pointAt(m, x+1, y) // the click finds the pointer in its shape
+
 	_, cmd := m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
 	fire(m, cmd)
 

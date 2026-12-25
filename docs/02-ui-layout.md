@@ -316,6 +316,9 @@ Model.mouse
 - Hit tests reuse the renderer's geometry (`sideTabs`, `editorTabs`,
   `bodyTop`), minus the scrollbar column.
 - All-motion mouse mode: the row under the pointer paints `hoverBg`.
+- The pointer's shape goes out as OSC 22 when it changes (`pointerShape`,
+  `setPointer`; through tmux's passthrough), and back to the default as the
+  window loses the focus.
 - Motion draws a frame per `motionGap` (1/60 s, the renderer's rate): one
   sooner gets the last frame again (`motionFrame`, `still`) and a
   `redrawMsg` draws where the pointer stopped. Drawn per motion, a fast drag
