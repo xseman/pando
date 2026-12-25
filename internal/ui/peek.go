@@ -269,7 +269,7 @@ func (pk *peek) view(m *Model, w, h int) []string {
 	body := pk.bodyH()
 	lw := pk.sourceW()
 	rw := max(w-lw-b2i(lw > 0), 10)
-	left := pk.source(m, lw, body)
+	left := pk.source(lw, body)
 	pk.l.clamp(len(pk.rows), body)
 
 	hover := pk.hov
@@ -328,7 +328,7 @@ func (pk *peek) sourceW() int {
 // cached by path alone, so arrow-key navigation across files pays for both;
 // load it in a tea.Cmd keyed on the shown path and draw the old lines until
 // it lands.
-func (pk *peek) source(m *Model, w, h int) []string {
+func (pk *peek) source(w, h int) []string {
 	out := make([]string, h)
 
 	loc, ok := pk.shown()
@@ -338,7 +338,7 @@ func (pk *peek) source(m *Model, w, h int) []string {
 
 	if pk.srcOf != loc.loc.Path {
 		b := fileLines(loc.loc.Path)
-		styled, _, _, _ := render(pvFile, loc.loc.Path, strings.Join(b, "\n"), m.dark)
+		styled, _, _, _ := render(pvFile, loc.loc.Path, strings.Join(b, "\n"), lookDark)
 		pk.src, pk.srcOf = styled, loc.loc.Path
 	}
 

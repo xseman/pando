@@ -245,15 +245,15 @@ const (
 
 // openSettings shows the Settings box.
 func (m *Model) openSettings() tea.Cmd {
-	m.modal = &modal{form: newSettingsPage(m), x: -1, mid: true}
+	m.modal = &modal{form: newSettingsPage(), x: -1, mid: true}
 
 	return nil
 }
 
-func newSettingsPage(m *Model) *settingsPage {
+func newSettingsPage() *settingsPage {
 	sp := &settingsPage{hr: -1, q: newTextBox()}
 	sp.q.Prompt, sp.q.Placeholder = "", "Search"
-	sp.q.SetStyles(inputStyles(m.dark))
+	sp.q.SetStyles(inputStyles(lookDark))
 
 	return sp
 }

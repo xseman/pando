@@ -1597,7 +1597,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		m.dark, m.bg = msg.IsDark(), hexColor(msg.Color) // the palette follows it
 		m.look()
-		m.scm.styleInput(m.dark)
+		m.scm.styleInput(lookDark)
 		m.pv.raw = ""
 
 		return m, m.pv.load(m)
@@ -1703,6 +1703,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		var recolored tea.Cmd
+
 		if m.st.Settings.Theme != was.Settings.Theme { // set by another TUI, or the CLI
 			m.pv.raw = ""
 			recolored = m.pv.load(m)
@@ -3352,7 +3353,7 @@ func (m *Model) sidebar(v view, at rect) []string {
 
 	var rows []string
 	if flt := &m.filters[v]; flt.on {
-		rows = append(rows, field(&flt.input, in, filterLead, m.dark), blank(in))
+		rows = append(rows, field(&flt.input, in, filterLead, lookDark), blank(in))
 	}
 
 	switch v {
@@ -4148,7 +4149,7 @@ func (m *Model) syncTabs() tea.Cmd {
 
 	tabW = n
 
-	p.refreshAll(m)
+	p.refreshAll()
 
 	p.cur = p.dispPos(cur)
 	if anchor != nil {

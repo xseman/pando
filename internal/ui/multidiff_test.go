@@ -684,3 +684,20 @@ func TestThemeFromOutside(t *testing.T) {
 		t.Fatal("the diff kept the colors it had")
 	}
 }
+
+// Code takes the theme's colors, whatever the terminal's own background is.
+func TestThemeOverTerminal(t *testing.T) {
+	m := allModel(t)
+
+	line := func(dark bool) string {
+		m.dark = dark
+		m.setSettings(map[string]any{"color_theme": "vscode-dark"})
+		fire(m, m.pv.load(m))
+
+		return m.pv.lines[len(m.pv.lines)-1]
+	}
+
+	if line(true) != line(false) {
+		t.Fatal("a light terminal changed the dark theme's colors")
+	}
+}

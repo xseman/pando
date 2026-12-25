@@ -647,9 +647,9 @@ const (
 )
 
 func (s *searchView) lines(m *Model, w, h int) []string {
-	out := []string{field(&s.query, w, icFind.s(), m.dark, s.found()...)}
+	out := []string{field(&s.query, w, icFind.s(), lookDark, s.found()...)}
 	if s.showDetails {
-		out = append(out, field(&s.include, w, incLead, m.dark), field(&s.exclude, w, excLead, m.dark))
+		out = append(out, field(&s.include, w, incLead, lookDark), field(&s.exclude, w, excLead, lookDark))
 	}
 
 	out = append(out, row(w, nil, []seg{sg(" "+s.err, fg(pal.errc))}))

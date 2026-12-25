@@ -177,7 +177,7 @@ func (p *preview) hoverBox(m *Model) (box []string, x, y int, ok bool) {
 	}
 
 	if w := max(min(80, m.mainW()-4, natural), 20); h.lines == nil || h.linesW != w {
-		styled, _ := renderMarkdown(h.text, w, m.dark)
+		styled, _ := renderMarkdown(h.text, w, lookDark)
 		h.lines, h.linesW = trimBlank(styled), w
 
 		if w >= 3*mdMargin+20 { // the air rendered Markdown keeps left and right: the box has its own

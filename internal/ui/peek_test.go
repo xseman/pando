@@ -136,7 +136,7 @@ func TestPeekIndented(t *testing.T) {
 
 	hl := matchStyle(lipgloss.NewStyle()).Render("Total")
 
-	if src := m.refs.source(m, 60, 10); !slices.ContainsFunc(src, func(l string) bool { return strings.Contains(l, hl) }) {
+	if src := m.refs.source(60, 10); !slices.ContainsFunc(src, func(l string) bool { return strings.Contains(l, hl) }) {
 		t.Fatalf("the source pane does not highlight Total: %q", src)
 	}
 
@@ -512,7 +512,7 @@ func TestFindFollowsEdits(t *testing.T) {
 		t.Fatalf("after an edit: %+v %q", m.pv.hits, m.pv.findStatus())
 	}
 
-	m.pv.refreshAll(m)
+	m.pv.refreshAll()
 
 	if len(m.pv.hits) != 3 {
 		t.Fatalf("after a full refresh: %+v", m.pv.hits)

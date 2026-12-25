@@ -302,7 +302,7 @@ func (t *term) findActs(id string, bw int) (field int, acts []rowAction) {
 
 // findBox draws the widget for a body w wide and h high; x0 is its column
 // in the body.
-func (t *term) findBox(m *Model, id string, w, h int) (box []string, x0 int, ok bool) {
+func (t *term) findBox(id string, w, h int) (box []string, x0 int, ok bool) {
 	x0, bw, ok := t.findRect(w, h)
 	if !ok {
 		return nil, 0, false
@@ -312,7 +312,7 @@ func (t *term) findBox(m *Model, id string, w, h int) (box []string, x0 int, ok 
 	edge := findEdge(t.find.editing)
 	rule := strings.Repeat("─", bw-2)
 
-	return []string{edge.Render("╭" + rule + "╮"), findRow(m, field, acts, findLook{
+	return []string{edge.Render("╭" + rule + "╮"), findRow(field, acts, findLook{
 		input: &t.find.input, editing: t.find.editing, lead: "  ",
 		on: [3]bool{t.find.caseSens, t.find.word, t.find.regex}, status: t.findStatus(),
 		miss: len(t.find.hits) == 0 && t.find.input.Value() != "",
@@ -324,7 +324,7 @@ func (t *term) findBox(m *Model, id string, w, h int) (box []string, x0 int, ok 
 // the editor or in its column.
 func (m *Model) termFindBoxes() (boxes [][]string, xs, ys []int) {
 	add := func(t *term, id string, x, y, w, h int) {
-		if box, x0, ok := t.findBox(m, id, w, h); ok {
+		if box, x0, ok := t.findBox(id, w, h); ok {
 			boxes, xs, ys = append(boxes, box), append(xs, x+x0), append(ys, y)
 			_, bw, _ := t.findRect(w, h)
 			_, acts := t.findActs(id, bw)

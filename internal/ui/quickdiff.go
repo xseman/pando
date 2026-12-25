@@ -119,7 +119,7 @@ func (q *quickDiff) build(m *Model) {
 		}
 	}
 
-	q.lines, _, q.meta, q.numW = render(pvDiff, p.path, b.String(), m.dark)
+	q.lines, _, q.meta, q.numW = render(pvDiff, p.path, b.String(), lookDark)
 	q.top = 0
 	q.h = min(len(q.lines), max(m.pvH()/2-2, 3)) + 2
 	p.vis = nil // the editor's rows make room again

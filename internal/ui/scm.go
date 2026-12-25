@@ -1040,7 +1040,7 @@ func (s *scmView) messageRow(m *Model, root string, line, w int) string {
 
 	switch box := lipgloss.NewStyle().Background(pal.inputBg); {
 	case root == s.root():
-		s.styleInput(m.dark)
+		s.styleInput(lookDark)
 		s.input.Placeholder = commitPlaceholder(st, field)
 		s.input.SetWidth(field)
 

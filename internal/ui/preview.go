@@ -1243,7 +1243,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 	p.closeComp()
 
-	cp, dark, key, full := *p, m.dark, p.id(), p.full
+	cp, dark, key, full := *p, lookDark, p.id(), p.full
 	if p.draft != "" {
 		cp.raw = "" // force a render: the draft, not the file, is what shows
 	}
@@ -1627,11 +1627,11 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		switch {
 		case p.dirty(): // unsaved edits survive a reload, a tab switch, a reopen
 			p.draft = ""
-			p.refreshAll(m)
+			p.refreshAll()
 
 		case p.draft != "": // and a restart: the draft the daemon kept comes back
 			p.buf, p.draft = draftBuffer(p.draft, p.draftM), ""
-			p.refreshAll(m)
+			p.refreshAll()
 
 		case p.buf != nil && p.buf.disk() == msg.raw: // as this editor saved it: its undo stays
 			p.buf.modAt = msg.mod
@@ -1668,7 +1668,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 // whose file is gone.
 func (p *preview) showBuffer(m *Model) {
 	p.draft, p.err, p.ready = "", "", true
-	p.refreshAll(m)
+	p.refreshAll()
 	p.cur.line = min(p.cur.line, p.lastLine())
 	p.revealCursor(m)
 }
@@ -3176,7 +3176,7 @@ func (p *preview) scrollOnly(m *Model) bool { return p.split(m) || p.side(m) }
 func (p *preview) scrollRows(m *Model) int {
 	if p.side(m) {
 		w := m.pvW()
-		styled, _ := p.markdown(m, w-1-(w-1)/2-1)
+		styled, _ := p.markdown(w - 1 - (w-1)/2 - 1)
 
 		return max(len(p.src), len(styled))
 	}
@@ -3185,13 +3185,13 @@ func (p *preview) scrollRows(m *Model) int {
 }
 
 // markdown is the file rendered w cells wide, cached while w stays.
-func (p *preview) markdown(m *Model, w int) (styled, plain []string) {
+func (p *preview) markdown(w int) (styled, plain []string) {
 	if p.mdW != w || p.mdLines == nil {
 		if p.mdBlocks == nil {
 			p.mdBlocks = &mdBlocks{}
 		}
 
-		p.mdLines, p.mdPlain = p.mdBlocks.render(p.text(), w, m.dark)
+		p.mdLines, p.mdPlain = p.mdBlocks.render(p.text(), w, lookDark)
 		p.mdW = w
 	}
 
@@ -3218,7 +3218,7 @@ func (p *preview) syncMarkdown(m *Model) {
 		return
 	}
 
-	styled, plainLines := p.markdown(m, w)
+	styled, plainLines := p.markdown(w)
 
 	p.lines, p.plain = styled, make([][]rune, len(plainLines))
 	for i, l := range plainLines {
@@ -3259,10 +3259,10 @@ func splitFlash() tea.Cmd {
 }
 
 // sideBody is the Markdown source beside its rendering; both scroll together.
-func (p *preview) sideBody(m *Model, w, h int) []string {
+func (p *preview) sideBody(w, h int) []string {
 	lw := (w - 1) / 2
 	rw := w - 1 - lw
-	styled, _ := p.markdown(m, rw-1)
+	styled, _ := p.markdown(rw - 1)
 	n := max(len(p.src), len(styled))
 	p.top = max(0, min(p.top, n-h))
 	gw := numPad + p.numW + 1
@@ -3515,7 +3515,7 @@ func (p *preview) view(m *Model, w, h int) []string {
 		return m.withCells(body, w, vbar{p.scrollRows(m), h, p.top}.marked(vb, kinds, diffMarks()))
 
 	case p.side(m):
-		body = p.sideBody(m, tw, h)
+		body = p.sideBody(tw, h)
 		return m.withBar(body, w, vbar{p.scrollRows(m), h, p.top}, vb)
 	}
 
@@ -4253,7 +4253,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 	}
 
 	rule := strings.Repeat("─", bw-2)
-	box = []string{edge.Render("╭" + rule + "╮"), findRow(m, field, acts, findLook{
+	box = []string{edge.Render("╭" + rule + "╮"), findRow(field, acts, findLook{
 		input: &p.find.input, editing: p.find.editing, lead: lead,
 		on: [3]bool{p.findCase, p.findWord, p.findRegex}, status: p.findStatus(),
 		miss: len(p.hits) == 0 && p.find.input.Value() != "",
@@ -4263,7 +4263,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 		onStyle := toggledOn()
 
 		var r strings.Builder
-		r.WriteString(edge.Render("│") + "   " + findInput(m, &p.repl, field))
+		r.WriteString(edge.Render("│") + "   " + findInput(&p.repl, field))
 
 		for i, a := range p.replActs(field) {
 			st := dim
@@ -4310,8 +4310,8 @@ func findEdge(editing bool) lipgloss.Style {
 const findBoxText = 4
 
 // findInput draws a find widget's text box field cells wide.
-func findInput(m *Model, t *textBox, field int) string {
-	t.SetStyles(inputStyles(m.dark))
+func findInput(t *textBox, field int) string {
+	t.SetStyles(inputStyles(lookDark))
 	t.SetWidth(max(field, 1))
 
 	text := realCaret(t.View())
@@ -4324,7 +4324,7 @@ func findInput(m *Model, t *textBox, field int) string {
 
 // findRow is a find widget's query row: the box, the toggles lit while on,
 // "n of m" and the buttons findLayout placed, inside the frame's sides.
-func findRow(m *Model, field int, acts []rowAction, l findLook) string {
+func findRow(field int, acts []rowAction, l findLook) string {
 	edge := findEdge(l.editing)
 
 	status := dim
@@ -4335,7 +4335,7 @@ func findRow(m *Model, field int, acts []rowAction, l findLook) string {
 	onStyle := toggledOn()
 
 	var b strings.Builder
-	b.WriteString(edge.Render("│") + " " + l.lead + findInput(m, l.input, field))
+	b.WriteString(edge.Render("│") + " " + l.lead + findInput(l.input, field))
 
 	for i, a := range acts {
 		if i == 3 {

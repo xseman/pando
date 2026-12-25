@@ -202,7 +202,7 @@ func TestEditorTyping(t *testing.T) {
 		}
 	}
 
-	m.pv.refreshAll(m)
+	m.pv.refreshAll()
 
 	if got := m.pv.buf.text(); got != "package a\n\nfunc A() {}" {
 		t.Fatalf("undone to %q", got)

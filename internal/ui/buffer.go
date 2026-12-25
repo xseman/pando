@@ -311,14 +311,14 @@ func (p *preview) unsaved() string {
 // file costs 260 ms at 5 000 lines, far too slow per keystroke — so an edit
 // inside a block comment or a raw string can leave the rest of it coloured
 // wrong until the file is saved and read again.
-func (p *preview) refresh(m *Model, from, oldTo, newTo int) {
+func (p *preview) refresh(from, oldTo, newTo int) {
 	p.shiftFolds(from, oldTo, newTo)
 
 	// ponytail: chroma costs about 1.5 ms a line when it is set up per line and
 	// about 50 ms for a thousand lines in one pass, so a change of more than a
 	// screenful takes the whole-file pass instead. 100 is where the two meet.
 	if newTo-from > 100 {
-		p.refreshAll(m)
+		p.refreshAll()
 		return
 	}
 
@@ -326,7 +326,7 @@ func (p *preview) refresh(m *Model, from, oldTo, newTo int) {
 
 	plain := make([][]rune, 0, max(newTo-from, 0))
 	for i := from; i < newTo; i++ {
-		st, pl, _, _ := render(pvFile, p.path, string(p.buf.line(i)), m.dark)
+		st, pl, _, _ := render(pvFile, p.path, string(p.buf.line(i)), lookDark)
 		if len(st) == 0 || len(pl) == 0 {
 			st, pl = []string{""}, []string{""}
 		}
@@ -345,9 +345,9 @@ func (p *preview) refresh(m *Model, from, oldTo, newTo int) {
 
 // refreshAll re-renders the whole file; undo and save take this path, where
 // one pass over chroma is worth the correct colours.
-func (p *preview) refreshAll(m *Model) {
+func (p *preview) refreshAll() {
 	p.raw = p.unsavedOr(p.buf.text())
-	styled, plain, _, numW := render(pvFile, p.path, p.raw, m.dark)
+	styled, plain, _, numW := render(pvFile, p.path, p.raw, lookDark)
 	p.lines, p.numW, p.vis = styled, numW, nil
 
 	p.plain = make([][]rune, len(plain))
@@ -399,7 +399,7 @@ func (p *preview) editRaw(m *Model, a, z pos, text string) tea.Cmd {
 	}
 
 	end := p.buf.apply(a, z, text, p.rawPos(p.at()))
-	p.refresh(m, a.line, z.line+1, end.line+1)
+	p.refresh(a.line, z.line+1, end.line+1)
 	p.anchor = nil
 	p.setCursor(m, p.dispPos(end))
 
@@ -545,7 +545,7 @@ func (p *preview) history(m *Model, back bool) tea.Cmd {
 		return flash(map[bool]string{true: "nothing to undo", false: "nothing to redo"}[back], false)
 	}
 
-	p.refreshAll(m)
+	p.refreshAll()
 	p.anchor = nil
 	p.setCursor(m, p.dispPos(at))
 
