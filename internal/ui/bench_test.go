@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,22 +81,28 @@ func BenchmarkViewSession(b *testing.B) {
 	}
 }
 
+// scrolled gives scr with its lines moved up by one more with each call, the
+// first of them last.
+func scrolled(scr proto.Screen) func() proto.Screen {
+	return func() proto.Screen {
+		scr.Lines = append(slices.Clone(scr.Lines[1:]), scr.Lines[0])
+		scr.Pushed++
+
+		return scr
+	}
+}
+
 // BenchmarkStreaming is one turn of a busy session: the daemon's screen
 // event, then the screen it asked for, each drawn as Bubble Tea draws after
 // every message.
 func BenchmarkStreaming(b *testing.B) {
 	m := benchModel(b)
-	scr := m.term.scr
+	next := scrolled(m.term.scr)
 
 	b.ReportAllocs()
 
 	for b.Loop() {
-		m.Update(eventMsg{Kind: "screen", ID: "s1"})
-		_ = m.View()
-
-		m.term.fetching = true
-		m.Update(screenMsg{"s1", scr, nil, 0})
-		_ = m.View()
+		stream(m, "s1", next())
 	}
 }
 
@@ -297,7 +304,7 @@ func TestAllocBudgets(t *testing.T) {
 	quick, streamed := quickModel(t, qoAll), quickModel(t, qoAll)
 	press(quick, "w", "i", "d")
 
-	scr := streamed.term.scr
+	next, under := scrolled(session.term.scr), scrolled(streamed.term.scr)
 
 	a, x := held.area(), 0
 
@@ -322,11 +329,8 @@ func TestAllocBudgets(t *testing.T) {
 			md.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = md.View()
 		}},
-		{"streaming turn", 185, func() {
-			session.Update(eventMsg{Kind: "screen", ID: "s1"})
-			_ = session.View()
-			session.Update(screenMsg{"s1", session.term.scr, nil, 0})
-			_ = session.View()
+		{"streaming turn", 215, func() {
+			stream(session, "s1", next())
 		}},
 		{"typing in the palette", 390, func() {
 			pal.Update(keyMsg("g"))
@@ -340,12 +344,8 @@ func TestAllocBudgets(t *testing.T) {
 			quick.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = quick.View()
 		}},
-		{"a session streaming under quick open", 105, func() {
-			scr.Lines = append(scr.Lines[1:], scr.Lines[0])
-
-			streamed.Update(eventMsg{Kind: "screen", ID: "s1"})
-			streamed.Update(screenMsg{"s1", scr, nil, 0})
-			_ = streamed.View()
+		{"a session streaming under quick open", 275, func() {
+			stream(streamed, "s1", under())
 		}},
 		{"a tab dragged", 25, func() {
 			x = (x + 7) % (a.w - 10)
