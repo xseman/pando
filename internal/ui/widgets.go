@@ -1438,6 +1438,7 @@ type modal struct {
 	bar       int                // the menu of the row on top it is, counted from 1; 0 for none
 	subs      int                // the first rows that each open a menu beside it
 	under     *modal             // the menu whose row opened this one, still on screen
+	first     *modal             // the menu the user opened, where this one opened from it with nothing else changed: the frame under them stays
 	form      formBox            // a form the box is instead of a list: the folder picker
 	w         int                // the widest the box has been: it does not narrow while open
 	rows      int                // a picker's list rows: it does not shrink while open either

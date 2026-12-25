@@ -1524,7 +1524,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	keep := motion || redraw // what lies under a drag changes with anything but its motion
 	if m.base != nil && m.base.key.md != nil {
-		_, keep = msg.(tea.KeyPressMsg) // under a modal, with anything but a key it takes
+		keep = keep || forBox(msg) // under a modal, with anything it does not take
 	}
 
 	if !keep {
@@ -1532,6 +1532,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.spinLater(), m.motionFrame(msg))
+}
+
+// forBox reports a message only the modal's box draws: a key, the pointer
+// over it or the text quick open found.
+func forBox(msg tea.Msg) bool {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseWheelMsg, quickTextMsg:
+		return true
+	}
+
+	return false
 }
 
 // noteOpened puts the session on screen first in opened, and Sessions'
@@ -2743,8 +2754,14 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 
 	// A modal owns the pointer: what lies under it keeps the hover it had,
 	// the row a right click opened a menu on, as VS Code's context menu does.
-	if m.modal != nil && (m.modal.bar == 0 || mo.Y >= 0) {
-		return m.modal.mouse(m, msg)
+	if m.modal != nil {
+		if m.modal.bar == 0 || mo.Y >= 0 {
+			return m.modal.mouse(m, msg)
+		}
+
+		if m.mouseY >= 0 { // off that row onto the menu row, the hover goes
+			m.base = nil
+		}
 	}
 
 	m.mouseX, m.mouseY, m.mouseAt = mo.X, mo.Y, time.Now()
@@ -3445,7 +3462,8 @@ type base struct {
 
 // baseKey is what the frame under a drag's overlays hangs on while only its
 // motions arrive: the drag, the slot it marks on its strip, the Sessions row
-// it would take. Under a modal it is the modal while it takes keys, unless
+// it would take. Under a modal it is the modal, of menus that open one another
+// the first (modal.first), while it takes keys, unless
 // a key may change what is under it (modal.still). Zero for anything else,
 // whose every frame draws it anew. Update drops the base on any other
 // message.
@@ -3458,7 +3476,7 @@ type baseKey struct {
 
 func (m *Model) baseKey() baseKey {
 	if md := m.modal; m.drag == nil && md != nil && md.still() {
-		return baseKey{md: md}
+		return baseKey{md: cmp.Or(md.first, md)}
 	}
 
 	d := m.drag
