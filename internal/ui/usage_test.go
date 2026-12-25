@@ -894,3 +894,31 @@ func TestWindowSpan(t *testing.T) {
 		t.Fatalf("windows %q, want %q", wins, want)
 	}
 }
+
+// TestUsageNarrowKeepsWindows: short of room a pool's name goes, then the
+// accounts' names are cut, and which window a limit is stays readable.
+func TestUsageNarrowKeepsWindows(t *testing.T) {
+	m := usageModel(t)
+	soon := time.Now().Add(50 * time.Hour)
+	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "agy", Name: "a-long-account-name", Plan: "Pro", Limits: []proto.Limit{
+		{Pool: "Claude and GPT", Window: "5h", Percent: 3, Resets: soon}, {Pool: "Claude and GPT", Window: "1mo", Percent: 4, Resets: soon},
+	}})
+	m.openUsage()
+
+	for w := 80; w <= 130; w++ {
+		m.st.Width = sideW
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+
+		out := checkWidths(t, m)
+
+		for want, window := range map[string]string{" 40% ": " 5h ", " 96% ": " 7d ", " 30% ": " 7d ", "  3% ": " 5h ", "  4% ": " 1mo "} {
+			if line := strings.Split(out, "\n")[bodyY(t, m, want)]; !strings.Contains(line, window) {
+				t.Fatalf("%d wide: no%s in %q", w, window, line)
+			}
+		}
+
+		if w == 130 && !strings.Contains(out, "Claude and GPT") {
+			t.Fatalf("no pool with the room for it:\n%s", out)
+		}
+	}
+}

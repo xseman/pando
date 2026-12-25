@@ -529,8 +529,8 @@ shares the columns (`usCols`), so profiles compare down the page.
 ```
 
 The meters take the room the page has up to `usMeter` cells; where that leaves
-fewer than `usMeterWide` the mark is `●` alone, and the names are cut before a
-meter goes under `usMeterMin`.
+fewer than `usMeterWide` the mark is `●` alone, and a pool's name, then the
+accounts' are cut before a meter goes under `usMeterMin`; the window stays.
 
 - A pool (`Limit.Pool`) is a block of lines after the plan's own, named on
   its first.
