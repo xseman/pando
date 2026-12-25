@@ -4409,34 +4409,38 @@ func (p *preview) hitSelected(a, z pos) bool {
 	return a == h.at && z == pos{h.at.line, h.end}
 }
 
-// replacement is what match h becomes: the replace box's text, $1 expanded
-// in regex mode, the match's case kept when AB is on. It reads the buffer's
-// own line, so a tab inside the match stays a tab. ok is false when the
-// text under the hit no longer matches.
-func (p *preview) replacement(h findHit) (string, bool) {
+// replacement is what match h becomes, the replace box's text, $1 expanded
+// in regex mode, the match's case kept when AB is on, and the range [a, z) of
+// the buffer it takes the place of. It reads the buffer's own line, so a tab
+// inside the match stays a tab, and a match that is a part of a character, as
+// the e of a decomposed é, leaves the rest of it. ok is false when the text
+// under the hit no longer matches.
+func (p *preview) replacement(h findHit) (with string, a, z pos, ok bool) {
 	re := p.findRe()
 	if re == nil || p.buf == nil {
-		return "", false
+		return "", a, z, false
 	}
 
 	raw := string(p.buf.line(h.at.line))
-	start := docCol(raw, h.at.col)
-	with := p.repl.Value()
 
 	for _, mi := range re.FindAllStringSubmatchIndex(raw, -1) {
-		if utf8.RuneCountInString(raw[:mi[0]]) != start {
+		was := raw[mi[0]:mi[1]]
+		a = pos{h.at.line, utf8.RuneCountInString(raw[:mi[0]])}
+		z = pos{a.line, a.col + utf8.RuneCountInString(was)}
+
+		if charStart(p.plain[a.line], displayCol(raw, a.col)) != h.at.col {
 			continue
 		}
 
-		out := replText(raw, re, with, p.findRegex, mi)
+		with = replText(raw, re, p.repl.Value(), p.findRegex, mi)
 		if p.findPreserve {
-			out = keepCase(raw[mi[0]:mi[1]], out)
+			with = keepCase(was, with)
 		}
 
-		return out, true
+		return with, a, z, true
 	}
 
-	return "", false
+	return "", a, z, false
 }
 
 // replaceOne is Replace (⏎ in the replace box): the current match becomes
@@ -4455,12 +4459,12 @@ func (p *preview) replaceOne(m *Model) tea.Cmd {
 		return nil
 	}
 
-	with, ok := p.replacement(h)
+	with, a, z, ok := p.replacement(h)
 	if !ok {
 		return nil
 	}
 
-	p.edit(m, h.at, pos{h.at.line, h.end}, with)
+	p.editRaw(m, a, z, with)
 	p.findFrom = p.at() // search on from the end of the new text
 	p.refind(m)
 

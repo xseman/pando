@@ -625,6 +625,29 @@ func TestReplaceInFile(t *testing.T) {
 	}
 }
 
+// TestReplacePartOfCharacter: a match that is a part of a character shows as
+// all of it and is replaced alone, one at a time as all at once.
+func TestReplacePartOfCharacter(t *testing.T) {
+	for _, c := range []struct{ text, find, with, want string }{
+		{"\tcafe\u0301 x", "e", "a", "\tcafa\u0301 x"},
+		{"👍🏽 x", "👍", "👎", "👎🏽 x"},
+		{"cafe\u0301 x", "\u0301", "", "cafe x"},
+	} {
+		for _, replace := range []func(*preview, *Model) tea.Cmd{(*preview).replaceOne, (*preview).replaceAll} {
+			m, _ := editorModel(t, "a.txt", c.text)
+			m.pv.startReplace(m)
+			m.pv.find.input.SetValue(c.find)
+			m.pv.repl.SetValue(c.with)
+			m.pv.refind(m)
+			replace(&m.pv, m)
+
+			if got := m.pv.buf.text(); got != c.want {
+				t.Errorf("%q with %q for %q is %q, want %q", c.text, c.with, c.find, got, c.want)
+			}
+		}
+	}
+}
+
 // TestReplaceReadOnly keeps replace away from what cannot be edited.
 func TestReplaceReadOnly(t *testing.T) {
 	m := testModelSized(t, 120, 30)
