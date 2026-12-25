@@ -339,6 +339,31 @@ func TestTerminalLinkCwd(t *testing.T) {
 	}
 }
 
+// TestLinkOtherWidth: a link under the pointer that its program draws again
+// in another width is underlined by the rows it takes now.
+func TestLinkOtherWidth(t *testing.T) {
+	m := testModelSized(t, 160, 40)
+	m.Update(focusSessionMsg("s1"))
+
+	url := []rune("https://example.com/" + strings.Repeat("a", 150))
+	in := m.inner()
+
+	for i, cols := range []int{80, 60} {
+		var rows []string
+		for row := range slices.Chunk(url, cols) {
+			rows = append(rows, string(row))
+		}
+
+		m.term.id = "s1"
+		m.term.scr = proto.Screen{Lines: append(rows, "end"), Cols: cols, AltScreen: true}
+		m.Update(tea.MouseMotionMsg{X: in.x + 3 + i, Y: in.y})
+
+		if h := m.term.link; h == nil || h.cols != cols || h.rows != len(rows) {
+			t.Fatalf("%d columns, %d rows: %+v", cols, len(rows), h)
+		}
+	}
+}
+
 // TestLinkMenu: a right click on a link, a hyperlink hidden behind its text
 // most of all, offers to follow it or to copy where it leads; the app that
 // takes the mouse gets neither the click nor its release.

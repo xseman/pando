@@ -282,10 +282,10 @@ type lineLinks struct {
 // already it asks the disk nothing, which a click then does.
 func (t *term) hoverAt(m *Model, id string, x, y int) *linkHover {
 	if h := t.link; h != nil && y >= 0 && y < len(t.scr.Lines) {
-		ry, _, line := t.runOn(y)
+		ry, rows, line := t.runOn(y)
 		if at := x + (y-ry)*t.scr.Cols; h.text == line && h.n == t.lineAt(ry) && at >= h.from && at < h.to {
 			still := *h
-			still.ry = ry
+			still.ry, still.rows, still.cols = ry, rows, t.scr.Cols
 
 			return &still
 		}
