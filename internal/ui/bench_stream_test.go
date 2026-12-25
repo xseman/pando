@@ -431,7 +431,7 @@ func BenchmarkStreamImage(b *testing.B) {
 
 		m.kitty.on, m.kitty.cell = true, [2]int{8, 16}
 
-		img := fileImage{16, min(cols, placeholderCells), rows}
+		img := fileImage{id: 16, cols: min(cols, placeholderCells), rows: rows}
 		data := make([]byte, 75<<10)
 
 		next := turns(8, func(int) proto.Screen {

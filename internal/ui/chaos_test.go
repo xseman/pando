@@ -506,13 +506,7 @@ func (c *chaosRun) check() string {
 		return "drawn again: " + d
 	}
 
-	fresh := freshFrame(m)
-
-	if m.baseKey().d != nil { // the frame under a drag stays as the drag found it, the row lit under the mouse with it
-		v.Content, fresh.Content = ansi.Strip(v.Content), ansi.Strip(fresh.Content)
-	}
-
-	if d := frameDiff(v, fresh); d != "" {
+	if d := freshDiff(m, v); d != "" {
 		return "against a fresh frame: " + d
 	}
 

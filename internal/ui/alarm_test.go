@@ -194,14 +194,14 @@ func TestTurnedNothingByTheClock(t *testing.T) {
 		m.focus = onMain
 		m.Update(idle)
 
-		if m.still {
+		if m.due != everything {
 			t.Fatalf("%T: the list settled, the frame did not", idle)
 		}
 
 		m.View()
 		m.Update(idle)
 
-		if !m.still {
+		if m.due != (frameChange{}) {
 			t.Fatalf("%T: nothing changed, yet the frame is drawn again", idle)
 		}
 	}

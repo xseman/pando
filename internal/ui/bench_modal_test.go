@@ -156,7 +156,7 @@ func BenchmarkModalStreaming(b *testing.B) {
 		scr.Lines = append(scr.Lines[1:], scr.Lines[0]) // the screen scrolls a line
 
 		m.Update(eventMsg{Kind: "screen", ID: "s1"})
-		m.Update(screenMsg{"s1", scr, nil, 0})
+		m.Update(screenMsg{"s1", scr, nil, m.term.seq})
 		_ = m.View()
 	}
 }
@@ -239,7 +239,7 @@ func TestModalBoxKept(t *testing.T) {
 			m.Update(tea.MouseMotionMsg{X: x + 3, Y: y + 5})
 		}},
 		{"resize", func() { m.Update(tea.WindowSizeMsg{Width: 180, Height: 40}) }},
-		{"screen", func() { m.Update(screenMsg{"s1", m.term.scr, nil, 0}) }},
+		{"screen", func() { m.Update(screenMsg{"s1", agentScreen(9, 0, 60, 20, agentLine), nil, m.term.seq}) }},
 		{"paste", func() { m.Update(tea.PasteMsg{Content: "Widget"}) }},
 	}
 

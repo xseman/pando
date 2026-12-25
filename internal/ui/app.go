@@ -214,8 +214,11 @@ type Model struct {
 	drawn     *tea.View           // the last frame View drew, which a still message gets again
 	drawnAt   time.Time           // when View drew it
 	base      *base               // the frame under a drag's overlays (baseKey)
-	still     bool                // the last message changed nothing on screen (stillEvent), or a motion waits for the next frame
-	owed      bool                // a message since the last View changed what is on screen
+	covered   bool                // the last frame had boxes over its panels
+	written   []string            // the last frame's rows as written, under the menu bar
+	did       frameChange         // what the message being handled changed, set by what handles it
+	owed      frameChange         // what changed since the last frame, all messages together
+	due       frameChange         // what the next frame draws: owed, or nothing while a motion waits for it
 	redrawDue bool                // a redrawMsg is on its way for the motion View skipped
 	index     struct {            // workspace file list for quick open and the Files filter
 		ws    string
@@ -1602,6 +1605,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ag.before.at = time.Time{}
 	}
 
+	was := m.pointed(msg)
+	m.did = everything
+
 	_, cmd := m.update(msg)
 	cmd = tea.Batch(cmd, m.prune())
 
@@ -1622,19 +1628,19 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.visit = nil
 	}
 
-	settled := m.ag.hold(m)
+	m.ag.hold(m)
 
 	m.noteDiags()
 	m.noteOpened()
+
+	change := m.changed(msg, was)
+	m.owed = m.owed.and(change)
+	m.due = m.owed
 
 	_, motion := msg.(tea.MouseMotionMsg)
 	_, redraw := msg.(redrawMsg)
 	_, spin := msg.(spinMsg)
 	_, blink := msg.(blinkMsg)
-	stale := settled || m.noted(m.drawnAt) && !m.noted(time.Now()) // by the clock alone, no message says so
-	unseen := (spin || blink) && !m.turned && !stale               // it turned nothing on screen
-	still := stillEvent(msg) || unseen
-	m.still, m.owed = still && !m.owed, m.owed || !still
 
 	if !motion && !redraw && !spin && !blink { // none of these changes what Sessions lists
 		m.ag.laid = nil
@@ -1645,7 +1651,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		keep = keep || forBox(msg) // under a modal, with anything it does not take
 	}
 
-	if !keep && !unseen {
+	if !keep && change != (frameChange{}) {
 		m.base = nil
 	}
 
@@ -1692,7 +1698,7 @@ func (m *Model) motionFrame(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 
-	m.still = true
+	m.due = frameChange{}
 	if m.redrawDue {
 		return nil
 	}
@@ -1700,16 +1706,6 @@ func (m *Model) motionFrame(msg tea.Msg) tea.Cmd {
 	m.redrawDue = true
 
 	return tea.Tick(wait, func(time.Time) tea.Msg { return redrawMsg{} })
-}
-
-// stillEvent reports a daemon event whose handling only asks for what
-// changed: the screen stays as it was until the answer arrives, so View
-// gives the last frame again. Bubble Tea draws after every message, and a
-// busy session sends one of these before each of its screens.
-func stillEvent(msg tea.Msg) bool {
-	e, ok := msg.(eventMsg)
-
-	return ok && (e.Kind == "screen" || e.Kind == "state" || e.Kind == "sessions" || e.Kind == "workspaces")
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -3276,9 +3272,10 @@ func (m *Model) View() tea.View {
 	m.frameN, m.drawing = m.frameN+1, true
 	defer func() { m.drawing = false }()
 
-	m.owed = false
+	due := m.due
+	m.due = everything // asked again with no message between: whatever changed, nobody said
 
-	if m.still && m.drawn != nil {
+	if m.drawn != nil && (due == frameChange{} || !due.all && m.patchFrame(due.at)) {
 		return *m.drawn
 	}
 
@@ -3359,6 +3356,8 @@ func (m *Model) View() tea.View {
 		}
 	}
 
+	m.covered = !slices.Equal(lines, m.base.lines)
+
 	if m.modal == nil && side.w > c.x { // on a narrow screen the panel lies over the main area, its boxes too
 		for i, l := range m.base.lines {
 			if lines[i] != l {
@@ -3412,15 +3411,8 @@ func (m *Model) View() tea.View {
 	case caret: // a text box has the keyboard
 		v.Cursor = tea.NewCursor(cx, cy)
 
-	case m.termFocused() && m.termOpen():
-		if !m.tv.find.editing && m.tv.term.id == m.tv.id {
-			v.Cursor = appCursor(m.panelInner(), m.tv.scr, m.tv.left)
-		}
-
-	case m.focus == onMain && m.showsSession():
-		if m.term.id == m.sess && !m.term.find.editing {
-			v.Cursor = appCursor(m.inner(), m.term.scr, 0)
-		}
+	case m.inTerm():
+		v.Cursor = m.termCursor()
 
 	case m.focus == onMain && m.showsPreview() && !m.pv.scrollOnly(m) && m.peekH() == 0: // the References inline have the keys
 		if x, y, ok := m.pv.cursor(m.pvW(), m.pvH()); ok {
@@ -3428,8 +3420,10 @@ func (m *Model) View() tea.View {
 		}
 	}
 
+	m.written = lines
+
 	if m.barH > 0 {
-		lines = slices.Insert(lines, 0, m.barRow())
+		lines = slices.Insert(slices.Clip(lines), 0, m.barRow())
 
 		if over != nil {
 			over.y++
@@ -3441,7 +3435,7 @@ func (m *Model) View() tea.View {
 	}
 
 	v.SetContent(m.joinRows(lines, over))
-	m.drawn, m.drawnAt = &v, time.Now()
+	m.drawn, m.drawnAt, m.owed = &v, time.Now(), frameChange{}
 
 	return v
 }

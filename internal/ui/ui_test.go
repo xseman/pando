@@ -2564,7 +2564,7 @@ func TestStillEventKeepsFrame(t *testing.T) {
 	m.term.id, m.term.scr = "s1", proto.Screen{Lines: []string{"before"}}
 
 	was := m.View().Content
-	m.term.scr.Lines[0] = "after" // as if drawn, but a still event does not draw
+	m.term.scr.Lines[0] = "unseen" // a frame drawn anew would show it
 
 	m.Update(eventMsg{Kind: "screen", ID: "s1"})
 
@@ -2572,7 +2572,7 @@ func TestStillEventKeepsFrame(t *testing.T) {
 		t.Fatal("a screen event draws the frame it had")
 	}
 
-	m.Update(screenMsg{"s1", proto.Screen{Lines: []string{"after"}}, nil, 0})
+	m.Update(screenMsg{"s1", proto.Screen{Lines: []string{"after"}}, nil, m.term.seq})
 
 	if !strings.Contains(m.View().Content, "after") {
 		t.Fatal("the screen it asked for is drawn")

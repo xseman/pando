@@ -796,20 +796,19 @@ func (a *agents) awake(m *Model) map[string]bool {
 }
 
 // hold keeps the projects on top while the pointer is over the list or the keyboard in
-// it, so none comes or goes under the hand, and settles them once both left,
-// which it reports.
-func (a *agents) hold(m *Model) bool {
+// it, so none comes or goes under the hand, and settles them once both left.
+func (a *agents) hold(m *Model) {
 	pointed := m.hoverRow(viewAgents) >= 0 && time.Since(m.mouseAt) < pointerRest
 	if pointed || m.focused(viewAgents) {
 		if a.kept == nil {
 			a.kept = m.awake()
 		}
 
-		return false
+		return
 	}
 
 	if a.kept == nil {
-		return false
+		return
 	}
 
 	a.laid = nil
@@ -818,8 +817,6 @@ func (a *agents) hold(m *Model) bool {
 	a.kept = nil
 
 	still()
-
-	return true
 }
 
 // anchor remembers what is on screen before the rows change. The function it
@@ -4012,6 +4009,8 @@ func (m *Model) fetchMain() tea.Cmd {
 
 // onScreen routes a screen to whichever terminal asked for it.
 func (m *Model) onScreen(msg screenMsg) tea.Cmd {
+	m.did = frameChange{} // an answer to a question asked again since
+
 	for _, p := range m.grid.leaves() {
 		if p != m.cur && p.g.sess == msg.id && p.g.term.seq == msg.seq { // a group without the keyboard asked for it
 			var cmd tea.Cmd
@@ -4036,20 +4035,25 @@ func (m *Model) onScreen(msg screenMsg) tea.Cmd {
 		var find tea.Cmd
 
 		if msg.err == nil {
-			if t.t.id == msg.id && t.t.scroll > 0 { // the page moved up with its text, as the daemon moved it
+			held, was := t.t.id == msg.id, t.t.scroll
+			if held && t.t.scroll > 0 { // the page moved up with its text, as the daemon moved it
 				t.t.scroll += msg.scr.Pushed - t.t.scr.Pushed
 			}
 
-			takeLines(msg.scr.Lines, t.t.scr.Lines)
+			same := looksAs(msg.scr, t.t.scr)
 
 			t.t.id, t.t.scr = msg.id, msg.scr
 			if t.t.scroll = min(t.t.scroll, msg.scr.Scrollback); t.t.ownScroll() { // back on its own live view
 				t.t.scroll = 0
 			}
 
+			if !held || !same || t.t.scroll != was {
+				m.did = m.did.and(frameChange{at: m.spot(t.t)})
+			}
+
 			find = t.t.refind(m)
 		} else {
-			t.t.sized = termSize{} // it may never have arrived
+			t.t.sized, m.did = termSize{}, everything // it may never have arrived
 		}
 
 		if t.t.again {
@@ -4406,6 +4410,11 @@ func (t *term) key(m *Model, id string, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	key := k.Key()
+
+	if !t.hasSel && t.scroll == 0 {
+		m.did = frameChange{} // until its app answers
+	}
+
 	t.hasSel = false
 
 	s := m.session(id)
@@ -4417,6 +4426,8 @@ func (t *term) key(m *Model, id string, k tea.KeyPressMsg) tea.Cmd {
 	// keys are dropped: typed ahead of the agent, they would garble the
 	// command that resumes it.
 	if s != nil && (s.Status == "asleep" || m.waking[id]) {
+		m.did = everything
+
 		return m.wake(id)
 	}
 
@@ -4435,8 +4446,13 @@ func (t *term) mouse(m *Model, id string, msg tea.MouseMsg, x, y int) tea.Cmd {
 	}
 
 	if _, motion := msg.(tea.MouseMotionMsg); motion && mo.Button == tea.MouseNone {
+		was := t.link
 		if t.link = t.hoverAt(m, id, x, y); t.link != nil {
 			t.link.sx, t.link.sy = mo.X, mo.Y
+		}
+
+		if was == nil && t.link == nil {
+			m.did = frameChange{}
 		}
 
 		return nil // ponytail: hover motion is not forwarded; apps using any-event mouse mode miss it
@@ -4474,9 +4490,9 @@ func (t *term) mouse(m *Model, id string, msg tea.MouseMsg, x, y int) tea.Cmd {
 		case tea.MouseReleaseMsg:
 			pm.Kind = "release"
 		case tea.MouseMotionMsg:
-			pm.Kind = "motion"
+			pm.Kind, m.did = "motion", frameChange{}
 		case tea.MouseWheelMsg:
-			pm.Kind = "wheel"
+			pm.Kind, m.did = "wheel", frameChange{}
 		}
 
 		m.inputs <- proto.InputParams{ID: id, Mouse: pm}
@@ -4494,6 +4510,7 @@ func (t *term) mouse(m *Model, id string, msg tea.MouseMsg, x, y int) tea.Cmd {
 		case tea.MouseMotionMsg:
 			if t.selecting {
 				t.sel[1] = [2]int{x, t.lineAt(y)}
+				m.did = frameChange{at: m.spot(t)}
 			}
 
 		case tea.MouseReleaseMsg:
@@ -4532,6 +4549,8 @@ func (t *term) wheel(m *Model, id string, up bool) tea.Cmd {
 
 		m.inputs <- proto.InputParams{ID: id, Keys: []proto.Key{key, key, key}}
 
+		m.did = frameChange{}
+
 		return nil
 	}
 
@@ -4547,6 +4566,8 @@ func (t *term) wheel(m *Model, id string, up bool) tea.Cmd {
 func (t *term) scrollBy(m *Model, n int) tea.Cmd {
 	prev := t.scroll
 	if t.scroll = max(min(t.scroll+n, t.scr.Scrollback), 0); t.scroll != prev {
+		m.did = frameChange{at: m.spot(t)}
+
 		return m.fetchScreen()
 	}
 
@@ -4634,12 +4655,19 @@ func (m *Model) termPanelKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	t := &m.tv
+
+	was := t.left
 	if t.wide { // keep the cursor in view while typing; the scrollbar has a column
 		w, _ := m.termBody()
 		t.left = max(min(t.left, t.scr.CursorX), t.scr.CursorX-w+2, 0)
 	}
 
-	return t.key(m, t.id, k)
+	cmd := t.key(m, t.id, k)
+	if t.left != was {
+		m.did = everything
+	}
+
+	return cmd
 }
 
 // termPanelMouse is the Terminal's mouse: a right click opens its menu, a

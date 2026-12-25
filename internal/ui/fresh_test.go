@@ -23,6 +23,17 @@ func freshFrame(m *Model) tea.View {
 	return v
 }
 
+// freshDiff is frameDiff of v, which m drew last, and freshFrame.
+func freshDiff(m *Model, v tea.View) string {
+	fresh := freshFrame(m)
+
+	if m.baseKey().d != nil { // the frame under a drag stays as the drag found it, the row lit under the mouse with it
+		v.Content, fresh.Content = ansi.Strip(v.Content), ansi.Strip(fresh.Content)
+	}
+
+	return frameDiff(v, fresh)
+}
+
 // dropped zeroes *p and returns what puts it back.
 func dropped[T any](p *T) func() {
 	was := *p
@@ -38,7 +49,8 @@ func dropped[T any](p *T) func() {
 // the package, and returns what puts it back, last first.
 func dropCaches(m *Model) []func() {
 	back := []func(){
-		dropped(&m.still), dropped(&m.owed), dropped(&m.drawn), dropped(&m.drawnAt), dropped(&m.base), dropped(&m.tabsAt),
+		dropped(&m.drawn), dropped(&m.drawnAt), dropped(&m.base), dropped(&m.tabsAt),
+		dropped(&m.owed), dropped(&m.due), dropped(&m.written), dropped(&m.covered),
 		dropped(&m.fits), dropped(&m.cuts), dropped(&m.ex.rows),
 		dropped(&m.bars), dropped(&m.joined), dropped(&m.carets), dropped(&m.around), dropped(&m.status), dropped(&m.hairs),
 		dropped(&m.dims), dropped(&m.halves),
@@ -57,10 +69,12 @@ func dropCaches(m *Model) []func() {
 	}
 
 	back = append(back, dropPreview(&m.pv)...)
+	back = append(back, dropped(&m.term.drawn), dropped(&m.term.spare), dropped(&m.tv.drawn), dropped(&m.tv.spare))
 
 	for _, p := range m.grid.leaves() {
-		if p != m.cur { // the active group's is m.pv
+		if p != m.cur { // the active group's are m.pv and m.term
 			back = append(back, dropPreview(&p.g.pv)...)
+			back = append(back, dropped(&p.g.term.drawn), dropped(&p.g.term.spare))
 		}
 	}
 
@@ -110,11 +124,18 @@ func dropPreview(p *preview) []func() {
 }
 
 // frameDiff says where two frames show something else: a row's cells (text,
-// colors, attributes, links), whatever the bytes, or the cursor; "" for the
-// same.
+// colors, attributes, links), whatever the bytes, the cursor or the title; "" for the same.
 func frameDiff(got, want tea.View) string {
 	if g, w := got.Cursor, want.Cursor; (g == nil) != (w == nil) || g != nil && (g.Position != w.Position || g.Shape != w.Shape || g.Blink != w.Blink) {
 		return fmt.Sprintf("cursor %+v, want %+v", g, w)
+	}
+
+	if got.WindowTitle != want.WindowTitle {
+		return fmt.Sprintf("title %q, want %q", got.WindowTitle, want.WindowTitle)
+	}
+
+	if strings.Contains(got.Content, caretMark) {
+		return "a caret's mark is written"
 	}
 
 	if got.Content == want.Content {

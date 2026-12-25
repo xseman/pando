@@ -354,7 +354,6 @@ func TestForeignWidthFits(t *testing.T) {
 		l.run(m.onScreen(msg))
 	}
 
-	m.still = false
 	checkWidths(t, m)
 }
 

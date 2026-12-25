@@ -329,7 +329,7 @@ func TestAllocBudgets(t *testing.T) {
 			md.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = md.View()
 		}},
-		{"streaming turn", 215, func() {
+		{"streaming turn", 145, func() {
 			stream(session, "s1", next())
 		}},
 		{"typing in the palette", 390, func() {
@@ -344,7 +344,7 @@ func TestAllocBudgets(t *testing.T) {
 			quick.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = quick.View()
 		}},
-		{"a session streaming under quick open", 275, func() {
+		{"a session streaming under quick open", 220, func() {
 			stream(streamed, "s1", under())
 		}},
 		{"a tab dragged", 25, func() {
