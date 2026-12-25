@@ -161,7 +161,7 @@ func testModelSized(tb testing.TB, w, h int) *Model {
 	mustWrite(tb, filepath.Join(root, "README.md"), "# hi\n")
 	mustWrite(tb, filepath.Join(root, ".env"), "A=1\n")
 	st := proto.State{
-		Width: 30, Settings: proto.Settings{Icons: "ascii"}, Projects: []string{root},
+		Width: 30, Settings: proto.Settings{Icons: "ascii", Files: true, Changes: true, Machines: true}, Projects: []string{root},
 		Agents: map[string][]string{"shell": {"sh"}, "claude": {"claude"}, "codex": {"codex"}},
 	}
 	wss := []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}

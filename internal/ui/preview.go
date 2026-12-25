@@ -3187,6 +3187,8 @@ func (p *preview) sideBody(m *Model, w, h int) []string {
 
 // hints are the keys of the editor in front, as Model.hints.
 func (p *preview) hints(m *Model) string {
+	tree := ifElse(m.viewOn(viewFiles), "  alt+e tree", "")
+
 	switch {
 	case p.gaps[p.at().line].n > 0:
 		return fmt.Sprintf("⏎ show %d hidden lines  ] change%s  esc close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
@@ -3205,7 +3207,7 @@ func (p *preview) hints(m *Model) string {
 	case p.side(m):
 		return "p rendered  s source only  esc close"
 	case p.md == 1 && p.kind == pvFile:
-		return "p source  s side by side  y copy  alt+e tree  esc close"
+		return "p source  s side by side  y copy" + tree + "  esc close"
 	case p.untitled(): // no path, so no language server and no history: only what works
 		return "^s save as…  ^f find  ^h replace  esc close"
 	case p.kind != pvFile:
@@ -3230,7 +3232,7 @@ func (p *preview) hints(m *Model) string {
 		out += "^f find  ^h replace"
 	}
 
-	return out + "  alt+e tree  esc close"
+	return out + tree + "  esc close"
 }
 
 // empty reports a diff with nothing in it: no row to move to or act on.

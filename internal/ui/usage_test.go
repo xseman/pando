@@ -133,10 +133,10 @@ func TestUsagePage(t *testing.T) {
 		t.Fatalf("a click selects %q", m.us.sel)
 	}
 
-	m.st.Settings.Usage = false
+	m.usage.Accounts = nil
 
-	if out := checkWidths(t, m); !strings.Contains(out, "No plan limits known") || strings.Contains(out, " 40% ") {
-		t.Fatalf("with usage off:\n%s", out)
+	if out := checkWidths(t, m); !strings.Contains(out, "No plan limits known") {
+		t.Fatalf("with no account:\n%s", out)
 	}
 }
 

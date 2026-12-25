@@ -134,7 +134,7 @@ func (m *Model) statusLeft() []statusItem {
 	out = append(out, statusItem{[]seg{sg(" "+m.projectName()+" ", bold)}, "Open Project…", (*Model).projectPicker})
 
 	root := m.scm.root()
-	if root == "" {
+	if root == "" || !m.viewOn(viewGit) {
 		return out
 	}
 
@@ -268,6 +268,8 @@ func (m *Model) nextUp() (s *proto.Session, more int) {
 // hints are the keys worth knowing where the keyboard is, "key does" two
 // blanks apart, the ones worth most first.
 func (m *Model) hints() string {
+	views := ifElse(m.viewOn(viewFiles), "alt+e files  ", "") + ifElse(m.viewOn(viewGit), "alt+g changes  ", "")
+
 	switch {
 	case m.focus == onSide:
 		return m.sideHints()
@@ -278,9 +280,9 @@ func (m *Model) hints() string {
 	case m.showsPreview():
 		return m.pv.hints(m)
 	case m.showsSession() && m.narrow(): // the sessions are not on screen
-		return "alt+t sessions  alt+e files  alt+g changes  ^p anything"
+		return "alt+t sessions  " + views + "^p anything"
 	case m.showsSession():
-		return "alt+e files  alt+g changes  alt+t sessions  alt+a next waiting  ^p anything"
+		return views + "alt+t sessions  alt+a next waiting  ^p anything"
 	}
 
 	return "n new session  ^p anything  ? keys"
@@ -289,6 +291,7 @@ func (m *Model) hints() string {
 // sideHints are hints with the keyboard in the panel on the left.
 func (m *Model) sideHints() string {
 	back := ifElse(m.filters[m.side].on, "esc clear", "esc back")
+	tree := ifElse(m.viewOn(viewFiles), "esc back to the tree", "esc back")
 
 	switch v := m.side; {
 	case m.filters[v].editing:
@@ -298,9 +301,9 @@ func (m *Model) sideHints() string {
 	case v == viewGit && m.scm.input.Focused():
 		return "⏎ commit  ⇧⏎ new line  ↑ last message  esc to the list"
 	case v == viewSearch && m.sr.editing():
-		return "⏎ search  ↓ results  alt+c case  alt+w word  alt+r regex  ^i files  esc back to the tree"
+		return "⏎ search  ↓ results  alt+c case  alt+w word  alt+r regex  ^i files  " + tree
 	case v == viewSearch:
-		return "⏎ open  ↑ query  alt+c case  alt+w word  alt+r regex  esc back to the tree"
+		return "⏎ open  ↑ query  alt+c case  alt+w word  alt+r regex  " + tree
 	case v == viewGit && m.scm.count() == 0:
 		return "S push and pull  H history  B branches  c message  " + back
 	case v == viewGit:

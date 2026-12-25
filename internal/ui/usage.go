@@ -569,8 +569,8 @@ func (u *usagePage) title(m *Model) string {
 // blank line between two.
 func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
 	accounts := u.accounts(m)
-	if len(accounts) == 0 || !m.st.Settings.Usage {
-		return []pgRow{{left: []seg{sg("  No plan limits known: usage is off, or no agent with a plan is signed in.", dim)}}}, w
+	if len(accounts) == 0 {
+		return []pgRow{{left: []seg{sg("  No plan limits known: no agent with a plan is signed in.", dim)}}}, w
 	}
 
 	count, solo := map[string]int{}, map[string]bool{}

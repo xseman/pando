@@ -562,13 +562,16 @@ started before this setting existed needs `pando stop` to know it.
 ## Settings, keys, updates
 
 Settings live in `config.toml`, commented in the file. `ctrl+,` opens them in a
-box in the middle of the screen, its sections Appearance, Files, Git, Sessions
-and Usage down the left under a search (`/`) over every setting, each a switch or
+box in the middle of the screen, its sections Appearance, Files, Git, Sessions,
+Usage and Modules down the left under a search (`/`) over every setting, each a switch or
 a dropdown that applies at once,
 `pando set KEY VALUE` changes one from a shell, and every change applies live
 in every attached TUI. Keys remap in its `[keys]` table, by command id
 ([06-config.md](06-config.md#keys)); every default key:
 [09-keys.md](09-keys.md).
+
+_Modules_ switches a whole part off, Files, Changes, Usage or Machines: its tab
+or page, its keys and its commands go until it is on again.
 
 The cursor's shape and blink are your terminal's, so set them there; an app in
 a session may change them, as it would outside pando.

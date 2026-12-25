@@ -30,7 +30,8 @@ typed text: `unspill` makes it an esc again and drops the text.
 
 ## Everywhere
 
-T: also in a terminal; the rest are the shell's there.
+T: also in a terminal; the rest are the shell's there. With Files or Changes
+switched off, so is its `alt+` key.
 
 | Key                                                    | Action                                                   |
 | ------------------------------------------------------ | -------------------------------------------------------- |

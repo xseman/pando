@@ -178,7 +178,7 @@ func (q *quickOpenState) setFiles(m *Model, listed []string) {
 
 	st := m.scm.status[q.ws]
 	for _, e := range slices.Concat(st.Conflicts, st.Staged, st.Changes) {
-		if len(q.changed) == quickChanged {
+		if len(q.changed) == quickChanged || !m.viewOn(viewGit) {
 			break
 		}
 

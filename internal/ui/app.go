@@ -325,12 +325,12 @@ func Run(dir, open string) error {
 	}
 
 	var (
-		st  proto.State
 		wss []proto.Workspace
 		ss  []proto.Session
 	)
 
-	if err := proto.Call("state.get", nil, &st); err != nil {
+	st, err := fetchState()
+	if err != nil {
 		return err
 	}
 
@@ -338,7 +338,6 @@ func Run(dir, open string) error {
 
 	ws, last := lastWorkspace(dir, st, wss)
 	if !last {
-		var err error
 		if ws, wss, err = addWorkspace(dir); err != nil {
 			return err
 		}
@@ -575,7 +574,14 @@ func load[T any](method string, wrap func(T) tea.Msg) tea.Cmd {
 }
 
 func loadState() tea.Cmd {
-	return load("state.get", func(v proto.State) tea.Msg { return stateMsg(v) })
+	return func() tea.Msg {
+		st, err := fetchState()
+		if err != nil {
+			return flashMsg{"state.get: " + err.Error(), true}
+		}
+
+		return stateMsg(st)
+	}
 }
 
 func loadWorkspaces() tea.Cmd {
@@ -604,7 +610,7 @@ func (m *Model) setSettings(patch map[string]any) tea.Cmd {
 	m.ex.rebuild(m)
 	m.scm.build(m)
 
-	cmds := []tea.Cmd{do("state.set", map[string]any{"settings": patch})}
+	cmds := []tea.Cmd{do("state.set", map[string]any{"settings": patch}), m.leaveModules()}
 
 	if _, ok := patch["color_theme"]; ok {
 		m.pv.raw = "" // re-render the tints in the new palette
@@ -624,7 +630,7 @@ func (m *Model) tickGit() tea.Cmd {
 		m.gitAwake()
 	}
 
-	if time.Now().Before(m.gitNext) {
+	if time.Now().Before(m.gitNext) || !m.polledGit() {
 		return nil
 	}
 
@@ -1018,7 +1024,7 @@ func (m *Model) openSearch() tea.Cmd { return tea.Batch(m.visitView(viewSearch),
 // view the keyboard to where it was before alt+e or alt+g, else to the main
 // area.
 func (m *Model) back() tea.Cmd {
-	if m.side == viewSearch {
+	if m.side == viewSearch && m.viewOn(viewFiles) {
 		m.side = viewFiles
 		return nil
 	}
@@ -1574,7 +1580,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.fetchScreen())
 		}
 
-		if m.filters[viewFiles].on && time.Since(m.index.at) > 10*time.Second {
+		if m.viewOn(viewFiles) && m.filters[viewFiles].on && time.Since(m.index.at) > 10*time.Second {
 			cmds = append(cmds, m.loadIndex())
 		}
 
@@ -1619,7 +1625,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.scm.build(m)
 		m.fixFocus()
 
-		return m, tea.Batch(m.syncTabs(), m.movedProfile(active))
+		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active))
 
 	case updateMsg:
 		return m, m.onUpdate(proto.Update(msg))
@@ -3470,7 +3476,7 @@ func (m *Model) editorLines() []string {
 		}
 
 	default:
-		rows = welcome(in.w, in.h)
+		rows = welcome(m.keysOn(welcomeKeys), in.w, in.h)
 	}
 
 	bar := m.groupBar()
@@ -3486,15 +3492,15 @@ func (m *Model) editorLines() []string {
 // welcomeKeys are what an empty main area offers.
 var welcomeKeys = [][2]string{{"n", "New session"}, {"w", "New worktree"}, {"a", "Add project"}, {"alt+e", "Files"}, {"alt+g", "Changes"}, {"^p", "Anything"}, {"?", "Keys"}}
 
-// welcome fills the empty main area, w by h, with welcomeKeys in its middle.
-func welcome(w, h int) []string {
+// welcome fills the empty main area, w by h, with keys in its middle.
+func welcome(keys [][2]string, w, h int) []string {
 	const keyW, blockW = 9, 22
 
-	above := max((h-len(welcomeKeys))/2, 0)
-	out := make([]string, above, above+len(welcomeKeys))
+	above := max((h-len(keys))/2, 0)
+	out := make([]string, above, above+len(keys))
 	left := sg(blank((w-blockW)/2), plain)
 
-	for _, k := range welcomeKeys {
+	for _, k := range keys {
 		out = append(out, row(w, nil, []seg{left, sg(pad(k[0], keyW, false), bold), sg(k[1], dim)}))
 	}
 
@@ -3555,11 +3561,15 @@ func (m *Model) viewItems() []item {
 		{label: "Open in a New Tab…", hint: "alt+n", run: (*Model).newTabMenu},
 		{label: "Show Problems", hint: "^⇧m", run: (*Model).showProblems},
 		{label: "Show Last Error", run: (*Model).showFailure},
-		{label: "Show Files", hint: showKeys[viewFiles], run: show(viewFiles)},
-		{label: "Show Changes", hint: showKeys[viewGit], run: show(viewGit)},
 		{label: "Show Sessions", hint: showKeys[viewAgents], run: show(viewAgents)},
 		{label: "Show Search", hint: showKeys[viewSearch], run: (*Model).openSearch},
 		{label: "Toggle Terminal", hint: "^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }},
+	}
+
+	for _, v := range []view{viewFiles, viewGit} {
+		if m.viewOn(v) {
+			items = append(items, item{label: "Show " + viewTitles[v], hint: showKeys[v], run: show(v)})
+		}
 	}
 
 	for _, it := range m.terminalItems() {
@@ -3589,10 +3599,14 @@ func (m *Model) viewItems() []item {
 		{label: "Focus Sidebar", hint: "^0", run: (*Model).focusSidebar},
 		{label: "Toggle Sidebar", hint: "^b", run: (*Model).toggleSidebar},
 		{label: "Open Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
-		{label: "Open Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }},
 		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
 		{label: "Quit", hint: "q", run: func(m *Model) tea.Cmd { return m.confirmQuit() }},
 	}...)
+
+	if m.pageOn(pvMachines) {
+		items = append(items, item{label: "Open Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }})
+	}
+
 	if m.hasUsage() {
 		items = append(items, item{label: "Open Usage", run: (*Model).openUsage})
 	}
@@ -3652,13 +3666,16 @@ type category struct {
 
 // categories are the palette's commands by group, in its order.
 func (m *Model) categories() []category {
-	cs := []category{
-		{"View", m.viewItems()},
-		{"Files", m.ex.items(m)},
-		{"Git", m.scm.items()},
-		{"Sessions", m.ag.items(m)},
-		{"Search", m.sr.items(m)},
+	cs := []category{{"View", m.viewItems()}}
+	if m.viewOn(viewFiles) {
+		cs = append(cs, category{"Files", m.ex.items(m)})
 	}
+
+	if m.viewOn(viewGit) {
+		cs = append(cs, category{"Git", m.scm.items()})
+	}
+
+	cs = append(cs, category{"Sessions", m.ag.items(m)}, category{"Search", m.sr.items(m)})
 
 	if m.hasUsage() {
 		cs = append(cs, category{"Usage", m.usageItems()})
@@ -3788,7 +3805,7 @@ func commandID(label string) string {
 
 // renamedCommands are the ids of renamed commands, old to new, so a binding
 // to the old one keeps working.
-var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "git.commitSync": "git.commitPush", "git.publishBranch": "git.sync", "view.showUsage": "view.openUsage", "view.showMachines": "view.openMachines", "view.toggleSidebars": "view.toggleSidebar", "view.showExplorer": "view.showFiles", "view.showSourceControl": "view.showChanges", "git.stageAllMergeChanges": "git.stageAllConflicts", "agents.goToAgentOrWorktree": "sessions.goToSession", "agents.goToNextAlarm": "sessions.goToNextWaiting"}
+var renamedCommands = map[string]string{"git.switchBranch": "git.checkoutTo", "git.commitSync": "git.commitPush", "git.publishBranch": "git.sync", "preferences.planLimits": "preferences.usage", "view.showUsage": "view.openUsage", "view.showMachines": "view.openMachines", "view.toggleSidebars": "view.toggleSidebar", "view.showExplorer": "view.showFiles", "view.showSourceControl": "view.showChanges", "git.stageAllMergeChanges": "git.stageAllConflicts", "agents.goToAgentOrWorktree": "sessions.goToSession", "agents.goToNextAlarm": "sessions.goToNextWaiting"}
 
 // runCommand runs the command [keys] names; "" is a key unbound on purpose.
 func (m *Model) runCommand(id string) tea.Cmd {
@@ -3828,7 +3845,7 @@ func (m *Model) typing() bool {
 
 // CommandIDs lists every command with the name config.toml binds keys to.
 func CommandIDs(w io.Writer, cwd string) {
-	m := New(proto.State{}, nil, nil, cwd, nil)
+	m := New(proto.NewState(), nil, nil, cwd, nil)
 	m.w, m.h = 100, 30
 	// A file stands open so the editor and language server commands are listed.
 	m.pv = preview{
@@ -3915,8 +3932,12 @@ func staleModal(sessions int) *modal {
 func (m *Model) helpModal() *modal {
 	items := []item{heading("Everywhere")}
 
-	items = append(items, keyRows(globalKeys)...)
+	items = append(items, keyRows(m.keysOn(globalKeys))...)
 	for v := range viewTitles {
+		if !m.viewOn(view(v)) {
+			continue
+		}
+
 		items = append(items, item{}, heading(viewTitles[v]))
 		items = append(items, keyRows(hotkeys[view(v)])...)
 	}

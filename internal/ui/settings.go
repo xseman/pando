@@ -108,7 +108,6 @@ func settingsTable() []setting {
 			},
 		},
 
-		checkbox("Usage", "Limits", "Plan limits", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
 		{
 			section: "Usage", group: "Profiles", label: "Switch profile", opts: []string{"off", "notify", "auto"},
 			get: func(m *Model) string { return cmp.Or(m.st.Settings.Switch, "off") },
@@ -121,6 +120,11 @@ func settingsTable() []setting {
 				return m.setSettings(map[string]any{"profile_switch_at": pick(switchAts, switchHint, v)})
 			},
 		},
+
+		checkbox("Modules", "Left panel", "Files", "files", func(m *Model) bool { return m.st.Settings.Files }),
+		checkbox("Modules", "Left panel", "Changes", "changes", func(m *Model) bool { return m.st.Settings.Changes }),
+		checkbox("Modules", "Pages", "Usage", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
+		checkbox("Modules", "Pages", "Machines", "machines", func(m *Model) bool { return m.st.Settings.Machines }),
 	}
 }
 

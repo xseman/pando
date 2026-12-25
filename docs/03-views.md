@@ -6,7 +6,7 @@ geometry is in [02-ui-layout.md](02-ui-layout.md).
 Contents: [Shape](#shape) · [Files](#files) · [Changes](#changes) ·
 [Sessions](#sessions) · [Terminal](#terminal) · [Search](#search) ·
 [Quick open](#quick-open) · [Usage](#usage) · [Pages](#pages) ·
-[Machines](#machines) · [Commands](#commands)
+[Machines](#machines) · [Modules](#modules) · [Commands](#commands)
 
 ## Shape
 
@@ -559,6 +559,20 @@ since it is where one is added.
   with the pando it has (`FoundPando`); what is typed is added as it is. An
   add that meets no pando there (`proto.NoPando`) asks to _Install and Add_
   (`onAdded`).
+
+## Modules
+
+`modules.go`. Files, Changes, Usage and Machines switch off in _Settings →
+Modules_ ([06-config.md](06-config.md#settings)); Sessions does not. What lists
+a tab, a key or a command asks `viewOn` or `pageOn`; `leaveModules` takes one
+switched off while on screen away: the panel goes to Sessions, a page closes.
+
+| Off      | Stops                                                               | Stays                                                          |
+| -------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Files    | reading the tree                                                    | quick open, links, Search (its tab gone, `esc` goes back)      |
+| Changes  | polling git, unless Files, a file or a diff shows it (`polledGit`)  | diffs, gutter marks, `H`; a branch in Sessions, 30 s late      |
+| Usage    | asking the services                                                 | profiles                                                       |
+| Machines | looking for machines to add                                         | hosts, their sessions, moving a session between them           |
 
 ## Commands
 

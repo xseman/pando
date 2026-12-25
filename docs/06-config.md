@@ -58,7 +58,10 @@ config.toml edited ───────────┘  └─ "state" event �
 | `shell`             | `""`        | command every terminal opens: [Shell](#shell)                                  |
 | `session_highlight` | `tint`      | waiting, done or failed session: `tint` (pulsing), `steady`, `off`             |
 | `sleep_after`       | `60`        | minutes idle and unused before a session sleeps; `0` never                     |
-| `usage`             | `true`      | ask each agent's service for its plan limits: the Usage page, the bottom row   |
+| `files`             | `true`      | module: the Files tab, its tree and commands                                   |
+| `changes`           | `true`      | module: the Changes tab, the Git commands, the bottom row's branch             |
+| `usage`             | `true`      | module: ask each agent's service for its plan limits; the page, the bottom row |
+| `machines`          | `true`      | module: the Machines page; hosts and their sessions stay                       |
 | `profile_switch`    | `notify`    | the active profile near a limit: `notify` (offer another), `auto`, `off`       |
 | `profile_switch_at` | `95`        | percent of its fullest shared limit that counts as near, within 50 to 100      |
 | `hosts`             | `[]`        | ssh destinations whose pando this one follows: `pando host add box`            |
@@ -72,6 +75,9 @@ config.toml edited ───────────┘  └─ "state" event �
 | `markdown_width`    | `80`        | rendered Markdown width, margins included; `0` fills the panel                 |
 | `format_on_save`    | `true`      | `ctrl+s` runs the `[format]` tool, else the file's language server             |
 | `lsp_diagnostics`   | `true`      | a file's `[lsp]` server starts as it opens; its errors and warnings show       |
+
+A module off is gone with its keys, commands and hints, and so is the work only
+it needs: [03-views.md](03-views.md#modules).
 
 A new setting: a tagged `proto.Settings` field, its default in
 `defaultConfig` (`internal/daemon/config.go`), a `kv` line in `encode` (which

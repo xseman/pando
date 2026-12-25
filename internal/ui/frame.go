@@ -620,6 +620,10 @@ func (m *Model) sideTabs() []frameTab {
 		out := make([]frameTab, 0, 3)
 
 		for _, v := range []view{viewAgents, viewFiles, viewGit} {
+			if !m.viewOn(v) {
+				continue
+			}
+
 			t := frameTab{id: viewKeys[v], i: -1, name: viewTitles[v], active: v == front, tip: viewTip(v)}
 			if n := m.scm.count(); v == viewGit && n > 0 {
 				t.name += " " + strconv.Itoa(n)
@@ -637,7 +641,8 @@ func (m *Model) sideTabs() []frameTab {
 
 	w := tabRoom(m.sideRect().w + 2)
 
-	if tabs := layTabsOut(build(true), w); len(tabs) == 3 {
+	all := build(true)
+	if tabs := layTabsOut(all, w); len(tabs) == len(all) {
 		return tabs
 	}
 

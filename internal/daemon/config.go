@@ -40,7 +40,7 @@ func defaultConfig() config {
 		Settings: proto.Settings{
 			Hidden: true, Icons: "ascii", Theme: "vscode", DiffView: "inline", FmtSave: true, Diags: true, SessHi: "tint",
 			Sounds: true, Updates: true, ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
-			Usage: true, Switch: "notify", SwitchAt: 95,
+			Usage: true, Switch: "notify", SwitchAt: 95, Files: true, Changes: true, Machines: true,
 		},
 		Agents: map[string][]string{
 			"claude": {"claude"}, "codex": {"codex"}, "gemini": {"gemini"}, "agy": {"agy"}, "grok": {"grok"},
@@ -308,6 +308,10 @@ func (c *config) encode() []byte {
 		"ssh must log in without asking, and pando must be installed there.", "hosts", list(s.Hosts))
 	kv("Most megabytes a drop of files sends to a host without asking, all of them together:\n"+
 		"a bigger one asks first, a video may be a mistake. 0: no limit.", "upload_limit", s.Upload)
+	kv("Parts of pando, usage above among them: false takes one off the screen with its keys and\n"+
+		"commands, and stops the work only it needs.", "files", s.Files)
+	kv("", "changes", s.Changes)
+	kv("", "machines", s.Machines)
 	b.WriteString("\n# Language servers, keyed by file extension or LSP language id; pando starts one\n" +
 		"# on the first F12 in a matching file, e.g. zig = [\"zls\"] or python = [\"pyright-langserver\", \"--stdio\"].\n" +
 		"# go and typescript/javascript work out of the box when their server is installed.\n[lsp]\n")

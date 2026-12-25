@@ -114,8 +114,8 @@ var keybindings = []keybinding{
 	}},
 	// VS Code's Split Editor; a terminal keeps ⌃\, its quit signal.
 	{keys: []string{`ctrl+\`}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.splitEditor(sideRight) }},
-	{keys: []string{"alt+e", "ctrl+shift+e"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewFiles) }},
-	{keys: []string{"alt+g", "ctrl+shift+g"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewGit) }},
+	{keys: []string{"alt+e", "ctrl+shift+e"}, when: ctxAny, cond: func(m *Model) bool { return m.viewOn(viewFiles) }, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewFiles) }},
+	{keys: []string{"alt+g", "ctrl+shift+g"}, when: ctxAny, cond: func(m *Model) bool { return m.viewOn(viewGit) }, run: func(m *Model, _ string) tea.Cmd { return m.toggleView(viewGit) }},
 	{keys: []string{"alt+t"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoSessions) }},
 	{keys: []string{"alt+n"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.newTabMenu() }},
 	{keys: []string{"alt+s"}, when: ctxAny, cond: func(m *Model) bool { return m.ws != "" }, run: func(m *Model, _ string) tea.Cmd { return m.harnessPicker(m.ws) }},
@@ -133,7 +133,7 @@ var keybindings = []keybinding{
 	// ⌃⏎ a newline to an agent, F1 help, ⇧⌃v a paste, ⌃s the terminal's own.
 	{keys: []string{"f1"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoActions) }},
 	{keys: []string{"ctrl+shift+v"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.toggleRendered() }},
-	{keys: []string{"ctrl+enter"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd {
+	{keys: []string{"ctrl+enter"}, when: ctxNotTerm, cond: func(m *Model) bool { return m.viewOn(viewGit) }, run: func(m *Model, _ string) tea.Cmd {
 		return m.scm.commit(m)
 	}},
 	{keys: []string{"ctrl+tab"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.cycleEditor(1) }},

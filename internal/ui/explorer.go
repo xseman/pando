@@ -85,9 +85,12 @@ func (e *explorer) rebuild(m *Model) {
 	}
 
 	e.nodes, e.walked = e.nodes[:0], e.walked[:0]
-	if q := m.query(viewFiles); q != "" {
+
+	switch q := m.query(viewFiles); {
+	case !m.viewOn(viewFiles): // no tree to read the folders for
+	case q != "":
 		e.filtered(m, q)
-	} else {
+	default:
 		e.walk(m, e.root, 0)
 	}
 

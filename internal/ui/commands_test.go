@@ -784,7 +784,7 @@ func TestSpacesPage(t *testing.T) {
 // one holding the workspace it opens on, and a fold is saved.
 func TestSpacesFoldsRestored(t *testing.T) {
 	root := t.TempDir()
-	st := proto.State{Settings: proto.Settings{Icons: "ascii"}, Projects: []string{root}, Folded: []string{root}, Agents: map[string][]string{"codex": {"codex"}}}
+	st := proto.State{Settings: proto.Settings{Icons: "ascii", Files: true, Changes: true, Machines: true}, Projects: []string{root}, Folded: []string{root}, Agents: map[string][]string{"codex": {"codex"}}}
 	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "codex"}, Status: "idle"}} // with no session it is a row of No Sessions, no fold
 	m := New(st, []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}, ss, root, nil)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
@@ -2209,7 +2209,7 @@ func TestPickerPage(t *testing.T) {
 		t.Fatalf("home leaves the heading scrolled away: top %d", m.modal.l.top)
 	}
 	// A list with no row to pick scrolls: Keys help.
-	m.modal = (&Model{}).helpModal()
+	m.modal = m.helpModal()
 
 	_, _, _, _, rows = m.modal.rect(m)
 	n := len(m.modal.disp)
@@ -2938,7 +2938,7 @@ func TestTerminalPanelAttachesAtStart(t *testing.T) {
 	// A panel saved open showed its tab strip over an empty body until it was
 	// closed and opened again: nothing pointed it at the shell it had.
 	root := t.TempDir()
-	st := proto.State{Settings: proto.Settings{Icons: "ascii"}, Projects: []string{root}, Terminals: map[string]proto.Terminal{root: {Open: true}}}
+	st := proto.State{Settings: proto.Settings{Icons: "ascii", Files: true, Changes: true, Machines: true}, Projects: []string{root}, Terminals: map[string]proto.Terminal{root: {Open: true}}}
 	wss := []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}
 	m := New(st, wss, []proto.Session{termSession(root, "t1")}, root, nil)
 

@@ -78,7 +78,7 @@ type Settings struct {
 	// Profiles is per agent preset what a new session of it can run with:
 	// profile name to KEY=VALUE, such as CLAUDE_CONFIG_DIR=~/.claude-work.
 	Profiles map[string]map[string][]string `json:"profiles" toml:"profiles"`
-	Usage    bool                           `json:"usage" toml:"usage"`                         // ask each agent's service for its plan limits, with the sign-in its CLI keeps
+	Usage    bool                           `json:"usage" toml:"usage"`                         // the Usage module: ask each agent's service for its plan limits, with the sign-in its CLI keeps
 	Switch   string                         `json:"profile_switch" toml:"profile_switch"`       // the active profile over profile_switch_at: "off" | "notify" (offer one with room) | "auto" (new sessions start on it)
 	SwitchAt int                            `json:"profile_switch_at" toml:"profile_switch_at"` // percent used of its fullest limit, 50 to 100
 	// Hosts are other machines whose daemons this one follows, by the name
@@ -86,6 +86,16 @@ type Settings struct {
 	// host:/path, and session.host moves a session between the machines.
 	Hosts  []string `json:"hosts" toml:"hosts"`
 	Upload int      `json:"upload_limit" toml:"upload_limit"` // most MB a drop sends to a host, the files together; 0 = no limit
+	// The parts of the TUI beside Sessions and Usage that can be switched off.
+	Files    bool `json:"files" toml:"files"`
+	Changes  bool `json:"changes" toml:"changes"`
+	Machines bool `json:"machines" toml:"machines"`
+}
+
+// NewState is the State to decode a state.get into: a daemon from before a
+// module had a setting leaves it out, and the module stays on.
+func NewState() State {
+	return State{Settings: Settings{Files: true, Changes: true, Machines: true}}
 }
 
 // State is everything a client sees, the reply to state.get: the settings
