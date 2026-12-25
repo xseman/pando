@@ -49,8 +49,9 @@ type agRow struct {
 	closed  bool // a project heading that lists nothing under it, an agEmpty or agMore row shut
 	count   int  // agEmpty, agMore: how many worktrees or projects it stands for
 	sub     proto.Subagent
-	job     bool // agSub: a recurring job the session's agent set up, not a subagent
-	depth   int  // how deep it sits in its project: 0 right under the heading, 1 in a linked worktree
+	job     bool   // agSub: a recurring job the session's agent set up, not a subagent
+	depth   int    // how deep it sits in its project: 0 right under the heading, 1 in a linked worktree
+	tree    string // the tree's lines before its symbol (treeLines)
 }
 
 // agents is the Project → Workspace → Session tree.
@@ -103,10 +104,10 @@ func (a *agents) rows(m *Model) []agRow {
 	out := a.treeRows(m, m.sorted(m.mainSessions()), q, false)
 
 	if q != "" {
-		return a.withGaps(withSubagents(matching(q, out)))
+		return a.withGaps(treeLines(withSubagents(matching(q, out))))
 	}
 
-	return a.withGaps(withSubagents(nested(out, m.wss)))
+	return a.withGaps(treeLines(withSubagents(nested(out, m.wss))))
 }
 
 // withSubagents puts the subagents a session runs, then the recurring jobs
@@ -130,6 +131,35 @@ func withSubagents(rows []agRow) []agRow {
 	}
 
 	return out
+}
+
+// treeLines gives each row under a project's heading the lines that hang it
+// there: ├─ while another row of its depth follows, └─ for the last one, after
+// a │ for each level over it that goes on.
+func treeLines(rows []agRow) []agRow {
+	var more []bool // by depth, from the end up: a row further down hangs there
+
+	for i := len(rows) - 1; i >= 0; i-- {
+		r := &rows[i]
+		if r.kind == agProject || r.kind == agMore {
+			more = more[:0]
+			continue
+		}
+
+		for len(more) <= r.depth {
+			more = append(more, false)
+		}
+
+		for _, on := range more[:r.depth] {
+			r.tree += ifElse(on, "│  ", "   ")
+		}
+
+		r.tree += ifElse(more[r.depth], "├─ ", "└─ ")
+		more[r.depth] = true
+		more = more[:r.depth+1]
+	}
+
+	return rows
 }
 
 // inert reports a row nothing selects: a gap or a subagent's.
@@ -1256,9 +1286,9 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		case agMore: // a caption, not one more project
 			left = []seg{sg(" "+agLabel(r), dim)}
 		case agEmpty:
-			left = []seg{sg(blank(r.indent())+agLabel(r), dim)}
+			left = []seg{r.lines(), sg(agLabel(r), dim)}
 		case agWorkspace: // its sessions come first
-			left = []seg{sg(blank(r.indent())+icLinkedWt.s()+" "+wsName(r.ws), dim)}
+			left = []seg{r.lines(), sg(icLinkedWt.s()+" "+wsName(r.ws), dim)}
 		case agProject:
 			bg, left, right = a.headRow(m, r, rw, bg, base, y == hover)
 		case agSub:
@@ -1289,9 +1319,12 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	})
 }
 
-// indent is the column of row r's symbol: under its project's name, two
-// further for each worktree it is in.
-func (r agRow) indent() int { return 3 + 2*r.depth }
+// indent is the column of row r's symbol, past the tree's lines: they start
+// under its project's name, three cells a level.
+func (r agRow) indent() int { return 4 + 3*r.depth }
+
+// lines are the tree's lines before row r's symbol.
+func (r agRow) lines() seg { return sg(" "+r.tree, fg(pal.panelBorder)) }
 
 // overButton reports the pointer on the button of the row under it.
 func (a *agents) overButton(m *Model) bool {
@@ -1401,7 +1434,7 @@ func (a *agents) subRow(m *Model, r agRow, w int, base lipgloss.Style, hovered b
 		}
 	}
 
-	return []seg{sg(blank(r.indent())+mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)}
+	return []seg{r.lines(), sg(mark, dim), sg(r.sub.Type, base), sg(" · "+r.sub.Description, dim)}
 }
 
 // sessRow is session r.s on a row w cells wide: its symbol and name, the
@@ -1435,11 +1468,13 @@ func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 	}
 
 	name := fullName(r.s)
-	left := []seg{sg(blank(r.indent()), plain), sg(glyph, fg(c)), sg(name, nameSt)}
+	left := []seg{r.lines(), sg(glyph, fg(c)), sg(name, nameSt)}
 
 	if on {
 		plate := fg(pal.buttonFg).Background(pal.buttonBg).Bold(true)
-		left = []seg{sg(blank(r.indent()-1), plain), sgOwn(" "+glyph+name+" ", plate)}
+		lines := r.lines()
+		lines.s = strings.TrimSuffix(lines.s, " ")
+		left = []seg{lines, sgOwn(" "+glyph+name+" ", plate)}
 	}
 
 	end := []seg{m.sessionWord(r.s), sg(" ", plain)}

@@ -22,11 +22,11 @@ sessions in each worktree.
 
 ```text
 app               ⌂ main    project: pando ~/code/app, or `a` in Sessions
-  ○ login_form       12m    session in its own checkout, idle since
-  ⠋ cart_badge   running    session: working
-  ⎇ feat-login              linked worktree, `w`
-    × fix_tests    input    session: waits for you
-  ▸ 2 more worktrees        the ones with no session
+├─ ○ login_form      12m    session in its own checkout, idle since
+├─ ⠋ cart_badge  running    session: working
+├─ ⎇ feat-login             linked worktree, `w`
+│  └─ × fix_tests  input    session: waits for you
+└─ ▸ 2 more worktrees       the ones with no session
 ```
 
 A click or `⏎` on a project opens its own checkout, on a session the session;
@@ -102,9 +102,9 @@ checkout.
 │ Sessions   Files   Changes 5  ││ ⠋ cart_badge ✕ │   main.go
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
 │ app                           │                                             │
-│   ⠋ cart_badge        running │   session, file, diff or page               │
-│   ⎇ feat-login                ├─────────────────────────────────────────────┤
-│     × fix_tests         input │ bash ✕   Problems                           │
+│ ├─ ⠋ cart_badge       running │   session, file, diff or page               │
+│ └─ ⎇ feat-login               ├─────────────────────────────────────────────┤
+│    └─ × fix_tests       input │ bash ✕   Problems                           │
 │                               ├─────────────────────────────────────────────┤
 │                               │ $                                           │
 ╰───────────────────────────────┴─────────────────────────────────────────────╯

@@ -169,17 +169,17 @@ func TestSpacesNestedWorktrees(t *testing.T) {
 	showView(m, viewAgents)
 
 	want := []string{
-		"   ⑂ feat",
-		"     ○ two",
-		"     ⑂ tests",
-		"       ○ three",
-		"       ⑂ e2e",
-		"         ○ four",
-		"     ⑂ docs",
-		"       ○ five",
-		"   ⑂ orphan",
-		"     ○ six",
-		"   1 more worktree",
+		" ├─ ⑂ feat",
+		" │  ├─ ○ two",
+		" │  ├─ ⑂ tests",
+		" │  │  ├─ ○ three",
+		" │  │  └─ ⑂ e2e",
+		" │  │     └─ ○ four",
+		" │  └─ ⑂ docs",
+		" │     └─ ○ five",
+		" ├─ ⑂ orphan",
+		" │  └─ ○ six",
+		" └─ 1 more worktree",
 	}
 
 	lines := m.ag.lines(m, 40, 20)

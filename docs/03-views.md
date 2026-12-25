@@ -144,15 +144,15 @@ it (`endTerm`). The API still lists every session.
 
 ```text
  bakery-web                    ⌂ feat    a project (headRow): bold with a session awake, its checkout's branch unless main or master
-   ⠋ cart_badge               running    a session (sessRow): glyph, name, its state in a word or since when
-     ↪ Explore · Trace tabs              a subagent it runs (agSub): ↑↓ walk past it, a click is its session's
-     ∞ */5 * * * * · Check CI            a recurring job its agent set up (agSub, job)
-   ○ order_history   rocket       13h    the profile it runs in, unless its agent's default or it is asleep (profileOf)
-   ⎇ fix/slow-search                     a linked worktree, after the checkout's sessions
-     ◌ slow_search                 4d
-     ⎇ fix/slow-tests                    a worktree made from it (nested)
-       ○ claude                    2m
-   ▸ 2 more worktrees                    the ones nothing runs in, one row (agEmpty)
+ ├─ ⠋ cart_badge              running    a session (sessRow): glyph, name, its state in a word or since when
+ │  ├─ ↪ Explore · Trace tabs           a subagent it runs (agSub): ↑↓ walk past it, a click is its session's
+ │  └─ ∞ */5 * * * * · Check CI         a recurring job its agent set up (agSub, job)
+ ├─ ○ order_history   rocket      13h    the profile it runs in, unless its agent's default or it is asleep (profileOf)
+ ├─ ⎇ fix/slow-search                    a linked worktree, after the checkout's sessions
+ │  ├─ ◌ slow_search               4d
+ │  └─ ⎇ fix/slow-tests                  a worktree made from it (nested)
+ │     └─ ○ claude                 2m
+ └─ ▸ 2 more worktrees                   the ones nothing runs in, one row (agEmpty)
                                          a blank between projects (withGaps)
 ▸pando                            ○ 4    folded: the glyph of its most urgent session, how many it hides
 ▸dotfiles                         ○ 1
@@ -171,8 +171,11 @@ it (`endTerm`). The API still lists every session.
   profile.
 - The selection follows the session on screen, however it got there
   (`noteOpened`), until the keys or a click move it.
+- Lines hang each row under its project's heading, or its worktree's or
+  session's row (`treeLines`): `├─`, `└─` for the last one, `│` past a level
+  that goes on. In `panel_border`'s color, three cells a level.
 - A worktree made from another one with a session (`Workspace.Parent`)
-  hangs under it, after its sessions, on the tree's guides, its sessions a
+  hangs under it, after its sessions, its own sessions a
   level deeper (`nested`). A filter and quick open list it as any other.
 - The worktrees no session runs in are one row under the rest (`agEmpty`,
   `emptyRows`), open while the one in view is among them or a filter is on.

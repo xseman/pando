@@ -456,7 +456,7 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 
 	name := " " + filepath.Base(m.ws) + " "
 	if head, asks, idle := row(0), row(1), row(2); !strings.HasPrefix(head+" ", name) || strings.Contains(head, "main") ||
-		!strings.HasPrefix(asks, "   × claude ") || !strings.HasSuffix(asks, " input") || !strings.HasPrefix(idle, "   ○ codex ") {
+		!strings.HasPrefix(asks, " ├─ × claude ") || !strings.HasSuffix(asks, " input") || !strings.HasPrefix(idle, " └─ ○ codex ") {
 		t.Fatalf("the project with its only checkout, its sessions under it: %q %q %q", head, asks, idle)
 	}
 	// Folded, the project carries its most demanding session and their count.
@@ -3179,7 +3179,7 @@ func TestSpacesCloseOrDelete(t *testing.T) {
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	for _, want := range []string{" " + filepath.Base(m.ws) + " ", "   ⑂ feat "} {
+	for _, want := range []string{" " + filepath.Base(m.ws) + " ", " └─ ⑂ feat "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("Spaces lacks %q:\n%s", want, out)
 		}
@@ -3419,7 +3419,7 @@ func TestSpacesSchedules(t *testing.T) {
 	}
 
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
-	if l := strings.TrimSpace(ansi.Strip(lines[i+2])); l != "∞ */5 * * * * · Check the build" {
+	if l := strings.TrimSpace(ansi.Strip(lines[i+2])); l != "└─ ∞ */5 * * * * · Check the build" {
 		t.Fatalf("the job's row: %q", l)
 	}
 
@@ -3541,11 +3541,11 @@ func TestSpacesSubagents(t *testing.T) {
 	}
 
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
-	if l := ansi.Strip(lines[i]); !strings.HasPrefix(l, "   ○ codex ") {
+	if l := ansi.Strip(lines[i]); !strings.HasPrefix(l, " ├─ ○ codex ") {
 		t.Fatalf("s1's row: %q", l)
 	}
 
-	if l := strings.TrimRight(ansi.Strip(lines[i+1]), " "); l != "     ↪ Explore · Trace session tabs" {
+	if l := strings.TrimRight(ansi.Strip(lines[i+1]), " "); l != " │  └─ ↪ Explore · Trace session tabs" {
 		t.Fatalf("the subagent's row: %q", l)
 	}
 
