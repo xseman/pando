@@ -435,31 +435,29 @@ func FuzzSearchLine(f *testing.F) {
 			return
 		}
 
+		quoted := func(s string) string {
+			b, err := json.Marshal(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			return string(b)
+		}
+
 		re := regexp.MustCompile(regexp.QuoteMeta(find))
 		want := searchLine{line: n, text: text}
 
-		type span struct {
-			Start int `json:"start"`
-			End   int `json:"end"`
-		}
-
-		var spans []span
+		var spans []string
 
 		for _, r := range re.FindAllStringIndex(text, -1) {
 			want.ranges = append(want.ranges, [2]int{r[0], r[1]})
-			spans = append(spans, span{r[0], r[1]})
+			spans = append(spans, fmt.Sprintf(`{"match":{"text":%s},"start":%d,"end":%d}`, quoted(find), r[0], r[1]))
 		}
 
-		word := func(s string) map[string]string { return map[string]string{"text": s} }
+		ev := fmt.Sprintf(`{"type":"match","data":{"path":{"text":%s},"lines":{"text":%s},"line_number":%d,"absolute_offset":0,"submatches":[%s]}}`,
+			quoted(path), quoted(text+"\n"), n, strings.Join(spans, ","))
 
-		ev, err := json.Marshal(map[string]any{"type": "match", "data": map[string]any{
-			"path": word(path), "lines": word(text + "\n"), "line_number": n, "submatches": spans,
-		}})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		for engine, line := range map[string]string{"git": fmt.Sprintf("%s\x00%d\x00%s", path, n, text), "grep": fmt.Sprintf("%s\x00%d:%s", path, n, text), "rg": string(ev)} {
+		for engine, line := range map[string]string{"git": fmt.Sprintf("%s\x00%d\x00%s", path, n, text), "grep": fmt.Sprintf("%s\x00%d:%s", path, n, text), "rg": ev} {
 			p, ln, ok := parseSearchLine(engine, []byte(line), re)
 			if !ok || p != path || !reflect.DeepEqual(ln, want) {
 				t.Fatalf("%s: %q %+v %v, want %+v", engine, p, ln, ok, want)
