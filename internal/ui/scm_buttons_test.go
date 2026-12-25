@@ -53,6 +53,15 @@ func overRow(t *testing.T, m *Model, kind int, title, file string, n int) (drawn
 	return ansi.Strip(ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y], rc.x, rc.x+rc.w)), x, y
 }
 
+func paths(entries []git.Entry) []string {
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = e.Path
+	}
+
+	return out
+}
+
 // gitSides is the paths git has on either side of the index.
 func gitSides(t *testing.T, m *Model) string {
 	t.Helper()
@@ -174,6 +183,77 @@ func TestChangesConflictButtons(t *testing.T) {
 
 	if m.modal == nil || !strings.Contains(m.modal.title, "What would you like to do?") {
 		t.Fatalf("it asks what to keep: %+v", m.modal)
+	}
+}
+
+// TestChangesFiltered: under a filter an action on a group or a folder takes
+// the files it shows, and no other.
+func TestChangesFiltered(t *testing.T) {
+	section, folder := scmRow{kind: rowSection, title: secChanges}, scmRow{kind: rowDir, title: secChanges, path: "d"}
+
+	for _, c := range []struct {
+		name, filter string
+		do           func(m *Model) tea.Cmd
+		sides        string
+	}{
+		{"stage a group", "one", func(m *Model) tea.Cmd { return m.scm.stageRow(m, section) }, "d/one.txt up.txt | two.txt d/new.txt"},
+		{"stage a folder", "one", func(m *Model) tea.Cmd { return m.scm.stageRow(m, folder) }, "d/one.txt up.txt | two.txt d/new.txt"},
+		{"a", "two", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("a")) }, "two.txt up.txt | d/one.txt d/new.txt"},
+		{"a, nothing found", "zzz", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("a")) }, "up.txt | d/one.txt two.txt d/new.txt"},
+		{"u, nothing found", "two", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("u")) }, "up.txt | d/one.txt two.txt d/new.txt"},
+		{"u", "up", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("u")) }, " | d/one.txt two.txt up.txt d/new.txt"},
+		{"U", "two", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("U")) }, "up.txt | d/one.txt two.txt d/new.txt"},
+		{"discard a group", "two", func(m *Model) tea.Cmd {
+			m.scm.discard(m, section)
+			return menuItem(t, m, "Discard").run(m)
+		}, "up.txt | d/one.txt d/new.txt"},
+		{"discard a folder", "one", func(m *Model) tea.Cmd {
+			m.scm.discard(m, folder)
+			return menuItem(t, m, "Discard").run(m)
+		}, "up.txt | two.txt d/new.txt"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := buttonsModel(t)
+			m.filters[viewGit].on = true
+			m.filters[viewGit].input.SetValue(c.filter)
+			m.scm.build(m)
+
+			section.root, folder.root = m.ws, m.ws
+			fireAll(m, c.do(m))
+
+			if got := gitSides(t, m); got != c.sides {
+				t.Fatalf("staged | changed: %q, want %q", got, c.sides)
+			}
+		})
+	}
+}
+
+// TestChangesCursorAfterStage: ⏎ on one file after another goes down the
+// changes, whose folders go with their last file, then up from the last one;
+// it never lands on a file it just staged.
+func TestChangesCursorAfterStage(t *testing.T) {
+	m := buttonsModel(t) // d/new.txt, d/one.txt, two.txt
+	mustWrite(t, filepath.Join(m.ws, "z.txt"), "new\n")
+	seeGit(m)
+
+	m.scm.sel = scmRowAt(m, rowFile, secChanges, "d/one.txt")
+
+	for _, next := range []string{"two.txt", "z.txt", "d/new.txt", ""} {
+		fireAll(m, m.scm.key(m, keyMsg("enter")))
+		seeGit(m)
+
+		r := m.scm.selected()
+		if next == "" && r == nil {
+			break
+		}
+
+		if r == nil || r.title != secChanges || r.entry.Path != next {
+			t.Fatalf("on %+v, want %q", r, next)
+		}
+	}
+
+	if got := gitSides(t, m); got != "d/new.txt d/one.txt two.txt up.txt z.txt | " {
+		t.Fatalf("staged | changed: %q", got)
 	}
 }
 

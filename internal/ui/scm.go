@@ -224,15 +224,6 @@ func conflictPaths(st git.Status, dir string) (uu, all []string) {
 	return uu, all
 }
 
-func paths(entries []git.Entry) []string {
-	out := make([]string, len(entries))
-	for i, e := range entries {
-		out[i] = e.Path
-	}
-
-	return out
-}
-
 // onGit takes the daemon's git status and rebuilds the view.
 func (s *scmView) onGit(m *Model, msg gitMsg) {
 	prev := s.root()
@@ -326,6 +317,8 @@ func (s *scmView) build(m *Model) {
 		prev = s.rows[was]
 	}
 
+	below := s.filesBelow(was)
+
 	s.rows = s.rows[:0]
 	for _, root := range s.repos {
 		st := s.status[root]
@@ -355,10 +348,7 @@ func (s *scmView) build(m *Model) {
 		// staged reads as that; under a filter only the sections it finds files in.
 		dirty := len(st.Conflicts)+len(st.Staged)+len(st.Changes) > 0
 		section := func(title string, entries []git.Entry) {
-			if q != "" {
-				entries = slices.DeleteFunc(slices.Clone(entries), func(e git.Entry) bool { return fuzzy(q, e.Path) < 0 })
-			}
-
+			entries = found(q, entries)
 			if len(entries) == 0 && (q != "" || !dirty || title == secConflicts) {
 				return
 			}
@@ -374,7 +364,7 @@ func (s *scmView) build(m *Model) {
 	}
 
 	if prev.kind >= 0 {
-		s.sel = s.follow(prev, was)
+		s.sel = s.follow(prev, was, below)
 	}
 
 	if s.sel >= len(s.rows) || (s.sel >= 0 && s.rows[s.sel].still()) {
@@ -385,15 +375,55 @@ func (s *scmView) build(m *Model) {
 // abs is n without its sign.
 func abs(n int) int { return max(n, -n) }
 
+// filesBelow are the files shown under row i in its section, but for those of
+// a folder there: what stays below it when a stage takes the row away.
+func (s *scmView) filesBelow(i int) (n int) {
+	if i < 0 || i >= len(s.rows) {
+		return 0
+	}
+
+	at := s.rows[i]
+	for _, r := range s.rows[i+1:] {
+		if r.root != at.root || r.title != at.title {
+			break
+		}
+
+		n += b2i(r.kind == rowFile && (at.kind != rowDir || !within(r.entry.Path, at.path)))
+	}
+
+	return n
+}
+
 // follow is where the selection goes once the rows changed under it, row
-// prev at index was before: onto the same row, else the file nearest was,
-// else none. A row number alone would land on whatever took its place.
-func (s *scmView) follow(prev scmRow, was int) int {
+// prev at index was before with below files under it: onto the same row, else
+// the next file of its section, as VS Code's, or its last. With none left
+// there it goes to the file nearest was, but not from Changes: that is a
+// staged file, which a second ⏎ would unstage.
+func (s *scmView) follow(prev scmRow, was, below int) int {
 	if i := slices.IndexFunc(s.rows, func(r scmRow) bool {
 		return !r.still() && r.kind == prev.kind && r.root == prev.root && r.title == prev.title && r.entry.Path == prev.entry.Path &&
 			r.path == prev.path
 	}); i >= 0 {
 		return i
+	}
+
+	next := -1
+
+	for i, r := range slices.Backward(s.rows) {
+		if r.kind != rowFile || r.root != prev.root || r.title != prev.title {
+			continue
+		}
+
+		next = i
+		below--
+
+		if below <= 0 {
+			break
+		}
+	}
+
+	if next >= 0 || prev.kind == rowFile && prev.title == secChanges {
+		return next
 	}
 
 	near := -1
@@ -454,16 +484,37 @@ func hit(acts []rowAction, x int) (rowAction, bool) {
 	return rowAction{}, false
 }
 
+// found are the entries the filter q leaves, all of them for none.
+func found(q string, entries []git.Entry) []git.Entry {
+	if q == "" {
+		return entries
+	}
+
+	return slices.DeleteFunc(slices.Clone(entries), func(e git.Entry) bool { return fuzzy(q, e.Path) < 0 })
+}
+
+// inView is repository root's status as the filter leaves it, and whether
+// there is a filter: an action on a group or a folder takes what it shows.
+func (s *scmView) inView(m *Model, root string) (st git.Status, filtered bool) {
+	st, q := s.status[root], m.query(viewGit)
+	st.Conflicts, st.Staged, st.Changes = found(q, st.Conflicts), found(q, st.Staged), found(q, st.Changes)
+
+	return st, q != ""
+}
+
+// entriesIn are the entries at dir or in it, "" for all of them.
+func entriesIn(entries []git.Entry, dir string) []git.Entry {
+	return slices.DeleteFunc(slices.Clone(entries), func(e git.Entry) bool { return !within(e.Path, dir) })
+}
+
 // stageAll is Stage All: like VS Code's it leaves Merge Changes alone.
-func (s *scmView) stageAll(root string) tea.Cmd {
-	st := s.status[root]
-	if len(st.Conflicts) == 0 {
+func (s *scmView) stageAll(m *Model, root string) tea.Cmd {
+	st, filtered := s.inView(m, root)
+	if len(st.Conflicts) == 0 && !filtered {
 		return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.StageAll(root)} })
 	}
 
-	ps := paths(st.Changes)
-
-	return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.StageFiles(root, ps)} })
+	return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.Stage(root, st.Changes...)} })
 }
 
 // stageConflict marks one Merge Changes entry resolved (git add), asking
@@ -506,8 +557,10 @@ func (s *scmView) stageConflict(m *Model, root string, e git.Entry) tea.Cmd {
 // stageConflicts is Stage All Merge Changes, or the Merge Changes folder
 // dir: one question when any file still holds conflict markers. Deletion
 // conflicts keep whatever the working tree has.
-func (s *scmView) stageConflicts(_ *Model, root, dir string) tea.Cmd {
-	uu, all := conflictPaths(s.status[root], dir)
+func (s *scmView) stageConflicts(m *Model, root, dir string) tea.Cmd {
+	st, _ := s.inView(m, root)
+
+	uu, all := conflictPaths(st, dir)
 	if len(all) == 0 {
 		return flash("no merge conflicts", false)
 	}
@@ -540,8 +593,10 @@ func (s *scmView) stageConflicts(_ *Model, root, dir string) tea.Cmd {
 }
 
 func (s *scmView) stageUntracked(root string) func(*Model) tea.Cmd {
-	return func(*Model) tea.Cmd {
-		paths := untrackedPaths(s.status[root], "")
+	return func(m *Model) tea.Cmd {
+		st, _ := s.inView(m, root)
+
+		paths := untrackedPaths(st, "")
 		if len(paths) == 0 {
 			return flash("no untracked files", false)
 		}
@@ -981,24 +1036,29 @@ func (s *scmView) buttons(r scmRow, w int) []rowAction {
 }
 
 // stageRow stages what row r holds, or unstages it under Staged: a file, a
-// folder or the whole section.
+// folder or the whole section, of which a filter leaves what it shows.
 func (s *scmView) stageRow(m *Model, r scmRow) tea.Cmd {
-	dir := git.Entry{Path: r.path}
+	entries := []git.Entry{{Path: r.path}}
+
+	st, filtered := s.inView(m, r.root)
+	if filtered {
+		entries = entriesIn(ifElse(r.title == secStaged, st.Staged, st.Changes), r.path)
+	}
 
 	switch {
 	case r.kind == rowFile:
 		return s.activate(m, &r, false)
 	case r.title == secConflicts:
 		return s.stageConflicts(m, r.root, r.path)
-	case r.title == secStaged && r.kind == rowSection:
+	case r.title == secStaged && r.kind == rowSection && !filtered:
 		return s.run(r.root, "unstaging", func(root string) scmMsg { return scmMsg{err: git.UnstageAll(root)} })
 	case r.title == secStaged:
-		return s.run(r.root, "unstaging", func(root string) scmMsg { return scmMsg{err: git.Unstage(root, dir)} })
+		return s.run(r.root, "unstaging", func(root string) scmMsg { return scmMsg{err: git.Unstage(root, entries...)} })
 	case r.kind == rowSection:
-		return s.stageAll(r.root)
+		return s.stageAll(m, r.root)
 	}
 
-	return s.run(r.root, "staging", func(root string) scmMsg { return scmMsg{err: git.Stage(root, dir)} })
+	return s.run(r.root, "staging", func(root string) scmMsg { return scmMsg{err: git.Stage(root, entries...)} })
 }
 
 // openFile goes into file row r's file.
@@ -1468,9 +1528,9 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "r":
 		return m.refreshGit()
 	case "a":
-		return s.stageAll(s.root())
+		return s.stageAll(m, s.root())
 	case "u":
-		return s.run(s.root(), "unstaging", func(root string) scmMsg { return scmMsg{err: git.UnstageAll(root)} })
+		return s.stageRow(m, scmRow{kind: rowSection, root: s.root(), title: secStaged})
 	case "U":
 		return s.stageUntracked(s.root())(m)
 	case "{", "}":
@@ -1910,25 +1970,35 @@ func (s *scmView) discard(m *Model, r scmRow) tea.Cmd {
 	}
 
 	where := cmp.Or(r.entry.Path, r.path)
-	tracked := slices.ContainsFunc(s.status[r.root].Changes, func(e git.Entry) bool { return e.Letter != 'U' && within(e.Path, where) })
+	st, filtered := s.inView(m, r.root)
+	tracked := slices.DeleteFunc(entriesIn(st.Changes, where), func(e git.Entry) bool { return e.Letter == 'U' })
 
 	switch {
-	case !tracked:
+	case len(tracked) == 0:
 		return s.confirmDeleteUntracked(m, r.root, where)
+	case filtered && r.kind != rowFile:
+		return s.confirmDiscard(m, r.root, plural(len(tracked), "file")+" the filter shows", tracked...)
 	case r.kind == rowSection:
 		return s.confirmDiscardAll(m, r.root)
 	case r.kind == rowDir:
-		return s.confirmDiscard(m, r.root, git.Entry{Path: r.path})
+		return s.confirmDiscard(m, r.root, r.path, git.Entry{Path: r.path})
 	}
 
-	return s.confirmDiscard(m, r.root, r.entry)
+	return s.confirmDiscard(m, r.root, r.entry.Path, r.entry)
 }
 
-func (s *scmView) confirmDiscard(m *Model, root string, e git.Entry) tea.Cmd {
-	m.modal = newDialog("Discard changes in "+e.Path+"?",
+// confirmDiscard asks before the changes of entries go, what naming them.
+func (s *scmView) confirmDiscard(m *Model, root, what string, entries ...git.Entry) tea.Cmd {
+	m.modal = newDialog("Discard changes in "+what+"?",
 		item{label: "Discard", run: func(_ *Model) tea.Cmd {
 			return s.run(root, "discarding", func(root string) scmMsg {
-				return scmMsg{text: "discarded " + e.Path, err: git.Discard(root, e)}
+				for _, e := range entries {
+					if err := git.Discard(root, e); err != nil {
+						return scmMsg{err: err}
+					}
+				}
+
+				return scmMsg{text: "discarded " + what}
 			})
 		}},
 		cancelItem())
@@ -1939,7 +2009,8 @@ func (s *scmView) confirmDiscard(m *Model, root string, e git.Entry) tea.Cmd {
 // confirmDeleteUntracked deletes the untracked files at or under dir, "" for
 // all of them. They are in no commit, so the dialog says they go for good.
 func (s *scmView) confirmDeleteUntracked(m *Model, root, dir string) tea.Cmd {
-	paths := untrackedPaths(s.status[root], dir)
+	st, _ := s.inView(m, root)
+	paths := untrackedPaths(st, dir)
 
 	switch {
 	case git.Nested(dir):

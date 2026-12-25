@@ -147,6 +147,21 @@ func failedHook(trace []byte) (hook string, code int) {
 // the brackets of app/[id]/page.tsx as a glob, and take app/i/page.tsx too.
 func literal(path string) string { return ":(literal)" + path }
 
+// pathspecs are the entries' paths and, for a rename, the path it had: by its
+// new one alone git takes the file for a new one.
+func pathspecs(es ...Entry) []string {
+	var out []string
+
+	for _, e := range es {
+		out = append(out, literal(e.Path))
+		if e.Orig != "" {
+			out = append(out, literal(e.Orig))
+		}
+	}
+
+	return out
+}
+
 // timeout bounds one git invocation.
 const timeout = 60 * time.Second
 
@@ -419,7 +434,7 @@ func parseStatus(raw string) Status {
 
 		var orig string
 
-		if x == 'R' || x == 'C' {
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' { // y: in the working tree alone, its new path known to the index by git add -N
 			i++
 			if i < len(parts) {
 				orig = parts[i]
@@ -442,7 +457,12 @@ func parseStatus(raw string) Status {
 			}
 
 			if y != ' ' {
-				s.Changes = append(s.Changes, Entry{Path: path, Letter: y})
+				e := Entry{Path: path, Letter: y}
+				if y == 'R' || y == 'C' {
+					e.Orig = orig
+				}
+
+				s.Changes = append(s.Changes, e)
 			}
 		}
 	}
@@ -542,28 +562,28 @@ func Discover(dir string) []string {
 	return roots
 }
 
-// Stage runs `git add -A` on e, and on its rename source when it has one.
-func Stage(root string, e Entry) error {
-	args := []string{"add", "-A", "--", literal(e.Path)}
-	if e.Orig != "" {
-		args = append(args, literal(e.Orig))
+// Stage runs `git add -A` on the entries, and on the rename source of one that
+// has it.
+func Stage(root string, es ...Entry) error {
+	if len(es) == 0 { // git would take no path for all of them
+		return nil
 	}
 
-	_, err := Run(root, args...)
+	_, err := Run(root, append([]string{"add", "-A", "--"}, pathspecs(es...)...)...)
 
 	return err
 }
 
-// Unstage runs `git reset` on e, or `git rm --cached` while the repository
-// has no commit to reset to.
-func Unstage(root string, e Entry) error {
-	args := []string{"reset", "-q", "--", literal(e.Path)}
-	if e.Orig != "" {
-		args = append(args, literal(e.Orig))
+// Unstage runs `git reset` on the entries, or `git rm --cached` while the
+// repository has no commit to reset to.
+func Unstage(root string, es ...Entry) error {
+	if len(es) == 0 {
+		return nil
 	}
 
+	args := append([]string{"reset", "-q", "--"}, pathspecs(es...)...)
 	if !hasHead(root) {
-		args = []string{"rm", "--cached", "-q", "-r", "--", literal(e.Path)}
+		args = append([]string{"rm", "--cached", "-f", "-q", "-r", "--"}, pathspecs(es...)...) // -f: a file edited since it was staged too
 	}
 
 	_, err := Run(root, args...)
@@ -597,7 +617,7 @@ func DiscardTracked(root string) error { return restore(root, ".") }
 // has no commit to reset to.
 func UnstageAll(root string) error {
 	if !hasHead(root) {
-		_, err := Run(root, "rm", "--cached", "-q", "-r", ".")
+		_, err := Run(root, "rm", "--cached", "-f", "-q", "-r", ".")
 		return err
 	}
 
@@ -687,42 +707,81 @@ const (
 	RevertLines                // working tree changes back to the index
 )
 
+// errDiffMoved stops lines picked in a diff that is not of the staged text.
+var errDiffMoved = errors.New("the diff is not of the staged text: stage or discard the whole file")
+
 // ApplyLines stages, unstages or reverts the selected changes of e's diff:
 // deletions by old line number, additions by new line number. Like VS Code
 // it rebuilds the whole target file from a full-context diff instead of
-// editing patches, so there are no hunk offsets to get wrong.
+// editing patches, so there are no hunk offsets to get wrong. All the lines
+// of a file that is new or gone, a symlink or a submodule stage or unstage
+// it whole: what changed is more than its lines.
 func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error {
-	args := []string{"diff", "--no-ext-diff", "--no-color", fullContext}
-	if op == UnstageLines {
-		args = append(args, "--cached")
-	}
-
-	diff, err := Run(root, append(args, "--", literal(e.Path))...)
+	patch, err := Diff(root, e, true)
 	if err != nil {
 		return err
 	}
 
-	content, err := pickLines(diff, dels, adds, op == StageLines)
+	content, err := pickLines(patch, dels, adds, op == StageLines)
 	if err != nil {
 		return fmt.Errorf("%s: %w", e.Path, err)
 	}
 
+	staged, _ := pickLines(patch, nil, nil, op != UnstageLines) // it read the patch above
+	all, _ := pickLines(patch, nil, nil, op != StageLines)
+
+	mode, sha, err := indexEntry(root, e.Path)
+	if err != nil {
+		return err
+	}
+
+	head, _, _ := strings.Cut(patch, "\n@@")
+
+	_, gone, deleted := strings.Cut(head, "\ndeleted file mode ")
+	if mode == "" { // a staged deletion's lines come back with the mode they had
+		mode, _, _ = strings.Cut(gone, "\n")
+	}
+
+	switch {
+	case op != RevertLines && content == all && (deleted || strings.Contains(head, "\nnew file mode ") || !textMode(mode)):
+		if op == UnstageLines {
+			return Unstage(root, e)
+		}
+
+		return Stage(root, e)
+
+	case !textMode(mode):
+		return fmt.Errorf("%s is a symlink or a submodule: it changes whole", e.Path)
+	}
+
+	var text string
+	if sha != "" {
+		if text, err = Run(root, "cat-file", "blob", sha); err != nil {
+			return err
+		}
+	}
+
+	if text != staged { // as a textconv shows it, say
+		return errDiffMoved
+	}
+
 	if op != RevertLines {
-		return writeIndex(root, e.Path, content)
+		if sha, err = hashObject(root, content, "-w", noFilters); err != nil {
+			return err
+		}
+
+		return writeIndex(root, mode, sha, e.Path)
 	}
+
 	// ponytail: written as git sees it, without smudge filters (CRLF, LFS).
-	path, mode := filepath.Join(root, e.Path), os.FileMode(0o644)
-	link := strings.Contains(diff, "\ndeleted file mode 120000\n")
-
-	if st, err := os.Lstat(path); err == nil {
-		mode, link = st.Mode().Perm(), st.Mode()&os.ModeSymlink != 0
+	path, perm := filepath.Join(root, e.Path), os.FileMode(0o644)
+	if st, err := os.Stat(path); err == nil {
+		perm = st.Mode().Perm()
+	} else if mode == "100755" {
+		perm = 0o755
 	}
 
-	if link { // its lines are its target's name, and a write goes to the target
-		return fmt.Errorf("%s is a symlink: discard its whole change instead", e.Path)
-	}
-
-	return os.WriteFile(path, []byte(content), mode)
+	return os.WriteFile(path, []byte(content), perm)
 }
 
 // pickLines rebuilds one side of a single-hunk, full-context diff: fromOld
@@ -734,7 +793,11 @@ func pickLines(diff string, dels, adds map[int]bool, fromOld bool) (string, erro
 	oldNo, newNo, hunks := 0, 0, 0
 	kept, noEOL := false, -1
 
-	for _, line := range strings.Split(strings.TrimSuffix(diff, "\n"), "\n") {
+	for i, line := range strings.Split(strings.TrimSuffix(diff, "\n"), "\n") {
+		if i > 0 && strings.HasPrefix(line, "diff --git ") { // a file that became a symlink: two changes, the second of no line maybe
+			return "", errors.New("not one change")
+		}
+
 		if strings.HasPrefix(line, "@@") {
 			f := strings.Fields(line)
 
@@ -804,20 +867,40 @@ func pickLines(diff string, dels, adds map[int]bool, fromOld bool) (string, erro
 	return s, nil
 }
 
-// writeIndex stores content as path's staged version, keeping its file mode.
-func writeIndex(root, path, content string) error {
-	mode := "100644"
-	if out, _ := Run(root, "ls-files", "-s", "--", literal(path)); len(strings.Fields(out)) > 0 {
-		mode = strings.Fields(out)[0]
-	}
-
-	sha, err := run(root, strings.NewReader(content), nil, "hash-object", "-w", "--no-filters", "--stdin")
+// indexEntry is path's line in the index: its file mode and its blob, "" for
+// a path that is not there or in conflict.
+func indexEntry(root, path string) (mode, sha string, err error) {
+	out, err := Run(root, "ls-files", "-s", "-z", "--", literal(path))
 	if err != nil {
-		return err
+		return "", "", err
 	}
 
-	_, err = Run(root, "update-index", "--add", "--cacheinfo", mode+","+strings.TrimSpace(sha)+","+path)
+	for line := range strings.SplitSeq(out, "\x00") { // more than one: a conflict's sides, or files in a folder of that name
+		info, name, _ := strings.Cut(line, "\t")
+		if f := strings.Fields(info); name == path && len(f) == 3 && f[2] == "0" {
+			return f[0], f[1], nil
+		}
+	}
 
+	return "", "", nil
+}
+
+// textMode reports the mode of a file with lines of its own: not a symlink,
+// a submodule or no file at all.
+func textMode(mode string) bool { return mode == "100644" || mode == "100755" }
+
+// noFilters has hashObject take a text as it is.
+const noFilters = "--no-filters"
+
+// hashObject is content's blob, stored with -w among args.
+func hashObject(root, content string, args ...string) (string, error) {
+	sha, err := run(root, strings.NewReader(content), nil, append([]string{"hash-object", "--stdin"}, args...)...)
+	return strings.TrimSpace(sha), err
+}
+
+// writeIndex makes blob sha path's staged version.
+func writeIndex(root, mode, sha, path string) error {
+	_, err := Run(root, "update-index", "--add", "--cacheinfo", mode+","+sha+","+path)
 	return err
 }
 
@@ -1249,23 +1332,29 @@ func Remotes(root string) ([]Remote, error) {
 	return rs, nil
 }
 
-// Diff returns the patch for one entry (untracked files diff against
-// /dev/null); full diffs the whole file.
+// Diff returns the patch for one entry: an untracked file's against
+// /dev/null, a renamed one's against the path it had, one in conflict against
+// our side; full diffs the whole file.
 func Diff(root string, e Entry, full bool) (string, error) {
-	switch {
-	case e.Letter == 'U':
+	if e.Letter == 'U' {
 		out, err := Run(root, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", e.Path)
 		return out, noIndex(err)
-
-	case e.Letter == '!':
-		// The working tree against our side (stage 2): a plain two-way diff
-		// where `git diff` alone would print a combined one.
-		return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "--ours", "--", literal(e.Path))...)
-	case e.Staged:
-		return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "--cached", "--", literal(e.Path))...)
-	default:
-		return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "--", literal(e.Path))...)
 	}
+
+	return diff(root, e.Staged, full, pathspecs(e)...)
+}
+
+// diff is `git diff` of the index, or of the working tree with a conflict
+// against our side (stage 2), where git alone would print a combined diff.
+func diff(root string, staged, full bool, pathspec ...string) (string, error) {
+	side := "--ours"
+	if staged {
+		side = "--cached"
+	}
+
+	args := withContext(full, "diff", side, "--no-color", "--no-ext-diff", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--")
+
+	return Run(root, append(args, pathspec...)...)
 }
 
 // Patch is what one entry of a repository's status changed, as `git diff`
@@ -1329,7 +1418,7 @@ func Uncommitted(root string, st Status, full bool) ([]Patch, error) {
 // EntryPatch is entry e's patch as Uncommitted gives it; an error when it has
 // none, or two as a file that became a symlink does.
 func EntryPatch(root string, e Entry, full bool) (string, error) {
-	ps, err := patches(root, e.Staged, full, literal(e.Path))
+	ps, err := patches(root, e.Staged, full, pathspecs(e)...)
 	if err != nil {
 		return "", err
 	}
@@ -1363,17 +1452,9 @@ func untold(ps map[string][]string, staged bool) []Patch {
 	return out
 }
 
-// patches is one `git diff` of the index, or of the working tree with a
-// conflict against our side, by the files it names.
+// patches is one diff by the files it names.
 func patches(root string, staged, full bool, pathspec ...string) (map[string][]string, error) {
-	side := "--ours"
-	if staged {
-		side = "--cached"
-	}
-
-	args := withContext(full, "diff", side, "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--")
-
-	out, err := Run(root, append(args, pathspec...)...)
+	out, err := diff(root, staged, full, pathspec...)
 	if err != nil {
 		return nil, err
 	}
@@ -1538,32 +1619,102 @@ var errStagedMoved = errors.New("the staged text changed: try again")
 
 // StageChange stages one change from an editor, VS Code's Stage Change: lines
 // [a0, a1) of file path's staged text, which must still read old, become
-// lines. The text keeps its line endings and final newline.
+// lines, which bring their endings; every other line keeps its own.
 func StageChange(path string, a0, a1 int, old, lines []string) error {
-	dir, name := filepath.Dir(path), filepath.Base(path)
-
-	text, err := Run(dir, "cat-file", "blob", ":./"+name)
+	root, err := Root(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
 
-	eol := "\n"
-	if strings.Contains(text, "\r\n") {
-		eol = "\r\n"
+	prefix, err := Run(filepath.Dir(path), "rev-parse", "--show-prefix")
+	if err != nil {
+		return err
 	}
 
-	staged := strings.Split(strings.TrimSuffix(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), "\n")
+	name := strings.TrimSuffix(prefix, "\n") + filepath.Base(path) // from the root, which update-index counts from wherever it runs
 
-	if a0 < 0 || a1 > len(staged) || a0 > a1 || !slices.Equal(staged[a0:a1], old) {
+	mode, sha, err := indexEntry(root, name)
+
+	switch {
+	case err != nil:
+		return err
+	case !textMode(mode):
+		return fmt.Errorf("%s has no staged text: stage the whole file", name)
+	}
+
+	text, err := FileAt("", path)
+	if err != nil {
+		return err
+	}
+
+	staged := splitLines(text)
+	if a0 < 0 || a1 > len(staged) || a0 > a1 || !slices.EqualFunc(staged[a0:a1], old, func(l, o string) bool {
+		return strings.TrimSuffix(strings.ReplaceAll(l, "\r\n", "\n"), "\n") == o
+	}) {
 		return errStagedMoved
 	}
 
-	out := strings.Join(slices.Concat(staged[:a0], lines, staged[a1:]), eol)
-	if strings.HasSuffix(text, "\n") || text == "" {
-		out += eol
+	filters, err := cleaning(root, name, sha, text)
+	if err != nil {
+		return err
 	}
 
-	return writeIndex(dir, name, out)
+	out := slices.Concat(staged[:a0], lines, staged[a1:])
+	for i := range len(out) - 1 {
+		switch { // the staged text's last line, which had no newline, ends as the lines beside it
+		case strings.HasSuffix(out[i], "\n"):
+		case strings.Contains(out[max(i-1, 0)]+out[i+1], "\r\n"):
+			out[i] += "\r\n"
+		default:
+			out[i] += "\n"
+		}
+	}
+
+	if sha, err = hashObject(root, strings.Join(out, ""), "-w", filters); err != nil {
+		return err
+	}
+
+	return writeIndex(root, mode, sha, name)
+}
+
+// splitLines are text's lines with their endings, an empty text's one empty.
+func splitLines(text string) []string {
+	lines := strings.SplitAfter(text, "\n")
+	if n := len(lines) - 1; n > 0 && lines[n] == "" {
+		lines = lines[:n]
+	}
+
+	return lines
+}
+
+// cleaning is hash-object's argument for an edited text of path, whose staged
+// blob sha a checkout writes as text: through path's filters when they take
+// text back to that blob, else as it is where only its CRLFs tell the two
+// apart, which `git add` leaves alone once they are staged. Any other text
+// would change in lines nobody chose.
+func cleaning(root, path, sha, text string) (string, error) {
+	through := "--path=" + path
+
+	back, err := hashObject(root, text, through)
+	if err != nil || back == sha {
+		return through, err
+	}
+
+	asIs, err := hashObject(root, text, noFilters)
+	if err != nil {
+		return "", err
+	}
+
+	lf, err := hashObject(root, strings.ReplaceAll(text, "\r\n", "\n"), noFilters)
+	if err != nil {
+		return "", err
+	}
+
+	if asIs != sha || back != lf {
+		return "", fmt.Errorf("a filter changes more of %s than this: stage the whole file", path)
+	}
+
+	return noFilters, nil
 }
 
 // Worktree is one checkout of a repository; Branch is "(detached)" when it

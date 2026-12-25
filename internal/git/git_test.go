@@ -1,10 +1,12 @@
 package git
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,6 +62,11 @@ func TestParseStatus(t *testing.T) {
 
 	if len(s.Conflicts) != 1 || s.Conflicts[0] != (Entry{Path: "conflict.go", Letter: '!', XY: "UU"}) {
 		t.Errorf("conflicts = %+v", s.Conflicts)
+	}
+
+	want = []Entry{{Path: "new.go", Orig: "src/old.go", Letter: 'R'}, {Path: "z", Letter: 'M'}}
+	if s := parseStatus(" R new.go\x00src/old.go\x00 M z\x00"); len(s.Staged) != 0 || !slices.Equal(s.Changes, want) {
+		t.Errorf("renamed in the working tree alone: %+v", s)
 	}
 
 	if b := parseStatus("## No commits yet on dev\x00").Branch; b != "dev" {
@@ -223,6 +230,27 @@ func TestWorkflow(t *testing.T) {
 
 	if got := Discover(root); len(got) != 2 {
 		t.Errorf("Discover = %v", got)
+	}
+}
+
+// TestUnstageUnborn takes a file edited since it was staged out of the index
+// of a repository with no commit, which git refuses unforced.
+func TestUnstageUnborn(t *testing.T) {
+	root := repo(t)
+	path := filepath.Join(root, "f")
+
+	for _, unstage := range []func() error{
+		func() error { return Unstage(root, Entry{Path: "f", Letter: 'A', Staged: true}) },
+		func() error { return UnstageAll(root) },
+	} {
+		mustWrite(t, path, "1\n")
+		mustGit(t, root, "add", "f")
+		mustWrite(t, path, "2\n")
+		must(t, "unstage", unstage())
+
+		if st, _ := Stat(root); len(st.Staged) != 0 || mustRead(t, path) != "2\n" {
+			t.Fatalf("still staged, or the file changed: %+v", st)
+		}
 	}
 }
 
@@ -694,6 +722,324 @@ func TestRevertLinesOfSymlink(t *testing.T) {
 	if _, gone := os.Lstat(link); err == nil || !os.IsNotExist(gone) {
 		t.Fatalf("a deleted link: %v, a file in its place: %v", err, gone)
 	}
+}
+
+// TestApplyLinesOfOddFiles stages and unstages every line of what is more than
+// its lines: the index then holds what git's own command puts there.
+func TestApplyLinesOfOddFiles(t *testing.T) {
+	stage, unstage := []string{"add", "--"}, []string{"restore", "--staged", "--"}
+	git := func(dir string, args ...string) func(root string) error {
+		return func(root string) error {
+			_, err := Run(filepath.Join(root, dir), args...)
+			return err
+		}
+	}
+	commit := git("mod", "commit", "-q", "--allow-empty", "-m", "two")
+	write := func(root string) error { return os.WriteFile(filepath.Join(root, "new"), []byte("1\n2\n"), 0o600) }
+
+	for _, c := range []struct {
+		name  string
+		path  string
+		steps []func(root string) error
+		e     Entry
+		git   []string // the command that does the same with the whole file
+	}{
+		{"a submodule's commit", "mod", []func(string) error{commit}, Entry{Letter: 'M'}, stage},
+		{"a staged submodule's commit", "mod", []func(string) error{commit, git("", "add", "mod")}, Entry{Letter: 'M', Staged: true}, unstage},
+		{"a submodule removed", "mod", []func(string) error{git("", "rm", "-q", "--cached", "mod")}, Entry{Letter: 'D', Staged: true}, unstage},
+		{"a symlink", "link", []func(string) error{
+			func(root string) error { return os.Remove(filepath.Join(root, "link")) },
+			func(root string) error { return os.Symlink("elsewhere", filepath.Join(root, "link")) },
+		}, Entry{Letter: 'M'}, stage},
+		{"a deleted file", "run.sh", []func(string) error{
+			func(root string) error { return os.Remove(filepath.Join(root, "run.sh")) },
+		}, Entry{Letter: 'D'}, stage},
+		{"a staged deletion", "run.sh", []func(string) error{git("", "rm", "-q", "run.sh")}, Entry{Letter: 'D', Staged: true}, unstage},
+		{"a new file", "new", []func(string) error{write, git("", "add", "new")}, Entry{Letter: 'A', Staged: true}, unstage},
+		{"a file to be added", "new", []func(string) error{write, git("", "add", "-N", "new")}, Entry{Letter: 'A'}, stage},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := oddRepo(t)
+			for _, step := range c.steps {
+				must(t, "change", step(root))
+			}
+
+			c.e.Path = c.path
+
+			op := StageLines
+			if c.e.Staged {
+				op = UnstageLines
+			}
+
+			before, err := os.ReadFile(filepath.Join(root, ".git", "index"))
+			must(t, "read the index", err)
+			mustGit(t, root, append(c.git, c.path)...)
+			want := stagedAs(t, root, c.path)
+			must(t, "put the index back", os.WriteFile(filepath.Join(root, ".git", "index"), before, 0o600))
+
+			first := map[int]bool{1: true}
+			if err := ApplyLines(root, c.e, op, first, nil); c.path == "mod" && c.e.Letter == 'M' || c.path == "link" {
+				if err == nil {
+					t.Fatalf("one line of two: %q", stagedAs(t, root, c.path))
+				}
+			}
+
+			must(t, "put the index back", os.WriteFile(filepath.Join(root, ".git", "index"), before, 0o600))
+
+			both := map[int]bool{1: true, 2: true}
+			must(t, "every line", ApplyLines(root, c.e, op, both, both))
+
+			if got := stagedAs(t, root, c.path); got != want {
+				t.Fatalf("staged %q, git %q", got, want)
+			}
+		})
+	}
+}
+
+// oddRepo has committed a submodule, mod, a symlink, link, and an executable
+// file of two lines, run.sh.
+func oddRepo(t *testing.T) string {
+	t.Helper()
+
+	root := repo(t)
+	mod := filepath.Join(root, "mod")
+	mustMkdir(t, mod)
+	mustGit(t, mod, "init", "-q")
+	mustGit(t, mod, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one")
+	mustGit(t, mod, "config", "user.name", "t")
+	mustGit(t, mod, "config", "user.email", "t@example.com")
+
+	if err := os.Symlink("somewhere", filepath.Join(root, "link")); err != nil {
+		t.Skip(err)
+	}
+
+	mustWrite(t, filepath.Join(root, "run.sh"), "#!/bin/sh\necho\n")
+	must(t, "chmod", os.Chmod(filepath.Join(root, "run.sh"), 0o755))
+	mustGit(t, root, "-c", "advice.addEmbeddedRepo=false", "add", ".")
+	mustGit(t, root, "commit", "-qm", "odd")
+
+	return root
+}
+
+// TestApplyLinesKeepsMode: some lines of an executable file taken back out of
+// its staged deletion come back executable.
+func TestApplyLinesKeepsMode(t *testing.T) {
+	root := oddRepo(t)
+	mustGit(t, root, "rm", "-q", "run.sh")
+
+	must(t, "unstage line 1", ApplyLines(root, Entry{Path: "run.sh", Letter: 'D', Staged: true}, UnstageLines, map[int]bool{1: true}, nil))
+
+	if got := stagedAs(t, root, "run.sh"); got != "100755 #!/bin/sh\n" {
+		t.Fatalf("staged %q", got)
+	}
+}
+
+// TestApplyLinesRefused leaves the index and the file alone where a diff's
+// lines are not the staged file's: shown by a textconv, or two changes under
+// one name.
+func TestApplyLinesRefused(t *testing.T) {
+	root := oddRepo(t)
+	path := filepath.Join(root, "run.sh")
+	mustWrite(t, filepath.Join(root, ".gitattributes"), "run.sh diff=up\n")
+	mustGit(t, root, "config", "diff.up.textconv", "tr a-z A-Z <")
+	mustWrite(t, path, "#!/bin/sh\nfalse\n")
+
+	second := map[int]bool{2: true}
+
+	for _, op := range []LineOp{StageLines, RevertLines} {
+		if err := ApplyLines(root, Entry{Path: "run.sh", Letter: 'M'}, op, second, second); err == nil {
+			t.Fatalf("lines a textconv made went to op %d", op)
+		}
+	}
+
+	if got, disk := stagedAs(t, root, "run.sh"), mustRead(t, path); got != "100755 #!/bin/sh\necho\n" || disk != "#!/bin/sh\nfalse\n" {
+		t.Fatalf("staged %q, on disk %q", got, disk)
+	}
+
+	link := filepath.Join(root, "link")
+	must(t, "remove the link", os.Remove(link))
+	mustWrite(t, link, "")
+
+	if err := ApplyLines(root, Entry{Path: "link", Letter: 'T'}, StageLines, map[int]bool{1: true}, nil); err == nil {
+		t.Fatalf("a link that became a file: staged %q", stagedAs(t, root, "link"))
+	}
+}
+
+// TestApplyLinesConverted stages a line of a file in CRLF under core.autocrlf
+// and one a clean filter changes as `git add` would: what the diff shows.
+func TestApplyLinesConverted(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "config", "core.autocrlf", "true")
+	mustGit(t, root, "config", "filter.up.clean", "tr a-z A-Z")
+	mustWrite(t, filepath.Join(root, ".gitattributes"), "up.txt filter=up\n")
+	mustWrite(t, filepath.Join(root, "crlf.txt"), "1\r\n2\r\n3\r\n")
+	mustWrite(t, filepath.Join(root, "up.txt"), "a\nb\nc\n")
+	mustGit(t, root, "add", ".")
+	mustWrite(t, filepath.Join(root, "crlf.txt"), "one\r\n2\r\nthree\r\n")
+	mustWrite(t, filepath.Join(root, "up.txt"), "x\nb\nz\n")
+
+	third := map[int]bool{3: true}
+	for path, want := range map[string]string{"crlf.txt": "100644 1\n2\nthree\n", "up.txt": "100644 A\nB\nZ\n"} {
+		must(t, path, ApplyLines(root, Entry{Path: path, Letter: 'M'}, StageLines, third, third))
+
+		if got := stagedAs(t, root, path); got != want {
+			t.Errorf("%s: staged %q, want %q", path, got, want)
+		}
+	}
+}
+
+// TestApplyLinesRename unstages a line of a renamed file: it stays renamed,
+// the rest of its lines staged. By its new path alone git has it all added.
+func TestApplyLinesRename(t *testing.T) {
+	root := repo(t)
+	mustWrite(t, filepath.Join(root, "old.txt"), "1\n2\n3\n4\n5\n6\n7\n8\n")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-qm", "old")
+	mustGit(t, root, "mv", "old.txt", "new.txt")
+	mustWrite(t, filepath.Join(root, "new.txt"), "1\nTWO\n3\n4\n5\n6\nSEVEN\n8\n")
+	mustGit(t, root, "add", ".")
+
+	st, err := Stat(root)
+	must(t, "status", err)
+
+	e := st.Staged[0]
+	if out, _ := Diff(root, e, false); !strings.Contains(out, "rename from old.txt") || strings.Count(out, "\n+") != 3 {
+		t.Fatalf("the rename's diff:\n%s", out)
+	}
+
+	seven := map[int]bool{7: true}
+	must(t, "unstage line 7", ApplyLines(root, e, UnstageLines, seven, seven))
+
+	if got, _ := Run(root, "status", "--porcelain"); got != "RM old.txt -> new.txt\n" || stagedAs(t, root, "new.txt") != "100644 1\nTWO\n3\n4\n5\n6\n7\n8\n" {
+		t.Fatalf("status %q, staged %q", got, stagedAs(t, root, "new.txt"))
+	}
+}
+
+// diffPart is lines two versions of a file share, or that one has for the
+// other's; picked are the changed ones chosen, the old's then the new's.
+type diffPart struct {
+	same, dels, adds []string
+	picked           []bool
+}
+
+// TestApplyLinesInvariant: whatever lines of a change are chosen, the index
+// holds its own text with those lines changed and no other, under its mode;
+// all of them are what git's own command stages or unstages.
+func TestApplyLinesInvariant(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "config", "core.autocrlf", "false")
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "root")
+
+	rng := rand.New(rand.NewPCG(7, 7))
+	name := func(i int) string { return fmt.Sprintf("f%d.txt", i) }
+
+	for i := range 24 {
+		path, e := filepath.Join(root, name(i)), Entry{Path: name(i), Letter: 'M', Staged: i%2 == 1}
+		all := i%4 >= 2
+		parts := randomParts(rng, all)
+		olds, news := []string{}, []string{}
+		dels, adds := map[int]bool{}, map[int]bool{}
+
+		var want []string
+
+		for _, p := range parts {
+			olds, news, want = append(olds, p.same...), append(news, p.same...), append(want, p.same...)
+
+			for k, l := range p.dels {
+				olds = append(olds, l)
+				if dels[len(olds)] = p.picked[k]; p.picked[k] == e.Staged {
+					want = append(want, l)
+				}
+			}
+
+			for k, l := range p.adds {
+				news = append(news, l)
+				if adds[len(news)] = p.picked[len(p.dels)+k]; p.picked[len(p.dels)+k] != e.Staged {
+					want = append(want, l)
+				}
+			}
+		}
+
+		mode := []os.FileMode{0o644, 0o755}[rng.IntN(2)]
+
+		mustWrite(t, path, joined(olds))
+		must(t, "chmod", os.Chmod(path, mode))
+		mustGit(t, root, "add", ".")
+		mustGit(t, root, "commit", "-qm", "old")
+		mustWrite(t, path, joined(news))
+
+		op, whole := StageLines, []string{"add", "--"}
+		if e.Staged {
+			op, whole = UnstageLines, []string{"restore", "--staged", "--"}
+
+			mustGit(t, root, "add", ".")
+		}
+
+		must(t, fmt.Sprintf("op %d on %+v", op, parts), ApplyLines(root, e, op, dels, adds))
+
+		got := stagedAs(t, root, e.Path)
+		if text := fmt.Sprintf("100%o %s", mode, joined(want)); got != text {
+			t.Fatalf("%d, op %d on %+v:\nstaged %q\n  want %q", i, op, parts, got, text)
+		}
+
+		mustGit(t, root, append(whole, e.Path)...)
+
+		if all && got != stagedAs(t, root, e.Path) {
+			t.Fatalf("%d: every line staged %q, git %q", i, got, stagedAs(t, root, e.Path))
+		}
+	}
+
+	mustGit(t, root, "fsck", "--strict")
+}
+
+// randomParts are the parts of a change, each line another, in LF or CRLF; a
+// changed last line may have no newline. all picks every changed line.
+func randomParts(rng *rand.Rand, all bool) []diffPart {
+	n := 0
+	lines := func(least int) []string {
+		out := make([]string, least+rng.IntN(3))
+		for i := range out {
+			n++
+			out[i] = fmt.Sprint(n, []string{"\n", "\r\n"}[rng.IntN(2)])
+		}
+
+		return out
+	}
+
+	parts := make([]diffPart, 1+rng.IntN(4))
+	for i := range parts {
+		p := &parts[i]
+		p.same, p.dels, p.adds = lines(1), lines(1), lines(0)
+
+		for range len(p.dels) + len(p.adds) {
+			p.picked = append(p.picked, all || rng.IntN(2) == 0)
+		}
+	}
+
+	last := &parts[len(parts)-1]
+	for _, side := range [][]string{last.dels, last.adds} {
+		if len(side) > 0 && rng.IntN(2) == 0 {
+			side[len(side)-1] = strings.TrimRight(side[len(side)-1], "\r\n")
+		}
+	}
+
+	return parts
+}
+
+// joined is a file of lines, one without its newline getting it unless it is
+// the last.
+func joined(lines []string) string {
+	var b strings.Builder
+
+	for i, l := range lines {
+		b.WriteString(l)
+
+		if i < len(lines)-1 && !strings.HasSuffix(l, "\n") {
+			b.WriteByte('\n')
+		}
+	}
+
+	return b.String()
 }
 
 func TestRevisions(t *testing.T) {
@@ -1273,7 +1619,7 @@ func TestStageChange(t *testing.T) {
 	mustWrite(t, path, "a\r\nb\r\nc\r\n")
 	mustGit(t, root, "-c", "core.autocrlf=false", "add", ".") // the index keeps them, whatever the user's config
 
-	must(t, "stage", StageChange(path, 1, 2, []string{"b"}, []string{"B", "B2"}))
+	must(t, "stage", StageChange(path, 1, 2, []string{"b"}, []string{"B\r\n", "B2\r\n"}))
 
 	if got, _ := Run(root, "show", ":a.txt"); got != "a\r\nB\r\nB2\r\nc\r\n" {
 		t.Fatalf("staged %q", got)
@@ -1282,6 +1628,95 @@ func TestStageChange(t *testing.T) {
 	if err := StageChange(path, 1, 2, []string{"b"}, nil); err == nil {
 		t.Fatal("the staged text moved: no stage")
 	}
+}
+
+// TestStageChangeKeepsTheRest: a change goes into the index with its own line
+// endings and through the file's filters, as `git add` would bring it, and
+// every other line stays as it was staged.
+func TestStageChangeKeepsTheRest(t *testing.T) {
+	for _, c := range []struct {
+		name, config, attrs string
+		staged              string
+		a0, a1              int
+		old, lines          []string
+		want                string // or "refused"
+	}{
+		{"mixed endings", "", "", "a\r\nb\nc\nd\n", 2, 3, []string{"c"}, []string{"C\n"}, "a\r\nb\nC\nd\n"},
+		{"a final newline added", "", "", "a\nb", 1, 2, []string{"b"}, []string{"B\n"}, "a\nB\n"},
+		{"a final newline removed", "", "", "a\nb\n", 1, 2, []string{"b"}, []string{"B"}, "a\nB"},
+		{"a line after a last one without", "", "", "a\r\nb", 2, 2, nil, []string{"c\r\n"}, "a\r\nb\r\nc\r\n"},
+		{"the first lines of an empty file", "", "", "", 0, 1, []string{""}, []string{"a\n", "b\n"}, "a\nb\n"},
+		{"all deleted", "", "", "a\nb\n", 0, 2, []string{"a", "b"}, []string{""}, ""},
+		{"CRLF in the worktree alone", "true", "", "a\nb\nc\n", 1, 2, []string{"b"}, []string{"B\r\n"}, "a\nB\nc\n"},
+		{"CRLF staged before autocrlf", "true", "", "a\r\nb\r\nc\r\n", 1, 2, []string{"b"}, []string{"B\r\n"}, "a\r\nB\r\nc\r\n"},
+		{"a clean filter", "", "f.txt filter=up", "A\nB\n", 1, 2, []string{"b"}, []string{"c\n"}, "A\nC\n"},
+		{"a filter that changes other lines", "", "f.txt filter=up", "x\nB\n", 1, 2, []string{"b"}, []string{"c\n"}, "refused"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := repo(t)
+			path := filepath.Join(root, "f.txt")
+			mustWrite(t, path, c.staged)
+			mustGit(t, root, "-c", "core.autocrlf=false", "add", ".")
+			mustGit(t, root, "config", "core.autocrlf", cmp.Or(c.config, "false"))
+			mustGit(t, root, "config", "filter.up.clean", "tr a-z A-Z")
+			mustGit(t, root, "config", "filter.up.smudge", "tr A-Z a-z")
+			mustWrite(t, filepath.Join(root, ".gitattributes"), c.attrs)
+
+			err := StageChange(path, c.a0, c.a1, c.old, c.lines)
+			got := strings.TrimPrefix(stagedAs(t, root, "f.txt"), "100644 ")
+
+			if c.want == "refused" {
+				if err == nil || got != c.staged {
+					t.Fatalf("not refused: %v, staged %q", err, got)
+				}
+
+				return
+			}
+
+			if err != nil || got != c.want {
+				t.Fatalf("%v, staged %q, want %q", err, got, c.want)
+			}
+		})
+	}
+}
+
+// TestStageChangeInFolder stages a change of a file in a folder as that file's:
+// it went to the file of the same name at the repository's root.
+func TestStageChangeInFolder(t *testing.T) {
+	root := repo(t)
+	path := filepath.Join(root, "sub", "a.txt")
+	mustWrite(t, path, "one\n")
+	mustWrite(t, filepath.Join(root, "a.txt"), "root\n")
+	mustGit(t, root, "add", ".")
+
+	must(t, "stage", StageChange(path, 0, 1, []string{"one"}, []string{"ONE\n"}))
+
+	if in, at := stagedAs(t, root, "sub/a.txt"), stagedAs(t, root, "a.txt"); in != "100644 ONE\n" || at != "100644 root\n" {
+		t.Fatalf("staged %q in the folder, %q at the root", in, at)
+	}
+}
+
+// stagedAs is path's mode and text in the index, "" when it is not there.
+func stagedAs(t *testing.T, root, path string) string {
+	t.Helper()
+
+	out, err := Run(root, "ls-files", "-s", "--", literal(path))
+	must(t, "ls-files", err)
+
+	mode, rest, _ := strings.Cut(out, " ")
+	if mode == "" {
+		return ""
+	}
+
+	sha, _, _ := strings.Cut(rest, " ")
+	if mode == "160000" {
+		return mode + " " + sha
+	}
+
+	text, err := Run(root, "cat-file", "blob", sha)
+	must(t, "cat-file", err)
+
+	return mode + " " + text
 }
 
 // A command a hook stops names the hook, its exit status, which git's own is

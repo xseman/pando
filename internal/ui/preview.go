@@ -134,6 +134,7 @@ type preview struct {
 	open  []gapLines
 	gaps  map[int]shownRow
 	fixed bool
+	cutOf int // the changes git has in a diff shown cut short, 0 for one shown whole
 	// files are those of a diff that spans several, in its order; blocks, what
 	// Current changes was rendered from, and busy, one of its loads under way.
 	files  []diffFile
@@ -234,6 +235,7 @@ type previewMsg struct {
 	repo         string
 	revs         []git.Revision
 	flipped      bool // a diff's changes moved to or from the index: the tab follows them
+	cutOf        int  // the changes git has in a diff cut short
 	fixed        bool // too long to unfold, or a merge's combined diff: git's three lines of context
 	files        []diffFile
 	blocks       []diffBlock
@@ -295,7 +297,7 @@ func (p *preview) label(ws string) (name, context string) {
 			kind = "merge conflict, against ours"
 		}
 
-		if n := len(changes(p.meta)); n > 0 {
+		if n := cmp.Or(p.cutOf, len(changes(p.meta))); n > 0 {
 			kind += "  " + plural(n, "change")
 		}
 
@@ -1297,9 +1299,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 		}
 
 		if cp.kind == pvDiff && raw == noChanges && cp.entry.Letter != 'U' && cp.entry.Letter != '!' {
-			e := cp.entry
-			e.Staged = !e.Staged
-
+			e := otherSide(cp.entry)
 			if out, oerr := git.Diff(cp.root, e, full); oerr == nil && out != "" {
 				raw, msg.flipped = out, true
 			}
@@ -1320,6 +1320,9 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again
 			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, raw, dark)
+			if cp.kind == pvDiff && len(msg.meta) > maxPreviewLines {
+				msg.cutOf = changesIn(raw, cp.path)
+			}
 
 			if cp.kind == pvFile {
 				msg.ind = fileIndent(cp.path, raw)
@@ -1495,12 +1498,7 @@ func (p *preview) fetch(full bool) (string, error) {
 func render(kind, path, raw string, dark bool) (styled, plainLines []string, meta []lineMeta, numW int) {
 	raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
 	if kind != pvFile {
-		lines := parseDiff(raw, path)
-		if n := ifElse(kind == pvShow, maxDiffRows, maxPreviewLines); len(lines) > n {
-			lines = lines[:n]
-		}
-
-		return renderDiff(lines, path, dark)
+		return renderDiff(cutLines(parseDiff(raw, path), ifElse(kind == pvShow, maxDiffRows, maxPreviewLines)), path, dark)
 	}
 
 	plainLines = strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
@@ -1531,6 +1529,16 @@ func render(kind, path, raw string, dark bool) (styled, plainLines []string, met
 	return styled, plainLines, nil, len(strconv.Itoa(len(plainLines)))
 }
 
+// otherSide is e in the index for one in the working tree, and back: there a
+// rename is over, its path is the file's own.
+func otherSide(e git.Entry) git.Entry {
+	if e.Staged = !e.Staged; !e.Staged {
+		e.Orig = ""
+	}
+
+	return e
+}
+
 func (p *preview) onLoad(m *Model, msg previewMsg) {
 	if msg.key != p.id() {
 		return
@@ -1546,12 +1554,12 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		for _, l := range [][]preview{m.editors, m.nav} {
 			for i := range l {
 				if l[i].id() == p.id() {
-					l[i].entry.Staged = !l[i].entry.Staged
+					l[i].entry = otherSide(l[i].entry)
 				}
 			}
 		}
 
-		p.entry.Staged = !p.entry.Staged
+		p.entry = otherSide(p.entry)
 	}
 
 	if msg.err != nil && p.kind == pvFile && p.dirty() { // the file is gone or cannot be read: the unsaved text is what is left
@@ -1593,6 +1601,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 
 	opened := !p.ready && p.cur == (pos{}) && p.top == 0 // not a reload, nor a tab coming back to where it was
 	p.raw, p.lines, p.meta, p.numW, p.ready, p.vis = msg.raw, msg.lines, msg.meta, msg.numW, true, nil
+	p.cutOf = msg.cutOf
 
 	p.plain = make([][]rune, len(msg.plain))
 	for i, l := range msg.plain {
@@ -4741,14 +4750,15 @@ func (p *preview) changedRows(m *Model) []int {
 }
 
 // lineOps are what the changes on row n can do: nothing in a commit, an
-// untracked or unmerged file, and in Current changes a renamed one, whose
-// lines are of two files.
+// untracked or unmerged file, one that changed its type, a symlink's for a
+// file's, or one renamed in the working tree alone, whose old lines are
+// staged under another path.
 func (p *preview) lineOps(n int) []git.LineOp {
 	e := p.entry
 
 	if p.kind == pvAll {
 		i := p.fileAt(n)
-		if i < 0 || strings.ContainsRune("\x00RC", rune(p.files[i].entry.Letter)) {
+		if i < 0 || p.files[i].entry.Letter == 0 {
 			return nil
 		}
 
@@ -4758,7 +4768,7 @@ func (p *preview) lineOps(n int) []git.LineOp {
 	}
 
 	switch {
-	case p.meta == nil, e.Letter == 'U', e.Letter == '!':
+	case p.meta == nil, e.Letter == 'U', e.Letter == '!', e.Letter == 'T', e.Orig != "" && !e.Staged:
 		return nil
 	case e.Staged:
 		return []git.LineOp{git.UnstageLines}
