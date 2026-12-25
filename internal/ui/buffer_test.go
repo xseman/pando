@@ -1042,6 +1042,23 @@ func TestTypeAhead(t *testing.T) {
 	}
 }
 
+// TestUndoTypedOverSelection: a word typed over a selection goes in one undo,
+// which brings the selected text back.
+func TestUndoTypedOverSelection(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "alpha beta\n")
+	press(m, "ctrl+shift+right", "W", "O", "R", "D", "ctrl+z")
+
+	if got := m.pv.buf.text(); got != "alpha beta" {
+		t.Fatalf("one undo left %q", got)
+	}
+
+	press(m, "home", "shift+right", "backspace", "x", "ctrl+z")
+
+	if got := m.pv.buf.text(); got != "lpha beta" {
+		t.Fatalf("a deletion is a step of its own: %q", got)
+	}
+}
+
 // TestLongestEditableFile: a file of maxPreviewLines lines is all there, so it
 // is typed into; one line more is cut and read-only.
 func TestLongestEditableFile(t *testing.T) {
