@@ -1589,7 +1589,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncWrap()
 		m.ex.rebuild(m)
 		m.scm.build(m)
+		w, h := m.st.Width, m.st.TermH
 		m.fixFocus()
+		// An older daemon leaves the two sizes out: they hold until this TUI ends.
+		m.st.Width, m.st.TermH = cmp.Or(m.st.Width, w), cmp.Or(m.st.TermH, h)
 
 		return m, tea.Batch(m.syncTabs(), m.movedProfile(active))
 
@@ -2922,7 +2925,7 @@ func (m *Model) dragTerm(d *drag, y int, release bool) tea.Cmd {
 }
 
 // minEditor is the least width the editor area keeps beside the panel.
-const minEditor = 40
+const minEditor = 20
 
 // View draws the panel and the main area side by side, then the status bar,
 // the overlays and the cursor.

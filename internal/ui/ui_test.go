@@ -530,11 +530,11 @@ func TestPanelLayout(t *testing.T) {
 // wider screen, < sets a new one.
 func TestWidthKeptOnNarrowerScreen(t *testing.T) {
 	m := testModelSized(t, 90, 24)
-	m.st.Width = 60
+	m.st.Width = 80
 	m.focus = onSide
 	press(m, ">")
 
-	if m.st.Width != 60 {
+	if m.st.Width != 80 {
 		t.Fatalf("> with no room saved %d", m.st.Width)
 	}
 
@@ -543,6 +543,28 @@ func TestWidthKeptOnNarrowerScreen(t *testing.T) {
 
 	if m.st.Width != drawn-4 {
 		t.Fatalf("< from %d drawn saved %d", drawn, m.st.Width)
+	}
+}
+
+// TestSizesOverOlderDaemon: a daemon from before the panel's width and the
+// Terminal's height leaves them out of the state it sends: as dragged, they hold.
+func TestSizesOverOlderDaemon(t *testing.T) {
+	m := testModel(t)
+	m.st.Width, m.st.TermH = 55, 7
+
+	st := m.st
+	st.Width, st.TermH = 0, 0
+	m.Update(stateMsg(st))
+
+	if m.sideRect().w != 55 || m.st.TermH != 7 {
+		t.Fatalf("%d wide, %d rows, want 55 and 7", m.sideRect().w, m.st.TermH)
+	}
+
+	st.Width, st.TermH = 40, 9
+	m.Update(stateMsg(st))
+
+	if m.sideRect().w != 40 || m.st.TermH != 9 {
+		t.Fatalf("%d wide, %d rows, want the daemon's 40 and 9", m.sideRect().w, m.st.TermH)
 	}
 }
 

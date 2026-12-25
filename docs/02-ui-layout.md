@@ -219,7 +219,7 @@ Nothing is saved; a wider screen undoes it.
 
 | Screen                             | What gives way                                                                      |
 | ---------------------------------- | ----------------------------------------------------------------------------------- |
-| main area under `minEditor` (40)   | the panel narrows                                                                   |
+| main area under `minEditor` (20)   | the panel narrows                                                                   |
 | under `narrowW` (80 columns)       | the panel leaves; with the keyboard in it, it lies over the main area (`m.narrow`)  |
 | groups that do not fit             | the focused one alone ([Editor groups](#editor-groups))                             |
 
