@@ -327,7 +327,7 @@ func TestScrollbarMarksDense(t *testing.T) {
 	loadDiff(m, pvDiff, opsDiff(2000, ops))
 
 	h, x, y0 := m.pvH(), m.mainX()+m.mainW()-1, m.mainY()
-	cells := m.pv.bar(m).marked(barState{}, func() []byte { k, _ := m.pv.barChanges(m); return k }(), diffMarks())
+	cells := m.pv.bar(m).marked(barState{}, barRuns(func() []byte { k, _ := m.pv.barChanges(m); return k }()), diffMarks())
 
 	var reds int
 
@@ -347,7 +347,7 @@ func TestScrollbarMarksDense(t *testing.T) {
 		ty, sh := b.thumb()
 		kinds, _ := m.pv.barChanges(m)
 
-		for i, c := range b.marked(barState{}, kinds, diffMarks())[ty : ty+sh] {
+		for i, c := range b.marked(barState{}, barRuns(kinds), diffMarks())[ty : ty+sh] {
 			if !strings.Contains(c, fgParams(pal.sliderBg)) && !strings.Contains(c, bgParams(pal.sliderBg)) {
 				t.Fatalf("top %d: slider cell %d hides the slider: %q", top, ty+i, c)
 			}
@@ -685,7 +685,7 @@ func TestMarkCell(t *testing.T) {
 	kinds[4200] = 2
 
 	b := vbar{5000, 30, 0}
-	cells := b.marked(barState{}, kinds, set)
+	cells := b.marked(barState{}, barRuns(kinds), set)
 
 	marked := 0
 
@@ -706,7 +706,7 @@ func TestMarkCell(t *testing.T) {
 	// On the slider, the mark's own color over the slider's.
 	kinds[4200], kinds[3] = 0, 3
 
-	if c := b.marked(barState{}, kinds, set)[0]; !strings.Contains(c, fgParams(pal.diffModMark)) || !strings.Contains(c, bgParams(pal.sliderBg)) {
+	if c := b.marked(barState{}, barRuns(kinds), set)[0]; !strings.Contains(c, fgParams(pal.diffModMark)) || !strings.Contains(c, bgParams(pal.sliderBg)) {
 		t.Fatalf("a mark on the slider: %q", c)
 	}
 }

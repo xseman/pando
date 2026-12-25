@@ -323,10 +323,10 @@ func TestAllocBudgets(t *testing.T) {
 		f      func()
 	}{
 		{"View, session", 180, func() { _ = session.View() }},
-		{"View, file", 275, func() { _ = file.View() }},
+		{"View, file", 70, func() { _ = file.View() }},
 		{"View, sessions in profiles", 45, func() { _ = profiles.View() }}, // a profile is worked out once, not per frame
 		{"hover", 40, func() { _ = session.term.linkAt(session, "s1", 70, 25) }},
-		{"typing in a large file", 2680, func() {
+		{"typing in a large file", 2400, func() {
 			large.Update(keyMsg("x"))
 			_ = large.View()
 			large.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})

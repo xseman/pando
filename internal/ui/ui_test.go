@@ -1364,8 +1364,8 @@ func TestPreviewClickSelect(t *testing.T) {
 		t.Fatalf("double click on punctuation = %q", got)
 	}
 
-	if !strings.Contains(m.pv.gutterText(1, true), fgParams(pal.lineNumberActive)) || !strings.Contains(m.pv.gutterText(0, true), fgParams(pal.lineNumber)) {
-		t.Fatalf("the cursor's line number is lit: %q, others gray: %q", m.pv.gutterText(1, true), m.pv.gutterText(0, true))
+	if !strings.Contains(m.pv.gutterText(1), fgParams(pal.lineNumberActive)) || !strings.Contains(m.pv.gutterText(0), fgParams(pal.lineNumber)) {
+		t.Fatalf("the cursor's line number is lit: %q, others gray: %q", m.pv.gutterText(1), m.pv.gutterText(0))
 	}
 
 	checkWidths(t, m)

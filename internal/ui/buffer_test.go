@@ -383,11 +383,11 @@ func TestWordHighlight(t *testing.T) {
 
 	m.pv.hl = m.pv.hlWord()
 	// "totals" is a longer word, so it does not count as an occurrence.
-	if spans := m.pv.wordSpans(m.pv.plain[2], 0, len(m.pv.plain[2])); len(spans) != 1 || spans[0] != [2]int{4, 9} {
+	if spans := m.pv.rowIn(vrow{line: 2, to: len(m.pv.plain[2])}, m.pvW()).spans; len(spans) != 1 || spans[0] != (cellSpan{4, 9, pal.wordHiBg}) {
 		t.Fatalf("spans on the declaration = %v", spans)
 	}
 
-	if spans := m.pv.wordSpans(m.pv.plain[4], 0, len(m.pv.plain[4])); len(spans) != 1 {
+	if spans := m.pv.rowIn(vrow{line: 4, to: len(m.pv.plain[4])}, m.pvW()).spans; len(spans) != 1 {
 		t.Fatalf("spans on the use = %v", spans)
 	}
 	// A selection replaces it, and a single letter is not worth painting.
@@ -600,15 +600,25 @@ func TestIndentGuides(t *testing.T) {
 	// guide in every cell: the row grows by a guide's bytes with each, where
 	// it once doubled and a line 47 cells in froze the window. 17 levels
 	// fail in megabytes, not in all the memory there is.
-	bar := [2]string{fg(pal.whitespace).Render("│"), fg(pal.indentGuide).Render("│")}
+	bar := fg(pal.whitespace).Render("│")
 
-	deep := paintGuides(blank(17)+"│", 17, 1, 0, bar, 0, 80, 0, 0)
+	var b brush
+
+	b.start()
+
+	b.pad(18)
+	b.put(17, "│", plain)
+
+	in := rowIn{rowKey: rowKey{lv: 17, unit: 1}}
+	in.drawGuides(&b, 0, 80, 0, 0)
+
+	deep := b.row(0)
 	if got := ansi.Strip(deep); got != " "+strings.Repeat("│", 17) {
 		t.Fatalf("17 guides a cell apart: %q", got)
 	}
 
-	if len(deep) > 17*len(bar[0])*4 {
-		t.Fatalf("17 guides take %d bytes, a guide %d", len(deep), len(bar[0]))
+	if len(deep) > 17*len(bar)*4 {
+		t.Fatalf("17 guides take %d bytes, a guide %d", len(deep), len(bar))
 	}
 
 	// A selection's dots between the guides stay one run of marks: a run a
@@ -619,8 +629,8 @@ func TestIndentGuides(t *testing.T) {
 	m.View()
 
 	z := m.pv.renderRow(vrow{line: 4, from: 0, to: len(m.pv.plain[4])}, m.pvW())
-	if n := strings.Count(ansi.Strip(z), "│"); n != 29 || len(z) > n*len(bar[0])*4 {
-		t.Fatalf("%d guides among the dots take %d bytes, a guide %d: %q", n, len(z), len(bar[0]), ansi.Strip(z))
+	if n := strings.Count(ansi.Strip(z), "│"); n != 29 || len(z) > n*len(bar)*4 {
+		t.Fatalf("%d guides among the dots take %d bytes, a guide %d: %q", n, len(z), len(bar), ansi.Strip(z))
 	}
 }
 
@@ -632,16 +642,9 @@ func TestRenderWhitespace(t *testing.T) {
 	shown := func() string {
 		t.Helper()
 
-		marks := m.pv.blankMarks(0, line, 0, len(line))
-		out := []rune(string(line))
+		row := ansi.Strip(m.pv.renderRow(vrow{line: 0, to: len(line)}, m.pvW()))
 
-		for j, mk := range marks {
-			if mk != "" {
-				out[j], _ = utf8.DecodeRuneInString(mk)
-			}
-		}
-
-		return string(out)
+		return string([]rune(row)[m.pv.gutter():][:len(line)])
 	}
 
 	if got := shown(); got != "    if a  b c " {
@@ -1218,4 +1221,9 @@ func FuzzColumns(f *testing.F) {
 			t.Fatalf("%d of %q is %d of the view, want %d", col, raw, at, want)
 		}
 	})
+}
+
+// renderRow is row vr of the text, w cells wide.
+func (p *preview) renderRow(vr vrow, w int) string {
+	return p.drawRow(vr, w, false).fit(w, "")
 }

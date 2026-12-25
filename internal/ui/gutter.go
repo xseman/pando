@@ -95,9 +95,11 @@ func (m *Model) noteGutter() tea.Cmd {
 	}
 
 	p.chgKey = key
-	path, base, head, lines := p.path, p.base, p.head, p.rawLines()
+	path, base, head, text := p.path, p.base, p.head, p.buf.lines
 
 	return func() tea.Msg {
+		lines := stringsOf(text) // here, off the update loop
+
 		cs := diffChanges(base, lines)
 		if head != nil { // the staged changes no unstaged one touches, VS Code's secondary quick diff
 			unstaged := slices.Clone(cs)
@@ -140,26 +142,21 @@ func (m *Model) overMark(x, y int) bool {
 	return m.showsPreview() && m.pv.numbered() && x == m.mainX() && m.pv.laneChange(m.pvW(), m.pvH(), 0, y-m.mainY()) >= 0
 }
 
-// changeMark is line's mark in the gutter's first column: a thin bar ▎ on
-// a line added or changed, its color telling which, ▾ where lines were
-// deleted after it (▴ before the first), on a line's first row; a staged
-// change's the same in VS Code's secondary shade; the change under the
-// pointer wider, ▌, or bold; none, a blank in st, else.
-func (p *preview) changeMark(line int, first bool, st style, none string) string {
-	if line >= len(p.chg) || p.chg[line] == 0 {
-		return none
-	}
-
-	k, shade := p.chg[line], func(c ink) ink { return c }
-	if k < 'a' { // staged: darker on a dark theme, lighter on a light one
+// changeMark is the mark of a line changed as k says in the gutter's first
+// column: a thin bar ▎ on a line added or changed, its color telling which,
+// ▾ where lines were deleted after it (▴ before the first), on a line's
+// first row; a staged change's the same in VS Code's secondary shade; the
+// change under the pointer (hot) wider, ▌, or bold; a blank in st else.
+func changeMark(k byte, first, hot bool, st style) string {
+	shade := func(c ink) ink { return c }
+	if k > 0 && k < 'a' { // staged: darker on a dark theme, lighter on a light one
 		k, shade = k-'A'+'a', func(c ink) ink {
 			return inkOf(ifElse(lookDark, lipgloss.Darken(c, 0.5), lipgloss.Lighten(c, 0.7)))
 		}
 	}
 
-	hot := p.markHot > 0 && p.changeAt(line) == p.markHot-1
-
 	switch {
+	case k == 0:
 	case k == 'a':
 		return st.Foreground(shade(pal.diffAddMark)).Render(ifElse(hot, "▌", "▎"))
 	case k == 'm':
@@ -168,7 +165,7 @@ func (p *preview) changeMark(line int, first bool, st style, none string) string
 		return st.Foreground(shade(pal.diffDelMark)).Bold(hot).Render(ifElse(k == 'd', "▾", "▴"))
 	}
 
-	return none
+	return st.Render(" ")
 }
 
 // stepChange is the change after (d 1) or before (d -1) line, around the

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -189,17 +190,6 @@ func fitFrom(s string, sw, w int, tail string) string {
 	b.WriteString(tail)
 
 	return b.String()
-}
-
-// headCells is ansi.Truncate(s, n, ""), its styles closed, reading s only as
-// far as the cut: Truncate reads on to the end, a line of a minified bundle
-// megabytes past what a row shows.
-func headCells(s string, n int) string {
-	if h := cutHead(s, n); len(h) < len(s) {
-		return h + "\x1b[m"
-	}
-
-	return s
 }
 
 // cutHead is the head of s at most n cells wide, cut between graphemes, its
@@ -859,37 +849,79 @@ func probMarks() markSet {
 	return markSet{[4]ink{0, pal.errc, pal.warn, pal.errc}, [4]int{0, 3, 1, 3}}
 }
 
-// marked are the bar's cells with marks on them, as VS Code's overview
-// ruler draws a diff's changes (diffMarks) or a file's problems
-// (probMarks). kinds holds each of the b.n rows' bits; a run of marked rows
-// is one mark of the kinds in it. Each cell is barSlots marks from top to
-// bottom, and row r lands on slot r*slots*h/n (slotOf), so no mark is too
-// short to show; where marks share a slot the higher rank shows. Off the
-// slider a cell is the block glyph and the two colors, of the track and its
-// marks, that draw its slots best (markCell); on the slider a mark is the
-// cell's left half in its own color, beside the slider.
-func (b vbar) marked(s barState, kinds []byte, set markSet) []string {
-	out := b.cells(s)
-	if !b.on() || len(kinds) != b.n {
-		return out
-	}
+// markRun is a run of rows from up to to, each marked, with the kinds in it.
+type markRun struct {
+	from, to int
+	kind     byte
+}
 
-	slot := make([]byte, barSlots*b.h)
-
-	for r := 0; r < len(kinds); {
+// barRuns are the runs of marked rows in kinds, a row's bits each.
+func barRuns(kinds []byte) (runs []markRun) {
+	for r := 0; r < len(kinds); r++ {
 		if kinds[r] == 0 {
-			r++
 			continue
 		}
 
-		from, k := r, byte(0)
+		run := markRun{from: r}
 		for ; r < len(kinds) && kinds[r] != 0; r++ {
-			k |= kinds[r]
+			run.kind |= kinds[r]
 		}
 
-		for i := from; i < r; i++ {
-			if at := &slot[b.slotOf(i)]; set.rank[k] > set.rank[*at] {
-				*at = k
+		run.to = r
+		runs = append(runs, run)
+	}
+
+	return runs
+}
+
+// marked are the bar's cells with marks on them, as VS Code's overview
+// ruler draws a diff's changes (diffMarks) or a file's problems
+// (probMarks).
+func (b vbar) marked(s barState, runs []markRun, set markSet) []string {
+	out := b.cells(s)
+	b.mark(out, s, runs, set)
+
+	return out
+}
+
+// mark puts marks on the bar's cells in out; a run of marked rows is one mark
+// of the kinds in it. Each cell is barSlots marks from top to bottom, and
+// row r lands on slot r*slots*h/n (slotOf), so no mark is too short to show;
+// where marks share a slot the higher rank shows. Off the slider a cell is
+// the block glyph and the two colors, of the track and its marks, that draw
+// its slots best (markCell); on the slider a mark is the cell's left half in
+// its own color, beside the slider.
+func (b vbar) mark(out []string, s barState, runs []markRun, set markSet) {
+	if !b.on() || len(runs) == 0 {
+		return
+	}
+
+	slot := make([]byte, barSlots*b.h)
+	put := func(i int, k byte) {
+		if set.rank[k] > set.rank[slot[i]] {
+			slot[i] = k
+		}
+	}
+
+	for _, run := range runs {
+		if b.n < len(slot) { // a row is taller than a slot and marks its first
+			for r := run.from; r < run.to; r++ {
+				put(b.slotOf(r), run.kind)
+			}
+
+			continue
+		}
+
+		// The rows over the view, in it and under it each take slots that
+		// follow one another.
+		for _, part := range [3][2]int{{0, b.top}, {b.top, b.top + b.h}, {b.top + b.h, b.n}} {
+			from, to := max(run.from, part[0]), min(run.to, part[1])
+			if from >= to {
+				continue
+			}
+
+			for i := b.slotOf(from); i <= b.slotOf(to-1); i++ {
+				put(i, run.kind)
 			}
 		}
 	}
@@ -917,8 +949,6 @@ func (b vbar) marked(s barState, kinds []byte, set markSet) []string {
 
 		out[i] = markCell(cell, set)
 	}
-
-	return out
 }
 
 // barSlots are the marks a scrollbar cell holds, top to bottom: the eighths
@@ -939,6 +969,37 @@ var barGlyphs = []struct {
 // from the cell altogether 100. Without a track color (the terminal theme)
 // the track is the terminal's own background and never a foreground.
 func markCell(cell [barSlots]byte, set markSet) string {
+	k := markedCell{cell: cell, set: set, track: pal.trackBg}
+
+	// Seven bits a slot never carry into each other: kinds are under four.
+	h := uint64(set.cols[1])<<32 ^ uint64(pal.trackBg)
+	for _, b := range cell {
+		h = h*4 + uint64(b)
+	}
+
+	at := &markedCells[h*0x9e3779b97f4a7c15>>55]
+	if c := at.Load(); c != nil && c.cell == k.cell && c.set == k.set && c.track == k.track {
+		return c.out
+	}
+
+	k.out = drawMarkCell(cell, set)
+	at.Store(&k)
+
+	return k.out
+}
+
+// markedCell is a cell markCell drew, over a track of color track.
+type markedCell struct {
+	cell  [barSlots]byte
+	set   markSet
+	track ink
+	out   string
+}
+
+// markedCells holds the cells drawn where they hash to, as sidesCache does.
+var markedCells [1 << 9]atomic.Pointer[markedCell]
+
+func drawMarkCell(cell [barSlots]byte, set markSet) string {
 	var have [4]bool
 	for _, k := range cell {
 		have[k] = true

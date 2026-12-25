@@ -292,8 +292,12 @@ func (p *preview) rawLines() []string {
 		return fileLines(p.path)
 	}
 
-	out := make([]string, len(p.buf.lines))
-	for i, l := range p.buf.lines {
+	return stringsOf(p.buf.lines)
+}
+
+func stringsOf(lines [][]rune) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
 		out[i] = string(l)
 	}
 

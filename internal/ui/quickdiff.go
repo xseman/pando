@@ -191,13 +191,9 @@ func (q *quickDiff) row(m *Model, k, w, y int) string {
 	}
 
 	bg, gw := diffBg(q.meta[i].kind), 2*q.numW+4
-	body := ansi.Cut(q.lines[i], 0, w-gw)
+	body := cutHead(q.lines[i], w-gw)
 
-	if pad := w - gw - ansi.StringWidth(body); pad > 0 {
-		body += plain.Background(bg).Render(blank(pad))
-	}
-
-	return diffGutter(q.meta[i], q.numW, bg) + body
+	return diffGutter(q.meta[i], q.numW, bg) + body + "\x1b[m" + plain.Background(bg).Render(blank(w-gw-strWidth(body)))
 }
 
 // step shows the change after (d 1) or before (d -1), around the ends, the

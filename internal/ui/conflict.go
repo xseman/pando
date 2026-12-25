@@ -49,6 +49,11 @@ func startsWith(l []rune, marker string) bool {
 	return len(l) >= len(marker) && l[0] == rune(marker[0]) && string(l[:len(marker)]) == marker
 }
 
+// conflictMark reports a line parseConflicts looks at.
+func conflictMark(l []rune) bool {
+	return startsWith(l, "<<<<<<<") || startsWith(l, "|||||||") || startsWith(l, "=======") || startsWith(l, ">>>>>>>")
+}
+
 // parseConflicts scans lines the way VS Code's MergeConflictParser does: a
 // second <<<<<<< inside a block stops the scan, ======= must be the whole
 // line, a >>>>>>> without a ======= drops its block.
@@ -70,7 +75,7 @@ func parseConflicts(lines [][]rune) []conflict {
 		case cur == nil:
 		case startsWith(l, "|||||||") && cur.split < 0:
 			cur.ancestors = append(cur.ancestors, i)
-		case string(l) == "=======" && cur.split < 0:
+		case len(l) == len("=======") && startsWith(l, "=======") && cur.split < 0:
 			cur.split = i
 		case startsWith(l, ">>>>>>>"):
 			if cur.split >= 0 {
@@ -95,6 +100,10 @@ func (p *preview) scanConflicts() {
 
 // conflictAt is the conflict holding line, or the one the cursor is in.
 func (p *preview) conflictAt(line int) (conflict, bool) {
+	if len(p.conf) == 0 { // asked several times a row
+		return conflict{}, false
+	}
+
 	i, _ := slices.BinarySearchFunc(p.conf, line, func(c conflict, line int) int { return cmp.Compare(c.end, line) })
 	if i < len(p.conf) && p.conf[i].contains(line) {
 		return p.conf[i], true
@@ -106,13 +115,22 @@ func (p *preview) conflictAt(line int) (conflict, bool) {
 // marker reports line a conflict's marker: <<<<<<<, |||||||, ======= or
 // >>>>>>>.
 func (p *preview) marker(line int) bool {
+	if len(p.conf) == 0 {
+		return false
+	}
+
 	c, ok := p.conflictAt(line)
+
 	return ok && (line == c.start || line == c.split || line == c.end || slices.Contains(c.ancestors, line))
 }
 
 // conflictBg is VS Code's merge decoration for line: header and content of
 // the current, common ancestor and incoming blocks; the splitter has none.
 func (p *preview) conflictBg(line int) ink {
+	if len(p.conf) == 0 { // the most rows by far
+		return 0
+	}
+
 	c, ok := p.conflictAt(line)
 	if !ok {
 		return 0
@@ -136,53 +154,85 @@ func (p *preview) conflictBg(line int) ink {
 	return pal.mergeCommonBg
 }
 
-// conflictSuffix is what a marker line shows after its text: "(Current
-// Change)" and the three actions on <<<<<<<, "(Incoming Change)" on >>>>>>>.
-// Where the line and all that do not fit in tw cells, the short labels go
-// without the note. x positions in acts count cells from the line's start.
-func (p *preview) conflictSuffix(line, tw int) (plain []rune, styled string, acts []rowAction) {
+// confNote is what a marker line shows after its text: "(Current Change)" and
+// the three actions on <<<<<<<, "(Incoming Change)" on >>>>>>>. Where the
+// line and all that do not fit, the short labels go without the note.
+type confNote byte
+
+const (
+	noteIncoming confNote = iota + 1
+	noteCurrent
+	noteShort
+)
+
+// conflictNote is line's, in tw cells; 0 for none.
+func (p *preview) conflictNote(line, tw int) confNote {
 	c, ok := p.conflictAt(line)
-	if !ok || (line != c.start && line != c.end) {
-		return nil, "", nil
+
+	switch {
+	case !ok || line != c.start && line != c.end:
+		return 0
+	case line == c.end:
+		return noteIncoming
+	case int(p.size(line).cells)+noteCurrent.width() > tw:
+		return noteShort
 	}
 
-	if line == c.end {
-		s := " (Incoming Change)"
-		return []rune(s), dim.Render(s), nil
+	return noteCurrent
+}
+
+// parts are the note's words, the actions' among them from the second on.
+func (n confNote) parts() (note string, labels []string) {
+	switch n {
+	case noteIncoming:
+		return " (Incoming Change)", nil
+	case noteCurrent:
+		return " (Current Change)  ", acceptLabels[:]
+	case noteShort:
 	}
 
-	note, labels := " (Current Change)  ", acceptLabels
-	if cellsOf(p.plain[line])+ansi.StringWidth(note+strings.Join(labels[:], " | ")) > tw {
-		note, labels = "  ", acceptShortLabels
-	}
+	return "  ", acceptShortLabels[:]
+}
 
-	var b, sb strings.Builder
-	b.WriteString(note)
-	sb.WriteString(dim.Render(note))
+func (n confNote) width() int {
+	note, labels := n.parts()
+	return ansi.StringWidth(note + strings.Join(labels, " | "))
+}
 
-	link := fg(pal.headerAccent)
-	x := cellsOf(p.plain[line]) + ansi.StringWidth(note)
+func (n confNote) draw() string {
+	note, labels := n.parts()
 
+	links := make([]string, len(labels))
 	for i, label := range labels {
-		if i > 0 {
-			b.WriteString(" | ")
-			sb.WriteString(dim.Render(" | "))
+		links[i] = fg(pal.headerAccent).Render(label)
+	}
 
-			x += 3
-		}
+	return dim.Render(note) + strings.Join(links, dim.Render(" | "))
+}
 
-		which := i
+// conflictActs are the actions after a <<<<<<< line's text in tw cells, x
+// counted from the line's start; nil for any other line.
+func (p *preview) conflictActs(line, tw int) (acts []rowAction) {
+	c, _ := p.conflictAt(line)
+	n := p.conflictNote(line, tw)
 
+	if n == 0 || n == noteIncoming {
+		return nil
+	}
+
+	note, labels := n.parts()
+	x := int(p.size(line).cells) + ansi.StringWidth(note)
+
+	for which, label := range labels {
+		w := ansi.StringWidth(label)
 		acts = append(acts, rowAction{
-			g: glyph{"", label, label}, x: x, w: ansi.StringWidth(label),
+			g: glyph{"", label, label}, x: x, w: w,
 			run: func(m *Model) tea.Cmd { return m.pv.acceptConflict(m, c, which) },
 		})
-		b.WriteString(label)
-		sb.WriteString(link.Render(label))
-		x += ansi.StringWidth(label)
+		x += w + 3
 	}
 
-	return []rune(b.String()), sb.String(), acts
+	return acts
 }
 
 // conflictClick runs the action under a click on a <<<<<<< line, if any.
@@ -197,14 +247,14 @@ func (p *preview) conflictClick(m *Model, w, x, y int) (tea.Cmd, bool) {
 		return nil, false
 	}
 
-	_, _, acts := p.conflictSuffix(vr.line, w-1-p.gutter()) // as drawn: the scrollbar has the last column
+	acts := p.conflictActs(vr.line, w-1-p.gutter()) // as drawn: the scrollbar has the last column
 	if acts == nil || vr.to != len(p.plain[vr.line]) {
 		return nil, false
 	}
 
 	cx := x - p.gutter()
 	if p.wrap {
-		cx += cellsOf(p.plain[vr.line][:vr.from])
+		cx += vr.off
 	} else {
 		cx += p.left
 	}

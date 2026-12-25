@@ -120,11 +120,6 @@ func (b *buffer) line(i int) []rune {
 	return b.lines[i]
 }
 
-// shown is line i as the view shows it.
-func (b *buffer) shown(i int) string {
-	return expandTabs(strings.ReplaceAll(string(b.line(i)), "\r", ""))
-}
-
 // clamp keeps a position inside the text.
 func (b *buffer) clamp(p pos) pos {
 	p.line = max(min(p.line, len(b.lines)-1), 0)
@@ -180,9 +175,7 @@ func (b *buffer) replace(a, z pos, text string) pos {
 
 	mid[0] = append(append([]rune{}, head...), mid[0]...)
 	mid[len(mid)-1] = append(mid[len(mid)-1], tail...)
-	rest := b.lines[z.line+1:] // still the old array: the splice below reallocates
-	b.lines = append(b.lines[:a.line:a.line], mid...)
-	b.lines = append(b.lines, rest...)
+	b.lines = slices.Concat(b.lines[:a.line], mid, b.lines[z.line+1:]) // never in place: a load may be reading them
 
 	return end
 }
@@ -226,13 +219,39 @@ func (b *buffer) step(from, to *[]edit) (pos, bool) {
 	prev := b.textIn(e.a, e.z)
 	end := b.replace(e.a, e.z, e.text)
 	*to = append(*to, edit{a: e.a, z: end, text: prev, cur: e.cur})
-	b.dirty, b.typing = b.draft || b.text() != b.saved, false
+	b.dirty, b.typing = b.draft || !b.unchanged(), false
 
 	if e.text == "" { // the change was an insert: come back to where it started
 		return e.a, true
 	}
 
 	return end, true
+}
+
+// unchanged reports the text to be the one last read or saved.
+func (b *buffer) unchanged() bool {
+	rest := b.saved
+
+	for i, l := range b.lines {
+		if i > 0 {
+			if rest == "" || rest[0] != '\n' {
+				return false
+			}
+
+			rest = rest[1:]
+		}
+
+		for _, r := range l {
+			c, n := utf8.DecodeRuneInString(rest)
+			if n == 0 || c != r {
+				return false
+			}
+
+			rest = rest[n:]
+		}
+	}
+
+	return rest == ""
 }
 
 // save writes the buffer, keeping the file's mode; it refuses when the file
@@ -304,7 +323,7 @@ func (p *preview) rawPos(c pos) pos {
 		return c
 	}
 
-	return pos{c.line, docCol(string(p.buf.line(c.line)), c.col)}
+	return pos{c.line, bufCol(p.buf.line(c.line), c.col)}
 }
 
 // dispPos is rawPos backwards.
@@ -313,7 +332,7 @@ func (p *preview) dispPos(c pos) pos {
 		return c
 	}
 
-	return pos{c.line, displayCol(string(p.buf.line(c.line)), c.col)}
+	return pos{c.line, shownCol(p.buf.line(c.line), c.col)}
 }
 
 // unsaved is the editor's text when it differs from the file, "" otherwise.
@@ -339,15 +358,87 @@ func (p *preview) refresh(from, oldTo, newTo int) {
 	plain := make([][]rune, 0, max(newTo-from, 0))
 
 	for i := from; i < newTo; i++ {
-		l := p.buf.shown(i)
-		shown, plain = append(shown, l), append(plain, []rune(l))
+		l := shownRunes(p.buf.line(i))
+		shown, plain = append(shown, string(l)), append(plain, l)
 	}
 
 	oldTo = max(min(oldTo, len(p.lines)), from)
 	p.code.edit(from, oldTo, shown)
-	p.plain = slices.Concat(p.plain[:from], plain, p.plain[oldTo:])
-	p.raw = ""
-	p.recolored()
+	p.replain(from, oldTo, plain)
+	p.raw, p.lines = "", p.code.styled
+	p.src, p.srcPlain, p.mdLines, p.mdShown = p.lines, p.plain, nil, 0
+}
+
+// shownRunes is a buffer's line as the view shows it: itself unless it has
+// tabs.
+func shownRunes(l []rune) []rune {
+	if !slices.Contains(l, '\t') && !slices.Contains(l, '\r') {
+		return l
+	}
+
+	return []rune(expandTabs(strings.ReplaceAll(string(l), "\r", "")))
+}
+
+// replain puts plain in place of the text's lines [from, oldTo) and carries
+// over what was worked out from the lines that stay: their sizes and rows, and
+// the guides, the folds, the conflicts and find's matches among them.
+func (p *preview) replain(from, oldTo int, plain [][]rune) {
+	was, newTo := p.plain, from+len(plain)
+	gone, old := was[from:oldTo], make([]lineSize, 0, oldTo-from)
+
+	for i := from; i < oldTo; i++ {
+		old = append(old, p.size(i))
+	}
+
+	p.plain = slices.Concat(was[:from], plain, was[oldTo:])
+	p.numW = len(strconv.Itoa(len(p.plain)))
+	p.sizes = slices.Replace(p.sizes[:len(was)], from, oldTo, make([]lineSize, len(plain))...)
+
+	if sameLines(p.sizesOf, was) { // the loop below measures the rest
+		p.sizesOf = p.plain
+	}
+
+	sameLevel, widest := len(old) == len(plain), 0
+
+	for i := range plain {
+		size := p.size(from + i)
+		widest = max(widest, int(size.cells))
+		sameLevel = sameLevel && size.indent == old[i].indent && size.blank == old[i].blank
+	}
+
+	if sameLevel { // the guides and the folds read nothing but the indentation
+		if sameLines(p.guideOf, was) {
+			p.guideOf = p.plain
+		}
+
+		if sameLines(p.fold.of, was) {
+			p.fold.of = p.plain
+		}
+	}
+
+	// Lines that take the rows they took, none hidden, move nothing else.
+	moves := len(old) != len(plain) || len(p.fold.shut) > 0 || len(p.lineRow) != len(p.plain) || p.vis == nil ||
+		!p.visKey.wrap && (widest > p.wide || slices.ContainsFunc(old, func(s lineSize) bool { return int(s.cells) == p.wide && widest < p.wide }))
+
+	for i := from; i < newTo && !moves; i++ {
+		at := p.lineRow[i]
+		rows := p.lineRows(nil, i, p.visKey.tw)
+		end := at + len(rows)
+
+		if moves = end > len(p.vis) || p.vis[end-1].line != i || end < len(p.vis) && p.vis[end].line == i; !moves {
+			copy(p.vis[at:], rows)
+		}
+	}
+
+	if moves {
+		p.visKey = rowsKey{}
+	}
+
+	if len(p.conf) > 0 || slices.ContainsFunc(gone, conflictMark) || slices.ContainsFunc(plain, conflictMark) {
+		p.scanConflicts()
+	}
+
+	p.rehitLines(from, oldTo, newTo)
 }
 
 // refreshAll takes the whole buffer again, after an undo, a draft, another
@@ -360,7 +451,7 @@ func (p *preview) refreshAll() {
 	} else {
 		shown := make([]string, len(p.buf.lines))
 		for i := range shown {
-			shown[i] = p.buf.shown(i)
+			shown[i] = string(shownRunes(p.buf.line(i)))
 		}
 
 		if p.code != nil && p.code.path == p.path {

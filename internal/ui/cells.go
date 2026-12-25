@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"math"
+	"slices"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -86,24 +89,159 @@ func charEnd(line []rune, i int) int {
 
 // cellsOf is how wide line is drawn.
 func cellsOf(line []rune) int {
-	at := 0
-
-	for i := 0; i < len(line); {
-		n, c := charAt(line, i)
-		i, at = i+n, at+c
-	}
+	_, at := colAtCell(line, math.MaxInt)
 
 	return at
 }
 
-// colAtCell is the column of the first character of line that starts at cell
-// x or after it, its length past the end.
-func colAtCell(line []rune, x int) int {
-	i, at := 0, 0
-	for i < len(line) && at < x {
-		n, c := charAt(line, i)
-		i, at = i+n, at+c
+// lineSize is what the screen rows and the indent guides need of a line: it is
+// measured once, not in every layout after an edit elsewhere.
+type lineSize struct {
+	text   *rune // the line it measures, by its first rune's address, which an edit changes
+	n      int32 // its runes
+	cells  int32
+	indent int32 // its leading blanks, -1 when it has nothing else
+	flat   bool  // every rune is a character of one cell: its columns are its cells
+	lone   bool  // every rune is a character of its own, as wide to wcwidth
+	blank  bool  // whitespace alone, of any kind
+	marks  []cellMark
+}
+
+// cellMark is a character of a line that is not flat, one every markEvery
+// cells: a megabyte in one line is not counted from its start for each row.
+type cellMark struct{ col, cells int }
+
+const markEvery = 512
+
+func sizeOf(line []rune) lineSize {
+	s := lineSize{n: int32(len(line)), indent: -1, flat: true, lone: true, blank: true}
+	if len(line) == 0 {
+		return s
 	}
 
-	return i
+	s.text = &line[0]
+
+	for i, r := range line {
+		if s.indent < 0 && r != ' ' {
+			s.indent = int32(i)
+		}
+
+		s.blank = s.blank && unicode.IsSpace(r)
+		cells := loneCells(r)
+		s.flat, s.lone = s.flat && cells == 1, s.lone && cells > 0
+	}
+
+	s.cells = s.n
+	if s.flat {
+		return s
+	}
+
+	col, at := 0, 0
+	for col < len(line) {
+		n, cells := colAtCell(line[col:], markEvery)
+		if col, at = col+n, at+cells; col < len(line) {
+			s.marks = append(s.marks, cellMark{col, at})
+		}
+	}
+
+	s.cells = int32(at)
+
+	return s
+}
+
+// size is line i's, from sizes while they hold its text.
+func (p *preview) size(i int) lineSize {
+	if len(p.sizes) != len(p.plain) {
+		p.sizes = make([]lineSize, len(p.plain))
+	}
+
+	l := p.plain[i]
+	if s := p.sizes[i]; int(s.n) != len(l) || len(l) > 0 && s.text != &l[0] || !s.known() {
+		p.sizes[i] = sizeOf(l)
+	}
+
+	return p.sizes[i]
+}
+
+// measured is the size of every line.
+func (p *preview) measured() []lineSize {
+	if sameLines(p.sizesOf, p.plain) && len(p.sizes) == len(p.plain) {
+		return p.sizes
+	}
+
+	for i := range p.plain {
+		p.size(i)
+	}
+
+	p.sizesOf = p.plain
+
+	return p.sizes
+}
+
+// known tells a measured line from the zero value; an empty line is blank.
+func (s lineSize) known() bool { return s.n > 0 || s.blank }
+
+// cellsTo is the cells of line i before column col.
+func (p *preview) cellsTo(i, col int) int {
+	s := p.size(i)
+	if s.flat {
+		return min(col, len(p.plain[i]))
+	}
+
+	k, _ := slices.BinarySearchFunc(s.marks, col+1, func(m cellMark, col int) int { return m.col - col })
+	from := markBefore(s.marks, k)
+
+	return from.cells + cellsOf(p.plain[i][from.col:col])
+}
+
+// markBefore is the mark before the k-th, the line's start before the first.
+func markBefore(marks []cellMark, k int) cellMark {
+	if k == 0 {
+		return cellMark{}
+	}
+
+	return marks[k-1]
+}
+
+// markAt is the last mark at cell x or before it.
+func (s lineSize) markAt(x int) cellMark {
+	k, _ := slices.BinarySearchFunc(s.marks, x+1, func(m cellMark, x int) int { return m.cells - x })
+
+	return markBefore(s.marks, k)
+}
+
+// colAtCell is the package's colAtCell on a line with these marks.
+func (s lineSize) colAtCell(line []rune, x int) (col, at int) {
+	from := s.markAt(x)
+	col, at = colAtCell(line[from.col:], x-from.cells)
+
+	return from.col + col, from.cells + at
+}
+
+// colAtCell is the column of the first character of line that starts at cell
+// x or after it, its length past the end, and the cell it starts at.
+func colAtCell(line []rune, x int) (col, at int) {
+	lone := 0
+	if len(line) > 0 {
+		lone = loneCells(line[0])
+	}
+
+	for col < len(line) && at < x {
+		next := 1
+		if col+1 < len(line) {
+			next = loneCells(line[col+1])
+		}
+
+		if lone > 0 && next > 0 { // charAt's first case, each rune looked up once
+			col, at, lone = col+1, at+lone, next
+			continue
+		}
+
+		n, c := charAt(line, col)
+		if col, at = col+n, at+c; col < len(line) {
+			lone = loneCells(line[col])
+		}
+	}
+
+	return col, at
 }

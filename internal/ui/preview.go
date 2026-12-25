@@ -83,10 +83,10 @@ const (
 // sit past the line end to keep the column across short lines.
 type pos struct{ line, col int }
 
-// vrow is one screen row: runes [from, to) of a line.
+// vrow is one screen row: runes [from, to) of a line, off cells into it.
 type vrow struct {
-	line, from, to int
-	note           string // a row of a note under the line, in place of its text
+	line, from, to, off int
+	note                string // a row of a note under the line, in place of its text
 }
 
 // The kinds a preview can show. The zero value, "", is no preview at all;
@@ -143,8 +143,10 @@ type preview struct {
 	shut   map[fileKey]bool // those folded under their headings
 	// probs are the errors and warnings on each row, set as view draws; disk
 	// is a working-tree diff's file as on disk, which their columns count in.
-	probs map[int][]probSpan
-	disk  []string
+	probs   map[int][]probSpan
+	disk    []string
+	probsAt problemsKey // what probs were worked out for
+	marks   barMarks    // the marks on the scrollbar
 	// probTip is the problem under the pointer, its tip shown while the
 	// pointer stays on the screen cell where it found it.
 	probTip *tipAt
@@ -152,12 +154,26 @@ type preview struct {
 	// guideOf is the text guide's levels were counted in: a frame over the
 	// same lines (an edit makes new ones) counts them again only for the
 	// cursor's active guide.
-	guideOf  [][]rune
-	guideTab int // the tab_size its unit fell back on
+	guideOf   [][]rune
+	guideTab  int // the tab_size its unit fell back on
+	guideLine int // the cursor's line its active guide is around
 	// rowsNow are the rows drawn in this frame, rowsWas in the last, top to
 	// bottom: a row drawn from what it was drawn from there takes that row
-	// (renderRow).
-	rowsNow, rowsWas []rowDrawn
+	// (drawRow).
+	rowsNow, rowsWas []*rowDrawn
+	rowAt            int // in rowsWas, where the next row is looked for first
+	// shown are the last frame's rows as they stood on screen from row shownTop
+	// of the text, nil for one that is no text, and shownOf all they were drawn
+	// from but shownHl, the word under the cursor, and the cursor's own line.
+	shown     []*rowDrawn
+	shownTop  int
+	shownOf   rowsState
+	shownHl   []rune
+	shownLine int
+	spans     []cellSpan // room for the highlights of the row being looked for
+	halves    memo[splitKey, string]
+	sides     memo[sideKey, string]
+	brush     brush
 	// base is a file's staged text, which its gutter marks the lines against
 	// (chg, for the text chgKey names), VS Code's quick diff; nil for none.
 	// head is its committed text when that differs, its staged changes then
@@ -176,8 +192,10 @@ type preview struct {
 	ahead      []tea.Msg // keys and pastes that came while the file loads (typeAhead)
 	read       readStamp // what its last load read, to skip a reload that would read the same
 	wrap       bool
-	top        int    // first visible screen row
-	hl         []rune // the word under the cursor, painted wherever else it stands
+	top        int     // first visible screen row
+	hl         []rune  // the word under the cursor, painted wherever else it stands
+	hlAt       wordKey // the word last looked for elsewhere, and whether it stands there
+	hlElse     bool
 	comp       completion
 	hov        hover   // the language server's hover, by the pointer or under the cursor
 	sig        sigHelp // the parameter hints of the call being typed
@@ -205,13 +223,18 @@ type preview struct {
 	revs                          []git.Revision // rev: the file's history, newest first
 	revIdx                        int            // rev: the revision shown
 	vis                           []vrow
-	visKey                        string
-	lineRow                       []int   // first screen row of each line
-	buf                           *buffer // the editable text of a file; nil for diffs and revisions
-	trunc                         bool    // read-only: too big to load whole, or not UTF-8, which a save would not write back as it was
-	ind                           indent  // the file's own indentation: .editorconfig, its lines
-	find                          filter  // ⌃f box over the file; hits are selected one at a time
+	visKey                        rowsKey
+	visGen                        int        // counts the times rows laid the text out
+	lineRow                       []int      // first screen row of each line
+	sizes                         []lineSize // of plain's lines (size)
+	sizesOf                       [][]rune   // the text all of them are known to hold for
+	buf                           *buffer    // the editable text of a file; nil for diffs and revisions
+	trunc                         bool       // read-only: too big to load whole, or not UTF-8, which a save would not write back as it was
+	ind                           indent     // the file's own indentation: .editorconfig, its lines
+	find                          filter     // ⌃f box over the file; hits are selected one at a time
 	hits                          []findHit
+	hitsOf                        searchOpts // the query they are of
+	finds                         finder
 	hit                           int
 	findFrom                      pos        // where the search started, so typing keeps matching forward
 	findCase, findWord, findRegex bool       // the find widget's toggles
@@ -1861,66 +1884,88 @@ func (p *preview) rowBg(line int) ink {
 	return p.conflictBg(line)
 }
 
-func (p *preview) gutterText(line int, first bool) string {
-	gw, bg := p.gutter(), p.rowBg(line)
+// gutterText is line's column of numbers, on its first screen row.
+func (p *preview) gutterText(line int) string { return p.gutterOf(line, true).draw() }
 
-	if bg == 0 && p.lineHi(line) {
-		bg = pal.lineHiBg
+// rowGutter is everything a row's column of numbers is drawn from, so that a
+// row whose number alone changed keeps its text.
+type rowGutter struct {
+	w, numW int // the column's cells, those of a number
+	line    int
+	first   bool
+	diff    bool
+	meta    lineMeta // the diff row's
+	fg, bg  ink      // the number's color, none for plain; the row's background
+	tint    ink      // the background of the row's text
+	chg     byte     // the change mark's kind, 0 for none, and the pointer on it
+	hot     bool
+	fold    string // ▸ on a folded block, ▾ on one that folds while the pointer is over the gutter
+	gen     int    // lookGen
+}
+
+func (p *preview) gutterOf(line int, first bool) rowGutter {
+	tint := p.rowBg(line)
+
+	g := rowGutter{w: p.gutter(), numW: p.numW, first: first, bg: tint, tint: tint, gen: lookGen}
+	if g.w == 0 {
+		return g
 	}
 
-	if gw == 0 {
+	if p.meta != nil {
+		g.diff, g.meta = true, p.meta[line]
+		return g
+	}
+
+	if g.bg == 0 && p.lineHi(line) {
+		g.bg = pal.lineHiBg
+	}
+
+	g.fg = ifElse(line == p.cur.line, pal.lineNumberActive, pal.lineNumber) // VS Code's editorLineNumber colors, the cursor's line lit
+
+	if line < len(p.chg) && p.chg[line] != 0 {
+		g.chg, g.hot = p.chg[line], p.markHot > 0 && p.changeAt(line) == p.markHot-1
+	}
+
+	if first {
+		g.line, g.fold = line, p.foldMark(line)
+	}
+
+	return g
+}
+
+func (g rowGutter) draw() string {
+	if g.w == 0 {
 		return ""
 	}
 
-	k := numKey{diff: p.meta != nil, bg: bg}
-	if !k.diff { // VS Code's editorLineNumber colors, the cursor's line lit
-		k.fg = ifElse(line == p.cur.line, pal.lineNumberActive, pal.lineNumber)
-	}
-
-	var st style // a change mark's, built only for a row that has one
-	if line < len(p.chg) && p.chg[line] != 0 {
-		st = k.style()
-	}
-
-	pre, suf := k.style().sides()
-
-	// A file's change mark leads, in the margin before the numbers (numPad).
-	switch sp := pre + " " + suf; {
-	case !first && p.meta == nil: // a wrapped line's later rows keep its bar
-		return p.changeMark(line, false, st, sp) + pre + blank(gw-numPad) + suf
-	case !first:
-		return pre + blank(gw) + suf
-	case p.meta == nil:
-		num := strconv.Itoa(line + 1) // %*d, without fmt on every row of every frame
-		return p.changeMark(line, true, st, sp) + pre + blank(p.numW-len(num)) + num + " " + suf + p.foldMark(line, pre, suf, sp) + sp
-	}
-
-	return diffGutter(p.meta[line], p.numW, bg)
-}
-
-// numKey is what a gutter's number is drawn in: dim in a diff, else the
-// line number color fg (nil: plain), on bg.
-type numKey struct {
-	diff   bool
-	fg, bg ink
-}
-
-func (k numKey) style() style {
 	st := dim
+	if !g.diff {
+		st = plain.Foreground(g.fg)
+	}
+
+	st = st.Background(g.bg)
 
 	switch {
-	case k.diff:
-	case k.fg == 0:
-		st = plain
-	default:
-		st = fg(k.fg)
+	case g.diff && g.first:
+		return diffGutter(g.meta, g.numW, g.bg)
+	case g.diff:
+		return st.Render(blank(g.w))
 	}
 
-	if k.bg != 0 {
-		st = st.Background(k.bg)
+	// A file's change mark leads, in the margin before the numbers (numPad).
+	mark, lead := "", numPad
+	if g.chg != 0 {
+		mark, lead = changeMark(g.chg, g.first, g.hot, st), 0
 	}
 
-	return st
+	if !g.first { // a wrapped line's later rows keep its bar
+		return mark + st.Render(blank(lead+g.w-numPad))
+	}
+
+	num := strconv.Itoa(g.line + 1) // %*d, without fmt on every row
+	pre, suf := st.sides()
+
+	return mark + pre + blank(lead+g.numW-len(num)) + num + " " + cmp.Or(g.fold, " ") + " " + suf
 }
 
 // tokenizable is lines with each one past maxTokenize blanked: such a line
@@ -1942,74 +1987,98 @@ func tokenizable(lines []string) []string {
 	return out
 }
 
-// cutRow is the styled text of a line's runes lo to hi, off cells into it,
-// its styles closed: the runes themselves for a line that has no styles, as a
-// line too long to color has none.
-func cutRow(styled string, line []rune, lo, hi, off int) string {
-	if !strings.Contains(styled, "\x1b") && utf8.RuneCountInString(styled) == len(line) {
-		return string(line[lo:hi])
-	}
-
-	return ansi.TruncateLeft(headCells(styled, off+cellsOf(line[lo:hi])), off, "")
+// rowsKey is what the screen rows are laid out from beside the text and its
+// notes; the zero value stands for none, as a change to those leaves it.
+type rowsKey struct {
+	ok, wrap bool
+	tw       int // the text's width while it wraps
+	zone, zh int // the line the quick diff's rows go under, -1 for none, and how many
+	gen      int // fold.gen
 }
 
 // rows maps lines to screen rows for a main area w cells wide.
 func (p *preview) rows(w int) []vrow {
 	tw := max(w-p.gutter(), 1)
 
-	zone, zh := -1, 0 // the quick diff's rows go under this line
+	key := rowsKey{ok: true, tw: tw * b2i(p.wrap), wrap: p.wrap, zone: -1, gen: p.fold.gen} // the width breaks only wrapped lines
 	if p.qd != nil {
-		zone, zh = p.zoneLine(), p.qd.h
+		key.zone, key.zh = p.zoneLine(), p.qd.h
 	}
 
-	key := fmt.Sprint(tw*b2i(p.wrap), p.wrap, zone, zh, p.fold.gen) // the width breaks only wrapped lines
 	if p.vis != nil && p.visKey == key {
 		return p.vis
 	}
 
-	p.vis, p.visKey, p.lineRow, p.wide = p.vis[:0], key, make([]int, len(p.plain)), 0
-	noted := p.noted()
+	if len(p.lineRow) != len(p.plain) {
+		p.lineRow = make([]int, len(p.plain))
+	}
 
-	for i := 0; i < len(p.plain); i++ {
-		l := p.plain[i]
+	p.vis, p.visKey, p.wide = p.vis[:0], key, 0
+	p.visGen++
+	noted, hidden := p.noted(), -1
+
+	for i, size := range p.measured() {
+		if i <= hidden {
+			continue
+		}
+
 		p.lineRow[i] = len(p.vis)
-		from, cells := 0, 0
-
 		if !p.wrap {
-			p.wide = max(p.wide, cellsOf(l))
-		} else if !p.heading(i) {
-			for j := 0; j < len(l); {
-				n, c := charAt(l, j)
-				if cells+c > tw && j > from {
-					p.vis = append(p.vis, vrow{line: i, from: from, to: j})
-					from, cells = j, 0
-				}
+			p.wide = max(p.wide, int(size.cells))
+		}
 
-				j, cells = j+n, cells+c
+		p.vis = p.lineRows(p.vis, i, key.tw)
+
+		if len(noted) > 0 {
+			for _, s := range noted[i] {
+				p.vis = append(p.vis, vrow{line: i, from: len(p.plain[i]), to: len(p.plain[i]), note: s})
 			}
 		}
 
-		p.vis = append(p.vis, vrow{line: i, from: from, to: len(l)})
-		for _, s := range noted[i] {
-			p.vis = append(p.vis, vrow{line: i, from: len(l), to: len(l), note: s})
-		}
-
-		if i == zone {
-			for k := range zh {
+		if i == key.zone {
+			for k := range key.zh {
 				p.vis = append(p.vis, vrow{line: -1, from: k})
 			}
 		}
 
-		if e := p.shutEnd(i); e > i { // a folded block: its lines take its header's row
-			for j := i + 1; j <= e; j++ {
+		if len(p.fold.shut) > 0 { // a folded block: its lines take its header's row
+			hidden = p.shutEnd(i)
+			for j := i + 1; j <= hidden; j++ {
 				p.lineRow[j] = p.lineRow[i]
 			}
-
-			i = e
 		}
 	}
 
 	return p.vis
+}
+
+// lineRows adds to rows those of line i, wrapped at tw cells, 0 for one row.
+func (p *preview) lineRows(rows []vrow, i, tw int) []vrow {
+	l, size := p.plain[i], p.size(i)
+	from, off := 0, 0
+
+	switch {
+	case tw == 0 || int(size.cells) <= tw || p.heading(i):
+	case size.flat:
+		for ; from+tw < len(l); from += tw {
+			rows = append(rows, vrow{line: i, from: from, to: from + tw, off: from})
+		}
+
+		off = from
+
+	default:
+		for j, cells := 0, 0; j < len(l); {
+			n, c := charAt(l, j)
+			if cells+c > tw && j > from {
+				rows = append(rows, vrow{line: i, from: from, to: j, off: off})
+				from, off, cells = j, off+cells, 0
+			}
+
+			j, cells = j+n, cells+c
+		}
+	}
+
+	return append(rows, vrow{line: i, from: from, to: len(l), off: off})
 }
 
 func (p *preview) cursorRow(w int) int {
@@ -2032,7 +2101,7 @@ func (p *preview) colX(vr vrow, col int) int {
 		return cellsOf(p.plain[vr.line][vr.from:col])
 	}
 
-	return cellsOf(p.plain[vr.line][:col]) - p.left
+	return p.cellsTo(vr.line, col) - p.left
 }
 
 // follow scrolls so the cursor stays on screen.
@@ -2053,7 +2122,7 @@ func (p *preview) follow(w, h int) {
 	if !p.wrap {
 		c, tw := p.at(), max(w-p.gutter(), 1)
 
-		x := cellsOf(p.plain[c.line][:c.col])
+		x := p.cellsTo(c.line, c.col)
 		if x < p.left {
 			p.left = x
 		} else if x >= p.left+tw {
@@ -2097,9 +2166,15 @@ func (p *preview) posAt(w, x, y int) pos {
 		return pos{p.zoneLine(), len(p.plain[p.zoneLine()])}
 	}
 
-	line, col, acc, cx := p.plain[vr.line], vr.from, 0, max(x-p.gutter(), 0)
+	size, line, col, acc, cx := p.size(vr.line), p.plain[vr.line], vr.from, 0, max(x-p.gutter(), 0)
 	if !p.wrap {
-		col, cx = 0, cx+p.left
+		cx += p.left
+		mark := size.markAt(cx)
+		col, acc = mark.col, mark.cells
+	}
+
+	if size.flat {
+		return pos{vr.line, min(col+cx, vr.to)}
 	}
 
 	for col < vr.to {
@@ -2315,11 +2390,23 @@ func (p *preview) hlWord() []rune {
 	}
 
 	w := p.plain[c.line][a:b]
-	if !p.standsElsewhere(w, c.line, a) {
+	if key := (wordKey{first(p.plain), len(p.plain), pos{c.line, a}, b}); key != p.hlAt {
+		p.hlAt, p.hlElse = key, p.standsElsewhere(w, c.line, a)
+	}
+
+	if !p.hlElse {
 		return nil
 	}
 
 	return w
+}
+
+// wordKey is a word of the text, from at up to column to of its line.
+type wordKey struct {
+	text  *[]rune // the text, by its first line's address: an edit puts new lines in
+	lines int
+	at    pos
+	to    int
 }
 
 // standsElsewhere reports word standing as a whole word somewhere other than
@@ -2348,18 +2435,18 @@ func (p *preview) standsElsewhere(word []rune, line, col int) bool {
 	return false
 }
 
-// wordSpans is where p.hl stands on line's runes lo to hi, as cell ranges
-// from lo; a match the window's edge cuts shows its part inside it.
-func (p *preview) wordSpans(line []rune, lo, hi int) [][2]int {
+// wordSpans adds to spans where p.hl stands on the row's runes lo to hi, as
+// cells from lo; a match the window's edge cuts shows its part inside it.
+func (p *preview) wordSpans(spans []cellSpan, in *rowIn, lo, hi int) []cellSpan {
 	if len(p.hl) == 0 {
-		return nil
+		return spans
 	}
 
-	var spans [][2]int
-
+	line := in.full
 	at, c := lo, 0 // c is the cells of line[lo:at], counted on as the scan moves: a minified line holds thousands of matches
+
 	for i := max(lo-len(p.hl)+1, 0); i < hi && i+len(p.hl) <= len(line); i++ {
-		if !slices.Equal(line[i:i+len(p.hl)], p.hl) {
+		if line[i] != p.hl[0] || !slices.Equal(line[i:i+len(p.hl)], p.hl) {
 			continue
 		}
 
@@ -2369,9 +2456,9 @@ func (p *preview) wordSpans(line []rune, lo, hi int) [][2]int {
 		}
 
 		a, z := max(charStart(line, i), lo), min(charEnd(line, j), hi)
-		c += cellsOf(line[at:a])
-		w := cellsOf(line[a:z])
-		spans = append(spans, [2]int{c, c + w})
+		c += in.cells(at, a)
+		w := in.cells(a, z)
+		spans = append(spans, cellSpan{c, c + w, pal.wordHiBg})
 		at, c, i = z, c+w, j-1
 	}
 
@@ -2383,65 +2470,12 @@ func (p *preview) wordSpans(line []rune, lo, hi int) [][2]int {
 // it takes.
 const spaceMark, tabMark = "·", "→"
 
-// blankMarks is what the selection draws over runes lo to hi of display
-// line i: per rune, a marker, or "" to leave the rune alone. nil when nothing
-// shows.
-func (p *preview) blankMarks(i int, line []rune, lo, hi int) []string {
-	a, z, sel := p.selection()
-	if !sel || i < a.line || i > z.line || p.kind != pvFile || p.md == 1 {
-		return nil
-	}
-
-	marks, seen := make([]string, hi-lo), false
-
-	for j, r := range line[lo:hi] {
-		if r == ' ' {
-			marks[j], seen = spaceMark, true
-		}
-	}
-
-	if !seen {
-		return nil
-	}
-
-	// The display holds tabW spaces for a tab; the buffer still has the tab.
-	if p.buf != nil && i < len(p.buf.lines) {
-		d := 0
-
-		for _, r := range p.buf.line(i) {
-			if d >= hi {
-				break
-			}
-
-			if r != '\t' {
-				d++
-				continue
-			}
-
-			for k := max(d, lo); k < min(d+tabW, hi); k++ {
-				marks[k-lo] = ifElse(k == d, tabMark, " ")
-			}
-
-			d += tabW
-		}
-	}
-
-	for k := range marks {
-		if j := lo + k; i == a.line && j < a.col || i == z.line && j >= z.col {
-			marks[k] = ""
-		}
-	}
-
-	return marks
-}
-
 // indentGuides are a file's indent guides, VS Code's: how many each line
 // has, one every unit cells, and the one lit around the cursor.
 type indentGuides struct {
-	lv   []int
+	lv   []int32
 	unit int
 	act  guides
-	bar  [2]string // a guide, then the active one, off the selection
 }
 
 // indentGuides are the shown file's guides, none for a diff or rendered
@@ -2454,21 +2488,20 @@ func (p *preview) indentGuides() indentGuides {
 		return indentGuides{}
 	}
 
-	bar := [2]string{fg(pal.whitespace).Render("│"), fg(pal.indentGuide).Render("│")}
-	if lv := p.guide.lv; sameLines(p.guideOf, p.plain) && p.guideTab == tabW && len(lv) == len(p.plain) {
-		return indentGuides{lv, p.guide.unit, activeGuide(len(lv), p.at().line, func(i int) int { return lv[i] }), bar}
-	}
-
-	p.guideOf, p.guideTab = p.plain, tabW
-
-	in, steps, prev := make([]int, len(p.plain)), map[int]int{}, 0 // leading blanks, -1 for a blank line
-	for i, l := range p.plain {
-		n := 0
-		for n < len(l) && l[n] == ' ' {
-			n++
+	line := p.at().line
+	if g := p.guide; sameLines(p.guideOf, p.plain) && p.guideTab == tabW && len(g.lv) == len(p.plain) {
+		if line != p.guideLine {
+			g.act, p.guideLine = activeGuideOf(g.lv, line), line
 		}
 
-		in[i] = ifElse(n == len(l), -1, n)
+		return g
+	}
+
+	p.guideOf, p.guideTab, p.guideLine = p.plain, tabW, line
+
+	in, steps, prev := make([]int32, len(p.plain)), [max(8, maxTab) + 1]int{}, int32(0) // leading blanks, -1 for a blank line
+	for i, size := range p.measured() {
+		in[i] = size.indent
 		if in[i] < 0 {
 			continue
 		}
@@ -2480,14 +2513,14 @@ func (p *preview) indentGuides() indentGuides {
 		prev = in[i]
 	}
 
-	unit := tabW
+	unit := int32(tabW)
 	for d, n := range steps {
-		if n > steps[unit] || n == steps[unit] && d < unit {
-			unit = d
+		if n > steps[unit] || n == steps[unit] && n > 0 && int32(d) < unit {
+			unit = int32(d)
 		}
 	}
 
-	lv := make([]int, len(in))
+	lv := make([]int32, len(in))
 	for i := 0; i < len(in); {
 		if in[i] >= 0 {
 			lv[i] = (in[i] + unit - 1) / unit
@@ -2501,7 +2534,7 @@ func (p *preview) indentGuides() indentGuides {
 			j++
 		}
 
-		n := 0 // at the top or the bottom of the file: none
+		n := int32(0) // at the top or the bottom of the file: none
 
 		switch above, below := ifElse(i > 0, in[max(i-1, 0)], -1), ifElse(j < len(in), in[min(j, len(in)-1)], -1); {
 		case above < 0 || below < 0:
@@ -2518,7 +2551,15 @@ func (p *preview) indentGuides() indentGuides {
 		}
 	}
 
-	return indentGuides{lv, unit, activeGuide(len(lv), p.at().line, func(i int) int { return lv[i] }), bar}
+	return indentGuides{lv, int(unit), activeGuideOf(lv, line)}
+}
+
+func activeGuideOf(lv []int32, line int) guides {
+	if line < len(lv) && lv[line] == 0 && (line+1 == len(lv) || lv[line+1] == 0) { // at the root, over nothing: no need to look for a parent up to the top
+		return guides{}
+	}
+
+	return activeGuide(len(lv), line, func(i int) int { return int(lv[i]) })
 }
 
 // sameLines reports a and b to be one slice: the lines are never changed in
@@ -2527,201 +2568,267 @@ func sameLines[T any](a, b []T) bool {
 	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
-// guideRoom clears the whitespace marks off row vr's guide cells, as
-// VS Code draws both: a tab's arrow moves to the tab's next cell, a space's
-// dot gives way.
-func (p *preview) guideRoom(vr vrow, marks []string, lo int) []string {
-	if vr.line >= len(p.guide.lv) || vr.from > 0 {
-		return marks
-	}
-
-	for k := 1; k < p.guide.lv[vr.line]; k++ { // the top level has none (paintGuides); marks start at rune lo, indentation a cell each
-		if c := k*p.guide.unit - lo; c >= 0 && c < len(marks) {
-			if marks[c] == tabMark && c+1 < len(marks) && marks[c+1] == " " {
-				marks[c+1] = tabMark
-			}
-
-			marks[c] = " " // under the guide: a hole here would end the run of marks, and every run brings its own escapes
-		}
-	}
-
-	return marks
-}
-
-// paintGuides draws a row's indent guides over body, its cells start to
-// end: lv levels unit cells apart, a │ at each past the first, level lit in
-// indent_guide's color, a selected one (s0 to s1) on the selection; the top
-// level's would be a rule down the code's left edge. bar is the guide, then
-// the lit one.
-func paintGuides(body string, lv, unit, lit int, bar [2]string, start, end, s0, s1 int) string {
-	if lv < 2 {
-		return body
-	}
-
-	bw := strWidth(body)
-
-	// Right to left: TruncateLeft keeps the escapes of the cells it cuts, so
-	// a guide drawn left of the cut would have its own twice, and the row
-	// twice as long with every guide.
-	for k := lv - 1; k >= 1; k-- {
-		c := k * unit
-		if c < start || c >= end {
-			continue
-		}
-
-		bar := bar[b2i(k == lit)]
-		if c >= s0 && c < s1 {
-			bar = fg(ifElse(k == lit, pal.indentGuide, pal.whitespace)).Background(pal.textSelBg).Render("│")
-		}
-
-		x := c - start
-		if bw <= x { // a blank line's guides run past its text
-			body, bw = body+blank(x-bw+1), x+1
-		}
-
-		body = cutHead(body, x) + "\x1b[m" + bar + ansi.TruncateLeft(body, x+1, "")
-	}
-
-	return body
-}
-
-// markBlanks draws marks over a styled line's blanks in st; the text around
-// keeps its own style.
-func markBlanks(styled string, line []rune, marks []string, st style) string {
-	if marks == nil {
-		return styled
-	}
-
-	var (
-		b       strings.Builder
-		run     strings.Builder
-		at, c   int // cells written, and where rune j starts
-		runFrom = -1
-	)
-
-	flush := func() {
-		if runFrom < 0 {
-			return
-		}
-
-		b.WriteString(ansi.Cut(styled, at, runFrom))
-		b.WriteString("\x1b[m")
-		b.WriteString(st.Render(run.String()))
-
-		at, runFrom = c, -1
-
-		run.Reset()
-	}
-
-	for j := 0; j < len(line); {
-		if j >= len(marks) || marks[j] == "" { // past the marks: a folded header's ⋯ after the text
-			flush()
-		} else {
-			if runFrom < 0 {
-				runFrom = c
-			}
-
-			run.WriteString(marks[j])
-		}
-
-		n, w := charAt(line, j)
-		j, c = j+n, c+w
-	}
-
-	flush()
-	b.WriteString(ansi.Cut(styled, at, c))
-
-	return b.String()
-}
-
-// paintSpans gives cell ranges of a styled line a background, clipped to the
-// visible window.
-// ponytail: the painted text loses its syntax colors, the same trade the
-// selection makes; keeping them means re-emitting the background after every
-// reset chroma writes inside the span.
-func paintSpans(styled string, spans []cellSpan, start, end int) string {
-	if len(spans) == 0 {
-		return ansi.Cut(styled, start, end)
-	}
-
-	var b strings.Builder
-
-	at := start
-	for _, sp := range spans {
-		c0, c1 := max(sp.from, start), min(sp.to, end)
-		if c1 <= c0 || c0 < at {
-			continue
-		}
-
-		b.WriteString(ansi.Cut(styled, at, c0))
-		b.WriteString("\x1b[m")
-		b.WriteString(plain.Background(sp.bg).Render(ansi.Strip(ansi.Cut(styled, c0, c1))))
-		at = c1
-	}
-
-	b.WriteString(ansi.Cut(styled, at, end))
-
-	return b.String()
-}
-
-func (p *preview) renderRow(vr vrow, w int) string {
-	if p.gaps[vr.line].n > 0 { // a gap's label, which is no text: find and copy read the rows it hides (rowText)
-		return p.gutterText(vr.line, true) + p.lines[vr.line]
-	}
-
-	in := p.rowIn(vr, w)
-
-	// The last frame drew its rows top to bottom, so they are in order.
-	k, ok := slices.BinarySearchFunc(p.rowsWas, vr, func(d rowDrawn, vr vrow) int {
-		return cmp.Or(d.in.line-vr.line, d.in.from-vr.from)
-	})
-	if !ok || !p.rowsWas[k].in.same(&in) {
-		p.rowsNow = append(p.rowsNow, rowDrawn{in, in.draw()})
-	} else {
-		p.rowsNow = append(p.rowsNow, p.rowsWas[k])
-	}
-
-	return p.rowsNow[len(p.rowsNow)-1].out
-}
-
 // rowIn is everything row vr of the text is drawn from: draw reads nothing
 // else, so a row whose rowIn the last frame had takes the row it drew.
 type rowIn struct {
 	rowKey
-	full  []rune   // the line, the same runes until an edit puts new ones in
-	marks []string // the selection's whitespace, the guides' cells left clear
-	extra []rune   // a conflict marker's note and actions
+	full  []rune // the line, the same runes until an edit puts new ones in
+	marks []cellMark
+	raw   []rune // the buffer's, for its tabs, with blanks
 	spans []cellSpan
 	probs []probSpan
 }
 
 // rowKey is the comparable part of a rowIn.
 type rowKey struct {
-	line, from, to, tw, left int
-	wrap                     bool
-	styled                   string // the line's colors
-	gutter                   string // drawn whole by gutterText
-	extraStyled              string
-	marker, shut             bool // one color for a conflict marker; a fold's ⋯ after the text
-	outside, brk             bool // no selection on the row; its line break selected
-	aCol, zCol               int  // the selection's ends on the row's line, -1 off it
-	lv, unit, lit            int  // the row's guide levels, their step, the one lit
-	bar                      [2]string
-	under, bg                ink // the row's background, or a diff's tint to its end
-	gen                      int // lookGen: the palette it is drawn in
+	from, to, off, left int
+	tw                  int      // the cells it has, less those a row that fits leaves over: it is the same in a wider view
+	wrap, flat          bool     // flat: the line's columns are its cells
+	lone                bool     // its text is safe on any terminal (lineSize)
+	runsOn              bool     // styled may run past the text: a rendering's code block fills its row
+	gap                 bool     // a gap's label, styled alone
+	styled              string   // the line's colors
+	marker, shut        bool     // one color for a conflict marker; a fold's ⋯ after the text
+	note                confNote // what a conflict marker shows after its text
+	outside, brk        bool     // no selection on the row; its line break selected
+	blanks              bool     // the selection shows its whitespace
+	aCol, zCol          int      // the selection's ends on the row's line, -1 off it
+	lv, unit, lit       int      // the row's guide levels, their step, the one lit
+	under               ink      // a background under all of the row
+	gen                 int      // lookGen: the palette it is drawn in
 }
 
-// rowDrawn is a row as drawn from in.
+// drawGuides draws the row's indent guides: in.lv levels in.unit cells apart, a
+// │ at each past the first, level in.lit in indent_guide's color, one among
+// the selected cells s0 to s1 on the selection; the top level's would be a rule
+// down the code's left edge. The row starts at the line's cell org, and end is
+// where its guides stop: a blank line's run past its text.
+func (in *rowIn) drawGuides(b *brush, org, end, s0, s1 int) {
+	for k := 1; k < in.lv; k++ {
+		x := k*in.unit - org
+		if x < 0 || x >= end {
+			continue
+		}
+
+		st := in.guide(k)
+		if x >= s0 && x < s1 {
+			st = st.Background(pal.textSelBg)
+		}
+
+		b.pad(x + 1 - len(b.cells))
+		b.put(x, "│", st)
+	}
+}
+
+// guide is how the guide of level k is drawn.
+func (in *rowIn) guide(k int) style {
+	return fg(ifElse(k == in.lit, pal.indentGuide, pal.whitespace))
+}
+
+// drawBlanks shows the whitespace among the selected runes lo to hi of the
+// line, whose rune lo is cell x of the row. The display holds tabW spaces for a
+// tab, the buffer still has the tab: its arrow stands on its first cell, or on
+// its next beside a guide there, as VS Code draws both.
+func (in *rowIn) drawBlanks(b *brush, lo, hi, x int) {
+	st := plain.Background(pal.textSelBg).Foreground(pal.whitespace)
+	mark := func(j int, s string) {
+		if j < lo || j >= hi {
+			return
+		}
+
+		if c := x + in.cells(lo, j); c >= 0 && c < len(b.cells) {
+			b.put(c, s, st)
+		}
+	}
+
+	for j := lo; j < hi; j++ {
+		if in.full[j] == ' ' {
+			mark(j, spaceMark)
+		}
+	}
+
+	d := 0 // where the buffer's rune shows
+
+	for _, r := range in.raw {
+		switch {
+		case d >= hi:
+			return
+		case r != '\t':
+			d++
+			continue
+		}
+
+		arrow := d
+		if k := in.unit; k > 0 && d%k == 0 && d/k > 0 && d/k < in.lv && d >= lo && d+1 < hi {
+			arrow++
+		}
+
+		for k := range tabW {
+			mark(d+k, ifElse(d+k == arrow, tabMark, " "))
+		}
+
+		d += tabW
+	}
+}
+
+// drawRow puts row vr among the rows of this frame. A row is found among the
+// last frame's by what it is drawn from, wherever it stood there: scrolled,
+// moved down by a new line above it or beside one that changed, it is not
+// drawn again, and only its number is when that changed. One known to be new
+// to the screen is not looked for.
+func (p *preview) drawRow(vr vrow, w int, isNew bool) *rowDrawn {
+	in := p.rowIn(vr, w)
+	gut := p.gutterOf(vr.line, vr.from == 0)
+
+	var d *rowDrawn
+
+	// The last frame drew its rows from the top too, so the next one to look
+	// at is mostly the one after the last found.
+	for i, n := 0, len(p.rowsWas); i < n && !isNew; i++ {
+		k := p.rowAt + i
+		if k >= n {
+			k -= n
+		}
+
+		if p.rowsWas[k].in.same(&in) {
+			d, p.rowAt = p.rowsWas[k], k+1
+			break
+		}
+	}
+
+	switch {
+	case d == nil:
+		in.spans = slices.Clone(in.spans) // the frame's until here
+
+		d = &rowDrawn{in: in}
+		if d.body, d.cells, d.plain = in.draw(&p.brush); !d.plain {
+			d.cells, d.plain = measure(d.body)
+		}
+
+	case d.taken: // a row like one already in this frame, such as a blank line
+		was := *d
+		d = &was
+	}
+
+	if d.gutS == "" || d.gut != gut {
+		d.gut, d.gutS, d.out = gut, gut.draw(), ""
+	}
+
+	d.taken = true
+	p.rowsNow = append(p.rowsNow, d)
+
+	return d
+}
+
+// nextFrame makes this frame's rows the last one's.
+func (p *preview) nextFrame() {
+	p.rowsWas, p.rowsNow, p.rowAt = p.rowsNow, p.rowsWas[:0], 0
+	for _, d := range p.rowsWas {
+		d.taken = false
+	}
+
+	p.halves.frame()
+	p.sides.frame()
+}
+
+// rowsState is what rowIn and gutterOf read beside the row's own line, the
+// word under the cursor (preview.hl) and the cursor's line: with all of it the
+// same, a row is the last frame's, and neither is asked. Slices stand here by
+// their address, a change puts new ones in.
+type rowsState struct {
+	kind       string
+	md, look   int
+	lines      *string
+	plain      *[]rune
+	n          int
+	meta       *lineMeta
+	buf        *buffer
+	visGen     int // the rows' layout, the folds in it
+	w, numW    int
+	left       int
+	a, z       pos
+	selected   bool
+	find       bool
+	hits       *findHit
+	nHits, hit int
+	probs      problemsKey
+	conf       *conflict
+	guides     *int32
+	unit       int
+	act        guides
+	chg        *byte
+	changes    *change
+	markHot    int
+	gutHot     bool
+	rangeHi    int
+}
+
+// rowsState reads it for a text w cells wide, its rows laid out.
+func (p *preview) rowsState(w int) rowsState {
+	s := rowsState{
+		kind: p.kind, md: p.md, look: lookGen,
+		lines: first(p.lines), plain: first(p.plain), n: len(p.plain), meta: first(p.meta), buf: p.buf,
+		visGen: p.visGen, w: w, numW: p.numW, left: p.left,
+		find: p.find.on, hits: first(p.hits), nHits: len(p.hits), hit: p.hit,
+		probs: p.probsAt, conf: first(p.conf), guides: first(p.guide.lv), unit: p.guide.unit, act: p.guide.act,
+		chg: first(p.chg), changes: first(p.changes), markHot: p.markHot, gutHot: p.gutHot, rangeHi: p.rangeHi,
+	}
+	s.a, s.z, s.selected = p.selection()
+
+	return s
+}
+
+// rowDrawn is a row as drawn from in and gut.
 type rowDrawn struct {
-	in  rowIn
-	out string
+	in    rowIn
+	taken bool // by a row of the frame being drawn
+	body  string
+	cells int  // of body
+	plain bool // body is safe on any terminal (measure)
+	gut   rowGutter
+	gutS  string
+	out   string // the row whole, "" until it is asked for (whole)
+	outW  int    // what it was made whole for
+	tail  string
+	safe  bool
 }
 
-// same reports whether in and o draw the same row; the line is compared by
+// whole is the row fitted to w cells, then tail, safe to show (Model.safe).
+func (d *rowDrawn) whole(m *Model, w int, tail string) string {
+	if d.out != "" && d.outW == w && d.tail == tail && d.safe == m.graphemes {
+		return d.out
+	}
+
+	d.out, d.outW, d.tail, d.safe = d.fit(w, tail), w, tail, m.graphemes
+	if !d.plain {
+		d.out = m.safe(d.out)
+	}
+
+	return d.out
+}
+
+func (d *rowDrawn) fit(w int, tail string) string {
+	gap := w - d.gut.w - d.cells
+
+	switch fill := cmp.Or(d.in.under, d.gut.tint); {
+	case gap < 0:
+		return fitWith(d.gutS+d.body, w, tail)
+	case fill != 0 && !d.in.gap: // tinted diff rows fill the width, like an editor
+		return d.gutS + d.body + plain.Background(fill).Render(blank(gap)) + tail
+	}
+
+	return d.gutS + d.body + "\x1b[m" + blank(gap) + tail
+}
+
+// same reports whether in and o draw the same row; a line is compared by
 // its runes' address, which an edit changes.
 func (in *rowIn) same(o *rowIn) bool {
-	return in.rowKey == o.rowKey && len(in.full) == len(o.full) && (len(in.full) == 0 || &in.full[0] == &o.full[0]) &&
-		slices.Equal(in.marks, o.marks) && slices.Equal(in.extra, o.extra) && slices.Equal(in.spans, o.spans) && slices.Equal(in.probs, o.probs)
+	return sameRunes(in.full, o.full) && in.rowKey == o.rowKey && sameRunes(in.raw, o.raw) &&
+		slices.Equal(in.spans, o.spans) && slices.Equal(in.probs, o.probs)
+}
+
+func sameRunes(a, b []rune) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 // window is the runes lo to hi of the row's line it shows, off cells into
@@ -2729,152 +2836,184 @@ func (in *rowIn) same(o *rowIn) bool {
 // megabytes: wrapped, the window is the row's runes; unwrapped, those from
 // the left edge to the right.
 func (in *rowIn) window() (lo, hi, off int) {
-	lo, hi = in.from, in.to
-	if !in.wrap {
-		lo, hi = colAtCell(in.full, in.left), colAtCell(in.full, in.left+in.tw)
+	n := len(in.full)
+
+	switch {
+	case in.wrap:
+		return in.from, in.to, in.off
+	case in.flat:
+		return min(in.left, n), min(in.left+in.tw, n), min(in.left, n)
 	}
 
-	return lo, hi, cellsOf(in.full[:lo])
+	lo, off = lineSize{marks: in.marks}.colAtCell(in.full, in.left)
+	hi, _ = colAtCell(in.full[lo:], in.left+in.tw-off)
+
+	return lo, lo + hi, off
+}
+
+// cells is how wide runes a to z of the row's line are.
+func (in *rowIn) cells(a, z int) int {
+	if in.flat {
+		return z - a
+	}
+
+	return cellsOf(in.full[a:z])
 }
 
 // rowIn reads what row vr, w cells wide, is drawn from.
 func (p *preview) rowIn(vr vrow, w int) rowIn {
-	full := p.plain[vr.line]
-	in := rowIn{rowKey: rowKey{
-		line: vr.line, from: vr.from, to: vr.to, tw: max(w-p.gutter(), 1), left: p.left, wrap: p.wrap,
-		styled: p.lines[vr.line], gutter: p.gutterText(vr.line, vr.from == 0), marker: p.marker(vr.line),
-		under: p.underlay(vr.line), gen: lookGen,
-	}, full: full, probs: p.probs[vr.line]}
-
-	if in.under == 0 {
-		in.bg = p.rowBg(vr.line)
+	in := rowIn{rowKey: rowKey{styled: p.lines[vr.line], gen: lookGen}}
+	if p.gaps[vr.line].n > 0 { // which is no text: find and copy read the rows it hides (rowText)
+		in.gap = true
+		return in
 	}
 
-	lo, hi, _ := in.window()
-	last := hi == len(full) // the row ends the line: a fold's ⋯ or a conflict's note may follow it
+	in.full, in.probs = p.plain[vr.line], p.probs[vr.line]
+	size := p.size(vr.line)
+	in.flat, in.lone, in.marks = size.flat, size.lone, size.marks
+	in.from, in.to, in.off, in.tw, in.left, in.wrap = vr.from, vr.to, vr.off, max(w-p.gutter(), 1), p.left, p.wrap
+	in.marker, in.under, in.runsOn = p.marker(vr.line), p.underlay(vr.line), p.md == 1
 
 	if g := p.guide; vr.line < len(g.lv) && vr.from == 0 { // a wrapped line's later rows start with its text and have none
-		in.lv, in.unit, in.bar = g.lv[vr.line], g.unit, g.bar
+		in.lv, in.unit = int(g.lv[vr.line]), g.unit
 		if vr.line > g.act.act && vr.line <= g.act.end {
 			in.lit = g.act.lit
 		}
 	}
 
-	in.marks = p.guideRoom(vr, p.blankMarks(vr.line, full, lo, hi), lo)
-
 	a, z, ok := p.selection()
+	if ok = ok && vr.line >= a.line && vr.line <= z.line; ok {
+		in.aCol, in.zCol = ifElse(vr.line == a.line, a.col, -1), ifElse(vr.line == z.line, z.col, -1)
+		in.blanks = p.kind == pvFile && p.md != 1
 
-	hits := p.findSpans(vr.line, full, lo, hi)
-	if ok && p.hitSelected(a, z) {
-		ok = false // the current match shows in find's color, not as a selection
-	}
-
-	in.outside = !ok || vr.line < a.line || vr.line > z.line
-	in.shut = last && p.shutEnd(vr.line) > vr.line
-
-	if in.outside && last && len(p.conf) > 0 {
-		in.extra, in.extraStyled, _ = p.conflictSuffix(vr.line, in.tw)
-	}
-
-	if !in.outside {
-		in.aCol, in.zCol, in.brk = ifElse(vr.line == a.line, a.col, -1), ifElse(vr.line == z.line, z.col, -1), vr.line < z.line
-		return in
-	}
-
-	in.spans = hits
-	if in.spans == nil {
-		for _, sp := range p.wordSpans(full, lo, hi) {
-			in.spans = append(in.spans, cellSpan{sp[0], sp[1], pal.wordHiBg})
+		if in.blanks && p.buf != nil && vr.line < len(p.buf.lines) {
+			in.raw = p.buf.line(vr.line)
 		}
+	}
+
+	in.outside = !ok || p.hitSelected(a, z) // the current match shows in find's color, not as a selection
+	in.brk = !in.outside && vr.line < z.line
+
+	if !in.outside || p.find.on || len(p.hl) > 0 || len(p.fold.shut) > 0 || len(p.conf) > 0 { // what asks for the window
+		lo, hi, _ := in.window()
+		last := hi == len(in.full) // the row ends the line: a fold's ⋯ or a conflict's note may follow it
+		in.shut = last && p.shutEnd(vr.line) > vr.line
+
+		if in.outside && last {
+			in.note = p.conflictNote(vr.line, in.tw)
+		}
+
+		if in.outside {
+			in.spans = p.highlights(&in, vr.line, lo, hi)
+		}
+	}
+
+	switch { // the cells it takes in a view with room for them
+	case in.note != 0, in.runsOn: // the note picked its words by the room
+	case !in.wrap:
+		in.tw = min(in.tw, max(int(size.cells)+2*b2i(in.shut)+b2i(in.brk), (in.lv-1)*in.unit+1, in.left)-in.left)
+	case in.flat:
+		in.tw = min(in.tw, in.to-in.from+2*b2i(in.shut)+b2i(in.brk))
 	}
 
 	return in
 }
 
-// draw is the row in shows: its gutter, then its window on the line, in
-// the line's colors under the selection, find's hits or the word under the
-// cursor, the guides and the problems' squiggles.
-func (in *rowIn) draw() string {
-	lo, hi, off := in.window()
-	line, styled := in.full[lo:hi], in.styled
-
-	if lo > 0 || hi < len(in.full) {
-		styled = cutRow(styled, in.full, lo, hi, off)
+// highlights are find's hits on runes lo to hi of the row's line, else the
+// word under the cursor, in room that the next row takes.
+func (p *preview) highlights(in *rowIn, line, lo, hi int) []cellSpan {
+	p.spans = p.findSpans(p.spans[:0], line, in, lo, hi)
+	if len(p.spans) == 0 {
+		p.spans = p.wordSpans(p.spans, in, lo, hi)
 	}
 
+	return p.spans
+}
+
+// draw is the row in shows after its gutter: its window on the line, in
+// the line's colors under the selection, find's hits or the word under the
+// cursor, the guides and the problems' squiggles. When it is known to be safe
+// on any terminal, cells is its width (measure).
+func (in *rowIn) draw(b *brush) (body string, cells int, safe bool) {
+	if in.gap {
+		return in.styled, 0, false
+	}
+
+	lo, hi, off := in.window()
 	last := hi == len(in.full)
+	text := off + in.cells(lo, hi)       // where the row's text ends on the line
+	org := ifElse(in.wrap, off, in.left) // the line's cell in the row's first
+
+	if in.outside && last && lo == 0 && org == 0 && text <= in.tw && in.under == 0 && in.note == 0 &&
+		!in.shut && !in.marker && len(in.spans)+len(in.probs) == 0 {
+		if in.lv < 2 { // the line as it is
+			return in.styled, text, in.lone && !in.runsOn
+		}
+
+		if strings.HasPrefix(in.styled, blank((in.lv-1)*in.unit+1)) { // and its guides, in its indentation
+			b.buf = b.buf[:0]
+			at := 0
+
+			for k := 1; k < in.lv; k++ {
+				b.buf = append(b.buf, in.styled[at:k*in.unit]...)
+				b.buf = append(b.buf, in.guide(k).Render("│")...)
+				at = k*in.unit + 1
+			}
+
+			return string(append(b.buf, in.styled[at:]...)), text, in.lone
+		}
+	}
+
+	b.start()
+
+	switch end := ifElse(in.runsOn, org+in.tw, min(text, org+in.tw)); {
+	case lo == 0 || strings.Contains(in.styled, "\x1b"):
+		b.text(in.styled, 0, org, end)
+	case len(in.styled) == len(in.full): // a line too long to color has no escapes: no need to read up to the window
+		b.text(in.styled[lo:hi], off, org, end)
+	default:
+		b.text(string(in.full[lo:hi]), off, org, end)
+	}
 
 	if in.marker { // one color, not the lexer's guess at << and ==
-		styled = string(line)
-	}
-
-	styled = markBlanks(styled, line, in.marks, fg(pal.whitespace))
-
-	start, end, gap := 0, cellsOf(line), 0
-	if !in.wrap { // the edge may split a wide character, which the window leaves out: gap is its cell
-		start, gap = max(in.left-off, 0), max(off-in.left, 0)
-		end = start + in.tw - gap
+		b.paint(0, len(b.cells), plain)
 	}
 
 	if in.shut { // a folded block's header ends in ⋯, VS Code's placeholder
-		line = append(line[:len(line):len(line)], ' ', '⋯')
-		styled += fg(pal.whitespace).Render(" ⋯")
-
-		if in.wrap {
-			end = min(start+cellsOf(line), start+in.tw)
-		}
+		b.text(fg(pal.whitespace).Render(" ⋯"), text, max(org, text), org+in.tw)
+		text += 2
 	}
 
-	if in.extra != nil { // a conflict marker's note and actions, VS Code's decoration after-text and CodeLens in one row
-		line = append(line[:len(line):len(line)], in.extra...)
-		styled += in.extraStyled
-
-		if in.wrap {
-			end = min(start+cellsOf(line), start+in.tw)
-		}
+	if in.note != 0 { // a conflict marker's note and actions, VS Code's decoration after-text and CodeLens in one row
+		b.text(in.note.draw(), text, max(org, text), org+in.tw)
+		text += in.note.width()
 	}
 
-	var b strings.Builder
+	s0, s1 := 0, 0 // the row's selected cells
 
-	c0, c1 := 0, 0 // the row's selected cells
-
-	if in.outside {
-		b.WriteString(paintSpans(styled, in.spans, start, end))
-	} else {
+	if !in.outside {
 		sel := plain.Background(pal.textSelBg)
+		a, z := min(max(in.aCol, lo), hi), ifElse(in.zCol < 0, hi, min(max(in.zCol, lo), hi))
 
-		s0, s1 := 0, len(line) // in the window's runes
-		if in.aCol >= 0 {
-			s0 = min(max(in.aCol-lo, 0), len(line))
+		s0, s1 = off+in.cells(lo, a)-org, ifElse(in.zCol < 0, text, off+in.cells(lo, z))-org
+		b.paint(s0, s1, sel)
+
+		if in.blanks { // selected text drops its colors, the whitespace shows in its own
+			in.drawBlanks(b, a, z, s0)
 		}
 
-		if in.zCol >= 0 {
-			s1 = min(max(in.zCol-lo, 0), len(line))
-		}
-
-		c0 = max(start, min(cellsOf(line[:s0]), end))
-		c1 = max(start, min(cellsOf(line[:s1]), end))
-		b.WriteString(ansi.Cut(styled, start, c0))
-		b.WriteString("\x1b[m")
-		// Selected text drops its colors, the whitespace markers keep theirs.
-		b.WriteString(ansi.Cut(markBlanks(sel.Render(string(line)), line, in.marks, sel.Foreground(pal.whitespace)), c0, c1))
-		b.WriteString(ansi.Cut(styled, c1, end))
 		// A selected line break shows as one selected cell after the text.
-		if lineCells := cellsOf(line); in.brk && last && lineCells >= start && lineCells-start < in.tw-gap {
-			b.WriteString(sel.Render(" "))
+		if in.brk && last && text >= org && len(b.cells) < in.tw {
+			b.pad(1)
+			b.paint(len(b.cells)-1, len(b.cells), sel)
 		}
 	}
 
-	body := blank(gap) + paintProbs(paintGuides(b.String(), in.lv, in.unit, in.lit, in.bar, off+start, off+end, off+c0, off+c1), in.probs, off+start)
-	if in.under != 0 {
-		body = underBg(body+blank(max(in.tw-ansi.StringWidth(body), 0)), in.under)
-	} else if in.bg != 0 { // tinted diff rows fill the width, like an editor
-		if used := ansi.StringWidth(body); used < in.tw {
-			body += plain.Background(in.bg).Render(blank(in.tw - used))
-		}
-	}
+	b.spans(in.spans, off-org)
+	in.drawGuides(b, org, ifElse(in.wrap, min(text-org, in.tw), in.tw), s0, s1)
+	b.probs(in.probs, org)
 
-	return in.gutter + body
+	return b.row(in.under), len(b.cells), in.lone && in.note == 0 && !in.runsOn
 }
 
 // splitMinW is the narrowest main area that shows a diff side by side.
@@ -3134,70 +3273,91 @@ func (p *preview) splitBody(m *Model, w, h int) []string {
 		case sr.full:
 			body = append(body, ansi.Cut(p.lines[sr.l], p.left, p.left+w))
 		default:
-			body = append(body, p.splitHalf(sr.l, true, sel && p.oldHalf, lw)+dim.Render("│")+p.splitHalf(sr.r, false, sel && !p.oldHalf, w-1-lw))
+			key := splitKey{p.halfOf(sr.l, true, sel && p.oldHalf, lw), p.halfOf(sr.r, false, sel && !p.oldHalf, w-1-lw), lookGen}
+			body = append(body, p.halves.get(key, func() string {
+				return key.l.draw(&p.brush, nil) + dim.Render("│") + key.r.draw(&p.brush, p.probs[sr.r])
+			}))
 		}
 	}
 
 	return body
 }
 
-// splitHalf is one side of a split row: its line number, mark and code,
-// tinted to the half's edge, or selected.
-func (p *preview) splitHalf(i int, old, sel bool, w int) string {
+// splitKey is everything a side-by-side row is drawn from.
+type splitKey struct {
+	l, r halfRow
+	gen  int // lookGen
+}
+
+// halfRow is one side of a split row: its line number, mark and code, tinted
+// to the half's edge, or selected.
+type halfRow struct {
+	w, numW, left int
+	none, old     bool   // no line there; the old side
+	styled        string // the line's colors
+	meta          lineMeta
+	bg            ink
+	sel           bool
+	probs         *probSpan // its problems, nil for none: a change to them makes them anew
+}
+
+func (p *preview) halfOf(i int, old, sel bool, w int) halfRow {
 	if i < 0 {
-		return blank(w)
+		return halfRow{none: true, w: w}
 	}
 
-	md, bg := p.meta[i], p.rowBg(i)
+	h := halfRow{w: w, numW: p.numW, left: p.left, old: old, styled: p.lines[i], meta: p.meta[i], bg: p.rowBg(i), sel: sel}
 	if sel {
-		bg = pal.textSelBg
+		h.bg = pal.textSelBg
 	}
 
-	n, mark, mc := md.b, " ", pal.diffAddMark
-	if old {
-		n = md.a
+	if ps := p.probs[i]; !old && len(ps) > 0 { // the new side is the file, its problems squiggled, selected too
+		h.probs = &ps[0]
 	}
 
-	switch md.kind {
+	return h
+}
+
+// draw is the half drawn, probs being what h.probs stands for.
+func (h halfRow) draw(b *brush, probs []probSpan) string {
+	if h.none {
+		return blank(h.w)
+	}
+
+	n, mark, mc := h.meta.b, " ", pal.diffAddMark
+	if h.old {
+		n = h.meta.a
+	}
+
+	switch h.meta.kind {
 	case 'a':
 		mark = "+"
 	case 'd':
 		mark, mc = "-", pal.diffDelMark
 	}
 
-	num := blank(p.numW)
+	num := blank(h.numW)
 	if n > 0 {
-		num = fmt.Sprintf("%*d", p.numW, n)
+		num = fmt.Sprintf("%*d", h.numW, n)
 	}
 
 	st, ms := dim, fg(mc)
-	if bg != 0 {
-		st, ms = st.Background(bg), ms.Background(bg)
+	if h.bg != 0 {
+		st, ms = st.Background(h.bg), ms.Background(h.bg)
 	}
 
-	tw := max(w-p.numW-3, 0)
+	tw := max(h.w-h.numW-3, 0)
 
-	body := ansi.Cut(p.lines[i], p.left, p.left+tw)
-	if sel { // selected text drops its own colors, as it does inline
-		body = plain.Background(bg).Render(ansi.Strip(body))
+	b.start()
+	b.text(h.styled, 0, h.left, h.left+tw)
+
+	if h.sel { // selected text drops its own colors, as it does inline
+		b.paint(0, tw, plain.Background(h.bg))
 	}
 
-	if !old { // the new side is the file, its problems squiggled, selected too
-		body = paintProbs(body, p.probs[i], p.left)
-	}
+	b.probs(probs, h.left)
 
-	body += "\x1b[m"
-
-	if used := ansi.StringWidth(body); used < tw {
-		pad := blank(tw - used)
-		if bg != 0 {
-			pad = plain.Background(bg).Render(pad)
-		}
-
-		body += pad
-	}
-
-	return st.Render(num+" ") + ms.Render(mark+" ") + body
+	return st.Render(num+" ") + ms.Render(mark+" ") + b.row(0) + plain.Background(h.bg).Render(blank(tw-len(b.cells)))
 }
 
 // scrollSplit applies a navigation key to a side-by-side diff, which has no
@@ -3326,6 +3486,13 @@ func splitFlash() tea.Cmd {
 	return flash(fmt.Sprintf("side by side needs a %d column wide main area", splitMinW), false)
 }
 
+// sideKey is what row i of a Markdown file beside its rendering is drawn from,
+// the numbers' width, the source's left edge and the row's width with it.
+type sideKey struct {
+	src, styled            string
+	i, numW, from, w, look int
+}
+
 // sideBody is the Markdown source beside its rendering; both scroll together.
 func (p *preview) sideBody(w, h int) []string {
 	lw := (w - 1) / 2
@@ -3338,16 +3505,23 @@ func (p *preview) sideBody(w, h int) []string {
 	var body []string
 
 	for i := p.top; i < min(p.top+h, n); i++ {
-		left, right := "", ""
+		key := sideKey{i: i, numW: p.numW, from: p.left, w: w, look: lookGen}
 		if i < len(p.src) {
-			left = lineNumSt(false).Render(blank(numPad)+fmt.Sprintf("%*d ", p.numW, i+1)) + ansi.Cut(p.src[i], p.left, p.left+lw-gw)
+			key.src = p.src[i]
 		}
 
 		if i < len(styled) {
-			right = " " + styled[i]
+			key.styled = styled[i]
 		}
 
-		body = append(body, fit(left, lw)+dim.Render("│")+fit(right, rw))
+		body = append(body, p.sides.get(key, func() string {
+			left, right := "", " "+key.styled
+			if i < len(p.src) {
+				left = lineNumSt(false).Render(blank(numPad)+fmt.Sprintf("%*d ", p.numW, i+1)) + ansi.Cut(key.src, p.left, p.left+lw-gw)
+			}
+
+			return fit(left, lw) + dim.Render("│") + fit(right, rw)
+		}))
 	}
 
 	return body
@@ -3530,11 +3704,14 @@ func (p *preview) title(m *Model) seg {
 // view is the editor's rows, w cells wide: h of its text, then the
 // horizontal scrollbar when it has one.
 func (p *preview) view(m *Model, w, h int) []string {
-	p.rowsWas, p.rowsNow = p.rowsNow, p.rowsWas[:0]
+	p.nextFrame()
 	p.syncMarkdown(m)
 	p.syncNotes(m)
 
-	p.probs = m.probsOf(p)
+	if key := p.probsKey(m); key != p.probsAt {
+		p.probs, p.probsAt = m.probsOf(p), key
+	}
+
 	if t := p.probTip; t != nil && m.mouseX == t.x && m.mouseY == t.y && !p.hoverShown(m) { // VS Code's hover over a squiggle; a server's hover holds it
 		m.tip = t.text
 	}
@@ -3583,9 +3760,8 @@ func (p *preview) view(m *Model, w, h int) []string {
 	switch {
 	case p.split(m):
 		body = p.splitBody(m, tw, h)
-		kinds, _ := p.barChanges(m)
 
-		return m.withCells(body, w, vbar{p.scrollRows(m), h, p.top}.marked(vb, kinds, diffMarks()))
+		return m.withCells(body, w, vbar{p.scrollRows(m), h, p.top}.marked(vb, p.marksOf(m).changes, diffMarks()))
 
 	case p.side(m):
 		body = p.sideBody(tw, h)
@@ -3600,7 +3776,12 @@ func (p *preview) view(m *Model, w, h int) []string {
 	hb.top = p.left
 
 	hy := p.hoverY(m, tw, h)
-	a, b, selected := p.selection()
+	state := p.rowsState(tw)
+	a, b, selected := state.a, state.z, state.selected
+	same := state == p.shownOf && slices.Equal(p.hl, p.shownHl)
+	laidOut := state.plain == p.shownOf.plain && state.visGen == p.shownOf.visGen // the last frame's rows by number
+	text := make([]*rowDrawn, h)                                                  // the rows of body that are text
+	body = make([]string, 0, h+1)
 
 	for k := p.top; k < len(vis) && k < p.top+h; k++ {
 		if vis[k].line < 0 { // the quick diff's zone
@@ -3619,32 +3800,49 @@ func (p *preview) view(m *Model, w, h int) []string {
 		}
 
 		if k-p.top == hy && p.gaps[vis[k].line].n > 0 {
-			body = append(body, gapSt(true).Render(pad(ansi.Strip(p.renderRow(vis[k], tw)), tw, false)))
+			body = append(body, gapSt(true).Render(pad(ansi.Strip(p.gutterText(vis[k].line)+p.lines[vis[k].line]), tw, false)))
 			continue
 		}
 
-		body = append(body, p.renderRow(vis[k], tw))
+		var d *rowDrawn
+
+		i := k - p.shownTop
+		seen := i >= 0 && i < len(p.shown)
+
+		if same && seen && vis[k].line != p.cur.line && vis[k].line != p.shownLine {
+			d = p.shown[i]
+		}
+
+		if d == nil || d.taken {
+			d = p.drawRow(vis[k], tw, laidOut && !seen)
+		} else {
+			d.taken = true
+			p.rowsNow = append(p.rowsNow, d)
+		}
+
+		text[len(body)] = d
+		body = append(body, "")
 	}
 
-	kinds, set := p.barProbs(vis), probMarks() // a file's problems; a diff's changes
-	if p.meta != nil {
-		kinds, _ = p.barChanges(m)
-		set = diffMarks()
-	}
+	p.shown, p.shownTop, p.shownOf, p.shownHl, p.shownLine = text, p.top, state, p.hl, p.cur.line
 
-	bar := vbar{len(vis), h, p.top}
+	bar, marks := vbar{len(vis), h, p.top}, p.marksOf(m)
 
-	cells := bar.marked(vb, kinds, set)
-	if under := p.fileBarChanges(vis); p.meta == nil && under != nil { // a file's changes under its problems, VS Code's ruler's lanes in one
-		bare, chg := bar.cells(vb), bar.marked(vb, under, diffMarks())
-		for i := range cells {
-			if cells[i] == bare[i] {
-				cells[i] = chg[i]
-			}
+	cells := bar.marked(vb, marks.changes, diffMarks())
+	bar.mark(cells, vb, marks.probs, probMarks()) // over a file's changes, VS Code's ruler's lanes in one
+
+	for i, cell := range cells {
+		if i == len(body) {
+			body = append(body, "")
+		}
+
+		if d := text[i]; d != nil {
+			body[i] = d.whole(m, tw, cell)
+		} else {
+			body[i] = m.fit(body[i], tw, cell)
 		}
 	}
 
-	body = m.withCells(body, w, cells)
 	if hb.on() { // under the text, the gutter and the vertical bar's corner left blank
 		body = append(body, blank(p.gutter())+hb.hcells(m.barState("editor-h"))+" ")
 	}
@@ -3991,49 +4189,167 @@ func (p *preview) rehit() {
 	p.scanConflicts() // every caller has new text
 }
 
-// findRe is the query as a regexp under the widget's toggles; nil for an
-// empty query or a regular expression still being typed.
-func (p *preview) findRe() *regexp.Regexp {
-	q := p.find.input.Value()
-	if q == "" {
-		return nil
-	}
-
-	return matcher(searchOpts{query: q, caseSens: p.findCase, word: p.findWord, regex: p.findRegex})
-}
-
-// collectHits finds the query's matches in the text as it is now.
-func (p *preview) collectHits() {
-	p.hits = nil
-
-	re := p.findRe()
-	if re == nil {
+// rehitLines is rehit where lines [from, newTo) took the place of [from, oldTo).
+func (p *preview) rehitLines(from, oldTo, newTo int) {
+	if p.finder().opts != p.hitsOf {
+		p.rehit()
 		return
 	}
 
-	for i, line := range p.plain {
-		rows := []string{string(line)}
+	at := func(line int) int {
+		i, _ := slices.BinarySearchFunc(p.hits, line, func(h findHit, line int) int { return h.at.line - line })
+		return i
+	}
 
-		g, hidden := p.gaps[i] // a gap's label: the rows it hides, found as VS Code finds in them
-		if hidden {
-			rows = p.all.plain[g.i : g.i+g.n]
+	a, z := at(from), at(oldTo)
+	mid := p.hitsIn(nil, from, newTo)
+
+	if a == z && len(mid) == 0 && oldTo == newTo {
+		return
+	}
+
+	p.hits = slices.Concat(p.hits[:a], mid, p.hits[z:])
+	for i := a + len(mid); i < len(p.hits); i++ {
+		p.hits[i].at.line += newTo - oldTo
+	}
+
+	p.hit = max(min(p.hit, len(p.hits)-1), 0)
+}
+
+// finder is the query under the widget's toggles, made ready to look for.
+type finder struct {
+	opts searchOpts
+	re   *regexp.Regexp // nil for an empty query or a regular expression still being typed
+	lit  []foldRune     // the query's characters, nil for a regular expression
+}
+
+// foldRune is a character and those that match it whatever the case, which a
+// regexp's (?i) takes for one; the last of them fill up the array.
+type foldRune [4]rune
+
+func (f foldRune) is(r rune) bool { return r == f[0] || r == f[1] || r == f[2] || r == f[3] }
+
+// finder is made once for a query: every edit of the text looks for it again.
+func (p *preview) finder() *finder {
+	opts := searchOpts{query: p.find.input.Value(), caseSens: p.findCase, word: p.findWord, regex: p.findRegex}
+	if p.finds.opts == opts {
+		return &p.finds
+	}
+
+	p.finds = finder{opts: opts}
+	if opts.query == "" {
+		return &p.finds
+	}
+
+	p.finds.re = matcher(opts)
+	if opts.regex {
+		return &p.finds
+	}
+
+	for _, r := range opts.query {
+		f := foldRune{r, r, r, r}
+		for i, c := 1, unicode.SimpleFold(r); c != r && i < len(f) && !opts.caseSens; i, c = i+1, unicode.SimpleFold(c) {
+			f[i] = c
 		}
 
-		for _, text := range rows {
-			for _, r := range re.FindAllStringIndex(text, -1) {
-				if r[1] > r[0] {
-					a := utf8.RuneCountInString(text[:r[0]])
-					z := a + utf8.RuneCountInString(text[r[0]:r[1]])
+		p.finds.lit = append(p.finds.lit, f)
+	}
 
-					if !hidden { // whole characters: a base matched without its accent takes it too
-						a, z = charStart(line, a), charEnd(line, z)
-					}
+	return &p.finds
+}
 
-					p.hits = append(p.hits, findHit{pos{i, a}, z, hidden})
+// next is where line has the finder's characters at or after rune i, -1 for
+// nowhere.
+func (f *finder) next(line []rune, i int) int {
+	first := f.lit[0]
+
+next:
+	for ; i+len(f.lit) <= len(line); i++ {
+		if !first.is(line[i]) {
+			continue
+		}
+
+		for k := 1; k < len(f.lit); k++ {
+			if !f.lit[k].is(line[i+k]) {
+				continue next
+			}
+		}
+
+		return i
+	}
+
+	return -1
+}
+
+// findRe is the query as a regexp under the widget's toggles; nil for an
+// empty query or a regular expression still being typed.
+func (p *preview) findRe() *regexp.Regexp { return p.finder().re }
+
+// collectHits finds the query's matches in the text as it is now.
+func (p *preview) collectHits() {
+	p.hits, p.hitsOf = p.hitsIn(nil, 0, len(p.plain)), p.finder().opts
+}
+
+// hitsIn adds the matches on lines [from, to) to out.
+func (p *preview) hitsIn(out []findHit, from, to int) []findHit {
+	f := p.finder()
+	if f.re == nil {
+		return out
+	}
+
+	for i := from; i < to; i++ {
+		line := p.plain[i]
+		if g, hidden := p.gaps[i]; hidden { // a gap's label: the rows it hides, found as VS Code finds in them
+			for _, text := range p.all.plain[g.i : g.i+g.n] {
+				out = f.matches(out, text, i, nil, true)
+			}
+
+			continue
+		}
+
+		switch at := 0; {
+		case f.lit == nil:
+			out = f.matches(out, string(line), i, line, false)
+		case f.opts.word:
+			if f.next(line, 0) >= 0 {
+				out = f.matches(out, string(line), i, line, false)
+			}
+
+		default: // what the regexp finds, without a string of every line
+			for {
+				if at = f.next(line, at); at < 0 {
+					break
 				}
+
+				z := at + len(f.lit)
+				out = append(out, findHit{pos{i, charStart(line, at)}, charEnd(line, z), false})
+				at = z
 			}
 		}
 	}
+
+	return out
+}
+
+// matches adds the regexp's matches in text to out, on line i: whole
+// characters of line, a base matched without its accent taking it too.
+func (f *finder) matches(out []findHit, text string, i int, line []rune, hidden bool) []findHit {
+	for _, r := range f.re.FindAllStringIndex(text, -1) {
+		if r[1] == r[0] {
+			continue
+		}
+
+		a := utf8.RuneCountInString(text[:r[0]])
+		z := a + utf8.RuneCountInString(text[r[0]:r[1]])
+
+		if !hidden {
+			a, z = charStart(line, a), charEnd(line, z)
+		}
+
+		out = append(out, findHit{pos{i, a}, z, hidden})
+	}
+
+	return out
 }
 
 // findGo moves to the next match in direction d and selects it.
@@ -4153,14 +4469,12 @@ func (p *preview) replaceAll(m *Model) tea.Cmd {
 	return flash("replaced "+plural(n, "match"), false)
 }
 
-// findSpans are the matches on line i while the find widget is open, the
-// current one in a stronger color; nil when the line has none.
-func (p *preview) findSpans(i int, line []rune, lo, hi int) []cellSpan {
+// findSpans adds to spans the matches on line i, its runes lo to hi shown by
+// in, while the find widget is open, the current one in a stronger color.
+func (p *preview) findSpans(spans []cellSpan, i int, in *rowIn, lo, hi int) []cellSpan {
 	if !p.find.on {
-		return nil
+		return spans
 	}
-
-	var spans []cellSpan
 
 	k, _ := slices.BinarySearchFunc(p.hits, i, func(h findHit, line int) int { return h.at.line - line })
 	for ; k < len(p.hits) && p.hits[k].at.line == i && !p.hits[k].hidden; k++ {
@@ -4170,7 +4484,7 @@ func (p *preview) findSpans(i int, line []rune, lo, hi int) []cellSpan {
 		}
 
 		a, z := min(max(h.at.col, lo), hi), min(max(h.end, lo), hi) // clipped to the window, its cells from lo
-		spans = append(spans, cellSpan{cellsOf(line[lo:a]), cellsOf(line[lo:z]), bg})
+		spans = append(spans, cellSpan{in.cells(lo, a), in.cells(lo, z), bg})
 	}
 
 	return spans

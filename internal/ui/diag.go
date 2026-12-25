@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/lsp"
 )
 
@@ -415,6 +414,36 @@ type probSpan struct {
 	msg           string
 }
 
+// problemsKey is what a view's problems are worked out from, each a slice that
+// a change replaces, by its address and length.
+type problemsKey struct {
+	diags *lsp.Diagnostic
+	n     int
+	plain *[]rune
+	lines int
+	disk  *string
+	md    int
+	tab   int // the width they count a tab at
+}
+
+func (p *preview) probsKey(m *Model) (k problemsKey) {
+	if ds := m.diags[p.diagPath()]; len(ds) > 0 {
+		k = problemsKey{diags: &ds[0], n: len(ds), plain: first(p.plain), lines: len(p.plain), disk: first(p.disk), md: p.md, tab: tabW}
+	}
+
+	return k
+}
+
+// first is where s starts, nil for an empty one: it names a slice that is
+// never changed in place.
+func first[T any](s []T) *T {
+	if len(s) == 0 {
+		return nil
+	}
+
+	return &s[0]
+}
+
 // probsOf are the errors and warnings of what p shows, by row: a file's, or
 // a working-tree diff's on its new side, its rows found by line number.
 func (m *Model) probsOf(p *preview) map[int][]probSpan {
@@ -528,7 +557,7 @@ func (p *preview) cellAt(i int, raw string, u16 int) int {
 // wordCells are the cells of the word at cell from of line, else of the
 // character.
 func wordCells(line []rune, from int) int {
-	c := colAtCell(line, from)
+	c, _ := colAtCell(line, from)
 	if c == len(line) {
 		return 0
 	}
@@ -541,55 +570,12 @@ func wordCells(line []rune, from int) int {
 	return cellsOf(line[c:charEnd(line, e)])
 }
 
-// squiggle draws a problem's range of styled text with VS Code's wavy
-// underline in its color, the text's own colors kept: the underline goes
-// on again after every SGR inside, which may reset it.
-func squiggle(s string, c ink) string {
+// squiggle is VS Code's wavy underline in a problem's color, which goes on
+// after the text's own colors.
+func squiggle(c ink) string {
 	r, g, b, _ := c.RGBA()
-	on := fmt.Sprintf("\x1b[4:3m\x1b[58;2;%d;%d;%dm", r>>8, g>>8, b>>8)
 
-	var out strings.Builder
-
-	out.WriteString(on)
-
-	var state byte
-
-	for s != "" {
-		seq, _, n, next := ansi.DecodeSequence(s, state, nil)
-		if n == 0 {
-			break
-		}
-
-		out.WriteString(seq)
-
-		if strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
-			out.WriteString(on)
-		}
-
-		s, state = s[n:], next
-	}
-
-	out.WriteString("\x1b[4:0m\x1b[59m")
-
-	return out.String()
-}
-
-// paintProbs squiggles the problems on row line of body, the text from cell
-// start; the worse of two over the same cells wins, drawn last.
-func paintProbs(body string, spans []probSpan, start int) string {
-	spans = slices.Clone(spans)
-	slices.SortStableFunc(spans, func(a, b probSpan) int { return b.sev - a.sev })
-
-	for _, sp := range spans {
-		a, b := max(sp.from-start, 0), sp.to-start
-		if b <= a {
-			continue
-		}
-
-		body = cutHead(body, a) + "\x1b[m" + squiggle(ansi.Cut(body, a, b), sevColor(sp.sev)) + ansi.TruncateLeft(body, b, "")
-	}
-
-	return body
+	return fmt.Sprintf("\x1b[4:3m\x1b[58;2;%d;%d;%dm", r>>8, g>>8, b>>8)
 }
 
 // probAt is the problem at column col of row i, the worst there; nil for
@@ -736,7 +722,7 @@ func (m *Model) probDecoFor(path string) (ink, string) {
 // barProbs are a file's rows as its scrollbar counts them, wrapped: 1 on a
 // row with an error, 2 with only warnings, for vbar.marked with probMarks.
 func (p *preview) barProbs(vis []vrow) []byte {
-	if len(p.probs) == 0 {
+	if len(p.probs) == 0 || p.meta != nil {
 		return nil
 	}
 
@@ -749,6 +735,50 @@ func (p *preview) barProbs(vis []vrow) []byte {
 	}
 
 	return kinds
+}
+
+// barMarks are the marks on the scrollbar: the changes of a diff or a file and
+// a file's problems, for the rows and the marks they were read from.
+type barMarks struct {
+	key            barMarksKey
+	changes, probs []markRun
+}
+
+type barMarksKey struct {
+	ok     bool
+	visGen int       // the rows
+	pairs  *splitRow // side by side
+	chg    *byte
+	probs  problemsKey
+}
+
+// marksOf are the scrollbar's marks for the rows as they are.
+func (p *preview) marksOf(m *Model) barMarks {
+	split := p.split(m)
+
+	key := barMarksKey{ok: true, chg: first(p.chg), probs: p.probsAt}
+	if split {
+		key.pairs = first(p.splitRows())
+	} else {
+		p.rows(m.pvW())
+
+		key.visGen = p.visGen
+	}
+
+	if key == p.marks.key {
+		return p.marks
+	}
+
+	p.marks = barMarks{key: key}
+
+	if p.meta != nil {
+		kinds, _ := p.barChanges(m)
+		p.marks.changes = barRuns(kinds)
+	} else {
+		p.marks.changes, p.marks.probs = barRuns(p.fileBarChanges(p.vis)), barRuns(p.barProbs(p.vis))
+	}
+
+	return p.marks
 }
 
 // markClick goes to what scrollbar row y marks: a diff's change, a file's
@@ -776,7 +806,9 @@ func (p *preview) probMarkAt(m *Model, y int) bool {
 
 	for r, vr := range vis {
 		if sps := p.probs[vr.line]; len(sps) > 0 && b.slotOf(r)/barSlots == y {
-			p.gotoLine(m, vr.line, colAtCell(p.plain[vr.line], sps[0].from))
+			col, _ := colAtCell(p.plain[vr.line], sps[0].from)
+			p.gotoLine(m, vr.line, col)
+
 			return true
 		}
 	}

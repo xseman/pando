@@ -274,11 +274,11 @@ func FuzzCutTail(f *testing.F) {
 	})
 }
 
-// FuzzHeadCells holds headCells to what a cut is: the text's head, at most n
+// FuzzCutHead holds cutHeadAt to what a cut is: the text's head, at most n
 // cells as the rows are measured (strWidth, ansi.StringWidth), and not a
 // grapheme shorter than fits. The text is a row's: printable, with the
 // well-formed colors a lexer puts between its words.
-func FuzzHeadCells(f *testing.F) {
+func FuzzCutHead(f *testing.F) {
 	for _, s := range []string{"plain text", "red and bold", "日本語 wide", "a⚠️b 👍🏽 x\u0301", "┌──┐ ▏box", ""} {
 		f.Add(s, 4, uint8(0b1011))
 		f.Add(s, 0, uint8(0))
@@ -302,16 +302,16 @@ func FuzzHeadCells(f *testing.F) {
 		s := b.String()
 		n = max(min(n, 64), 0)
 
-		got := headCells(s, n)
+		got, end := cutHeadAt(s, n)
 		head, all := ansi.Strip(got), ansi.Strip(s)
 
 		rest, ok := strings.CutPrefix(all, head)
 		if next, w := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth); !ok || strWidth(got) > n || next != "" && strWidth(got)+w <= n {
-			t.Fatalf("headCells(%q, %d) = %q: %d cells, the next %q", s, n, got, strWidth(got), next)
+			t.Fatalf("cutHeadAt(%q, %d) = %q: %d cells, the next %q", s, n, got, strWidth(got), next)
 		}
 
-		if head, end := cutHeadAt(s, n); end != strWidth(head) {
-			t.Fatalf("cutHeadAt(%q, %d) = %q, %d cells, want %d", s, n, head, end, strWidth(head))
+		if end != strWidth(got) {
+			t.Fatalf("cutHeadAt(%q, %d) = %q, %d cells, want %d", s, n, got, end, strWidth(got))
 		}
 	})
 }

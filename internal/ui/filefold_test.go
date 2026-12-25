@@ -25,9 +25,9 @@ func TestFoldRanges(t *testing.T) {
 		"",           // 10
 	}
 
-	lines := make([][]rune, len(src))
+	lines := make([]lineSize, len(src))
 	for i, l := range src {
-		lines[i] = []rune(l)
+		lines[i] = sizeOf([]rune(l))
 	}
 
 	want := []int32{4, 2, -1, -1, -1, -1, -1, -1, 9, -1, -1}
@@ -44,9 +44,9 @@ func FuzzFoldRanges(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, s string) {
-		var lines [][]rune
+		var lines []lineSize
 		for _, l := range strings.Split(s, "\n") {
-			lines = append(lines, []rune(l))
+			lines = append(lines, sizeOf([]rune(l)))
 		}
 
 		end := foldRanges(lines)
@@ -55,7 +55,7 @@ func FuzzFoldRanges(f *testing.F) {
 				continue
 			}
 
-			if int(e) <= i || int(e) >= len(lines) || blankLine(lines[e]) {
+			if int(e) <= i || int(e) >= len(lines) || lines[e].blank {
 				t.Fatalf("%q: line %d folds to %d", s, i, e)
 			}
 

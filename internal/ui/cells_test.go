@@ -188,3 +188,27 @@ func TestFindInsideAnEmoji(t *testing.T) {
 		t.Errorf("found %v %v %v", a, z, ok)
 	}
 }
+
+// TestCellMarks: a long line counted from its marks stands as one counted
+// from its start.
+func TestCellMarks(t *testing.T) {
+	line := []rune(strings.Repeat("値a⚠️\u0301 👍🏽\x07x", 300))
+	p := &preview{plain: [][]rune{line}}
+	size := p.size(0)
+
+	if len(size.marks) < 3 {
+		t.Fatalf("%d marks", len(size.marks))
+	}
+
+	for col := 0; col < len(line); col = charEnd(line, col+1) {
+		x := cellsOf(line[:col])
+		if got := p.cellsTo(0, col); got != x {
+			t.Fatalf("column %d is at cell %d, want %d", col, got, x)
+		}
+
+		gotCol, gotAt := size.colAtCell(line, x)
+		if wantCol, wantAt := colAtCell(line, x); gotCol != wantCol || gotAt != wantAt {
+			t.Fatalf("cell %d is column %d at %d, want %d at %d", x, gotCol, gotAt, wantCol, wantAt)
+		}
+	}
+}

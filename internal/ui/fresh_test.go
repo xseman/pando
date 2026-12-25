@@ -89,14 +89,21 @@ func dropCaches(m *Model) []func() {
 		back = append(back, func() { sidesCache[i].Store(was) })
 	}
 
+	for i := range markedCells {
+		was := markedCells[i].Swap(nil)
+
+		back = append(back, func() { markedCells[i].Store(was) })
+	}
+
 	return back
 }
 
 // dropPreview is dropCaches for one editor.
 func dropPreview(p *preview) []func() {
 	back := []func(){
-		dropped(&p.rowsNow), dropped(&p.rowsWas), dropped(&p.guideOf), dropped(&p.pairs), dropped(&p.pairsOf),
+		dropped(&p.rowsNow), dropped(&p.rowsWas), dropped(&p.shown), dropped(&p.shownOf), dropped(&p.guideOf), dropped(&p.pairs), dropped(&p.pairsOf),
 		dropped(&p.vis), dropped(&p.visKey), dropped(&p.lineRow), dropped(&p.hov.lines), dropped(&p.hov.linesW),
+		dropped(&p.sizes), dropped(&p.sizesOf), dropped(&p.halves), dropped(&p.sides), dropped(&p.marks), dropped(&p.probs), dropped(&p.probsAt), dropped(&p.hlAt),
 	}
 
 	if p.md == 1 && p.mdShown > 0 { // lines hold the rendering

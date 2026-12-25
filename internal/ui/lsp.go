@@ -684,15 +684,21 @@ func tabSize(n int) int {
 		return 4
 	}
 
-	return min(n, 16)
+	return min(n, maxTab)
 }
+
+// maxTab is the widest tab.
+const maxTab = 16
 
 func expandTabs(s string) string { return strings.ReplaceAll(s, "\t", strings.Repeat(" ", tabW)) }
 
 // docCol is the file's rune column for a column shown in the preview.
-func docCol(raw string, display int) int {
+func docCol(raw string, display int) int { return bufCol([]rune(raw), display) }
+
+// bufCol is docCol of a buffer's line.
+func bufCol(line []rune, display int) int {
 	at := 0
-	for i, r := range []rune(raw) {
+	for i, r := range line {
 		if at >= display {
 			return i
 		}
@@ -700,18 +706,16 @@ func docCol(raw string, display int) int {
 		at += 1 + (tabW-1)*b2i(r == '\t')
 	}
 
-	return len([]rune(raw))
+	return len(line)
 }
 
 // displayCol is docCol backwards.
-func displayCol(raw string, doc int) int {
+func displayCol(raw string, doc int) int { return shownCol([]rune(raw), doc) }
+
+// shownCol is displayCol of a buffer's line.
+func shownCol(line []rune, doc int) int {
 	at := 0
-
-	for i, r := range []rune(raw) {
-		if i >= doc {
-			break
-		}
-
+	for _, r := range line[:max(min(doc, len(line)), 0)] {
 		at += 1 + (tabW-1)*b2i(r == '\t')
 	}
 

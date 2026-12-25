@@ -2,7 +2,6 @@ package ui
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -17,23 +16,23 @@ import (
 // folds are a file's folded blocks: the header lines folded, sorted, and the
 // block each line heads, worked out for the text at key.
 type folds struct {
-	shut []int     // headers of the folded blocks, sorted
-	end  []int32   // per line, the last line of the block it heads; -1 for none
-	key  gutterKey // the text end was worked out for: buffer and its count of edits
-	gen  int       // counts changes to shut, which the screen rows are cached by
+	shut []int    // headers of the folded blocks, sorted
+	end  []int32  // per line, the last line of the block it heads; -1 for none
+	of   [][]rune // the text end was worked out for
+	gen  int      // counts changes to shut, which the screen rows are cached by
 }
 
 // foldRanges is each line's block: the last line indented deeper than it
 // before the next line that is not, -1 when the next line that is not
 // blank is not deeper. Blank lines have none, and end no block.
-func foldRanges(lines [][]rune) []int32 {
+func foldRanges(lines []lineSize) []int32 {
 	end := make([]int32, len(lines))
 
 	var stack []int
 
 	last := -1 // the last line that is not blank
-	shut := func(depth int) {
-		for len(stack) > 0 && indentCells(lines[stack[len(stack)-1]]) >= depth {
+	shut := func(depth int32) {
+		for len(stack) > 0 && lines[stack[len(stack)-1]].indent >= depth {
 			h := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
 
@@ -46,11 +45,11 @@ func foldRanges(lines [][]rune) []int32 {
 	for i, l := range lines {
 		end[i] = -1
 
-		if blankLine(l) {
+		if l.blank {
 			continue
 		}
 
-		shut(indentCells(l))
+		shut(l.indent)
 
 		stack, last = append(stack, i), i
 	}
@@ -59,18 +58,6 @@ func foldRanges(lines [][]rune) []int32 {
 
 	return end
 }
-
-// indentCells is the blanks a line starts with; tabs are already spaces.
-func indentCells(l []rune) int {
-	n := 0
-	for n < len(l) && l[n] == ' ' {
-		n++
-	}
-
-	return n
-}
-
-func blankLine(l []rune) bool { return strings.TrimSpace(string(l)) == "" }
 
 // foldable reports a text that folds: a file shown as text.
 func (p *preview) foldable() bool { return p.kind == pvFile && p.md != 1 && p.buf != nil && p.ready }
@@ -82,14 +69,13 @@ func (p *preview) foldEnd() []int32 {
 		return nil
 	}
 
-	if key := (gutterKey{buf: p.buf, edits: p.buf.edits}); key != p.fold.key || len(p.fold.end) != len(p.plain) {
-		p.fold.end, p.fold.key = foldRanges(p.plain), key
+	if !sameLines(p.fold.of, p.plain) || len(p.fold.end) != len(p.plain) {
+		p.fold.end, p.fold.of = foldRanges(p.measured()), p.plain
+		p.fold.gen += b2i(len(p.fold.shut) > 0) // with none the rows stay
 
 		if kept := slices.DeleteFunc(p.fold.shut, func(h int) bool { return h >= len(p.fold.end) || p.fold.end[h] <= int32(h) }); len(kept) != len(p.fold.shut) {
 			p.fold.shut = kept
 		}
-
-		p.fold.gen++
 	}
 
 	return p.fold.end
@@ -257,18 +243,17 @@ func (p *preview) shiftFolds(from, oldTo, newTo int) {
 	p.fold.gen++
 }
 
-// foldMark is line's mark in the gutter's fold lane, between pre and suf:
-// ▸ on a folded block, ▾ on one that folds while the pointer is over the
-// gutter, none else.
-func (p *preview) foldMark(line int, pre, suf, none string) string {
+// foldMark is line's mark in the gutter's fold lane: ▸ on a folded block, ▾
+// on one that folds while the pointer is over the gutter, "" else.
+func (p *preview) foldMark(line int) string {
 	switch {
 	case p.shutEnd(line) > line:
-		return pre + "▸" + suf
+		return "▸"
 	case p.gutHot && p.foldable():
 		if end := p.foldEnd(); line < len(end) && end[line] > int32(line) {
-			return pre + "▾" + suf
+			return "▾"
 		}
 	}
 
-	return none
+	return ""
 }

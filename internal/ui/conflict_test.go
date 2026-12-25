@@ -53,7 +53,7 @@ func TestMergeConflictNarrow(t *testing.T) {
 		t.Fatalf("short actions at %d cells:\n%s", m.pvW(), out)
 	}
 
-	_, _, acts := p.conflictSuffix(0, m.pvW()-1-p.gutter())
+	acts := p.conflictActs(0, m.pvW()-1-p.gutter())
 	click(m, m.mainX()+p.gutter()+acts[acceptBoth].x+1, m.mainY()+p.lineRow[0]-p.top, tea.MouseLeft)
 
 	if got := p.buf.text(); got != "ours\ntheirs" {
@@ -123,7 +123,7 @@ func TestMergeConflictEditor(t *testing.T) {
 	}
 
 	// A click on Accept Incoming Change resolves the first block only.
-	_, _, acts := p.conflictSuffix(1, m.pvW()-1-p.gutter())
+	acts := p.conflictActs(1, m.pvW()-1-p.gutter())
 	row := p.lineRow[1] - p.top
 	click(m, m.mainX()+p.gutter()+acts[acceptIncoming].x+1, m.mainY()+row, tea.MouseLeft)
 
