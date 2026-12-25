@@ -121,8 +121,8 @@ func settingsTable() []setting {
 			},
 		},
 
-		checkbox("Modules", "Left panel", "Files", "files", func(m *Model) bool { return m.st.Settings.Files }),
-		checkbox("Modules", "Left panel", "Changes", "changes", func(m *Model) bool { return m.st.Settings.Changes }),
+		checkbox("Modules", "Side panels", "Files", "files", func(m *Model) bool { return m.st.Settings.Files }),
+		checkbox("Modules", "Side panels", "Changes", "changes", func(m *Model) bool { return m.st.Settings.Changes }),
 		checkbox("Modules", "Pages", "Usage", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
 		checkbox("Modules", "Pages", "Machines", "machines", func(m *Model) bool { return m.st.Settings.Machines }),
 	}

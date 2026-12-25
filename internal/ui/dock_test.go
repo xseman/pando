@@ -90,6 +90,10 @@ func TestDragToolAcross(t *testing.T) {
 	if m.otherView() != noView || len(m.st.Right) > 0 || m.panels().right.w > 0 || !m.focused(viewGit) {
 		t.Fatalf("back on the left: across %d, right %v", m.otherView(), m.st.Right)
 	}
+
+	if left := strings.Join(m.docked()[0], " "); left != "agents files search git usage machines" {
+		t.Fatalf("Changes let go over the list goes to %q", left)
+	}
 }
 
 // TestDragToolOrder: a tab let go between two others goes there, let go where

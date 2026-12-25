@@ -251,8 +251,9 @@ func (m *Model) moveToolItems(id string) []item {
 // there.
 func (m *Model) takes(id string, to int) bool { return !isPage(id) || len(m.docked()[to]) > 0 }
 
-// moveTool docks the tool id at side to, before the tool before, "" for the
-// end, and has the daemon keep it.
+// moveTool docks the tool id at side to, before the tool before, and has the
+// daemon keep it. With before "" it goes last, a view ahead of the pages: the
+// last tabs are the first to give way to ».
 func (m *Model) moveTool(id string, to int, before string) tea.Cmd {
 	was := m.docks()
 	ids := was
@@ -262,6 +263,10 @@ func (m *Model) moveTool(id string, to int, before string) tea.Cmd {
 	}
 
 	at := slices.Index(ids[to], before)
+	if at < 0 && !isPage(id) {
+		at = slices.IndexFunc(ids[to], isPage)
+	}
+
 	if at < 0 {
 		at = len(ids[to])
 	}
