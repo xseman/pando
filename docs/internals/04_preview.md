@@ -62,12 +62,12 @@ editable, and not when truncated or shown as a rendering (`editable`).
 
 ### Code colors
 
-- `syntaxStyle` uses Simple Light's colors on a light background and the same
+- `codeLooks` uses Simple Light's colors on a light background and the same
   rules in other shades on a dark one.
-- `refine` retypes chroma's tokens first, as VS Code's grammars tell them apart:
+- `refiner` retypes chroma's tokens first, as VS Code's grammars tell them apart:
   control keywords, and in JavaScript and TypeScript functions, classes and
   constants.
-- `mdLexer` is chroma's Markdown lexer with one more rule, 5–15× faster. Its
+- `mdLexer` is chroma's Markdown lexer and one rule that takes plain text whole. Its
   tokens must stay the same (`FuzzMarkdownLexer`).
 
 ## Text model
@@ -97,9 +97,11 @@ vrow{line, from, to}   screen rows; wrapped when wrap is on
 - **Clean again:** undo or redo back to the saved text makes the editor clean,
   so the live reload follows the disk. A restored draft is not clean until a
   save.
-- **Coloring edits:** `refresh` re-lexes only the touched lines, because a
-  5000-line file takes ~260 ms. The rest of a block comment can be miscolored
-  until undo, save or an edit over 100 lines re-lexes the file (`refreshAll`).
+- **Coloring edits:** `highlighter` lexes from the last line start the edit cannot
+  have changed anything before, to the first after it where the lexer's states
+  are the same as last time. The colors are a whole highlight's
+  (`FuzzHighlightEdit`). A template (Svelte, ERB) cannot go on from the
+  middle: an edit colors only its own lines, until an undo or a save.
 
 ### Marks in the text
 
@@ -305,8 +307,9 @@ rendering is read, not edited, so it has no cursor.
 - `markdown_width` caps the width, but not side by side.
 - Side by side both halves scroll by the same rows, so the rendering runs a
   little ahead of the source: it drops a code block's fences (`sideBody`).
-- `mdBlocks` caches the layout by top-level block, so an edit lays out only the
-  blocks it changed (`FuzzMarkdownBlocks`).
+- `mdBlocks` keeps the layout by top-level block. An edit parses and lays out
+  only the blocks around it, all of them when a link label comes or goes
+  (`FuzzMarkdownBlocks`).
 
 ## Folding
 
