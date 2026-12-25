@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# The config.toml every tape writes before it starts pando. Sourced by
-# setup.tape, so a tape names only what makes it different:
+# The config.toml and state.json (the panels) every tape writes before it
+# starts pando. Sourced by setup.tape, so a tape names only what makes it
+# different:
 #
 #   cfg 26 ctrl+k=editor.saveFile        # width, then key bindings
 #   cfg 34 claude-edits                  # claude with edits and Bash allowed, no prompts (tui)
 #   cfg 34 claude-edits claude-ask       # and agent ask: one that asks before every command, whatever settings.json says
+#   cfg 34 hero                          # Changes in a panel of its own on the right
 #   cfg 30 resume                        # claude resumed in the foreground, in the demo's palette
-#   cfg 27 hero                          # Sessions on the right, the rest on the left
 #   cfg 30 usage                         # plan limits on, a work profile (source usage/usage.sh first)
 #
 # VHS cannot send ctrl+s, F12 or a drag, so every tape binds what it needs to a
@@ -48,29 +49,36 @@ demo_claude() {
 	mkdir -p "$dir"
 	# Without the refresh token's expiry: claude warns in its last three days.
 	(umask 077; jq 'del(.claudeAiOauth.refreshTokenExpiresAt)' "$demo_claude_src/.credentials.json" > "$dir/.credentials.json")
-	printf '{"hasCompletedOnboarding": true, "lspRecommendationDisabled": true, "theme": "%s", "projects": {"%s": {"hasTrustDialogAccepted": true}, "%s": {"hasTrustDialogAccepted": true}}}\n' "$mode" "$REPO" "$STATE" > "$dir/.claude.json"
+	# The notices claude shows an account a few times (a launch, a letter, the
+	# referral) count as seen, those the recorder got.
+	local seen=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
+	jq --arg mode "$mode" --arg repo "$REPO" --arg state "$STATE" 'with_entries(select(.key | test("[sS]een"))
+		| if .key | endswith("Count") then .value = 99 end) + {
+		announcementImpressions: (.announcementImpressions // {} | map_values(99)),
+		seenNotifications: (.seenNotifications // {} | map_values(99)),
+		hasCompletedOnboarding: true, lspRecommendationDisabled: true, theme: $mode,
+		projects: {($repo): {hasTrustDialogAccepted: true}, ($state): {hasTrustDialogAccepted: true}}
+	}' "$seen" > "$dir/.claude.json"
 	export CLAUDE_CONFIG_DIR=$dir
 }
 
 cfg() {
 	# No plan limits unless a tape asks: they would be the recording account's.
-	local width=$1 top="" agents="" keys="" profiles="" usage=false a
-	# Every panel on the left, whatever the defaults say.
-	local layout=$'left = [{ views = ["files", "git", "agents", "search"] }]\nright = []\n'
+	local width=$1 state="" top="" agents="" keys="" profiles="" usage=false a
 	shift
 	for a in "$@"; do
 		case $a in
 		resume) # the resumed claude in the foreground, not a Claude Code background
 			# job that outlives the recording
 			top+=$'claude_background = false\n' ;;
-		hero) # the README's still: every view on the left but Spaces
-			layout=$'width_right = 30\nleft = [{ views = ["files", "git", "search"] }]\nright = [{ views = ["agents"] }]\n' ;;
 		usage) # usage.sh's made-up sign-ins: the default and a work profile
 			usage=true
 			# only the agents usage.sh makes up: another one installed (agy,
 			# grok) would show the recording machine's sign-in
 			agents+=$'claude = ["claude"]\ncodex = ["codex"]\nshell = ["bash"]\nterminal = ["bash"]\n'
 			profiles+="work = [\"CLAUDE_CONFIG_DIR=$STATE/usage/claude-work\"]"$'\n' ;;
+		hero) # the README's still: Changes dragged to a panel on the right
+			state=', "panel_left": ["agents", "files", "search"], "panel_right": ["git"], "panel_width_right": 30' ;;
 		claude-ask) agents+="ask = [\"claude\", \"--permission-mode\", \"default\"]"$'\n' ;;
 		claude-edits) agents+="claude = [\"claude\", \"--permission-mode\", \"acceptEdits\", \"--allowedTools\", \"Bash\"]"$'\n' ;;
 		*=*) keys+="\"${a%%=*}\" = \"${a#*=}\""$'\n' ;;
@@ -85,9 +93,10 @@ cfg() {
 	# Top-level keys first: after a [table] header they would belong to it.
 	# A terminal's bash skips the recorder's .bashrc: its prompt is vhs's.
 	{
-		printf 'icons = "nerd"\npanel_borders = true\ncolor_theme = "vscode-%s"\nwidth = %s\nshell = "bash --norc"\nusage = %s\n%s%s' "$mode" "$width" "$usage" "$layout" "$top"
+		printf 'icons = "nerd"\ncolor_theme = "vscode-%s"\nshell = "bash --norc"\nusage = %s\n%s' "$mode" "$usage" "$top"
 		[ -n "$agents" ] && printf '[agents]\n%s' "$agents"
 		[ -n "$keys" ] && printf '[keys]\n%s' "$keys"
 		[ -n "$profiles" ] && printf '[profiles.claude]\n%s' "$profiles"
 	} > "$PANDO_CONFIG_DIR/config.toml"
+	printf '{"panel_width": %s%s}\n' "$width" "$state" > "$PANDO_CONFIG_DIR/state.json"
 }

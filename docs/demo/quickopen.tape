@@ -9,16 +9,16 @@ Require claude
 
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape
-Type `cfg 26` Enter
+Type `cfg 26 claude-edits` Enter
 # Two claude sessions, for the Sessions tab to list; they get no prompt.
 Type "pando project add . >/dev/null && pando session new --agent claude --ws . --name shop --wait >/dev/null" Enter
 Type "pando session new --agent claude --ws . --name api --wait >/dev/null; clear" Enter
 Type "pando" Enter
-Wait+Screen@30s /\^.p/
+Wait+Screen@30s /≡/
 Sleep 300ms
 # main.go in front, not the last claude session started.
 Ctrl+p
-Wait+Screen@5s /Files  Sessions  Text/
+Wait+Screen@5s /Text   Actions/
 Type "main.go"
 Enter
 Sleep 500ms
@@ -28,7 +28,7 @@ Sleep 800ms
 
 # ctrl+p: empty, All lists what git status changed, then the files.
 Ctrl+p
-Wait+Screen@5s /Files  Sessions  Text/
+Wait+Screen@5s /Text   Actions/
 Sleep 1800ms
 
 # A word: the files it names, then the lines holding it.
@@ -40,9 +40,9 @@ Ctrl+u
 Type "total"
 Sleep 800ms
 Tab
-Sleep 800ms
+Sleep 300ms
 Tab
-Sleep 800ms
+Sleep 300ms
 Tab
 Sleep 2s
 Down
@@ -56,7 +56,7 @@ Sleep 2s
 
 # Sessions: the tree, every project open; a word narrows it, ⏎ goes there.
 Ctrl+p
-Wait+Screen@5s /Files  Sessions  Text/
+Wait+Screen@5s /Text   Actions/
 Tab
 Sleep 400ms
 Tab
@@ -70,7 +70,7 @@ Sleep 2s
 Ctrl+]
 Sleep 300ms
 Ctrl+p
-Wait+Screen@5s /Files  Sessions  Text/
+Wait+Screen@5s /Text   Actions/
 Type ">wrap"
 Sleep 2s
 Escape

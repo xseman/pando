@@ -24,13 +24,8 @@ Type `pando session send barista 'The secret word is cortado. Answer in one shor
 # for a while: wait for pando and the conversation in it, or the GIF would
 # open on the hidden setup.
 Type "clear; pando" Enter
-Wait+Screen@120s /\^.p/
-Ctrl+p
-Sleep 300ms
-Type ">show sessions"
-Sleep 300ms
-Enter
-Wait+Screen@30s /cortado/
+Wait+Screen@120s /≡/
+Wait+Screen@30s /● [^\n]*cortado/
 Sleep 500ms
 Set TypingSpeed 40ms
 Show
@@ -54,13 +49,7 @@ Type "pando"
 Sleep 400ms
 Hide
 Enter
-Wait+Screen@30s /\^.p/
-Ctrl+p
-Sleep 300ms
-Type ">show sessions"
-Sleep 300ms
-Enter
-Sleep 400ms
+Wait+Screen@30s /≡/
 Show
 Wait+Screen@60s /cortado/
 Sleep 1800ms

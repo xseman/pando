@@ -1,5 +1,5 @@
-# The README's still: Explorer on the left, Sessions on the right with two
-# projects and their sessions, and between them two editor groups side by
+# The README's still: Sessions on the left with two projects and their
+# sessions, Changes on the right, and between them two editor groups side by
 # side, the file and the claude session that just changed it. Only hero.png
 # is kept; the GIF vhs insists on writing, a few frames, is ignored by git.
 # Record with: make demo   (needs vhs v2, ffmpeg, jq, gopls and claude)
@@ -17,7 +17,7 @@ Set Width 2028
 Set Height 1104
 Source docs/demo/setup.tape
 # VHS cannot send a palette command: Move Editor into Left Group is ctrl+e here.
-Type `cfg 27 hero claude-edits claude-ask ctrl+e=view.moveEditorIntoLeftGroup` Enter
+Type `cfg 34 hero claude-edits claude-ask ctrl+e=view.moveEditorIntoLeftGroup` Enter
 Type "go build ./... >/dev/null 2>&1; pando project add . >/dev/null; for b in discount readme; do pando ws new $b >/dev/null; done" Enter
 # A second project, so Sessions holds two.
 Type "web=$STATE/web; git init -q -b main $web && echo '<h1>shop</h1>' > $web/index.html && git -C $web add -A && git -C $web -c user.name=Demo -c user.email=demo@example.com commit -qm 'a page'" Enter
@@ -30,18 +30,18 @@ Type "c=$(pando session new --agent claude --ws $wt/pando-demo/readme --wait | j
 Type "d=$(pando session new --agent claude --ws $wt/web/landing --wait | jq -r .id)" Enter
 Type "pando session send $b 'run go vet ./... and go run .' --wait --timeout 120000 >/dev/null" Enter
 # The session over the editor area once pando is up; the focus stays in the
-# sidebar. Claude lays its text out once, so it gets its prompt only when it
+# panel. Claude lays its text out once, so it gets its prompt only when it
 # stands beside the file, as wide as it is shown. Two start working as it ends,
 # one waits for a yes, and the one shown beside the file is done.
 Type `clear; (sleep 3; pando session switch $a >/dev/null; sleep 9; pando session send $a 'add a Count method to Store' --wait --timeout 180000 >/dev/null; pando session send $c 'document the store package in README.md, with an example' --enter >/dev/null; pando session send $d 'turn index.html into a landing page for the coffee shop' --enter >/dev/null) & pando .` Enter
-Wait+Screen@240s /\^.p/
+Wait+Screen@240s /≡/
 Sleep 5s
 
 # store.go in front of it, then into a group of its own on the left: the file
 # and the session that changed it side by side.
 Ctrl+p
 Sleep 300ms
-Wait+Screen@5s /Files  Sessions  Text/
+Wait+Screen@5s /Text   Actions/
 Type "store.go"
 Enter
 Sleep 1s

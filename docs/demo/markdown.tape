@@ -11,7 +11,9 @@ Source docs/demo/setup.tape
 Type `cfg 30 ctrl+n=editor.toggleRenderedMarkdown ctrl+o=editor.markdownSideBySide` Enter
 Type "cp $DEMO/README.demo.md README.md && clear" Enter
 Type "pando" Enter
-Wait+Screen@30s /\^.p/
+Wait+Screen@30s /≡/
+Sleep 300ms
+Alt+e
 Sleep 300ms
 Ctrl+p
 Sleep 300ms
@@ -32,13 +34,11 @@ Sleep 1200ms
 Ctrl+n
 Sleep 1800ms
 
-# Side by side wants a wide main area: hide the sidebar, then both
+# Side by side wants a wide main area: hide the panel, then both
 # halves, scrolling together, down to the task list and inline code as chips.
 # A page at a time: every line scrolled repaints the whole screen, a 120 KB GIF
 # frame each.
-Ctrl+]
-Sleep 300ms
-Type "b"
+Ctrl+b
 Sleep 500ms
 Ctrl+o
 Sleep 1500ms

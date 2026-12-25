@@ -1,7 +1,7 @@
 # The TUI: three claude agents, each in a worktree of its own, come to life
 # as their prompts arrive, and the tree shows each one's state as it changes:
 # one finishes (✓), one waits for a yes (×, pulsing), one keeps working (◐).
-# The finished one's change is reviewed and committed without leaving pando.
+# The finished one's diff gets a note on a line, which goes back to its agent.
 # Record with: make demo   (needs vhs v2, ffmpeg, jq and claude)
 Output docs/demo/tui.gif
 
@@ -12,8 +12,8 @@ Require claude
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape
 # claude-edits for two of them, agent ask (claude-ask) for the one that has to
-# wait for a yes. VHS cannot send ctrl+0: Focus Sidebar is ctrl+y here.
-Type `cfg 38 claude-edits claude-ask ctrl+y=view.focusSidebar` Enter
+# wait for a yes.
+Type `cfg 38 claude-edits claude-ask` Enter
 Type "pando project add . >/dev/null; for b in count discount readme; do pando ws new $b >/dev/null; done" Enter
 Type "wt=/tmp/pando-state/data/worktrees/pando-demo" Enter
 Type "a=$(pando session new --agent claude --ws $wt/count --wait | jq -r .id)" Enter
@@ -23,13 +23,7 @@ Type "c=$(pando session new --agent claude --ws $wt/readme --wait | jq -r .id)" 
 # the tree comes alive on screen.
 Type `(sleep 5; pando session send $a 'add a Count method to Store' --enter; sleep 1; pando session send $b 'run go vet ./... and go run .' --enter; sleep 1; pando session send $c 'document the store package in README.md, with an example' --enter) >/dev/null 2>&1 &` Enter
 Type "clear; pando" Enter
-Wait+Screen@30s /\^.p/
-Sleep 300ms
-Ctrl+p
-Sleep 300ms
-Type ">show sessions"
-Sleep 300ms
-Enter
+Wait+Screen@30s /≡/
 Sleep 500ms
 Set TypingSpeed 50ms
 Show
@@ -54,43 +48,34 @@ Sleep 400ms
 Enter
 Sleep 2500ms
 
-# ctrl+] goes back to the tree; Source Control follows the session to its
-# worktree, and o opens the change it made in front of the session.
-Ctrl+]
-Sleep 300ms
-Ctrl+p
-Sleep 300ms
-Type ">show source control"
-Sleep 300ms
-Enter
+# alt+g: the changes of its worktree; o opens the diff of the one it made, in
+# front of the session.
+Alt+g
 Sleep 1000ms
-Down 3
+Type "g"
+Down 2
 Sleep 400ms
 Type "o"
-Sleep 800ms
-
-# b hides the sidebar it was opened from, so the diff gets the room to be read.
-Type "b"
-Sleep 2500ms
-
-# ctrl+b brings the sidebar back and ctrl+0 (ctrl+y here) focuses it; a stages
-# it all, c writes the message, ⏎ commits on the worktree's branch.
-Ctrl+b
-Sleep 300ms
-Ctrl+y
-Sleep 300ms
-Type "a"
-Sleep 1000ms
-Type "c"
-Sleep 300ms
-Type "Add Store.Count"
+Sleep 2000ms
+Down 2
 Sleep 400ms
-Enter
-Sleep 2s
 
-# ctrl+] goes to the diff, empty once committed, and ctrl+w closes it: the
-# session it was opened in front of shows again.
-Ctrl+]
-Sleep 300ms
+# c writes a note on the line under the cursor, C sends the notes to the agent
+# of the worktree, which gets to work on them.
+Type "c"
+Sleep 600ms
+Type "Name it Len, like the standard library"
+Sleep 800ms
+Enter
+Sleep 1500ms
+Type "C"
+Sleep 1500ms
+
+# ctrl+w closes the diff: the session it was opened in front of shows again,
+# the note in it. (The wait for its answer is cut.)
 Ctrl+w
-Sleep 2s
+Sleep 1500ms
+Hide
+Wait+Screen@90s /││ ○/
+Show
+Sleep 3500ms

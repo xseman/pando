@@ -13,11 +13,11 @@ Require pando
 Source docs/demo/settings.tape
 Source docs/demo/setup.tape
 Type "source $DEMO/usage/usage.sh" Enter
-Type `cfg 44 usage` Enter
+Type `cfg 44 usage ctrl+e=sessions.newSession` Enter
 Type "serve_alone" Enter
 Type "pando project add . >/dev/null; clear" Enter
 Type "pando" Enter
-Wait+Screen@30s /\^.p/
+Wait+Screen@30s /≡/
 Sleep 300ms
 # The Usage page asks the daemon for the limits it measured.
 Ctrl+p
@@ -29,7 +29,7 @@ Sleep 500ms
 Type "r"
 Wait+Screen@10s /use work/
 # The notice saying so goes before the recording starts: the status bar cuts it.
-Wait+Screen@15s / 0 {4,}pando-demo/
+Wait+Screen@15s /esc close +[^\n]*use work/
 Set TypingSpeed 40ms
 Show
 
@@ -45,14 +45,8 @@ Sleep 800ms
 Enter
 Sleep 2000ms
 
-# A new claude session asks which profile, each with what it has left.
-Ctrl+p
-Sleep 300ms
-Type ">show sessions"
-Sleep 300ms
-Enter
-Sleep 1200ms
-Type "n"
+# A new claude session (alt+s, which VHS cannot type) asks which profile, each with what it has left.
+Ctrl+e
 Sleep 800ms
 Type "cl"
 Sleep 400ms

@@ -16,18 +16,20 @@ Type `cfg 22 ctrl+e=view.splitEditorRight ctrl+y=view.toggleMaximizedEditorGroup
 Type "pando project add . >/dev/null && pando session new --agent terminal --ws . --name shop --wait -- bash --norc >/dev/null" Enter
 Type "pando session send shop 'go vet ./... && go run .' --wait >/dev/null; clear" Enter
 Type "pando" Enter
-Wait+Screen@30s /\^.p/
+Wait+Screen@30s /≡/
+Sleep 300ms
+Alt+e
 Sleep 300ms
 Ctrl+p
-Wait+Screen@5s /Files  Sessions  Text/
+Wait+Screen@5s /Text   Actions/
 Type "main.go"
 Enter
 Sleep 300ms
 Ctrl+p
-Wait+Screen@5s /Files  Sessions  Text/
+Wait+Screen@5s /Text   Actions/
 Type "store.go"
 Enter
-Wait+Screen@5s /› \S+ store\.go/
+Wait+Screen@5s /store\.go ✕/
 Sleep 300ms
 Set TypingSpeed 40ms
 Show

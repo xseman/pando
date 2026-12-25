@@ -14,7 +14,9 @@ Type `cfg 30 ctrl+e=editor.findReferences ctrl+h=view.goBack ctrl+y=editor.renam
 Type "go build ./... >/dev/null 2>&1; clear" Enter
 # gopls indexes on its first request; ask once here so the demo never waits for it.
 Type "pando" Enter
-Wait+Screen@30s /\^.p/
+Wait+Screen@30s /≡/
+Sleep 300ms
+Alt+e
 Sleep 300ms
 Ctrl+p
 Sleep 300ms
@@ -48,6 +50,7 @@ Sleep 600ms
 Enter
 Sleep 600ms
 Ctrl+e
+Wait+Screen@20s /References \(3\)/
 Sleep 1200ms
 Down
 Sleep 500ms
@@ -69,6 +72,7 @@ Type "28:14"
 Enter
 Sleep 600ms
 Ctrl+n
+Wait+Screen@20s /Add test for/
 Sleep 1500ms
 Enter
 Sleep 1000ms
@@ -81,11 +85,13 @@ Type "18:17"
 Enter
 Sleep 600ms
 Ctrl+y
+Wait+Screen@20s /│ Total  /
 Sleep 900ms
 Ctrl+u
 Type "Sum"
 Sleep 500ms
 Enter
+Wait+Screen@20s /renamed Total/
 Sleep 1500ms
 
 # Typing asks gopls: after "s." the list holds the store's methods, S picks Sum.
@@ -96,9 +102,13 @@ Enter
 Sleep 500ms
 Enter
 Tab
-Type "total := s."
+Type "println(s."
+Wait+Screen@20s /Add +func/
 Sleep 1500ms
 Type "S"
+Wait+Screen@20s /│ Sum +func/
 Sleep 1200ms
 Enter
+Sleep 600ms
+Type ")"
 Sleep 2500ms
