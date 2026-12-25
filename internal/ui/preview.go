@@ -258,14 +258,16 @@ func (p *preview) id() string {
 // like any other, but ⌃s asks where to put it.
 func (p *preview) untitled() bool { return p.kind == pvFile && p.path == "" }
 
-// page reports a tab that is a page of pando's own, Usage or Machines: no
-// file, nothing to read or wrap.
-func (p *preview) page() bool { return p.kind == pvUsage || p.kind == pvMachines }
+// page reports a tab that is a page of pando's own, Usage, Machines or
+// Settings: no file, nothing to read or wrap.
+func (p *preview) page() bool {
+	return p.kind == pvUsage || p.kind == pvMachines || p.kind == pvSettings
+}
 
 // label is the header's name and dimmed context, VS Code style.
 func (p *preview) label(ws string) (name, context string) {
 	switch p.kind {
-	case pvUsage, pvMachines:
+	case pvUsage, pvMachines, pvSettings:
 		return p.name, ""
 	case pvFile:
 		if p.untitled() {
@@ -1225,7 +1227,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 	switch p.kind {
 	case "":
 		return nil
-	case pvUsage, pvMachines: // nothing to read: the page is the model's
+	case pvUsage, pvMachines, pvSettings: // nothing to read: the page is the model's
 		p.ready = true
 		return nil
 	}

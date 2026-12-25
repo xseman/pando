@@ -321,12 +321,13 @@ var (
 	icPinned     = glyph{"pinned", "\ueba0", "⊙"}         // a pinned project's
 	icRemote     = glyph{"remote", "\ueb3a", "@"}         // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "%"}
+	icSettings   = glyph{"config (seti)", "\ue615", "="}
 	allGlyphs    = []glyph{
 		icFiles, icGit, icRefresh,
 		icAdd, icDiscard, icTwistyR, icTwistyD, icClose, icBranch,
 		icFind, icCase, icWord, icRegex,
 		icUp, icDown, icTag, icDetach, icReplace, icPreserve, icReplaceAll,
-		icMainWt, icLinkedWt, icPin, icPinned, icProfile, icRemote, icUsage,
+		icMainWt, icLinkedWt, icPin, icPinned, icProfile, icRemote, icUsage, icSettings,
 	}
 )
 

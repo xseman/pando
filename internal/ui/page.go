@@ -12,6 +12,7 @@ import (
 const (
 	pvMachines = "machines"
 	pvUsage    = "usage"
+	pvSettings = "settings"
 )
 
 // page is what the tab of a page draws and does; x and y count from its body.
@@ -25,15 +26,27 @@ type page interface {
 
 // pageOf is the page a tab of kind shows.
 func (m *Model) pageOf(kind string) page {
-	if kind == pvUsage {
+	switch kind {
+	case pvUsage:
 		return &m.us
+	case pvSettings:
+		return &m.set
 	}
 
 	return &m.mp
 }
 
 // pageIcon is the icon of a page's tab.
-func pageIcon(kind string) glyph { return ifElse(kind == pvUsage, icUsage, icRemote) }
+func pageIcon(kind string) glyph {
+	switch kind {
+	case pvUsage:
+		return icUsage
+	case pvSettings:
+		return icSettings
+	}
+
+	return icRemote
+}
 
 // pageBack is what a page opened over, which closing it goes back to: the
 // group and its tab, the session in front of it, and the keyboard's place.
@@ -113,6 +126,9 @@ type pageList struct {
 	top    int
 	follow bool      // a key moved sel: the next draw scrolls to it
 	hits   []pageHit // what a click on the body as last drawn does
+
+	above   int  // the rows of the body over the list, the page's own
+	covered bool // a box over the page has the mouse: no row lights under it
 }
 
 // keys are the keys of the rows the keyboard stops at, in order.
@@ -165,15 +181,20 @@ func (l *pageList) act(m *Model, rows []pgRow) tea.Cmd {
 	return nil
 }
 
-// draw is the rows in view in a body of w by h, what they say in its first cw
-// cells, the selected ones and those under the mouse tinted whole.
-func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
+// hold keeps the selection on a row there is: the first once its own is gone.
+func (l *pageList) hold(rows []pgRow) {
 	if ks := keys(rows); !slices.Contains(ks, l.sel) {
 		l.sel = ""
 		if len(ks) > 0 {
 			l.sel = ks[0]
 		}
 	}
+}
+
+// draw is the rows in view in a body of w by h, what they say in its first cw
+// cells, the selected ones and those under the mouse tinted whole.
+func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
+	l.hold(rows)
 
 	if first := slices.IndexFunc(rows, func(r pgRow) bool { return r.key == l.sel }); l.follow && first >= 0 {
 		last := first
@@ -190,10 +211,10 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 	l.follow = false
 	l.top = max(min(l.top, len(rows)-h), 0)
 
-	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()
+	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()-l.above
 	over := l.top + y
 
-	if m.modal != nil || !m.pv.page() || x < 0 || x >= w || y < 0 || y >= h || over >= len(rows) {
+	if m.modal != nil || l.covered || !m.pv.page() || x < 0 || x >= w || y < 0 || y >= h || over >= len(rows) {
 		over = -1
 	}
 
@@ -253,7 +274,7 @@ func (l *pageList) press(m *Model, msg tea.MouseMsg, x, y int) (run func(*Model)
 	m.focus = onMain
 
 	for _, h := range l.hits {
-		if h.y != y || x < h.x0 || x >= h.x1 {
+		if h.y != y-l.above || x < h.x0 || x >= h.x1 {
 			continue
 		}
 

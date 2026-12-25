@@ -15,7 +15,14 @@ func (m *Model) viewOn(v view) bool {
 
 // pageOn reports the page kind switched on.
 func (m *Model) pageOn(kind string) bool {
-	return ifElse(kind == pvUsage, m.st.Settings.Usage, m.st.Settings.Machines)
+	switch kind {
+	case pvUsage:
+		return m.st.Settings.Usage
+	case pvMachines:
+		return m.st.Settings.Machines
+	}
+
+	return true // Settings, no module
 }
 
 // leaveModules takes what the settings switched off since off the screen:
@@ -35,6 +42,8 @@ func (m *Model) leaveModules() tea.Cmd {
 
 	var cmds []tea.Cmd
 
+	at, focus, inSettings := m.cur, m.focus, m.showsPage(pvSettings)
+
 	for _, page := range []preview{{kind: pvUsage, name: "Usage"}, {kind: pvMachines, name: "Machines"}} {
 		if !off(page) {
 			continue
@@ -47,6 +56,11 @@ func (m *Model) leaveModules() tea.Cmd {
 		if i := m.tabNow(-1, page.id()); i >= 0 {
 			cmds = append(cmds, m.showEditor(i), m.closePage())
 		}
+	}
+
+	if len(cmds) > 0 && inSettings { // where it was switched off, not what the page opened over
+		cmds = append(cmds, m.focusGroup(at), m.showEditor(m.tabNow(-1, settingsTab.id())))
+		m.focus = focus
 	}
 
 	return tea.Batch(cmds...)

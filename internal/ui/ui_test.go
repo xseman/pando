@@ -413,14 +413,13 @@ func TestViewsModalsAndFocus(t *testing.T) {
 
 	press(m, ",", "tab", "enter") // Settings, Files, Hidden files
 
-	if !m.st.Settings.Hidden || settingsBox(m) == nil {
-		t.Fatalf("settings toggle: hidden=%v modal %+v", m.st.Settings.Hidden, m.modal)
+	if !m.st.Settings.Hidden || shownSettings(m) == nil {
+		t.Fatalf("settings toggle: hidden=%v on %q", m.st.Settings.Hidden, m.pv.kind)
 	}
 
 	_, y := at(t, m, "Hidden files")
 
-	x, _, w, _, _ := m.modal.rect(m)
-	if row := ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y], x+1, x+w-1); !strings.HasSuffix(strings.TrimRight(row, " "), " on") {
+	if row := strings.Split(checkWidths(t, m), "\n")[y]; !strings.Contains(row, "[x]") {
 		t.Fatalf("the setting does not read on: %q", row)
 	}
 

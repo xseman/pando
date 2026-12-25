@@ -151,7 +151,7 @@ func TestChangesOffGit(t *testing.T) {
 }
 
 // TestPageModules: a page switched off closes in whatever group it is, Go
-// Back included, under the Settings box that did it; its command goes too.
+// Back included, under the Settings page that did it; its command goes too.
 func TestPageModules(t *testing.T) {
 	for _, c := range []struct {
 		kind, key, command string
@@ -191,8 +191,8 @@ func TestPageModules(t *testing.T) {
 
 			m.eachGroup(func() { open = open || page(m.pv) || slices.ContainsFunc(m.editors, page) })
 
-			if open || slices.ContainsFunc(m.nav, page) || listed() || settingsBox(m) == nil {
-				t.Fatalf("switched off: page open %v, command %v, Settings %v", open, listed(), settingsBox(m) != nil)
+			if open || slices.ContainsFunc(m.nav, page) || listed() || shownSettings(m) == nil {
+				t.Fatalf("switched off: page open %v, command %v, Settings %v", open, listed(), shownSettings(m) != nil)
 			}
 
 			checkWidths(t, m)

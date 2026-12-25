@@ -1695,11 +1695,9 @@ func TestVSCodeKeys(t *testing.T) {
 
 	press(m, "ctrl+,")
 
-	if settingsBox(m) == nil {
-		t.Fatalf("ctrl+, opens the Settings box: %+v", m.modal)
+	if shownSettings(m) == nil {
+		t.Fatalf("ctrl+, opens Settings: %q", m.pv.kind)
 	}
-
-	m.modal = nil
 
 	press(m, "ctrl+1")
 

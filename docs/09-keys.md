@@ -95,6 +95,7 @@ worktree, `a` add project, `ctrl+n` new file, `q` close pando; in a split
 | Search   | `↑` `i` `/` query, `ctrl+i` include and exclude, `⏎` open, `o` `space` show and stay, `alt+c` `alt+w` `alt+r` case, word, regex, `t` tree, `ctrl+r` rerun, `x` clear, `←` `→` fold, `C` collapse                                                                                                                                                                                                                   |
 | Usage    | `⏎` new sessions start with the profile, `a` switch automatically, `r` `ctrl+r` ask again, `esc` close                                                                                                                                                                                                                                                                                                             |
 | Machines | `←` `→` the other machines, `⏎` a project or session switches there, `n` new session there, `m` its other commands, `r` `ctrl+r` reconnect, `u` update pando, `del` `x` remove, `a` add a machine, `esc` close                                                                                                                                                                                                     |
+| Settings | `↑` `↓` a setting, `⏎` `space` turn it on or off or open its dropdown (`↑` `↓` `⏎` pick, `esc` back), `←` `→` change its value, `tab` `]`, `shift+tab` `[` the section, `/` search (`↑` `↓` `⏎` what it found, `tab` to the rows, `esc` empty it), `esc` `q` `ctrl+,` close                                                                                                                                        |
 
 Commit message: `⏎` commits, `shift+⏎` `alt+⏎` new line, `esc` `tab` leave,
 `ctrl+a` all, `home` line start, `ctrl+c` `ctrl+x` copy, cut, `↑` on the top
@@ -190,10 +191,6 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   places, folders, `⏎` go in (on the path: into the folder it names, ending
   in `/` pick it; on the button: pick it), `⌫` in the folders up, `esc`
   cancel.
-- Settings: `↑` `↓` move, `space` `⏎` turn a setting on or off or open its
-  dropdown (`↑` `↓` `⏎` pick, `esc` back), `←` `→` change the value, `tab`
-  `]` `[` the section, `/` search (`↑` `↓` `⏎` what it found, `tab` to the
-  rows, `esc` empty it), `q` `esc` `ctrl+,` close.
 - The last error: `↑` `↓` `PgUp` `PgDn` scroll, `y` copies it, `esc` `q` close.
 - References (`shift+F12`): `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎` go
   and close, `o` `space` go and keep the list, `esc` `q` `tab` close.

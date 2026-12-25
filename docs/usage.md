@@ -597,9 +597,9 @@ started before this setting existed needs `pando stop` to know it.
 ## Settings, keys, updates
 
 Settings live in `config.toml`, commented in the file. `ctrl+,` opens them in a
-box in the middle of the screen, its sections Appearance, Files, Git, Sessions,
-Usage and Modules down the left under a search (`/`) over every setting, each a switch or
-a dropdown that applies at once,
+tab, its sections Appearance, Files, Git, Sessions, Usage and Modules on top
+beside a search (`/`) over every setting, each a checkbox or a dropdown that
+applies at once,
 `pando set KEY VALUE` changes one from a shell, and every change applies live
 in every attached TUI. Keys remap in its `[keys]` table, by command id
 ([06-config.md](06-config.md#keys)); every default key:

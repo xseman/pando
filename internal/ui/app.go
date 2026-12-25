@@ -183,6 +183,7 @@ type Model struct {
 	filters   [viewSearch + 1]filter // per view
 	us        usagePage
 	mp        machinesPage
+	set       settingsPage
 	pageBacks map[string]pageBack   // by page, what each opened over
 	usage     proto.Usage           // the agents' limits as the daemon last asked
 	hosts     []proto.Host          // the hosts the daemon follows, as host.list last said
@@ -619,7 +620,7 @@ func (m *Model) setSettings(patch map[string]any) tea.Cmd {
 	_ = json.Unmarshal(b, &m.st.Settings) // optimistic: the daemon sends the settings back
 	m.look()
 	m.fitBar()
-	m.syncWrap()
+	m.eachGroup(m.syncWrap)
 	m.fixFocus()
 	m.ex.rebuild(m)
 	m.scm.build(m)
@@ -631,11 +632,23 @@ func (m *Model) setSettings(patch map[string]any) tea.Cmd {
 	}
 
 	if _, ok := patch["color_theme"]; ok {
-		m.pv.raw = "" // re-render the tints in the new palette
-		cmds = append(cmds, m.pv.load(m))
+		cmds = append(cmds, m.recolor())
 	}
 
 	cmds = append(cmds, m.syncTabs())
+
+	return tea.Batch(cmds...)
+}
+
+// recolor renders what each group shows again in the new palette: Settings,
+// where the theme is picked, may stand beside a file.
+func (m *Model) recolor() tea.Cmd {
+	var cmds []tea.Cmd
+
+	m.eachGroup(func() {
+		m.pv.raw = ""
+		cmds = append(cmds, m.pv.load(m))
+	})
 
 	return tea.Batch(cmds...)
 }
@@ -1694,7 +1707,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		still() // another TUI's pin adds rows above it
 		m.look()
 		m.fitBar()
-		m.syncWrap()
+		m.eachGroup(m.syncWrap)
 		m.ex.rebuild(m)
 		m.scm.build(m)
 		m.fixFocus()
@@ -1707,8 +1720,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var recolored tea.Cmd
 
 		if m.st.Settings.Theme != was.Settings.Theme { // set by another TUI, or the CLI
-			m.pv.raw = ""
-			recolored = m.pv.load(m)
+			recolored = m.recolor()
 		}
 
 		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active), resized, recolored)
@@ -2146,6 +2158,8 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 		m.pv.refind(m)
 
+	case m.focus == onMain && m.searchesSettings():
+		cmd = m.set.find(msg)
 	case m.focus == onMain && m.showsPreview() && m.pv.editable():
 		a, z, ok := m.pv.selection()
 		if !ok {
@@ -3993,7 +4007,7 @@ func (m *Model) typing() bool {
 	case onSide:
 		return m.side == viewGit && m.scm.input.Focused() || m.side == viewSearch && m.sr.editing() || m.filters[m.side].editing
 	case onMain:
-		return m.showsPreview() && m.pv.find.editing
+		return m.showsPreview() && m.pv.find.editing || m.searchesSettings()
 	}
 
 	return false

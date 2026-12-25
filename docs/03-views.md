@@ -550,7 +550,7 @@ each. `openPage` keeps what it opened over (`pageBack`: the group, its tab, the
 session in front, the keyboard's place) and `closePage`, `esc`, goes back to
 it. `pageList` is what the pages share: rows of any height behind one key
 (`pgRow`), a selection by key, which a list that changes under it keeps, the
-hover and the clicks.
+hover and the clicks; the page's own rows over the list are its `above`.
 
 ## Machines
 
@@ -572,12 +572,30 @@ since it is where one is added.
   add that meets no pando there (`proto.NoPando`) asks to _Install and Add_
   (`onAdded`).
 
+## Settings
+
+`settings.go`. A page in the main area (`pvSettings`, `openSettings`,
+[Pages](#pages)) over `settingsTable`; no module, and no tab in the side panels.
+`ctrl+,` closes the one shown (`toggleSettings`); one opened anew starts at its
+first section.
+
+- The first row stays while the rest scrolls: the sections (`tabs`), those on
+  the left giving way until the one shown fits, and the search. A line under it.
+- A section's groups under their headings (`rows`), or what the search finds,
+  under its sections. A row's key is its setting's label.
+- The controls stand in one column (`settingsCtlX`): `[x]`, or `❯ value ⌄`,
+  whose values open under it inside the page (`drawDrop`), over it where there
+  is no room below.
+- A change goes through `setSettings` at once, to every group: `recolor` renders
+  a file beside the page in the new theme.
+
 ## Modules
 
 `modules.go`. Files, Changes, Usage and Machines switch off in _Settings →
 Modules_ ([06-config.md](06-config.md#settings)); Sessions does not. What lists
 a tab, a key or a command asks `viewOn` or `pageOn`; `leaveModules` takes one
-switched off while on screen away: the panel goes to Sessions, a page closes.
+switched off while on screen away: the panel goes to Sessions, a page closes,
+and Settings, where it was done, stays in front.
 
 | Off      | Stops                                                               | Stays                                                          |
 | -------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
