@@ -193,9 +193,11 @@ func (m *Model) areaH() int { return max(m.panelH()-m.termRows(), 0) }
 // area is the editor area: main's columns over the bottom panel.
 func (m *Model) area() box { _, c := m.layout(); return box{c.x, 0, c.w, m.areaH()} }
 
-// tiled reports the groups drawn side by side: more than one, none
-// maximized, each with its least room.
-func (m *Model) tiled() bool { return m.grid.g == nil && !m.maxed && m.grid.fits(m.area()) }
+// tiled reports the groups drawn side by side: more than one, neither one nor
+// an image maximized, each with its least room.
+func (m *Model) tiled() bool {
+	return m.grid.g == nil && !m.maxed && m.bigImage == (imageSpot{}) && m.grid.fits(m.area())
+}
 
 // boxOf is where group p is drawn: its room in the grid, or the whole area.
 func (m *Model) boxOf(p *pane) box {
