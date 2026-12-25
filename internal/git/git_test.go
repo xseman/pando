@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -672,6 +673,120 @@ func TestRevertLinesOfSymlink(t *testing.T) {
 	}
 }
 
+// TestApplyLinesOfOddFiles stages and unstages every line of what is more than
+// its lines: the index then holds what git's own command puts there.
+func TestApplyLinesOfOddFiles(t *testing.T) {
+	stage, unstage := []string{"add", "--"}, []string{"restore", "--staged", "--"}
+
+	for _, c := range []struct {
+		name   string
+		path   string
+		change func(t *testing.T, root string)
+		e      Entry
+		git    []string // the command that does the same with the whole file
+	}{
+		{"a submodule's commit", "mod", func(t *testing.T, root string) {
+			mustGit(t, filepath.Join(root, "mod"), "commit", "-q", "--allow-empty", "-m", "two")
+		}, Entry{Letter: 'M'}, stage},
+		{"a staged submodule's commit", "mod", func(t *testing.T, root string) {
+			mustGit(t, filepath.Join(root, "mod"), "commit", "-q", "--allow-empty", "-m", "two")
+			mustGit(t, root, "add", "mod")
+		}, Entry{Letter: 'M', Staged: true}, unstage},
+		{"a submodule removed", "mod", func(t *testing.T, root string) {
+			mustGit(t, root, "rm", "-q", "--cached", "mod")
+		}, Entry{Letter: 'D', Staged: true}, unstage},
+		{"a symlink", "link", func(t *testing.T, root string) {
+			must(t, "remove", os.Remove(filepath.Join(root, "link")))
+			must(t, "link", os.Symlink("elsewhere", filepath.Join(root, "link")))
+		}, Entry{Letter: 'M'}, stage},
+		{"a deleted file", "run.sh", func(t *testing.T, root string) {
+			must(t, "remove", os.Remove(filepath.Join(root, "run.sh")))
+		}, Entry{Letter: 'D'}, stage},
+		{"a staged deletion", "run.sh", func(t *testing.T, root string) {
+			mustGit(t, root, "rm", "-q", "run.sh")
+		}, Entry{Letter: 'D', Staged: true}, unstage},
+		{"a new file", "new", func(t *testing.T, root string) {
+			mustWrite(t, filepath.Join(root, "new"), "1\n2\n")
+			mustGit(t, root, "add", "new")
+		}, Entry{Letter: 'A', Staged: true}, unstage},
+		{"a file to be added", "new", func(t *testing.T, root string) {
+			mustWrite(t, filepath.Join(root, "new"), "1\n2\n")
+			mustGit(t, root, "add", "-N", "new")
+		}, Entry{Letter: 'A'}, stage},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := oddRepo(t)
+			c.change(t, root)
+			c.e.Path = c.path
+
+			op := StageLines
+			if c.e.Staged {
+				op = UnstageLines
+			}
+
+			before, err := os.ReadFile(filepath.Join(root, ".git", "index"))
+			must(t, "read the index", err)
+			mustGit(t, root, append(c.git, c.path)...)
+			want := stagedAs(t, root, c.path)
+			must(t, "put the index back", os.WriteFile(filepath.Join(root, ".git", "index"), before, 0o600))
+
+			first := map[int]bool{1: true}
+			if err := ApplyLines(root, c.e, op, first, nil); c.path == "mod" && c.e.Letter == 'M' || c.path == "link" {
+				if err == nil {
+					t.Fatalf("one line of two: %q", stagedAs(t, root, c.path))
+				}
+			}
+
+			must(t, "put the index back", os.WriteFile(filepath.Join(root, ".git", "index"), before, 0o600))
+
+			both := map[int]bool{1: true, 2: true}
+			must(t, "every line", ApplyLines(root, c.e, op, both, both))
+
+			if got := stagedAs(t, root, c.path); got != want {
+				t.Fatalf("staged %q, git %q", got, want)
+			}
+		})
+	}
+}
+
+// oddRepo has committed a submodule, mod, a symlink, link, and an executable
+// file of two lines, run.sh.
+func oddRepo(t *testing.T) string {
+	t.Helper()
+
+	root := repo(t)
+	mod := filepath.Join(root, "mod")
+	mustMkdir(t, mod)
+	mustGit(t, mod, "init", "-q")
+	mustGit(t, mod, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one")
+	mustGit(t, mod, "config", "user.name", "t")
+	mustGit(t, mod, "config", "user.email", "t@example.com")
+
+	if err := os.Symlink("somewhere", filepath.Join(root, "link")); err != nil {
+		t.Skip(err)
+	}
+
+	mustWrite(t, filepath.Join(root, "run.sh"), "#!/bin/sh\necho\n")
+	must(t, "chmod", os.Chmod(filepath.Join(root, "run.sh"), 0o755))
+	mustGit(t, root, "-c", "advice.addEmbeddedRepo=false", "add", ".")
+	mustGit(t, root, "commit", "-qm", "odd")
+
+	return root
+}
+
+// TestApplyLinesKeepsMode: some lines of an executable file taken back out of
+// its staged deletion come back executable.
+func TestApplyLinesKeepsMode(t *testing.T) {
+	root := oddRepo(t)
+	mustGit(t, root, "rm", "-q", "run.sh")
+
+	must(t, "unstage line 1", ApplyLines(root, Entry{Path: "run.sh", Letter: 'D', Staged: true}, UnstageLines, map[int]bool{1: true}, nil))
+
+	if got := stagedAs(t, root, "run.sh"); got != "100755 #!/bin/sh\n" {
+		t.Fatalf("staged %q", got)
+	}
+}
+
 // TestApplyLinesRename unstages a line of a renamed file: it stays renamed,
 // the rest of its lines staged. By its new path alone git has it all added.
 func TestApplyLinesRename(t *testing.T) {
@@ -697,6 +812,128 @@ func TestApplyLinesRename(t *testing.T) {
 	if got, _ := Run(root, "status", "--porcelain"); got != "RM old.txt -> new.txt\n" || stagedAs(t, root, "new.txt") != "100644 1\nTWO\n3\n4\n5\n6\n7\n8\n" {
 		t.Fatalf("status %q, staged %q", got, stagedAs(t, root, "new.txt"))
 	}
+}
+
+// diffPart is lines two versions of a file share, or that one has for the
+// other's; picked are the changed ones chosen, the old's then the new's.
+type diffPart struct {
+	same, dels, adds []string
+	picked           []bool
+}
+
+// TestApplyLinesInvariant: whatever lines of a change are chosen, the index
+// holds its own text with those lines changed and no other, under its mode;
+// all of them are what git's own command stages or unstages.
+func TestApplyLinesInvariant(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "config", "core.autocrlf", "false")
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "root")
+
+	rng := rand.New(rand.NewPCG(7, 7))
+	name := func(i int) string { return fmt.Sprintf("f%d.txt", i) }
+
+	for i := range 24 {
+		path, e := filepath.Join(root, name(i)), Entry{Path: name(i), Letter: 'M', Staged: i%2 == 1}
+		all := i%4 >= 2
+		parts := randomParts(rng, all)
+		olds, news := []string{}, []string{}
+		dels, adds := map[int]bool{}, map[int]bool{}
+
+		var want []string
+
+		for _, p := range parts {
+			olds, news, want = append(olds, p.same...), append(news, p.same...), append(want, p.same...)
+
+			for k, l := range p.dels {
+				olds = append(olds, l)
+				if dels[len(olds)] = p.picked[k]; p.picked[k] == e.Staged {
+					want = append(want, l)
+				}
+			}
+
+			for k, l := range p.adds {
+				news = append(news, l)
+				if adds[len(news)] = p.picked[len(p.dels)+k]; p.picked[len(p.dels)+k] != e.Staged {
+					want = append(want, l)
+				}
+			}
+		}
+
+		mode := []os.FileMode{0o644, 0o755}[rng.IntN(2)]
+		mustWrite(t, path, joined(olds))
+		must(t, "chmod", os.Chmod(path, mode))
+		mustGit(t, root, "add", ".")
+		mustGit(t, root, "commit", "-qm", "old")
+		mustWrite(t, path, joined(news))
+
+		op, whole := StageLines, []string{"add", "--"}
+		if e.Staged {
+			op, whole = UnstageLines, []string{"restore", "--staged", "--"}
+
+			mustGit(t, root, "add", ".")
+		}
+
+		must(t, fmt.Sprintf("op %d on %+v", op, parts), ApplyLines(root, e, op, dels, adds))
+
+		got := stagedAs(t, root, e.Path)
+		if text := fmt.Sprintf("100%o %s", mode, joined(want)); got != text {
+			t.Fatalf("%d, op %d on %+v:\nstaged %q\n  want %q", i, op, parts, got, text)
+		}
+
+		if mustGit(t, root, append(whole, e.Path)...); all && got != stagedAs(t, root, e.Path) {
+			t.Fatalf("%d: every line staged %q, git %q", i, got, stagedAs(t, root, e.Path))
+		}
+	}
+
+	mustGit(t, root, "fsck", "--strict")
+}
+
+// randomParts are the parts of a change, each line another, in LF or CRLF; a
+// changed last line may have no newline. all picks every changed line.
+func randomParts(rng *rand.Rand, all bool) []diffPart {
+	n := 0
+	lines := func(least int) []string {
+		out := make([]string, least+rng.IntN(3))
+		for i := range out {
+			n++
+			out[i] = fmt.Sprint(n, []string{"\n", "\r\n"}[rng.IntN(2)])
+		}
+
+		return out
+	}
+
+	parts := make([]diffPart, 1+rng.IntN(4))
+	for i := range parts {
+		p := &parts[i]
+		p.same, p.dels, p.adds = lines(1), lines(1), lines(0)
+
+		for range len(p.dels) + len(p.adds) {
+			p.picked = append(p.picked, all || rng.IntN(2) == 0)
+		}
+	}
+
+	last := &parts[len(parts)-1]
+	for _, side := range [][]string{last.dels, last.adds} {
+		if len(side) > 0 && rng.IntN(2) == 0 {
+			side[len(side)-1] = strings.TrimRight(side[len(side)-1], "\r\n")
+		}
+	}
+
+	return parts
+}
+
+// joined is a file of lines, one without its newline getting it unless it is
+// the last.
+func joined(lines []string) string {
+	var b strings.Builder
+
+	for i, l := range lines {
+		if b.WriteString(l); i < len(lines)-1 && !strings.HasSuffix(l, "\n") {
+			b.WriteByte('\n')
+		}
+	}
+
+	return b.String()
 }
 
 func TestRevisions(t *testing.T) {

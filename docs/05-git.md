@@ -130,8 +130,12 @@ VS Code does, so no hunk offsets go wrong:
            git update-index --add --cacheinfo MODE,sha,PATH
 ```
 
-`MODE` comes from `git ls-files -s`, so an executable bit survives. Reverting
-lines writes the working tree file instead, and is refused for a symlink. The
+`MODE` comes from `git ls-files -s`, or from the diff for a staged deletion,
+so an executable bit survives; a mode change is no line and stays where it is.
+All the lines of a file that is new or gone, a symlink or a submodule are
+staged with `git add` and unstaged with `git reset`; some lines of the last two
+are refused, and so is a revert of them. Reverting lines writes the working
+tree file instead. The
 diff is read again first: one that changed since it was drawn is refused, as
 its line numbers are of another text.
 

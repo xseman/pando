@@ -3,7 +3,6 @@ package git
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -688,13 +687,12 @@ const (
 	RevertLines                // working tree changes back to the index
 )
 
-// errDiffMoved stops lines picked in a diff that is not of the staged text.
-var errDiffMoved = errors.New("the diff is not of the staged text: stage or discard the whole file")
-
 // ApplyLines stages, unstages or reverts the selected changes of e's diff:
 // deletions by old line number, additions by new line number. Like VS Code
 // it rebuilds the whole target file from a full-context diff instead of
-// editing patches, so there are no hunk offsets to get wrong.
+// editing patches, so there are no hunk offsets to get wrong. All the lines
+// of a file that is new or gone, a symlink or a submodule stage or unstage
+// it whole: what changed is more than its lines.
 func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error {
 	patch, err := Diff(root, e, true)
 	if err != nil {
@@ -706,32 +704,50 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 		return fmt.Errorf("%s: %w", e.Path, err)
 	}
 
-	if op != RevertLines {
-		mode, _, err := indexEntry(root, e.Path)
-		if err != nil {
-			return err
+	all, _ := pickLines(patch, nil, nil, op != StageLines) // it read the patch above
+
+	mode, _, err := indexEntry(root, e.Path)
+	if err != nil {
+		return err
+	}
+
+	head, _, _ := strings.Cut(patch, "\n@@")
+
+	_, gone, deleted := strings.Cut(head, "\ndeleted file mode ")
+	if mode == "" { // a staged deletion's lines come back with the mode they had
+		mode, _, _ = strings.Cut(gone, "\n")
+	}
+
+	switch {
+	case op != RevertLines && content == all && (deleted || strings.Contains(head, "\nnew file mode ") || !textMode(mode)):
+		if op == UnstageLines {
+			return Unstage(root, e)
 		}
 
+		return Stage(root, e)
+
+	case !textMode(mode):
+		return fmt.Errorf("%s is a symlink or a submodule: it changes whole", e.Path)
+	}
+
+	if op != RevertLines {
 		sha, err := hashObject(root, content, "-w", noFilters)
 		if err != nil {
 			return err
 		}
 
-		return writeIndex(root, cmp.Or(mode, "100644"), sha, e.Path)
+		return writeIndex(root, mode, sha, e.Path)
 	}
+
 	// ponytail: written as git sees it, without smudge filters (CRLF, LFS).
-	path, mode := filepath.Join(root, e.Path), os.FileMode(0o644)
-	link := strings.Contains(patch, "\ndeleted file mode 120000\n")
-
-	if st, err := os.Lstat(path); err == nil {
-		mode, link = st.Mode().Perm(), st.Mode()&os.ModeSymlink != 0
+	path, perm := filepath.Join(root, e.Path), os.FileMode(0o644)
+	if st, err := os.Stat(path); err == nil {
+		perm = st.Mode().Perm()
+	} else if mode == "100755" {
+		perm = 0o755
 	}
 
-	if link { // its lines are its target's name, and a write goes to the target
-		return fmt.Errorf("%s is a symlink: discard its whole change instead", e.Path)
-	}
-
-	return os.WriteFile(path, []byte(content), mode)
+	return os.WriteFile(path, []byte(content), perm)
 }
 
 // pickLines rebuilds one side of a single-hunk, full-context diff: fromOld
