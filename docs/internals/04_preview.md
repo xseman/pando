@@ -109,7 +109,7 @@ Files only:
 - **The cursor's line** is lit in `line_highlight_bg` (`lineHi`), not while text
   is selected. A diff tint, a conflict or Go to Line's line wins.
 - **Indent guides** step by what most lines indent by, else `tabW`; the cursor's
-  block is lit (`indentGuides`, `paintGuides`).
+  block is lit (`indentGuides`).
 
 ### Change marks and quick diff
 

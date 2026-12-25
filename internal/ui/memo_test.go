@@ -17,7 +17,7 @@ import (
 
 // TestFrameMemos drives editors through random keys, clicks, wheel turns,
 // problems and settings, and checks each frame against one drawn with
-// nothing kept from the last: a row (renderRow) or a fitted line (fits)
+// nothing kept from the last: a row (drawRow) or a fitted line (fits)
 // taken from there must be what drawing it anew gives.
 func TestFrameMemos(t *testing.T) {
 	var src strings.Builder
