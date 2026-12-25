@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,8 +57,9 @@ func numbered(n int, at ...int) string {
 
 // seeGit is what the tick does: git's status, then what it changed on screen.
 func seeGit(m *Model) {
+	m.gitBusy = false // fire leaves the refresh an action asked for unrun
 	fire(m, m.refreshGit())
-	m.pv.busy = false // the reload the refresh asked for is not run here: this one is
+	m.pv.busy = false // and the reload a refresh asks for
 	fire(m, m.pv.reloadIfLive(m))
 }
 
@@ -508,4 +510,132 @@ func TestFoldCommitFiles(t *testing.T) {
 	}
 
 	checkWidths(t, m)
+}
+
+// index is a file's text in the index.
+func index(t *testing.T, m *Model, file string) string {
+	t.Helper()
+
+	out, err := git.Run(m.ws, "show", ":"+file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
+// menuItem is the open menu's item called label, the menu closed.
+func menuItem(t *testing.T, m *Model, label string) item {
+	t.Helper()
+
+	i := slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == label })
+	if i < 0 {
+		t.Fatalf("no %q in %v", label, labels(m))
+	}
+
+	it := m.modal.items[i]
+	m.modal = nil
+
+	return it
+}
+
+// TestAllChangesLines stages, unstages and reverts the lines under the
+// cursor of the side its block shows, and of no other file.
+func TestAllChangesLines(t *testing.T) {
+	m := allModel(t)
+	p := &m.pv
+
+	p.setLine(m, textRow(t, m, 0, "line 35 changed"))
+	press(m, "m")
+	fire(m, menuItem(t, m, "Stage Selected Ranges").run(m))
+	seeGit(m)
+
+	if got := index(t, m, "a.txt"); got != numbered(40, 5, 35) || index(t, m, "dir/b.txt") != numbered(40) {
+		t.Fatalf("staged line 35 beside line 5:\n%s", got)
+	}
+
+	last := len(p.files) - 1 // a.txt, all of it staged
+	p.setLine(m, textRow(t, m, last, "line 5 changed"))
+	press(m, "m")
+
+	if labels(m)[0] != "Unstage Selected Ranges" {
+		t.Fatalf("a staged block's menu: %v", labels(m))
+	}
+
+	m.modal = nil
+	fire(m, p.applyLines(m, git.UnstageLines))
+	seeGit(m)
+
+	if got := index(t, m, "a.txt"); got != numbered(40, 35) || mustRead(t, filepath.Join(m.ws, "a.txt")) != numbered(40, 5, 35) {
+		t.Fatalf("unstaged line 5 alone, %q:\n%s", m.msg, got)
+	}
+
+	p.setLine(m, textRow(t, m, 0, "line 5 changed"))
+	p.confirmRevert(m)
+
+	if m.modal == nil || !strings.Contains(m.modal.title, "a.txt") {
+		t.Fatalf("a revert asks, naming the file: %+v", m.modal)
+	}
+
+	p.setLine(m, textRow(t, m, 1, "line 20 changed")) // the cursor elsewhere before the answer
+	fire(m, menuItem(t, m, "Revert").run(m))
+
+	if got := mustRead(t, filepath.Join(m.ws, "a.txt")); got != numbered(40, 35) || mustRead(t, filepath.Join(m.ws, "dir", "b.txt")) != numbered(40, 20) {
+		t.Fatalf("reverted what the question named:\n%s", got)
+	}
+}
+
+// TestAllChangesLinesRefused: lines of two files, a side the action is not
+// for, an untracked file and a diff that changed since do nothing.
+func TestAllChangesLinesRefused(t *testing.T) {
+	m := allModel(t)
+	p := &m.pv
+
+	refused := func(op git.LineOp, why string) {
+		t.Helper()
+
+		fire(m, p.applyLines(m, op))
+
+		if m.msg == "" || !strings.Contains(m.msg, why) {
+			t.Fatalf("refused with %q, want %q", m.msg, why)
+		}
+
+		if index(t, m, "a.txt") != numbered(40, 5) || index(t, m, "dir/b.txt") != numbered(40) || mustRead(t, filepath.Join(m.ws, "dir", "b.txt")) != numbered(40, 20) {
+			t.Fatal("a refused action changed something")
+		}
+	}
+
+	for _, view := range []string{"inline", "split"} {
+		m.st.Settings.DiffView = view
+		m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+
+		p.setLine(m, textRow(t, m, 0, "line 35 changed"))
+		p.selectTo(textRow(t, m, 1, "line 20 changed"), true)
+		refused(git.StageLines, "spans several files")
+		refused(git.RevertLines, "spans several files")
+	}
+
+	p.setLine(m, textRow(t, m, 0, "line 35 changed"))
+	refused(git.UnstageLines, "not possible")
+	p.setLine(m, textRow(t, m, 3, "line 5 changed"))
+	refused(git.RevertLines, "not possible")
+	p.setLine(m, textRow(t, m, 2, "n1"))
+	refused(git.StageLines, "not possible")
+	p.setLine(m, p.files[1].row)
+	refused(git.StageLines, "no changed lines")
+
+	p.setLine(m, textRow(t, m, 0, "line 35 changed"))
+	mustWrite(t, filepath.Join(m.ws, "a.txt"), numbered(40, 1, 5, 35))
+	refused(git.StageLines, "changed meanwhile")
+}
+
+// TestAllChangesOpenFile: O opens the file the cursor is in, on its line.
+func TestAllChangesOpenFile(t *testing.T) {
+	m := allModel(t)
+	m.pv.setLine(m, textRow(t, m, 1, "line 20 changed"))
+	fire(m, m.pv.openHere(m))
+
+	if m.pv.kind != pvFile || m.pv.path != filepath.Join(m.ws, "dir", "b.txt") || m.pv.at().line != 19 {
+		t.Fatalf("O opens %s %s on row %d", m.pv.kind, m.pv.path, m.pv.at().line)
+	}
 }

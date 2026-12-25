@@ -387,7 +387,8 @@ its name, which says whether it is staged, not staged or untracked. A file
 staged in part is there twice. The tab follows what an agent writes and stays on
 the line you read. There, and in a commit, a click or `space` on a file's name
 folds the file, _Collapse all_ beside the tabs folds them all, and `}` goes to
-the next.
+the next. The lines of one file stage, unstage and revert there as in its own
+diff, and `O` opens it on the line.
 
 A diff shows the changes with three lines around them and the rest as `N
 hidden lines` rows: ⏎ on one or a click shows those lines in place, and they

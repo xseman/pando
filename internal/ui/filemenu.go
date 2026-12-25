@@ -146,14 +146,19 @@ func pick(items []item, names ...string) []item {
 	return out
 }
 
-// filePath is the whole path of the file p is or is a diff of, "" for none: a
-// commit, a page, an untitled buffer.
+// filePath is the whole path of the file p is or is a diff of, in a diff of
+// several the one the cursor is in; "" for none: a page, an untitled buffer.
 func (p *preview) filePath() string {
-	if p.path == "" || filepath.IsAbs(p.path) {
-		return p.path
+	path := p.path
+	if i := p.fileAt(p.at().line); i >= 0 {
+		path = p.files[i].entry.Path
 	}
 
-	return filepath.Join(p.root, p.path)
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+
+	return filepath.Join(p.root, path)
 }
 
 // revealInFiles selects path in Files, the keyboard there; a filter that would

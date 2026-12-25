@@ -3302,9 +3302,11 @@ func (p *preview) hints(m *Model) string {
 	case p.empty(), !p.ready: // nothing yet to move to or act on
 		return "esc close"
 	case p.kind == pvDiff:
-		return "] change  } file  " + p.stageHint() + "  O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  ? keys"
+		return "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  ? keys"
 	case p.kind == pvRev: // one file's history: nothing to stage, no other file
 		return "] change  H history  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
+	case p.kind == pvAll:
+		return "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  esc close"
 	case p.meta != nil: // a commit's: nothing to stage
 		return "] change  } file  H commits  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
 	case p.side(m):
@@ -3343,7 +3345,14 @@ func (p *preview) empty() bool { return (p.kind == pvDiff || p.kind == pvAll) &&
 
 // stageHint is what m does on a diff: a staged one's menu only unstages.
 func (p *preview) stageHint() string {
-	return ifElse(p.entry.Staged, "m unstage", "m stage")
+	switch ops := p.lineOps(p.at().line); {
+	case len(ops) == 0:
+		return ""
+	case ops[0] == git.UnstageLines:
+		return "m unstage  "
+	}
+
+	return "m stage  "
 }
 
 // fitHints drops whole hints, two spaces apart, until hints fits w cells,
@@ -4409,7 +4418,8 @@ func (p *preview) findKey(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 // openHere opens the file a diff shows, on the line under the cursor: the new
 // line number, or the old one on a deletion.
 func (p *preview) openHere(m *Model) tea.Cmd {
-	if p.meta == nil || p.path == "" {
+	path := p.filePath()
+	if p.meta == nil || path == "" {
 		return nil
 	}
 
@@ -4418,7 +4428,7 @@ func (p *preview) openHere(m *Model) tea.Cmd {
 		line = max(p.meta[c].b, p.meta[c].a)
 	}
 
-	return m.openFileAt(p.filePath(), max(line-1, 0), 0, 0, false)
+	return m.openFileAt(path, max(line-1, 0), 0, 0, false)
 }
 
 // items are the preview's commands. Diffs of tracked files stage, unstage
@@ -4435,15 +4445,12 @@ func (p *preview) items(m *Model) []item {
 
 	var review, code, format, history, clip, find, more []item
 
-	if p.kind == pvDiff && p.meta != nil && p.entry.Letter != 'U' && p.entry.Letter != '!' {
-		switch {
-		case p.entry.Staged:
-			review = append(review, item{label: "Unstage Selected Ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, git.UnstageLines) }})
-		default:
-			review = append(review,
-				item{label: "Stage Selected Ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, git.StageLines) }},
-				item{label: "Revert Selected Ranges…", run: func(m *Model) tea.Cmd { return m.pv.confirmRevert(m) }})
-		}
+	for _, op := range p.lineOps(p.at().line) {
+		review = append(review, map[git.LineOp]item{
+			git.StageLines:   {label: "Stage Selected Ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, op) }},
+			git.UnstageLines: {label: "Unstage Selected Ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, op) }},
+			git.RevertLines:  {label: "Revert Selected Ranges…", run: func(m *Model) tea.Cmd { return m.pv.confirmRevert(m) }},
+		}[op])
 	}
 
 	review = append(review, p.conflictItems()...)
@@ -4648,13 +4655,11 @@ func (p *preview) menuAt(m *Model) (x, y int) {
 }
 
 // changedLines are the selected diff changes: deletions by old line number,
-// additions by new line number. A selection ending at column 0 leaves that
-// line out; side by side, a selection is its rows, both halves of them;
-// without a selection the change under the cursor counts, its deletion with
-// its additions, so staging one never splits a line's edit.
+// additions by new line number.
 func (p *preview) changedLines(m *Model) (dels, adds map[int]bool) {
 	dels, adds = map[int]bool{}, map[int]bool{}
-	note := func(i int) {
+
+	for _, i := range p.changedRows(m) {
 		switch md := p.meta[i]; md.kind {
 		case 'd':
 			dels[md.a] = true
@@ -4662,6 +4667,16 @@ func (p *preview) changedLines(m *Model) (dels, adds map[int]bool) {
 			adds[md.b] = true
 		}
 	}
+
+	return dels, adds
+}
+
+// changedRows are the rows changedLines reads. A selection ending at column 0
+// leaves that line out; side by side, a selection is its rows, both halves of
+// them; without a selection the change under the cursor counts, its deletion
+// with its additions, so staging one never splits a line's edit.
+func (p *preview) changedRows(m *Model) []int {
+	var out []int
 
 	a, b, ok := p.selection()
 	if p.split(m) { // its cursor is a row: with nothing selected, that row
@@ -4671,12 +4686,12 @@ func (p *preview) changedLines(m *Model) (dels, adds map[int]bool) {
 		for _, sr := range rows[ra:min(rz+1, len(rows))] { // none once an agent took the changes back
 			for _, i := range []int{sr.l, sr.r} {
 				if i >= 0 {
-					note(i)
+					out = append(out, i)
 				}
 			}
 		}
 
-		return dels, adds
+		return out
 	}
 
 	if !ok { // the change under the cursor, its deletion with its additions, as VS Code's
@@ -4691,36 +4706,113 @@ func (p *preview) changedLines(m *Model) (dels, adds map[int]bool) {
 	}
 
 	for i := a.line; i <= b.line && i < len(p.meta); i++ {
-		note(i)
+		out = append(out, i)
 	}
 
-	return dels, adds
+	return out
 }
 
-func (p *preview) applyLines(m *Model, op git.LineOp) tea.Cmd {
-	dels, adds := p.changedLines(m)
+// lineOps are what the changes on row n can do: nothing in a commit, an
+// untracked or unmerged file, and in Current changes a renamed one, whose
+// lines are of two files.
+func (p *preview) lineOps(n int) []git.LineOp {
+	e := p.entry
 
-	n := len(dels) + len(adds)
-	if n == 0 {
-		return flash("no changed lines selected", true)
+	if p.kind == pvAll {
+		i := p.fileAt(n)
+		if i < 0 || strings.ContainsRune("\x00RC", rune(p.files[i].entry.Letter)) {
+			return nil
+		}
+
+		e = p.files[i].entry
+	} else if p.kind != pvDiff {
+		return nil
 	}
 
+	switch {
+	case p.meta == nil, e.Letter == 'U', e.Letter == '!':
+		return nil
+	case e.Staged:
+		return []git.LineOp{git.UnstageLines}
+	}
+
+	return []git.LineOp{git.StageLines, git.RevertLines}
+}
+
+// linePick is the selected changes of one file and the diff they were
+// selected in, whose line numbers they are.
+type linePick struct {
+	entry      git.Entry
+	dels, adds map[int]bool
+	shown      string
+	now        func() (string, error)
+}
+
+// pickLines is what op would take, or why it takes nothing: lines of two
+// files have one numbering each, and a menu may outlive the row it was
+// opened on.
+func (p *preview) pickLines(m *Model, op git.LineOp) (linePick, error) {
+	dels, adds := p.changedLines(m)
+	if len(dels)+len(adds) == 0 {
+		return linePick{}, errors.New("no changed lines selected")
+	}
+
+	was := *p
+	if p.kind != pvAll {
+		return linePick{p.entry, dels, adds, p.raw, func() (string, error) { return was.fetch(was.full || was.unfolds()) }}, nil
+	}
+
+	rows := p.changedRows(m)
+
+	i := p.fileAt(rows[0])
+	if p.fileAt(rows[len(rows)-1]) != i {
+		return linePick{}, errors.New("the selection spans several files: select lines of one")
+	}
+
+	if !slices.Contains(p.lineOps(rows[0]), op) {
+		return linePick{}, errors.New("not possible with the lines of " + p.files[i].entry.Path)
+	}
+
+	b := p.blocks[i]
+
+	return linePick{b.Entry, dels, adds, b.Text, func() (string, error) { return git.EntryPatch(was.root, b.Entry, !was.fixed) }}, nil
+}
+
+// applyLines stages, unstages or reverts the selected changes.
+func (p *preview) applyLines(m *Model, op git.LineOp) tea.Cmd {
+	l, err := p.pickLines(m, op)
+	if err != nil {
+		return flash(err.Error(), true)
+	}
+
+	return p.applyPick(m, op, l)
+}
+
+// applyPick does op with l, unless its file's diff changed since.
+func (p *preview) applyPick(m *Model, op git.LineOp, l linePick) tea.Cmd {
 	verb := [...][2]string{{"staging", "staged"}, {"unstaging", "unstaged"}, {"reverting", "reverted"}}[op]
-	e, shown := p.entry, *p
+	n := len(l.dels) + len(l.adds)
 	p.anchor = nil
 
 	return m.scm.run(p.root, verb[0], func(root string) scmMsg {
-		if now, err := shown.fetch(shown.full || shown.unfolds()); err != nil || now != shown.raw { // the lines are numbered as in the diff on screen
+		if now, err := l.now(); err != nil || now != l.shown { // the lines are numbered as in the diff on screen
 			return scmMsg{err: cmp.Or(err, errors.New("the diff changed meanwhile: look at it again"))}
 		}
 
-		return scmMsg{text: fmt.Sprintf("%s %s in %s", verb[1], plural(n, "changed line"), e.Path), err: git.ApplyLines(root, e, op, dels, adds)}
+		return scmMsg{text: fmt.Sprintf("%s %s in %s", verb[1], plural(n, "changed line"), l.entry.Path), err: git.ApplyLines(root, l.entry, op, l.dels, l.adds)}
 	})
 }
 
+// confirmRevert asks before the selected changes leave the working tree:
+// those selected now, whatever a reload puts under the cursor meanwhile.
 func (p *preview) confirmRevert(m *Model) tea.Cmd {
-	revert := p.own([]item{{label: "Revert", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, git.RevertLines) }}})
-	m.modal = newDialog("Revert the selected changes in "+p.path+"?", append(revert, cancelItem())...)
+	l, err := p.pickLines(m, git.RevertLines)
+	if err != nil {
+		return flash(err.Error(), true)
+	}
+
+	revert := p.own([]item{{label: "Revert", run: func(m *Model) tea.Cmd { return m.pv.applyPick(m, git.RevertLines, l) }}})
+	m.modal = newDialog("Revert the selected changes in "+l.entry.Path+"?", append(revert, cancelItem())...)
 	m.modal.x, m.modal.y = p.menuAt(m) // off the lines it asks about, where the menu that asked was
 
 	return nil
