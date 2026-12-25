@@ -53,6 +53,7 @@ switched off, so is its `alt+` key.
 | `ctrl+pgup` `ctrl+pgdn` T, `ctrl+shift+tab` `ctrl+tab` | previous, next editor                                    |
 | `alt+1`…`alt+9` T                                      | editor N                                                 |
 | `ctrl+shift+pgup` `ctrl+shift+pgdn` T                  | move the tab: editor, session tab, shell                 |
+| `ctrl+shift+t`                                         | reopen the last closed file, again the one before it     |
 | `ctrl+p` T                                             | quick open; `tab` next tab, `:` line, `@`, `>` commands  |
 | `ctrl+n`, `ctrl+s`                                     | new untitled file, save                                  |
 | `ctrl+enter`                                           | commit                                                   |

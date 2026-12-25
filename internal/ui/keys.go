@@ -134,6 +134,7 @@ var keybindings = []keybinding{
 	{keys: []string{"f1"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoActions) }},
 	{keys: []string{"f10"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.openMenus() }},
 	{keys: []string{"ctrl+shift+v"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.toggleRendered() }},
+	{keys: []string{"ctrl+shift+t"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.reopenClosed() }},
 	{keys: []string{"ctrl+enter"}, when: ctxNotTerm, cond: func(m *Model) bool { return m.viewOn(viewGit) }, run: func(m *Model, _ string) tea.Cmd {
 		return m.scm.commit(m)
 	}},

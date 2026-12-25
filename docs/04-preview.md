@@ -147,6 +147,9 @@ Quick open, F12 and menus open pinned; `groupSpec` drops the flag.
 Every jump is a history entry with cursor and scroll for Go Back;
 it keeps the file's text only while that has unsaved edits (`historyEntry`),
 and discarding them (`forgetDraft`) drops it there too.
+A file's tab that closes is kept without its text in `closed`, 20 per worktree,
+in memory only (`noteClosed`); `reopenClosed` (`ctrl+shift+t`) brings the last
+one back at its cursor, skipping one open again or gone from the disk.
 `saveEditors` sends the groups (`gridSpec`, each a `groupSpec`: `file` and
 `rev` tabs only) to the daemon; `restoreEditors` reopens them. Go to Line
 takes `:120`, `:120:5`, `:120,5`.

@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/xseman/pando/internal/proto"
 )
 
 // barButton is a button at the right end of a group's tabs, x cells from the
@@ -63,6 +66,10 @@ func (m *Model) fileItems() []item {
 
 	if len(m.editors) > 1 {
 		tabs = append(tabs, pick(view, "Close Other Editors", "Close Others", "Close All Editors", "Close All")...)
+	}
+
+	if m.lastClosed() >= 0 {
+		tabs = append(tabs, pick(view, "Reopen Closed File", "")...)
 	}
 
 	if path := m.pv.filePath(); path != "" {
@@ -135,4 +142,65 @@ func (m *Model) revealInFiles(path string) tea.Cmd {
 	m.ex.reveal(m, path)
 
 	return cmd
+}
+
+// maxClosed is how many closed files reopenClosed goes back through.
+const maxClosed = 20
+
+// noteClosed remembers editor e as its tab closes, its cursor and scroll with
+// it, not its text: closed with unsaved edits, they were discarded.
+func (m *Model) noteClosed(e preview) {
+	if e.kind != pvFile || e.untitled() {
+		return
+	}
+
+	if e.id() == m.pv.id() { // ahead of its snapshot in the strip
+		e = m.pv.snapshot()
+	}
+
+	e.buf, e.draft, e.transient = nil, "", false
+
+	if m.closed == nil {
+		m.closed = map[string][]preview{}
+	}
+
+	was := slices.DeleteFunc(m.closed[m.ws], func(p preview) bool { return p.id() == e.id() })
+	m.closed[m.ws] = append(was[max(len(was)+1-maxClosed, 0):], e)
+}
+
+// lastClosed is the index of the file reopenClosed opens, -1 for none: the last
+// one closed that has no tab again and is still on disk.
+func (m *Model) lastClosed() int {
+	files := m.closed[m.ws]
+
+	for i := len(files) - 1; i >= 0; i-- {
+		if id := files[i].id(); m.tabNow(-1, id) >= 0 || m.holder(id) != nil {
+			continue
+		}
+
+		if host, _ := proto.SplitHost(files[i].path); host != "" { // whether it is still there shows as it loads
+			return i
+		}
+
+		if _, err := os.Stat(files[i].path); err == nil {
+			return i
+		}
+	}
+
+	return -1
+}
+
+// reopenClosed is VS Code's Reopen Closed Editor: the last file closed comes
+// back where its cursor was, the one closed before it the next time.
+func (m *Model) reopenClosed() tea.Cmd {
+	i := m.lastClosed()
+	if i < 0 {
+		return flash("no closed file to reopen", false)
+	}
+
+	p := m.closed[m.ws][i]
+	m.closed[m.ws] = m.closed[m.ws][:i]
+	m.focus = onMain
+
+	return m.setPreview(p)
 }

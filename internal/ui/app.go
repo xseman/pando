@@ -264,6 +264,7 @@ type Model struct {
 	edIdx     int
 	nav       []preview
 	navAt     int
+	closed    map[string][]preview // each workspace's files closed, the last one last (reopenClosed)
 	restoring bool
 
 	upd   proto.Update // what the daemon's last update check found
@@ -3650,7 +3651,7 @@ var hotkeys = map[view][][2]string{
 	viewAgents: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n", "new session"}, {"w", "new worktree"}, {"a", "add project"}, {"R", "rename"}, {"f", "flag"}, {"z", "sleep"}, {"x", "kill, delete"}, {"p", "pin project"}, {"alt+↑↓", "move project"}, {"/", "filter"}, {"m", "menu"}},
 }
 
-var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t", "sessions"}, {"alt+a", "next waiting"}, {"alt+s", "new session"}, {"alt+n", "new tab"}, {"^p", "anything"}, {"^⇧p", "actions"}, {"^⇧f", "search"}, {"^f", "find"}, {"^`", "terminal"}, {"^]", "next panel"}, {"^0 ^1", "panel, editor"}, {"^tab", "next tab"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^⇧m", "problems"}, {"alt+, alt+.", "back, forward"}, {"^b", "hide panel"}, {"< >", "panel width"}, {"^,", "settings"}, {"esc", "back"}, {"q", "quit"}}
+var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t", "sessions"}, {"alt+a", "next waiting"}, {"alt+s", "new session"}, {"alt+n", "new tab"}, {"^p", "anything"}, {"^⇧p", "actions"}, {"^⇧f", "search"}, {"^f", "find"}, {"^`", "terminal"}, {"^]", "next panel"}, {"^0 ^1", "panel, editor"}, {"^tab", "next tab"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^⇧t", "reopen file"}, {"^⇧m", "problems"}, {"alt+, alt+.", "back, forward"}, {"^b", "hide panel"}, {"< >", "panel width"}, {"^,", "settings"}, {"esc", "back"}, {"q", "quit"}}
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"m", "stage, revert lines"}, {"s", "side by side"}, {"H", "history"}, {"O", "open file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"w", "wrap"}, {"F12", "definition"}, {"⇧F12", "references"}, {"F2", "rename"}, {"^.", "quick fix"}, {"^k", "hover"}, {"e", "$EDITOR"}, {"esc", "close"}}
 
@@ -3694,6 +3695,7 @@ func (m *Model) viewItems() []item {
 		{label: "New Untitled File", hint: "^n", run: func(m *Model) tea.Cmd { return m.newUntitled() }},
 		{label: "Quick Open…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }},
 		{label: "Open in a New Tab…", hint: "alt+n", run: (*Model).newTabMenu},
+		{label: "Reopen Closed File", hint: "^⇧t", run: (*Model).reopenClosed},
 		{label: "Show Problems", hint: "^⇧m", run: (*Model).showProblems},
 		{label: "Show Last Error", run: (*Model).showFailure},
 		{label: "Show Sessions", hint: showKeys[viewAgents], run: show(viewAgents)},

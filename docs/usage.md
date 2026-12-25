@@ -528,6 +528,8 @@ does not look: they read _signed out_ there.
 - A file's folder stands at the right end of the tabs over it, its whole path
   in the tab's tip. `⋮` after it, or a right click on the tab, opens what you
   can do with the file: close it or the others, copy its path, split, find, format.
+- `ctrl+shift+t` reopens the file closed last where its cursor was, again the
+  one closed before it.
 - `ctrl+shift+v` renders Markdown, `alt+v` beside the source.
 - A file opened from Files, Search or Changes takes the preview
   tab, in italics, which the next one replaces; an edit or a double click

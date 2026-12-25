@@ -737,6 +737,8 @@ func (m *Model) dropEditor(i int) tea.Cmd {
 		return m.pv.closeNow(m)
 	}
 
+	m.noteClosed(m.editors[i])
+
 	m.editors = slices.Delete(m.editors, i, i+1)
 	if len(m.editors) == 0 {
 		m.edIdx = -1
@@ -762,6 +764,7 @@ func (m *Model) leaveEditor(i int) tea.Cmd {
 	}
 
 	if i >= 0 && i < len(m.editors) {
+		m.noteClosed(m.editors[i])
 		m.editors = slices.Delete(m.editors, i, i+1)
 	}
 
@@ -780,6 +783,7 @@ func (m *Model) closeOtherEditors() tea.Cmd {
 		case e.dirty():
 			dirty++
 		default:
+			m.noteClosed(e)
 			continue
 		}
 
@@ -803,6 +807,8 @@ func (m *Model) closeEditors() tea.Cmd {
 		if e.dirty() {
 			kept = append(kept, e)
 			dirty++
+		} else {
+			m.noteClosed(e)
 		}
 	}
 

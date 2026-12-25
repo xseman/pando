@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -67,7 +69,7 @@ func TestFileMenu(t *testing.T) {
 
 	clickButton(t, m, "⋮")
 
-	want = []string{"Close", "", "Copy Path", "Copy Relative Path", "", "Go to Symbol…", "Go to Line…", "Find", "Replace", "", "Format Document"}
+	want = []string{"Close", "Reopen Closed File", "", "Copy Path", "Copy Relative Path", "", "Go to Symbol…", "Go to Line…", "Find", "Replace", "", "Format Document"}
 	if got := labels(m); !slices.Equal(got, want) {
 		t.Fatalf("one tab, Files switched off: %q, want %q", got, want)
 	}
@@ -189,5 +191,80 @@ func TestSessionTabMenuStays(t *testing.T) {
 
 	if m.modal == nil || slices.Contains(labels(m), "Copy Path") {
 		t.Fatal("the session's menu, not a file's")
+	}
+}
+
+// TestReopenClosedFile: ⌃⇧t brings the files closed back, the last first and
+// its cursor where it was, however they closed; one open again or deleted since
+// is skipped, and discarded edits stay discarded.
+func TestReopenClosedFile(t *testing.T) {
+	m := testModelSized(t, 160, 40)
+	m.focus = onMain
+
+	for _, f := range []string{"a.txt", "b.txt", "c.txt", "d.txt"} {
+		mustWrite(t, filepath.Join(m.ws, f), "one\ntwo\nthree\n")
+		fire(m, m.openFile(filepath.Join(m.ws, f), false))
+	}
+
+	reopen := func(want string) {
+		t.Helper()
+
+		_, cmd := m.Update(keyMsg("ctrl+shift+t"))
+		fire(m, cmd)
+
+		if got := filepath.Base(m.pv.path); got != want {
+			t.Fatalf("reopened %q, want %q", got, want)
+		}
+	}
+
+	if slices.Contains(itemLabels(m.fileItems()), "Reopen Closed File") {
+		t.Fatal("nothing closed yet")
+	}
+
+	press(m, "down", "right", "x", "ctrl+w")
+	chooseItem(t, m, "Close anyway")
+	fire(m, m.pv.load(m))
+	reopen("d.txt")
+
+	if m.pv.cur != (pos{1, 2}) || m.pv.dirty() || string(m.pv.plain[1]) != "two" {
+		t.Fatalf("at %+v, unsaved %v, line %q", m.pv.cur, m.pv.dirty(), string(m.pv.plain[1]))
+	}
+
+	runCommand(t, m, "view.closeOtherEditors") // a, b, c
+	runCommand(t, m, "view.closeEditor")       // d
+
+	fire(m, m.openFile(filepath.Join(m.ws, "d.txt"), false))
+
+	if err := os.Remove(filepath.Join(m.ws, "c.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Contains(itemLabels(m.fileItems()), "Reopen Closed File") {
+		t.Fatal("the menu offers it")
+	}
+
+	reopen("b.txt")
+	reopen("a.txt")
+
+	if m.lastClosed() >= 0 {
+		t.Fatalf("nothing left to reopen: %+v", m.closed[m.ws][m.lastClosed()].path)
+	}
+
+	press(m, "esc") // closes it as well
+
+	if i := m.lastClosed(); i < 0 || filepath.Base(m.closed[m.ws][i].path) != "a.txt" {
+		t.Fatal("esc closes a file too")
+	}
+}
+
+// TestReopenLimit: the oldest of more than maxClosed is forgotten.
+func TestReopenLimit(t *testing.T) {
+	m := testModel(t)
+	for i := range maxClosed + 5 {
+		m.noteClosed(preview{kind: pvFile, path: filepath.Join(m.ws, strconv.Itoa(i))})
+	}
+
+	if got := m.closed[m.ws]; len(got) != maxClosed || filepath.Base(got[0].path) != "5" {
+		t.Fatalf("%d kept from %q on", len(got), got[0].path)
 	}
 }
