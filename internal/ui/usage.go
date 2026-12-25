@@ -460,12 +460,22 @@ func accountLimits(a proto.Account) []usLimit {
 // windowSpan is how long window lasts, as the daemon names it ("45m", "5h",
 // "7d", "1mo"); the longest for a name it does not read ("limit").
 func windowSpan(window string) time.Duration {
-	units := map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "mo": 30 * 24 * time.Hour}
 	num := strings.TrimRight(window, "abcdefghijklmnopqrstuvwxyz")
 
 	n, err := strconv.Atoi(num)
-	if unit, ok := units[window[len(num):]]; err == nil && ok {
-		return time.Duration(n) * unit
+	if err != nil {
+		return math.MaxInt64
+	}
+
+	switch window[len(num):] {
+	case "m":
+		return time.Duration(n) * time.Minute
+	case "h":
+		return time.Duration(n) * time.Hour
+	case "d":
+		return time.Duration(n) * 24 * time.Hour
+	case "mo":
+		return time.Duration(n) * 30 * 24 * time.Hour
 	}
 
 	return math.MaxInt64
@@ -482,8 +492,15 @@ type usCols struct {
 // usRight is what a line has after its meter: the share and the reset.
 const usRight = 7 + usReset
 
+// usAccount is an account with its lines.
+type usAccount struct {
+	proto.Account
+
+	limits []usLimit
+}
+
 // cols lay the page out in w cells.
-func (u *usagePage) cols(accounts []proto.Account, w int) usCols {
+func (u *usagePage) cols(accounts []usAccount, w int) usCols {
 	c := usCols{mark: "● new sessions"}
 	planW := 0
 
@@ -491,7 +508,7 @@ func (u *usagePage) cols(accounts []proto.Account, w int) usCols {
 		c.markX = max(c.markX, strWidth(a.Name)+2)
 		planW = max(planW, strWidth(a.Plan))
 
-		for _, l := range accountLimits(a) {
+		for _, l := range a.limits {
 			c.poolW = max(c.poolW, strWidth(l.name()))
 			c.windowW = max(c.windowW, strWidth(l.lim.Window))
 		}
@@ -547,9 +564,13 @@ func (u *usagePage) title(m *Model) string {
 // rows are the page's, and the cells they take of w: a group per agent, its
 // name with a line after it over a block per account, a blank line between two.
 func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
-	accounts := m.usage.Accounts
-	if len(accounts) == 0 {
+	if len(m.usage.Accounts) == 0 {
 		return []pgRow{{left: []seg{sg("  No plan limits known: no agent with a plan is signed in.", dim)}}}, w
+	}
+
+	accounts := make([]usAccount, len(m.usage.Accounts))
+	for i, a := range m.usage.Accounts {
+		accounts[i] = usAccount{a, accountLimits(a)}
 	}
 
 	w-- // a blank before the frame
@@ -570,7 +591,7 @@ func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
 		}
 
 		rows = append(rows, u.block(m, a, c, cw)...)
-		ticks = ticks || slices.ContainsFunc(accountLimits(a), func(l usLimit) bool { return len(l.ticks) > 0 })
+		ticks = ticks || slices.ContainsFunc(a.limits, func(l usLimit) bool { return len(l.ticks) > 0 })
 	}
 
 	if ticks {
@@ -606,19 +627,21 @@ func (m *Model) alone(a proto.Account) bool {
 
 // block is account a's rows: its name over its plan beside a line per limit,
 // and why its limits are not current under them.
-func (u *usagePage) block(m *Model, a proto.Account, c usCols, cw int) []pgRow {
-	limits, now := accountLimits(a), time.Now()
+func (u *usagePage) block(m *Model, a usAccount, c usCols, cw int) []pgRow {
+	limits, now := a.limits, time.Now()
+	mark := ifElse(m.active(a.Account) && !m.alone(a.Account), c.mark, "")
 
 	n := max(len(limits)+b2i(a.Note != ""), 2)
 	rows := make([]pgRow, n)
 
+	key := accountKey(a.Account)
+
 	for i := range rows {
 		r := &rows[i]
-		r.key = accountKey(a)
+		r.key = key
 
 		switch i {
 		case 0:
-			mark := ifElse(m.active(a) && !m.alone(a), c.mark, "")
 			r.left = []seg{
 				sg("    "+pad(a.Name, c.markX-1, false)+" ", bold),
 				sg(pad(mark, c.nameW-c.markX, false), fg(pal.ok)),
