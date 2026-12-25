@@ -168,8 +168,11 @@ func (b *buffer) replace(a, z pos, text string) pos {
 }
 
 // apply replaces [a, z) with text, remembering how to undo it. It returns
-// where the new text ends.
+// where the new text ends. Line endings are disk's to write: a pasted \r\n
+// kept in a line would be saved as \r\r\n.
 func (b *buffer) apply(a, z pos, text string, cur pos) pos {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+
 	prev := b.textIn(a, z)
 	end := b.replace(a, z, text)
 	e := edit{a: b.clamp(a), z: end, text: prev, cur: cur}

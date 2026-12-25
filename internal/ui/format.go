@@ -163,6 +163,7 @@ func (m *Model) lspFormat(path, text string, size int, spaces bool) (string, err
 // differ go through the edit, so a gofmt that fixed one line re-lexes one line
 // and not the file, and the view keeps its scroll and its cursor.
 func (p *preview) setText(m *Model, text string) {
+	text = strings.ReplaceAll(text, "\r\n", "\n") // as the buffer holds it: disk puts the \r back
 	endNL := strings.HasSuffix(text, "\n")
 	text = strings.TrimSuffix(text, "\n")
 	old, want := strings.Split(p.buf.text(), "\n"), strings.Split(text, "\n")

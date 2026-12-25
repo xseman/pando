@@ -835,6 +835,35 @@ func TestSaveKeepsLineEndings(t *testing.T) {
 	}
 }
 
+// TestLineEndingsNotDoubled formats a \r\n file with a tool that writes \r\n,
+// then pastes such lines: the file gets no \r\r\n, and one already formatted
+// stays clean.
+func TestLineEndingsNotDoubled(t *testing.T) {
+	m, path := editorModel(t, "a.txt", "one\r\ntwo\r\n")
+	m.st.Settings.Format = map[string][]string{"txt": {"awk", `{ sub(/\r$/, ""); printf "%s\r\n", $0 }`}}
+	m.st.Settings.FmtSave = true
+
+	m.pv.formatDoc(m)
+
+	if m.pv.dirty() {
+		t.Fatalf("formatting changed nothing, yet it holds %q", m.pv.buf.disk())
+	}
+
+	press(m, "X", "ctrl+s")
+
+	if got := mustRead(t, path); got != "Xone\r\ntwo\r\n" {
+		t.Fatalf("formatted and saved %q", got)
+	}
+
+	m.st.Settings.FmtSave = false
+	m.Update(tea.PasteMsg{Content: "a\r\nb\r\n"})
+	press(m, "ctrl+s")
+
+	if got := mustRead(t, path); got != "Xa\r\nb\r\none\r\ntwo\r\n" {
+		t.Fatalf("pasted and saved %q", got)
+	}
+}
+
 // TestSaveAfterTouch saves over a file whose time alone moved, as a branch
 // left and come back to leaves it: nobody else changed it.
 func TestSaveAfterTouch(t *testing.T) {
