@@ -432,7 +432,8 @@ references peek.
 Everywhere tabs in its top edge; `tab` `shift+tab` or a click go round them.
 The tab's keys sit in the bottom edge (`qoHints`). It shows at once over the
 files listed last (`openQuick`) and takes in the new listing once git has it
-(`onFiles`); Sessions and Actions list none.
+(`onFiles`: over 20 000 files leave out untracked ones first); Sessions and
+Actions list none. What `⏎` opens takes the keyboard.
 
 | Tab      | Lists                                                                    |
 | -------- | ------------------------------------------------------------------------ |

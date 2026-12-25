@@ -1794,22 +1794,27 @@ func UnlockWorktree(root, path string) error {
 }
 
 // ListFiles returns repo-relative files honoring .gitignore, capped at limit.
+// The untracked ones come first, as git lists them, and are left out first.
 // Outside a repo it walks the directory, skipping dot-dirs.
 func ListFiles(dir string, limit int) []string {
 	var files []string
 
-	if out, err := Run(dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard"); err == nil {
-		for f := range strings.SplitSeq(out, "\x00") {
-			if f != "" {
-				files = append(files, f)
-			}
+	if out, err := Run(dir, "ls-files", "-z", "-t", "--cached", "--others", "--exclude-standard"); err == nil {
+		var tracked []string
 
-			if len(files) >= limit {
-				break
+		for f := range strings.SplitSeq(out, "\x00") {
+			tag, name, _ := strings.Cut(f, " ")
+
+			switch {
+			case name == "":
+			case tag == "?":
+				files = append(files, name)
+			case len(tracked) < limit:
+				tracked = append(tracked, name)
 			}
 		}
 
-		return files
+		return append(files[:min(len(files), limit-len(tracked))], tracked...)
 	}
 	// The walk never fails: an unreadable directory is skipped, and hitting
 	// the limit is how it stops early.
