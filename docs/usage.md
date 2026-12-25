@@ -443,18 +443,17 @@ _Show Last Error_, shows the last one again.
 
 The Usage tab, _Open Usage_ in the palette, or a click on the limits in the bottom row, while
 `usage` is on and `claude`, `codex`, `agy`, `copilot` or `grok` is installed: a
-page with a block per sign-in, the one whose fullest limit resets first on top.
-Its name after the agent's mark (`✳` claude, `◎` codex, `✦` agy, `⬡` copilot,
-`◆` grok) and its plan stand beside a line per limit window, shortest first
+page with a group per provider (`✳` claude, `◎` codex, `✦` agy, `⬡` copilot,
+`◆` grok), a line between two, and a block per sign-in in it, in your order.
+Its name and its plan stand beside a line per limit window, shortest first
 (claude's `5h` over `7d`): a meter (`━━━╾───`), how much is used and when it
-resets. `● new sessions` marks the active profile. The meter turns yellow from
+resets. `● new sessions` marks the active profile of several. The meter turns yellow from
 75% and red from 90%. A model's own allowance on the window is a `┃` on its
 meter, colored as its own share is and named in the line's tip; an allowance of
 some models apart has lines of its own, named after them: agy's `Gemini` and
 `Claude and GPT`, copilot's `chat` and `completions` on the free plan. A
 sign-in whose numbers are not current keeps the last ones, with why and how old
-they are under them; with none known it is last, with why (`paused`,
-`signed out`).
+they are under them; with none known it says why (`paused`, `signed out`).
 
 An agent has a sign-in per config: _default_,
 each of its `[profiles]` that sets its config directory (`CLAUDE_CONFIG_DIR`,
@@ -466,9 +465,12 @@ anything else runs on the default's sign-in and is not listed.
 | Key      | Does                                                              |
 | -------- | ----------------------------------------------------------------- |
 | `⏎`      | new sessions of that agent start with this profile (_active_)     |
+| `alt+↑↓` | move the profile among its provider's, as a drag does            |
 | `a`      | `profile_switch`: `auto`, or from it back to `notify`             |
 | `r`      | ask again; the daemon asks every 15 minutes on its own            |
 | `esc`    | close, back to where you were                                     |
+
+`alt+shift+↑↓`, or a drag by the heading, moves a whole group.
 
 A profile goes by the name `[profiles]` gives it, else by its config's
 directory: Usage, the profile picker, a session's row and

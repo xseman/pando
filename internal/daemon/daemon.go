@@ -1098,7 +1098,9 @@ func (d *Daemon) save() error {
 		Pinned    []string                  `json:"spaces_pinned,omitempty"`
 		Seen      map[string][][]string     `json:"seen_env,omitempty"`
 		Active    map[string][]string       `json:"active_profile,omitempty"`
-	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.WidthR, d.state.Left, d.state.Right, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active}, "", "  ")
+		Order     map[string][][]string     `json:"profile_order,omitempty"`
+		Agents    []string                  `json:"agent_order,omitempty"`
+	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.WidthR, d.state.Left, d.state.Right, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active, d.state.Order, d.state.AgentOrder}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -1191,20 +1193,22 @@ func writeFile(path string, b []byte) error {
 
 func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	var p struct {
-		Settings  json.RawMessage            `json:"settings"`
-		Agents    map[string][]string        `json:"agents"`
-		Drafts    map[string]string          `json:"drafts"`
-		Editors   map[string]*proto.Editors  `json:"editors"`   // null or no tabs forgets the workspace
-		Terminals map[string]*proto.Terminal `json:"terminals"` // null forgets the workspace
-		Width     *int                       `json:"panel_width"`
-		WidthR    *int                       `json:"panel_width_right"`
-		Left      *[]string                  `json:"panel_left"`  // the whole list, replacing the last
-		Right     *[]string                  `json:"panel_right"` // the whole list, replacing the last
-		TermH     *int                       `json:"terminal_height"`
-		Last      *string                    `json:"last_workspace"`
-		Folded    *[]string                  `json:"spaces_folded"`  // the whole list, replacing the last
-		Pinned    *[]string                  `json:"spaces_pinned"`  // the whole list, replacing the last
-		Active    map[string][]string        `json:"active_profile"` // per agent, none for its default
+		Settings   json.RawMessage            `json:"settings"`
+		Agents     map[string][]string        `json:"agents"`
+		Drafts     map[string]string          `json:"drafts"`
+		Editors    map[string]*proto.Editors  `json:"editors"`   // null or no tabs forgets the workspace
+		Terminals  map[string]*proto.Terminal `json:"terminals"` // null forgets the workspace
+		Width      *int                       `json:"panel_width"`
+		WidthR     *int                       `json:"panel_width_right"`
+		Left       *[]string                  `json:"panel_left"`  // the whole list, replacing the last
+		Right      *[]string                  `json:"panel_right"` // the whole list, replacing the last
+		TermH      *int                       `json:"terminal_height"`
+		Last       *string                    `json:"last_workspace"`
+		Folded     *[]string                  `json:"spaces_folded"`  // the whole list, replacing the last
+		Pinned     *[]string                  `json:"spaces_pinned"`  // the whole list, replacing the last
+		Active     map[string][]string        `json:"active_profile"` // per agent, none for its default
+		Order      map[string][][]string      `json:"profile_order"`  // per agent its whole order, an empty one forgetting it
+		AgentOrder *[]string                  `json:"agent_order"`    // the whole list, replacing the last
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, err
@@ -1312,6 +1316,14 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		d.state.Pinned = *p.Pinned
 	}
 
+	if p.AgentOrder != nil {
+		d.state.AgentOrder = *p.AgentOrder
+	}
+
+	if p.Order != nil || p.AgentOrder != nil {
+		d.setOrder(p.Order)
+	}
+
 	var usage []byte
 
 	now, moved := d.state.Settings, false
@@ -1329,11 +1341,11 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		d.advise(false)
 	}
 
-	if p.Active != nil || switched || was.Usage != now.Usage {
+	if p.Active != nil || p.Order != nil || p.AgentOrder != nil || switched || was.Usage != now.Usage {
 		usage, _ = json.Marshal(d.usage) // strings, numbers and times
 	}
 
-	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.WidthR != nil || p.Left != nil || p.Right != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || moved {
+	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.WidthR != nil || p.Left != nil || p.Right != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || p.Order != nil || p.AgentOrder != nil || moved {
 		err = errors.Join(err, d.save())
 	}
 	d.mu.Unlock()

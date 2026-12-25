@@ -500,22 +500,23 @@ for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
 the main area (`pvUsage`, [Pages](#pages)), behind its tab, the palette and
 the status row while `hasUsage`: `usage` on and an account known.
 
-A block per account, the one whose fullest limit resets first on top
-(`soonestReset`, `freesAt`), one that does not say after them and one with no
-limits known last: the agent's mark and the account's name over its plan,
-`● new sessions` at `State.Active`'s, beside a line per limit
-(`accountLimits`): the window, shortest first (`windowSpan`), a meter, the
-share and the reset. Every account shares the columns (`usCols`).
+A group per agent under a heading with a line (`heading`), a block per account
+in it: its name over its plan, `● new sessions` at `State.Active`'s where the
+agent has another, beside a line per limit (`accountLimits`): the window,
+shortest first (`windowSpan`), a meter, the share and the reset. Every account
+shares the columns (`usCols`), so profiles compare down the page.
 
 ```text
                                                       updated 1 minute ago
-  ✳ default  ● new sessions    5h  ━━━━━━━━╾──────    40%     2h 20m
-    Claude Max 5x              7d  ━━━┃━━━━━━━━━━─    96%      2d 2h
+  ✳ Claude ───────────────────────────────────────────────────────────
+    default  ● new sessions    5h  ━━━━━━━━╾──────    40%     2h 20m
+    Max 5x                     7d  ━━━┃━━━━━━━━━━─    96%      2d 2h
 
-  ✳ work                       7d  ━━━━━━━━━━━━━━━   100%     2d 19h
-    Claude Team 5x             paused · its sign-in lapsed · measured 2 hours ago
+    work                       7d  ━━━━━━━━━━━━━━━   100%     2d 19h
+    Team 5x                    paused · its sign-in lapsed · measured 2 hours ago
 
-  ✦ agy      ● new sessions    Gemini          5h  ━━╾────────────    12%     3h 10m
+  ✦ Antigravity agy ──────────────────────────────────────────────────
+    default          Gemini    5h  ━━╾────────────    12%     3h 10m
 
     ┃ is the limit of a single model
 ```
@@ -525,7 +526,12 @@ fewer than `usMeterWide` the mark is `●` alone, and the names are cut before a
 meter goes under `usMeterMin`.
 
 - A pool (`Limit.Pool`) is a block of lines after the plan's own, named on
-  its first; an agent's only account goes by the agent's name.
+  its first.
+- The order is the daemon's, moved by hand only: a drag (`dragTo`, `dragProfile`)
+  or `alt+↑↓` (`shift`) takes a profile over the others of its agent, by the
+  heading, an only account's row or `alt+shift+↑↓` (`shiftAgent`) the whole
+  group over the others. It moves at once, and the release sends `state.set`'s
+  `profile_order` and `agent_order` (`saveOrder`).
 - A model's limit (`Limit.Model`) is a `┃` on its pool's line of the window,
   colored as its own share is, its share in the line's tip (`ticks`); with no
   such line it gets one of its own, named after the model. The picker has one

@@ -68,15 +68,16 @@ const (
 	dragStrip
 	dragGrid
 	dragOpen
+	dragProfile
 )
 
 // drag is a mouse gesture from a click until its release.
 type drag struct {
 	kind    int
-	proj    string // dragRow: the project being moved in the Sessions list
-	to      string // dragRow: the one whose place it would take on release, "" none
+	proj    string // dragRow: the project being moved in the Sessions list; dragProfile: the agent whose group moves, "" for one account
+	to      string // dragRow: the one whose place it would take on release, "" none; dragProfile: the one the pointer was over last
 	strip   int    // dragStrip: the tab strip, stripEditor and on
-	tab     string // dragStrip: the tab being moved, an editor's or a session's id; dragOpen: the file's held from Files, or the session's from Sessions; dragTool: the panel's
+	tab     string // dragStrip: the tab being moved, an editor's or a session's id; dragOpen: the file's held from Files, or the session's from Sessions; dragTool: the panel's; dragProfile: the account's key in Usage
 	org     int    // dragStrip: the screen column of the strip's first cell
 	slot    int    // dragStrip: where the tab would land, an index in stripOrder; -1 nowhere
 	x0      int    // dragStrip: where it was picked up; dragRow: the row's column pressed; dragMsgSel: the message text's screen origin, with y0
@@ -3026,6 +3027,8 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 		return m.dragSplit(d, mo.X, mo.Y, release)
 	case dragOpen:
 		return m.dragOpenTo(d, mo.X, mo.Y, release)
+	case dragProfile:
+		return m.us.dragTo(m, d, mo.Y-m.mainY(), release)
 	case dragTool:
 		return m.dragToolTo(d, mo.X, mo.Y, release)
 	case dragMsgSel:

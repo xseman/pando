@@ -74,7 +74,8 @@ func TestUsagePage(t *testing.T) {
 	}
 
 	for want, on := range map[string]string{
-		" 40% ": "✳ default", " 96% ": "Claude Max 5x", " 30% ": "✳ .claude-work", "Team 5x": "paused · its sign-in lapsed", " 0% ": "◎ codex", "signed out": "◆ grok",
+		" 40% ": "default", " 96% ": "Max 5x", " 30% ": ".claude-work", "Team 5x": "paused · its sign-in lapsed",
+		"✳ Claude": "Claude ───", "◎ ChatGPT": "codex ───", "◆ Grok": "Grok ───",
 	} {
 		if !strings.Contains(line(want), on) {
 			t.Fatalf("no %q beside %q:\n%s", on, want, out)
@@ -103,14 +104,6 @@ func TestUsagePage(t *testing.T) {
 
 	if !slices.Equal(m.st.Active["claude"], workEnv) {
 		t.Fatalf("active %v", m.st.Active)
-	}
-
-	// The order changes with what is measured; the cursor stays on its account.
-	m.usage.Accounts[1].Limits[0].Resets = time.Now().Add(time.Minute)
-	checkWidths(t, m)
-
-	if m.us.sel != accountKey(m.usage.Accounts[1]) {
-		t.Fatalf("the cursor went to %q", m.us.sel)
 	}
 
 	// An agent's only account has nothing to pick.
@@ -165,7 +158,7 @@ func TestUsageWidths(t *testing.T) {
 		}
 
 		text := strings.Join(lines, "\n")
-		meter := strings.Count(lines[0], "━") + strings.Count(lines[0], "─") + strings.Count(lines[0], "╾")
+		meter := strings.Count(lines[1], "━") + strings.Count(lines[1], "─") + strings.Count(lines[1], "╾")
 
 		if cw > w || meter < want || strings.Contains(text, "● new sessions") != (w >= 80) {
 			t.Fatalf("in %d cells the page takes %d, its meter %d:\n%s", w, cw, meter, text)
@@ -691,25 +684,73 @@ func TestUsageLines(t *testing.T) {
 	}
 }
 
-// TestUsageOrder holds Usage's one order: the account whose fullest limit
-// resets first on top, whatever the daemon's order, one that does not say
-// after them and one with no limits known last.
-func TestUsageOrder(t *testing.T) {
+// TestUsageMoves holds the page's order: the daemon's, whatever a reset, until
+// a profile moves among its agent's or a group among the groups, by key or
+// by drag. Nothing leaves its group.
+func TestUsageMoves(t *testing.T) {
 	m := usageModel(t)
-	m.usage.Accounts = append([]proto.Account{{Agent: "agy", Name: "default", Note: "signed out"}}, m.usage.Accounts...)
-	m.usage.Accounts[1].Limits[0].Resets = time.Now().Add(time.Minute) // the 5h, not the fullest: it does not count
-	m.usage.Accounts[2].Limits[0].Resets = time.Time{}
-	m.usage.Accounts[3].Limits[0].Resets = time.Now().Add(time.Hour)
+	m.usage.Accounts[2].Limits[0].Resets = time.Now().Add(time.Minute)
+	m.openUsage()
+	checkWidths(t, m)
 
-	var got []string
+	order := func(what, want string) {
+		t.Helper()
 
-	for _, a := range m.us.accounts(m) {
-		got = append(got, a.Agent+" "+a.Name)
+		var got []string
+		for _, a := range m.usage.Accounts {
+			got = append(got, a.Agent+":"+a.Name)
+		}
+
+		if s := strings.Join(got, " "); s != want {
+			t.Fatalf("%s: %s, want %s", what, s, want)
+		}
+	}
+	drag := func(from, to string) {
+		x := m.mainX() + 6
+		m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: bodyY(t, m, from)})
+
+		y := bodyY(t, m, to)
+		for range 3 { // the pointer moves on over the one it took the place of
+			m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x, Y: y})
+			m.View()
+		}
+
+		m.Update(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: x, Y: y})
+		checkWidths(t, m)
+
+		if m.drag != nil {
+			t.Fatalf("still held: %+v", m.drag)
+		}
 	}
 
-	if want := []string{"codex default", "claude default", "claude .claude-work", "agy default"}; !slices.Equal(got, want) {
-		t.Fatalf("order %q, want %q", got, want)
+	order("as the daemon has them", "claude:default claude:.claude-work codex:default")
+	press(m, "alt+down")
+	order("alt+down", "claude:.claude-work claude:default codex:default")
+	press(m, "alt+down")
+	order("no further than its group", "claude:.claude-work claude:default codex:default")
+	press(m, "alt+shift+down")
+	order("alt+shift+down", "codex:default claude:.claude-work claude:default")
+
+	drag(" 40% ", " 30% ")
+	order("a profile dragged up", "codex:default claude:default claude:.claude-work")
+	drag(" 40% ", " 0% ")
+	order("a profile over another group", "codex:default claude:default claude:.claude-work")
+	drag("✳ Claude", " 0% ")
+	order("a group by its heading", "claude:default claude:.claude-work codex:default")
+	drag(" 0% ", " 40% ")
+	order("a group by its only account", "codex:default claude:default claude:.claude-work")
+
+	if m.us.sel != accountKey(m.usage.Accounts[0]) {
+		t.Fatalf("the one dragged is selected, not %q", m.us.sel)
 	}
+
+	// A refresh can take the group a drag holds.
+	x := m.mainX() + 6
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: bodyY(t, m, "◎ ChatGPT")})
+	m.usage.Accounts = m.usage.Accounts[1:]
+	m.View()
+	m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x, Y: bodyY(t, m, " 40% ")})
+	order("the held group gone", "claude:default claude:.claude-work")
 }
 
 // TestWindowSpan holds the order Usage's windows go in: shortest first, a

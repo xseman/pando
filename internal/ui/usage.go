@@ -373,16 +373,6 @@ func agentMark(agent string) seg {
 	return sg("· ", dim)
 }
 
-// accountName is what a goes by on the page: its profile's name, or its
-// agent's for the only account of one.
-func accountName(a proto.Account, solo bool) string {
-	if solo && a.Name == "default" {
-		return a.Agent
-	}
-
-	return a.Name
-}
-
 // accountKey tells a from the other accounts.
 func accountKey(a proto.Account) string {
 	return strings.Join(append([]string{a.Agent}, a.Env...), " ")
@@ -482,17 +472,6 @@ func windowSpan(window string) time.Duration {
 	return math.MaxInt64
 }
 
-// accounts are the accounts in the page's order: the one whose fullest limit
-// resets first on top, those with no limits known last.
-func (u *usagePage) accounts(m *Model) []proto.Account {
-	out := slices.Clone(m.usage.Accounts)
-	slices.SortStableFunc(out, func(x, y proto.Account) int {
-		return cmp.Or(b2i(len(x.Limits) == 0)-b2i(len(y.Limits) == 0), soonestReset(x, y))
-	})
-
-	return out
-}
-
 // usCols are the page's columns, the same for every account: the name with
 // the mark of new sessions after it and the plan under it in nameW cells, the
 // mark at markX, then a pool's or a model's name, the window and the meter.
@@ -505,13 +484,13 @@ type usCols struct {
 const usRight = 7 + usReset
 
 // cols lay the page out in w cells.
-func (u *usagePage) cols(accounts []proto.Account, solo map[string]bool, w int) usCols {
+func (u *usagePage) cols(accounts []proto.Account, w int) usCols {
 	c := usCols{mark: "● new sessions"}
 	planW := 0
 
 	for _, a := range accounts {
-		c.markX = max(c.markX, strWidth(accountName(a, solo[a.Agent]))+2)
-		planW = max(planW, strWidth(planOf(a)))
+		c.markX = max(c.markX, strWidth(a.Name)+2)
+		planW = max(planW, strWidth(a.Plan))
 
 		for _, l := range accountLimits(a) {
 			c.poolW = max(c.poolW, strWidth(l.name()))
@@ -541,17 +520,12 @@ func (u *usagePage) cols(accounts []proto.Account, solo map[string]bool, w int) 
 	return c
 }
 
-// planOf is what stands under a's name: "Claude Max 5x".
-func planOf(a proto.Account) string {
-	return strings.TrimSpace(cmp.Or(planNames[a.Agent], a.Agent) + " " + a.Plan)
-}
-
 // title is when the limits were measured last, and whether a session at one
 // goes on in another account.
 func (u *usagePage) title(m *Model) string {
 	var checked time.Time
 
-	for _, a := range u.accounts(m) {
+	for _, a := range m.usage.Accounts {
 		if a.Checked.After(checked) {
 			checked = a.Checked
 		}
@@ -565,22 +539,16 @@ func (u *usagePage) title(m *Model) string {
 	return strings.TrimSpace(auto + "  updated " + ago(checked))
 }
 
-// rows are the page's, and the cells they take of w: a block per account, a
-// blank line between two.
+// rows are the page's, and the cells they take of w: a group per agent, its
+// name with a line after it over a block per account, a blank line between two.
 func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
-	accounts := u.accounts(m)
+	accounts := m.usage.Accounts
 	if len(accounts) == 0 {
 		return []pgRow{{left: []seg{sg("  No plan limits known: no agent with a plan is signed in.", dim)}}}, w
 	}
 
-	count, solo := map[string]int{}, map[string]bool{}
-
-	for _, a := range accounts {
-		count[a.Agent]++
-		solo[a.Agent] = count[a.Agent] == 1
-	}
-
-	c := u.cols(accounts, solo, w)
+	w-- // a blank before the frame
+	c := u.cols(accounts, w)
 	cw := min(4+c.nameW+4+c.poolW+c.windowW+2+c.meterW+usRight, w)
 
 	var rows []pgRow
@@ -592,8 +560,11 @@ func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
 			rows = append(rows, pgRow{})
 		}
 
-		block := u.block(m, a, solo[a.Agent], c, cw)
-		rows = append(rows, block...)
+		if i == 0 || accounts[i-1].Agent != a.Agent {
+			rows = append(rows, u.heading(a.Agent, cw))
+		}
+
+		rows = append(rows, u.block(m, a, c, cw)...)
 		ticks = ticks || slices.ContainsFunc(accountLimits(a), func(l usLimit) bool { return len(l.ticks) > 0 })
 	}
 
@@ -604,9 +575,33 @@ func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
 	return rows, cw
 }
 
+// heading is the row over agent's accounts: its mark, whose plans they are,
+// the agent's own name where that says another, then a line to cell cw. It
+// drags the whole group.
+func (u *usagePage) heading(agent string, cw int) pgRow {
+	name := cmp.Or(planNames[agent], agent)
+	left := []seg{sg("  ", plain), agentMark(agent), sg(name+" ", bold)}
+
+	if !strings.EqualFold(name, agent) {
+		left = append(left, sg(agent+" ", dim))
+	}
+
+	left = append(left, sg(strings.Repeat(frameLine, max(cw-segsWidth(left), 0)), fg(pal.panelBorder)))
+
+	return pgRow{left: left, hits: []pageHit{{x1: cw, run: func(m *Model) tea.Cmd {
+		m.drag = &drag{kind: dragProfile, proj: agent}
+		return nil
+	}}}}
+}
+
+// alone reports an agent's only account: nothing to pick, nor to move it among.
+func (m *Model) alone(a proto.Account) bool {
+	return !slices.ContainsFunc(m.usage.Accounts, func(b proto.Account) bool { return b.Agent == a.Agent && accountKey(b) != accountKey(a) })
+}
+
 // block is account a's rows: its name over its plan beside a line per limit,
 // and why its limits are not current under them.
-func (u *usagePage) block(m *Model, a proto.Account, solo bool, c usCols, cw int) []pgRow {
+func (u *usagePage) block(m *Model, a proto.Account, c usCols, cw int) []pgRow {
 	limits, now := accountLimits(a), time.Now()
 
 	n := max(len(limits)+b2i(a.Note != ""), 2)
@@ -618,15 +613,14 @@ func (u *usagePage) block(m *Model, a proto.Account, solo bool, c usCols, cw int
 
 		switch i {
 		case 0:
-			mark := ifElse(m.active(a), c.mark, "")
+			mark := ifElse(m.active(a) && !m.alone(a), c.mark, "")
 			r.left = []seg{
-				sg("  ", plain), agentMark(a.Agent),
-				sg(pad(accountName(a, solo), c.markX-1, false)+" ", bold),
+				sg("    "+pad(a.Name, c.markX-1, false)+" ", bold),
 				sg(pad(mark, c.nameW-c.markX, false), fg(pal.ok)),
 			}
 
 		case 1:
-			r.left = []seg{sg("    "+pad(planOf(a), c.nameW, false), dim)}
+			r.left = []seg{sg("    "+pad(a.Plan, c.nameW, false), dim)}
 		default:
 			r.left = []seg{sg(blank(4+c.nameW), plain)}
 		}
@@ -718,33 +712,6 @@ func limitMeter(w int, pct float64, ticks []proto.Limit, tone lipgloss.Style) []
 	return cells
 }
 
-// soonestReset compares two accounts by when their fullest limit resets, the
-// soonest first; one that does not say goes last.
-func soonestReset(x, y proto.Account) int {
-	tx, ty := freesAt(x), freesAt(y)
-	if tx.IsZero() != ty.IsZero() {
-		return ifElse(tx.IsZero(), 1, -1)
-	}
-
-	return tx.Compare(ty)
-}
-
-// freesAt is when a's fullest limit (Peak) resets, the soonest of those as
-// full; zero where none of them says.
-func freesAt(a proto.Account) time.Time {
-	peak, _ := a.Peak()
-
-	var at time.Time
-
-	for _, l := range a.Limits {
-		if l.Percent == peak && !l.Resets.IsZero() && (at.IsZero() || l.Resets.Before(at)) {
-			at = l.Resets
-		}
-	}
-
-	return at
-}
-
 // toggleAuto flips profile_switch between "auto" and "notify".
 func (m *Model) toggleAuto() tea.Cmd {
 	return m.setSettings(map[string]any{"profile_switch": ifElse(m.st.Settings.Switch == "auto", "notify", "auto")})
@@ -766,7 +733,7 @@ func (m *Model) toggleUsage() tea.Cmd {
 
 // use makes the selected account the one new sessions start with.
 func (u *usagePage) use(m *Model) tea.Cmd {
-	i := slices.IndexFunc(m.usage.Accounts, func(a proto.Account) bool { return accountKey(a) == u.sel })
+	i := u.selected(m)
 	if i < 0 || m.active(m.usage.Accounts[i]) {
 		return nil
 	}
@@ -781,6 +748,14 @@ func (u *usagePage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	switch k.String() {
+	case "alt+up":
+		return u.shift(m, -1)
+	case "alt+down":
+		return u.shift(m, 1)
+	case "alt+shift+up":
+		return u.shiftAgent(m, -1)
+	case "alt+shift+down":
+		return u.shiftAgent(m, 1)
 	case "enter", "space":
 		return u.use(m)
 	case "a":
@@ -794,14 +769,170 @@ func (u *usagePage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// mouse is a press on an account, which selects and holds it, or on a group's
+// heading, which holds the group: a drag moves it (dragTo).
 func (u *usagePage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
-	u.press(m, msg, x, y)
+	run, onRow := u.press(m, msg, x, y)
+
+	switch i := u.selected(m); {
+	case run != nil:
+		return run(m)
+	case onRow && i >= 0:
+		a := m.usage.Accounts[i]
+		m.drag = &drag{kind: dragProfile, tab: accountKey(a), proj: ifElse(m.alone(a), a.Agent, "")}
+	}
 
 	return nil
 }
 
+// selected is the selected account in Usage.Accounts, -1 for none.
+func (u *usagePage) selected(m *Model) int {
+	return slices.IndexFunc(m.usage.Accounts, func(a proto.Account) bool { return accountKey(a) == u.sel })
+}
+
+// dragTo moves what drag d holds, an account or a whole group, to the place
+// of the one row y of the body is on, at once; the release keeps the order. The
+// one just passed counts again only after the pointer left it: the two
+// may differ in height.
+func (u *usagePage) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
+	if release {
+		m.drag = nil
+
+		return ifElse(d.moved, m.saveOrder(), nil)
+	}
+
+	i := slices.IndexFunc(u.hits, func(h pageHit) bool { return h.y == y-u.above && h.key != "" })
+	if i < 0 {
+		return nil
+	}
+
+	over := slices.IndexFunc(m.usage.Accounts, func(a proto.Account) bool { return accountKey(a) == u.hits[i].key })
+	if over < 0 {
+		return nil
+	}
+
+	a := m.usage.Accounts[over]
+	held, key, move := d.tab, accountKey(a), m.placeProfile
+
+	if d.proj != "" { // a group
+		held, key, move = d.proj, a.Agent, m.placeAgent
+	} else if i := u.selected(m); i < 0 || m.usage.Accounts[i].Agent != a.Agent {
+		return nil
+	}
+
+	if key != d.to && key != held {
+		move(held, key)
+
+		d.moved = true
+	}
+
+	d.to = key
+
+	return nil
+}
+
+// placeProfile puts the account keyed from where the one keyed to is, both of
+// one agent.
+func (m *Model) placeProfile(from, to string) {
+	at := func(key string) int {
+		return slices.IndexFunc(m.usage.Accounts, func(a proto.Account) bool { return accountKey(a) == key })
+	}
+
+	m.usage.Accounts = moveItem(m.usage.Accounts, at(from), at(to))
+}
+
+// placeAgent puts the group of agent from where to's is.
+func (m *Model) placeAgent(from, to string) {
+	agents := m.usageAgents()
+	agents = moveItem(agents, slices.Index(agents, from), slices.Index(agents, to))
+
+	m.usage.Accounts = slices.Clone(m.usage.Accounts)
+	slices.SortStableFunc(m.usage.Accounts, func(x, y proto.Account) int {
+		return slices.Index(agents, x.Agent) - slices.Index(agents, y.Agent)
+	})
+}
+
+// moveItem is s with the item at from where the one at to is, as it was
+// without either: a refresh can take away what a drag holds.
+func moveItem[T any](s []T, from, to int) []T {
+	if from < 0 || to < 0 {
+		return s
+	}
+
+	item := s[from]
+
+	return slices.Insert(slices.Delete(slices.Clone(s), from, from+1), to, item)
+}
+
+// usageAgents are the agents with accounts, in the page's order.
+func (m *Model) usageAgents() []string {
+	var out []string
+
+	for _, a := range m.usage.Accounts {
+		if !slices.Contains(out, a.Agent) {
+			out = append(out, a.Agent)
+		}
+	}
+
+	return out
+}
+
+// saveOrder keeps the page's order in state.json.
+func (m *Model) saveOrder() tea.Cmd {
+	order := map[string][][]string{}
+	for _, a := range m.usage.Accounts {
+		order[a.Agent] = append(order[a.Agent], a.Env)
+	}
+
+	return do("state.set", map[string]any{"profile_order": order, "agent_order": m.usageAgents()})
+}
+
+// shift moves the selected account d places in its group, an only one its
+// group: the drag by key.
+func (u *usagePage) shift(m *Model, d int) tea.Cmd {
+	i := u.selected(m)
+	if i < 0 {
+		return nil
+	}
+
+	a, to := m.usage.Accounts[i], i+d
+	if m.alone(a) {
+		return u.shiftAgent(m, d)
+	}
+
+	if to < 0 || to >= len(m.usage.Accounts) || m.usage.Accounts[to].Agent != a.Agent {
+		return nil
+	}
+
+	m.placeProfile(u.sel, accountKey(m.usage.Accounts[to]))
+	u.follow = true
+
+	return m.saveOrder()
+}
+
+// shiftAgent moves the selected account's group d places.
+func (u *usagePage) shiftAgent(m *Model, d int) tea.Cmd {
+	i := u.selected(m)
+	if i < 0 {
+		return nil
+	}
+
+	agents := m.usageAgents()
+
+	to := slices.Index(agents, m.usage.Accounts[i].Agent) + d
+	if to < 0 || to >= len(agents) {
+		return nil
+	}
+
+	m.placeAgent(m.usage.Accounts[i].Agent, agents[to])
+
+	u.follow = true
+
+	return m.saveOrder()
+}
+
 func (u *usagePage) hints() string {
-	return "⏎ use for new sessions  a switch automatically  r refresh  esc close"
+	return "⏎ use for new sessions  alt+↑↓ move  a switch automatically  r refresh  esc close"
 }
 
 // usageItems are the palette's Usage commands.
