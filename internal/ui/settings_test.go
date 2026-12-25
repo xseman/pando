@@ -265,6 +265,20 @@ func TestSettingsDropdown(t *testing.T) {
 
 		press(m, "esc")
 	}
+
+	// Scrolled with the wheel since, the menu is still under its row.
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
+	checkWidths(t, m)
+	m.Update(tea.MouseWheelMsg{X: m.mainX() + 5, Y: m.mainY() + 5, Button: tea.MouseWheelDown})
+	checkWidths(t, m)
+	press(m, "enter")
+
+	lines = bodyRows(t, m)
+	r = slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Sleep after") })
+
+	if r < 0 || m.modal.y != m.mainY()+r+1 {
+		t.Fatalf("the menu at %d, its row at %d:\n%s", m.modal.y, m.mainY()+r, strings.Join(lines, "\n"))
+	}
 }
 
 // The section and the row under the mouse light alone; under an open dropdown

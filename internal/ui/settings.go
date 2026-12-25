@@ -442,9 +442,13 @@ func (sp *settingsPage) use(m *Model, s setting) tea.Cmd {
 		items[i] = item{label: checked(v == cur, v), lead: v == cur, run: func(m *Model) tea.Cmd { return s.set(m, v) }}
 	}
 
-	w := m.mainW()
-	at := slices.IndexFunc(sp.rows(m, w), func(r pgRow) bool { return r.key == s.label })
-	y := max(min(at-sp.top, m.mainH()-settingsHead-1), 0) // where the next draw brings the row into view
+	w, h := m.mainW(), m.mainH()-settingsHead
+
+	// y is where the next draw has the row: it brings it into view.
+	y := slices.IndexFunc(sp.rows(m, w), func(r pgRow) bool { return r.key == s.label })
+	if y >= h {
+		y = max(min(y-sp.top, h-1), 0)
+	}
 
 	sp.follow = true
 	m.modal = newMenu("", m.mainX()+min(settingsCtlX, max(w-settingsDropW, 0)), m.mainY()+settingsHead+y+1, items...)
