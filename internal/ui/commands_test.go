@@ -2622,6 +2622,17 @@ func TestSessionNames(t *testing.T) {
 	}
 }
 
+// A name cut for room keeps a cell between itself and the state's plate.
+func TestSessionNameClearOfState(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "codex", Name: strings.Repeat("n", 60)}, Status: "blocked"}}
+	m.showView(viewAgents)
+
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "n…  input ") {
+		t.Errorf("no gap before the state:\n%s", v)
+	}
+}
+
 // TestSessionNameTips shows a session's whole name in a tip where its Sessions
 // row or its tab cuts it, and none where it fits.
 func TestSessionNameTips(t *testing.T) {

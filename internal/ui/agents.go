@@ -1456,24 +1456,24 @@ func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 		left = []seg{lines, sgOwn(" "+glyph+name+" ", plate)}
 	}
 
-	end := []seg{m.sessionWord(r.s), sg(" ", plain)}
+	right := []seg{sg(" ", plain), m.sessionWord(r.s), sg(" ", plain)} // a cut name stays clear of the state
 	if needs {
-		end[0] = sg(" "+end[0].s+" ", fg(c).Bold(!m.pulses(r.s) || m.blinkOn).Reverse(true))
+		right[1] = sg(" "+right[1].s+" ", fg(c).Bold(!m.pulses(r.s) || m.blinkOn).Reverse(true))
 	}
 
 	if mode := r.s.Mode; mode != "" && mode != "bypass" { // one other than its profile's; bypass the user knows they started
-		end = append([]seg{sg(mode+" · ", dim)}, end...)
+		right = slices.Insert(right, 1, sg(mode+" · ", dim))
 	}
 
 	// The profiles end in one column, clear of a status plate. Where one would
 	// leave the name under 12 cells the row's tip says it alone.
+	end := right[1:]
 	used := segsWidth(end)
 	col := max(used, 8)
 	fits := func(label string) bool { return r.indent()+14+ansi.StringWidth(label)+col <= w }
 
 	profile := m.profileOf(&r.s)
 
-	right := end
 	if rest := " " + profile + blank(col-used+1); profile != "" && (hovered || !dozing(r.s)) && fits(rest[:len(profile)+2]) {
 		right = append([]seg{sg(rest, dim)}, end...)
 	}
