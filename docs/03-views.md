@@ -91,7 +91,8 @@ and Show Hidden Files added.
 
 ```text
   Message (⏎ commits on "main")     the message box, up to maxMsgLines (10) rows
-
+            ✓ Commit           ▾    what is next, always there
+ ─────────────────────────────
  Staged                         1
     README.md                   M
 
@@ -126,6 +127,11 @@ and Show Hidden Files added.
   a merge, rebase or cherry-pick it continues that (`git.Continue`), an empty
   box with git's own message; the menu has _Commit (Amend)_ and _Commit &
   Push_. A commit, a sync or a publish under way says so in the status row.
+- The button under it (`commitButton`) is that commit, its `▾` the other two;
+  during a merge, rebase or cherry-pick _Continue_; with nothing to commit
+  _Publish Branch_ without an upstream, or _Sync Changes 2↓ 1↑_. It is grey
+  with nothing staged, while git works and in a repository not the active one,
+  but still says why when clicked.
 - `S` syncs, or publishes a branch with no upstream (`git.Publish`): one remote
   pushes, several open a picker, none warns.
 - `↑` on the box's top line walks back through `git.Messages`, the draft

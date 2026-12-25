@@ -414,7 +414,9 @@ in the same cell.
 | `S`       | sync, or publish a branch with no upstream                 |
 
 The file, folder or group under the mouse has the same at its end: `↗` opens the
-file, `✕` discards, `+` stages, `−` unstages.
+file, `✕` discards, `+` stages, `−` unstages. The button under the message
+commits, continues a merge, or with nothing to commit publishes or syncs the
+branch; its `▾` amends, or commits and pushes.
 
 In a diff, `s` switches inline and side by side, and selected lines stage,
 unstage or revert (`m`). Side by side, a click picks the half the cursor

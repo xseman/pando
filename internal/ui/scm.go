@@ -23,6 +23,7 @@ import (
 const (
 	rowRepo = iota
 	rowMsg
+	rowCommit // the button under the message
 	rowGap
 	rowNote // "No changes"
 	rowSection
@@ -37,6 +38,9 @@ const (
 	secChanges   = "Changes"
 )
 
+// detached is what git status calls a HEAD on no branch.
+const detached = "HEAD (no branch)"
+
 type scmRow struct {
 	kind  int
 	root  string // repository of the row
@@ -48,7 +52,7 @@ type scmRow struct {
 	depth int
 }
 
-// widget reports the message box, a blank and the note that there is nothing
+// widget reports the message box, its button, a blank and the note that there is nothing
 // to commit.
 func (r scmRow) widget() bool { return r.kind >= rowMsg && r.kind <= rowNote }
 
@@ -345,6 +349,8 @@ func (s *scmView) build(m *Model) {
 		if box == 0 {
 			s.rows = append(s.rows, scmRow{kind: rowNote, root: root})
 		}
+
+		s.rows = append(s.rows, scmRow{kind: rowCommit, root: root})
 
 		// Staged and Changes both stand while there is any change, so that none
 		// staged reads as that; under a filter only the sections it finds files in.
@@ -810,8 +816,10 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 	switch r.kind {
 	case rowMsg:
 		return s.messageRow(m, r.root, r.line, w)
+	case rowCommit:
+		return s.commitRow(m, r.root, w, hovered)
 	case rowGap:
-		if i > 0 && s.rows[i-1].kind == rowMsg { // a line under the message, as one closes the tabs
+		if i > 0 && s.rows[i-1].kind == rowCommit { // a line under the message, as one closes the tabs
 			return renderText(fg(pal.panelBorder), strings.Repeat(frameLine, w))
 		}
 
@@ -1049,6 +1057,85 @@ func (s *scmView) messageRow(m *Model, root string, line, w int) string {
 	}
 
 	return " " + underBg(" "+text+blank(field-ansi.StringWidth(text))+" ", pal.inputBg) + " "
+}
+
+// commitItems are the ways to commit.
+func (s *scmView) commitItems() []item {
+	return []item{
+		{label: "Commit", hint: "C", run: s.commit},
+		{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
+		{label: "Commit & Push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }},
+	}
+}
+
+// commitMenuW are the cells at the end of the commit button that open its
+// menu.
+const commitMenuW = 3
+
+// commitButton is the button under a repository's message box.
+type commitButton struct {
+	label, tip string
+	menu       bool // ∨ at its end offers the other ways to commit
+	muted      bool // nothing staged, or git still at work
+	run        func(m *Model) tea.Cmd
+}
+
+// commitButton is what is next for repository root, as VS Code's: commit, or
+// continue what is in progress; with nothing to commit publish a branch that
+// has no upstream, or sync one apart from its own.
+func (s *scmView) commitButton(root string) commitButton {
+	st := s.status[root]
+	busy := s.busy != "" && s.busyRoot == root
+
+	switch {
+	case st.Op != "":
+		return commitButton{"✓ Continue", "Continue the " + st.Op + "  C", false, busy || len(st.Conflicts) > 0, s.commit}
+	case len(st.Staged)+len(st.Changes)+len(st.Conflicts) > 0:
+	case st.Branch != "" && st.Branch != detached && st.Upstream == "":
+		return commitButton{"Publish Branch", "Publish Branch  S", false, busy, s.sync}
+	case moves(st) != "":
+		return commitButton{"Sync Changes" + moves(st), "Pull, then push  S", false, busy, s.sync}
+	}
+
+	return commitButton{"✓ Commit", "Commit  C", true, busy || len(st.Staged) == 0, s.commit}
+}
+
+// commitRow draws root's button, as wide as the message box over it and like
+// it one row; muted with nothing to do, or in a repository not the active one.
+func (s *scmView) commitRow(m *Model, root string, w int, hovered bool) string {
+	b, n := s.commitButton(root), w-2
+	if n < 1 {
+		return blank(w)
+	}
+
+	muted := b.muted || root != s.root()
+	st := lipgloss.NewStyle().Background(pal.buttonBg).Foreground(pal.buttonFg)
+	hot := st.Background(pal.buttonHoverBg)
+
+	if muted {
+		st = lipgloss.NewStyle().Background(pal.mutedButtonBg).Foreground(pal.mutedButtonFg)
+		hot = keycapHot()
+	}
+
+	x := m.mouseX - m.viewRect(viewGit).x
+	onMenu := b.menu && x >= w-commitMenuW-1
+	face, more := st, st
+
+	switch {
+	case !hovered:
+	case onMenu:
+		more, m.tip = hot, "More Ways to Commit"
+	default:
+		face, m.tip = hot, b.tip
+	}
+
+	if !b.menu {
+		return " " + face.Render(center(ansi.Truncate(b.label, n, "…"), n)) + " "
+	}
+
+	n = max(n-commitMenuW, 0)
+
+	return ansi.Truncate(" "+face.Render(center(ansi.Truncate(b.label, n, "…"), n))+more.Render(" "+icTwistyD.s()+" ")+" ", w, "")
 }
 
 // collapseAll folds every directory.
@@ -1484,7 +1571,7 @@ func (s *scmView) renameBranch(m *Model) tea.Cmd {
 	switch {
 	case root == "":
 		return flash("no git repository in this workspace", true)
-	case cur == "" || cur == "HEAD (no branch)": // git status' detached HEAD
+	case cur == "" || cur == detached:
 		return flash("HEAD is detached: no branch to rename", true)
 	}
 
@@ -1926,9 +2013,7 @@ func (s *scmView) items() []item {
 		group(item{label: "Discard All Changes…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 	}
 
-	group(item{label: "Commit", hint: "C", run: s.commit},
-		item{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
-		item{label: "Commit & Push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }})
+	group(s.commitItems()...)
 	group(item{label: "Stage All", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
 		item{label: "Unstage All", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
 		item{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
@@ -2023,6 +2108,18 @@ func (s *scmView) click(m *Model, r scmRow, i, x int, mo tea.Mouse) tea.Cmd {
 		}
 
 		return tea.Batch(cmd, s.input.Focus())
+
+	case rowCommit:
+		if mo.Button != tea.MouseLeft {
+			return nil
+		}
+
+		cmd := s.setRepo(m, r.root)
+		if b := s.commitButton(r.root); b.menu && x >= m.viewRect(viewGit).w-commitMenuW-1 {
+			return tea.Batch(cmd, m.menuOf(s.commitItems(), mo.X, mo.Y+1))
+		}
+
+		return tea.Batch(cmd, s.commitButton(r.root).run(m))
 	}
 
 	if r.still() {

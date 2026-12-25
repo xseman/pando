@@ -726,8 +726,8 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 		}
 	}
 
-	if k := []int{m.scm.rows[0].kind, m.scm.rows[1].kind, m.scm.rows[2].kind}; !slices.Equal(k, []int{rowMsg, rowGap, rowSection}) {
-		t.Fatalf("the message box, a blank, the group: %v", k)
+	if k := []int{m.scm.rows[0].kind, m.scm.rows[1].kind, m.scm.rows[2].kind, m.scm.rows[3].kind}; !slices.Equal(k, []int{rowMsg, rowCommit, rowGap, rowSection}) {
+		t.Fatalf("the message box, its button, a blank, the group: %v", k)
 	}
 	// Keyboard navigation skips the message box.
 	press(m, "down")
@@ -2018,9 +2018,9 @@ func TestGitSticky(t *testing.T) {
 
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Staged: staged, Changes: changes}}})
 	press(m, "ctrl+shift+g")
-	// Rows: 0 message, 1 gap; 2 Staged, 3-17 staged files; 18 gap, 19 Changes,
-	// 20-59 changes.
-	if m.scm.rows[2].kind != rowSection || m.scm.rows[19].title != secChanges {
+	// Rows: 0 message, 1 its button, 2 gap; 3 Staged, 4-18 staged files; 19 gap,
+	// 20 Changes, 21-60 changes.
+	if m.scm.rows[3].kind != rowSection || m.scm.rows[20].title != secChanges {
 		t.Fatalf("rows: %v", rowTexts(&m.scm))
 	}
 
@@ -2039,8 +2039,8 @@ func TestGitSticky(t *testing.T) {
 	}
 
 	line := func(y int) string { return ansi.Strip(raw(y)) }
-	if p := m.scm.pinned(0, ch); p != nil || !strings.Contains(line(3), "s00.go") {
-		t.Fatalf("unscrolled: pinned %v, row 3 %q", p, line(3))
+	if p := m.scm.pinned(0, ch); p != nil || !strings.Contains(line(4), "s00.go") {
+		t.Fatalf("unscrolled: pinned %v, row 4 %q", p, line(4))
 	}
 	// The scrollbar runs beside the files, not beside the message box.
 	slider := func(y int) bool {
@@ -2049,13 +2049,13 @@ func TestGitSticky(t *testing.T) {
 	bar := func() {
 		t.Helper()
 
-		for y := range 3 {
+		for y := range 4 {
 			if slider(y) {
 				t.Fatalf("top %d: scrollbar beside row %d %q", m.scm.top, y, line(y))
 			}
 		}
 
-		for y := 3; y < ch; y++ {
+		for y := 4; y < ch; y++ {
 			if slider(y) {
 				return
 			}
@@ -2067,20 +2067,20 @@ func TestGitSticky(t *testing.T) {
 	// A wheel step hides three files under the sticky rows, nothing else moves.
 	m.Update(tea.MouseWheelMsg{X: 5, Y: top + 5, Button: tea.MouseWheelDown})
 
-	if m.scm.top != 3 || !strings.Contains(line(0), "Message") || !strings.Contains(line(2), "Staged") || !strings.Contains(line(3), "s03.go") {
-		t.Fatalf("scrolled 3: top %d\n%q\n%q\n%q", m.scm.top, line(0), line(2), line(3))
+	if m.scm.top != 3 || !strings.Contains(line(0), "Message") || !strings.Contains(line(3), "Staged") || !strings.Contains(line(4), "s03.go") {
+		t.Fatalf("scrolled 3: top %d\n%q\n%q\n%q", m.scm.top, line(0), line(3), line(4))
 	}
 	// The next section header scrolls up to the sticky line, then takes it.
 	m.scm.top = 16
 
-	if !strings.Contains(line(2), "Staged") || !strings.Contains(line(3), "Changes") {
-		t.Fatalf("top 16: %q / %q", line(2), line(3))
+	if !strings.Contains(line(3), "Staged") || !strings.Contains(line(4), "Changes") {
+		t.Fatalf("top 16: %q / %q", line(3), line(4))
 	}
 
 	m.scm.top = 17
 
-	if l := line(2); !strings.Contains(l, "Changes") || strings.Contains(l, "Staged") || !strings.Contains(line(3), "c00.go") {
-		t.Fatalf("top 17: %q / %q", l, line(3))
+	if l := line(3); !strings.Contains(l, "Changes") || strings.Contains(l, "Staged") || !strings.Contains(line(4), "c00.go") {
+		t.Fatalf("top 17: %q / %q", l, line(4))
 	}
 
 	bar()
@@ -2100,22 +2100,22 @@ func TestGitSticky(t *testing.T) {
 	m.scm.input.Blur()
 	m.side, m.focus = viewGit, onSide
 	// ↑ onto a row under the sticky ones scrolls it out from under them.
-	m.scm.sel = 20
+	m.scm.sel = 21
 	press(m, "up")
 
-	if m.scm.sel != 19 || m.scm.top != 17 {
+	if m.scm.sel != 20 || m.scm.top != 17 {
 		t.Fatalf("up onto the sticky header: sel %d top %d", m.scm.sel, m.scm.top)
 	}
 
 	press(m, "up")
 
-	if m.scm.sel != 17 || m.scm.under(17, m.scm.top, ch) || !strings.Contains(line(17-m.scm.top), "s14.go") {
+	if m.scm.sel != 18 || m.scm.under(18, m.scm.top, ch) || !strings.Contains(line(18-m.scm.top), "s14.go") {
 		t.Fatalf("up under the sticky rows: sel %d top %d", m.scm.sel, m.scm.top)
 	}
 
 	m.scm.sel = -1
 	m.scm.top = 17
-	click(m, 3, top+2, tea.MouseLeft)
+	click(m, 3, top+3, tea.MouseLeft)
 
 	if !m.scm.closed[sectionKey(root, secChanges)] {
 		t.Fatal("a click on the sticky header folds Changes")

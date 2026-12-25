@@ -207,3 +207,96 @@ func TestChangesEmptySections(t *testing.T) {
 		t.Fatalf("no change at all: %v", got)
 	}
 }
+
+// buttonRow is the button under the message box as drawn, its blanks
+// squeezed, and the place n cells from its row's end.
+func buttonRow(t *testing.T, m *Model, n int) (drawn string, x, y int) {
+	t.Helper()
+
+	rc := m.viewRect(viewGit)
+	y = m.bodyTop(viewGit) + rowIndex(&m.scm, rowCommit, m.scm.root())
+	line := ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y], rc.x, rc.x+rc.w)
+
+	return strings.Join(strings.Fields(ansi.Strip(line)), " "), rc.x + rc.w - n, y
+}
+
+// TestCommitButton names what is next for the repository, muted with nothing
+// staged, and its tip the key.
+func TestCommitButton(t *testing.T) {
+	file := []git.Entry{{Path: "a.go", Letter: 'M'}}
+
+	for _, c := range []struct {
+		st         git.Status
+		label, tip string
+		muted      bool
+	}{
+		{git.Status{Branch: "main", Upstream: "o/main", Changes: file}, "✓ Commit ▾", "Commit  C", true},
+		{git.Status{Branch: "main", Upstream: "o/main", Staged: file}, "✓ Commit ▾", "Commit  C", false},
+		{git.Status{Branch: "main", Upstream: "o/main"}, "✓ Commit ▾", "Commit  C", true},
+		{git.Status{Branch: "main"}, "Publish Branch", "Publish Branch  S", false},
+		{git.Status{Branch: detached}, "✓ Commit ▾", "Commit  C", true},
+		{git.Status{Branch: "main", Upstream: "o/main", Ahead: 1, Behind: 2}, "Sync Changes 2↓ 1↑", "Pull, then push  S", false},
+		{git.Status{Branch: "main", Op: "merge", Staged: file}, "✓ Continue", "Continue the merge  C", false},
+		{git.Status{Branch: "main", Op: "rebase", Conflicts: file}, "✓ Continue", "Continue the rebase  C", true},
+	} {
+		m := testModelSized(t, 120, 40)
+		root := m.ws
+		m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: c.st}})
+		press(m, "ctrl+shift+g")
+
+		drawn, x, y := buttonRow(t, m, 15)
+		if muted := m.scm.commitButton(root).muted; drawn != c.label || muted != c.muted {
+			t.Fatalf("%+v: button %q, muted %v", c.st, drawn, muted)
+		}
+
+		m.Update(tea.MouseMotionMsg{X: x, Y: y})
+		checkWidths(t, m)
+
+		if m.tip != c.tip {
+			t.Fatalf("%q: tip %q", c.label, m.tip)
+		}
+	}
+}
+
+// TestCommitButtonClick commits what is staged, its ∨ offers the other ways,
+// and once all is committed publishes the branch.
+func TestCommitButtonClick(t *testing.T) {
+	m := buttonsModel(t)
+	m.scm.input.SetValue("from the button")
+
+	_, x, y := buttonRow(t, m, 3)
+	click(m, x, y, tea.MouseLeft)
+
+	if m.modal == nil || strings.Join(labels(m), ",") != "Commit,Commit (Amend),Commit & Push" {
+		t.Fatalf("the ∨: %+v", m.modal)
+	}
+
+	m.modal = nil
+	_, x, y = buttonRow(t, m, 15)
+	_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	fireAll(m, cmd)
+
+	if out, err := git.Run(m.ws, "log", "-1", "--format=%s"); err != nil || strings.TrimSpace(out) != "from the button" {
+		t.Fatalf("committed %q, %v", out, err)
+	}
+
+	mustGit(t, m.ws, "add", ".")
+	mustGit(t, m.ws, "commit", "-qm", "rest")
+
+	bare := t.TempDir()
+	mustGit(t, bare, "init", "-q", "--bare")
+	mustGit(t, m.ws, "remote", "add", "origin", bare)
+	seeGit(m)
+
+	drawn, x, y := buttonRow(t, m, 15)
+	if drawn != "Publish Branch" {
+		t.Fatalf("nothing to commit, no upstream: %q", drawn)
+	}
+
+	_, cmd = m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	fireAll(m, cmd)
+
+	if m.scm.busy != "publishing" {
+		t.Fatalf("a click publishes: busy %q, %q", m.scm.busy, m.msg)
+	}
+}
