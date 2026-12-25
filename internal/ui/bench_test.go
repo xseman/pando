@@ -322,17 +322,17 @@ func TestAllocBudgets(t *testing.T) {
 		budget float64
 		f      func()
 	}{
-		{"View, session", 180, func() { _ = session.View() }},
-		{"View, file", 70, func() { _ = file.View() }},
-		{"View, sessions in profiles", 45, func() { _ = profiles.View() }}, // a profile is worked out once, not per frame
-		{"hover", 40, func() { _ = session.term.linkAt(session, "s1", 70, 25) }},
-		{"typing in a large file", 2400, func() {
+		{"View, session", 45, func() { _ = session.View() }},
+		{"View, file", 65, func() { _ = file.View() }},
+		{"View, sessions in profiles", 40, func() { _ = profiles.View() }}, // a profile is worked out once, not per frame
+		{"hover", 17, func() { _ = session.term.linkAt(session, "s1", 70, 25) }},
+		{"typing in a large file", 1130, func() {
 			large.Update(keyMsg("x"))
 			_ = large.View()
 			large.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = large.View()
 		}},
-		{"typing in a large Markdown file", 76600, func() {
+		{"typing in a large Markdown file", 515, func() {
 			md.Update(keyMsg("x"))
 			_ = md.View()
 			md.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
@@ -341,25 +341,25 @@ func TestAllocBudgets(t *testing.T) {
 		{"streaming turn", 145, func() {
 			stream(session, "s1", next())
 		}},
-		{"typing in the palette", 390, func() {
+		{"typing in the palette", 280, func() {
 			pal.Update(keyMsg("g"))
 			_ = pal.View()
 			pal.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = pal.View()
 		}},
-		{"typing in quick open over 20 000 files", 615, func() {
+		{"typing in quick open over 20 000 files", 500, func() {
 			quick.Update(keyMsg("g"))
 			_ = quick.View()
 			quick.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = quick.View()
 		}},
-		{"a session streaming under quick open", 220, func() {
+		{"a session streaming under quick open", 205, func() {
 			stream(streamed, "s1", under())
 		}},
 		{"down and up in 5000 files", 690, downUp(files)},
 		{"down and up in 5000 changes", 210, downUp(changes)},
 		{"down and up in 20 000 search hits", 370, downUp(results)},
-		{"a tab dragged", 25, func() {
+		{"a tab dragged", 22, func() {
 			x = (x + 7) % (a.w - 10)
 			held.Update(tea.MouseMotionMsg{X: a.x + 5 + x, Y: a.y + a.h/2, Button: tea.MouseLeft})
 			_ = held.View()
