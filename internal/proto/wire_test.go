@@ -100,6 +100,7 @@ func FuzzReadScreen(f *testing.F) {
 	f.Add([]byte(`{"result":{"lines":["\u001b[1m\ud83d\ude00\/","b"],"lines":["c"],"cursor_x":1}}` + "\n"))
 	f.Add([]byte(`{"result":{"lines":["\ud83d", "\xff"] ,"Cols":3}}` + "\n"))
 	f.Add([]byte(`{"result":{"lines":["a"],}}` + "\n"))
+	f.Add([]byte("{\"result\":{\"lines\":[\"a\xe2\x94\",\"\x80b\"],\"cursor_x\":1}}\n")) // a character only across two lines
 
 	f.Fuzz(func(t *testing.T, b []byte) {
 		var got, want Screen

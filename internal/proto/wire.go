@@ -202,7 +202,7 @@ func parseScreen(b []byte, scr *Screen) bool {
 
 	// b is ],"cursor_x":0,…}} and a newline: the fields after the lines.
 	rest, ok := bytes.CutSuffix(b[1:], []byte("}\n"))
-	if !ok || !bytes.HasPrefix(rest, []byte(`,"`)) || !utf8.Valid(text) {
+	if !ok || !bytes.HasPrefix(rest, []byte(`,"`)) {
 		return false
 	}
 
@@ -211,7 +211,10 @@ func parseScreen(b []byte, scr *Screen) bool {
 	all, from := string(text), 0
 
 	for i, end := range ends {
-		got.Lines[i] = all[from:end]
+		if got.Lines[i] = all[from:end]; !utf8.ValidString(got.Lines[i]) {
+			return false
+		}
+
 		from = end
 	}
 
