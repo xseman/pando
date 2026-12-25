@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -695,8 +696,17 @@ func CallAt(sock, method string, params, result any) error {
 		return err
 	}
 
+	if scr, ok := result.(*Screen); ok {
+		return readScreen(conn, scr)
+	}
+
+	return readResponse(conn, result)
+}
+
+// readResponse reads the response to a call from r into result.
+func readResponse(r io.Reader, result any) error {
 	var resp Response
-	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+	if err := json.NewDecoder(r).Decode(&resp); err != nil {
 		return err
 	}
 

@@ -612,6 +612,14 @@ func (d *Daemon) handle(conn net.Conn) {
 		result, err = d.dispatch(req.Method, req.Params)
 	}
 
+	if scr, ok := result.(proto.Screen); ok && err == nil {
+		if b, err := proto.AppendScreen(nil, scr); err == nil {
+			_, _ = conn.Write(b) // the client may already have hung up
+
+			return
+		}
+	}
+
 	var resp proto.Response
 	if err != nil {
 		resp.Error = err.Error()
