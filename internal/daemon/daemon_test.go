@@ -2270,6 +2270,26 @@ func TestResumeBackgroundJob(t *testing.T) {
 	}
 }
 
+// REP repeats the character before it, a rule's or a wide one too, not the
+// last ASCII character printed before that.
+func TestRepeatWide(t *testing.T) {
+	for in, want := range map[string]string{
+		"a)\x1b[2m─\x1b[4b|":   "a)─────|",
+		"v2.1.8 █\x1b[3b":      "v2.1.8 ████",
+		"x世\x1b[2b|":           "x世世世|",
+		"─x\x1b[3b":            "─xxxx",
+		"─\x1b[2b\r\nb\x1b[2b": "───\nbbb",
+	} {
+		s := &session{emu: cvt.NewEmulator(20, 3)}
+		s.keepBack()
+		_, _ = s.emu.WriteString(in)
+
+		if got := strings.TrimSpace(s.emu.String()); got != want {
+			t.Errorf("%q draws %q, want %q", in, got, want)
+		}
+	}
+}
+
 // TestAltScreenHasNoScrollback: an app on the alternate screen (vim, less,
 // a fullscreen claude) has no scrollback to page through; what the emulator
 // keeps is the shell's from before it, which the screen does not show, so a

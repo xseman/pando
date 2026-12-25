@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 	"unsafe"
 
 	"charm.land/cvt"
@@ -795,6 +796,7 @@ func (s *session) keepBack() {
 	})
 	noAltScrollback(s.emu)
 	smallParser(s.emu)
+	repeatWide(s.emu)
 	s.emu.RegisterCsiHandler('J', func(p ansi.Params) bool {
 		if n, _, _ := p.Param(0, 0); n == 3 && !s.emu.IsAltScreen() {
 			s.back = nil
@@ -826,6 +828,36 @@ func noAltScrollback(e *cvt.Emulator) {
 	}
 
 	(*cvt.Screen)(unsafe.Pointer(f.Index(1).UnsafeAddr())).SetScrollback(nil)
+}
+
+// repeatWide makes REP (CSI b) repeat a character outside ASCII, which claude
+// draws its rules and logo with: cvt remembers only the last ASCII one, so a
+// rule came out as "─))))". It has no setter for that either, so this reaches
+// the field by reflection, and leaves it be if cvt's layout changes
+// (TestRepeatWide notices). Drop it with the cvt that has
+// https://github.com/charmbracelet/cvt/pull/61.
+func repeatWide(e *cvt.Emulator) {
+	f := reflect.ValueOf(e).Elem().FieldByName("lastChar")
+	if f.Kind() != reflect.Int32 {
+		return
+	}
+
+	last := (*rune)(unsafe.Pointer(f.UnsafeAddr()))
+
+	e.RegisterCsiHandler('b', func(ansi.Params) bool {
+		p := e.CursorPosition()
+
+		c := e.CellAt(p.X-1, p.Y)
+		if c != nil && c.Width == 0 { // the second half of a wide one
+			c = e.CellAt(p.X-2, p.Y)
+		}
+
+		if c != nil && len(c.Content) > 1 {
+			*last, _ = utf8.DecodeRuneInString(c.Content)
+		}
+
+		return false // the emulator repeats it
+	})
 }
 
 // parserData is what the emulator's parser keeps of one OSC, DCS or APC
