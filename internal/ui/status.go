@@ -27,7 +27,7 @@ func (it *statusItem) width() int { return segsWidth(it.segs) }
 // the project and its branch, then under the main area what just happened or
 // the keys of the panel with the keyboard, and at the right end what needs a
 // look elsewhere. Where they do not all fit the plan's limits go first, then
-// the last keys.
+// the cursor's position, then the last keys.
 func (m *Model) statusLine(w int) (string, []rowAction) {
 	left, right := m.statusLeft(), m.statusRight()
 
@@ -56,8 +56,10 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		need = segsWidth(keySegs(firstHints(m.hints(), 2), w))
 	}
 
-	if i := slices.IndexFunc(right, func(it statusItem) bool { return it.tip == usageTip }); i >= 0 && room() < need {
-		right = slices.Delete(right, i, i+1)
+	for _, tip := range []string{usageTip, posTip} {
+		if i := slices.IndexFunc(right, func(it statusItem) bool { return it.tip == tip }); i >= 0 && room() < need {
+			right = slices.Delete(right, i, i+1)
+		}
 	}
 
 	mid := statusItem{segs: note, run: noteRun, tip: ifElse(noteRun != nil, "Show Last Error", "")}
@@ -197,11 +199,42 @@ func cutSegs(ss []seg, w int) []seg {
 // usageTip names the plan's limits in the status bar.
 const usageTip = "Usage"
 
-// statusRight is what needs a look elsewhere: a drop on its way to a host,
+// posTip names the cursor's position there.
+const posTip = "Go to Line…  ^g"
+
+// position is the cursor's line and column in the file or the diff with the
+// keyboard, counted as Go to Line counts them; "" where there is none: a
+// commit's many files, a rendering, a page, the References inline.
+func (m *Model) position() string {
+	p := &m.pv
+	if m.focus != onMain || !m.showsPreview() || p.kind == pvShow || p.page() || p.side(m) || m.peekH() > 0 || !p.hasCursor() {
+		return ""
+	}
+
+	c := p.at()
+
+	col := c.col
+	if p.buf != nil { // charCol without its copy of the line: this is asked every frame
+		line := p.buf.line(c.line)
+		col = 0
+
+		for at := 0; col < len(line) && at < c.col; col++ {
+			at += 1 + (tabW-1)*b2i(line[col] == '\t')
+		}
+	}
+
+	return strconv.Itoa(p.lineNo(c.line)) + ":" + strconv.Itoa(col+1)
+}
+
+// statusRight is where the cursor is and what needs a look elsewhere: a drop on its way to a host,
 // no language server for the file, an update, the plan's limits, a profile
 // with room, and the session waiting longest.
 func (m *Model) statusRight() []statusItem {
 	var out []statusItem
+
+	if at := m.position(); at != "" {
+		out = append(out, statusItem{[]seg{sg(" "+at+" ", plain)}, posTip, func(m *Model) tea.Cmd { return m.gotoLineQuery(":") }})
+	}
 
 	if up := m.up; up != nil { // a click cancels it
 		done := min(up.sent.Load(), up.total)

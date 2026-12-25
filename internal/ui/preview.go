@@ -1960,9 +1960,15 @@ func (p *preview) follow(w, h int) {
 	}
 }
 
+// hasCursor reports a text with a cursor in it: a rendering is read, not
+// edited, and has none.
+func (p *preview) hasCursor() bool {
+	return p.ready && p.err == "" && len(p.plain) > 0 && p.md != 1 && !p.empty()
+}
+
 // cursor is the terminal cursor position inside the preview body.
 func (p *preview) cursor(w, h int) (x, y int, ok bool) {
-	if !p.ready || p.err != "" || len(p.plain) == 0 || p.md == 1 || p.empty() { // a rendering is read, not edited: no cursor
+	if !p.hasCursor() {
 		return 0, 0, false
 	}
 

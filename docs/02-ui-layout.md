@@ -91,14 +91,14 @@ over the screen has a frame of the same line (`frame.go`).
 
 `statusLine` (`status.go`) lays out three parts and the cells a click acts on:
 
-| Part   | Holds                                                                                                                                                                          |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| left   | a named instance; the project (switcher); the branch (branch picker), what sync would move (sync)                                                                              |
-| middle | from the main area's first column: what just happened, a running commit or sync (`committing…`), the problem under the cursor, else the keys that work here (`hints`)          |
-| right  | an upload (click cancels), a file without diagnostics, an update, the plan's limits (Usage), a profile to use, the session waiting longest on a plate, `+2` for those after it |
+| Part   | Holds                                                                                                                                                                                                                                                             |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| left   | a named instance; the project (switcher); the branch (branch picker), what sync would move (sync)                                                                                                                                                                 |
+| middle | from the main area's first column: what just happened, a running commit or sync (`committing…`), the problem under the cursor, else the keys that work here (`hints`)                                                                                             |
+| right  | the cursor's line and column in a file or its diff with the keyboard (Go to Line), an upload (click cancels), a file without diagnostics, an update, the plan's limits (Usage), a profile to use, the session waiting longest on a plate, `+2` for those after it |
 
-- Short of room the plan's limits go first, then the last keys. Under
-  `narrowW` the left part goes too.
+- Short of room the plan's limits go first, then the cursor's position, then
+  the last keys. Under `narrowW` the left part goes too.
 - A note stays 5 s; a click on an error opens the whole of it
   ([Boxes](#boxes)).
 - `hints` is one string per place, "key does" two blanks apart, the ones worth
