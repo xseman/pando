@@ -2132,9 +2132,14 @@ func (md *modal) refilter() {
 	// Where groups are capped, the always rows filed under a group (All's
 	// sessions) go before the first group found that holds the query's
 	// words worse than their best row; the rest close the list.
-	var always, ranked []item
+	var ranked []item
 
-	lift := -1
+	n, lift := 0, -1
+	for i := range md.items {
+		n += b2i(md.items[i].always)
+	}
+
+	always := make([]item, 0, n)
 
 	for i := range md.items {
 		it := &md.items[i]
