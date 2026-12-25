@@ -466,6 +466,9 @@ type machinesPage struct {
 	loads     map[string]loadMsg // by host, its last answer; none until the first
 	asked     map[string]bool    // the hosts whose answer is on its way
 	measuring bool               // the next measureMsg is on its way
+
+	laid  []pgRow // the rows laidW cells wide, until a message may change them (Update)
+	laidW int
 }
 
 // show selects host's row in the table.
@@ -614,9 +617,9 @@ func machineCols(w int) mcCols {
 	return c
 }
 
-// loadSegs are the columns of how busy a machine is, a meter each for its
-// processor, memory and disk, empty beside a – until it says.
-func (c mcCols) loadSegs(l proto.Load, measured bool) []seg {
+// loadSegs adds to left the columns of how busy a machine is, a meter each for
+// its processor, memory and disk, empty beside a – until it says.
+func (c mcCols) loadSegs(left []seg, l proto.Load, measured bool) []seg {
 	const gb = 1 << 30
 
 	share := func(part, whole uint64) float64 { return float64(part) / float64(max(whole, 1)) * 100 }
@@ -629,8 +632,6 @@ func (c mcCols) loadSegs(l proto.Load, measured bool) []seg {
 		{share(l.DiskTotal-l.DiskFree, l.DiskTotal), fileSize(int64(l.DiskFree)) + " free"},
 	}
 
-	var out []seg
-
 	for _, f := range figures {
 		value := f.value
 
@@ -641,11 +642,11 @@ func (c mcCols) loadSegs(l proto.Load, measured bool) []seg {
 			value = fmt.Sprintf("%.0f%%", f.pct)
 		}
 
-		out = append(out, limitMeter(c.load-c.value-mcGap, f.pct, nil, plain)...)
-		out = append(out, sg(pad(value, c.value, true), levelStyle(f.pct, plain)), sg(blank(mcGap), plain))
+		left = append(left, limitMeter(c.load-c.value-mcGap, f.pct, nil, plain)...)
+		left = append(left, sg(pad(value, c.value, true), levelStyle(f.pct, plain)), sg(blank(mcGap), plain))
 	}
 
-	return out
+	return left
 }
 
 // machineRow is mc in the table: its name, marked when its pando is behind,
@@ -658,7 +659,7 @@ func (mp *machinesPage) machineRow(m *Model, mc machine, ss []*proto.Session, c 
 	}
 
 	name := truncate(cmp.Or(mc.host, thisMachine), mcNameW-2-strWidth(mark), "…")
-	left := []seg{sg(rowMargin+name, bold), sg(pad(mark, mcNameW-strWidth(name), false), fg(pal.headerAccent))}
+	left := append(make([]seg, 0, 24), sg(rowMargin+name, bold), sg(pad(mark, mcNameW-strWidth(name), false), fg(pal.headerAccent))) // room for all its pieces
 
 	if mc.h.State != "connected" {
 		why := strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · ")
@@ -676,7 +677,7 @@ func (mp *machinesPage) machineRow(m *Model, mc machine, ss []*proto.Session, c 
 		tip += " · " + why
 		left = append(left, sg(pad(truncate(why, 3*c.load-mcGap, "…"), 3*c.load, false), dim))
 	} else {
-		left = append(left, c.loadSegs(msg.load, answered)...)
+		left = c.loadSegs(left, msg.load, answered)
 	}
 
 	if c.counts > 0 {
@@ -691,6 +692,18 @@ func (mp *machinesPage) machineRow(m *Model, mc machine, ss []*proto.Session, c 
 func (mp *machinesPage) rows(m *Model, w int) []pgRow {
 	mp.at = mp.host()
 
+	if mp.laid == nil || mp.laidW != w {
+		mp.laid, mp.laidW = mp.layRows(m, w), w
+	}
+
+	if !slices.Contains(keys(mp.laid), mp.sel) { // its row is gone: it stays on its machine
+		mp.sel = "m:" + mp.at
+	}
+
+	return mp.laid
+}
+
+func (mp *machinesPage) layRows(m *Model, w int) []pgRow {
 	by := m.sessionsByProject()
 	ms := m.machines()
 	c := machineCols(w)
@@ -726,13 +739,8 @@ func (mp *machinesPage) rows(m *Model, w int) []pgRow {
 	}
 
 	rows = append(rows, pgRow{})
-	rows = append(rows, mp.projectRows(m, mp.machine(ms), by, w)...)
 
-	if !slices.Contains(keys(rows), mp.sel) { // its row is gone: it stays on its machine
-		mp.sel = "m:" + mp.at
-	}
-
-	return rows
+	return append(rows, mp.projectRows(m, mp.machine(ms), by, w)...)
 }
 
 // projectRows are mc's projects under a heading: those with a session awake,
@@ -849,7 +857,7 @@ func (m *Model) stateCounts(ss []*proto.Session) []seg {
 		cols[i].n++
 	}
 
-	var out []seg
+	out := make([]seg, 0, len(cols)+1)
 
 	for i := range cols {
 		c := &cols[i]

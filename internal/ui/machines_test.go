@@ -45,8 +45,8 @@ func plainLines(lines []string) string {
 }
 
 // TestMachinesOverview: every machine is a row of the table, one reached with
-// how busy it is and its sessions, else why it is not; under it are the
-// projects of the one selected, which a click on another changes.
+// how busy it is and its sessions, whose ⠴ turns, else why it is not; under it
+// are the projects of the one selected, which a click on another changes.
 func TestMachinesOverview(t *testing.T) {
 	m := machinesModel(t)
 	_ = m.openMachines("")
@@ -94,6 +94,9 @@ func TestMachinesOverview(t *testing.T) {
 	}
 
 	wants(170, `^ Projects on box ─+ *$`, `^   \S+ +⠴ 1 +~ *$`)
+
+	m.Update(spinMsg{})
+	wants(170, `^   box .* ⠦ 1 `, `^   \S+ +⠦ 1 +~ *$`)
 
 	clickOn("unreachable")
 	wants(170, `^ Projects on beast ─+ *$`, `^   Reconnect *$`)
@@ -377,7 +380,7 @@ func TestMachinesPage(t *testing.T) {
 	checkWidths(t, m)
 
 	m.wss = append(m.wss, proto.Workspace{Path: "box:/home/b/zeta", Project: "box:/home/b/zeta", Branch: "main", Main: true})
-	m.mp.sel, m.mp.unfolded = "p:box:/home/b/zeta", true
+	m.mp.sel, m.mp.unfolded, m.mp.laid = "p:box:/home/b/zeta", true, nil
 	m.mp.key(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
 
 	if m.modal == nil || !strings.Contains(m.modal.title, "zeta") || m.modal.tab != 1 {

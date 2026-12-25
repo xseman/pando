@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -297,6 +298,7 @@ func TestAllocBudgets(t *testing.T) {
 	}
 
 	session, file, large, md, held, pal, profiles := benchModel(t), benchModel(t), largeFile(t), largeMarkdown(t), tabHeld(t), benchModel(t), profilesModel(t)
+	machines := machinesBench(t)
 	openApp(t, file)
 	openApp(t, pal)
 	pressFire(pal, "ctrl+shift+p") // quick open's Actions, once the files are listed
@@ -315,7 +317,7 @@ func TestAllocBudgets(t *testing.T) {
 		}
 	}
 
-	a, x := held.area(), 0
+	a, x, y := held.area(), 0, 0
 
 	for _, c := range []struct {
 		name   string
@@ -363,6 +365,11 @@ func TestAllocBudgets(t *testing.T) {
 			x = (x + 7) % (a.w - 10)
 			held.Update(tea.MouseMotionMsg{X: a.x + 5 + x, Y: a.y + a.h/2, Button: tea.MouseLeft})
 			_ = held.View()
+		}},
+		{"the pointer down Machines", 132, func() {
+			y, machines.drawnAt = y+1, time.Time{} // no motion waits for its frame
+			machines.Update(tea.MouseMotionMsg{X: machines.mainX() + 8, Y: machines.mainY() + y})
+			_ = machines.View()
 		}},
 	} {
 		if n := testing.AllocsPerRun(10, c.f); n > c.budget {

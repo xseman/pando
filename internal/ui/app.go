@@ -1652,6 +1652,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ag.laid = nil
 	}
 
+	if !motion && !redraw && !blink { // nor what Machines says, whose rows have the ⠴ a spin turns
+		m.mp.laid = nil
+	}
+
 	keep := motion || redraw // what lies under a drag changes with anything but its motion
 	if m.base != nil && m.base.key.md != nil {
 		keep = keep || forBox(msg) // under a modal, with anything it does not take
