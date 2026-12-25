@@ -362,32 +362,29 @@ func passthrough(commands string) string {
 	return wrapped.String()
 }
 
-// fileImage is an image file the editor has the terminal draw: its id there
-// and the cells it fills, which the terminal fits the image into.
-type fileImage struct{ id, cols, rows int }
+// fileImage is an image file the editor has the terminal draw: its id there,
+// its size in pixels and the cells it fills, which the terminal fits the
+// image into; no cells until it is read.
+type fileImage struct {
+	id         int
+	pixels     image.Point
+	cols, rows int
+}
 
-// imageMsg brings the commands that give the terminal image file path, and
-// the cells it takes.
+// imageMsg brings the commands that give the terminal image img.
 type imageMsg struct {
-	path     string
 	img      fileImage
 	commands string
 }
 
-// image reads image file path into the commands that draw it in at most w
-// by h cells, nil when the terminal draws no images. A file that is no
-// image, or past maxImageBytes, comes to nothing.
-//
-// shortcut: the cells are fitted to the editor when the file loads, a resize
-// cuts the image or leaves room around it; place it anew (a=p) on a resize
-// if that is missed.
-func (k *kittyOut) image(path string, w, h int) tea.Cmd {
-	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || onHost(path) || w < 1 || h < 1 {
+// image reads image file path into the commands that draw it as image id in
+// at most w by h cells, nil when the terminal draws no images. A file that is
+// no image, or past maxImageBytes, comes to nothing.
+func (k *kittyOut) image(path string, id, w, h int) tea.Cmd {
+	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || onHost(path) {
 		return nil
 	}
 
-	k.files++
-	id := fileImageHigh<<24 | (16 + k.files%240)
 	cell := k.cell
 
 	return func() tea.Msg {
@@ -419,18 +416,18 @@ func (k *kittyOut) image(path string, w, h int) tea.Cmd {
 			data = encoded.Bytes()
 		}
 
-		img := fitImage(config, cell, w, h)
-		img.id = id
+		img := fileImage{id: id, pixels: image.Pt(config.Width, config.Height)}
+		img.cols, img.rows = fitImage(img.pixels, cell, w, h)
 
-		return imageMsg{path: path, img: img, commands: kittyTransmit(img, data)}
+		return imageMsg{img: img, commands: kittyTransmit(img, data)}
 	}
 }
 
-// fitImage is the cells an image of config's size takes in cells of cell
-// pixels: as many as its pixels fill, scaled down to w by h.
-func fitImage(config image.Config, cell [2]int, w, h int) fileImage {
-	cols := (config.Width + cell[0] - 1) / cell[0]
-	rows := (config.Height + cell[1] - 1) / cell[1]
+// fitImage is the columns and rows an image of size pixels takes in cells of
+// cell pixels: as many as its pixels fill, scaled down to w by h.
+func fitImage(pixels image.Point, cell [2]int, w, h int) (cols, rows int) {
+	cols = (pixels.X + cell[0] - 1) / cell[0]
+	rows = (pixels.Y + cell[1] - 1) / cell[1]
 
 	if cols > w {
 		cols, rows = w, max(rows*w/cols, 1)
@@ -440,17 +437,18 @@ func fitImage(config image.Config, cell [2]int, w, h int) fileImage {
 		cols, rows = max(cols*h/rows, 1), h
 	}
 
-	return fileImage{cols: min(cols, placeholderCells), rows: min(rows, placeholderCells)}
+	return min(cols, placeholderCells), min(rows, placeholderCells)
 }
 
 // kittyTransmit is the commands that send PNG data as img, shown through
-// placeholder cells (U=1), in chunks of kitty's 4096 bytes.
+// placeholder cells (U=1), in chunks of kitty's 4096 bytes. Its placement is
+// number 1 (p=1), which placeImage replaces.
 func kittyTransmit(img fileImage, data []byte) string {
 	var out strings.Builder
 
 	encoded := base64.StdEncoding.EncodeToString(data)
 
-	fmt.Fprintf(&out, "\x1b_Ga=T,U=1,q=2,i=%d,c=%d,r=%d,f=100,", img.id, img.cols, img.rows)
+	fmt.Fprintf(&out, "\x1b_Ga=T,U=1,q=2,i=%d,p=1,c=%d,r=%d,f=100,", img.id, img.cols, img.rows)
 
 	for at := 0; at < len(encoded); at += 4096 {
 		if at > 0 {
@@ -487,13 +485,82 @@ func (img fileImage) cells(w, h int) []string {
 }
 
 // showImage has the terminal draw the image a binary card is about, under
-// its button, once per card.
+// its button, once per card. Its id is new each time, so an answer that comes
+// late, or for another group's editor, is told apart.
 func (p *preview) showImage(m *Model) tea.Cmd {
-	if !p.bin || p.img.id != 0 || p.kind != pvFile {
+	if !p.bin || p.img.cols > 0 || p.kind != pvFile {
 		return nil
 	}
 
-	top := strings.Count(p.err, "\n") + 5 // the rows view draws over it: a blank, the card's lines, a blank, the button, a blank
+	m.kitty.files++
+	p.img.id = fileImageHigh<<24 | (16 + m.kitty.files%240)
 
-	return m.kitty.image(p.path, m.pvW()-2, m.pvH()-top)
+	return m.kitty.image(p.path, p.img.id, m.pvW()-2, max(m.pvH()-p.imageTop(), 1))
+}
+
+// imageTop is the rows view draws over the image: a blank, the card's lines,
+// a blank, the button, a blank.
+func (p *preview) imageTop() int { return strings.Count(p.err, "\n") + 5 }
+
+// imageSpot is an image file in the tab of a group: the preview's id.
+type imageSpot struct {
+	in *pane
+	id string
+}
+
+// maximized reports whether the image has the whole editor area, without its
+// card and over the other groups. While the file loads anew it still does.
+func (p *preview) maximized(m *Model) bool {
+	return p.bin && p.err != "" && m.bigImage == imageSpot{m.cur, p.id()}
+}
+
+// overImage reports body cell x, y on the image, which a click maximizes and
+// takes back.
+func (p *preview) overImage(m *Model, x, y int) bool {
+	box := image.Rect(0, 0, p.img.cols, p.img.rows)
+	if !p.maximized(m) {
+		box = box.Add(image.Pt(2, p.imageTop()))
+	}
+
+	return p.bin && p.err != "" && image.Pt(x, y).In(box.Intersect(image.Rect(0, 0, m.pvW(), m.pvH())))
+}
+
+// placeImage is the command that fits the image to the editor as it is now,
+// "" when it fits. A maximized one gets every cell: the terminal scales it to
+// them at its aspect and centers it.
+func (p *preview) placeImage(m *Model) string {
+	if !p.bin || p.img.cols == 0 {
+		return ""
+	}
+
+	cols, rows := min(m.pvW(), placeholderCells), min(m.pvH(), placeholderCells)
+	if !p.maximized(m) {
+		cols, rows = fitImage(p.img.pixels, m.kitty.cell, m.pvW()-2, max(m.pvH()-p.imageTop(), 1))
+	}
+
+	if cols == p.img.cols && rows == p.img.rows {
+		return ""
+	}
+
+	p.img.cols, p.img.rows = cols, rows
+
+	return fmt.Sprintf("\x1b_Ga=p,U=1,q=2,i=%d,p=1,c=%d,r=%d\x1b\\", p.img.id, cols, rows)
+}
+
+// placeImages fits the image files on screen to their editors, whatever
+// changed their size: a click, the window, a divider.
+func (m *Model) placeImages() tea.Cmd {
+	if !m.kitty.on || m.kitty.cell[0] <= 0 || m.kitty.cell[1] <= 0 {
+		return nil
+	}
+
+	commands := ""
+
+	m.eachGroup(func() { commands += m.pv.placeImage(m) })
+
+	if commands == "" {
+		return nil
+	}
+
+	return tea.Raw(m.kitty.write(commands))
 }

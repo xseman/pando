@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -239,7 +240,7 @@ func TestFileImage(t *testing.T) {
 	}
 
 	img := m.pv.img
-	if want := fmt.Sprintf("\x1b_Ga=T,U=1,q=2,i=%d,c=%d,r=%d,f=100,m=1;", img.id, img.cols, img.rows); !strings.HasPrefix(raw[0], want) {
+	if want := fmt.Sprintf("\x1b_Ga=T,U=1,q=2,i=%d,p=1,c=%d,r=%d,f=100,m=1;", img.id, img.cols, img.rows); !strings.HasPrefix(raw[0], want) {
 		t.Fatalf("the image is sent as %.60q, want %q", raw[0], want)
 	}
 
@@ -251,4 +252,138 @@ func TestFileImage(t *testing.T) {
 	if n := strings.Count(out, string(kitty.Placeholder)); n != img.rows*img.cols {
 		t.Fatalf("the editor draws %d placeholder cells, want %d:\n%s", n, img.rows*img.cols, out)
 	}
+}
+
+// TestMaximizeImage: a click on an image file gives it the whole editor, the
+// panel as wide as it was, a second one the card back; in either it is fitted
+// anew when the editor's size changes.
+func TestMaximizeImage(t *testing.T) {
+	t.Setenv("TMUX", "")
+
+	m := testModelSized(t, 100, 30)
+	m.kitty.on, m.kitty.cell = true, [2]int{10, 20}
+
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 60, 40))); err != nil {
+		t.Fatal(err)
+	}
+
+	pic := filepath.Join(m.ws, "pic.png")
+	mustWrite(t, pic, b.String())
+
+	for _, msg := range runAll(m.openFileAt(pic, 0, 0, 0, false)) {
+		_, cmd := m.Update(msg)
+		for _, msg := range runAll(cmd) {
+			m.Update(msg)
+		}
+	}
+
+	shows := func(cols, rows int) {
+		t.Helper()
+
+		out := checkWidths(t, m)
+		if n := strings.Count(out, string(kitty.Placeholder)); n != cols*rows || m.pv.img.cols != cols {
+			t.Fatalf("%d placeholder cells of %+v, want %d×%d:\n%s", n, m.pv.img, cols, rows, out)
+		}
+
+		if card := strings.Contains(out, "on disk"); card == m.pv.maximized(m) {
+			t.Fatalf("the card shows: %v, the image maximized: %v", card, m.pv.maximized(m))
+		}
+	}
+
+	shows(6, 2)
+
+	side, x, y := m.mainX(), m.mainX()+2, m.mainY()+m.pv.imageTop()
+
+	click(m, x-1, y, tea.MouseLeft) // beside it
+	shows(6, 2)
+
+	_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	shows(m.pvW(), m.pvH())
+
+	want := fmt.Sprintf("\x1b_Ga=p,U=1,q=2,i=%d,p=1,c=%d,r=%d\x1b\\", m.pv.img.id, m.pvW(), m.pvH())
+	if !slices.Contains(runAll(cmd), tea.Msg(tea.RawMsg{Msg: want})) {
+		t.Fatalf("the terminal is not told %q", want)
+	}
+
+	if m.mainX() != side {
+		t.Fatalf("the panel's width moved the editor from %d to %d", side, m.mainX())
+	}
+
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	shows(m.pvW(), m.pvH())
+
+	m.Update(uv.CellSizeEvent{}) // a terminal that does not know its cell's size
+	shows(m.pvW(), m.pvH())
+	m.Update(uv.CellSizeEvent{Width: 10, Height: 20})
+
+	click(m, m.mainX()+9, m.mainY(), tea.MouseLeft) // past the divider, which a press on the first cell takes
+	shows(6, 2)
+}
+
+// TestMaximizeImageInSplit: a maximized image covers the groups beside its
+// own, and the split comes back as it was with a second click, or once
+// another tab or group is in front.
+func TestMaximizeImageInSplit(t *testing.T) {
+	t.Setenv("TMUX", "")
+
+	m := groupsModel(t)
+	m.kitty.on, m.kitty.cell = true, [2]int{10, 20}
+
+	press(m, `ctrl+\`)
+
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 60, 40))); err != nil {
+		t.Fatal(err)
+	}
+
+	pic := filepath.Join(m.ws, "pic.png")
+	mustWrite(t, pic, b.String())
+
+	for _, msg := range runAll(m.openFileAt(pic, 0, 0, 0, false)) {
+		_, cmd := m.Update(msg)
+		for _, msg := range runAll(cmd) {
+			m.Update(msg)
+		}
+	}
+
+	left, right := m.grid.leaves()[0], m.grid.leaves()[1]
+	was := m.boxOf(right)
+
+	maximize := func() {
+		t.Helper()
+		click(m, m.mainX()+2, m.mainY()+m.pv.imageTop(), tea.MouseLeft)
+
+		if m.boxOf(m.cur) != m.area() || m.pv.img.cols != m.pvW() {
+			t.Fatalf("the image has %+v at %d columns, want all of %+v", m.boxOf(m.cur), m.pv.img.cols, m.area())
+		}
+
+		checkWidths(t, m)
+	}
+
+	split := func(how string, front *pane) {
+		t.Helper()
+		checkWidths(t, m)
+
+		if !m.tiled() || m.boxOf(right) != was || m.cur != front {
+			t.Fatalf("%s: tiled %v, the group at %+v, want %+v", how, m.tiled(), m.boxOf(right), was)
+		}
+	}
+
+	maximize()
+	click(m, m.mainX()+9, m.mainY(), tea.MouseLeft)
+	split("a second click", right)
+
+	if m.pv.path != pic || m.pv.img.cols != 6 {
+		t.Fatalf("back in its tab: %q at %d columns", m.pv.path, m.pv.img.cols)
+	}
+
+	maximize()
+	press(m, "ctrl+1")
+	split("the other group", left)
+
+	press(m, "ctrl+2")
+	maximize()
+	press(m, "ctrl+tab")
+	split("another tab", right)
 }
