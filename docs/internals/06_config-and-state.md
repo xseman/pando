@@ -22,7 +22,7 @@ in `settingsTable`.
 ## state.json
 
 The daemon writes it (`save`). A TUI sends its per-workspace entries on its
-tick, on leaving the workspace and on quitting. `proto.State` describes the
+tick, on leaving the workspace and on quitting. `proto.Saved` describes the
 fields, `proto.Editors` the editor groups.
 
 | Key                                | Holds                                                                          |
