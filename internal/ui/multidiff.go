@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -168,9 +169,34 @@ func filesIn(plain []string, meta []lineMeta) []diffFile {
 	return out
 }
 
-// moveGaps keeps the unfolded gaps with their files when a reload brings
-// others among them: a gap knows its file by the names above it.
-func (p *preview) moveGaps(files []diffFile) {
+// fileIn is where files has key, or its other side once a file is staged or
+// unstaged whole; -1 without either.
+func fileIn(files []diffFile, key fileKey) int {
+	if i := slices.IndexFunc(files, func(f diffFile) bool { return f.key() == key }); i >= 0 {
+		return i
+	}
+
+	return slices.IndexFunc(files, func(f diffFile) bool { return f.entry.Path == key.path })
+}
+
+// moveFolds keeps the unfolded gaps and the folded files as they were when a
+// reload brings other files among them: a gap knows its file by the names
+// above it.
+func (p *preview) moveFolds(files []diffFile) {
+	shut := map[fileKey]bool{}
+
+	for key := range p.shut {
+		i := fileIn(files, key)
+		if i < 0 {
+			continue
+		}
+
+		if now := files[i].key(); now == key || !slices.ContainsFunc(p.files, func(f diffFile) bool { return f.key() == now }) {
+			shut[now] = true // not a side that was there, open, already
+		}
+	}
+
+	p.shut = shut
 	open := p.open[:0:0]
 
 	for _, g := range p.open {
@@ -178,8 +204,7 @@ func (p *preview) moveGaps(files []diffFile) {
 			continue
 		}
 
-		key := p.files[g.file-1].key()
-		if i := slices.IndexFunc(files, func(f diffFile) bool { return f.key() == key }); i >= 0 {
+		if i := fileIn(files, p.files[g.file-1].key()); i >= 0 {
 			g.file = i + 1
 			open = append(open, g)
 		}
@@ -198,14 +223,84 @@ func (p *preview) fileAt(n int) int {
 
 // heading reports row n a file's heading.
 func (p *preview) heading(n int) bool {
-	return n >= 0 && n < len(p.meta) && p.meta[n].kind == 'f'
+	return len(p.files) > 0 && n >= 0 && n < len(p.meta) && p.meta[n].kind == 'f'
 }
 
-// fileRow draws the heading on row n, w cells wide, lit under the mouse: the
-// file's name before its folder, which side of the index its changes are on,
-// and how many lines they add and delete.
-func (p *preview) fileRow(n, w int, hot bool) string {
+// foldFile folds the file whose heading is on row n away under it, or shows
+// it again, the heading in its place.
+func (p *preview) foldFile(m *Model, n int) {
+	key := p.files[p.fileAt(n)].key()
+	shut := map[fileKey]bool{key: true}
+	maps.Copy(shut, p.shut)
+
+	if p.shut[key] {
+		delete(shut, key)
+	}
+
+	p.selectTo(n, false)
+	p.foldFiles(m, shut)
+}
+
+// foldFiles folds the files in shut and shows the others; a cursor in one
+// that folds goes to its heading.
+func (p *preview) foldFiles(m *Model, shut map[fileKey]bool) {
+	loading := p.keep != nil
+
+	p.keepPlace(m)
+	p.shut = shut
+	p.compact()
+	p.rehit()
+	p.rangeHi = 0
+
+	if p.keep != nil {
+		p.findAgain(m)
+	}
+
+	if loading { // for that load to find
+		p.keepPlace(m)
+	}
+}
+
+// foldAll is Collapse All and, without shut, Expand All.
+func (p *preview) foldAll(m *Model, shut bool) {
+	keys := map[fileKey]bool{}
+	for i := 0; shut && i < len(p.files); i++ {
+		keys[p.files[i].key()] = true
+	}
+
+	p.foldFiles(m, keys)
+}
+
+// overHeading is the row of the heading on line y of the view, -1 for
+// another row and under the last.
+func (p *preview) overHeading(m *Model, y int) int {
+	rows := len(p.splitRows())
+	if !p.split(m) {
+		rows = len(p.rows(m.pvW()))
+	}
+
+	if y < 0 || y >= m.pvH() || p.top+y >= rows {
+		return -1
+	}
+
+	if n := p.rowLine(m, p.top+y); p.heading(n) {
+		return n
+	}
+
+	return -1
+}
+
+// fileRow draws the heading on row n, w cells wide, selected or lit under
+// the mouse: the file's name before its folder, which side of the index its
+// changes are on, and how many lines they add and delete.
+func (p *preview) fileRow(n, w int, sel, hot bool) string {
 	f := &p.files[p.fileAt(n)]
+
+	bg := ifElse(hot, pal.hoverBg, pal.sectionBg)
+	if sel {
+		bg = pal.textSelBg
+	}
+
 	dir, name := path.Split(printable(f.entry.Path))
 
 	note := strings.TrimSuffix(" "+dir, "/")
@@ -213,8 +308,7 @@ func (p *preview) fileRow(n, w int, hot bool) string {
 		note = strings.TrimSuffix(note, " ") + " · " + sideOf(f.entry)
 	}
 
-	return row(w, ifElse(hot, pal.hoverBg, pal.sectionBg),
-		[]seg{sg(" ", plain), iconSeg(name, false, false), sg(name, bold), sg(note, dim)},
+	return row(w, bg, []seg{sg(" "+chevron(!p.shut[f.key()]), dim), iconSeg(name, false, false), sg(name, bold), sg(note, dim)},
 		sg(fmt.Sprintf(" +%d", f.adds), fg(pal.diffAddMark)), sg(fmt.Sprintf(" −%d ", f.dels), fg(pal.diffDelMark)))
 }
 
@@ -256,4 +350,60 @@ func (p *preview) allSummary() string {
 	}
 
 	return fmt.Sprintf("%s   +%d −%d", sides, adds, dels)
+}
+
+// titlePart is a piece of what the tabs' row says of the open file; one with
+// run is a button.
+type titlePart struct {
+	s, tip string
+	run    func(m *Model) tea.Cmd
+}
+
+// titleParts are the pieces of the title, in order.
+func (p *preview) titleParts(m *Model) []titlePart {
+	_, context := p.label(m.ws)
+	if p.page() {
+		context = m.pageOf(p.kind).title(m)
+	}
+
+	var out []titlePart
+	if context != "" {
+		out = append(out, titlePart{s: " " + context + " "})
+	}
+
+	if p.ready && p.err == "" && len(p.files) > 1 {
+		shut := len(p.shut) < len(p.files)
+		out = append(out, titlePart{ifElse(shut, " Collapse all ", " Expand all "), ifElse(shut, "Collapse every file", "Expand every file") + " (space on a heading: one)", func(m *Model) tea.Cmd {
+			m.pv.foldAll(m, shut)
+			return nil
+		}})
+	}
+
+	return out
+}
+
+// titleAt is the button of the title at column x of the tabs' row, counted
+// as stripMouse counts it, the title cut at its start where the last frame
+// had no room for it all.
+func (p *preview) titleAt(m *Model, x int) (titlePart, bool) {
+	parts := p.titleParts(m)
+
+	var w int
+	for _, t := range parts {
+		w += strWidth(t.s)
+	}
+
+	end := m.stripRoom() // up to the buttons after the tabs
+	if p.room < minRight || w > p.room && x < end-p.room+2 { // under the ellipsis
+		return titlePart{}, false
+	}
+
+	at := end - w
+	for _, t := range parts {
+		if at += strWidth(t.s); x < at {
+			return t, x >= at-strWidth(t.s) && t.run != nil
+		}
+	}
+
+	return titlePart{}, false
 }

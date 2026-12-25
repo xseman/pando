@@ -385,7 +385,9 @@ History_ in the command palette.
 `v` opens everything uncommitted in one tab, _Current changes_: each file under
 its name, which says whether it is staged, not staged or untracked. A file
 staged in part is there twice. The tab follows what an agent writes and stays on
-the line you read.
+the line you read. There, and in a commit, a click or `space` on a file's name
+folds the file, _Collapse all_ beside the tabs folds them all, and `}` goes to
+the next.
 
 A diff shows the changes with three lines around them and the rest as `N
 hidden lines` rows: ⏎ on one or a click shows those lines in place, and they

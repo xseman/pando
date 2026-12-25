@@ -171,11 +171,7 @@ func (p *preview) spotted(s spot) pos {
 	case s.nth < 0:
 		n = min(s.line, p.files[0].row)
 	default:
-		i := slices.IndexFunc(p.files, func(f diffFile) bool { return f.key() == s.file })
-		if i < 0 {
-			i = slices.IndexFunc(p.files, func(f diffFile) bool { return f.entry.Path == s.file.path })
-		}
-
+		i := fileIn(p.files, s.file)
 		if i < 0 {
 			n = p.files[min(s.nth, len(p.files)-1)].row
 			break

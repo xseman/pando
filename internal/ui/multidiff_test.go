@@ -67,7 +67,7 @@ func headings(m *Model) []string {
 
 	for i := range m.pv.meta {
 		if m.pv.heading(i) {
-			out = append(out, strings.Join(strings.Fields(ansi.Strip(m.pv.fileRow(i, 80, false))), " "))
+			out = append(out, strings.Join(strings.Fields(ansi.Strip(m.pv.fileRow(i, 80, false, false))), " "))
 		}
 	}
 
@@ -97,7 +97,7 @@ func TestAllChanges(t *testing.T) {
 	m := allModel(t)
 
 	want := []string{
-		"a.txt · not staged +1 −1", "b.txt dir · not staged +1 −1", "new.txt · untracked +2 −0", "a.txt · staged +1 −1",
+		"▾ a.txt · not staged +1 −1", "▾ b.txt dir · not staged +1 −1", "▾ new.txt · untracked +2 −0", "▾ a.txt · staged +1 −1",
 	}
 	if got := headings(m); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("headings %q, want %q", got, want)
@@ -255,7 +255,7 @@ func TestCommitHeadings(t *testing.T) {
 	mustGit(t, m.ws, "commit", "-qm", "both")
 	fire(m, m.openShow(m.ws, "HEAD"))
 
-	if got := fmt.Sprint(headings(m)); got != "[one.txt +1 −0 two.txt +1 −0]" {
+	if got := fmt.Sprint(headings(m)); got != "[▾ one.txt +1 −0 ▾ two.txt +1 −0]" {
 		t.Fatalf("headings %s", got)
 	}
 }
@@ -306,4 +306,206 @@ func BenchmarkViewAllChanges(b *testing.B) {
 			msg.renderAll(ps, m.pv.blocks[1:], true)
 		}
 	})
+}
+
+// shutFiles says for each file whether it is folded, its rows gone.
+func shutFiles(m *Model) string {
+	var b strings.Builder
+
+	for i := range m.pv.files {
+		f := m.pv.files[i]
+		b.WriteString(ifElse(m.pv.gaps[f.row].n > 0 && f.end == f.row+1, "x", "."))
+	}
+
+	return b.String()
+}
+
+// TestFoldFiles folds a file by space on its heading or a click there and
+// shows it again; anywhere else space pages down. The heading stays where it
+// is on screen, side by side too.
+func TestFoldFiles(t *testing.T) {
+	m := allModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+
+	for _, view := range []string{"inline", "split"} {
+		m.st.Settings.DiffView = view
+		p := &m.pv
+		m.View()
+
+		p.setLine(m, p.files[1].row)
+
+		if out := checkWidths(t, m); !strings.Contains(out, "space collapse") {
+			t.Fatalf("%s: the footer names the key:\n%s", view, out)
+		}
+
+		press(m, "space")
+
+		if got := shutFiles(m); got != ".x.." || p.at().line != p.files[1].row {
+			t.Fatalf("%s: space folds the second file: %s, cursor on %d", view, got, p.at().line)
+		}
+
+		if out := checkWidths(t, m); !strings.Contains(out, "space expand") || strings.Contains(out, "line 20 changed") {
+			t.Fatalf("%s: folded:\n%s", view, out)
+		}
+
+		press(m, "space")
+
+		y := m.mainY() + p.row(m) - p.top
+		for _, want := range []string{".x..", "...."} {
+			click(m, m.mainX()+30, y, tea.MouseLeft)
+
+			if got := shutFiles(m); got != want || m.mainY()+p.row(m)-p.top != y {
+				t.Fatalf("%s: a click on the heading: %s, want %s", view, got, want)
+			}
+		}
+
+		p.setLine(m, p.files[1].row+3)
+		press(m, "space")
+
+		if got := shutFiles(m); got != "...." || p.at().line <= p.files[1].row+3 {
+			t.Fatalf("%s: space on a line pages down: %s, on %d", view, got, p.at().line)
+		}
+	}
+}
+
+// TestFoldFilesClickBelow: the empty rows under a folded diff are not its
+// last heading.
+func TestFoldFilesClickBelow(t *testing.T) {
+	m := allModel(t)
+	m.pv.foldAll(m, true)
+	m.View()
+
+	click(m, m.mainX()+30, m.mainY()+len(m.pv.meta)+2, tea.MouseLeft)
+
+	if got := shutFiles(m); got != "xxxx" {
+		t.Fatalf("a click under the last file: %s", got)
+	}
+}
+
+// TestFoldAllFiles: Collapse All and Expand All in the menu, and the word
+// beside the tabs, which names the other once every file is folded. A cursor
+// in a file goes to its heading, and } goes over folded files.
+func TestFoldAllFiles(t *testing.T) {
+	m := allModel(t)
+	p := &m.pv
+	p.setLine(m, textRow(t, m, 1, "line 20 changed"))
+	press(m, "m")
+	choose(t, m, "Collapse All Files")
+
+	if got := shutFiles(m); got != "xxxx" || len(p.meta) != 4 || p.at().line != 1 {
+		t.Fatalf("%s, %d rows, cursor on %d", got, len(p.meta), p.at().line)
+	}
+
+	checkWidths(t, m)
+	press(m, "}")
+
+	if p.at().line != 2 {
+		t.Fatalf("} from the second file goes to the third, not %d", p.at().line)
+	}
+
+	word := func(text string) (x, y int) {
+		t.Helper()
+
+		edge := strings.Split(ansi.Strip(m.View().Content), "\n")[m.stripY()]
+
+		i := strings.Index(edge, text)
+		if i < 0 {
+			t.Fatalf("no %q in %q", text, edge)
+		}
+
+		return strWidth(edge[:i]), m.stripY()
+	}
+
+	x, y := word("Expand all")
+	m.Update(tea.MouseMotionMsg{X: x + 2, Y: y})
+	m.View()
+
+	if !strings.HasPrefix(m.tip, "Expand every file") {
+		t.Fatalf("tooltip %q", m.tip)
+	}
+
+	click(m, x, y, tea.MouseLeft)
+
+	if got := shutFiles(m); got != "...." {
+		t.Fatalf("Expand all: %s", got)
+	}
+
+	x, y = word("Collapse all")
+	click(m, x-3, y, tea.MouseLeft)
+
+	if got := shutFiles(m); got != "...." {
+		t.Fatalf("beside the word nothing folds: %s", got)
+	}
+
+	click(m, x+11, y, tea.MouseLeft)
+
+	if got := shutFiles(m); got != "xxxx" {
+		t.Fatalf("Collapse all: %s", got)
+	}
+}
+
+// TestFoldFilesReload: a folded file stays folded while an agent writes and
+// once it is staged, and its new half does not fold one that was open.
+func TestFoldFilesReload(t *testing.T) {
+	m := allModel(t)
+	p := &m.pv
+	p.foldFile(m, p.files[1].row)
+	p.foldFile(m, p.files[0].row)
+
+	mustWrite(t, filepath.Join(m.ws, "dir", "b.txt"), numbered(40, 20, 21))
+	fire(m, p.reloadIfLive(m))
+
+	if got := shutFiles(m); got != "xx.." || p.files[1].adds != 2 {
+		t.Fatalf("after a write: %s, %q", got, headings(m))
+	}
+
+	mustGit(t, m.ws, "add", "dir/b.txt")
+	seeGit(m)
+
+	if got := shutFiles(m); got != "x..x" {
+		t.Fatalf("dir/b.txt staged: %s, %q", got, headings(m))
+	}
+
+	mustGit(t, m.ws, "add", "a.txt")
+	seeGit(m)
+
+	if got := shutFiles(m); got != "..x" {
+		t.Fatalf("a.txt's staged side was open: %s, %q", got, headings(m))
+	}
+}
+
+// TestFindInFoldedFile finds a match in a folded file and shows it.
+func TestFindInFoldedFile(t *testing.T) {
+	m := allModel(t)
+	m.pv.foldAll(m, true)
+	press(m, "ctrl+f")
+	typeText(m, "line 20 changed")
+
+	if got := shutFiles(m); got != "..xx" { // a.txt on the way, by "l"
+		t.Fatalf("the match's file unfolds: %s", got)
+	}
+
+	if got := m.pv.selectedText(); got != "line 20 changed" {
+		t.Fatalf("selected %q", got)
+	}
+}
+
+// TestFoldCommitFiles folds a commit's files the same.
+func TestFoldCommitFiles(t *testing.T) {
+	m := commitModel(t)
+	mustWrite(t, filepath.Join(m.ws, "one.txt"), "1\n")
+	mustWrite(t, filepath.Join(m.ws, "two.txt"), "2\n")
+	mustGit(t, m.ws, "add", ".")
+	mustGit(t, m.ws, "commit", "-qm", "both")
+	fire(m, m.openShow(m.ws, "HEAD"))
+
+	m.focus = onMain
+	m.pv.setLine(m, m.pv.files[0].row)
+	press(m, "space")
+
+	if got := shutFiles(m); got != "x." {
+		t.Fatalf("a commit's file: %s", got)
+	}
+
+	checkWidths(t, m)
 }

@@ -3617,6 +3617,7 @@ func (m *Model) editorLines() []string {
 
 	bar := m.groupBar()
 	out := bar.rows(m, b, m.editorTabs(), right, in.x-b.x-1, rows)
+	m.pv.room = bar.room
 
 	if m.focus != offMain && len(out) > tabsAt { // a tab drags in its own group
 		out[tabsAt] = m.stripMark(out[tabsAt], stripEditor)

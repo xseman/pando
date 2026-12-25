@@ -136,6 +136,8 @@ type preview struct {
 	files  []diffFile
 	blocks []diffBlock
 	busy   bool
+	shut   map[fileKey]bool // those folded under their headings
+	room   int              // for the title beside the tabs, as last drawn
 	// probs are the errors and warnings on each row, set as view draws; disk
 	// is a working-tree diff's file as on disk, which their columns count in.
 	probs map[int][]probSpan
@@ -336,7 +338,7 @@ func (p *preview) snapshot() preview {
 		root: p.root, entry: p.entry, rev: p.rev,
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
 		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, full: p.full,
-		transient: p.transient, open: p.open, files: p.files, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
+		transient: p.transient, open: p.open, files: p.files, shut: p.shut, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
 	}
 }
 
@@ -360,7 +362,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 
 		if !p.reveal && p.cur == (pos{}) { // reopening: back to where the cursor was
 			e := m.editors[i]
-			p.cur, p.top, p.left, p.md, p.open, p.files = e.cur, e.top, e.left, e.md, e.open, e.files
+			p.cur, p.top, p.left, p.md, p.open, p.files, p.shut = e.cur, e.top, e.left, e.md, e.open, e.files, e.shut
 		}
 
 		if e := m.editors[i]; p.buf == nil { // its text, unsaved edits and all, and its indentation till the load tells it
@@ -1128,8 +1130,15 @@ func (m *Model) stripMouse(x int, mo tea.Mouse) tea.Cmd {
 			return nil
 		case m.showsSession() && button == tea.MouseRight: // past the tabs a session's strip is its title
 			return m.sessionTitleMenu()
-		case button == tea.MouseLeft && m.clicks.double(x, 0):
-			m.showWelcome()
+		case button != tea.MouseLeft:
+		default:
+			if t, ok := m.pv.titleAt(m, x); ok && !m.showsSession() {
+				return t.run(m)
+			}
+
+			if m.clicks.double(x, 0) {
+				m.showWelcome()
+			}
 		}
 
 		return nil
@@ -1599,7 +1608,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 			files = filesIn(msg.plain, msg.meta)
 		}
 
-		p.moveGaps(files)
+		p.moveFolds(files)
 		p.files, p.blocks = files, msg.blocks
 	}
 
@@ -3054,7 +3063,7 @@ func (p *preview) splitBody(m *Model, w, h int) []string {
 		case sr.full && p.meta[sr.l].kind == 'h':
 			body = append(body, renderText(gapSt(k == hy), center(strings.TrimSpace("⋯ "+ansi.Strip(p.lines[sr.l])), w)))
 		case sr.full && p.meta[sr.l].kind == 'f':
-			body = append(body, p.fileRow(sr.l, w, k == hy))
+			body = append(body, p.fileRow(sr.l, w, sel, k == hy))
 		case sr.full:
 			body = append(body, ansi.Cut(p.lines[sr.l], p.left, p.left+w))
 		default:
@@ -3282,6 +3291,8 @@ func (p *preview) hints(m *Model) string {
 	tree := ifElse(m.viewOn(viewFiles), "  alt+e tree", "")
 
 	switch {
+	case p.heading(p.at().line):
+		return "space " + ifElse(p.shut[p.files[p.fileAt(p.at().line)].key()], "expand", "collapse") + "  } next file  ] change  esc close"
 	case p.gaps[p.at().line].n > 0:
 		return fmt.Sprintf("⏎ show %d hidden lines  ] change%s  esc close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
 	case p.page():
@@ -3421,16 +3432,23 @@ func revPicker(path, repo string, revs []git.Revision) *modal {
 // title is what a group's top edge says at its far end of the editor in
 // front: where its file is, and what a diff is of.
 func (p *preview) title(m *Model) seg {
-	_, context := p.label(m.ws)
-	if p.page() {
-		context = m.pageOf(p.kind).title(m)
+	over, hot := titlePart{}, false
+	if m.mouseY == m.stripY() && m.modal == nil {
+		over, hot = p.titleAt(m, m.mouseX-m.stripX())
 	}
 
-	if context == "" {
-		return seg{}
+	var out strings.Builder
+
+	for _, t := range p.titleParts(m) {
+		st := dim
+		if hot && t.s == over.s {
+			st, m.tip = keycapHot(), t.tip
+		}
+
+		out.WriteString(renderText(st, t.s))
 	}
 
-	return sg(" "+context+" ", dim)
+	return sgOwn(out.String(), plain)
 }
 
 // view is the editor's rows, w cells wide: h of its text, then the
@@ -3501,6 +3519,7 @@ func (p *preview) view(m *Model, w, h int) []string {
 	hb.top = p.left
 
 	hy := p.hoverY(m, tw, h)
+	a, b, selected := p.selection()
 
 	for k := p.top; k < len(vis) && k < p.top+h; k++ {
 		if vis[k].line < 0 { // the quick diff's zone
@@ -3509,7 +3528,7 @@ func (p *preview) view(m *Model, w, h int) []string {
 		}
 
 		if p.heading(vis[k].line) {
-			body = append(body, p.fileRow(vis[k].line, tw, k-p.top == hy))
+			body = append(body, p.fileRow(vis[k].line, tw, selected && a.line <= vis[k].line && vis[k].line <= b.line, k-p.top == hy))
 			continue
 		}
 
@@ -3586,7 +3605,7 @@ func (p *preview) folds() bool { return p.unfolds() && p.all.meta != nil }
 
 // compact shows the rows of all: a file's diff whole after z, else the
 // changes with the unchanged runs between them folded into gaps, git's own
-// in a fixed one. A blank row parts the files of a diff of several.
+// in a fixed one, and a file in shut into its heading. A blank row parts the files of a diff of several.
 func (p *preview) compact() {
 	rows := shownRows(p.all.meta, p.open, p.fixed || p.full && p.fileDiff())
 	n := len(rows) + len(p.files)
@@ -3596,9 +3615,19 @@ func (p *preview) compact() {
 		p.lines, p.plain, p.meta = append(p.lines, line), append(p.plain, plain), append(p.meta, meta)
 	}
 
-	file := -1
+	file, shut := -1, -1 // the files so far, and the heading of the one whose rows are folded
 
 	for _, r := range rows {
+		if head := p.all.meta[r.i].kind == 'f'; shut >= 0 && !head {
+			g := p.gaps[shut]
+			g.n += max(r.n, 1)
+			p.gaps[shut] = g
+
+			continue
+		}
+
+		shut = -1
+
 		if r.n > 0 { // the gap: its label, no text, and the first hidden row's numbers, which unfold it
 			l := p.all.meta[r.i]
 			p.gaps[len(p.meta)] = r
@@ -3608,12 +3637,17 @@ func (p *preview) compact() {
 		}
 
 		if p.all.meta[r.i].kind == 'f' && file+1 < len(p.files) {
-			if n := len(p.meta); n > 0 && (p.meta[n-1].kind != 'p' || len(p.plain[n-1]) > 0) {
+			if n := len(p.meta); n > 0 && p.meta[n-1].kind != 'f' && (p.meta[n-1].kind != 'p' || len(p.plain[n-1]) > 0) {
 				add("", nil, lineMeta{kind: 'p'})
 			}
 
 			file++
 			p.files[file].row = len(p.meta)
+
+			if p.shut[p.files[file].key()] { // a gap from the name down
+				shut = len(p.meta)
+				p.gaps[shut] = shownRow{i: r.i, n: 1}
+			}
 		}
 
 		add(p.all.lines[r.i], []rune(p.all.plain[r.i]), p.all.meta[r.i])
@@ -3671,6 +3705,11 @@ func (p *preview) unfold(m *Model, n int) bool {
 		return false
 	}
 
+	if p.heading(n) {
+		p.foldFile(m, n)
+		return true
+	}
+
 	file := 0
 	for _, l := range p.meta[:n] {
 		file += b2i(l.kind == 'f')
@@ -3686,7 +3725,7 @@ func (p *preview) unfold(m *Model, n int) bool {
 // unfoldLine unfolds the gap hiding new line b, if one does.
 func (p *preview) unfoldLine(m *Model, b int) {
 	for k, l := range p.meta { // in order: a commit's first file with the line, as findPlace finds it
-		if g := p.gaps[k]; g.n > 0 && b >= l.b && b < l.b+g.n {
+		if g := p.gaps[k]; g.n > 0 && l.kind == 'h' && b >= l.b && b < l.b+g.n {
 			p.unfold(m, k)
 			return
 		}
@@ -4460,6 +4499,12 @@ func (p *preview) items(m *Model) []item {
 		more = append(more, item{label: "Open File at This Line", hint: "O", run: func(m *Model) tea.Cmd { return m.pv.openHere(m) }})
 	}
 
+	if len(p.files) > 1 {
+		more = append(more,
+			item{label: "Collapse All Files", run: func(m *Model) tea.Cmd { m.pv.foldAll(m, true); return nil }},
+			item{label: "Expand All Files", run: func(m *Model) tea.Cmd { m.pv.foldAll(m, false); return nil }})
+	}
+
 	if p.fileDiff() {
 		more = append(more, item{label: "Toggle Collapse Unchanged Regions", hint: "z", run: key('z')})
 	}
@@ -4925,6 +4970,10 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 
 	switch {
+	case s == "space" && p.heading(p.at().line): // on any other row a page down
+		p.foldFile(m, p.at().line)
+		return nil
+
 	case p.split(m) && p.ready:
 		switch s {
 		case "left", "h", "right", "l":
@@ -5298,8 +5347,13 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			return nil
 		}
 
+		if n := p.overHeading(m, y); n >= 0 && mo.Mod&tea.ModShift == 0 {
+			p.foldFile(m, n)
+			return nil
+		}
+
 		if p.split(m) {
-			if n, ok := p.splitPos(w, x, y); ok && !p.unfold(m, n) {
+			if n, ok := p.splitPos(w, x, y); ok && (p.heading(n) || !p.unfold(m, n)) {
 				if mo.Mod&tea.ModShift == 0 { // a shift+click extends on the half it started
 					p.oldHalf = x <= (w-1)/2
 				}
@@ -5321,7 +5375,7 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		}
 
 		np := p.posAt(w, x, y)
-		if p.meta != nil && mo.Mod&tea.ModShift == 0 && p.unfold(m, np.line) {
+		if p.meta != nil && mo.Mod&tea.ModShift == 0 && !p.heading(np.line) && p.unfold(m, np.line) {
 			return nil
 		}
 

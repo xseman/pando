@@ -158,7 +158,8 @@ file's diff, `p` rendered Markdown, `O` open the
 diffed file at the cursor, `H` the file's history (in a commit's diff the
 commits), `e` `$EDITOR`, `o` system app, `m` menu, `q` close. In a diff `]` `[`
 (`alt+F5` `shift+alt+F5`) next, previous change; `}` `{` next, previous file;
-`⏎` on `N hidden lines` shows them.
+`⏎` on `N hidden lines` shows them; `space` on a file's heading in a diff of
+several folds the file or shows it.
 
 Find box: `⏎` `↓` next, `shift+⏎` `↑` previous, `tab` to replace, where `⏎`
 replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`

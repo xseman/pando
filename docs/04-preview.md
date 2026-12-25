@@ -272,11 +272,19 @@ one under another.
   as the last load had it keeps its rendered rows (`diffBlock`), so an agent's
   write renders one file. Each file is cut at `maxPreviewLines` rows, all of
   them at `maxDiffRows` (50 000), a last row saying how many are left out.
+- `shut` are the files folded into their headings: a click or `space` on one
+  (`foldFile`), Collapse All Files, Expand All Files and the word beside the
+  tabs (`foldAll`). Such a heading is a gap over its file, so find looks in it
+  and unfolds it for the match selected, and a copy takes what it hides. `}`
+  stops on it, `]` goes past it. A reload keeps it (`moveFolds`), a file
+  staged whole too.
+- `titleParts` is what the tabs' row says at its end; a part with `run` is a
+  button (`titleAt`), hit where the last frame drew it (`room`).
 - It reads again when git's state or the time or size of a changed file moved
   (`stamp`: a stat per file each tick), one load at a time (`busy`). The
   cursor, the selection and a view scrolled off the cursor are found again by
   file and line (`spotAt`, `spotted`); a file staged meanwhile is followed to
-  its other side, and the unfolded gaps go with their files (`moveGaps`).
+  its other side, and the unfolded gaps go with their files (`moveFolds`).
 
 ## Markdown
 
