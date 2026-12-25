@@ -6,8 +6,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -179,4 +182,47 @@ func TestTerminalFindWidget(t *testing.T) {
 	if m.tv.find.on {
 		t.Fatal("the close button closes the widget")
 	}
+}
+
+// FuzzTermFind: each match found in a terminal's text covers the cells of what
+// was searched for, and coloring them leaves the text as it is.
+func FuzzTermFind(f *testing.F) {
+	f.Add("$ go test\nok  漢字 ok\n", "ok")
+	f.Add("é é", "é")
+
+	f.Fuzz(func(t *testing.T, text, find string) {
+		if find == "" || !utf8.ValidString(text) || !utf8.ValidString(find) || strings.ContainsFunc(text+find, func(r rune) bool { return r != '\n' && !unicode.IsPrint(r) || r == utf8.RuneError }) || strings.Contains(find, "\n") {
+			return
+		}
+
+		tm := &term{id: "s1"}
+		tm.find.on, tm.find.caseSens = true, true
+		tm.find.input = newTextBox()
+		tm.find.input.SetValue(find)
+
+		lines := strings.Split(text, "\n")
+		tm.scr = proto.Screen{Lines: lines}
+		(&Model{}).onTermText(termTextMsg{t: tm, id: "s1", lines: lines})
+
+		n := 0
+		for _, l := range lines {
+			n += strings.Count(l, find)
+		}
+
+		if len(tm.find.hits) != n {
+			t.Fatalf("%d matches of %q in %q, want %d", len(tm.find.hits), find, text, n)
+		}
+
+		base := tm.readBase()
+		for _, h := range tm.find.hits {
+			if w := ansi.StringWidth(find); h.to-h.from != w {
+				t.Fatalf("%q takes %d cells, its match %+v", find, w, h)
+			}
+
+			l := lines[h.line-base]
+			if got := ansi.Strip(paintSpans(l, []cellSpan{{h.from, h.to, pal.findHitBg}}, 0, ansi.StringWidth(l))); got != l {
+				t.Fatalf("%q painted reads %q", l, got)
+			}
+		}
+	})
 }

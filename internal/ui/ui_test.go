@@ -2437,6 +2437,42 @@ func TestRealCaret(t *testing.T) {
 	if c := m.View().Cursor; c == nil || c.Shape != tea.CursorBar || c.Blink {
 		t.Fatalf("the app's steady bar: %+v", c)
 	}
+
+	// A screen of the size the session had before the window shrank.
+	m.term.scr.CursorY = m.mainH()
+	if c := m.View().Cursor; c != nil {
+		t.Fatalf("past the main area: %+v", c)
+	}
+}
+
+// TestModalsTiny: a window with no room for a modal draws what there is of it.
+func TestModalsTiny(t *testing.T) {
+	m := testModel(t)
+
+	for name, open := range map[string]func(){
+		"dialog": func() {
+			m.modal = newDialog("Quit pando?", item{label: "Quit", hint: "sessions run on"}, item{label: "Cancel"})
+		},
+		"menu":       func() { m.modal = newMenu("Files", 3, 1, item{label: "Open"}, item{sep: true}, item{label: "Delete"}) },
+		"picker":     func() { m.modal = newPicker("Open Project", []item{{label: "one"}, {label: "two"}}) },
+		"prompt":     func() { m.modal = newPrompt("Rename", "a_long_name", nil) },
+		"quick open": func() { press(m, "ctrl+p") },
+		"keys":       func() { press(m, "f1") },
+	} {
+		for h := 1; h < 9; h++ {
+			for w := 1; w < 30; w++ {
+				m.modal = nil
+				m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+				open()
+
+				if m.modal == nil {
+					t.Fatalf("no %s", name)
+				}
+
+				m.View()
+			}
+		}
+	}
 }
 
 // TestDefaultCursor: Bubble Tea's plain cursor reaches the terminal as its own
@@ -2553,6 +2589,18 @@ func TestOverlayBoxWideRunes(t *testing.T) {
 				t.Fatalf("box at %d, row %d: width %d: %q", x, i, w, ansi.Strip(l))
 			}
 		}
+	}
+}
+
+// TestOverlayBoxAbove: a drag's label over the window's top edge, in one three
+// rows high, shows what is on it.
+func TestOverlayBoxAbove(t *testing.T) {
+	m := testModelSized(t, 12, 3)
+	lines := []string{strings.Repeat("a", 12)}
+	m.overlayBox(lines, []string{"[up]", "[on]"}, 0, -1)
+
+	if got := ansi.Strip(lines[0]); got != "[on]aaaaaaaa" {
+		t.Fatalf("%q", got)
 	}
 }
 

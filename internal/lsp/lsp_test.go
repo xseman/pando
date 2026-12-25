@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // readMsg reads one framed JSON-RPC message.
@@ -711,4 +713,80 @@ func TestDiagnostics(t *testing.T) {
 		_ = cw.Close()
 		_ = sw.Close()
 	}
+}
+
+// FuzzSplice: edits a server sends for a text, counted in UTF-16, make of it
+// what they make of the text in UTF-16.
+func FuzzSplice(f *testing.F) {
+	f.Add("one\ntwo 😀 three\n", []byte{0, 1, 0, 6, 2, 1, 3, 0, 2}, "X\nY")
+	f.Add("", []byte{0, 0, 0}, "x")
+
+	f.Fuzz(func(t *testing.T, text string, ops []byte, ins string) {
+		if !utf8.ValidString(text) || !utf8.ValidString(ins) {
+			return
+		}
+
+		u := utf16.Encode([]rune(text))
+		at := func(off int) (p struct{ Line, Character int }) {
+			for _, c := range u[:off] {
+				p.Character++
+
+				if c == '\n' {
+					p.Line, p.Character = p.Line+1, 0
+				}
+			}
+
+			return p
+		}
+		whole := func(off int) int { // not between the halves of a rune
+			if off > 0 && off < len(u) && utf16.IsSurrogate(rune(u[off])) && u[off] >= 0xdc00 {
+				return off + 1
+			}
+
+			return off
+		}
+
+		var (
+			edits []textEdit
+			want  []uint16
+			done  int
+		)
+
+		for ; len(ops) >= 3 && done < len(u); ops = ops[3:] { // each past the one before
+			from := whole(min(done+int(ops[0])%16, len(u)))
+			to := whole(min(from+int(ops[1])%8, len(u)))
+
+			var e textEdit
+
+			e.Range.Start, e.Range.End = at(from), at(to)
+			if ops[2]%3 > 0 {
+				e.NewText = ins
+			}
+
+			edits = append(edits, e)
+			want = append(append(want, u[done:from]...), utf16.Encode([]rune(e.NewText))...)
+			done = to
+		}
+
+		want = append(want, u[done:]...)
+
+		if got := splice(text, edits); got != string(utf16.Decode(want)) {
+			t.Fatalf("%q with %+v: %q, want %q", text, edits, got, string(utf16.Decode(want)))
+		}
+	})
+}
+
+// FuzzColumns: a rune's column is the same one after it was a server's.
+func FuzzColumns(f *testing.F) {
+	f.Add("a😀č", 2)
+
+	f.Fuzz(func(t *testing.T, line string, col int) {
+		if col < 0 || col > len([]rune(line)) {
+			return
+		}
+
+		if got := RuneCol(line, UTF16Col(line, col)); got != col {
+			t.Fatalf("%d of %q came back as %d", col, line, got)
+		}
+	})
 }

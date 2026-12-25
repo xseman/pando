@@ -13,6 +13,17 @@ import (
 	"github.com/xseman/pando/internal/lsp"
 )
 
+// TestPeekTiny: an editor of one row has none for the References.
+func TestPeekTiny(t *testing.T) {
+	m, _ := editorModel(t, "a.go", "package a\n\nvar a = 1\n")
+	m.openPeek("References", []lsp.Location{{Path: m.pv.path, Line: 2, Col: 4, EndLine: 2, EndCol: 5}})
+
+	for h := 9; h > 2; h-- {
+		m.Update(tea.WindowSizeMsg{Width: 120, Height: h})
+		checkWidths(t, m)
+	}
+}
+
 // TestPeek opens references inline, under the cursor's line: the selected
 // hit's source beside the hits grouped by file, the text below the widget
 // past it, the keys the widget's, ⏎ going there and closing it.

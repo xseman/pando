@@ -89,7 +89,7 @@ func (m *Model) peekH() int {
 		return 0
 	}
 
-	return min(max(m.pvH()*45/100, 6), max(m.pvH()-2, 1))
+	return min(max(m.pvH()*45/100, 6), max(m.pvH()-2, 1), m.pvH()-1)
 }
 
 // peekRow is the editor's text row the References open under: the cursor's,

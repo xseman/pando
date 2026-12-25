@@ -1,0 +1,141 @@
+package ui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// freshFrame is the frame m draws with nothing kept from the frames before
+// it, m and its caches left as they were: what View answers must show the
+// same cells, whatever it kept. A new cache is dropped in dropCaches.
+func freshFrame(m *Model) tea.View {
+	back := dropCaches(m)
+	v := m.View()
+
+	for _, put := range slices.Backward(back) {
+		put()
+	}
+
+	return v
+}
+
+// dropped zeroes *p and returns what puts it back.
+func dropped[T any](p *T) func() {
+	was := *p
+
+	var zero T
+
+	*p = zero
+
+	return func() { *p = was }
+}
+
+// dropCaches forgets all that drawing keeps for the next frame, in m and in
+// the package, and returns what puts it back, last first.
+func dropCaches(m *Model) []func() {
+	back := []func(){
+		dropped(&m.still), dropped(&m.drawn), dropped(&m.drawnAt), dropped(&m.base), dropped(&m.tabsAt),
+		dropped(&m.fits), dropped(&m.cuts), dropped(&m.ex.rows),
+		dropped(&m.bars), dropped(&m.joined), dropped(&m.carets), dropped(&m.status), dropped(&m.hairs),
+		dropped(&m.dims), dropped(&m.halves),
+		dropped(&m.segBuf), dropped(&m.wires), dropped(&m.profileOn),
+	}
+
+	noteRaw, noteList := m.noteRaw, m.noteList
+	m.noteRaw, m.noteList = "\x00", nil // no state's: read again
+
+	back = append(back, func() { m.noteRaw, m.noteList = noteRaw, noteList })
+
+	for md := m.modal; md != nil; md = md.under {
+		back = append(back, dropped(&md.drawn), dropped(&md.rowsDrawn), dropped(&md.roles), dropped(&md.icons), dropped(&md.wOf), dropped(&md.itemsW))
+	}
+
+	back = append(back, dropPreview(&m.pv)...)
+
+	for _, p := range m.grid.leaves() {
+		if p != m.cur { // the active group's is m.pv
+			back = append(back, dropPreview(&p.g.pv)...)
+		}
+	}
+
+	was := map[any]any{}
+
+	tokenStyles.Range(func(k, v any) bool {
+		was[k] = v
+		return true
+	})
+	tokenStyles.Clear()
+
+	back = append(back, func() {
+		for k, v := range was {
+			tokenStyles.Store(k, v)
+		}
+	})
+
+	for i := range sidesCache {
+		was := sidesCache[i].Swap(nil)
+
+		back = append(back, func() { sidesCache[i].Store(was) })
+	}
+
+	return back
+}
+
+// dropPreview is dropCaches for one editor.
+func dropPreview(p *preview) []func() {
+	back := []func(){
+		dropped(&p.rowsNow), dropped(&p.rowsWas), dropped(&p.guideOf), dropped(&p.pairs), dropped(&p.pairsOf),
+		dropped(&p.vis), dropped(&p.visKey), dropped(&p.lineRow), dropped(&p.hov.lines), dropped(&p.hov.linesW),
+	}
+
+	if p.md == 1 && p.mdShown > 0 { // lines hold the rendering
+		lines, rows := p.lines, p.plain
+		styled, text := new(mdBlocks).render(p.text(), p.mdShown, lookDark)
+
+		p.lines, p.plain = styled, make([][]rune, len(text))
+		for i, l := range text {
+			p.plain[i] = []rune(l)
+		}
+
+		back = append(back, func() { p.lines, p.plain = lines, rows })
+	}
+
+	return append(back, dropped(&p.mdW), dropped(&p.mdLines), dropped(&p.mdPlain), dropped(&p.mdBlocks))
+}
+
+// frameDiff says where two frames show something else: a row's cells (text,
+// colors, attributes, links), whatever the bytes, or the cursor; "" for the
+// same.
+func frameDiff(got, want tea.View) string {
+	if g, w := got.Cursor, want.Cursor; (g == nil) != (w == nil) || g != nil && (g.Position != w.Position || g.Shape != w.Shape || g.Blink != w.Blink) {
+		return fmt.Sprintf("cursor %+v, want %+v", g, w)
+	}
+
+	if got.Content == want.Content {
+		return ""
+	}
+
+	g, w := strings.Split(got.Content, "\n"), strings.Split(want.Content, "\n")
+	if len(g) != len(w) {
+		return fmt.Sprintf("%d rows, want %d", len(g), len(w))
+	}
+
+	for y := range g {
+		if g[y] == w[y] {
+			continue
+		}
+
+		a, b := dimCellsOf(g[y]), dimCellsOf(w[y])
+		for x := range max(len(a), len(b)) {
+			if x >= len(a) || x >= len(b) || a[x] != b[x] {
+				return fmt.Sprintf("row %d from cell %d:\ngot  %q\nwant %q\ngot  %q\nwant %q", y, x, ansi.Strip(g[y]), ansi.Strip(w[y]), g[y], w[y])
+			}
+		}
+	}
+
+	return ""
+}

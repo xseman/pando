@@ -2,13 +2,17 @@ package ui
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -416,4 +420,108 @@ func TestSearchTypesInFilesToExclude(t *testing.T) {
 	if m.sr.exclude.Value() != "x" {
 		t.Fatalf("query %q, include %q, exclude %q", m.sr.query.Value(), m.sr.include.Value(), m.sr.exclude.Value())
 	}
+}
+
+// FuzzSearchLine: a line `git grep -z` and one rg print come back whole, their
+// matches where the pattern has them, and the row drawn of it colors just
+// those.
+func FuzzSearchLine(f *testing.F) {
+	f.Add("a b.go", 3, "\t\tfoo(bar) foo", "foo")
+	f.Add("č/x", 1, "漢 needle at the end of a long line, past the row", "end")
+
+	f.Fuzz(func(t *testing.T, path string, n int, text, find string) {
+		if path == "" || strings.ContainsAny(path, "\x00\n") || n < 1 || find == "" || strings.ContainsAny(text, "\r\n") ||
+			!utf8.ValidString(path) || !utf8.ValidString(text) || !utf8.ValidString(find) {
+			return
+		}
+
+		re := regexp.MustCompile(regexp.QuoteMeta(find))
+		want := searchLine{line: n, text: text}
+
+		type span struct {
+			Start int `json:"start"`
+			End   int `json:"end"`
+		}
+
+		var spans []span
+
+		for _, r := range re.FindAllStringIndex(text, -1) {
+			want.ranges = append(want.ranges, [2]int{r[0], r[1]})
+			spans = append(spans, span{r[0], r[1]})
+		}
+
+		word := func(s string) map[string]string { return map[string]string{"text": s} }
+
+		ev, err := json.Marshal(map[string]any{"type": "match", "data": map[string]any{
+			"path": word(path), "lines": word(text + "\n"), "line_number": n, "submatches": spans,
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for engine, line := range map[string]string{"git": fmt.Sprintf("%s\x00%d\x00%s", path, n, text), "grep": fmt.Sprintf("%s\x00%d:%s", path, n, text), "rg": string(ev)} {
+			p, ln, ok := parseSearchLine(engine, []byte(line), re)
+			if !ok || p != path || !reflect.DeepEqual(ln, want) {
+				t.Fatalf("%s: %q %+v %v, want %+v", engine, p, ln, ok, want)
+			}
+		}
+
+		var lit, all strings.Builder
+
+		for _, sg := range matchSegs(want, 1<<20, style{}, style{}) {
+			all.WriteString(sg.s)
+
+			if sg.ownBg {
+				lit.WriteString(sg.s)
+			}
+		}
+
+		tabless := strings.ReplaceAll(text, "\t", " ")
+		if got := strings.TrimLeft(tabless, " "); all.String() != got {
+			t.Fatalf("the row of %q reads %q", text, all.String())
+		}
+
+		if want := strings.Repeat(strings.ReplaceAll(find, "\t", " "), len(want.ranges)); !strings.HasSuffix(want, lit.String()) { // the first may start in the indentation
+			t.Fatalf("lit in %q: %q, want %q", text, lit.String(), want)
+		}
+	})
+}
+
+// FuzzReplaceLine: a replacement takes the place of each match and of nothing
+// else, and the match's case changes its letters' alone.
+func FuzzReplaceLine(f *testing.F) {
+	f.Add("Foo foo FOO", "foo", "čaj")
+	f.Add("a.b", ".", "$1")
+
+	f.Fuzz(func(t *testing.T, line, find, with string) {
+		if find == "" || !utf8.ValidString(line) || !utf8.ValidString(find) || !utf8.ValidString(with) {
+			return
+		}
+
+		re := regexp.MustCompile("(?i)" + regexp.QuoteMeta(find))
+		parts := re.Split(line, -1)
+
+		if got, n := replaceLine(line, re, with, false, false); got != strings.Join(parts, with) || n != len(parts)-1 {
+			t.Fatalf("%q with %q for %q: %q, %d times", line, with, find, got, n)
+		}
+
+		got, _ := replaceLine(line, re, with, false, true)
+		for _, m := range re.FindAllString(line, -1) {
+			rep := keepCase(m, with)
+			if !utf8.ValidString(rep) || utf8.RuneCountInString(rep) != utf8.RuneCountInString(with) {
+				t.Fatalf("%q in the case of %q: %q", with, m, rep)
+			}
+
+			var ok bool
+			if got, ok = strings.CutPrefix(got, parts[0]+rep); !ok {
+				t.Fatalf("%q with %q for %q: rest %q", line, with, find, got)
+			}
+
+			parts = parts[1:]
+		}
+
+		if got != parts[0] {
+			t.Fatalf("%q with %q for %q ends in %q", line, with, find, got)
+		}
+	})
 }

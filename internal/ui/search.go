@@ -859,13 +859,16 @@ func replText(line string, re *regexp.Regexp, with string, regex bool, mi []int)
 // keepCase copies the match's case onto the replacement, VS Code's AB
 // toggle: ALL CAPS stays caps, a leading capital stays capitalised.
 func keepCase(match, with string) string {
+	lead, _ := utf8.DecodeRuneInString(match)
+	first, n := utf8.DecodeRuneInString(with)
+
 	switch {
 	case match == "" || with == "":
 		return with
 	case match == strings.ToUpper(match) && match != strings.ToLower(match):
 		return strings.ToUpper(with)
-	case unicode.IsUpper(rune(match[0])):
-		return strings.ToUpper(with[:1]) + with[1:]
+	case unicode.IsUpper(lead):
+		return string(unicode.ToUpper(first)) + with[n:]
 	}
 
 	return with

@@ -691,3 +691,49 @@ func TestPromptEditsAsAFile(t *testing.T) {
 		t.Fatalf("a value set shorter than the anchor keeps %q selected", got)
 	}
 }
+
+// FuzzOverlayBox: a box over a row leaves the cells either side of it as they
+// were, but for a wide rune its edge cuts, and the row as wide.
+func FuzzOverlayBox(f *testing.F) {
+	f.Add("\x1b[31mred 漢字\x1b[m end", "┌──┐", 5, 20)
+	f.Add("\x1b]8;;https://x\x1b\\link\x1b]8;;\x1b\\ on", "\x1b[1mbox\x1b[m", 2, 9)
+
+	f.Fuzz(func(t *testing.T, ln, box string, x, w int) {
+		if w < 1 || w > 200 || x < 0 || x >= w || !styledText(ln) || !styledText(box) {
+			return
+		}
+
+		// A mark of its own at the box's start would go to the cell before it.
+		if text := []rune(ansi.Strip(box)); len(text) == 0 || strWidth(string(text[:1])) == 0 {
+			return
+		}
+
+		m := &Model{w: w}
+		lines := []string{fitWith(ln, w, "")}
+		under := dimCellsOf(lines[0])
+		m.overlayBox(lines, []string{box}, x, 0)
+
+		if got := strWidth(lines[0]); got != w {
+			t.Fatalf("%q over %q is %d wide, want %d", box, ln, got, w)
+		}
+
+		over := dimCellsOf(lines[0])
+		z := min(x+strWidth(box), w)
+
+		for i, c := range over {
+			if i >= x && i < z || c == under[i] {
+				continue
+			}
+
+			if near := i == x-1 || i == z; !near || strings.TrimSpace(c.content) != "" {
+				t.Fatalf("cell %d of %q under %q at %d: %+v, was %+v", i, ln, box, x, c, under[i])
+			}
+		}
+	})
+}
+
+// styledText reports text a row of the screen can hold: printable, or colors
+// and links.
+func styledText(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsFunc(ansi.Strip(s), func(r rune) bool { return !unicode.IsPrint(r) })
+}

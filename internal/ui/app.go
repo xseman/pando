@@ -405,10 +405,17 @@ func sendInputs(inputs <-chan proto.InputParams, show func(tea.Msg)) {
 	}
 }
 
-// appCursor is a session's cursor at x, y in the style its app asked for
-// with DECSCUSR n; 0 and 1 leave it to the terminal (defaultCursor).
-func appCursor(x, y, n int) *tea.Cursor {
-	c := tea.NewCursor(x, y)
+// appCursor is the cursor of a session whose screen is drawn in in from its
+// column left, in the style its app asked for with DECSCUSR; 0 and 1 leave it
+// to the terminal (defaultCursor). nil while it is hidden, or past in: the
+// screen is of another size until the session has the new one.
+func appCursor(in box, scr proto.Screen, left int) *tea.Cursor {
+	x, y, n := scr.CursorX-left, scr.CursorY, scr.CursorStyle
+	if !scr.CursorVisible || x < 0 || x >= in.w || y >= in.h {
+		return nil
+	}
+
+	c := tea.NewCursor(in.x+x, in.y+y)
 	if n > 1 {
 		c.Shape, c.Blink = tea.CursorShape((n-1)/2), n%2 == 1
 	}
@@ -3269,13 +3276,13 @@ func (m *Model) View() tea.View {
 		v.Cursor = tea.NewCursor(cx, cy)
 
 	case m.termFocused() && m.termOpen():
-		if in := m.panelInner(); m.tv.scr.CursorVisible && !m.tv.find.editing && m.tv.term.id == m.tv.id && m.tv.scr.CursorX >= m.tv.left {
-			v.Cursor = appCursor(in.x+m.tv.scr.CursorX-m.tv.left, in.y+m.tv.scr.CursorY, m.tv.scr.CursorStyle)
+		if !m.tv.find.editing && m.tv.term.id == m.tv.id {
+			v.Cursor = appCursor(m.panelInner(), m.tv.scr, m.tv.left)
 		}
 
 	case m.focus == onMain && m.showsSession():
-		if m.term.scr.CursorVisible && m.term.id == m.sess && !m.term.find.editing {
-			v.Cursor = appCursor(m.mainX()+m.term.scr.CursorX, m.mainY()+m.term.scr.CursorY, m.term.scr.CursorStyle)
+		if m.term.id == m.sess && !m.term.find.editing {
+			v.Cursor = appCursor(m.inner(), m.term.scr, 0)
 		}
 
 	case m.focus == onMain && m.showsPreview() && !m.pv.scrollOnly(m) && m.peekH() == 0: // the References inline have the keys
@@ -3962,7 +3969,7 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 // overlayBox draws a box over the screen's lines at x, y.
 func (m *Model) overlayBox(lines, box []string, x, y int) {
 	for i, bl := range box {
-		if y+i >= len(lines) {
+		if y+i < 0 || y+i >= len(lines) {
 			continue
 		}
 

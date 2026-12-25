@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,4 +154,109 @@ func TestPromptShowsItsEnd(t *testing.T) {
 	if out := checkWidths(t, m); strings.Contains(out, "/main.go") && !strings.Contains(out, " folder/") {
 		t.Fatalf("home shows the start:\n%s", out)
 	}
+}
+
+// FuzzTextBox types into a text box, a byte a key: its text, caret and
+// selection are what a plain string's would be, the caret's cell is the
+// caret's rune, and a selection only colors the view.
+func FuzzTextBox(f *testing.F) {
+	f.Add("foo-bar.go", []byte{0, 0, 2, 2, 8, 4, 10, 5, 9})
+	f.Add("漢字 é", []byte{4, 1, 3, 3, 9, 11, 7, 3, 8})
+
+	keys := []tea.Msg{
+		tea.KeyPressMsg{Code: tea.KeyLeft},
+		tea.KeyPressMsg{Code: tea.KeyRight},
+		tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift},
+		tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift},
+		tea.KeyPressMsg{Code: tea.KeyHome},
+		tea.KeyPressMsg{Code: tea.KeyEnd},
+		tea.KeyPressMsg{Code: tea.KeyHome, Mod: tea.ModShift},
+		tea.KeyPressMsg{Code: tea.KeyEnd, Mod: tea.ModShift},
+		tea.KeyPressMsg{Code: 'x', Text: "x"},
+		tea.KeyPressMsg{Code: tea.KeyBackspace},
+		tea.KeyPressMsg{Code: tea.KeyDelete},
+		tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl},
+		tea.PasteMsg{Content: "ž漢"},
+	}
+
+	f.Fuzz(func(t *testing.T, value string, ops []byte) {
+		b := newTextBox()
+		b.SetWidth(12)
+		b.Focus()
+		b.SetValue(value)
+
+		text, at, anchor := []rune(b.Value()), b.Position(), -1
+
+		for _, op := range ops {
+			k := int(op) % len(keys)
+			b.Update(keys[k])
+
+			a, z := at, at
+			if anchor >= 0 {
+				a, z = min(at, anchor), max(at, anchor)
+			}
+
+			put := func(in string) {
+				text = slices.Concat(text[:a], []rune(in), text[z:])
+				at, anchor = a+len([]rune(in)), -1
+			}
+
+			move := func(to int, shift bool) {
+				if shift && anchor < 0 {
+					anchor = at
+				} else if !shift {
+					anchor = -1
+				}
+
+				at = max(min(to, len(text)), 0)
+			}
+
+			switch {
+			case k == 0 && a < z:
+				move(a, false)
+			case k == 1 && a < z:
+				move(z, false)
+			case k < 4:
+				move(at-1+2*(k%2), k >= 2)
+			case k < 8:
+				move(k%2*len(text), k >= 6)
+			case k == 8:
+				put("x")
+			case k == 11:
+				anchor, at = 0, len(text)
+			case k == 12:
+				put("ž漢")
+			case a < z:
+				put("")
+			case k == 9:
+				a = max(a-1, 0)
+
+				put("")
+
+			default:
+				z = min(z+1, len(text))
+
+				put("")
+			}
+
+			sel := ""
+			if anchor >= 0 {
+				sel = string(text[min(at, anchor):max(at, anchor)])
+			}
+
+			if b.Value() != string(text) || b.Position() != at || b.selectedText() != sel {
+				t.Fatalf("key %v: %q at %d with %q selected, want %q at %d with %q", keys[k], b.Value(), b.Position(), b.selectedText(), string(text), at, sel)
+			}
+
+			plain := ansi.Strip(realCaret(b.Model.View()))
+			if got := ansi.Strip(realCaret(b.View())); got != plain {
+				t.Fatalf("the selection turns %q into %q", plain, got)
+			}
+
+			marks := slices.ContainsFunc(text, func(r rune) bool { return ansi.StringWidth(string(r)) == 0 }) // the input counts them apart
+			if x := b.caretCell(); x < 0 || !marks && x > ansi.StringWidth(plain) {
+				t.Fatalf("the caret is at cell %d of %q", x, plain)
+			}
+		}
+	})
 }

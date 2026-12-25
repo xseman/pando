@@ -214,11 +214,7 @@ func TestFrameMemosExplorer(t *testing.T) {
 }
 
 // dropMemos forgets every row and line kept from the frames drawn before.
-func dropMemos(m *Model) {
-	m.pv.rowsNow, m.pv.rowsWas = nil, nil
-	m.forgetRows()
-	m.ex.rows = memo[exRow, string]{}
-}
+func dropMemos(m *Model) { dropCaches(m) }
 
 // TestFrameMemosLook: rows and bars kept from a frame in another look are
 // drawn again in the new one, though only colors nothing else in their keys
