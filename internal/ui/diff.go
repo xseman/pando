@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v2"
 )
@@ -171,137 +171,123 @@ func wordRanges(lines []diffLine) map[int][2]int {
 
 type tok struct {
 	text string
-	e    chroma.StyleEntry
+	st   style
 }
 
 // tokenLines highlights lines as one text, so multi-line constructs keep
-// their state, and splits the tokens back per line.
-func tokenLines(lexer chroma.Lexer, lines []string, dark bool) [][]tok {
-	out := make([][]tok, len(lines))
-	for i, l := range lines {
-		out[i] = []tok{{text: l}}
-	}
+// their state, and splits the tokens back per line, for the first n lines:
+// the ones after them take no lexing.
+func tokenLines(lexer chroma.Lexer, lines []string, n int, dark bool) [][]tok {
+	out := make([][]tok, n)
+	if lexer != nil && n > 0 {
+		it, err := lexer.Tokenise(nil, strings.Join(tokenizable(lines), "\n"))
+		if err == nil {
+			t := tokenSplitter{lines: out, looks: codeLooks[b2i(dark)]()}
 
-	if lexer == nil || len(lines) == 0 {
-		return out
-	}
-
-	style := syntaxStyle(dark)
-
-	it, err := chroma.Coalesce(lexer).Tokenise(nil, strings.Join(tokenizable(lines), "\n"))
-	if err != nil {
-		return out
-	}
-
-	it = refine(lexer, it)
-
-	hl := make([][]tok, len(lines))
-	i := 0
-
-	for t := it(); t != chroma.EOF; t = it() {
-		e := style.Get(t.Type)
-		for j, part := range strings.Split(t.Value, "\n") {
-			if j > 0 {
-				i++
+			ref := newRefiner(lexer, t.add)
+			for tk := it(); tk != chroma.EOF && t.i < n; tk = it() {
+				ref.add(tk.Type, tk.Value)
 			}
 
-			if part != "" && i < len(hl) {
-				hl[i] = append(hl[i], tok{part, e})
-			}
+			ref.end()
+		} else {
+			lexer = nil
 		}
 	}
 
-	for i := range out {
-		if len(lines[i]) <= maxTokenize {
-			out[i] = hl[i]
+	for i, l := range lines[:n] {
+		if lexer == nil || len(l) > maxTokenize {
+			out[i] = []tok{{text: l}}
 		}
 	}
 
 	return out
 }
 
+// tokenSplitter splits runs of tokens at the line ends.
+type tokenSplitter struct {
+	lines [][]tok
+	i     int // the line being filled
+	looks map[chroma.TokenType]codeLook
+	st    style // of the run
+}
+
+func (s *tokenSplitter) add(t chroma.TokenType, text string, more bool) {
+	if !more {
+		s.st = s.looks[t].st
+	}
+
+	for line := true; line && s.i < len(s.lines); {
+		var part string
+
+		part, text, line = strings.Cut(text, "\n")
+		if l := s.lines[s.i]; more && part != "" && len(l) > 0 {
+			l[len(l)-1].text += part
+		} else if part != "" {
+			s.lines[s.i] = append(l, tok{part, s.st})
+		}
+
+		more = false
+		s.i += b2i(line)
+	}
+}
+
 // paint renders tokens over a row tint, with the word range on a darker tint.
 func paint(toks []tok, bg, wordBg ink, word [2]int, hasWord bool) string {
 	var b strings.Builder
 
-	pos := 0
-
-	for _, t := range toks {
-		rs := []rune(t.text)
-		cuts := []int{0, len(rs)}
-
-		if hasWord {
-			for _, c := range []int{word[0] - pos, word[1] - pos} {
-				if c > 0 && c < len(rs) {
-					cuts = append(cuts, c)
-				}
-			}
-
-			slices.Sort(cuts)
-		}
-
-		for k := 0; k+1 < len(cuts); k++ {
-			a, z := cuts[k], cuts[k+1]
-			if a == z {
-				continue
-			}
-
-			tbg := bg
-			if hasWord && pos+a >= word[0] && pos+a < word[1] {
-				tbg = wordBg
-			}
-
-			st := tokenStyle(t.e, tbg)
-			b.WriteString(st.on)
-			b.WriteString(string(rs[a:z]))
-			b.WriteString(st.off)
-		}
-
-		pos += len(rs)
-	}
+	paintTo(&b, toks, bg, wordBg, word, hasWord)
 
 	return b.String()
 }
 
-// tokenKey is what paint styles a token by.
-type tokenKey struct {
-	e  chroma.StyleEntry
-	bg ink
+// paintTo is paint into b.
+func paintTo(b *strings.Builder, toks []tok, bg, wordBg ink, word [2]int, hasWord bool) {
+	put := func(text string, st style, bg ink) {
+		if text == "" {
+			return
+		}
+
+		on, off := st.Background(bg).sides()
+		b.WriteString(on)
+		b.WriteString(text)
+		b.WriteString(off)
+	}
+
+	if !hasWord {
+		for _, t := range toks {
+			put(t.text, t.st, bg)
+		}
+
+		return
+	}
+
+	pos := 0 // in runes
+
+	for _, t := range toks {
+		n := utf8.RuneCountInString(t.text)
+		i := byteAt(t.text, word[0]-pos)
+		j := max(byteAt(t.text, word[1]-pos), i)
+
+		put(t.text[:i], t.st, bg)
+		put(t.text[i:j], t.st, wordBg)
+		put(t.text[j:], t.st, bg)
+
+		pos += n
+	}
 }
 
-// tokenStyles holds tokenStyle by tokenKey: built and rendered per token, the
-// style was a quarter of laying out Markdown's code blocks.
-var tokenStyles sync.Map
+// byteAt is where rune n of s starts, 0 for one before s and its length past its end.
+func byteAt(s string, n int) int {
+	for i := range s {
+		if n <= 0 {
+			return i
+		}
 
-// tokenStyle is a token's colour, weight and slant over bg.
-func tokenStyle(e chroma.StyleEntry, bg ink) mdStyle {
-	k := tokenKey{e, bg}
-	if v, ok := tokenStyles.Load(k); ok {
-		ms, _ := v.(mdStyle)
-		return ms
+		n--
 	}
 
-	st := plain
-	if e.Colour.IsSet() {
-		st = st.Foreground(hex(e.Colour.String()))
-	}
-
-	if e.Bold == chroma.Yes {
-		st = st.Bold(true)
-	}
-
-	if e.Italic == chroma.Yes {
-		st = st.Italic(true)
-	}
-
-	if bg != 0 {
-		st = st.Background(bg)
-	}
-
-	ms := sgr(st)
-	tokenStyles.Store(k, ms)
-
-	return ms
+	return len(s)
 }
 
 // renderDiff styles parsed rows VS Code style: syntax colors per file over
@@ -339,9 +325,14 @@ func renderDiff(lines []diffLine, path string, dark bool) (styled, plainLines []
 			}
 		}
 
-		oldToks, newToks := tokenLines(lexer, oldText, dark), tokenLines(lexer, newText, dark)
+		oldN := len(oldAt) // what comes after the last line removed is drawn from the new file
+		for oldN > 0 && lines[oldAt[oldN-1]].kind != 'd' {
+			oldN--
+		}
 
-		for k, i := range oldAt {
+		oldToks, newToks := tokenLines(lexer, oldText, oldN, dark), tokenLines(lexer, newText, len(newText), dark)
+
+		for k, i := range oldAt[:oldN] {
 			if lines[i].kind == 'd' {
 				r, ok := ranges[i]
 				styled[i] = paint(oldToks[k], pal.diffDelBg, pal.diffDelWordBg, r, ok)

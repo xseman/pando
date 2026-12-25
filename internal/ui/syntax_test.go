@@ -122,64 +122,6 @@ func TestSimpleDarkContrast(t *testing.T) {
 	}
 }
 
-// refine changes types only: the same tokens, the same text.
-func TestRefineKeepsText(t *testing.T) {
-	src := "import x from 'y'\nfoo(Bar, BAZ)\nif (a) { return b }\n"
-	lexer := lexers.Get("javascript")
-
-	it, _ := chroma.Coalesce(lexer).Tokenise(nil, src)
-	before := it.Tokens()
-
-	it, _ = chroma.Coalesce(lexer).Tokenise(nil, src)
-	after := refine(lexer, it).Tokens()
-
-	if len(before) != len(after) {
-		t.Fatalf("%d tokens, then %d", len(before), len(after))
-	}
-
-	var b strings.Builder
-	for _, tk := range after {
-		b.WriteString(tk.Value)
-	}
-
-	if b.String() != src {
-		t.Fatalf("text %q", b.String())
-	}
-}
-
-// FuzzRefine checks refine keeps the tokens and the text, whatever the
-// source, in a language it retypes names in and one it does not.
-func FuzzRefine(f *testing.F) {
-	for _, s := range []string{"import a from 'b'", "f(X, Y_Z)", "return if else", "", "(", "from"} {
-		f.Add(s, true)
-		f.Add(s, false)
-	}
-
-	f.Fuzz(func(t *testing.T, src string, js bool) {
-		lexer := lexers.Get(ifElse(js, "typescript", "go"))
-
-		it, err := chroma.Coalesce(lexer).Tokenise(nil, src)
-		if err != nil {
-			return
-		}
-
-		before := it.Tokens()
-
-		it, _ = chroma.Coalesce(lexer).Tokenise(nil, src)
-		after := refine(lexer, it).Tokens()
-
-		if len(before) != len(after) {
-			t.Fatalf("%q: %d tokens, then %d", src, len(before), len(after))
-		}
-
-		for i := range before {
-			if before[i].Value != after[i].Value {
-				t.Fatalf("%q: token %d %q, then %q", src, i, before[i].Value, after[i].Value)
-			}
-		}
-	})
-}
-
 // luminance is c's relative luminance, 0 for black to 1 for white.
 func luminance(c color.Color) float64 {
 	r, g, b, _ := c.RGBA()

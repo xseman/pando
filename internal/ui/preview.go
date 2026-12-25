@@ -20,7 +20,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
@@ -113,13 +112,14 @@ type preview struct {
 	rev     string
 	raw     string
 	err     string
-	bin     bool       // err is a binaryCard, with its Open with Default App button
-	img     fileImage  // the image the binaryCard is about, as the terminal draws it; zero for none
-	binDown bool       // that button is held down: it opens on the release over it
-	lines   []string   // styled, one per source line
-	plain   [][]rune   // the same lines without styles
-	meta    []lineMeta // diff rows: line numbers and change kind
-	pairs   []splitRow // meta side by side, as of pairsOf (splitRows)
+	bin     bool         // err is a binaryCard, with its Open with Default App button
+	img     fileImage    // the image the binaryCard is about, as the terminal draws it; zero for none
+	binDown bool         // that button is held down: it opens on the release over it
+	code    *highlighter // what colored a file's lines, to color them again after an edit
+	lines   []string     // styled, one per source line
+	plain   [][]rune     // the same lines without styles
+	meta    []lineMeta   // diff rows: line numbers and change kind
+	pairs   []splitRow   // meta side by side, as of pairsOf (splitRows)
 	pairsOf []lineMeta
 	notes   []note // those of the worktree not sent yet, their text wrapped to noteW cells
 	noteW   int
@@ -229,6 +229,7 @@ type previewMsg struct {
 	read         readStamp // what the load read: the preview skips reloads until it changes
 	mod          time.Time
 	trunc        bool
+	code         *highlighter // a file's lines
 	lines, plain []string
 	meta         []lineMeta
 	numW         int
@@ -1330,13 +1331,15 @@ func (p *preview) load(m *Model) tea.Cmd {
 		}
 
 		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again
-			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, text, dark)
-			if cp.kind == pvDiff && len(msg.meta) > maxPreviewLines {
-				msg.cutOf = changesIn(raw, cp.path)
+			if cp.kind == pvFile {
+				msg.code, msg.ind = renderFile(cp.path, text, dark), fileIndent(cp.path, raw)
+				msg.lines, msg.plain, msg.numW = msg.code.styled, msg.code.lines, len(strconv.Itoa(len(msg.code.lines)))
+			} else {
+				msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, raw, dark)
 			}
 
-			if cp.kind == pvFile {
-				msg.ind = fileIndent(cp.path, raw)
+			if cp.kind == pvDiff && len(msg.meta) > maxPreviewLines {
+				msg.cutOf = changesIn(raw, cp.path)
 			}
 
 			if cp.kind == pvDiff && cp.diagPath() != "" {
@@ -1582,33 +1585,21 @@ func cutLong(raw string) string {
 // render returns the styled lines, the same lines as plain text, and for
 // diffs the per-row line numbers and change kinds.
 func render(kind, path, raw string, dark bool) (styled, plainLines []string, meta []lineMeta, numW int) {
-	raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
 	if kind != pvFile {
+		raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
 		return renderDiff(cutLines(parseDiff(raw, path), ifElse(kind == pvShow, maxDiffRows, maxPreviewLines)), path, dark)
 	}
 
-	plainLines = strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
-	styled = slices.Clone(plainLines)
+	code := renderFile(path, raw, dark)
 
-	// An untitled buffer stays plain until it is saved: edits render a line at
-	// a time, and a guess per line would colour each its own way.
-	lexer := matchLexer(filepath.Base(path))
-	if lexer == nil && path != "" {
-		lexer = lexers.Analyse(raw)
-	}
+	return code.styled, code.lines, nil, len(strconv.Itoa(len(code.lines)))
+}
 
-	if lexer != nil {
-		var b strings.Builder
+// renderFile is a file's text as its preview shows it.
+func renderFile(path, raw string, dark bool) *highlighter {
+	raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
 
-		it, err := chroma.Coalesce(lexer).Tokenise(nil, strings.Join(tokenizable(plainLines), "\n"))
-		if err == nil && formatters.Get("terminal16m").Format(&b, syntaxStyle(dark), refine(lexer, it)) == nil {
-			if hl := strings.Split(b.String(), "\n"); len(hl) >= len(plainLines) {
-				styled = untokenized(hl[:len(plainLines)], plainLines)
-			}
-		}
-	}
-
-	return styled, plainLines, nil, len(strconv.Itoa(len(plainLines)))
+	return highlightFile(path, strings.Split(strings.TrimSuffix(raw, "\n"), "\n"), raw, dark)
 }
 
 // otherSide is e in the index for one in the working tree, and back: there a
@@ -1683,7 +1674,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 
 	opened := !p.ready && p.cur == (pos{}) && p.top == 0 // not a reload, nor a tab coming back to where it was
 	p.raw, p.lines, p.meta, p.numW, p.ready, p.vis = msg.raw, msg.lines, msg.meta, msg.numW, true, nil
-	p.cutOf = msg.cutOf
+	p.cutOf, p.code = msg.cutOf, msg.code
 
 	p.plain = make([][]rune, len(msg.plain))
 	for i, l := range msg.plain {
@@ -1950,18 +1941,6 @@ func tokenizable(lines []string) []string {
 	}
 
 	return out
-}
-
-// untokenized puts the lines tokenizable blanked back into the colored rows
-// of lines, plain.
-func untokenized(rows, lines []string) []string {
-	for i, l := range lines {
-		if len(l) > maxTokenize {
-			rows[i] = l
-		}
-	}
-
-	return rows
 }
 
 // cutRow is the styled text of a line's runes lo to hi, off cells into it,
@@ -2569,7 +2548,7 @@ func (p *preview) indentGuides() indentGuides {
 
 // sameLines reports a and b to be one slice: the lines are never changed in
 // place, an edit puts new ones in (buffer.go's splice).
-func sameLines(a, b [][]rune) bool {
+func sameLines[T any](a, b []T) bool {
 	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 

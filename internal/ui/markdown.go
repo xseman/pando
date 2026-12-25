@@ -492,7 +492,7 @@ func (r *mdRenderer) code(lines *text.Segments, lang string, first, rest mdText,
 		src[i] = strings.TrimRight(expandTabs(string(seg.Value(r.src))), "\r\n")
 	}
 
-	toks := tokenLines(langLexer(lang), src, r.dark)
+	toks := tokenLines(langLexer(lang), src, len(src), r.dark)
 
 	bg := sgr(plain.Background(pal.mdCodeBg))
 	for i, l := range src {

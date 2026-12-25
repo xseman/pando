@@ -46,7 +46,7 @@ var (
 )
 
 func startsWith(l []rune, marker string) bool {
-	return len(l) >= len(marker) && string(l[:len(marker)]) == marker
+	return len(l) >= len(marker) && l[0] == rune(marker[0]) && string(l[:len(marker)]) == marker
 }
 
 // parseConflicts scans lines the way VS Code's MergeConflictParser does: a

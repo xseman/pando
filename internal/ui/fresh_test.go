@@ -83,20 +83,6 @@ func dropCaches(m *Model) []func() {
 		}
 	}
 
-	was := map[any]any{}
-
-	tokenStyles.Range(func(k, v any) bool {
-		was[k] = v
-		return true
-	})
-	tokenStyles.Clear()
-
-	back = append(back, func() {
-		for k, v := range was {
-			tokenStyles.Store(k, v)
-		}
-	})
-
 	for i := range sidesCache {
 		was := sidesCache[i].Swap(nil)
 

@@ -66,12 +66,26 @@ func draftBuffer(text string, mod time.Time) *buffer {
 }
 
 func (b *buffer) text() string {
-	out := make([]string, len(b.lines))
-	for i, l := range b.lines {
-		out[i] = string(l)
+	n := len(b.lines)
+	for _, l := range b.lines {
+		n += len(l)
 	}
 
-	return strings.Join(out, "\n")
+	var sb strings.Builder
+
+	sb.Grow(n)
+
+	for i, l := range b.lines {
+		if i > 0 {
+			sb.WriteByte('\n')
+		}
+
+		for _, r := range l {
+			sb.WriteRune(r)
+		}
+	}
+
+	return sb.String()
 }
 
 // disk is the text as a save writes it: with the final newline and the line
@@ -104,6 +118,11 @@ func (b *buffer) line(i int) []rune {
 	}
 
 	return b.lines[i]
+}
+
+// shown is line i as the view shows it.
+func (b *buffer) shown(i int) string {
+	return expandTabs(strings.ReplaceAll(string(b.line(i)), "\r", ""))
 }
 
 // clamp keeps a position inside the text.
@@ -308,54 +327,60 @@ func (p *preview) unsaved() string {
 
 // refresh re-renders what an edit touched: buffer lines [from, newTo) take
 // the place of the view's [from, oldTo).
-// ponytail: only the changed lines go through chroma — colouring the whole
-// file costs 260 ms at 5 000 lines, far too slow per keystroke — so an edit
-// inside a block comment or a raw string can leave the rest of it coloured
-// wrong until the file is saved and read again.
 func (p *preview) refresh(from, oldTo, newTo int) {
 	p.shiftFolds(from, oldTo, newTo)
 
-	// ponytail: chroma costs about 1.5 ms a line when it is set up per line and
-	// about 50 ms for a thousand lines in one pass, so a change of more than a
-	// screenful takes the whole-file pass instead. 100 is where the two meet.
-	if newTo-from > 100 {
+	if p.code == nil || !sameLines(p.code.styled, p.lines) {
 		p.refreshAll()
 		return
 	}
 
-	styled := make([]string, 0, max(newTo-from, 0))
-
+	shown := make([]string, 0, max(newTo-from, 0))
 	plain := make([][]rune, 0, max(newTo-from, 0))
-	for i := from; i < newTo; i++ {
-		st, pl, _, _ := render(pvFile, p.path, string(p.buf.line(i)), lookDark)
-		if len(st) == 0 || len(pl) == 0 {
-			st, pl = []string{""}, []string{""}
-		}
 
-		styled = append(styled, st[0])
-		plain = append(plain, []rune(pl[0]))
+	for i := from; i < newTo; i++ {
+		l := p.buf.shown(i)
+		shown, plain = append(shown, l), append(plain, []rune(l))
 	}
 
 	oldTo = max(min(oldTo, len(p.lines)), from)
-	p.lines = append(p.lines[:from:from], append(styled, p.lines[oldTo:]...)...)
-	p.plain = append(p.plain[:from:from], append(plain, p.plain[oldTo:]...)...)
-	p.raw, p.numW, p.vis = "", len(strconv.Itoa(len(p.plain))), nil
-	p.src, p.srcPlain, p.mdLines, p.mdShown = p.lines, p.plain, nil, 0
-	p.rehit()
+	p.code.edit(from, oldTo, shown)
+	p.plain = slices.Concat(p.plain[:from], plain, p.plain[oldTo:])
+	p.raw = ""
+	p.recolored()
 }
 
-// refreshAll re-renders the whole file; undo and save take this path, where
-// one pass over chroma is worth the correct colours.
+// refreshAll takes the whole buffer again, after an undo, a draft, another
+// name or look.
 func (p *preview) refreshAll() {
 	p.raw = p.unsavedOr(p.buf.text())
-	styled, plain, _, numW := render(pvFile, p.path, p.raw, lookDark)
-	p.lines, p.numW, p.vis = styled, numW, nil
 
-	p.plain = make([][]rune, len(plain))
-	for i, l := range plain {
+	if p.trunc { // it shows cut short, and takes no edits
+		p.code = renderFile(p.path, cutLong(p.raw), lookDark)
+	} else {
+		shown := make([]string, len(p.buf.lines))
+		for i := range shown {
+			shown[i] = p.buf.shown(i)
+		}
+
+		if p.code != nil && p.code.path == p.path {
+			p.code.set(shown)
+		} else {
+			p.code = highlightFile(p.path, shown, expandTabs(p.raw), lookDark)
+		}
+	}
+
+	p.plain = make([][]rune, len(p.code.lines))
+	for i, l := range p.code.lines {
 		p.plain[i] = []rune(l)
 	}
 
+	p.recolored()
+}
+
+// recolored takes the lines p.code has now.
+func (p *preview) recolored() {
+	p.lines, p.numW, p.vis = p.code.styled, len(strconv.Itoa(len(p.plain))), nil
 	p.src, p.srcPlain, p.mdLines, p.mdShown = p.lines, p.plain, nil, 0
 	p.rehit()
 }
