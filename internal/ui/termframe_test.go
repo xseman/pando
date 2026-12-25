@@ -9,6 +9,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/xseman/pando/internal/proto"
 )
 
 // TestFrameTerminals drives sessions and shells on screen through random
@@ -77,7 +79,7 @@ func frameTerminals(t *testing.T, graphemes bool, seed uint64) {
 		scr := agentScreen(n, spin, w, h, kind)
 		scr.Scrollback, scr.Pushed = 500, 500+n
 		scr.CursorVisible, scr.CursorX, scr.CursorStyle = rng.IntN(9) > 0, rng.IntN(w), rng.IntN(3)
-		scr.Mouse = seed == 3
+		scr.Mouse = seed == 2
 
 		if rng.IntN(40) == 0 {
 			tt.seq++ // a stale answer
@@ -193,7 +195,7 @@ func frameTerminals(t *testing.T, graphemes bool, seed uint64) {
 		case r < 97:
 			op = "status"
 			ss := slices.Clone(m.sessions)
-			ss[rng.IntN(len(ss))].Status = []string{"working", "idle", "waiting"}[rng.IntN(3)]
+			ss[rng.IntN(len(ss))].Status = []string{"running", "idle", "blocked"}[rng.IntN(3)]
 			m.Update(sessionsMsg(ss))
 
 		case r < 98:
@@ -240,5 +242,45 @@ func frameTerminals(t *testing.T, graphemes bool, seed uint64) {
 
 	if patched < 20 || again < 100 {
 		t.Fatalf("only %d frames patched and %d given again of 900: this tests nothing", patched, again)
+	}
+}
+
+// TestFrameEscHeld: esc ends a drag and goes on to the session, whose key
+// alone draws nothing: what was held is let go in the frame all the same.
+func TestFrameEscHeld(t *testing.T) {
+	for _, held := range []string{"sash", "scrollbar"} {
+		t.Run(held, func(t *testing.T) {
+			m := testModelSized(t, 160, 40)
+			drainInputs(m)
+			m.Update(focusSessionMsg("s1"))
+			m.Update(screenMsg{m.term.flight, proto.Screen{Lines: make([]string, m.mainH()), Scrollback: 500, Pushed: 500}, nil, m.term.seq})
+			m.View()
+
+			_, c := m.layout()
+			at := tea.Mouse{X: c.x, Y: 15, Button: tea.MouseLeft}
+
+			if in := m.inner(); held == "scrollbar" {
+				at.X, at.Y = in.x+in.w-1, in.y+in.h-1
+			}
+
+			m.Update(tea.MouseMotionMsg{X: at.X, Y: at.Y})
+			m.View()
+			m.Update(tea.MouseClickMsg(at))
+			m.View()
+
+			if m.drag == nil {
+				t.Fatal("the press holds nothing")
+			}
+
+			press(m, "esc")
+
+			if m.drag != nil {
+				t.Fatal("esc lets go")
+			}
+
+			if d := freshDiff(m, m.View()); d != "" {
+				t.Fatal(d)
+			}
+		})
 	}
 }

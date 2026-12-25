@@ -61,12 +61,13 @@ type pointed struct {
 	tab, x string   // overTab and overX
 	bar    barPoint // overBar
 	sash   sash     // sashAt
+	drag   *drag    // what it holds, until a release or esc
 	tips   bool     // nothing was typed or clicked since it moved: what it is on may tell
 	held   bool     // Sessions' order is held while it is used (agents.hold)
 }
 
 func (m *Model) pointed(msg tea.Msg) pointed {
-	p := pointed{tab: m.overTab, x: m.overX, bar: m.overBar, sash: m.sashAt, tips: m.mouseAt.After(m.tipOff), held: m.ag.kept != nil}
+	p := pointed{tab: m.overTab, x: m.overX, bar: m.overBar, sash: m.sashAt, drag: m.drag, tips: m.mouseAt.After(m.tipOff), held: m.ag.kept != nil}
 	if _, ok := msg.(tea.MouseMsg); ok {
 		p.on = m.overText(m.mouseX, m.mouseY)
 	}
