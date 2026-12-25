@@ -245,7 +245,7 @@ func (c *Client) Definition(path string, line, col int) ([]Location, error) {
 
 // References are every use of the symbol at line:col, its declaration included.
 func (c *Client) References(path string, line, col int) ([]Location, error) {
-	return c.locations("textDocument/references", path, line, col, map[string]any{"includeDeclaration": true})
+	return c.locations("textDocument/references", path, line, col, map[string]any{"context": map[string]any{"includeDeclaration": true}})
 }
 
 // Action is one code action a server offers: a quick fix, a refactoring or a
@@ -310,15 +310,7 @@ func (c *Client) near(path string, line, col, endLine, endCol int) []json.RawMes
 // Rename gives the symbol at line:col a new name everywhere the server knows
 // it, writing the edits straight to the files.
 func (c *Client) Rename(path string, line, col int, name string) error {
-	if err := c.open(path); err != nil {
-		return err
-	}
-
-	raw, err := c.call("textDocument/rename", map[string]any{
-		"textDocument": map[string]any{"uri": uri(path)},
-		"position":     map[string]any{"line": line, "character": col},
-		"newName":      name,
-	})
+	raw, err := c.at("textDocument/rename", path, line, col, map[string]any{"newName": name})
 	if err != nil {
 		return err
 	}
@@ -406,10 +398,30 @@ func parseActions(raw json.RawMessage) []Action {
 }
 
 type textEdit struct {
-	Range struct {
-		Start, End struct{ Line, Character int }
-	} `json:"range"`
+	Range   rng    `json:"range"`
 	NewText string `json:"newText"`
+}
+
+// rng is an LSP Range.
+type rng struct{ Start, End struct{ Line, Character int } }
+
+// docID names a file in a request or an answer.
+type docID struct {
+	URI string `json:"uri"`
+}
+
+// docChange is one step of a workspace edit.
+type docChange struct {
+	Kind    string `json:"kind"` // "" is a text edit
+	URI     string `json:"uri"`
+	OldURI  string `json:"oldUri"`
+	NewURI  string `json:"newUri"`
+	Options struct {
+		Overwrite      bool `json:"overwrite"`
+		IgnoreIfExists bool `json:"ignoreIfExists"`
+	} `json:"options"`
+	TextDocument docID      `json:"textDocument"`
+	Edits        []textEdit `json:"edits"`
 }
 
 // applyWorkspaceEdit writes a server's edits straight to the files, in the
@@ -419,26 +431,20 @@ type textEdit struct {
 func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
 	var we struct {
 		Changes         map[string][]textEdit `json:"changes"`
-		DocumentChanges []struct {
-			Kind    string `json:"kind"` // "" is a text edit
-			URI     string `json:"uri"`
-			OldURI  string `json:"oldUri"`
-			NewURI  string `json:"newUri"`
-			Options struct {
-				Overwrite      bool `json:"overwrite"`
-				IgnoreIfExists bool `json:"ignoreIfExists"`
-			} `json:"options"`
-			TextDocument struct {
-				URI string `json:"uri"`
-			} `json:"textDocument"`
-			Edits []textEdit `json:"edits"`
-		} `json:"documentChanges"`
+		DocumentChanges []docChange           `json:"documentChanges"`
 	}
 	if err := json.Unmarshal(raw, &we); err != nil {
 		return err
 	}
 
-	edited := slices.Collect(maps.Keys(we.Changes))
+	for u, edits := range we.Changes {
+		if _, err := fromURI(u); err == nil {
+			we.DocumentChanges = append(we.DocumentChanges, docChange{TextDocument: docID{u}, Edits: edits})
+		}
+	}
+
+	var edited []string
+
 	for _, dc := range we.DocumentChanges {
 		switch dc.Kind {
 		case "create":
@@ -463,21 +469,6 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
 		return err
 	}
 
-	n := 0
-
-	for u, edits := range we.Changes {
-		path, err := fromURI(u)
-		if err != nil {
-			continue
-		}
-
-		if err := applyEdits(path, edits); err != nil {
-			return err
-		}
-
-		n++
-	}
-
 	for _, dc := range we.DocumentChanges {
 		var err error
 
@@ -498,11 +489,9 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
 		if err != nil {
 			return err
 		}
-
-		n++
 	}
 
-	if n == 0 {
+	if len(we.DocumentChanges) == 0 {
 		return errors.New("the action changed nothing")
 	}
 
@@ -650,20 +639,8 @@ func offsetOf(lines []string, line, u16 int) int {
 	return off
 }
 
-func (c *Client) locations(method, path string, line, col int, ctx map[string]any) ([]Location, error) {
-	if err := c.open(path); err != nil {
-		return nil, err
-	}
-
-	params := map[string]any{
-		"textDocument": map[string]any{"uri": uri(path)},
-		"position":     map[string]any{"line": line, "character": col},
-	}
-	if ctx != nil {
-		params["context"] = ctx
-	}
-
-	raw, err := c.call(method, params)
+func (c *Client) locations(method, path string, line, col int, extra map[string]any) ([]Location, error) {
+	raw, err := c.at(method, path, line, col, extra)
 	if err != nil {
 		return nil, err
 	}
@@ -674,7 +651,7 @@ func (c *Client) locations(method, path string, line, col int, ctx map[string]an
 // Hover is what the server says of the symbol at line:col: Markdown, its
 // code in fenced blocks; "" when it says nothing.
 func (c *Client) Hover(path string, line, col int) (string, error) {
-	raw, err := c.at("textDocument/hover", path, line, col)
+	raw, err := c.at("textDocument/hover", path, line, col, nil)
 	if err != nil {
 		return "", err
 	}
@@ -739,7 +716,7 @@ type Signature struct {
 
 // SignatureHelp is the signature of the call around line:col, nil outside one.
 func (c *Client) SignatureHelp(path string, line, col int) (*Signature, error) {
-	raw, err := c.at("textDocument/signatureHelp", path, line, col)
+	raw, err := c.at("textDocument/signatureHelp", path, line, col, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -839,16 +816,20 @@ func (c *Client) Format(path, text string, tabSize int, spaces bool) (string, er
 	return splice(text, edits), nil
 }
 
-// at asks method about the position line:col of path.
-func (c *Client) at(method, path string, line, col int) (json.RawMessage, error) {
+// at asks method about the position line:col of path, with the parameters in
+// extra besides.
+func (c *Client) at(method, path string, line, col int, extra map[string]any) (json.RawMessage, error) {
 	if err := c.open(path); err != nil {
 		return nil, err
 	}
 
-	return c.call(method, map[string]any{
+	params := map[string]any{
 		"textDocument": map[string]any{"uri": uri(path)},
 		"position":     map[string]any{"line": line, "character": col},
-	})
+	}
+	maps.Copy(params, extra)
+
+	return c.call(method, params)
 }
 
 // Item is one completion a server offers. Text replaces the line from Col
@@ -864,20 +845,12 @@ type Item struct {
 // Completion asks what can be typed at line:col. trigger is the character that
 // asked for it ("." after a value), "" when the user did.
 func (c *Client) Completion(path string, line, col int, trigger string) ([]Item, error) {
-	if err := c.open(path); err != nil {
-		return nil, err
-	}
-
 	ctx := map[string]any{"triggerKind": 1}
 	if trigger != "" {
 		ctx = map[string]any{"triggerKind": 2, "triggerCharacter": trigger}
 	}
 
-	raw, err := c.call("textDocument/completion", map[string]any{
-		"textDocument": map[string]any{"uri": uri(path)},
-		"position":     map[string]any{"line": line, "character": col},
-		"context":      ctx,
-	})
+	raw, err := c.at("textDocument/completion", path, line, col, map[string]any{"context": ctx})
 	if err != nil {
 		return nil, err
 	}
@@ -891,8 +864,6 @@ var snippetTab = regexp.MustCompile(`\$\{\d+:([^}]*)\}|\$\{\d+\}|\$\d+`)
 // their tab stops, keeping the placeholder text: pando has no snippet mode.
 // Anything it cannot read is no completions rather than an error.
 func parseCompletion(raw json.RawMessage) []Item {
-	type rng struct{ Start struct{ Character int } }
-
 	type item struct {
 		Label            string `json:"label"`
 		Detail           string `json:"detail"`
@@ -1123,10 +1094,7 @@ func (c *Client) keep(path string, raw json.RawMessage) {
 // parseDiagnostics reads LSP Diagnostics; what it cannot read it leaves out.
 func parseDiagnostics(raw json.RawMessage) []Diagnostic {
 	var ds []struct {
-		Range struct {
-			Start struct{ Line, Character int } `json:"start"`
-			End   struct{ Line, Character int } `json:"end"`
-		} `json:"range"`
+		Range    rng    `json:"range"`
 		Severity int    `json:"severity"`
 		Message  string `json:"message"`
 		Source   string `json:"source"`
@@ -1341,10 +1309,6 @@ func (c *Client) fail(err error) {
 // them, or LocationLinks. Anything it cannot read is no locations rather than
 // an error.
 func parseLocations(raw json.RawMessage) []Location {
-	type rng struct {
-		Start, End struct{ Line, Character int }
-	}
-
 	type loc struct {
 		URI                  string `json:"uri"`
 		Range                rng    `json:"range"`
@@ -1421,10 +1385,6 @@ func (c *Client) Symbols(path string) ([]Symbol, error) {
 // parseSymbols reads either answer a server may give: a DocumentSymbol tree
 // or a flat SymbolInformation list.
 func parseSymbols(raw json.RawMessage) []Symbol {
-	type rng struct {
-		Start, End struct{ Line, Character int }
-	}
-
 	type sym struct {
 		Name           string `json:"name"`
 		Kind           int    `json:"kind"`
