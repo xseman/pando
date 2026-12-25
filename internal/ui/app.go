@@ -483,7 +483,7 @@ func (m *Model) saveWorkspace() tea.Cmd {
 // over, reading its events from events.
 func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, events <-chan proto.Event) *Model {
 	m := &Model{
-		st: st, wss: wss, sessions: ss, dark: true, events: events,
+		st: st, wss: wss, sessions: ss, dark: true, events: events, hidden: st.Hidden,
 		inputs: make(chan proto.InputParams, 512), mouseY: -1, edIdx: -1, navAt: -1,
 		ambiguous:  true, // until the terminal answers that it disambiguates keys
 		diagIn:     newDiagBox(),
@@ -1259,6 +1259,8 @@ func (m *Model) toggleSidebar() tea.Cmd {
 	case !m.narrow():
 		m.hidden = !m.hidden
 		m.fixFocus()
+
+		return tea.Batch(do("state.set", map[string]any{"panel_hidden": m.hidden}), m.fetchScreen())
 
 	case m.focus == onSide:
 		m.focus = onMain

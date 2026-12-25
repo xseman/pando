@@ -208,6 +208,7 @@ tick, on leaving the workspace and on quitting.
 | `panel_width_right` | the same of the right panel                                     |
 | `panel_left`        | tools docked on the left, in order; sent whole                  |
 | `panel_right`       | tools docked on the right, in order; sent whole                 |
+| `panel_hidden`      | the panels were hidden with `ctrl+b`                            |
 | `terminal_height`   | rows of the Terminal panel, 12 unless dragged                   |
 | `active_profile`    | per agent, what a session with no `env` starts with; `[]`       |
 | `profile_order`     | per agent, its accounts in Usage's order, each its `env`        |

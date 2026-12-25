@@ -1680,6 +1680,10 @@ func TestVSCodeKeys(t *testing.T) {
 		t.Fatal("ctrl+b folds the panel away")
 	}
 
+	if next := New(proto.State{Hidden: true}, m.wss, nil, m.ws, nil); !next.hidden {
+		t.Fatal("a start after it shows the panel")
+	}
+
 	press(m, "ctrl+b")
 	press(m, "ctrl+shift+g")
 

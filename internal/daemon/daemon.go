@@ -1090,6 +1090,7 @@ func (d *Daemon) save() error {
 		WidthR    int                       `json:"panel_width_right,omitempty"`
 		Left      []string                  `json:"panel_left,omitempty"`
 		Right     []string                  `json:"panel_right,omitempty"`
+		Hidden    bool                      `json:"panel_hidden,omitempty"`
 		TermH     int                       `json:"terminal_height,omitempty"`
 		Sessions  []proto.SessionSpec       `json:"sessions"`
 		Worktrees map[string][]string       `json:"worktrees,omitempty"`
@@ -1100,7 +1101,7 @@ func (d *Daemon) save() error {
 		Active    map[string][]string       `json:"active_profile,omitempty"`
 		Order     map[string][][]string     `json:"profile_order,omitempty"`
 		Agents    []string                  `json:"agent_order,omitempty"`
-	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.WidthR, d.state.Left, d.state.Right, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active, d.state.Order, d.state.AgentOrder}, "", "  ")
+	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.WidthR, d.state.Left, d.state.Right, d.state.Hidden, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active, d.state.Order, d.state.AgentOrder}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -1202,6 +1203,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		WidthR     *int                       `json:"panel_width_right"`
 		Left       *[]string                  `json:"panel_left"`  // the whole list, replacing the last
 		Right      *[]string                  `json:"panel_right"` // the whole list, replacing the last
+		Hidden     *bool                      `json:"panel_hidden"`
 		TermH      *int                       `json:"terminal_height"`
 		Last       *string                    `json:"last_workspace"`
 		Folded     *[]string                  `json:"spaces_folded"`  // the whole list, replacing the last
@@ -1292,6 +1294,10 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		d.state.WidthR = *p.WidthR
 	}
 
+	if p.Hidden != nil {
+		d.state.Hidden = *p.Hidden
+	}
+
 	if p.Left != nil {
 		d.state.Left = *p.Left
 	}
@@ -1345,7 +1351,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		usage, _ = json.Marshal(d.usage) // strings, numbers and times
 	}
 
-	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.WidthR != nil || p.Left != nil || p.Right != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || p.Order != nil || p.AgentOrder != nil || moved {
+	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.WidthR != nil || p.Left != nil || p.Right != nil || p.Hidden != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || p.Order != nil || p.AgentOrder != nil || moved {
 		err = errors.Join(err, d.save())
 	}
 	d.mu.Unlock()

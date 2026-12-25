@@ -150,7 +150,7 @@ last ones go first, the one in front never.
   (`esc`, or the same key again) puts them back. A file opened from a visit
   closes into the same place. A click or a key into a session or a shell makes
   the view stay, and the panel stays hidden after `ctrl+b`.
-- `ctrl+b` hides the panels (`m.hidden`).
+- `ctrl+b` hides the panels (`m.hidden`), the next start too (`panel_hidden`).
 - Top to bottom under the tabs: the filter and a blank row while `/` is on
   (`field`), in Files the project's own row (`rootRow`), then the list from
   `bodyTop(v)`, `bodyH(v)` rows of it.

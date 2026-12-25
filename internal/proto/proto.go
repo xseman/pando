@@ -121,10 +121,12 @@ type State struct {
 	// panel's height in rows, as last dragged; 0 for the defaults.
 	Width int `json:"panel_width,omitempty"`
 	// WidthR is the right panel's width; Left and Right are the panels' tabs
-	// by the side they were dragged to, in their order.
+	// by the side they were dragged to, in their order. Hidden is whether the
+	// panels were last hidden by hand.
 	WidthR   int           `json:"panel_width_right,omitempty"`
 	Left     []string      `json:"panel_left,omitempty"`
 	Right    []string      `json:"panel_right,omitempty"`
+	Hidden   bool          `json:"panel_hidden,omitempty"`
 	TermH    int           `json:"terminal_height,omitempty"`
 	Sessions []SessionSpec `json:"sessions"`
 	// Worktrees is each project's worktree paths in the order workspace.move

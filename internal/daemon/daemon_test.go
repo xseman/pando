@@ -247,12 +247,12 @@ func TestDaemon(t *testing.T) {
 		t.Fatalf("forgotten editors = %+v", fresh.Editors)
 	}
 	// So is the Terminal panel, its height and the left panel's width with it.
-	call(t, "state.set", map[string]any{"panel_width": 48, "terminal_height": 9, "terminals": map[string]proto.Terminal{root: {Open: true, Tab: "t1"}}}, nil)
+	call(t, "state.set", map[string]any{"panel_width": 48, "panel_hidden": true, "terminal_height": 9, "terminals": map[string]proto.Terminal{root: {Open: true, Tab: "t1"}}}, nil)
 
 	var terms proto.State
 	call(t, "state.get", nil, &terms)
 
-	if terms.Terminals[root] != (proto.Terminal{Open: true, Tab: "t1"}) || terms.Width != 48 || terms.TermH != 9 {
+	if terms.Terminals[root] != (proto.Terminal{Open: true, Tab: "t1"}) || terms.Width != 48 || !terms.Hidden || terms.TermH != 9 {
 		t.Fatalf("terminals = %+v, panel %d wide, terminal %d high", terms.Terminals, terms.Width, terms.TermH)
 	}
 
