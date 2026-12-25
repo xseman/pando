@@ -267,6 +267,35 @@ func TestScrollTabs(t *testing.T) {
 	}
 }
 
+// TestWideTabIsCut: a file whose name is wider than the strip has its tab all
+// the same, the name cut, in front and with its ✕.
+func TestWideTabIsCut(t *testing.T) {
+	m := testModelSized(t, 80, 24)
+	drainInputs(m)
+
+	long := "session_handler_benchmark_of_every_store_test.go"
+	mustWrite(t, filepath.Join(m.ws, long), "package web\n")
+
+	m.focus = onMain
+	for _, f := range []string{"README.md", long} {
+		fire(m, m.openFile(filepath.Join(m.ws, f), false))
+	}
+
+	if out := topEdge(m); !strings.Contains(out, " session_handler") || !strings.Contains(out, "… ✕ ") {
+		t.Fatalf("no tab for the file in front: %q", out)
+	}
+
+	checkWidths(t, m)
+
+	tabs := m.editorTabs()
+	at := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active })
+	click(m, m.stripX()+tabs[at].x+tabs[at].w-2, m.stripY(), tea.MouseLeft)
+
+	if len(m.editors) != 1 || !strings.Contains(topEdge(m), "README.md") {
+		t.Fatalf("its ✕ closes it: %d left, %q", len(m.editors), topEdge(m))
+	}
+}
+
 // TestDragScrollsTabs: a tab held on an arrow scrolls the strip, at once and
 // then a tab a tick, up to its end or until it leaves the arrow, and lands
 // where it is let go, out of sight as it was picked up.
