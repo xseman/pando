@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/xseman/pando/internal/git"
 )
 
@@ -214,5 +216,37 @@ func TestExplorerKeepsFolders(t *testing.T) {
 
 	if got := names(); got != "src .env new.go newer.go README.md" {
 		t.Fatalf("with the hidden files: shows %q", got)
+	}
+}
+
+// TestPanelRowsFit: a row of the side panel is as wide as the panel and safe
+// for a terminal that measures by wcwidth, whatever a name is made of.
+func TestPanelRowsFit(t *testing.T) {
+	for _, name := range []string{"⚠️ fix 👍🏽 x", "a\tb", "1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ and on and on and on"} {
+		for _, v := range []view{viewAgents, viewFiles, viewGit, viewSearch} {
+			t.Run(viewTitles[v]+"/"+name, func(t *testing.T) {
+				m := testModelSized(t, 120, 30)
+				m.sessions[0].Agent, m.sessions[0].Name = "codex", name
+				mustWrite(t, filepath.Join(m.ws, name+".go"), "")
+				m.ex.rebuild(m)
+				m.Update(gitMsg{ws: m.ws, repos: []string{m.ws}, status: map[string]git.Status{m.ws: {Branch: "main", Changes: []git.Entry{{Path: name + ".go", Letter: 'M'}}}}})
+				m.showView(v)
+				m.Update(searchMsg{gen: m.sr.gen, files: []searchFile{{path: name + ".go", count: 1, lines: []searchLine{{line: 1, text: name}}}}})
+
+				for _, m.graphemes = range []bool{true, false} {
+					m.forgetRows()
+
+					for i, l := range strings.Split(m.View().Content, "\n") {
+						if w := ansi.StringWidth(l); m.graphemes && w != m.w {
+							t.Errorf("line %d is %d cells of %d: %q", i, w, m.w, ansi.Strip(l))
+						}
+
+						if !m.graphemes && wcSafe(l) != l {
+							t.Errorf("line %d is a cell off by wcwidth: %q", i, l)
+						}
+					}
+				}
+			})
+		}
 	}
 }

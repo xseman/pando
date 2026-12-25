@@ -290,8 +290,8 @@ row(w, bg, left…, right…)   " ▾ internal/ui                 2 "
   row would be drawn a cell off. Under a modal the frame and the box each go
   through it on their own, so anything else drawn there has to as well.
 - **Reuse:** `memo` keeps pure work on a line (`Model.fit`, `framed`,
-  `cutAround`) for the frame and the next; Files does the same for whole rows
-  (`exRow`).
+  `cutAround`) for the frame and the next; the lists do the same for whole rows
+  by what each is drawn from (`agKey`, `exRow`, `scmKey`, `srKey`, `dirRow`).
 
 ## Mouse
 

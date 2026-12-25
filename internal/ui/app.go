@@ -3569,7 +3569,7 @@ func (m *Model) sidebar(v view, at rect) []string {
 		rows = append(rows, m.ag.lines(m, in, h)...)
 	}
 
-	b := panelBar{lit: m.focus == onSide && v == m.side, fitted: true}
+	b := panelBar{lit: m.focus == onSide && v == m.side}
 	tabs, _ := m.layTools(v)
 
 	out := b.rows(m, box{at.x, 0, at.w, m.panelH()}, tabs, seg{}, 0, rows)
