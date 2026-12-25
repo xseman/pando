@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -607,46 +608,107 @@ func tabAt(tabs []frameTab, x int) (t *frameTab, onMark bool) {
 	return nil, false
 }
 
-// sideTabs are the panel's views, the tab of the one it shows in front: Search
-// has none of its own, it is in Files. The ones behind lose their names where
-// the panel is too narrow for all.
-func (m *Model) sideTabs() []frameTab {
-	front := m.side
-	if front == viewSearch {
-		front = viewFiles
-	}
+// moreTab is the id of », the tab of the tools the panel has no room for.
+const moreTab = "more"
 
-	build := func(names bool) []frameTab {
-		out := make([]frameTab, 0, 3)
+// tools are the panel's tabs, the view it shows in front: its views, then the
+// pages, which open in the main area. What is switched off has none.
+func (m *Model) tools() []frameTab {
+	out := make([]frameTab, 0, 8)
 
-		for _, v := range []view{viewAgents, viewFiles, viewGit} {
-			if !m.viewOn(v) {
-				continue
-			}
-
-			t := frameTab{id: viewKeys[v], i: -1, name: viewTitles[v], active: v == front, tip: viewTip(v)}
-			if n := m.scm.count(); v == viewGit && n > 0 {
-				t.name += " " + strconv.Itoa(n)
-			}
-
-			if !names && !t.active {
-				t.name = viewIcon(v).short()
-			}
-
-			out = append(out, t)
+	for _, v := range []view{viewAgents, viewFiles, viewGit, viewSearch} {
+		if !m.viewOn(v) {
+			continue
 		}
 
-		return out
+		t := frameTab{id: viewKeys[v], i: -1, name: viewTitles[v], active: v == m.side, tip: viewTip(v)}
+		if n := m.scm.count(); v == viewGit && n > 0 {
+			t.name += " " + strconv.Itoa(n)
+		}
+
+		out = append(out, t)
 	}
 
-	w := tabRoom(m.sideRect().w + 2)
-
-	all := build(true)
-	if tabs := layTabsOut(all, w); len(tabs) == len(all) {
-		return tabs
+	if m.hasUsage() {
+		out = append(out, frameTab{id: pvUsage, i: -1, name: "Usage", tip: "Usage"})
 	}
 
-	return layTabsOut(build(false), w)
+	if m.pageOn(pvMachines) {
+		out = append(out, frameTab{id: pvMachines, i: -1, name: "Machines", tip: "Machines"})
+	}
+
+	return out
+}
+
+// layTools places the panel's tabs, and is the ones left for the menu of »:
+// those at the end give way first, the one in front never.
+func (m *Model) layTools() (tabs, rest []frameTab) {
+	tabs = m.tools()
+	w, total := tabRoom(m.sideRect().w+2), -tabGap
+
+	for i := range tabs {
+		total += tabs[i].width() + tabGap
+	}
+
+	if total <= w {
+		return layTabsOut(tabs, w), nil
+	}
+
+	more := frameTab{id: moreTab, i: -1, name: "»", tip: "More"}
+	total += more.width() + tabGap
+
+	for i := len(tabs) - 1; i >= 0 && total > w; i-- {
+		if t := tabs[i]; !t.active {
+			total -= t.width() + tabGap
+			rest = slices.Insert(rest, 0, t)
+			tabs = slices.Delete(tabs, i, i+1)
+		}
+	}
+
+	return layTabsOut(append(tabs, more), w), rest
+}
+
+// sideTabs are the panel's tabs as they show.
+func (m *Model) sideTabs() []frameTab {
+	tabs, _ := m.layTools()
+
+	return tabs
+}
+
+// openTool is a click on the panel's tab id.
+func (m *Model) openTool(id string) tea.Cmd {
+	switch id {
+	case moreTab:
+		return m.moreTools()
+	case pvUsage:
+		return m.openUsage()
+	case pvMachines:
+		return m.openMachines("")
+	case viewKeys[viewSearch]:
+		return tea.Batch(m.showView(viewSearch), m.sr.focus())
+	}
+
+	return m.showView(view(slices.Index(viewKeys, id)))
+}
+
+// moreTools is the menu of the tools behind », under it.
+func (m *Model) moreTools() tea.Cmd {
+	tabs, rest := m.layTools()
+
+	items := make([]item, 0, len(rest))
+
+	for _, t := range rest {
+		hint := ""
+		if v := slices.Index(viewKeys, t.id); v >= 0 {
+			hint = showKeys[v]
+		}
+
+		items = append(items, item{label: t.name, hint: hint, run: func(m *Model) tea.Cmd { return m.openTool(t.id) }})
+	}
+
+	m.modal = newMenu("", m.sideRect().x-1+firstTab+tabs[len(tabs)-1].x, tabsAt+1, items...)
+
+	return nil
 }
 
 // litSash is the sash that draws as more than two edges: the one dragged, or

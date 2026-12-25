@@ -354,7 +354,7 @@ func TestPanelTabsRootRowAndStatus(t *testing.T) {
 	lines := strings.Split(checkWidths(t, m), "\n")
 	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
 
-	if !strings.HasPrefix(lines[1], "│ Sessions   Files   Changes") || !strings.Contains(raw[2], "\x1b["+fgParams(pal.focusBorder)+"m─") {
+	if !strings.HasPrefix(lines[1], "│ Sessions   Files   »") || !strings.Contains(raw[2], "\x1b["+fgParams(pal.focusBorder)+"m─") {
 		t.Fatalf("the views are words, the one in front over the accent's line:\n%s\n%q", lines[1], raw[2])
 	}
 
@@ -379,7 +379,8 @@ func TestPanelTabsRootRowAndStatus(t *testing.T) {
 	if !strings.Contains(m.View().Content, bgParams(pal.hoverBg)) {
 		t.Fatal("hovered row is not highlighted")
 	}
-	// Files' tab gives the tree back from a search in its place.
+	// Files' tab goes from a search to the tree.
+	m.setWidth(sideW)
 	press(m, "ctrl+shift+f")
 	click(m, sideTab(m, viewFiles), 0, tea.MouseLeft)
 
@@ -400,6 +401,7 @@ func TestViewsModalsAndFocus(t *testing.T) {
 		t.Fatalf("agents view:\n%s", out)
 	}
 
+	m.setWidth(sideW)
 	click(m, sideTab(m, viewGit), 0, tea.MouseLeft)
 
 	if v := m.side; v != viewGit {
@@ -1626,6 +1628,9 @@ func TestTips(t *testing.T) {
 		elapse(m, tipDelay)
 	}
 	files, sessions := viewTip(viewFiles), viewTip(viewAgents)
+
+	m.setWidth(sideW)
+
 	x := sideTab(m, viewFiles)
 
 	m.Update(tea.MouseMotionMsg{X: x, Y: 0})

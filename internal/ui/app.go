@@ -37,7 +37,7 @@ const (
 	viewAgents view = iota
 	viewFiles
 	viewGit
-	viewSearch // the Files tab while a search has its tree's place
+	viewSearch
 )
 
 var (
@@ -1017,18 +1017,12 @@ func (m *Model) visitView(v view) tea.Cmd {
 	return cmd
 }
 
-// openSearch is ⌃⇧f: a search in the place of the Files tab's tree.
+// openSearch is ⌃⇧f: Search with the cursor in its query.
 func (m *Model) openSearch() tea.Cmd { return tea.Batch(m.visitView(viewSearch), m.sr.focus()) }
 
-// back is esc in a list: a search gives its place back to the tree, any other
-// view the keyboard to where it was before alt+e or alt+g, else to the main
-// area.
+// back is esc in a list: the keyboard goes to where it was before alt+e,
+// alt+g or ⌃⇧f, else to the main area.
 func (m *Model) back() tea.Cmd {
-	if m.side == viewSearch && m.viewOn(viewFiles) {
-		m.side = viewFiles
-		return nil
-	}
-
 	m.focus = onMain
 	if m.visit != nil {
 		m.focus = m.visit.focus
@@ -2833,7 +2827,7 @@ func (m *Model) sideMouse(msg tea.MouseMsg) tea.Cmd {
 		m.setOver(tabs, x+1-firstTab)
 
 		if t, _ := tabAt(tabs, x+1-firstTab); t != nil && click && mo.Button == tea.MouseLeft {
-			return m.showView(view(slices.Index(viewKeys, t.id)))
+			return m.openTool(t.id)
 		}
 
 		return nil

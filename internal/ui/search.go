@@ -138,7 +138,7 @@ func (m *Model) findInFolder(dir string) tea.Cmd {
 	m.sr.include.SetValue(include)
 	m.sr.showDetails = true
 
-	return tea.Batch(m.showView(viewSearch), m.sr.focus(), m.sr.restart(m))
+	return tea.Batch(m.visitView(viewSearch), m.sr.focus(), m.sr.restart(m))
 }
 
 // globQuote escapes the glob metacharacters in a literal path, so a folder

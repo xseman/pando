@@ -291,7 +291,6 @@ func (m *Model) hints() string {
 // sideHints are hints with the keyboard in the panel on the left.
 func (m *Model) sideHints() string {
 	back := ifElse(m.filters[m.side].on, "esc clear", "esc back")
-	tree := ifElse(m.viewOn(viewFiles), "esc back to the tree", "esc back")
 
 	switch v := m.side; {
 	case m.filters[v].editing:
@@ -301,9 +300,9 @@ func (m *Model) sideHints() string {
 	case v == viewGit && m.scm.input.Focused():
 		return "⏎ commit  ⇧⏎ new line  ↑ last message  esc to the list"
 	case v == viewSearch && m.sr.editing():
-		return "⏎ search  ↓ results  alt+c case  alt+w word  alt+r regex  ^i files  " + tree
+		return "⏎ search  ↓ results  alt+c case  alt+w word  alt+r regex  ^i files  esc back"
 	case v == viewSearch:
-		return "⏎ open  ↑ query  alt+c case  alt+w word  alt+r regex  " + tree
+		return "⏎ open  ↑ query  alt+c case  alt+w word  alt+r regex  " + back
 	case v == viewGit && m.scm.count() == 0:
 		return "S push and pull  H history  B branches  c message  " + back
 	case v == viewGit:

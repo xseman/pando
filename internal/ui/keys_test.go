@@ -132,9 +132,7 @@ func TestPanelKeys(t *testing.T) {
 	press(m, "ctrl+shift+f")
 	at("ctrl+shift+f", true, viewSearch)
 	press(m, "esc")
-	at("esc from the query", true, viewFiles) // the tree at once
-	press(m, "esc")
-	at("esc from the tree", false, viewAgents)
+	at("esc from the query", false, viewAgents)
 
 	press(m, "alt+e", "alt+g")
 	at("alt+g from the files", true, viewGit)

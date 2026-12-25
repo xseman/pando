@@ -121,7 +121,7 @@ goes there.
 | `alt+e`, `alt+g`          | the files, the changes; the same key again or `esc` goes back       |
 | `alt+t`                   | a session by its name                                               |
 | `ctrl+p`                  | anything: a file, a command, a session, a line of text              |
-| `ctrl+shift+f`            | a search in the place of the files, `esc` back to them              |
+| `ctrl+shift+f`            | a search, `esc` goes back                                           |
 | ``ctrl+` ``               | the bottom panel: shells and Problems; again closes it              |
 | `ctrl+]`                  | the next panel, through each editor group                           |
 | `ctrl+b`                  | hides the left panel, or brings it back                             |

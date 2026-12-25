@@ -24,7 +24,7 @@ items(m) ──▶ context menu + command palette
 | Sessions | `ctrl+0`       | `agents.go`   | project → worktree → session tree                         |
 | Files    | `alt+e`        | `explorer.go` | directory tree, git decorations, problems (`probDecoFor`) |
 | Changes  | `alt+g`        | `scm.go`      | message box, what is staged, what is not                  |
-| Search   | `ctrl+shift+f` | `search.go`   | query boxes, matches by file, in the place of the tree    |
+| Search   | `ctrl+shift+f` | `search.go`   | query boxes, matches by file                              |
 
 The Terminal is a panel of its own under the main area
 ([Terminal](#terminal)). A row does what `⏎` does on a click; everything else
@@ -572,7 +572,7 @@ switched off while on screen away: the panel goes to Sessions, a page closes.
 
 | Off      | Stops                                                               | Stays                                                          |
 | -------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Files    | reading the tree                                                    | quick open, links, Search (its tab gone, `esc` goes back)      |
+| Files    | reading the tree                                                    | quick open, links, Search                                       |
 | Changes  | polling git, unless Files, a file or a diff shows it (`polledGit`)  | diffs, gutter marks, `H`; a branch in Sessions, 30 s late      |
 | Usage    | asking the services                                                 | profiles                                                       |
 | Machines | looking for machines to add                                         | hosts, their sessions, moving a session between them           |

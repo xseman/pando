@@ -69,7 +69,7 @@ func TestIcons(t *testing.T) {
 
 	m.setSettings(map[string]any{"icons": "nerd"})
 
-	if !strings.Contains(m.View().Content, icGit.nerd) || icSearch.short() != icSearch.nerd {
+	if !strings.Contains(m.View().Content, icGit.nerd) {
 		t.Fatal("the font's icons in the activity bar")
 	}
 
@@ -80,7 +80,7 @@ func TestIcons(t *testing.T) {
 	checkWidths(t, m)
 	m.setSettings(map[string]any{"icons": "ascii"})
 
-	if got := icFiles.short(); got != "F" || iconSeg("a.go", false, false).s != "" {
+	if got := icFiles.s(); got != "Files" || iconSeg("a.go", false, false).s != "" {
 		t.Fatalf("ascii icons: short=%q", got)
 	}
 }

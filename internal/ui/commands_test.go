@@ -2691,37 +2691,78 @@ func TestWorkspaceBranchRefresh(t *testing.T) {
 	}
 }
 
-// TestSideTabsNarrowest keeps every view's tab down to the narrowest panel,
-// whichever is open, the open one in front on the page; a search is in the
-// Files one. A wide panel has them as wide as each other.
+// TestSideTabsNarrowest: at every width the panel has each of its tools, a tab
+// or a row of the menu under », and the one in front always a tab.
 func TestSideTabsNarrowest(t *testing.T) {
-	m := testModelSized(t, 120, 30)
-
-	applyLook("vscode", true, "nerd", nil)
-	defer applyLook("vscode", true, "ascii", nil)
-
+	m := usageModel(t)
 	m.scm.repos = []string{m.ws}
 	m.scm.status = map[string]git.Status{m.ws: {Changes: make([]git.Entry, 1234)}}
 
-	for _, w := range []int{minSideW, 34} {
+	for _, w := range []int{minSideW, 34, sideW, 70} {
 		m.setWidth(w)
 
-		for _, v := range []view{viewAgents, viewGit, viewSearch} {
+		for _, v := range []view{viewAgents, viewFiles, viewGit, viewSearch} {
 			m.side = v
 
-			tabs := m.sideTabs()
-			if last := tabs[len(tabs)-1]; m.sideRect().w != w || len(tabs) != 3 || last.x+last.w > tabRoom(w+2) {
-				t.Fatalf("%s, width %d: tabs %+v", viewTitles[v], m.sideRect().w, tabs)
+			tabs, rest := m.layTools()
+			last := tabs[len(tabs)-1]
+			front := slices.ContainsFunc(tabs, func(t frameTab) bool { return t.active && t.id == viewKeys[v] })
+			more := last.id == moreTab
+
+			if m.sideRect().w != w || !front || more != (w < 70) || more != (len(rest) > 0) ||
+				len(tabs)+len(rest) != ifElse(more, 7, 6) || last.x+last.w > tabRoom(w+2) {
+				t.Fatalf("%s, width %d: tabs %+v, behind » %+v", viewTitles[v], m.sideRect().w, tabs, rest)
 			}
+
+			checkWidths(t, m)
+		}
+	}
+}
+
+// TestSideTools: a click on Search is in its query, one on Usage or Machines
+// opens its page, from the panel's tabs and from the menu under » alike.
+func TestSideTools(t *testing.T) {
+	for _, w := range []int{70, minSideW} {
+		m := usageModel(t)
+		m.setWidth(w)
+
+		open := func(name string) {
+			t.Helper()
+
+			tabs, rest := m.layTools()
+			all := func(t frameTab) bool { return t.name == name }
+			x := m.sideRect().x + firstTab
+
+			if i := slices.IndexFunc(tabs, all); i >= 0 {
+				click(m, x+tabs[i].x, tabsAt, tea.MouseLeft)
+				return
+			}
+
+			if !slices.ContainsFunc(rest, all) {
+				t.Fatalf("width %d: no %s", w, name)
+			}
+
+			click(m, x+tabs[len(tabs)-1].x, tabsAt, tea.MouseLeft)
+			checkWidths(t, m)
+			choose(t, m, name)
 		}
 
-		rc := m.sideRect()
-		open := m.sideTabs()[1]
-		top := m.sidebar(rc.w + 2)[tabsAt]
+		open("Search")
 
-		if !open.active || open.name != "Files" || strings.Contains(ansi.Strip(top), "…") ||
-			!strings.Contains(top, "\x1b[1mFiles") {
-			t.Fatalf("width %d: bar %q", rc.w, top)
+		if m.side != viewSearch || !m.sr.query.Focused() {
+			t.Fatalf("width %d: Search shows view %d", w, m.side)
+		}
+
+		open("Usage")
+
+		if !m.showsPage(pvUsage) {
+			t.Fatalf("width %d: no Usage page", w)
+		}
+
+		open("Machines")
+
+		if !m.showsPage(pvMachines) || m.side != viewSearch {
+			t.Fatalf("width %d: no Machines page, view %d", w, m.side)
 		}
 	}
 }

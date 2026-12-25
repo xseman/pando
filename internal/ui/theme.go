@@ -287,22 +287,9 @@ func (g glyph) s() string {
 	return g.text
 }
 
-// short is the glyph at its narrowest, for a tab with no room for a name: the icon, or
-// the first letter of the label without one.
-func (g glyph) short() string {
-	if iconsNerd {
-		return g.nerd
-	}
-
-	r, _ := utf8.DecodeRuneInString(g.text) // a one-rune label is a symbol, not a word
-
-	return string(r)
-}
-
 var (
 	icFiles      = glyph{"folder-open (fa)", "\uf07c", "Files"}
 	icGit        = glyph{"source-control", "\uea68", "Git"}
-	icSpaces     = glyph{"terminal", "\uea85", "Sessions"}
 	icShell      = glyph{"terminal", "\uea85", ""} // a shell's tab in the bottom panel
 	icRefresh    = glyph{"refresh", "", "⟳"}
 	icAdd        = glyph{"add", "", "+"}
@@ -311,8 +298,7 @@ var (
 	icTwistyD    = glyph{"chevron-down (twistie)", "\ueab4", "▾"}  // an open one's
 	icClose      = glyph{"close", "", "✕"}
 	icBranch     = glyph{"source-control", "\uea68", "⎇"}
-	icSearch     = glyph{"search", "\uea6d", "Search"}
-	icFind       = glyph{"search", "\uea6d", "⌕"} // icSearch for a header button: one cell without the font
+	icFind       = glyph{"search", "\uea6d", "⌕"} // one cell without the font
 	icCase       = glyph{"case-sensitive", "\ueab1", "Aa"}
 	icWord       = glyph{"whole-word", "\ueb7e", "ab"}
 	icRegex      = glyph{"regex", "\ueb38", ".*"}
@@ -331,18 +317,13 @@ var (
 	icRemote     = glyph{"remote", "\ueb3a", "@"}         // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "%"}
 	allGlyphs    = []glyph{
-		icFiles, icGit, icSpaces, icRefresh,
+		icFiles, icGit, icRefresh,
 		icAdd, icDiscard, icTwistyR, icTwistyD, icClose, icBranch,
-		icSearch, icCase, icWord, icRegex,
+		icFind, icCase, icWord, icRegex,
 		icUp, icDown, icTag, icDetach, icReplace, icPreserve, icReplaceAll,
 		icMainWt, icLinkedWt, icPin, icPinned, icProfile, icRemote, icUsage,
 	}
 )
-
-// viewIcon is a view's tab icon.
-func viewIcon(v view) glyph {
-	return []glyph{icSpaces, icFiles, icGit, icSearch}[v]
-}
 
 // Doctor lists every UI glyph with its codepoint and the installed font that
 // draws it, so one screenshot shows what the terminal renders.

@@ -116,19 +116,21 @@ One terminal cursor, styled by the terminal unless an app asks otherwise:
 
 ## Panel
 
-One panel on the left holds the views, a tab each: Sessions, Files, Changes
-(`m.side` is the one it shows). Search has no tab: it takes the tree's place in
-Files (`viewSearch`) until `esc` gives it back.
+One panel on the left has a tab for each tool (`tools`): the views Sessions,
+Files, Changes and Search, which it shows (`m.side`), then Usage and Machines,
+which open their page in the main area. What is switched off in Settings has
+no tab. The tabs that do not fit are in a menu under `»` (`layTools`,
+`moreTools`): the last ones go first, the one in front never.
 
 - Its width is `panel_width` in `state.json` (40 until dragged, at least 26,
-  where the three tabs still fit), its place fixed.
-- `showView` makes a view stay. `alt+e` and `alt+g` only visit one
+  where two tabs and `»` still fit), its place fixed.
+- `showView` makes a view stay. `alt+e`, `alt+g` and
+  `ctrl+shift+f` only visit one
   (`visitView`): `visit` keeps the view, the hidden panel and the focus it found, and `back`
   (`esc`, or the same key again) puts them back. A file opened from a visit
   closes into the same place. A click or a key into a session or a shell makes
   the view stay, and the panel stays hidden after `ctrl+b`.
 - `ctrl+b` hides the panel (`m.hidden`).
-- A tab behind shows its icon alone where the panel is too narrow for the names.
 - Top to bottom under the tabs: the filter and a blank row while `/` is on
   (`field`), in Files the project's own row (`rootRow`), then the list from
   `bodyTop(v)`, `bodyH(v)` rows of it.

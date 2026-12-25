@@ -38,7 +38,7 @@ switched off, so is its `alt+` key.
 | `ctrl+]` T                                             | cycle focus: the left panel, each editor group, Terminal |
 | `ctrl+shift+p` T, `F1`                                 | quick open's Actions; `ctrl+shift+p` over any modal too  |
 | `alt+e` `alt+g` T, `ctrl+shift+e` `ctrl+shift+g`       | the files, the changes; again or `esc`: back             |
-| `ctrl+shift+f` T                                       | a search in the place of the files; `esc`: back to them  |
+| `ctrl+shift+f` T                                       | a search; `esc`: back to where you were                  |
 | ``ctrl+` `` T, `ctrl+j`                                | the bottom panel, opened or closed                       |
 | ``ctrl+shift+` `` T                                    | new shell in the panel                                   |
 | `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                              |
