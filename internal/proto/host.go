@@ -52,6 +52,20 @@ type Host struct {
 	Home    string `json:"home,omitempty"`    // its home directory, which its paths are mapped through
 	System  string `json:"system,omitempty"`  // GOOS/GOARCH of its pando, "" for one older than the field
 	Version string `json:"version,omitempty"` // its pando's release, dev for a build of its own
+	Behind  bool   `json:"behind,omitempty"`  // host.update has a newer pando for it, Old among them
+
+	// Accounts are its agents' sign-ins, as its usage.get last listed them:
+	// the profiles a session there can move to.
+	Accounts []Account `json:"accounts,omitempty"`
+}
+
+// Load is how busy a machine is, as host.load measured it just now.
+type Load struct {
+	CPU       float64 `json:"cpu"`      // percent of all its cores
+	MemUsed   uint64  `json:"mem_used"` // bytes no program could get
+	MemTotal  uint64  `json:"mem_total"`
+	DiskFree  uint64  `json:"disk_free"` // of the disk its home directory is on
+	DiskTotal uint64  `json:"disk_total"`
 }
 
 // HostAddParams is host.add: Name joins hosts once ssh reaches it without

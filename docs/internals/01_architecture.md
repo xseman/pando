@@ -30,8 +30,11 @@ Killing a TUI never kills a session.
 ```
 
 - **Runtime dir:** `PANDO_RUNTIME_DIR`, else `$XDG_RUNTIME_DIR/pando`, else
-  `/tmp/pando-<uid>`. It holds the socket, `daemon.log` and `pando.lock`
-  (`flock`, one daemon).
+  `/run/user/<uid>/pando` where logind made that directory (Tailscale's ssh
+  names none), else `/tmp/pando-<uid>`. It holds the socket, `daemon.log` and
+  `pando.lock` (`flock`, one daemon).
+- **State lock:** `state.lock` beside `state.json` (`lockState`) refuses a
+  second daemon from another runtime dir.
 - **Start:** any client starts the daemon (`proto.EnsureDaemon`). A TUI of
   another build (`ping` returns the build id) restarts it, silently when no
   session runs, otherwise after asking (`staleModal`): a restart kills the PTYs.
@@ -424,12 +427,14 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   made.
 - **ssh:** every other ssh shares the ControlMaster. Commands run under `sh -c`,
   whatever the login shell there, with `~/.local/bin` on `PATH`.
-- **Linger:** a host whose runtime directory logind removes with the last ssh
-  session is refused (`lingerCheck`): a second daemon would run every session
-  twice.
+- **Linger:** a host whose runtime directory logind removes with the last
+  session there is refused (`lingerCheck`): the next connection would start a
+  second daemon.
 - **Config there:** the `ping` names the host's home and its agents' config
   variables (`configEnv`). A move finds the agent's config there by them, else
   under that home.
+- **Profiles there:** `Host.Accounts`, its `usage.get` read again at each of its
+  `usage` events. A session there moves between them (`Model.profiles`).
 - **Worktrees** come under the host's own projects. Each carries its project's
   `origin` (`git.Origin`), by which Sessions puts the machines of one project
   together.
@@ -444,10 +449,14 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   Another system gets this release by its `install.sh`; from a `dev` build that
   is refused, as no release is that build.
 - **`host.update`** sends this binary when both run the same system, else runs
-  `pando update` there, then restarts its daemon. The UI offers it for a host
-  too old to follow (`errOlder`).
+  `pando update` there, then restarts the daemon it follows. `host.list` says
+  which hosts are `behind` (`remote.behind`), one too old to follow (`errOlder`)
+  among them.
 - **`host.find`** lists Tailscale's machines and those of `~/.ssh/config` (no
   `Include`), and asks each for its system and pando version within `findWait`.
+- **`host.load`** measures this machine's processor, memory and the disk its
+  home is on (`measureLoad`, gopsutil), or asks a host's daemon to. It answers
+  after `loadSample`, the time between two readings of the processor's counters.
 - **Without a name** `pando host add` and `pando host update` ask in an inline
   list (`ui.PickHosts`); without a terminal they fail with the usage.
 - **`project.host`** takes the project there with the same `origin`, wherever it

@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -33,12 +34,16 @@ type remote struct {
 	state    string // connecting | connected | unreachable
 	err      string
 	old      bool // unreachable for errOlder
+	updating bool // hostUpdate stops its daemon: the connection ends with it
 	home     string
+	dir      string // the runtime directory of its daemon there
 	system   string // GOOS/GOARCH of its pando
 	version  string
+	build    string            // proto.BuildID of its pando
 	env      map[string]string // the agents' config variables its daemon runs with (proto.Ping)
 	sessions []proto.Session
 	wss      []proto.Workspace
+	accounts []proto.Account
 }
 
 // link is how this daemon reaches a host's daemon: sshLink, or a daemon on
@@ -62,10 +67,10 @@ type sshLink struct{}
 var errOlder = errors.New("its pando is older than this one: update it there")
 
 // lingerCheck refuses a host whose pando would keep its socket in a runtime
-// directory that logind removes with the last ssh session there: the next
-// ping would find none and start a second daemon, which runs every session
-// a second time beside the first's.
-const lingerCheck = `if [ -z "$PANDO_RUNTIME_DIR" ] && [ -n "$XDG_RUNTIME_DIR" ] && ` +
+// directory that logind removes with the last session there: the next ping
+// would find none and start a second daemon. An ssh without XDG_RUNTIME_DIR
+// is refused too: proto.InstanceDir takes that directory while it exists.
+const lingerCheck = `if [ -z "$PANDO_RUNTIME_DIR" ] && ` +
 	`loginctl show-user "$(id -u)" -p Linger 2>/dev/null | grep -qx Linger=no; then ` +
 	`echo "its pando would stop with this ssh: run loginctl enable-linger there" >&2; exit 1; fi; `
 
@@ -149,7 +154,7 @@ func (sshLink) shell(host, script string, args ...string) *exec.Cmd {
 	return proto.SSH(host, "sh -c "+proto.Quote(script)+" sh "+proto.Quote(args...))
 }
 
-func (sshLink) url(host, path string) string { return host + ":" + path }
+func (sshLink) url(host, p string) string { return host + ":" + p }
 
 func (sshLink) gitEnv(host string) []string {
 	return []string{"GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=" + proto.HostControl(host)}
@@ -246,8 +251,11 @@ func (d *Daemon) follow(r *remote) {
 
 		d.hostsMu.Lock()
 
-		r.state, r.err, r.sessions, r.wss = "unreachable", "", nil, nil
-		if err != nil {
+		r.state, r.err, r.sessions, r.wss, r.accounts = "unreachable", "", nil, nil, nil
+		switch {
+		case r.updating:
+			r.state, r.updating = "connecting", false
+		case err != nil:
 			r.err = err.Error()
 		}
 
@@ -313,7 +321,7 @@ func (d *Daemon) mirror(r *remote) error {
 	}()
 
 	d.hostsMu.Lock()
-	r.home, r.env, r.system, r.version = p.Home, p.Env, p.System, p.Version
+	r.home, r.dir, r.env, r.system, r.version, r.build = p.Home, path.Dir(p.Socket), p.Env, p.System, p.Version, p.Build
 	d.hostsMu.Unlock()
 
 	if err := d.rereadSessions(r); err != nil {
@@ -324,8 +332,12 @@ func (d *Daemon) mirror(r *remote) error {
 		return err
 	}
 
+	if err := d.rereadAccounts(r); err != nil {
+		return err
+	}
+
 	d.hostsMu.Lock()
-	r.state, r.err, r.old = "connected", "", false // an update brought it up to this one
+	r.state, r.err, r.old, r.updating = "connected", "", false, false // an update brought it up to this one
 	d.hostsMu.Unlock()
 	d.broadcast(proto.Event{Kind: "hosts"})
 
@@ -346,6 +358,13 @@ func (d *Daemon) mirror(r *remote) error {
 				if err := d.rereadWorkspaces(r); err != nil {
 					return err
 				}
+
+			case "usage":
+				if err := d.rereadAccounts(r); err != nil {
+					return err
+				}
+
+				d.broadcast(proto.Event{Kind: "hosts"})
 
 			case "screen":
 				if host, _ := proto.SplitHost(ev.ID); host == "" { // its own, not one it follows
@@ -415,15 +434,34 @@ func (d *Daemon) rereadWorkspaces(r *remote) error {
 	return nil
 }
 
+// rereadAccounts asks r's daemon again which profiles its agents have and
+// how spent each is.
+// ponytail: a host whose usage setting was never on lists none, so its
+// sessions offer no move; its state.get would name them.
+func (d *Daemon) rereadAccounts(r *remote) error {
+	var u proto.Usage
+	if err := proto.CallAt(r.sock, "usage.get", nil, &u); err != nil {
+		return err
+	}
+
+	d.hostsMu.Lock()
+	r.accounts = u.Accounts
+	d.hostsMu.Unlock()
+
+	return nil
+}
+
 // hostList is host.list: the machines in hosts, in its order.
 func (d *Daemon) hostList() []proto.Host {
+	latest := d.updateStatus().Latest
+
 	d.hostsMu.Lock()
 	defer d.hostsMu.Unlock()
 
 	out := make([]proto.Host, 0, len(d.hostOrder))
 	for _, name := range d.hostOrder {
 		if r := d.hosts[name]; r != nil {
-			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version})
+			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Behind: r.behind(latest), Accounts: r.accounts})
 		}
 	}
 

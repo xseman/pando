@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -230,21 +231,15 @@ echo 'mkdir -p "$PANDO_INSTALL_DIR" && echo "$PANDO_VERSION" >"$PANDO_INSTALL_DI
 }
 
 // TestHostUpdate: a host's pando becomes this one where both run one system,
-// over the one its PATH finds, and stops, so the next connection starts it.
+// over the one its PATH finds, and stops the daemon this one follows, not one
+// of its own environment, so the next connection starts it.
 func TestHostUpdate(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("sh")
 	}
 
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-
-	d := start(t)()
-	t.Cleanup(d.Close)
-
-	d.link = localLink{}
-
-	bin := t.TempDir()
+	_, _, sockB, _ := twoMachines(t)
+	home, bin := os.Getenv("HOME"), t.TempDir()
 
 	for _, prog := range []string{"sh", "uname", "cat", "chmod", "mv"} {
 		p, err := exec.LookPath(prog)
@@ -262,7 +257,7 @@ func TestHostUpdate(t *testing.T) {
 	fresh := filepath.Join(t.TempDir(), "pando")
 
 	for path, which := range map[string]string{installed: "old", fresh: "new"} {
-		mustScript(t, path, "#!/bin/sh\necho "+which+" \"$@\" >>"+log+"\n")
+		mustScript(t, path, "#!/bin/sh\necho "+which+" \"$@\" \"$PANDO_RUNTIME_DIR\" >>"+log+"\nexit 255\n") // as ssh does once the daemon it follows stops
 	}
 
 	executable = func() (string, error) { return fresh, nil }
@@ -270,19 +265,59 @@ func TestHostUpdate(t *testing.T) {
 	t.Cleanup(func() { executable = os.Executable })
 	t.Setenv("PATH", bin+":"+filepath.Dir(installed))
 
-	if err := proto.Call("host.update", map[string]string{"name": "box"}, nil); err == nil {
+	if err := proto.Call("host.update", map[string]string{"name": "nowhere"}, nil); err == nil {
 		t.Fatal("a machine not in hosts updated")
 	}
 
-	call(t, "host.add", proto.HostAddParams{Name: "box"}, nil)
 	call(t, "host.update", map[string]string{"name": "box"}, nil)
 
 	if got := mustRead(t, installed); got != mustRead(t, fresh) {
 		t.Fatalf("pando there reads %q", got)
 	}
 
-	if got := mustRead(t, log); got != "new stop\n" {
+	if got := mustRead(t, log); got != "new stop "+filepath.Dir(sockB)+"\n" {
 		t.Fatalf("pando there ran %q", got)
+	}
+}
+
+// TestBehind: a host too old to follow is behind, one on this system with an
+// older release or another build of its own, and one on another system with a
+// release older than the newest known; never a newer one or one not reached.
+func TestBehind(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "pando")
+	mustWrite(t, exe, "12345")
+
+	executable = func() (string, error) { return exe, nil }
+
+	t.Cleanup(func() { executable, update.Version = os.Executable, update.Dev })
+
+	here := runtime.GOOS + "/" + runtime.GOARCH
+
+	for _, c := range []struct {
+		here, latest string
+		r            remote
+		want         bool
+	}{
+		{"0.19.0", "", remote{system: here, version: "0.18.2"}, true},
+		{"0.19.0", "0.20.0", remote{system: here, version: "0.19.0"}, false}, // it would get this one
+		{"0.19.0", "", remote{system: here, version: "0.20.0"}, false},
+		{"0.19.0", "", remote{}, true},
+		{"0.19.0", "", remote{state: "unreachable", system: here, version: "0.18.2"}, false},
+		{"0.19.0", "", remote{state: "unreachable", old: true}, true},
+		{"0.19.0", "", remote{system: "plan9/arm", version: "0.18.2"}, true},
+		{"0.19.0", "0.20.0", remote{system: "plan9/arm", version: "0.19.0"}, true},
+		{"0.19.0", "", remote{system: "plan9/arm", version: update.Dev}, false},
+		{update.Dev, "", remote{system: "plan9/arm", version: "0.18.2"}, false},
+		{update.Dev, "", remote{system: here, version: "0.20.0"}, true},
+		{update.Dev, "", remote{system: here, version: update.Dev, build: "5-1700000000"}, false},
+		{update.Dev, "", remote{system: here, version: update.Dev, build: "6-1700000000"}, true},
+	} {
+		update.Version = c.here
+		c.r.state = cmp.Or(c.r.state, "connected")
+
+		if got := c.r.behind(c.latest); got != c.want {
+			t.Errorf("%+v behind %s (newest %q) = %v", c.r, c.here, c.latest, got)
+		}
 	}
 }
 

@@ -63,6 +63,7 @@ const usage = `pando — terminal sidebar with agent sessions
   pando host ls                 the machines in hosts: reached or why not
   pando host find               machines Tailscale and ~/.ssh/config know, not in hosts yet,
                                 with their system and pando
+  pando host load [NAME]        how busy NAME is, or this machine: processor, memory, disk
   pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install puts
                                 this pando in its ~/.local/bin when it has none: copied
                                 on the same system, else this release by install.sh
@@ -91,8 +92,8 @@ workspace.move focus session.new session.get session.list session.kill
 session.rename session.flag session.move session.sleep session.wake session.profile
 session.host session.input session.screen session.read session.wait usage.get
 usage.refresh update.status update.check update.install host.list host.find
-host.add host.remove host.reconnect host.update project.host fs.list fs.read
-fs.write fs.change subscribe shutdown
+host.load host.add host.remove host.reconnect host.update project.host fs.list
+fs.read fs.write fs.change subscribe shutdown
 
 The API covers sessions, workspaces, projects and settings — everything a
 script needs to drive pando. Files, Changes, Search and the editor
@@ -413,6 +414,8 @@ func host(rest []string) error {
 		return printJSON("host.list", nil)
 	case "find":
 		return printJSON("host.find", nil)
+	case "load":
+		return printJSON("host.load", map[string]string{"name": name})
 	case "add":
 		if name == "--install" {
 			name = arg(rest, 2, "")
@@ -439,7 +442,7 @@ func host(rest []string) error {
 		}
 	}
 
-	return errors.New("host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME")
+	return errors.New("host ls | find | load [NAME] | add NAME [--install] | rm NAME | reconnect NAME | update NAME")
 }
 
 // terminal is whether stdin and stdout are both a terminal, where a picker
@@ -493,7 +496,7 @@ func pickHostsToUpdate() error {
 	var rows []ui.HostRow
 
 	for _, h := range hosts {
-		if behind(h) {
+		if h.Behind {
 			rows = append(rows, ui.HostRow{Name: h.Name, System: h.System, Pando: "pando " + cmp.Or(h.Version, "–")})
 		}
 	}
@@ -512,22 +515,6 @@ func pickHostsToUpdate() error {
 	return eachHost(names, "updated", func(name string) error {
 		return proto.Call("host.update", map[string]string{"name": name}, nil)
 	})
-}
-
-// behind is whether host's pando is older than this one: too old to
-// follow, an older release, or any release where this is a build of its
-// own, which host.update copies there.
-func behind(h proto.Host) bool {
-	switch {
-	case h.Old:
-		return true
-	case h.Version == "":
-		return false
-	case update.Version == update.Dev:
-		return h.Version != update.Dev
-	}
-
-	return update.Compare(h.Version, update.Version) < 0
 }
 
 // eachHost runs do on each of names in turn, saying how each went.
@@ -861,6 +848,37 @@ func stop() error {
 // lockPath is the file a daemon holds locked while it runs.
 func lockPath() string { return filepath.Join(proto.Dir(), "pando.lock") }
 
+// lockState takes the lock on the state.json in stateDir for the daemon whose
+// runtime directory is dir, until the file it returns is closed. Two daemons
+// with runtime directories of their own would each write its sessions over the
+// other's. The file names dir, for the one refused to say where the other is.
+func lockState(stateDir, dir string) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(stateDir, "state.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+
+	if lockFile(f) != nil {
+		holder, _ := io.ReadAll(f) // Windows does not let a locked file be read
+		_ = f.Close()
+
+		return nil, fmt.Errorf("another pando daemon keeps %s, its PANDO_RUNTIME_DIR is %s",
+			filepath.Join(stateDir, "state.json"), cmp.Or(string(holder), "another"))
+	}
+
+	err = f.Truncate(0)
+	if err == nil {
+		_, err = f.WriteString(dir)
+	}
+
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+
+	return f, nil
+}
+
 func serve() error {
 	dir := proto.Dir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -883,6 +901,13 @@ func serve() error {
 	if err := lockFile(lock); err != nil {
 		return errors.New("another pando daemon is running")
 	}
+
+	state, err := lockState(daemon.StateDir(), dir)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = state.Close() }()
 
 	if len(proto.SocketPath()) > 104 { // sun_path limit (104 on darwin, 108 on linux)
 		return fmt.Errorf("socket path %s is too long, set PANDO_RUNTIME_DIR to a shorter directory", proto.SocketPath())

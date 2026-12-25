@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -19,44 +22,17 @@ import (
 type machine struct {
 	host string // "" for this machine
 	h    proto.Host
-	ss   []*proto.Session
 }
 
-// machines are this machine, then the hosts in their order, each with the
-// sessions that run on it.
+// machines are this machine, then the hosts in their order.
 func (m *Model) machines() []machine {
-	here, _ := os.Hostname()
-	out := []machine{{h: proto.Host{Name: here, State: "connected", System: runtime.GOOS + "/" + runtime.GOARCH, Version: m.upd.Current}}}
+	out := []machine{{h: proto.Host{State: "connected", System: runtime.GOOS + "/" + runtime.GOARCH, Version: m.upd.Current}}}
 
 	for _, h := range m.hosts {
 		out = append(out, machine{host: h.Name, h: h})
 	}
 
-	for _, s := range sorted(m.mainSessions()) {
-		host, _ := proto.SplitHost(s.ID)
-		if i := slices.IndexFunc(out, func(mc machine) bool { return mc.host == host }); i >= 0 {
-			out[i].ss = append(out[i].ss, s)
-		}
-	}
-
 	return out
-}
-
-// machineState is mc's sessions and how many run.
-func machineState(mc machine) string {
-	running := 0
-
-	for _, s := range mc.ss {
-		if s.Status == "running" {
-			running++
-		}
-	}
-
-	if running > 0 {
-		return fmt.Sprintf("%s · %d running", plural(len(mc.ss), "session"), running)
-	}
-
-	return plural(len(mc.ss), "session")
 }
 
 // reason is why h is not reached, without the address the page says: ssh
@@ -114,6 +90,10 @@ func (m *Model) onAdded(msg addedMsg) tea.Cmd {
 	switch {
 	case msg.err == nil:
 		m.found = slices.DeleteFunc(m.found, func(c proto.HostCandidate) bool { return c.Name == msg.name })
+
+		if !slices.ContainsFunc(m.hosts, func(h proto.Host) bool { return h.Name == msg.name }) { // on the page before host.list says so
+			m.hosts = append(m.hosts, proto.Host{Name: msg.name, State: "connecting"})
+		}
 
 		m.mp.show(msg.name)
 
@@ -258,20 +238,47 @@ func (m *Model) removeHost(name string) tea.Cmd {
 // version, older or not.
 func updatable(mc machine) bool { return mc.h.Old || mc.host != "" && mc.h.State == "connected" }
 
-// updateHost asks before name's pando becomes this one (or its newest
-// release) and restarts there: its sessions restart with it.
-func (m *Model) updateHost(name string) tea.Cmd {
-	m.modal = newDialog("Update pando on "+name+"?",
-		item{label: "Update and restart it", hint: "its sessions restart: their programs are stopped and resumed, scrollback is lost", run: func(*Model) tea.Cmd {
+// behind are the hosts whose pando is older than what host.update brings.
+func (m *Model) behind() []string {
+	var names []string
+
+	for _, h := range m.hosts {
+		if h.Behind {
+			names = append(names, h.Name)
+		}
+	}
+
+	return names
+}
+
+// updateHosts asks before the pando on each of names becomes this one (or its
+// newest release) and restarts there: its sessions restart with it. They
+// update at once, and one message says how all of them went.
+func (m *Model) updateHosts(names ...string) tea.Cmd {
+	on := strings.Join(names, ", ")
+	m.modal = newDialog("Update pando on "+on+"?",
+		item{label: "Update and restart", hint: "the sessions there restart: their programs are stopped and resumed, scrollback is lost", run: func(*Model) tea.Cmd {
 			update := func() tea.Msg {
-				if err := proto.Call("host.update", map[string]string{"name": name}, nil); err != nil {
-					return flashMsg{err.Error(), true}
+				errs := make([]error, len(names))
+
+				var wg sync.WaitGroup
+
+				for i, name := range names {
+					wg.Go(func() {
+						errs[i] = proto.Call("host.update", map[string]string{"name": name}, nil)
+					})
 				}
 
-				return flashMsg{"pando on " + name + " updated, connecting…", false}
+				wg.Wait()
+
+				if err := errors.Join(errs...); err != nil {
+					return flashMsg{"not updated: " + strings.ReplaceAll(err.Error(), "\n", " · "), true}
+				}
+
+				return flashMsg{"pando on " + on + " updated, connecting…", false}
 			}
 
-			return tea.Batch(flash("updating pando on "+name+"…", false), update)
+			return tea.Batch(flash("updating pando on "+on+"…", false), update)
 		}},
 		item{label: "Cancel"})
 
@@ -319,24 +326,17 @@ func (m *Model) newSessionIn(host, ws string) tea.Cmd {
 }
 
 // newSessionFromPage is New Session on the Machines page: in the project
-// selected there, or the worktree of the session selected.
+// selected there.
 func (m *Model) newSessionFromPage(host string) tea.Cmd {
-	ws, _ := strings.CutPrefix(m.mp.sel, "p:")
-	if id, ok := strings.CutPrefix(m.mp.sel, "s:"); ok {
-		ws = ""
-		if i := slices.IndexFunc(m.sessions, func(s proto.Session) bool { return s.ID == id }); i >= 0 {
-			ws = m.sessions[i].Workspace
-		}
-	}
-
-	if ws == m.mp.sel { // "add", or nothing selected
+	ws, ok := strings.CutPrefix(m.mp.sel, "p:")
+	if !ok {
 		ws = ""
 	}
 
 	return m.newSessionIn(host, ws)
 }
 
-// openMachines shows the page of host, "" for this machine, with the
+// openMachines shows the page at host, "" for this machine, with the
 // keyboard on it.
 func (m *Model) openMachines(host string) tea.Cmd {
 	cmd := m.openPage(pvMachines, "Machines")
@@ -452,94 +452,423 @@ func (m *Model) machineTabs() (tabs, hosts []string) {
 	return tabs, hosts
 }
 
-// machinesPage is the Machines page in the main area: one machine, its
-// projects and their sessions, their rows' keys "p:PATH", "s:ID" and "add".
+// machinesPage is the Machines page in the main area: a table of the machines
+// and how busy each is, then the projects of the one selected. Its rows' keys
+// name their machine (host): "m:HOST" its row in the table, "p:PATH" a
+// project, "f:HOST" the caption over those folded, "r:HOST" what brings one
+// out of reach back, "a:HOST" Add Project; "add" is Add Machine, "update"
+// Update pando on all those behind.
 type machinesPage struct {
 	pageList
 
-	host string // the machine shown, "" for this one
+	at        string             // the machine whose projects show, which Add Machine and Update pando keep
+	unfolded  bool               // the projects with nothing awake list too
+	loads     map[string]loadMsg // by host, its last answer; none until the first
+	asked     map[string]bool    // the hosts whose answer is on its way
+	measuring bool               // the next measureMsg is on its way
 }
 
-// show turns the page to host, from its top.
+// show selects host's row in the table.
 func (mp *machinesPage) show(host string) {
-	if mp.host != host {
-		mp.pageList, mp.host = pageList{}, host
-	}
+	mp.sel, mp.follow = "m:"+host, true
 }
 
-// machine is the machine the page shows: host's, else this one.
+// host is the machine of the row selected, "" for this one.
+func (mp *machinesPage) host() string {
+	kind, rest, ok := strings.Cut(mp.sel, ":")
+
+	switch {
+	case !ok: // Add Machine, Update pando
+		return mp.at
+	case kind == "p":
+		host, _ := proto.SplitHost(rest)
+
+		return host
+	}
+
+	return rest
+}
+
+// machine is the machine of the row selected, else this one.
 func (mp *machinesPage) machine(ms []machine) machine {
-	if i := slices.IndexFunc(ms, func(mc machine) bool { return mc.host == mp.host }); i >= 0 {
+	if i := slices.IndexFunc(ms, func(mc machine) bool { return mc.host == mp.host() }); i >= 0 {
 		return ms[i]
 	}
 
 	return ms[0]
 }
 
-// strip is the page's top: every machine, the one shown bold, × before one
-// not reached, and + add, over as many rows as they take.
-func (mp *machinesPage) strip(ms []machine, w int) []pgRow {
-	const gap = 3
+// loadEvery is how often the page on screen has the machines measured.
+const loadEvery = 5 * time.Second
 
-	var rows []pgRow
+// loadMsg is host.load's answer for host, measureMsg the time to ask again.
+type (
+	loadMsg struct {
+		host string
+		load proto.Load
+		err  error
+	}
+	measureMsg struct{}
+)
 
-	x := w
-
-	add := func(run func(*Model) tea.Cmd, segs ...seg) {
-		n := segsWidth(segs)
-		if x+n > w {
-			rows, x = append(rows, pgRow{left: []seg{sg(pgMargin, plain)}}), len(pgMargin)
-		}
-
-		r := &rows[len(rows)-1]
-		r.left = append(append(r.left, segs...), sg(blank(gap), plain))
-		r.hits = append(r.hits, pageHit{x0: x, x1: x + n, run: run})
-		x += n + gap
+// measure asks each machine reached how busy it is, while a group shows the
+// page. One that has not answered yet is not asked again.
+func (m *Model) measure() tea.Cmd {
+	if m.mp.measuring {
+		return nil
 	}
 
-	shown := mp.machine(ms).host
+	shown := false
+
+	m.eachGroup(func() { shown = shown || m.showsPage(pvMachines) })
+
+	if !shown {
+		return nil
+	}
+
+	m.mp.measuring = true
+	cmds := []tea.Cmd{tea.Tick(loadEvery, func(time.Time) tea.Msg { return measureMsg{} })}
+
+	for _, mc := range m.machines() {
+		if mc.h.State != "connected" || m.mp.asked[mc.host] {
+			continue
+		}
+
+		if m.mp.asked == nil {
+			m.mp.asked = map[string]bool{}
+		}
+
+		m.mp.asked[mc.host] = true
+
+		cmds = append(cmds, func() tea.Msg {
+			msg := loadMsg{host: mc.host}
+			msg.err = proto.Call("host.load", map[string]string{"name": mc.host}, &msg.load)
+
+			return msg
+		})
+	}
+
+	return tea.Batch(cmds...)
+}
+
+// onLoad takes a machine's answer, an error too: its row says why it has no
+// meters.
+func (mp *machinesPage) onLoad(msg loadMsg) {
+	delete(mp.asked, msg.host)
+
+	if mp.loads == nil {
+		mp.loads = map[string]loadMsg{}
+	}
+
+	mp.loads[msg.host] = msg
+}
+
+// unmeasured is why a machine reached has no meters.
+func unmeasured(msg loadMsg) string {
+	switch {
+	case !strings.Contains(msg.err.Error(), "unknown method"):
+		return msg.err.Error()
+	case msg.host == "":
+		return "the pando running is older and cannot measure · pando stop restarts it"
+	}
+
+	return "its pando is older and cannot measure · u updates it"
+}
+
+// The table's columns that keep their width; the three of the load share the
+// rest.
+const (
+	mcNameW  = 18
+	mcGap    = 3 // after a column of the load
+	mcCountW = 25
+)
+
+// mcCols are the widths of the table's columns that depend on the page's, 0
+// for one it has no room for.
+type mcCols struct{ about, load, value, counts int }
+
+// machineCols lays the table out in w cells. Without room it drops what a
+// machine runs, then has its load in percent, then drops the sessions.
+func machineCols(w int) mcCols {
+	c := mcCols{about: 26, value: 14, counts: mcCountW} // "linux/amd64 · v0.20.0", "1023.9 GB free"
+
+	fits := func() bool {
+		c.load = (w - len(rowMargin) - mcNameW - c.about - c.counts - 1) / 3
+
+		return c.load >= c.value+mcGap
+	}
+
+	if !fits() {
+		c.about = 0
+	}
+
+	if !fits() {
+		c.value = 4
+	}
+
+	if !fits() {
+		c.counts = 0
+		c.load = max((w-len(rowMargin)-mcNameW-1)/3, c.value+mcGap)
+	}
+
+	return c
+}
+
+// loadSegs are the columns of how busy a machine is, a meter each for its
+// processor, memory and disk, empty beside a – until it says.
+func (c mcCols) loadSegs(l proto.Load, measured bool) []seg {
+	const gb = 1 << 30
+
+	share := func(part, whole uint64) float64 { return float64(part) / float64(max(whole, 1)) * 100 }
+	figures := [...]struct {
+		pct   float64
+		value string
+	}{
+		{l.CPU, ""},
+		{share(l.MemUsed, l.MemTotal), fmt.Sprintf("%.0f / %.0f GB", float64(l.MemUsed)/gb, float64(l.MemTotal)/gb)},
+		{share(l.DiskTotal-l.DiskFree, l.DiskTotal), fileSize(int64(l.DiskFree)) + " free"},
+	}
+
+	var out []seg
+
+	for _, f := range figures {
+		value := f.value
+
+		switch {
+		case !measured:
+			value = "–"
+		case value == "" || strWidth(value) > c.value:
+			value = fmt.Sprintf("%.0f%%", f.pct)
+		}
+
+		out = append(out, limitMeter(c.load-c.value-mcGap, f.pct, nil, plain)...)
+		out = append(out, sg(pad(value, c.value, true), levelStyle(f.pct, plain)), sg(blank(mcGap), plain))
+	}
+
+	return out
+}
+
+// machineRow is mc in the table: its name, marked when its pando is behind,
+// what runs there, how busy it is and its sessions ss counted by state, or why
+// it is not reached.
+func (mp *machinesPage) machineRow(m *Model, mc machine, ss []*proto.Session, c mcCols, w int) pgRow {
+	mark, older := "", ""
+	if mc.h.Behind {
+		mark, older = " "+icUp.s(), " · an older pando: u updates it"
+	}
+
+	name := truncate(cmp.Or(mc.host, thisMachine), mcNameW-2-strWidth(mark), "…")
+	left := []seg{sg(rowMargin+name, bold), sg(pad(mark, mcNameW-strWidth(name), false), fg(pal.headerAccent))}
+
+	if mc.h.State != "connected" {
+		why := strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · ")
+
+		return pgRow{key: "m:" + mc.host, left: append(left, sg(truncate(why, max(w-segsWidth(left)-1, 0), "…"), dim)), tip: why + older}
+	}
+
+	system, version := cmp.Or(mc.h.System, "–"), cmp.Or(mc.h.Version, "–")
+	left = append(left, sg(pad(system+" · "+version, c.about, false), dim))
+
+	tip := system + " · pando " + version + older
+
+	if msg, answered := mp.loads[mc.host]; msg.err != nil {
+		why := unmeasured(msg)
+		tip += " · " + why
+		left = append(left, sg(pad(truncate(why, 3*c.load-mcGap, "…"), 3*c.load, false), dim))
+	} else {
+		left = append(left, c.loadSegs(msg.load, answered)...)
+	}
+
+	if c.counts > 0 {
+		left = append(left, m.stateCounts(ss)...)
+	}
+
+	return pgRow{key: "m:" + mc.host, left: left, tip: tip}
+}
+
+// rows are the table of the machines with Add Machine last, then the projects
+// of the one selected.
+func (mp *machinesPage) rows(m *Model, w int) []pgRow {
+	mp.at = mp.host()
+
+	by := m.sessionsByProject()
+	ms := m.machines()
+	c := machineCols(w)
+
+	head := blank(len(rowMargin)+mcNameW+c.about) + pad("CPU", c.load, false) + pad("Memory", c.load, false) + pad("Disk", c.load, false)
+	if c.counts > 0 {
+		head += "  Sessions"
+	}
+
+	rows := []pgRow{
+		{left: []seg{sg(head, dim)}},
+		{left: []seg{sg(" "+strings.Repeat(frameLine, max(w-2, 0)), fg(pal.panelBorder))}},
+	}
 
 	for _, mc := range ms {
-		var state seg
-
-		switch mc.h.State {
-		case "unreachable":
-			state = sg("× ", fg(pal.deleted))
-		case "connecting":
-			state = sg("… ", dim)
+		var ss []*proto.Session
+		for _, p := range m.machineProjects(mc, by) {
+			ss = append(ss, by[p]...)
 		}
 
-		add(func(*Model) tea.Cmd { mp.show(mc.host); return nil }, state, sg(cmp.Or(mc.host, thisMachine), ifElse(mc.host == shown, bold, dim)))
+		rows = append(rows, mp.machineRow(m, mc, ss, c, w))
 	}
 
-	add((*Model).addMachine, sg("+ add", dim))
+	rows = append(rows, pgRow{key: "add", left: []seg{sg(rowMargin+"+ Add Machine…", dim)}, act: (*Model).addMachine})
+
+	if names := m.behind(); len(names) > 0 {
+		rows = append(rows, pgRow{
+			key:  "update",
+			left: []seg{sg(rowMargin+icUp.s()+" Update pando on "+ifElse(len(names) == 1, names[0], plural(len(names), "machine"))+"…", fg(pal.headerAccent))},
+			tip:  "with an older pando: " + strings.Join(names, ", "),
+			act:  func(m *Model) tea.Cmd { return m.updateHosts(names...) },
+		})
+	}
+
+	rows = append(rows, pgRow{})
+	rows = append(rows, mp.projectRows(m, mp.machine(ms), by, w)...)
+
+	if !slices.Contains(keys(rows), mp.sel) { // its row is gone: it stays on its machine
+		mp.sel = "m:" + mp.at
+	}
 
 	return rows
 }
 
-// rows are the page's: the machines, then the one shown with its projects
-// and their sessions.
-func (mp *machinesPage) rows(m *Model, w int) []pgRow {
-	ms := m.machines()
-	mc := mp.machine(ms)
+// projectRows are mc's projects under a heading: those with a session awake,
+// then a caption that counts the rest and unfolds them.
+func (mp *machinesPage) projectRows(m *Model, mc machine, by map[string][]*proto.Session, w int) []pgRow {
+	head := truncate(" Projects on "+cmp.Or(mc.host, thisMachine), max(w-2, 0), "…") + " "
+	rows := []pgRow{{left: []seg{sg(head, dim), sg(strings.Repeat(frameLine, max(w-strWidth(head)-1, 0)), fg(pal.panelBorder))}}}
 
-	meta := []string{cmp.Or(mc.h.System, "–"), "pando " + cmp.Or(mc.h.Version, "–")}
-	if mc.h.Home != "" {
-		meta = append(meta, mc.h.Home)
+	action := func(key, label string, act func(*Model) tea.Cmd) {
+		rows = append(rows, pgRow{key: key + mc.host, left: []seg{sg(rowMargin+label, plain)}, act: act})
 	}
 
-	if mc.h.State == "connected" {
-		meta = append(meta, machineState(mc))
+	switch {
+	case mc.h.Old:
+		action("r:", "Update pando…", func(m *Model) tea.Cmd { return m.updateHosts(mc.host) })
+	case mc.h.State != "connected":
+		action("r:", "Reconnect", func(*Model) tea.Cmd { return reconnectHost(mc.host) })
 	}
 
-	rows := append(mp.strip(ms, w), pgRow{left: []seg{sg(pgMargin+truncate(strings.Join(meta, " · "), max(w-4, 1), "…"), dim)}})
-
-	if mc.h.State != "connected" {
-		why := truncate(strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · "), max(w-4, 1), "…")
-		rows = append(rows, pgRow{left: []seg{sg(pgMargin+why, ifElse(mc.h.State == "unreachable", fg(pal.deleted), dim))}})
+	projects := m.machineProjects(mc, by)
+	if len(projects) == 0 && mc.host != "" && mc.h.State == "connected" {
+		action("a:", "+ Add Project…", func(m *Model) tea.Cmd { return m.addProjectOn(mc.host) })
 	}
 
-	return append(append(rows, pgRow{}), mp.projects(m, mc, w)...)
+	var folded []pgRow
+
+	for _, p := range projects {
+		row := m.projectRow(p, by[p], w)
+
+		if slices.ContainsFunc(by[p], func(s *proto.Session) bool { return !dozing(s) }) {
+			rows = append(rows, row)
+		} else {
+			folded = append(folded, row)
+		}
+	}
+
+	if len(folded) == 0 {
+		return rows
+	}
+
+	rows = append(rows, pgRow{
+		key:  "f:" + mc.host,
+		left: []seg{sg(rowMargin+plural(len(folded), "more project"), dim)},
+		act: func(*Model) tea.Cmd {
+			mp.unfolded = !mp.unfolded
+
+			return nil
+		},
+	})
+
+	if mp.unfolded {
+		rows = append(rows, folded...)
+	}
+
+	return rows
+}
+
+// projectRow is project path with its sessions ss counted by state beside its
+// name, then the directory it is in when there is room.
+func (m *Model) projectRow(path string, ss []*proto.Session, w int) pgRow {
+	host, rest := proto.SplitHost(path)
+
+	dir := filepath.Dir(rest)
+	if home := m.homeOf(host); home != "" && (dir == home || strings.HasPrefix(dir, home+"/")) {
+		dir = "~" + strings.TrimPrefix(dir, home)
+	}
+
+	nameW := max(min(w-len(rowMargin)-mcCountW, 28), 3)
+	name := truncate(filepath.Base(rest), nameW-2, "…")
+	left := []seg{sg(rowMargin+pad(name, nameW, false), ifElse(len(ss) > 0, plain, dim))}
+	left = append(left, m.stateCounts(ss)...)
+
+	if room := w - segsWidth(left) - mcGap - 1; room > 8 {
+		left = append(left, sg(blank(mcGap)+truncate(dir, room, "…"), dim))
+	}
+
+	return pgRow{
+		key:  "p:" + path,
+		left: left,
+		act: func(m *Model) tea.Cmd {
+			if path == m.ws { // under the page already
+				return m.closePage()
+			}
+
+			return tea.Batch(m.switchWorkspace(path), m.refreshGit(), m.fetchScreen())
+		},
+	}
+}
+
+// stateCounts are how many of ss wait on the user, work, idle and sleep, a
+// column each; the first with the symbol of the one that waits hardest.
+func (m *Model) stateCounts(ss []*proto.Session) []seg {
+	cols := [...]struct {
+		n int
+		s *proto.Session // whose symbol the column has
+	}{{}, {}, {s: &proto.Session{}}, {s: &proto.Session{Status: "asleep"}}}
+
+	for _, s := range ss {
+		i := 2
+
+		switch {
+		case dozing(s):
+			i = 3
+		case waitRank(s) < 0:
+			i = 0
+		case s.Status == "running":
+			i = 1
+		}
+
+		if i < 2 && (cols[i].n == 0 || waitRank(s) < waitRank(cols[i].s)) {
+			cols[i].s = s
+		}
+
+		cols[i].n++
+	}
+
+	var out []seg
+
+	for i := range cols {
+		c := &cols[i]
+		if c.n == 0 {
+			out = append(out, sg(blank(6), plain))
+			continue
+		}
+
+		g, tone := m.stateGlyph(*c.s)
+
+		st := fg(tone)
+		if i == 2 {
+			st = plain
+		}
+
+		out = append(out, sg("  "+g+pad(strconv.Itoa(c.n), 2, false), st))
+	}
+
+	return append(out, sg(" ", plain))
 }
 
 // machineProjects are mc's projects, the busy ones first.
@@ -580,79 +909,6 @@ func (m *Model) sessionsByProject() map[string][]*proto.Session {
 	return by
 }
 
-// projects are mc's projects, the busy ones first, each with its sessions
-// under it, and Add Project on a host.
-func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
-	by := m.sessionsByProject()
-	projects := m.machineProjects(mc, by)
-	rows := make([]pgRow, 0, 2*len(projects)+len(mc.ss)+2)
-
-	for _, p := range projects {
-		path := p
-		_, rest := proto.SplitHost(p)
-
-		short := rest
-		if home := m.homeOf(mc.host); home != "" && strings.HasPrefix(rest, home+"/") {
-			short = "~" + strings.TrimPrefix(rest, home)
-		}
-
-		ss := by[path]
-		rows = append(rows, pgRow{
-			key:   "p:" + path,
-			left:  []seg{sg(pgMargin+pad(truncate(filepath.Base(rest), 16, "…"), 18, false), bold), sg(truncate(short, max(w-2-18-12, 10), "…"), dim)},
-			right: []seg{sg(strconv.Itoa(len(ss))+" ", dim)},
-			act: func(m *Model) tea.Cmd {
-				if path == m.ws { // under the page already
-					return m.closePage()
-				}
-
-				return tea.Batch(m.switchWorkspace(path), m.refreshGit(), m.fetchScreen())
-			},
-		})
-
-		for _, s := range ss {
-			g, c := m.stateGlyph(*s)
-			word := m.sessionWord(s)
-
-			if tint, _ := sessionTint(*s); tint != 0 {
-				word.st = fg(c)
-			}
-
-			name := sessionName(*s)
-			if room := max(w-24, 10); strWidth(name) > room { // every session's, listed or not: few are cut
-				name = truncate(name, room, "…")
-			}
-
-			rows = append(rows, pgRow{
-				key:   "s:" + s.ID,
-				left:  []seg{sg(pgMargin+"  ", plain), sg(g, fg(c)), sg(name, ifElse(dozing(s), dim, plain))},
-				right: []seg{word, sg(" ", plain)},
-				act:   func(m *Model) tea.Cmd { return m.switchSession(s.ID) },
-			})
-		}
-
-		if len(ss) > 0 {
-			rows = append(rows, pgRow{})
-		}
-	}
-
-	if mc.host == "" || mc.h.State != "connected" {
-		return rows
-	}
-
-	if len(projects) == 0 {
-		rows = append(rows, pgRow{left: []seg{sg(pgMargin+"none yet: a session moved or started there makes one", dim)}})
-	}
-
-	host := mc.host
-
-	return append(rows, pgRow{
-		key:  "add",
-		left: []seg{sg(pgMargin+"+ Add Project…", dim)},
-		act:  func(m *Model) tea.Cmd { return m.addProjectOn(host) },
-	})
-}
-
 // moreItems are what the page's menu offers for mc, those that apply now.
 func (m *Model) moreItems(mc machine) []item {
 	host := mc.host
@@ -661,7 +917,8 @@ func (m *Model) moreItems(mc machine) []item {
 		on bool
 	}{
 		{item{label: "New Session…", hint: "n", run: func(m *Model) tea.Cmd { return m.newSessionFromPage(host) }}, mc.h.State == "connected"},
-		{item{label: "Update pando", hint: "u", run: func(m *Model) tea.Cmd { return m.updateHost(host) }}, updatable(mc)},
+		{item{label: "Add Project…", run: func(m *Model) tea.Cmd { return m.addProjectOn(host) }}, host != "" && mc.h.State == "connected"},
+		{item{label: "Update pando", hint: "u", run: func(m *Model) tea.Cmd { return m.updateHosts(host) }}, updatable(mc)},
 		{item{label: "Reconnect", hint: "r", run: func(*Model) tea.Cmd { return reconnectHost(host) }}, host != ""},
 		{item{label: "Remove…", hint: "del", run: func(m *Model) tea.Cmd { return m.removeHost(host) }}, host != ""},
 	}
@@ -677,7 +934,7 @@ func (m *Model) moreItems(mc machine) []item {
 	return out
 }
 
-// more opens the menu of the machine shown at cell x, y of the page.
+// more opens the menu of the machine selected at cell x, y of the page.
 func (mp *machinesPage) more(m *Model, x, y int) tea.Cmd {
 	if items := m.moreItems(mp.machine(m.machines())); len(items) > 0 {
 		m.modal = newMenu("", m.mainX()+x, m.mainY()+y, items...)
@@ -686,17 +943,11 @@ func (mp *machinesPage) more(m *Model, x, y int) tea.Cmd {
 	return nil
 }
 
-// pgMargin is left of a page's rows.
-const pgMargin = "  "
-
-// pgMaxW is as wide as the page's content gets, as Settings' rows: on a wide
-// editor a row's counts stay near its names.
-const pgMaxW = 96
+// rowMargin is left of the page's rows, under what its headings start with.
+const rowMargin = "   "
 
 func (mp *machinesPage) body(m *Model, w, h int) []string {
-	cw := min(w, pgMaxW)
-
-	return mp.draw(m, mp.rows(m, cw), w, cw, h)
+	return mp.draw(m, mp.rows(m, w), w, w, h)
 }
 
 func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
@@ -715,9 +966,24 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "right", "l":
 		mp.show(ms[(at+1)%len(ms)].host)
 	case "m", ".":
-		return mp.more(m, len(pgMargin), 3) // under its name and what it runs
+		y := 0
+		if i := slices.IndexFunc(mp.hits, func(h pageHit) bool { return h.key == mp.sel }); i >= 0 {
+			y = mp.hits[i].y + 1
+		}
+
+		return mp.more(m, len(rowMargin), y)
+
 	case "enter", "space":
+		if strings.HasPrefix(mp.sel, "m:") { // on to what is under the table
+			ks := keys(rows)
+			table := max(slices.Index(ks, "add"), slices.Index(ks, "update")) // its last row
+			mp.sel, mp.follow = ks[min(table+1, len(ks)-1)], true
+
+			return nil
+		}
+
 		return mp.act(m, rows)
+
 	case "a":
 		return m.addMachine()
 	case "n":
@@ -727,7 +993,7 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "u":
 		if updatable(mc) {
-			return m.updateHost(mc.host)
+			return m.updateHosts(mc.host)
 		}
 
 	case "r", "ctrl+r":
@@ -749,8 +1015,8 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// mouse is a click on a machine, which shows it, or on a row, which does its
-// ⏎ as in Sessions; a right click opens the menu of either.
+// mouse is a click on a row, which selects a machine and does the ⏎ of any
+// other; a right click opens the menu of its machine.
 func (mp *machinesPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	c, menu := msg.(tea.MouseClickMsg)
 	if menu = menu && c.Button == tea.MouseRight; menu {
@@ -758,13 +1024,7 @@ func (mp *machinesPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		msg = c
 	}
 
-	run, onRow := mp.press(m, msg, x, y)
-
-	if run != nil {
-		if cmd := run(m); !menu || m.modal != nil { // + add has opened a box of its own
-			return cmd
-		}
-	}
+	_, onRow := mp.press(m, msg, x, y)
 
 	switch {
 	case menu:

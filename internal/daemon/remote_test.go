@@ -163,7 +163,8 @@ func TestLingerCheck(t *testing.T) {
 	}{
 		{"no", "/run/user/1000", "", false},
 		{"yes", "/run/user/1000", "", true},
-		{"no", "", "", true},
+		{"no", "", "", false}, // an ssh without PAM: the directory is the same
+		{"yes", "", "", true},
 		{"no", "/run/user/1000", "/srv/pando", true},
 	} {
 		mustWrite(t, filepath.Join(bin, "loginctl"), "#!/bin/sh\necho Linger="+c.linger+"\n")
@@ -629,6 +630,95 @@ sending:
 
 	if _, err := exec.Command("git", "-C", wtB, "rev-parse", "-q", "--verify", leftRef).Output(); err == nil {
 		t.Fatal("the worktree copied from is marked as left")
+	}
+}
+
+// droppedLink is localLink whose connection a test ends.
+type droppedLink struct {
+	localLink
+	drop chan func()
+}
+
+func (l droppedLink) open(ctx context.Context, host, sock string) (proto.Ping, <-chan struct{}, func(), error) {
+	p, done, closing, err := l.localLink.open(ctx, host, sock)
+	if err == nil {
+		l.drop <- closing
+	}
+
+	return p, done, closing, err
+}
+
+// TestUpdatingHostConnects: a host whose daemon an update stops is connecting,
+// not unreachable: its connection had to end.
+func TestUpdatingHostConnects(t *testing.T) {
+	a, _, sock, homeB := twoMachines(t)
+
+	setHosts := func(hosts ...string) {
+		a.mu.Lock()
+		a.state.Settings.Hosts = hosts
+		a.mu.Unlock()
+		a.syncHosts()
+	}
+
+	setHosts()
+
+	drop := make(chan func(), 10)
+	a.link = droppedLink{localLink{sock: sock, home: homeB}, drop}
+
+	setHosts("box")
+
+	host := func() proto.Host { return a.hostList()[0] }
+
+	for _, updating := range []bool{true, false} {
+		waitFor(t, "box to be reached", func() bool { return host().State == "connected" })
+
+		a.hostsMu.Lock()
+		a.hosts["box"].updating = updating
+		a.hostsMu.Unlock()
+
+		(<-drop)()
+		waitFor(t, "the connection to end", func() bool { return host().State != "connected" })
+
+		if h := host(); (h.State == "connecting") != updating || (h.Error == "") != updating {
+			t.Fatalf("updating %v: box is %s %q", updating, h.State, h.Error)
+		}
+	}
+}
+
+// TestHostAccounts: host.list names the profiles of a host's agents, as its
+// daemon measures them again.
+func TestHostAccounts(t *testing.T) {
+	_, b, _, _ := twoMachines(t)
+
+	b.mu.Lock()
+	b.usage.Accounts = []proto.Account{{Agent: "claude", Name: "default"}, {Agent: "claude", Name: "work", Env: []string{"CLAUDE_CONFIG_DIR=/w"}}}
+	b.mu.Unlock()
+	b.broadcast(proto.Event{Kind: "usage"})
+
+	waitFor(t, "box's profiles to be listed here", func() bool {
+		var hs []proto.Host
+		call(t, "host.list", nil, &hs)
+
+		return len(hs) == 1 && len(hs[0].Accounts) == 2 && hs[0].Accounts[1].Name == "work"
+	})
+}
+
+// TestHostLoad: host.load measures this machine, and asks a host's daemon for
+// its own.
+func TestHostLoad(t *testing.T) {
+	twoMachines(t)
+
+	for _, name := range []string{"", "box"} {
+		var l proto.Load
+		call(t, "host.load", map[string]string{"name": name}, &l)
+
+		if l.CPU < 0 || l.CPU > 100 || l.MemUsed == 0 || l.MemUsed > l.MemTotal || l.DiskTotal == 0 || l.DiskFree > l.DiskTotal {
+			t.Fatalf("host %q is loaded %+v", name, l)
+		}
+	}
+
+	if err := proto.Call("host.load", map[string]string{"name": "nowhere"}, nil); err == nil {
+		t.Fatal("a machine that is no host was measured")
 	}
 }
 

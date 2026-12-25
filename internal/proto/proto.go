@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -651,12 +652,21 @@ func Dir() string {
 	return InstanceDir(Instance())
 }
 
+// runUser is where logind keeps each user's runtime directory.
+var runUser = "/run/user"
+
 // InstanceDir is the runtime directory of instance name, "" for the default
-// one; a named one lives inside the default's.
+// one; a named one lives inside the default's. Without XDG_RUNTIME_DIR, which
+// an ssh that skips PAM (Tailscale's) does not set, it is still the user's
+// own when there is one: the daemon a terminal there finds.
 func InstanceDir(name string) string {
 	d := filepath.Join(os.TempDir(), fmt.Sprintf("pando-%d", os.Getuid()))
+	own := filepath.Join(runUser, strconv.Itoa(os.Getuid()))
+
 	if x := os.Getenv("XDG_RUNTIME_DIR"); x != "" {
 		d = filepath.Join(x, "pando")
+	} else if _, err := os.Stat(own); err == nil {
+		d = filepath.Join(own, "pando")
 	}
 
 	if name == "" {

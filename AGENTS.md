@@ -22,8 +22,8 @@ make demo               # re-record docs/demo/*.gif with vhs v2 (needs claude, g
 `make test` on macOS too.
 
 Go 1.26, stdlib + charm (bubbletea v2, lipgloss v2, cvt), goldmark, chroma,
-BurntSushi/toml, creack/pty (ConPTY through x/sys on Windows). No cgo, no
-libgit2: git is shelled out.
+BurntSushi/toml, creack/pty (ConPTY through x/sys on Windows), gopsutil (a
+machine's load). No cgo, no libgit2: git is shelled out.
 
 ## Layout
 

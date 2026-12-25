@@ -14,9 +14,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/shirou/gopsutil/v4/cpu"
+	"github.com/shirou/gopsutil/v4/disk"
+	"github.com/shirou/gopsutil/v4/mem"
 
 	"github.com/xseman/pando/internal/proto"
 	"github.com/xseman/pando/internal/update"
@@ -184,11 +189,69 @@ cat >"$p.new" && chmod 755 "$p.new" && mv "$p.new" "$p"`)
 		return err
 	}
 
-	if _, err := stdout(d.link.shell(name, `pando stop`)); err != nil {
+	// The daemon followed, wherever the new pando would look for one: left
+	// running, it would run every session beside the new daemon's.
+	d.hostsMu.Lock()
+	dir := r.dir
+	r.updating = true
+	d.hostsMu.Unlock()
+
+	// ssh exits 255 when its connection ends, and the one these commands share
+	// ends with the daemon it follows. A host really out of reach shows so when
+	// it is connected to again.
+	stop := d.link.shell(name, `[ -z "$1" ] || export PANDO_RUNTIME_DIR="$1"; pando stop`, dir)
+	if _, err := stdout(stop); err != nil && stop.ProcessState.ExitCode() != 255 {
 		return fmt.Errorf("stopping pando on %s: %w", name, err)
 	}
 
 	return d.hostReconnect(name)
+}
+
+// behind is whether hostUpdate has a newer pando for r: this one where both
+// run one system, else the newest release, latest when a check found one.
+// Two builds of their own say no version, so there another one counts as
+// older. One not reached is behind only when refused for its age.
+func (r *remote) behind(latest string) bool {
+	switch {
+	case r.old:
+		return true
+	case r.state != "connected":
+		return false
+	case r.version == "": // older than the field
+		return true
+	case r.system != runtime.GOOS+"/"+runtime.GOARCH:
+		newest := update.Version
+		if update.Compare(latest, newest) > 0 {
+			newest = latest
+		}
+
+		return r.version != update.Dev && update.Compare(r.version, newest) < 0
+
+	case update.Version != update.Dev:
+		return update.Compare(r.version, update.Version) < 0
+	}
+
+	return r.version != update.Dev || !sameSize(r.build)
+}
+
+// sameSize is whether build, a proto.BuildID, is as large as the pando
+// sendPando copies.
+// ponytail: a copy keeps the size and not the time, and two builds of one
+// size pass as the same; compare hashes once BuildID is one.
+func sameSize(build string) bool {
+	exe, err := executable()
+	if err != nil {
+		return true // nothing to send either
+	}
+
+	st, err := os.Stat(exe)
+	if err != nil {
+		return true
+	}
+
+	size, _, _ := strings.Cut(build, "-")
+
+	return size == strconv.FormatInt(st.Size(), 10)
 }
 
 // hostRemove is host.remove: name leaves hosts. Its sessions run on there.
@@ -238,6 +301,67 @@ func (d *Daemon) hostReconnect(name string) error {
 	}
 
 	return nil
+}
+
+// loadSample is how long host.load watches the processor: its share is what
+// ran between two readings of its counters.
+const loadSample = 500 * time.Millisecond
+
+// hostLoad is host.load: how busy host name is, as its own daemon says, or
+// with no name this machine.
+func (d *Daemon) hostLoad(name string) (proto.Load, error) {
+	if name == "" {
+		return measureLoad()
+	}
+
+	d.hostsMu.Lock()
+	r := d.hosts[name]
+	d.hostsMu.Unlock()
+
+	if r == nil {
+		return proto.Load{}, fmt.Errorf("%s is not one of hosts", name)
+	}
+
+	var l proto.Load
+
+	err := proto.CallAt(r.sock, "host.load", map[string]string{"name": ""}, &l)
+
+	return l, err
+}
+
+// measureLoad reads this machine's processor, memory and disk.
+func measureLoad() (proto.Load, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	busy, err := cpu.Percent(loadSample, false)
+	if err == nil && len(busy) == 0 { // a panic here would take every session with the daemon
+		err = errors.New("the processor's counters cannot be read")
+	}
+
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	memory, err := mem.VirtualMemory()
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	volume, err := disk.Usage(home)
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	return proto.Load{
+		CPU:       busy[0],
+		MemUsed:   memory.Total - memory.Available,
+		MemTotal:  memory.Total,
+		DiskFree:  volume.Free,
+		DiskTotal: volume.Total,
+	}, nil
 }
 
 // hostFind is host.find: the machines Tailscale and ~/.ssh/config know that

@@ -151,7 +151,7 @@ line takes an older message, `↓` on the bottom line a newer one.
 |          | `r` `ctrl+r`               | ask for the limits again                                             |
 |          | `a`                        | switch automatically                                                 |
 | Machines | `←` `→`                    | the other machines                                                   |
-|          | `⏎`, `n`                   | switch to the project or session, new session there                  |
+|          | `⏎`, `n`                   | go to the machine's projects or the project, new session there       |
 |          | `m` `.`, `u`               | its other commands, update pando                                     |
 |          | `r` `ctrl+r`               | reconnect                                                            |
 |          | `a`, `del` `x`             | add, remove a machine                                                |

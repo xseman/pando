@@ -69,9 +69,22 @@ func TestDir(t *testing.T) {
 		t.Setenv("XDG_RUNTIME_DIR", "")
 		t.Setenv("PANDO_INSTANCE", "")
 
-		want := filepath.Join(os.TempDir(), "pando-"+strconv.Itoa(os.Getuid()))
-		if got := Dir(); got != want {
+		defer func(d string) { runUser = d }(runUser)
+
+		runUser = t.TempDir()
+
+		uid := strconv.Itoa(os.Getuid())
+		if got, want := Dir(), filepath.Join(os.TempDir(), "pando-"+uid); got != want {
 			t.Fatalf("Dir: got %q, want %q", got, want)
+		}
+
+		// An ssh without PAM names no runtime directory, but the user has one.
+		if err := os.Mkdir(filepath.Join(runUser, uid), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := Dir(), filepath.Join(runUser, uid, "pando"); got != want {
+			t.Fatalf("Dir beside logind's: got %q, want %q", got, want)
 		}
 	})
 }

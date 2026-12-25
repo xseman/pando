@@ -520,14 +520,26 @@ state in the model as there is one of each.
 
 ## Machines
 
-`machines.go`. A [page](#pages) (`pvMachines`), at most `pgMaxW` (96) wide,
-_This Machine_ first.
+`machines.go`. A [page](#pages) (`pvMachines`): a table of the machines, _This
+Machine_ first, over the projects of the one selected.
 
-- **The strip on top** (`strip`) has every machine by name, `×` before one out
-  of reach and `…` before one connecting, then `+ add`.
-- **The machine shown:** its system, pando version, a host's home and its
-  sessions, then its projects, the busiest first (`machineProjects`). One not
-  reached says why over them (`reason`), and `r` reconnects it.
+- **A machine's row** (`machineRow`) has its system and pando version, its load
+  and its sessions counted by state (`stateCounts`), or why it is not reached
+  (`reason`). In a narrow group `machineCols` drops the system, has the load in
+  percent, then drops the sessions; the row's tip has what was cut.
+- **The projects** (`projectRows`) with a session awake come first, the busiest
+  on top (`machineProjects`); the rest are behind a caption that counts them, as
+  in Sessions.
+- **The keys act on the machine of the selected row**, which the row's key names
+  (`host`); Add Machine keeps the one before it. When the row goes, the
+  selection moves to its machine.
+- **The load** is `host.load`, asked per machine every `loadEvery` (5 s) while a
+  group shows the page (`measure`), never twice at once of one machine. The
+  meters stand empty until the first answer, so nothing moves when it comes; an
+  error, as from a daemon older than the method, is said in their place
+  (`unmeasured`).
+- **One behind** (`proto.Host.Behind`) has `↑` after its name, and a row under Add
+  Machine updates all of them at once (`updateHosts`).
 - **Adding** (`addMachine`) picks from `host.find`'s machines, or takes what is
   typed as it is. One with no pando (`proto.NoPando`) asks to _Install and Add_
   (`onAdded`).

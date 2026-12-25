@@ -263,6 +263,8 @@ pando session profile reviewer default --send 'Continue where you stopped.'
   `usage.get` calls NAME (`default` is the agent's own): the agent ends and
   resumes the same conversation there. That interrupts what it was doing, so
   move one that is `idle`. One asleep stays asleep and wakes in the new profile.
+- **On a host** NAME is one of that machine's own profiles: `pando host ls`
+  lists them in its `accounts`.
 - **Refused**, with nothing moved: a name the agent has none of, a profile whose
   `note` is `signed out`.
 - **Returns** once the agent is back at its prompt, or `blocked` on claude's
@@ -372,8 +374,9 @@ session as it was.
 
 | Command                  | Does                                                                                                                                                              |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pando host ls`          | says which hosts are reached                                                                                                                                      |
+| `pando host ls`          | says which hosts are reached, `behind` for one with an older pando than `update` brings                                                                           |
 | `pando host find`        | lists machines from Tailscale and `~/.ssh/config` that are no hosts yet, with their pando's `version`: `none` without one, left out when ssh did not answer at once |
+| `pando host load [NAME]` | says how busy the host is, or this machine: `cpu` in percent, memory and disk in bytes; to pick where a session has room                                            |
 | `pando host add NAME`    | makes one a host; `--install` puts this pando there when it has none (this release, on another system)                                                            |
 | `pando host update NAME` | brings its pando up to this one and restarts it, its sessions with it                                                                                             |
 
