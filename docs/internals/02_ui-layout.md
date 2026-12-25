@@ -316,6 +316,11 @@ Model.mouse
   is drawn once (`baseFrame`, `baseKey`) and a motion draws only what lies over
   it. Under a modal keys do the same, unless one may change the frame, as a
   theme's preview does (`modal.still`). Any other message draws it anew.
+- **A changed terminal:** a message that changed one terminal's text puts its
+  rows and cursor into the last frame (`frameChange`, `patchFrame`), one that
+  changed nothing gives that frame again. A handler that sets `Model.did` below
+  `everything` vouches for it; `TestFrameTerminals` holds such frames to whole
+  ones.
 - **Tips:** what the pointer rests on for `tipDelay` (500 ms) says the rest of
   itself in a box (`Model.tip`): a button its name and key, a cut name the
   whole. It goes after `tipLinger` (3 s), because terminals send no event for a
