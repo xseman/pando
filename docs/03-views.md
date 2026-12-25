@@ -143,11 +143,11 @@ than `plainTerms` — shell, terminal, browser — or running one in its shell,
 it (`endTerm`). The API still lists every session.
 
 ```text
- bakery-web                    ⌂ main    a project (headRow): bold with a session awake, its checkout's branch
+ bakery-web                    ⌂ feat    a project (headRow): bold with a session awake, its checkout's branch unless main or master
    ⠋ cart_badge               running    a session (sessRow): glyph, name, its state in a word or since when
      ↪ Explore · Trace tabs              a subagent it runs (agSub): ↑↓ walk past it, a click is its session's
      ∞ */5 * * * * · Check CI            a recurring job its agent set up (agSub, job)
-   ◌ order_history   rocket       13h    the profile it runs in, unless its agent's default (profileOf)
+   ○ order_history   rocket       13h    the profile it runs in, unless its agent's default or it is asleep (profileOf)
    ⎇ fix/slow-search                     a linked worktree, after the checkout's sessions
      ◌ slow_search                 4d
      ⎇ fix/slow-tests                    a worktree made from it (nested)
@@ -264,6 +264,11 @@ dimmed; `bypass` is left out.
   `"steady"` drops the pulse, `"off"` the tint and the plate.
 - The session on screen has its glyph and name on a plate in the accent
   (`button_bg`, `button_fg`), so it stands out next to the status plates.
+- The row under the pointer has one button (`buttonSeg`), nothing else moving:
+  a session's profile, asleep or not, opens _Move to Profile…_ where it can move
+  (`canMove`), its icon alone where the name needs the room; a project's pin
+  pins or unpins it. A pinned project at rest shows its pin before a branch
+  other than main or master, or a folded one's count.
 - `sounds = true` plays the desktop's sound for sessions out of view
   (`cueFile`), with no player for it the terminal's bell.
 - A restart brings each session's agent back

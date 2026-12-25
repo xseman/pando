@@ -455,7 +455,7 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 	}
 
 	name := " " + filepath.Base(m.ws) + " "
-	if head, asks, idle := row(0), row(1), row(2); !strings.HasPrefix(head, name) || !strings.HasSuffix(head, " ⌂ main") ||
+	if head, asks, idle := row(0), row(1), row(2); !strings.HasPrefix(head+" ", name) || strings.Contains(head, "main") ||
 		!strings.HasPrefix(asks, "   × claude ") || !strings.HasSuffix(asks, " input") || !strings.HasPrefix(idle, "   ○ codex ") {
 		t.Fatalf("the project with its only checkout, its sessions under it: %q %q %q", head, asks, idle)
 	}
@@ -3184,7 +3184,7 @@ func TestSpacesCloseOrDelete(t *testing.T) {
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	for _, want := range []string{" ⌂ main ", "   ⑂ feat "} {
+	for _, want := range []string{" " + filepath.Base(m.ws) + " ", "   ⑂ feat "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("Spaces lacks %q:\n%s", want, out)
 		}

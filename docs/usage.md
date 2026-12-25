@@ -31,7 +31,9 @@ app               ⌂ main    project: pando ~/code/app, or `a` in Sessions
 
 A click or `⏎` on a project opens its own checkout, on a session the session;
 `←` `→` fold a project. A worktree made from another one hangs under it, after
-its sessions. The session on screen has its name on a plate.
+its sessions. The session on screen has its name on a plate. The row under the
+pointer has a button at its right: a session's profile moves it to another one,
+a project's pin keeps it on top.
 
 What waits for you comes first, a project, a worktree and a session alike:
 blocked, stopped at a limit, ended with an error, done, then flagged. After
@@ -461,8 +463,9 @@ asked for: opening Usage, `r`, the 15-minute check, or a change of
 `profile_switch` or `profile_switch_at`.
 
 A session's row in Sessions names its profile when that is not the agent's
-default; the tip of every session names it, and the terminal's title does when it is not the default.
-A column too narrow for both leaves the profile out.
+default and the session is not asleep; the tip of every session names it, and the
+terminal's title does when it is not the default. A column too narrow for both
+leaves the profile out.
 
 _Move to Profile…_ in a session's menu moves a running claude session: the
 agent ends and continues the same conversation under the other profile, whose

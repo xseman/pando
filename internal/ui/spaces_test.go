@@ -864,7 +864,8 @@ func TestSessionsFilter(t *testing.T) {
 }
 
 // TestSpacesPinProject: p pins the selected project, which stays in the tree,
-// on top and open, its heading marked at the right end, and p again unpins it.
+// on top and open, its heading marked before a branch that is not the main
+// one, and p again unpins it.
 func TestSpacesPinProject(t *testing.T) {
 	m := testModel(t)
 	other := addProject(t, m, "main", "o1")
@@ -882,7 +883,7 @@ func TestSpacesPinProject(t *testing.T) {
 		return ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[m.ag.l.sel])
 	}
 
-	if l := heading(); !strings.HasSuffix(l, " ⌂ main ") || strings.Contains(l, "⊙") {
+	if l := heading(); strings.Contains(l, "main") || strings.Contains(l, "⊙") {
 		t.Fatalf("an unpinned heading shows no pin: %q", l)
 	}
 
@@ -896,7 +897,14 @@ func TestSpacesPinProject(t *testing.T) {
 		t.Fatalf("the project pinned is on top: %q", m.ag.topProjects(m))
 	}
 
-	if l := heading(); !strings.HasSuffix(l, " ⊙ main ") {
+	if l := heading(); strings.TrimSpace(l) != filepath.Base(other) {
+		t.Fatalf("on main a pinned heading at rest is its name alone: %q", l)
+	}
+
+	i := slices.IndexFunc(m.wss, func(w proto.Workspace) bool { return w.Path == other })
+	m.wss[i].Branch = "feat"
+
+	if l := heading(); !strings.HasSuffix(l, " ⊙ feat ") {
 		t.Fatalf("the pin takes the home's place before the branch: %q", l)
 	}
 

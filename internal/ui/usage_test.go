@@ -492,6 +492,87 @@ func TestUsageTickTip(t *testing.T) {
 	}
 }
 
+// TestRowButtons: the row under the pointer has a button, the profile a session
+// runs in and a project's pin. At rest there is none, a session asleep keeps its
+// profile to itself, and nothing else on the row moves.
+func TestRowButtons(t *testing.T) {
+	m := usageModel(t)
+	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}}
+	m.side, m.st.Width = viewAgents, 47
+
+	s := &m.sessions[0]
+	s.Conversation, s.Program, s.Name = &proto.Conversation{Agent: "claude", ID: "c1", Env: workEnv}, "claude", "mine"
+	s.Env, m.profileOn = append(s.Env, workEnv...), nil
+	id := s.ID
+
+	at := func(kind int) int {
+		return slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == kind })
+	}
+	y := func(kind int) int { return m.bodyTop(viewAgents) + at(kind) }
+	line := func(kind int) string {
+		rc := m.sideRect()
+		return ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y(kind)], rc.x, rc.x+rc.w)
+	}
+	column := func(l, word string) int { return ansi.StringWidth(l[:max(strings.LastIndex(l, word), 0)]) }
+
+	off := func() { m.Update(tea.MouseMotionMsg{X: m.w - 5, Y: 10}) }
+	over := func(kind int, word string) int { // the pointer on word in kind's row
+		m.Update(tea.MouseMotionMsg{X: 3, Y: y(kind)})
+		x := m.sideRect().x + column(line(kind), word)
+		m.Update(tea.MouseMotionMsg{X: x, Y: y(kind)})
+		line(kind)
+
+		return x
+	}
+
+	off()
+
+	rest := line(agSession)
+	if strings.Contains(rest, "⇆") || !strings.Contains(rest, " work ") || strings.Contains(line(agProject), "○") {
+		t.Fatalf("at rest there is no button: %q, %q", rest, line(agProject))
+	}
+
+	x := over(agSession, "work")
+	if l := line(agSession); column(l, "work") != column(rest, "work") || column(l, "idle") != column(rest, "idle") || !strings.Contains(l, "⇆ work") || m.tip != "Move to Profile…" {
+		t.Fatalf("the button stands where the profile does: %q, then %q, tip %q", rest, l, m.tip)
+	}
+
+	click(m, x, y(agSession), tea.MouseLeft)
+
+	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" {
+		t.Fatalf("a click opens the profiles: %+v", m.modal)
+	}
+
+	m.modal = nil
+	s = m.session(id)
+	s.Status = "asleep"
+
+	off()
+
+	if l := line(agSession); strings.Contains(l, "work") {
+		t.Fatalf("a session asleep says its profile: %q", l)
+	}
+
+	x = over(agProject, "○")
+	if !strings.HasPrefix(m.tip, "Pin Project") {
+		t.Fatalf("the pin's tip: %q in %q", m.tip, line(agProject))
+	}
+
+	click(m, x, y(agProject), tea.MouseLeft)
+
+	if len(m.st.Pinned) != 1 || !strings.Contains(line(agProject), "⊙") {
+		t.Fatalf("a click pins the project: %v, %q", m.st.Pinned, line(agProject))
+	}
+
+	// A narrow row keeps its name: the profile is only its icon.
+	m.st.Width = 24
+	m.Update(tea.MouseMotionMsg{X: 3, Y: y(agSession)})
+
+	if l := line(agSession); strings.Contains(l, "work") || !strings.Contains(l, "mine") {
+		t.Fatalf("a narrow row: %q", l)
+	}
+}
+
 // TestProfileShown: a session off its agent's default says which profile it
 // runs in, in its row; one on the default says nothing.
 func TestProfileShown(t *testing.T) {

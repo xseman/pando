@@ -67,6 +67,10 @@ type agents struct {
 		top  int
 		at   time.Time
 	}
+	button struct { // the button on the row under the pointer, as the last frame drew it
+		row agRow
+		rowAction
+	}
 }
 
 // clickGrace is how long after the list changed under the pointer a press is
@@ -1237,6 +1241,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 	hover := m.hoverRow(viewAgents)
 	a.l.bar = m.barState("list:agents")
+	a.button.w = 0
 	rule := false // the row the drop mark underlines
 
 	draw := func(i, y, rw int) string { // row i on line y
@@ -1288,10 +1293,37 @@ func (a *agents) lines(m *Model, w, h int) []string {
 // further for each worktree it is in.
 func (r agRow) indent() int { return 3 + 2*r.depth }
 
+// overButton reports the pointer on the button of the row under it.
+func (a *agents) overButton(m *Model) bool {
+	_, ok := hit([]rowAction{a.button.rowAction}, m.mouseX-m.sideRect().x)
+	return ok
+}
+
+// buttonSeg is button b on row r, x cells in, raised under the pointer, else
+// in st; a click runs it (mouse).
+func (a *agents) buttonSeg(m *Model, r agRow, b rowAction, x int, st lipgloss.Style) seg {
+	b.x, b.w = x, ansi.StringWidth(b.label())
+	a.button.row, a.button.rowAction = r, b
+
+	if !a.overButton(m) {
+		return sg(b.label(), st)
+	}
+
+	m.tip = b.tip
+
+	return sgOwn(b.label(), lipgloss.NewStyle().Background(pal.badgeBg).Foreground(pal.badgeFg))
+}
+
+// moveButton moves session id, in profile now, to another one.
+func moveButton(id, profile string) rowAction {
+	return rowAction{g: icProfile, text: profile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }}
+}
+
 // headRow is project heading r on a row w cells wide: its name, a host's
-// machine, and at the right end its own checkout's branch, after a pin in
-// place of the home once it is pinned. One that is folded says how many
-// sessions it hides, with the symbol and the highlight of the most urgent.
+// machine, and at the right end its own checkout's branch after a home, or a
+// pin once it is pinned; neither on main or master, where most are. One that
+// is folded says how many sessions it hides, with the symbol and the highlight
+// of the most urgent. Under the pointer the pin is a button.
 func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
 	sessions := slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool { return m.projectOf(s.Workspace) != r.project })
 
@@ -1303,9 +1335,21 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 	// A click on the fold folds; ⏎ and the rest of the row open the checkout.
 	left := append([]seg{foldSeg(r.bare || !r.closed, hovered && !r.bare), sg(agLabel(r), nameSt)}, m.hostTag(r.project)...)
 
-	var pin []seg
-	if slices.Contains(m.st.Pinned, r.project) {
-		pin = []seg{sg(icPinned.s()+" ", base)}
+	project := r.project // the button's click outlives r
+	pinned := slices.Contains(m.st.Pinned, project)
+
+	// ends puts the pin, or icon where it is not pinned, before what the row ends in.
+	ends := func(icon []seg, end ...seg) []seg {
+		switch {
+		case hovered && project != "":
+			b := rowAction{g: ifElse(pinned, icPinned, icPin), tip: m.pinLabel(project) + "  p", run: func(m *Model) tea.Cmd { return m.togglePin(project) }}
+			icon = []seg{a.buttonSeg(m, r, b, w-segsWidth(end)-3, ifElse(pinned, base, dim))}
+
+		case pinned:
+			icon = []seg{sg(icPinned.s()+" ", base)}
+		}
+
+		return append(icon, end...)
 	}
 
 	if r.closed && !r.bare {
@@ -1317,19 +1361,20 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 
 		glyph, c := groupGlyph(sessions)
 
-		return bg, left, append(pin, sg(glyph, fg(c)), sg(strconv.Itoa(len(sessions))+" ", dim))
+		return bg, left, ends(nil, sg(glyph, fg(c)), sg(strconv.Itoa(len(sessions))+" ", dim))
 	}
 
-	room := w - segsWidth(left) - 5 // two blanks before it, its icon and a blank, one after it
-	if r.ws.Path == "" || r.bare || room < 4 {
-		return bg, left, pin
+	branch, room := wsName(r.ws), w-segsWidth(left)-5 // two blanks before it, its icon and a blank, one after it
+	usual := branch == "main" || branch == "master"
+
+	switch {
+	case usual && !r.bare && !hovered:
+		return bg, left, nil
+	case usual, r.ws.Path == "", r.bare, room < 4:
+		return bg, left, ends(nil)
 	}
 
-	if pin == nil {
-		pin = []seg{sg(icMainWt.s()+" ", dim)}
-	}
-
-	return bg, left, append(pin, sg(ansi.Truncate(wsName(r.ws), room, "…")+" ", dim))
+	return bg, left, ends([]seg{sg(icMainWt.s()+" ", dim)}, sg(ansi.Truncate(branch, room, "…")+" ", dim))
 }
 
 // subRow is what session r.s runs besides itself: a subagent, or a recurring
@@ -1360,11 +1405,12 @@ func (a *agents) subRow(m *Model, r agRow, w int, base lipgloss.Style, hovered b
 }
 
 // sessRow is session r.s on a row w cells wide: its symbol and name, the
-// profile it runs in unless its agent's default, and its state or how long it
-// rests. The one on screen has its name on a plate; one that waits for the
-// user its name bold, its row tinted and its state on a plate, whose bold
-// comes and goes with the pulse; one asleep steps back, dimmed. The selection and the row
-// under the pointer keep their own color.
+// profile it runs in unless its agent's default or it is asleep, and its state
+// or how long it rests. The one on screen has its name on a plate; one that
+// waits for the user its name bold, its row tinted and its state on a plate,
+// whose bold comes and goes with the pulse; one asleep steps back, dimmed. The
+// selection and the row under the pointer keep their own color, and under the
+// pointer the profile is a button that moves the session to another.
 func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
 	glyph, c := m.stateGlyph(r.s)
 	tint, soft := sessionTint(r.s)
@@ -1396,22 +1442,37 @@ func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 		left = []seg{sg(blank(r.indent()-1), plain), sgOwn(" "+glyph+name+" ", plate)}
 	}
 
-	status := m.sessionWord(r.s)
-
-	right := []seg{sg(" ", plain), status, sg(" ", plain)}
+	end := []seg{m.sessionWord(r.s), sg(" ", plain)}
 	if needs {
-		right[1] = sg(" "+status.s+" ", fg(c).Bold(!m.pulses(r.s) || m.blinkOn).Reverse(true))
+		end[0] = sg(" "+end[0].s+" ", fg(c).Bold(!m.pulses(r.s) || m.blinkOn).Reverse(true))
 	}
 
 	if mode := r.s.Mode; mode != "" && mode != "bypass" { // one other than its profile's; bypass the user knows they started
-		right = append([]seg{sg(" "+mode+" ·", dim)}, right...)
+		end = append([]seg{sg(mode+" · ", dim)}, end...)
 	}
 
 	// The profiles end in one column, clear of a status plate. Where one would
 	// leave the name under 12 cells the row's tip says it alone.
+	used := segsWidth(end)
+	col := max(used, 8)
+	fits := func(label string) bool { return r.indent()+14+ansi.StringWidth(label)+col <= w }
+
 	profile := m.profileOf(&r.s)
-	if used := segsWidth(right); profile != "" && r.indent()+15+ansi.StringWidth(profile)+max(used, 9) <= w {
-		right = append([]seg{sg(" "+profile+blank(max(9-used, 0)), dim)}, right...)
+
+	right := end
+	if rest := " " + profile + blank(col-used+1); profile != "" && (hovered || !dozing(r.s)) && fits(rest[:len(profile)+2]) {
+		right = append([]seg{sg(rest, dim)}, end...)
+	}
+
+	if hovered && m.canMove(&r.s) {
+		move := moveButton(r.s.ID, profile)
+		if !fits(move.label()) {
+			move.text = ""
+		}
+
+		if label := move.label(); fits(label) {
+			right = append([]seg{a.buttonSeg(m, r, move, w-col-ansi.StringWidth(label), dim), sg(blank(col-used), plain)}, end...)
+		}
 	}
 
 	if hovered {
@@ -1424,7 +1485,7 @@ func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 			tip = name + "\n" + tip
 		}
 
-		if tip = strings.Trim(tip, "\n"); tip != "" {
+		if tip = strings.Trim(tip, "\n"); tip != "" && !a.overButton(m) {
 			m.tip = tip
 		}
 	}
@@ -2741,6 +2802,10 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		a.l.sel = i
 		if mo.Button == tea.MouseRight {
 			return a.menu(m, mo.X, mo.Y)
+		}
+
+		if b, ok := hit([]rowAction{a.button.rowAction}, x); ok && mo.Button == tea.MouseLeft && rows[i].same(a.button.row) {
+			return b.run(m)
 		}
 
 		// A project row drags up and down the list; a press that never leaves
