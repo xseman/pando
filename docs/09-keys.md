@@ -140,6 +140,7 @@ Editable files and read-only views (diff, revision, rendering):
 Editable only:
 
 - `⏎`, `tab`, `⌫`, `del`: type; `⏎` keeps the indent, `tab` follows the file's indentation
+- `tab` over whole lines, `shift+tab`: indent them, take one level back (the cursor's line without a selection)
 - `(` `,`: the call's parameter hints, active parameter in bold; `esc` closes them
 - `ctrl+z`, `ctrl+y` `ctrl+shift+z`: undo, redo
 - `ctrl+x`, `ctrl+v`: cut (the line without a selection), paste

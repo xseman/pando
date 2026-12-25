@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // indent is how a file indents, as far as it says: style "tab", "space" or
@@ -256,4 +258,46 @@ func ecGlob(glob string) *regexp.Regexp {
 	}
 
 	return re
+}
+
+// shiftLines indents the lines the selection touches by one level, or with
+// out takes one away, there also the cursor's line alone: VS Code's
+// ShiftCommand. An indentation between two levels goes to the next one.
+func (p *preview) shiftLines(m *Model, out bool) tea.Cmd {
+	a, z, sel := p.selection()
+	if !sel {
+		a, z = p.at(), p.at()
+	} else if z.col == 0 && z.line > a.line { // as changedLines: a selection ending at column 0 leaves that line out
+		z.line--
+	}
+
+	spaces, size := m.indentation()
+	lines := make([]commentEdit, z.line-a.line+1)
+	changed := false
+
+	for i := range lines {
+		l := string(p.buf.line(a.line + i))
+		lines[i].text = l
+
+		if l == "" && a.line != z.line { // an empty line among others stays empty
+			continue
+		}
+
+		n := indentLen(l)
+		level := displayCol(l, n)/size + 1
+
+		if out {
+			level = max(displayCol(l, n)-1, 0) / size
+		}
+
+		ind := strings.Repeat(ifElse(spaces, strings.Repeat(" ", size), "\t"), level)
+		lines[i] = commentEdit{text: ind + l[n:], by: len(ind) - n}
+		changed = changed || ind != l[:n]
+	}
+
+	if !changed {
+		return nil
+	}
+
+	return p.putLines(m, a, z, sel, lines)
 }

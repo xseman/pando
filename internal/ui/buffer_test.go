@@ -723,6 +723,80 @@ func TestInsertSpaces(t *testing.T) {
 	}
 }
 
+// TestTabShiftsLines: tab over whole lines indents them and shift+tab takes a
+// level back, one undo step each, where it used to type over the selection.
+func TestTabShiftsLines(t *testing.T) {
+	t.Cleanup(func() { tabW = 4 })
+
+	for _, tc := range []struct {
+		name, text string
+		spaces     bool
+		keys       []string
+		want       string
+	}{
+		{"lines, the last one at its start left out", "one\ntwo\nthree\n", false, []string{"shift+down", "shift+down", "tab"}, "\tone\n\ttwo\nthree\n"},
+		{"the selection stays", "one\ntwo\n", false, []string{"right", "shift+down", "tab", "tab"}, "\t\tone\n\t\ttwo\n"},
+		{"backwards", "one\ntwo\n", false, []string{"ctrl+end", "shift+up", "shift+up", "tab"}, "\tone\n\ttwo\n"},
+		{"an empty line stays empty", "one\n\ntwo\n", false, []string{"shift+down", "shift+down", "shift+end", "tab"}, "\tone\n\n\ttwo\n"},
+		{"spaces to the next level", "one\n   two\n    three\n", true, []string{"ctrl+a", "tab"}, "    one\n    two\n        three\n"},
+		{"one whole line", "one\n", false, []string{"shift+end", "tab"}, "\tone\n"},
+		{"part of a line is typed over", "one\n", false, []string{"shift+right", "tab"}, "\tne\n"},
+		{"out", "\t\tone\n\ttwo\nthree\n", false, []string{"ctrl+a", "shift+tab"}, "\tone\ntwo\nthree\n"},
+		{"out, between two levels", "      one\n    two\n  three\n", true, []string{"ctrl+a", "shift+tab"}, "    one\ntwo\nthree\n"},
+		{"out, the cursor's line", "\tone\n\ttwo\n", false, []string{"end", "shift+tab"}, "one\n\ttwo\n"},
+		{"out, a part of a line", "\tone\n", false, []string{"end", "shift+left", "shift+tab"}, "one\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := editorModel(t, "a.txt", tc.text)
+			m.setSettings(map[string]any{"tab_size": 4, "insert_spaces": tc.spaces})
+			press(m, tc.keys...)
+
+			if got := m.pv.buf.disk(); got != tc.want {
+				t.Fatalf("%v wrote %q, want %q", tc.keys, got, tc.want)
+			}
+
+			press(m, "ctrl+z")
+
+			if got := m.pv.buf.disk(); tc.keys[len(tc.keys)-2] != "tab" && got != tc.text {
+				t.Fatalf("one undo left %q, want %q", got, tc.text)
+			}
+		})
+	}
+}
+
+// TestShiftLinesKeepsTheCursor: the cursor and the selection go with the text,
+// and nothing to take away leaves the file unchanged.
+func TestShiftLinesKeepsTheCursor(t *testing.T) {
+	t.Cleanup(func() { tabW = 4 })
+
+	m, _ := editorModel(t, "a.txt", "one\ntwo\n")
+	m.setSettings(map[string]any{"tab_size": 4, "insert_spaces": false})
+	press(m, "end", "shift+tab")
+
+	if m.pv.dirty() || m.pv.cur != (pos{0, 3}) {
+		t.Fatalf("dirty %v, cursor %v", m.pv.dirty(), m.pv.cur)
+	}
+
+	press(m, "left", "shift+down", "tab")
+
+	if got := m.pv.selectedText(); got != "e\n    tw" && got != "e\n\ttw" {
+		t.Fatalf("selected %q", got)
+	}
+
+	press(m, "shift+tab")
+
+	if got := m.pv.selectedText(); got != "e\ntw" {
+		t.Fatalf("selected %q", got)
+	}
+
+	m.pv.trunc = true // read-only
+	press(m, "tab", "shift+tab")
+
+	if got := m.pv.buf.text(); got != "one\ntwo" {
+		t.Fatalf("a read-only file became %q", got)
+	}
+}
+
 // TestSortLines sorts the lines a selection touches, or the whole file
 // without one, as VS Code's Sort Lines Ascending does.
 func TestSortLines(t *testing.T) {

@@ -459,7 +459,15 @@ func (p *preview) editKey(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 
 		return p.edit(m, a, z, "\n"+indentOf(p.buf.line(a.line))), true
 
+	case "shift+tab":
+		return p.shiftLines(m, true), true
+
 	case "tab":
+		// Over whole lines tab indents them, inside one it types, as VS Code's.
+		if hasSel && (a.line != z.line || a.col == 0 && z.col == p.lineLen(z.line)) {
+			return p.shiftLines(m, false), true
+		}
+
 		if !hasSel {
 			a, z = c, c
 		}
