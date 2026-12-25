@@ -326,6 +326,8 @@ func (s *scmView) build(m *Model) {
 		prev = s.rows[was]
 	}
 
+	below := s.filesBelow(was)
+
 	s.rows = s.rows[:0]
 	for _, root := range s.repos {
 		st := s.status[root]
@@ -374,7 +376,7 @@ func (s *scmView) build(m *Model) {
 	}
 
 	if prev.kind >= 0 {
-		s.sel = s.follow(prev, was)
+		s.sel = s.follow(prev, was, below)
 	}
 
 	if s.sel >= len(s.rows) || (s.sel >= 0 && s.rows[s.sel].still()) {
@@ -385,15 +387,52 @@ func (s *scmView) build(m *Model) {
 // abs is n without its sign.
 func abs(n int) int { return max(n, -n) }
 
+// filesBelow are the files shown under row i in its section, but for those of
+// a folder there: what stays below it when a stage takes the row away.
+func (s *scmView) filesBelow(i int) (n int) {
+	if i < 0 || i >= len(s.rows) {
+		return 0
+	}
+
+	at := s.rows[i]
+	for _, r := range s.rows[i+1:] {
+		if r.root != at.root || r.title != at.title {
+			break
+		}
+
+		n += b2i(r.kind == rowFile && (at.kind != rowDir || !within(r.entry.Path, at.path)))
+	}
+
+	return n
+}
+
 // follow is where the selection goes once the rows changed under it, row
-// prev at index was before: onto the same row, else the file nearest was,
-// else none. A row number alone would land on whatever took its place.
-func (s *scmView) follow(prev scmRow, was int) int {
+// prev at index was before with below files under it: onto the same row, else
+// the next file of its section, as VS Code's, or its last. With none left
+// there it goes to the file nearest was, but not from Changes: that is a
+// staged file, which a second ⏎ would unstage.
+func (s *scmView) follow(prev scmRow, was, below int) int {
 	if i := slices.IndexFunc(s.rows, func(r scmRow) bool {
 		return !r.still() && r.kind == prev.kind && r.root == prev.root && r.title == prev.title && r.entry.Path == prev.entry.Path &&
 			r.path == prev.path
 	}); i >= 0 {
 		return i
+	}
+
+	next := -1
+	for i, r := range slices.Backward(s.rows) {
+		if r.kind != rowFile || r.root != prev.root || r.title != prev.title {
+			continue
+		}
+
+		next = i
+		if below--; below <= 0 {
+			break
+		}
+	}
+
+	if next >= 0 || prev.kind == rowFile && prev.title == secChanges {
+		return next
 	}
 
 	near := -1

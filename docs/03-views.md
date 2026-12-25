@@ -113,8 +113,9 @@ and Show Hidden Files added.
 | Staged    | `0`, dimmed, while nothing is: it and Changes stand while there is any change, but not under `/` |
 | Changes   | staging it leaves conflicts alone; `U` stages the untracked ones only                            |
 
-- `⏎` stages or unstages the file, folds a folder or a group; `o` goes into its
-  diff, `O` into the file.
+- `⏎` stages or unstages the file, the cursor going on to the next one of its
+  group (`follow`), and folds a folder or a group; `o` goes into its diff, `O`
+  into the file.
 - The row under the mouse ends in buttons (`endSegs`, `buttons`), where its
   letter or count stands otherwise: `↗` the file, `✕` discard, after its
   question, `+` stage or `−` unstage. On a folder or a group they take all of

@@ -177,6 +177,35 @@ func TestChangesConflictButtons(t *testing.T) {
 	}
 }
 
+// TestChangesCursorAfterStage: ⏎ on one file after another goes down the
+// changes, whose folders go with their last file, then up from the last one;
+// it never lands on a file it just staged.
+func TestChangesCursorAfterStage(t *testing.T) {
+	m := buttonsModel(t) // d/new.txt, d/one.txt, two.txt
+	mustWrite(t, filepath.Join(m.ws, "z.txt"), "new\n")
+	seeGit(m)
+
+	m.scm.sel = scmRowAt(m, rowFile, secChanges, "d/one.txt")
+
+	for _, next := range []string{"two.txt", "z.txt", "d/new.txt", ""} {
+		fireAll(m, m.scm.key(m, keyMsg("enter")))
+		seeGit(m)
+
+		r := m.scm.selected()
+		if next == "" && r == nil {
+			break
+		}
+
+		if r == nil || r.title != secChanges || r.entry.Path != next {
+			t.Fatalf("on %+v, want %q", r, next)
+		}
+	}
+
+	if got := gitSides(t, m); got != "d/new.txt d/one.txt two.txt up.txt z.txt | " {
+		t.Fatalf("staged | changed: %q", got)
+	}
+}
+
 // TestChangesEmptySections: with any change both headings stand, an empty one
 // at 0 without a chevron or buttons, and nothing selects it.
 func TestChangesEmptySections(t *testing.T) {
