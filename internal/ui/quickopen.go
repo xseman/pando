@@ -159,7 +159,7 @@ func (q *quickOpenState) setFiles(m *Model, listed []string) {
 
 		line, col := parseLineCol(lineSuffix(q.md.input.Value()))
 
-		return m.openLine(p, line, col)
+		return m.enterPreview(m.openLine(p, line, col))
 	}
 	open := func(f string) item { return item{label: f, file: f, run: openChosen} }
 
@@ -611,7 +611,7 @@ func (q *quickOpenState) openAt(path string, ln searchLine) func(m *Model) tea.C
 
 		col, n := ln.span()
 
-		return m.openFileAt(p, ln.line-1, col, n, false)
+		return m.enterPreview(m.openFileAt(p, ln.line-1, col, n, false))
 	}
 }
 

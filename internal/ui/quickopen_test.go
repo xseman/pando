@@ -265,6 +265,32 @@ func TestQuickOpenAllLineSuffix(t *testing.T) {
 	}
 }
 
+// TestQuickOpenTakesTheKeyboard opens from the side panel, where the letters
+// typed next were commands: Files' d duplicated the file.
+func TestQuickOpenTakesTheKeyboard(t *testing.T) {
+	for _, tc := range []struct {
+		tab         int
+		query, want string
+	}{{qoFiles, "a.txt", "aneedle\n"}, {qoText, "needle", "a\n"}} {
+		m := testModelSized(t, 120, 30)
+		mustWrite(t, filepath.Join(m.ws, "a.txt"), "needle\n")
+		m.side, m.focus = viewFiles, onSide
+		m.quickOpen(indexMsg{ws: m.ws, files: []string{"a.txt"}}, tc.tab)
+		typeQuick(m, tc.query)
+
+		_, cmd := m.Update(keyMsg("enter"))
+		press(m, "a") // before the file is read
+
+		for _, msg := range runAll(cmd) {
+			m.Update(msg)
+		}
+
+		if m.modal != nil || m.focus != onMain || m.pv.buf == nil || m.pv.buf.disk() != tc.want {
+			t.Fatalf("%s: modal %v, focus %v, text %q", tc.query, m.modal != nil, m.focus, m.pv.text())
+		}
+	}
+}
+
 // A full path opens its file outside the worktree, at a position after it.
 func TestQuickOpenFullPath(t *testing.T) {
 	m := previewModel(t, "file", "one")

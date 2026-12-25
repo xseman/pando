@@ -740,7 +740,7 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 				e.reveal(m, p)
 
 				if !folder {
-					return m.openFile(p, false)
+					return m.enterPreview(m.openFile(p, false))
 				}
 
 				return nil

@@ -759,3 +759,17 @@ func TestFilesSticky(t *testing.T) {
 		t.Fatalf("a click folds the folder and shows it: %+v, top %d", n, m.ex.l.top)
 	}
 }
+
+// TestNewFileTakesTheKeyboard: a file made in Files is typed into next, not
+// commanded by the letters.
+func TestNewFileTakesTheKeyboard(t *testing.T) {
+	m := testModel(t)
+	m.side, m.focus = viewFiles, onSide
+	press(m, "n", "a")
+	pressFire(m, "enter")
+	press(m, "d")
+
+	if m.modal != nil || m.pv.text() != "d\n" {
+		t.Fatalf("modal %v, text %q", m.modal != nil, m.pv.text())
+	}
+}

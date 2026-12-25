@@ -82,6 +82,10 @@ func (m *Model) openSymbols(msg symbolsMsg) tea.Cmd {
 				m.pv.showSymbol(m, s)
 			}
 
+			if m.modal == nil { // chosen, not only shown on the way
+				m.focus = onMain
+			}
+
 			return nil
 		}}
 	}
