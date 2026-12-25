@@ -270,7 +270,7 @@ type settingsRow struct {
 
 // rows are the section's rows: each group's heading, then its settings,
 // a blank between groups. Under a search they are what it finds, each
-// under its section's heading.
+// under its section's heading; a section's name finds all of it.
 func (sp *settingsPage) rows() []settingsRow {
 	q := sp.query()
 	if q == "" {
@@ -283,7 +283,7 @@ func (sp *settingsPage) rows() []settingsRow {
 	)
 
 	for i, s := range settingsTable() {
-		if !hits(q, s.label) {
+		if !hits(q, s.label) && !hits(q, s.section) {
 			continue
 		}
 
