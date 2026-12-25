@@ -458,11 +458,7 @@ func TestProfileSession(t *testing.T) {
 
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho ${1:-AGENT} $2 IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho ${1:-AGENT} $2 IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.ResumeID = map[string][]string{"myagent": {agent, "RESUMED", "{id}"}}
@@ -627,11 +623,7 @@ func TestProfileSessionInShell(t *testing.T) {
 
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho ${1:-AGENT} $2 IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho ${1:-AGENT} $2 IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.ResumeID = map[string][]string{"myagent": {agent, "RESUMED", "{id}"}}

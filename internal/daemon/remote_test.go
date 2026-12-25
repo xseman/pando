@@ -367,11 +367,7 @@ func TestMoveHost(t *testing.T) {
 
 	bin := t.TempDir()
 	agent := filepath.Join(bin, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho ${1:-AGENT} $2 IN \"$PWD\" $3\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho ${1:-AGENT} $2 IN \"$PWD\" $3\nsleep 300\n")
 
 	a.mu.Lock()
 	a.state.ResumeID = map[string][]string{"myagent": {agent, "RESUMED", "{id}"}}
@@ -779,11 +775,7 @@ func TestMoveHostRetries(t *testing.T) {
 	mustWrite(t, filepath.Join(wt, "a.txt"), "work\n")
 
 	agent := filepath.Join(t.TempDir(), "agent")
-	mustWrite(t, agent, "#!/bin/sh\necho READY\nexec sleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho READY\nexec sleep 300\n")
 
 	var s, moved proto.Session
 	call(t, "session.new", map[string]any{"workspace": wt, "cmd": []string{agent}}, &s)
@@ -800,11 +792,7 @@ func TestMoveHostRetries(t *testing.T) {
 	// it, after restore. A new file renamed over it, which the shell that
 	// has the old one open goes on reading.
 	replace := func(body string) {
-		mustWrite(t, agent+".new", body)
-
-		if err := os.Chmod(agent+".new", 0o755); err != nil {
-			t.Fatal(err)
-		}
+		mustScript(t, agent+".new", body)
 
 		if err := os.Rename(agent+".new", agent); err != nil {
 			t.Fatal(err)
@@ -895,11 +883,7 @@ func TestHostCheck(t *testing.T) {
 	mustWrite(t, filepath.Join(wt, ".env"), "A=1\n")
 
 	agent := filepath.Join(t.TempDir(), "myagent")
-	mustWrite(t, agent, "#!/bin/sh\nexec sleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mustScript(t, agent, "#!/bin/sh\nexec sleep 300\n")
 
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": wt, "cmd": []string{agent}}, &s)

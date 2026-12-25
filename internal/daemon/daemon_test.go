@@ -106,6 +106,16 @@ func mustWrite(t *testing.T, path, content string) {
 	}
 }
 
+// mustScript is mustWrite for a program the test runs.
+func mustScript(t *testing.T, path, content string) {
+	t.Helper()
+	mustWrite(t, path, content)
+
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatalf("mustScript %s: %v", path, err)
+	}
+}
+
 // mustRead returns a file the test is about to assert on, or fails the test.
 func mustRead(t *testing.T, path string) string {
 	t.Helper()
@@ -874,11 +884,7 @@ func TestResumeAgentAfterRestart(t *testing.T) {
 	ws := t.TempDir()
 	// A stand-in agent: a program that sits in the foreground until it is killed.
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.Resume = map[string][]string{"myagent": {"echo", "RESUMED"}}
@@ -942,11 +948,7 @@ func TestResumeAgentWithoutShell(t *testing.T) {
 	d := boot()
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.Resume = map[string][]string{"myagent": {"MY_VAR='a b'", "sh", "-c", "'echo RESUMED $MY_VAR; sleep 300'"}}
@@ -1018,11 +1020,7 @@ func TestResumeAgentNotInstalled(t *testing.T) {
 	d := boot()
 	ws := t.TempDir()
 	agent := filepath.Join(bin, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.Resume = map[string][]string{"myagent": {"myagent", "--resume"}}
@@ -1063,11 +1061,7 @@ func TestResumeAgentNotInstalled(t *testing.T) {
 		t.Fatalf("wake without the agent: %v", err)
 	}
 
-	mustWrite(t, agent, "#!/bin/sh\necho RESUMED \"$@\"\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil {
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho RESUMED \"$@\"\nsleep 300\n")
 
 	call(t, "session.wake", map[string]string{"id": s.ID}, nil)
 	waitFor(t, "the agent to be resumed", func() bool {
@@ -1090,11 +1084,7 @@ func TestExitedAgentKeepsResume(t *testing.T) {
 
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nread line\nexit 1\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT UP\nread line\nexit 1\n")
 
 	d.mu.Lock()
 	d.state.Resume = map[string][]string{"myagent": {"myagent", "--resume"}}
@@ -1162,11 +1152,7 @@ func TestResumeConversation(t *testing.T) {
 	d := boot()
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.Resume = map[string][]string{"myagent": {"echo", "LATEST"}}
@@ -1934,11 +1920,7 @@ func TestResumeKeepsConfigDir(t *testing.T) {
 	d := boot()
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.ResumeID = map[string][]string{"myagent": {"sh", "-c", "'echo RESUMED IN $CLAUDE_CONFIG_DIR'"}}
@@ -2053,11 +2035,7 @@ func TestNewSessionEnv(t *testing.T) {
 	d := boot()
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT IN \"$CLAUDE_CONFIG_DIR\"\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.ResumeID = map[string][]string{"myagent": {"sh", "-c", "'echo RESUMED IN $CLAUDE_CONFIG_DIR; sleep 300'"}}
@@ -2154,11 +2132,7 @@ func TestResumeBackgroundJob(t *testing.T) {
 	d := boot()
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent") // the attach client: no sessions/<pid>.json of its own, and the shell's title, its command line
-	mustWrite(t, agent, "#!/bin/sh\nprintf '\\033]0;myagent attach %s ~/ws\\007' \"$2\"\necho ATTACHED TO \"$2\"\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\nprintf '\\033]0;myagent attach %s ~/ws\\007' \"$2\"\necho ATTACHED TO \"$2\"\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.ResumeID = map[string][]string{"myagent": {"echo", "RESUMED", "{id}"}}
@@ -2305,11 +2279,7 @@ func TestAltScreenHasNoScrollback(t *testing.T) {
 
 	ws := t.TempDir()
 	script := filepath.Join(ws, "app")
-	mustWrite(t, script, "#!/bin/sh\nseq 1 100\nread go\nprintf '\\033[?1049h'\necho ON THE ALT SCREEN\nsleep 300\n")
-
-	if err := os.Chmod(script, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", script, err)
-	}
+	mustScript(t, script, "#!/bin/sh\nseq 1 100\nread go\nprintf '\\033[?1049h'\necho ON THE ALT SCREEN\nsleep 300\n")
 
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{script}}, &s)
@@ -2347,11 +2317,7 @@ func TestCursorStyle(t *testing.T) {
 
 	ws := t.TempDir()
 	script := filepath.Join(ws, "app")
-	mustWrite(t, script, "#!/bin/sh\nprintf '\\033[6 q'\nread go\nprintf '\\033[0 q'\nsleep 300\n")
-
-	if err := os.Chmod(script, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", script, err)
-	}
+	mustScript(t, script, "#!/bin/sh\nprintf '\\033[6 q'\nread go\nprintf '\\033[0 q'\nsleep 300\n")
 
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{script}}, &s)

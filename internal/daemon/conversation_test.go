@@ -158,11 +158,7 @@ func TestResumeCarriesAgentEnv(t *testing.T) {
 
 	ws := t.TempDir()
 	agent := filepath.Join(ws, "myagent")
-	mustWrite(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
-
-	if err := os.Chmod(agent, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", agent, err)
-	}
+	mustScript(t, agent, "#!/bin/sh\necho AGENT UP\nsleep 300\n")
 
 	d.mu.Lock()
 	d.state.Resume = map[string][]string{"myagent": {"myagent", "--last"}}

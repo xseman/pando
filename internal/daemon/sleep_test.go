@@ -484,11 +484,7 @@ func TestSleepGenericAgents(t *testing.T) {
 	ws := t.TempDir()
 
 	for _, name := range []string{"coder", "gem"} {
-		mustWrite(t, filepath.Join(ws, name), "#!/bin/sh\necho "+strings.ToUpper(name)+" \"$@\"\nsleep 300\n")
-
-		if err := os.Chmod(filepath.Join(ws, name), 0o755); err != nil { // the test runs it
-			t.Fatalf("chmod %s: %v", name, err)
-		}
+		mustScript(t, filepath.Join(ws, name), "#!/bin/sh\necho "+strings.ToUpper(name)+" \"$@\"\nsleep 300\n")
 	}
 
 	d.mu.Lock()
@@ -543,11 +539,7 @@ func TestSleepGenericAgents(t *testing.T) {
 	}
 
 	// A process that ends cleanly on its hangup would close the session.
-	mustWrite(t, filepath.Join(ws, "clean"), "#!/bin/sh\ntrap 'exit 0' HUP\nwhile :; do sleep 0.1; done\n")
-
-	if err := os.Chmod(filepath.Join(ws, "clean"), 0o755); err != nil { // the session runs it
-		t.Fatal(err)
-	}
+	mustScript(t, filepath.Join(ws, "clean"), "#!/bin/sh\ntrap 'exit 0' HUP\nwhile :; do sleep 0.1; done\n")
 
 	var clean proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"./clean"}}, &clean)

@@ -262,11 +262,7 @@ func TestHostUpdate(t *testing.T) {
 	fresh := filepath.Join(t.TempDir(), "pando")
 
 	for path, which := range map[string]string{installed: "old", fresh: "new"} {
-		mustWrite(t, path, "#!/bin/sh\necho "+which+" \"$@\" >>"+log+"\n")
-
-		if err := os.Chmod(path, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		mustScript(t, path, "#!/bin/sh\necho "+which+" \"$@\" >>"+log+"\n")
 	}
 
 	executable = func() (string, error) { return fresh, nil }
@@ -427,11 +423,7 @@ echo '{"Peer":{"a":{"DNSName":"build.ts.net.","OS":"linux","Online":false},"b":{
 	}
 
 	for _, dir := range []string{nas, slow, bare, git} {
-		mustWrite(t, filepath.Join(dir, "uname"), "#!/bin/sh\necho Linux aarch64\n")
-
-		if err := os.Chmod(filepath.Join(dir, "uname"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		mustScript(t, filepath.Join(dir, "uname"), "#!/bin/sh\necho Linux aarch64\n")
 	}
 
 	for _, p := range []string{filepath.Join(bin, "tailscale"), filepath.Join(nas, "pando"), filepath.Join(slow, "pando"), filepath.Join(git, "pando")} {

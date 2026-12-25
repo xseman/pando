@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -45,11 +44,7 @@ func TestShellFallback(t *testing.T) {
 
 	ws := t.TempDir()
 	broken := filepath.Join(ws, "broken-shell")
-	mustWrite(t, broken, "#!/bin/sh\nexit 3\n")
-
-	if err := os.Chmod(broken, 0o755); err != nil { // the test runs it
-		t.Fatalf("chmod %s: %v", broken, err)
-	}
+	mustScript(t, broken, "#!/bin/sh\nexit 3\n")
 
 	// screen is the session's text with its whitespace gone: a notice that
 	// lands after the prompt wraps, and where depends on the prompt.
