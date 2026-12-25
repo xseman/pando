@@ -189,6 +189,7 @@ func tokenLines(lexer chroma.Lexer, lines []string, n int, dark bool) [][]tok {
 		})
 		if ok {
 			ref.end()
+			t.shut()
 		} else {
 			lexer = nil
 		}
@@ -206,7 +207,9 @@ func tokenLines(lexer chroma.Lexer, lines []string, n int, dark bool) [][]tok {
 // tokenSplitter splits runs of tokens at the line ends.
 type tokenSplitter struct {
 	lines [][]tok
-	i     int // the line being filled
+	i     int   // the line being filled
+	run   []tok // the lines so far, one after the other
+	from  int   // where the line being filled starts in run
 	looks map[chroma.TokenType]codeLook
 	st    style // of the run
 }
@@ -220,15 +223,36 @@ func (s *tokenSplitter) add(t chroma.TokenType, text string, more bool) {
 		var part string
 
 		part, text, line = strings.Cut(text, "\n")
-		if l := s.lines[s.i]; more && part != "" && len(l) > 0 {
-			l[len(l)-1].text += part
-		} else if part != "" {
-			s.lines[s.i] = append(l, tok{part, s.st})
+
+		switch {
+		case part == "":
+		case more && len(s.run) > s.from:
+			s.run[len(s.run)-1].text += part
+		default:
+			if len(s.run) == cap(s.run) {
+				s.run = append(make([]tok, 0, 4*(len(s.lines)-s.i)+2*(len(s.run)-s.from)), s.run[s.from:]...)
+				s.from = 0
+			}
+
+			s.run = append(s.run, tok{part, s.st})
 		}
 
 		more = false
-		s.i += b2i(line)
+
+		if line {
+			s.shut()
+		}
 	}
+}
+
+// shut ends the line being filled.
+func (s *tokenSplitter) shut() {
+	if s.i < len(s.lines) && len(s.run) > s.from {
+		s.lines[s.i] = s.run[s.from:len(s.run):len(s.run)]
+	}
+
+	s.i++
+	s.from = len(s.run)
 }
 
 // paint renders tokens over a row tint, with the word range on a darker tint.

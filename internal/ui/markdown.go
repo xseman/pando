@@ -88,13 +88,18 @@ func (l *mdLine) take() mdText {
 	t := mdText{l.s.String()[l.s0:], l.p.String()[l.p0:]}
 
 	l.s0, l.p0 = l.s.Len(), l.p.Len()
-	if max(l.s0, l.p0) > mdChunk {
+	if l.s0 > mdChunk {
 		l.s.Reset()
-		l.p.Reset()
 		l.s.Grow(mdChunk + mdChunk/4)
+
+		l.s0 = 0
+	}
+
+	if l.p0 > mdChunk {
+		l.p.Reset()
 		l.p.Grow(mdChunk + mdChunk/4)
 
-		l.s0, l.p0 = 0, 0
+		l.p0 = 0
 	}
 
 	return t
@@ -277,9 +282,10 @@ func (c *mdBlocks) sync(i, at int) int {
 // parse lays out src, which is at at in the text, with c.refs defined, and
 // returns those and its own.
 func (c *mdBlocks) parse(src string, at int, margin mdText) ([]mdBlock, []parser.Reference) {
-	var blocks []mdBlock
-
 	r := &mdRenderer{src: []byte(src), text: src, cur: &mdLine{}, w: c.key.w, dark: c.key.dark}
+
+	n := strings.Count(src, "\n") + 1
+	r.styled, r.plain = make([]string, 0, n), make([]string, 0, n)
 
 	pc := parser.NewContext()
 	for _, ref := range c.refs {
@@ -287,8 +293,10 @@ func (c *mdBlocks) parse(src string, at int, margin mdText) ([]mdBlock, []parser
 	}
 
 	doc := mdParser.Parse(text.NewReader(r.src), parser.WithContext(pc))
+	blocks := make([]mdBlock, 0, doc.ChildCount())
+
 	for b := doc.FirstChild(); b != nil; b = b.NextSibling() {
-		r.styled, r.plain = nil, nil
+		from := len(r.plain)
 		r.block(b, margin, margin)
 
 		pos := b.Pos()
@@ -296,7 +304,7 @@ func (c *mdBlocks) parse(src string, at int, margin mdText) ([]mdBlock, []parser
 			pos = at + strings.LastIndexByte(src[:pos], '\n') + 1
 		}
 
-		blocks = append(blocks, mdBlock{pos, r.styled, r.plain})
+		blocks = append(blocks, mdBlock{pos, r.styled[from:], r.plain[from:]})
 	}
 
 	return blocks, pc.References()
@@ -482,10 +490,9 @@ func (r *mdRenderer) block(n ast.Node, first, rest mdText) {
 
 // inline flattens n's inline content into styled runs.
 func (r *mdRenderer) inline(n ast.Node, st style) []mdTok {
-	var (
-		out  []mdTok
-		walk func(n ast.Node, st style)
-	)
+	out := make([]mdTok, 0, n.ChildCount())
+
+	var walk func(n ast.Node, st style)
 
 	walk = func(n ast.Node, st style) {
 		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
