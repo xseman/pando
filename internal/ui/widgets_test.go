@@ -328,7 +328,7 @@ func TestCutAround(t *testing.T) {
 
 		for x := range w {
 			for bw := range w - x + 1 {
-				if c := m.cutAround(ln, x, bw); strWidth(c[0]) != x || strWidth(c[1]) != w-x-bw {
+				if c := m.cutAround(cutKey{ln, x, bw}); strWidth(c[0]) != x || strWidth(c[1]) != w-x-bw {
 					t.Errorf("%q around %d cells at %d: %q and %q", ln, bw, x, c[0], c[1])
 				}
 			}

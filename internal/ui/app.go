@@ -233,7 +233,7 @@ type Model struct {
 	bars     memo[box, *barDrawn] // the panels by where they are, as drawn last
 	joined   kept[[3]string]      // the frame's rows, each of the left panel's, the main area's and the right one's
 	carets   []caretRow           // the last frame's rows, without the caret
-	around   [2]kept[cutKey]      // what shows left and right of the modal's box, by the box's row
+	around   []besideBox          // what shows beside the modal's box, by the box's row
 	hairs    hairs                // the lines between the panels, and those of the divider under the pointer
 	litHairs hairs
 	status   statusDrawn
@@ -3361,7 +3361,7 @@ func (m *Model) View() tea.View {
 	if m.modal == nil && side.w > c.x { // on a narrow screen the panel lies over the main area, its boxes too
 		for i, l := range m.base.lines {
 			if lines[i] != l {
-				lines[i] = m.cutAround(l, side.w, 0)[0] + linkEnd + m.cutAround(lines[i], side.w, 0)[1]
+				lines[i] = m.cutAround(cutKey{l, side.w, 0})[0] + m.cutAround(cutKey{lines[i], side.w, 0})[1]
 			}
 		}
 	}
@@ -3614,7 +3614,7 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 // forgetRows drops all the rows kept from the frames drawn before.
 func (m *Model) forgetRows() {
 	m.fits, m.cuts, m.joined, m.carets = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, kept[[3]string]{}, nil
-	m.bars, m.status, m.base, m.around = memo[box, *barDrawn]{}, statusDrawn{}, nil, [2]kept[cutKey]{}
+	m.bars, m.status, m.base, m.around = memo[box, *barDrawn]{}, statusDrawn{}, nil, nil
 	m.term.drawn, m.tv.drawn = nil, nil
 
 	for _, p := range m.grid.leaves() {
@@ -4069,8 +4069,9 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 		return strings.Join(lines, "\n")
 	}
 
-	left := func(k cutKey) string { return m.cutAround(k.ln, k.x, k.bw)[0] + linkEnd }
-	right := func(k cutKey) string { return "\x1b[m" + m.cutAround(k.ln, k.x, k.bw)[1] }
+	for len(m.around) < len(over.box) {
+		m.around = append(m.around, besideBox{})
+	}
 
 	n := len(lines)
 	for i, l := range lines {
@@ -4080,8 +4081,12 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 			continue
 		}
 
-		k := cutKey{l, over.x, over.w}
-		n += len(m.around[0].row(j, k, left)) + len(over.box[j]) + len(m.around[1].row(j, k, right))
+		if k := (cutKey{l, over.x, over.w}); m.around[j].of != k {
+			m.around[j] = besideBox{k, m.cutAround(k)}
+		}
+
+		cut := m.around[j].cut
+		n += len(cut[0]) + len(over.box[j]) + len(cut[1])
 	}
 
 	var b strings.Builder
@@ -4099,9 +4104,9 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 			continue
 		}
 
-		b.WriteString(m.around[0].out[j])
+		b.WriteString(m.around[j].cut[0])
 		b.WriteString(over.box[j])
-		b.WriteString(m.around[1].out[j])
+		b.WriteString(m.around[j].cut[1])
 	}
 
 	return b.String()
@@ -4119,8 +4124,8 @@ func (m *Model) overlayBox(lines, box []string, x, y int) {
 		}
 
 		bl = m.safe(ansi.Truncate(bl, max(m.w-x, 0), "")) // a box wider than the room left is cut at the edge
-		cut := m.cutAround(lines[y+i], x, strWidth(bl))
-		lines[y+i] = cut[0] + linkEnd + bl + "\x1b[m" + cut[1]
+		cut := m.cutAround(cutKey{lines[y+i], x, strWidth(bl)})
+		lines[y+i] = cut[0] + bl + cut[1]
 	}
 }
 
@@ -4130,23 +4135,28 @@ type cutKey struct {
 	x, bw int
 }
 
-// cutAround is what of row ln shows either side of a box bw cells wide at
-// x, remembered for the frame and the next: an overlay is mostly drawn over
-// the rows it covered last.
-func (m *Model) cutAround(ln string, x, bw int) [2]string {
-	return m.cuts.get(cutKey{ln, x, bw}, func() [2]string {
+// besideBox is a row under a box and what cutAround cut of it.
+type besideBox struct {
+	of  cutKey
+	cut [2]string
+}
+
+// cutAround is what of row k.ln shows either side of a box k.bw cells wide at
+// k.x, ready to join with the box, remembered for the frame and the next: an
+// overlay is mostly drawn over the rows it covered last.
+func (m *Model) cutAround(k cutKey) [2]string {
+	return m.cuts.get(k, func() [2]string {
 		// A wide rune the box's edge cuts in half: the head drops it on the
 		// left and the tail keeps it whole on the right, so its cell goes
 		// blank. Each reads the row once, as far as it needs.
-		left, w := cutHeadAt(ln, x)
-		left += blank(x - w)
+		left, w := cutHeadAt(k.ln, k.x)
 
-		right, at := cutTailAt(ln, x+bw)
-		if at < x+bw {
-			right = " " + cutTail(ln, x+bw+1)
+		right, at := cutTailAt(k.ln, k.x+k.bw)
+		if at < k.x+k.bw {
+			right = " " + cutTail(k.ln, k.x+k.bw+1)
 		}
 
-		return [2]string{left, right}
+		return [2]string{left + blank(k.x-w) + linkEnd, "\x1b[m" + right}
 	})
 }
 
