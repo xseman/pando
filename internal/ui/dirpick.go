@@ -139,7 +139,7 @@ func newDirPicker(m *Model, title, ok, dir string, pick func(m *Model, dir strin
 	f.in.CursorEnd()
 	f.list()
 
-	return &modal{form: f, x: -1, mid: true}
+	return &modal{form: f, x: -1}
 }
 
 // list reads the folders the path names: the directory before its last
@@ -255,7 +255,7 @@ func (f *dirForm) chosen() string {
 	return filepath.Clean(expandHome(f.in.Value()))
 }
 
-func (f *dirForm) size() (w, h, placed int) { return 72, dirListH + 7, dirListH + 7 }
+func (f *dirForm) size() (w, h int) { return 72, dirListH + 7 }
 
 func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.iw = w - 2

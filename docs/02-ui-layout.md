@@ -411,16 +411,14 @@ is on; the groups' and the shells' move (`strip.go`).
 
 One at a time (`Model.modal`): menu, picker (fuzzy), prompt, dialog
 (`newDialog`), or a form (`modal.form`, a `formBox`: the
-folder picker, Settings). In the middle of the
+folder picker). In the middle of the
 screen over the frame dimmed halfway to the background (`dims`, not under
 a box that previews there, as Go to Line; `dimmer` rewrites each panel's
 piece of a row's SGRs, remembered while the piece stays, drawn once with
 `base`), or anchored (`x`, `y`) where the thing it acts on is, as rename over
 a symbol and an editor's menu by key (`m`,
 `⇧F10`) under the cursor's row (`menuAt`), and the revert question it leads
-to; the form sits at the top of the area's body, but Settings (`modal.mid`)
-in the middle over the frame dimmed and drawn anew for each key, so a
-change shows under it. An anchored menu that does
+to; the form sits in the middle over the frame dimmed. An anchored menu that does
 not fit below its line opens above it; a box never narrows while it is open (`modal.w`), nor does a
 picker shrink (`modal.rows`): 8 rows at least, half the screen at most,
 quick open half the screen whatever it lists. A list box is drawn once
@@ -470,7 +468,7 @@ closing one kept last (`fitHints`), rather than cut one.
 | `hint`     | right-aligned, a heading's too                           |
 | `detail`   | row under the selection only                             |
 
-Tabs (`modal.tabs`, quick open's, Settings' sections aside) take the title's place: `tab`
+Tabs (`modal.tabs`, quick open's) take the title's place: `tab`
 `shift+tab` or a click go to one through `setTab`; `note` sits dim at the
 right end. Under a query `caps` cut a group short with a `+ N more` row
 that goes to the tab named like the group (`modal.more`). A box with tabs
