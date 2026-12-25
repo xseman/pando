@@ -242,8 +242,9 @@ func (m *Model) barFile() []item {
 	all := m.editorItems()
 
 	return menuGroups(
-		named(all, "New Untitled File", "Quick Open…"),
+		named(all, "New Untitled File", "Quick Open…", "Reopen Closed File"),
 		named(all, "Save File", "Save As…"),
+		named(m.pathItems(), "Copy Path", "Copy Relative Path", "Reveal in Files"),
 		named(all, "Edit in $EDITOR", "Show File History"),
 		named(all, "Close Editor", "Close Other Editors", "Close All Editors"))
 }

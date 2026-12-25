@@ -72,7 +72,7 @@ func (m *Model) fileItems() []item {
 		return nil
 	}
 
-	var tabs, paths, split, find, code []item
+	var tabs, split, find, code []item
 
 	view := m.viewItems()
 	tabs = pick(view, "Close Editor", "Close")
@@ -83,17 +83,6 @@ func (m *Model) fileItems() []item {
 
 	if m.lastClosed() >= 0 {
 		tabs = append(tabs, pick(view, "Reopen Closed File", "")...)
-	}
-
-	if path := m.pv.filePath(); path != "" {
-		paths = []item{
-			{label: "Copy Path", run: func(*Model) tea.Cmd { return copyEach([]string{path}, filepath.Clean) }},
-			{label: "Copy Relative Path", run: func(m *Model) tea.Cmd { return copyEach([]string{path}, m.relative) }},
-		}
-
-		if m.viewOn(viewFiles) && within(path, m.ex.root) {
-			paths = append(paths, item{label: "Reveal in Files", run: func(m *Model) tea.Cmd { return m.revealInFiles(path) }})
-		}
 	}
 
 	if len(m.editors)+len(m.stripSessions()) > 1 {
@@ -114,7 +103,27 @@ func (m *Model) fileItems() []item {
 		code = pick(edit, "Format Document", "", "Rename Symbol…", "", "Quick Fix…", "")
 	}
 
-	return m.pv.own(menuGroups(tabs, paths, split, find, code))
+	return m.pv.own(menuGroups(tabs, m.pathItems(), split, find, code))
+}
+
+// pathItems are what can be done with the path of the file in front, nil with
+// none.
+func (m *Model) pathItems() []item {
+	path := m.pv.filePath()
+	if !m.showsPreview() || path == "" {
+		return nil
+	}
+
+	paths := []item{
+		{label: "Copy Path", run: func(*Model) tea.Cmd { return copyEach([]string{path}, filepath.Clean) }},
+		{label: "Copy Relative Path", run: func(m *Model) tea.Cmd { return copyEach([]string{path}, m.relative) }},
+	}
+
+	if m.viewOn(viewFiles) && within(path, m.ex.root) {
+		paths = append(paths, item{label: "Reveal in Files", run: func(m *Model) tea.Cmd { return m.revealInFiles(path) }})
+	}
+
+	return paths
 }
 
 // pick are the items named, in the order of names: pairs of an item's label
