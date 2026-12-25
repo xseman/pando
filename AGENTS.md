@@ -42,19 +42,22 @@ libgit2: git is shelled out.
 
 ## Docs (read on demand)
 
-| When working on…                                                    | Read                                     |
-| ------------------------------------------------------------------- | ---------------------------------------- |
-| daemon, socket protocol, sessions, resume                           | `docs/01-architecture.md`                |
-| panels, editor groups, rows, mouse hit-testing, boxes, drag         | `docs/02-ui-layout.md`                   |
-| Sessions, Files, Changes, Search, quick open, Usage, commands       | `docs/03-views.md`                       |
-| diffs, editor, Markdown, LSP, suggestions, staging lines, revisions | `docs/04-preview.md`                     |
-| anything calling git                                                | `docs/05-git.md`                         |
-| config.toml, state.json, settings, keys, colors                     | `docs/06-config.md`                      |
-| writing tests, tmux checks, gotchas, GIFs / tapes                   | `docs/07-testing.md`                     |
-| driving pando from an agent, session lifecycle over the CLI         | `skills/pando/SKILL.md`                  |
-| every key, per view and in a file                                   | `docs/09-keys.md`                        |
-| the user guide: what a user does, end to end (README links here)    | `docs/usage.md`                          |
-| releases, install script, self-update                               | `docs/08-release.md`                     |
+| When working on…                                                    | Read                                    |
+| ------------------------------------------------------------------- | --------------------------------------- |
+| what a word means here: workspace, harness, preset, page            | `docs/internals/00_glossary.md`         |
+| daemon, socket protocol, sessions, resume                           | `docs/internals/01_architecture.md`     |
+| panels, editor groups, rows, mouse hit-testing, boxes, drag         | `docs/internals/02_ui-layout.md`        |
+| Sessions, Files, Changes, Search, quick open, Usage, commands       | `docs/internals/03_views.md`            |
+| diffs, editor, Markdown, LSP, suggestions, staging lines, revisions | `docs/internals/04_preview.md`          |
+| anything calling git                                                | `docs/internals/05_git.md`              |
+| how config.toml and state.json are saved, adding a setting, drafts  | `docs/internals/06_config-and-state.md` |
+| writing tests, benchmarks, tmux checks, gotchas                     | `docs/internals/07_testing.md`          |
+| GIFs, tapes                                                         | `docs/operations/00_demo-recordings.md` |
+| releases, install script, self-update                               | `docs/operations/01_release.md`         |
+| driving pando from an agent, session lifecycle over the CLI         | `skills/pando/SKILL.md`                 |
+| every setting, config tables, colors                                | `docs/user/settings.md`                 |
+| every key, per view and in a file                                   | `docs/user/keybindings.md`              |
+| what a user sees and does, a page per feature                       | `docs/user/README.md`                   |
 
 ## Conventions
 
@@ -95,15 +98,18 @@ libgit2: git is shelled out.
 - Drive the model directly (`testModel`, `press`, `click`, `checkWidths`), no
   terminal. Daemon tests use a real socket, git tests a temp repository.
 - Set up through the shared `mustWrite`/`mustRead`/`mustGit` helpers, so a
-  failed step fails where it happened (`docs/07-testing.md`).
+  failed step fails where it happened (`docs/internals/07_testing.md`).
 - A parser that takes bytes and does no I/O gets a fuzz target with a real
   invariant, not just "did not panic"; keep the `testdata/fuzz` crashers.
 
 **Docs and comments**
 
-- A change in behaviour updates `README.md` (user-facing) or `docs/` (how it
-  works). Keep both terse: one fact lives in one page, tables over prose; what a
-  doc comment already says, the page only points to by name.
+- `docs/user/` is what a user does and sets, `docs/internals/` how it works and
+  why, `docs/operations/` the maintainer's runbooks. A new page is listed in
+  `docs/README.md`, a user page in `docs/user/README.md` too.
+- A change in behaviour updates the page that owns it. Keep docs terse: one fact
+  lives in one page, tables over prose; what a doc comment already says, the page
+  only points to by name.
 - Doc comments start with the identifier and end with a period. Exported API
   gets one; so does anything whose behaviour the name does not give away.
 - `// ponytail:` marks a deliberate shortcut left for later. They are harvested

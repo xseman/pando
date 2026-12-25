@@ -1,0 +1,26 @@
+# Language servers
+
+`F12` goes to a definition, `shift+F12` lists references, `F2` renames,
+`ctrl+.` offers code actions and quick fixes, `ctrl+shift+o` lists symbols, and
+the pointer resting on a name (or `ctrl+k`) shows its hover. Completions and
+parameter hints come as you type.
+
+Go and TypeScript work once `gopls` or `typescript-language-server` is on the
+`PATH`; others go in `[lsp]` and `[format]`
+([settings.md](settings.md#language-servers-and-formatters)).
+
+![the references peek, a code action, rename and completion, answered by gopls](../demo/lsp.gif)
+
+## Errors and warnings
+
+With `lsp_diagnostics` (on by default) a file's server starts as the file
+opens. Its problems show as wavy underlines, as colored names with a count in
+Files and Changes, and on the scrollbar. `F8` goes to the next one,
+`ctrl+shift+m` lists them all, worst first.
+
+- The changed files are checked without being opened, 50 at most.
+- `⚠ no diagnostics` in the bottom row means the file's server would not start:
+  a click shows its last lines.
+- A project with no TypeScript of its own uses a TypeScript 7 `tsc` on the
+  `PATH`.
+- A daemon started before this setting existed needs `pando stop` to know it.

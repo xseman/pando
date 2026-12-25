@@ -1,7 +1,7 @@
 # UI layout
 
 How the TUI runs as a daemon client, and how its screen is divided, sized,
-hit-tested and dragged. The views themselves are in [03-views.md](03-views.md).
+hit-tested and dragged. The views themselves are in [03_views.md](03_views.md).
 
 [Client](#client) · [Screen](#screen) · [Frames](#frames) ·
 [Status row](#status-row) · [Cursor](#cursor) · [Panel](#panel) ·
@@ -22,7 +22,7 @@ tick (2 s) ─▶ tickGit, reloadIfLive, saveDrafts, saveEditors, …
              every 15th: loadWorkspaces
 ```
 
-- `onEvent` re-reads what an event names ([01](01-architecture.md#protocol));
+- `onEvent` re-reads what an event names ([01](01_architecture.md#protocol));
   `screen` only for the shown session or Terminal shell.
 - A lost connection flashes, then `reconnect` retries every second and re-reads
   everything.
@@ -229,7 +229,7 @@ Problems with their count (`panel.go`, `termTabs`).
   that pando starts because an open panel has none takes no keyboard
   (`ensureTerm`).
 - **References** open inline in the editor instead
-  ([04-preview.md](04-preview.md#language-servers)).
+  ([04_preview.md](04_preview.md#language-servers)).
 
 ## Short of room
 

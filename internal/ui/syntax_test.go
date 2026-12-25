@@ -215,7 +215,7 @@ func FuzzMarkdownLexer(f *testing.F) {
 		f.Add(s)
 	}
 
-	for _, path := range []string{"../../README.md", "../../docs/usage.md"} {
+	for _, path := range []string{"../../README.md", "../../docs/user/settings.md"} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			f.Fatal(err)

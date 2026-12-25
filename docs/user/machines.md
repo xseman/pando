@@ -1,0 +1,82 @@
+# Other machines
+
+pando follows the pando of other machines, its hosts, over ssh. Add one with
+`pando host add box`, or on the Machines page. Each needs:
+
+- pando on its `PATH` or in `~/.local/bin`
+- ssh that asks nothing: a key, a known host key
+- with systemd there, `loginctl enable-linger`; without it, its pando would
+  stop with the last ssh session
+
+Sessions lists a host's projects among this machine's, followed by the host's
+name in its color, and `offline` while it is not reached.
+
+## The Machines page
+
+The Machines tab shows each machine with its system, pando version, projects
+and sessions, and why one is out of reach.
+
+- **Add** (`a`) lists the machines Tailscale and `~/.ssh/config` know, or takes
+  `user@host`. Where pando is missing, _Install and Add_ copies this one to
+  `~/.local/bin`. Another system gets this release from `install.sh` (Linux and
+  macOS); a build of your own installs nothing there.
+- **Update** (`u`): the pando there becomes this one, or on another system the
+  newest release. It restarts, its sessions with it. One too old to follow
+  needs this first.
+- **From a shell:** `pando host ls`, `find`, `add`, `rm`, `reconnect` and
+  `update`. In a terminal, `add` and `update` with no name ask which.
+
+## Start a session on another machine
+
+A new session's picker has a tab per machine (`⇥`). The session starts in the
+same worktree there, else in the project's checkout there: one with the same
+`origin`, wherever it is, or one made at the same place under the home
+directory from this one's history. pando finds or makes such a checkout only
+between this machine and a host. One it does not find you add with _Add
+Project…_ on the host's Machines page.
+
+## Files on a host
+
+- Files lists a host's worktree; its files open, edit and save as files here
+  do. New File, New Folder, Rename and Delete work there too. What changes there
+  shows within two seconds.
+- Files dropped from the desktop on Files are copied into the selected folder,
+  here or on the host. Over `upload_limit` (10 MB) a drop to a host asks first.
+  The bottom row shows the copy on its way; a click there cancels it.
+- A file dropped into a host's session is copied to
+  `~/.cache/pando/drop/<id>/` there, and that path is pasted.
+- A host's pando older than this one has none of it: use _Update pando_ on
+  Machines.
+- **Not there yet:** Changes does not show a host's files, ctrl+click on a path
+  in its session opens nothing, Save as writes under this machine's home, and
+  Edit in $EDITOR stays off.
+
+## Move or copy a session
+
+- **_Move to box_** in a session's menu takes it there. The session here ends;
+  its worktree stays.
+- **_Copy to box_** leaves it running and starts a copy there on a branch of its
+  own, `feat-box`, with a fork of the conversation.
+- **Back:** a host's session has _Move to This Machine_ and _Copy to This
+  Machine_.
+- **From a shell:** `pando session host ID box [--copy]`, with `local` for this
+  machine. `--check` prints what the move would meet.
+
+The branch goes along, with staged and unstaged changes, untracked files and
+the claude conversation. Ignored files (`.env`, `node_modules`) stay here.
+Other agents start afresh, without their conversation. The project goes to the
+same place under the home directory there, made from this one's history when it
+is missing.
+
+Before anything stops, pando checks the other machine:
+
+- **It refuses** when the agent is not on pando's `PATH` there, the folder is no
+  git worktree or is mid-merge or mid-rebase, the project is outside the home
+  directory, or its place there holds other work. It also refuses a move back over
+  a worktree changed since the session left, or over an ignored file the
+  session brings its own of.
+- **It asks first**, listing what applies: no sign-in is found there, ignored
+  files stay here, the project has to be made there, the conversation cannot go
+  along, the agent's current turn stops, shells opened from the session stop with
+  it, other sessions go on in its worktree, or its profile gives way to the
+  default config there.

@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-    <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/usage.md">Usage</a> ·
-    <a href="docs/09-keys.md">Keys</a> · <a href="#docs">Docs</a>
+    <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/user/README.md">User guide</a> ·
+    <a href="docs/user/keybindings.md">Keys</a> · <a href="docs/README.md">Docs</a>
 </p>
 
 <p align="center">
@@ -50,7 +50,7 @@ Projects hold worktrees, worktrees hold sessions: one agent per branch. Sessions
 
 Machines you reach over ssh, found on Tailscale or in `~/.ssh/config`, list their sessions too. Start a session on any of them, or move one there with its changes and its claude conversation.
 
-[Docs →](docs/usage.md#sessions) · [Other machines →](docs/usage.md#other-machines)
+[Docs →](docs/user/sessions.md) · [Other machines →](docs/user/machines.md)
 
 </td>
 <td width="50%">
@@ -64,7 +64,7 @@ Machines you reach over ssh, found on Tailscale or in `~/.ssh/config`, list thei
 
 `q` closes the TUI and leaves every agent running. Even after the daemon stops, the next `pando` brings every session back and its agent continues the same conversation.
 
-[Docs →](docs/usage.md#resume)
+[Docs →](docs/user/resume.md)
 
 </td>
 <td width="50%">
@@ -78,7 +78,7 @@ Machines you reach over ssh, found on Tailscale or in `~/.ssh/config`, list thei
 
 The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, staging by line, a file's history, accept actions on merge conflicts. Write notes on lines and send them to the agent.
 
-[Docs →](docs/usage.md#review-and-commit)
+[Docs →](docs/user/review.md)
 
 </td>
 <td width="50%">
@@ -92,7 +92,7 @@ The changes of the session's worktree, VS Code's way: diffs inline or side by si
 
 An editor, not a pager: references, code actions, rename and completion from any language server you configure. Find &amp; replace, format on save, folding, and drafts that survive a restart.
 
-[Docs →](docs/usage.md#editor)
+[Docs →](docs/user/language-servers.md)
 
 </td>
 <td width="50%">
@@ -106,7 +106,7 @@ An editor, not a pager: references, code actions, rename and completion from any
 
 A README as source, rendered in place, or both side by side scrolling together.
 
-[Docs →](docs/usage.md#editor)
+[Docs →](docs/user/editor.md)
 
 </td>
 <td width="50%">
@@ -120,7 +120,7 @@ A README as source, rendered in place, or both side by side scrolling together.
 
 Plan limits of every claude, codex, agy, copilot and grok sign-in, a meter per limit window. Near a limit pando offers the profile with the most room.
 
-[Docs →](docs/usage.md#usage)
+[Docs →](docs/user/usage.md)
 
 </td>
 <td width="50%">
@@ -134,7 +134,7 @@ Plan limits of every claude, codex, agy, copilot and grok sign-in, a meter per l
 
 Sessions and files side by side in editor groups, shells in a panel under them. Everything has a key, and every key can be remapped.
 
-[Docs →](docs/usage.md#the-screen)
+[Docs →](docs/user/screen.md#editor-groups)
 
 </td>
 <td width="50%">
@@ -148,7 +148,7 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 
 `ctrl+p` finds changed files, files and lines for a word, the Sessions tree and every command.
 
-[Docs →](docs/usage.md#the-screen)
+[Docs →](docs/user/editor.md)
 
 </td>
 <td width="50%">
@@ -217,23 +217,20 @@ and every session; the next `pando` starts them again.
 
 ## Docs
 
-| Doc                                      | For                                                  |
-| ---------------------------------------- | ---------------------------------------------------- |
-| [Usage](docs/usage.md)                   | the user guide: sessions, review, editor, CLI, files |
-| [Settings](docs/06-config.md)            | `config.toml`, every setting, colors, keys           |
-| [Keys](docs/09-keys.md)                  | every key, per view and in a file                    |
-| [Agent guide](skills/pando/SKILL.md)     | driving pando from an agent; `pando skill` prints it |
-| [Architecture](docs/01-architecture.md)  | daemon, socket protocol, sessions, packages          |
+- [User guide](docs/user/README.md)
+- [Settings](docs/user/settings.md)
+- [Keys](docs/user/keybindings.md)
+- [Command line](docs/user/cli.md)
+- [Agent guide](skills/pando/SKILL.md), which `pando skill` prints
+- [Architecture](docs/internals/01_architecture.md)
 
-Contributors: [UI layout](docs/02-ui-layout.md) ·
-[views](docs/03-views.md) · [preview](docs/04-preview.md) ·
-[git](docs/05-git.md) · [testing](docs/07-testing.md) ·
-[release](docs/08-release.md).
+[All docs](docs/README.md) has the full list.
 
 ## Development
 
 `make build` builds `./pando`, `make test` and `make lint` check it as CI
-does; [AGENTS.md](AGENTS.md) and the contributor docs above describe the code.
+does; [AGENTS.md](AGENTS.md) and the [internals](docs/README.md#working-on-pando)
+describe the code.
 
 ## Related
 
