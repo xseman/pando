@@ -649,8 +649,34 @@ func parse[T any](raw json.RawMessage) (T, error) {
 	return v, json.Unmarshal(raw, &v)
 }
 
+// with answers a request with f, given its parameters.
+func with[P any](raw json.RawMessage, f func(P) (any, error)) (any, error) {
+	p, err := parse[P](raw)
+	if err != nil {
+		return nil, err
+	}
+
+	return f(p)
+}
+
+// checkEnv refuses variables a session could not be started with.
+func checkEnv(env []string) error {
+	for _, kv := range env {
+		if k, _, ok := strings.Cut(kv, "="); !ok || k == "" {
+			return fmt.Errorf("env %q is not KEY=VALUE", kv)
+		}
+	}
+
+	return nil
+}
+
 type pathParams struct {
 	Path string `json:"path"`
+}
+
+type flagParams struct {
+	ID      string
+	Flagged bool
 }
 
 // dispatch answers one request. A nil result is not "nothing found": it is a
@@ -673,36 +699,15 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 	case "host.find":
 		return d.hostFind(), nil
 	case "host.add":
-		p, err := parse[proto.HostAddParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.hostAdd(p)
-
-	case "host.remove", "host.reconnect", "host.update":
-		p, err := parse[struct{ Name string }](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		switch method {
-		case "host.remove":
-			return nil, d.hostRemove(p.Name)
-		case "host.update":
-			return nil, d.hostUpdate(p.Name)
-		}
-
-		return nil, d.hostReconnect(p.Name)
-
+		return with(raw, func(p proto.HostAddParams) (any, error) { return nil, d.hostAdd(p) })
+	case "host.remove":
+		return with(raw, func(p struct{ Name string }) (any, error) { return nil, d.hostRemove(p.Name) })
+	case "host.reconnect":
+		return with(raw, func(p struct{ Name string }) (any, error) { return nil, d.hostReconnect(p.Name) })
+	case "host.update":
+		return with(raw, func(p struct{ Name string }) (any, error) { return nil, d.hostUpdate(p.Name) })
 	case "project.host":
-		p, err := parse[proto.ProjectHostParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return d.projectHost(p)
-
+		return with(raw, func(p proto.ProjectHostParams) (any, error) { return d.projectHost(p) })
 	case "session.host":
 		p, err := parse[proto.SessionHostParams](raw)
 		if err != nil {
@@ -751,108 +756,33 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 	case "state.set":
 		return d.setState(raw)
 	case "draft.list":
-		p, err := parse[struct {
-			WS string `json:"ws"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return d.listDrafts(p.WS)
-
+		return with(raw, func(p struct{ WS string }) (any, error) { return d.listDrafts(p.WS) })
 	case "draft.set":
 		// No broadcast: drafts are not part of State, and a state event per
 		// keystroke would have every attached TUI re-read it.
-		p, err := parse[proto.Draft](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.setDraft(p)
-
+		return with(raw, func(p proto.Draft) (any, error) { return nil, d.setDraft(p) })
 	case "fs.list":
-		p, err := parse[pathParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return listDir(p.Path)
-
+		return with(raw, func(p pathParams) (any, error) { return listDir(p.Path) })
 	case "fs.read":
-		p, err := parse[pathParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return readHead(p.Path)
-
+		return with(raw, func(p pathParams) (any, error) { return readHead(p.Path) })
 	case "fs.write":
-		p, err := parse[proto.File](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return writeOver(p)
-
+		return with(raw, func(p proto.File) (any, error) { return writeOver(p) })
 	case "fs.change":
-		p, err := parse[proto.FileChange](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return changeFile(p)
-
+		return with(raw, func(p proto.FileChange) (any, error) { return changeFile(p) })
 	case "project.add":
-		p, err := parse[pathParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return d.addProject(p.Path)
-
+		return with(raw, func(p pathParams) (any, error) { return d.addProject(p.Path) })
 	case "project.remove":
-		p, err := parse[pathParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.removeProject(p.Path)
-
+		return with(raw, func(p pathParams) (any, error) { return nil, d.removeProject(p.Path) })
 	case "project.move":
-		p, err := parse[proto.MoveParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.moveProject(p.Path, p.To)
-
+		return with(raw, func(p proto.MoveParams) (any, error) { return nil, d.moveProject(p.Path, p.To) })
 	case "workspace.list":
 		return append(d.workspaces(), d.remoteWorkspaces()...), nil
-
 	case "workspace.move":
-		p, err := parse[proto.MoveParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.moveWorkspace(p.Path, p.To)
-
+		return with(raw, func(p proto.MoveParams) (any, error) { return nil, d.moveWorkspace(p.Path, p.To) })
 	case "workspace.new":
-		p, err := parse[struct{ Project, Branch string }](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return d.newWorkspace(p.Project, p.Branch)
-
+		return with(raw, func(p struct{ Project, Branch string }) (any, error) { return d.newWorkspace(p.Project, p.Branch) })
 	case "workspace.remove":
-		p, err := parse[pathParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.removeWorkspace(p.Path)
-
+		return with(raw, func(p pathParams) (any, error) { return nil, d.removeWorkspace(p.Path) })
 	case "focus":
 		p, err := parse[proto.FocusParams](raw)
 		if err != nil {
@@ -880,10 +810,8 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 
-		for _, kv := range p.Env {
-			if k, _, ok := strings.Cut(kv, "="); !ok || k == "" {
-				return nil, fmt.Errorf("env %q is not KEY=VALUE", kv)
-			}
+		if err := checkEnv(p.Env); err != nil {
+			return nil, err
 		}
 
 		if p.Env == nil { // none named, not even the default's empty one
@@ -951,58 +879,23 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		return nil, err
 
 	case "session.sleep":
-		p, err := parse[struct{ ID string }](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.sleepSession(p.ID, false)
-
+		return with(raw, func(p struct{ ID string }) (any, error) { return nil, d.sleepSession(p.ID, false) })
 	case "session.wake":
-		p, err := parse[struct{ ID string }](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return d.wakeSession(p.ID)
-
+		return with(raw, func(p struct{ ID string }) (any, error) { return d.wakeSession(p.ID) })
 	case "session.rename":
-		p, err := parse[struct{ ID, Name string }](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.renameSession(p.ID, snakeName(p.Name))
-
+		return with(raw, func(p struct{ ID, Name string }) (any, error) { return nil, d.renameSession(p.ID, snakeName(p.Name)) })
 	case "session.flag":
-		p, err := parse[struct {
-			ID      string
-			Flagged bool
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.flagSession(p.ID, p.Flagged)
-
+		return with(raw, func(p flagParams) (any, error) { return nil, d.flagSession(p.ID, p.Flagged) })
 	case "session.move":
-		p, err := parse[proto.SessionMoveParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, d.moveSession(p.ID, p.To)
-
+		return with(raw, func(p proto.SessionMoveParams) (any, error) { return nil, d.moveSession(p.ID, p.To) })
 	case "session.profile":
 		p, err := parse[proto.SessionProfileParams](raw)
 		if err != nil {
 			return nil, err
 		}
 
-		for _, kv := range p.Env {
-			if k, _, ok := strings.Cut(kv, "="); !ok || k == "" {
-				return nil, fmt.Errorf("env %q is not KEY=VALUE", kv)
-			}
+		if err := checkEnv(p.Env); err != nil {
+			return nil, err
 		}
 
 		return d.profileSession(p)
@@ -1053,12 +946,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		return s.text(p.Scrollback, p.Lines), nil
 
 	case "session.wait":
-		p, err := parse[proto.WaitParams](raw)
-		if err != nil {
-			return nil, err
-		}
-
-		return d.waitSession(p, nil)
+		return with(raw, func(p proto.WaitParams) (any, error) { return d.waitSession(p, nil) })
 	}
 
 	return nil, fmt.Errorf("unknown method %q", method)
