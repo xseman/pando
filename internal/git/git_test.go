@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // TestMain keeps the person's git config out of the tests: a global
@@ -2335,13 +2337,18 @@ func FuzzPaths(f *testing.F) {
 	}
 
 	f.Add("a b/c.txt", "x b/x b/x")
-	f.Add("q\"\\\t\n", "\xff č")
+	f.Add("q\"\\\t\n", "č")
+	f.Add("x", "\xff č")
 	f.Add(" -> ", "?? x")
 
 	f.Fuzz(func(t *testing.T, changed, moved string) {
 		for _, name := range []string{changed, moved} {
 			if !filepath.IsLocal(name) || filepath.Clean(name) != name || len(name) > 100 || name == "." ||
 				strings.Contains(name, "\x00") || strings.Contains(strings.ToLower(name), "git") {
+				return
+			}
+
+			if runtime.GOOS == "darwin" && !utf8.ValidString(name) { // its file system takes no such name
 				return
 			}
 		}
