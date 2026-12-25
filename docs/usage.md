@@ -382,6 +382,11 @@ the first row, _Everything since main_, opens one diff of all the branch
 committed. A single file's history is on `H` in its diff, or _Show File
 History_ in the command palette.
 
+`v` opens everything uncommitted in one tab, _Current changes_: each file under
+its name, which says whether it is staged, not staged or untracked. A file
+staged in part is there twice. The tab follows what an agent writes and stays on
+the line you read.
+
 A diff shows the changes with three lines around them and the rest as `N
 hidden lines` rows: ⏎ on one or a click shows those lines in place, and they
 stay shown while the tab is open; find (`ctrl+f`) looks in them too and
@@ -396,6 +401,7 @@ in the same cell.
 | Key       | In Changes                                                 |
 | --------- | ---------------------------------------------------------- |
 | `⏎`       | stage or unstage the file; `o` goes into its diff          |
+| `v`       | everything uncommitted in one tab, file under file         |
 | `a` / `u` | stage / unstage all; `U` stages the untracked              |
 | `d`       | discard the file, folder or group, after asking            |
 | `c`       | focus the message box                                      |

@@ -110,6 +110,8 @@ and Show Hidden Files added.
 
 - `⏎` stages or unstages the row, a folder or a group whole; `o` goes into its
   diff, `O` into the file.
+- `v`, _Open All Changes_, shows every uncommitted change of the repository in
+  one tab, _Current changes_ ([04-preview.md](04-preview.md#several-files)).
 - `d` discards after a dialog: tracked files go back to the index
   (`confirmDiscard`), untracked ones are deleted (`confirmDeleteUntracked`,
   `git.DeleteUntracked`). On a folder or the group both, the tracked first,

@@ -96,6 +96,7 @@ const (
 	pvDiff = "diff" // one entry's working-tree or index diff
 	pvShow = "show" // a commit, as `git show` prints it, or a range of them: git.Show
 	pvRev  = "rev"  // one revision of a file out of its history
+	pvAll  = "all"  // everything uncommitted in a repository: git.Uncommitted
 )
 
 // preview shows a file, a working-tree diff, or `git show` output with a
@@ -103,7 +104,7 @@ const (
 type preview struct {
 	kind    string // one of the pv* constants
 	path    string // file: absolute; diff: repo-relative; "" for an untitled buffer
-	name    string // untitled buffer: "Untitled-1", what the tab shows until it is saved; show: a range's
+	name    string // untitled buffer: "Untitled-1", what the tab shows until it is saved; show: a range's; all: its tab's
 	draft   string // unsaved text waiting for onLoad to put it back; cleared there
 	draftM  time.Time
 	root    string
@@ -117,8 +118,10 @@ type preview struct {
 	lines   []string   // styled, one per source line
 	plain   [][]rune   // the same lines without styles
 	meta    []lineMeta // diff rows: line numbers and change kind
-	keep    *place     // the cursor's place while a diff reloads, to find again (keepPlace)
-	oldHalf bool       // side by side, the cursor is on the old half: its keys, drags and copies stay there
+	pairs   []splitRow // meta side by side, as of pairsOf (splitRows)
+	pairsOf []lineMeta
+	keep    *place // the cursor's place while a diff reloads, to find again (keepPlace)
+	oldHalf bool   // side by side, the cursor is on the old half: its keys, drags and copies stay there
 	// A diff fetched with full context (unfolds) shows its changes with
 	// ctxRows around them: all holds every row, open the gaps unfolded, gaps
 	// the rows of all hidden behind each gap row shown. fixed is a diff git
@@ -128,6 +131,11 @@ type preview struct {
 	open  []gapLines
 	gaps  map[int]shownRow
 	fixed bool
+	// files are those of a diff that spans several, in its order; blocks, what
+	// Current changes was rendered from, and busy, one of its loads under way.
+	files  []diffFile
+	blocks []diffBlock
+	busy   bool
 	// probs are the errors and warnings on each row, set as view draws; disk
 	// is a working-tree diff's file as on disk, which their columns count in.
 	probs map[int][]probSpan
@@ -221,8 +229,10 @@ type previewMsg struct {
 	err          error
 	repo         string
 	revs         []git.Revision
-	flipped      bool     // a diff's changes moved to or from the index: the tab follows them
-	fixed        bool     // too long to unfold, or a merge's combined diff: git's three lines of context
+	flipped      bool // a diff's changes moved to or from the index: the tab follows them
+	fixed        bool // too long to unfold, or a merge's combined diff: git's three lines of context
+	files        []diffFile
+	blocks       []diffBlock
 	disk         []string // a working-tree diff's file, for its problems' columns
 	base, head   []string // a file's staged text and, when it differs, its committed text
 	ind          indent   // a file's own indentation
@@ -291,6 +301,8 @@ func (p *preview) label(ws string) (name, context string) {
 
 	case pvShow:
 		return cmp.Or(p.name, "git show "+p.rev), filepath.Base(p.root)
+	case pvAll:
+		return p.name, p.allSummary()
 	case pvRev:
 		if p.revIdx >= len(p.revs) {
 			return filepath.Base(p.path), "history"
@@ -324,7 +336,7 @@ func (p *preview) snapshot() preview {
 		root: p.root, entry: p.entry, rev: p.rev,
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
 		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, full: p.full,
-		transient: p.transient, open: p.open, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
+		transient: p.transient, open: p.open, files: p.files, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
 	}
 }
 
@@ -348,7 +360,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 
 		if !p.reveal && p.cur == (pos{}) { // reopening: back to where the cursor was
 			e := m.editors[i]
-			p.cur, p.top, p.left, p.md = e.cur, e.top, e.left, e.md
+			p.cur, p.top, p.left, p.md, p.open, p.files = e.cur, e.top, e.left, e.md, e.open, e.files
 		}
 
 		if e := m.editors[i]; p.buf == nil { // its text, unsaved edits and all, and its indentation till the load tells it
@@ -952,7 +964,7 @@ func (m *Model) fileTab(i int) frameTab {
 	switch {
 	case e.page():
 		t.icon = pageIcon(e.kind).s()
-	case e.kind != pvShow:
+	case !e.multi():
 		t.icon = strings.TrimSpace(iconSeg(name, false, false).s)
 	}
 
@@ -1193,7 +1205,7 @@ func (m *Model) openShow(root, rev string) tea.Cmd {
 
 func (p *preview) load(m *Model) tea.Cmd {
 	var read readStamp
-	if p.kind == pvFile || p.kind == pvDiff {
+	if p.live() {
 		read = p.stamp(m)
 	}
 
@@ -1226,6 +1238,18 @@ func (p *preview) load(m *Model) tea.Cmd {
 	cp, dark, key, full := *p, m.dark, p.id(), p.full
 	if p.draft != "" {
 		cp.raw = "" // force a render: the draft, not the file, is what shows
+	}
+
+	if p.kind == pvAll {
+		p.busy = true
+		st := m.gitLast[p.root]
+
+		return func() tea.Msg {
+			msg := previewMsg{key: key, read: read}
+			msg.loadAll(&cp, st, dark)
+
+			return msg
+		}
 	}
 
 	return func() tea.Msg {
@@ -1264,7 +1288,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 			raw, err = cp.fetch(full)
 		}
 
-		if cp.kind == pvDiff && raw == "(no changes)" && cp.entry.Letter != 'U' && cp.entry.Letter != '!' {
+		if cp.kind == pvDiff && raw == noChanges && cp.entry.Letter != 'U' && cp.entry.Letter != '!' {
 			e := cp.entry
 			e.Staged = !e.Staged
 
@@ -1310,16 +1334,19 @@ func (p *preview) reloadIfLive(m *Model) tea.Cmd {
 		return nil
 	}
 
-	if p.kind != pvFile && p.kind != pvDiff || p.ready && p.read == p.stamp(m) {
+	if !p.live() || p.busy || p.ready && p.read == p.stamp(m) {
 		return nil
 	}
 
-	if p.kind == pvDiff && p.ready { // an agent's edit above the cursor moves the rows under it
+	if p.meta != nil && p.ready { // an agent's edit above the cursor moves the rows under it
 		p.keepPlace(m)
 	}
 
 	return p.load(m)
 }
+
+// live reports a preview of what is on disk or in the index now.
+func (p *preview) live() bool { return p.kind == pvFile || p.kind == pvDiff || p.kind == pvAll }
 
 // readStamp is what a file or diff's load depends on: the git refreshes
 // that found a change (status or index) and the file's time and size.
@@ -1335,6 +1362,22 @@ func (p *preview) stamp(m *Model) readStamp {
 	st := readStamp{set: true, gen: m.gitGen}
 	if onHost(p.path) {
 		st.mod, st.size = m.ex.hostStamp(p.path)
+
+		return st
+	}
+
+	if p.kind == pvAll { // the latest of its files' times and their size together
+		gs := m.gitLast[p.root]
+		for _, es := range [][]git.Entry{gs.Conflicts, gs.Changes} {
+			for _, e := range es {
+				if fi, err := os.Lstat(filepath.Join(p.root, e.Path)); err == nil {
+					st.size += fi.Size()
+					if fi.ModTime().After(st.mod) {
+						st.mod = fi.ModTime()
+					}
+				}
+			}
+		}
 
 		return st
 	}
@@ -1385,6 +1428,9 @@ func previewText(path string, buf []byte, size func() int64) (string, error) {
 	return string(buf), nil
 }
 
+// noChanges is what an empty diff says.
+const noChanges = "(no changes)"
+
 func (p *preview) fetch(full bool) (string, error) {
 	switch p.kind {
 	case pvFile:
@@ -1412,7 +1458,7 @@ func (p *preview) fetch(full bool) (string, error) {
 	case pvDiff:
 		out, err := git.Diff(p.root, p.entry, full)
 		if err == nil && out == "" {
-			out = "(no changes)"
+			out = noChanges
 		}
 
 		return out, err
@@ -1427,7 +1473,7 @@ func (p *preview) fetch(full bool) (string, error) {
 
 		out, err := git.RevisionDiff(p.repo, p.revs[p.revIdx], full)
 		if err == nil && out == "" {
-			out = "(no changes)"
+			out = noChanges
 		}
 
 		return out, err
@@ -1442,8 +1488,8 @@ func render(kind, path, raw string, dark bool) (styled, plainLines []string, met
 	raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
 	if kind != pvFile {
 		lines := parseDiff(raw, path)
-		if len(lines) > maxPreviewLines {
-			lines = lines[:maxPreviewLines]
+		if n := ifElse(kind == pvShow, maxDiffRows, maxPreviewLines); len(lines) > n {
+			lines = lines[:n]
 		}
 
 		return renderDiff(lines, path, dark)
@@ -1482,7 +1528,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		return
 	}
 
-	p.read = msg.read
+	p.read, p.busy = msg.read, false
 
 	if msg.revs != nil {
 		p.revs, p.repo = msg.revs, msg.repo
@@ -1533,8 +1579,8 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		return
 	}
 
-	if p.keep != nil && p.cur != p.keep.was { // moved while it loaded: the cursor stays where it went
-		p.keep = nil
+	if p.keep != nil { // moved or scrolled while it loaded, it stays where it went
+		p.keepPlace(m)
 	}
 
 	opened := !p.ready && p.cur == (pos{}) && p.top == 0 // not a reload, nor a tab coming back to where it was
@@ -1547,7 +1593,17 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 
 	p.disk = msg.disk
 
-	if p.fixed = p.fixed || msg.fixed; p.unfolds() && msg.meta != nil {
+	if p.multi() {
+		files := msg.files
+		if p.kind == pvShow {
+			files = filesIn(msg.plain, msg.meta)
+		}
+
+		p.moveGaps(files)
+		p.files, p.blocks = files, msg.blocks
+	}
+
+	if p.fixed = p.fixed || msg.fixed; (p.unfolds() || p.multi()) && msg.meta != nil {
 		p.all = diffRows{msg.lines, msg.plain, msg.meta}
 		p.compact()
 	} else { // git's own rows, a diff grown too long to fold among them: no gaps of an earlier load
@@ -1879,7 +1935,7 @@ func (p *preview) rows(w int) []vrow {
 
 		if !p.wrap {
 			p.wide = max(p.wide, cellsOf(l))
-		} else {
+		} else if !p.heading(i) {
 			for j, r := range l {
 				c := runeCells(r)
 				if cells+c > tw && j > from {
@@ -1975,6 +2031,10 @@ func (p *preview) cursor(w, h int) (x, y int, ok bool) {
 	k := p.cursorRow(w)
 	x = p.gutter() + p.colX(p.rows(w)[k], p.at().col)
 	y = k - p.top
+
+	if p.heading(p.at().line) { // laid out on its own: the cursor stands before it
+		return 0, y, y >= 0 && y < h
+	}
 
 	return x, y, y >= 0 && y < h && x >= p.gutter() && x < w
 }
@@ -2829,6 +2889,16 @@ func splitRows(meta []lineMeta) []splitRow {
 	return out
 }
 
+// splitRows are the diff's rows side by side, paired once for its meta: a
+// frame and a key ask several times.
+func (p *preview) splitRows() []splitRow {
+	if n := len(p.meta); n == 0 || n != len(p.pairsOf) || &p.meta[0] != &p.pairsOf[0] {
+		p.pairs, p.pairsOf = splitRows(p.meta), p.meta
+	}
+
+	return p.pairs
+}
+
 // splitIndex is the side-by-side row meta line n is drawn on.
 func splitIndex(rows []splitRow, n int) int {
 	return slices.IndexFunc(rows, func(sr splitRow) bool { return sr.l == n || sr.r == n })
@@ -2837,7 +2907,7 @@ func splitIndex(rows []splitRow, n int) int {
 // splitPos is the meta line under split body cell (x, y): the half the mouse
 // is over, or the line itself on a row that spans both.
 func (p *preview) splitPos(w, x, y int) (int, bool) {
-	rows := splitRows(p.meta)
+	rows := p.splitRows()
 	if len(rows) == 0 {
 		return 0, false
 	}
@@ -2862,7 +2932,7 @@ func (p *preview) splitPos(w, x, y int) (int, bool) {
 // or the other half when it stands alone, as a pure deletion does.
 func (p *preview) selectTo(line int, extend bool) {
 	if line < len(p.meta) && p.otherHalf(line) {
-		rows := splitRows(p.meta)
+		rows := p.splitRows()
 		if n := p.halfLine(rows[splitIndex(rows, line)]); n >= 0 {
 			line = n
 		} else {
@@ -2915,7 +2985,7 @@ func (p *preview) halfText() string {
 		return ""
 	}
 
-	rows := splitRows(p.meta)
+	rows := p.splitRows()
 	a, z := p.splitRange(rows)
 
 	var out []string
@@ -2933,7 +3003,7 @@ func (p *preview) halfText() string {
 // rows on its half, past the rows that half leaves empty, as VS Code's
 // editors move; false for a key that is no move.
 func (p *preview) splitMove(key string, h int) (int, bool) {
-	rows := splitRows(p.meta)
+	rows := p.splitRows()
 	r := max(splitIndex(rows, p.at().line), 0)
 
 	d, ok := map[string]int{
@@ -2956,7 +3026,7 @@ func (p *preview) splitMove(key string, h int) (int, bool) {
 
 // followSplit scrolls a side-by-side diff so the cursor's row is visible.
 func (p *preview) followSplit(h int) {
-	rows := splitRows(p.meta)
+	rows := p.splitRows()
 
 	i := splitIndex(rows, p.at().line)
 	if i < 0 {
@@ -2967,7 +3037,7 @@ func (p *preview) followSplit(h int) {
 }
 
 func (p *preview) splitBody(m *Model, w, h int) []string {
-	rows := splitRows(p.meta)
+	rows := p.splitRows()
 	p.top = max(0, min(p.top, len(rows)-h))
 	lw := (w - 1) / 2
 
@@ -2983,6 +3053,8 @@ func (p *preview) splitBody(m *Model, w, h int) []string {
 		switch {
 		case sr.full && p.meta[sr.l].kind == 'h':
 			body = append(body, renderText(gapSt(k == hy), center(strings.TrimSpace("⋯ "+ansi.Strip(p.lines[sr.l])), w)))
+		case sr.full && p.meta[sr.l].kind == 'f':
+			body = append(body, p.fileRow(sr.l, w, k == hy))
 		case sr.full:
 			body = append(body, ansi.Cut(p.lines[sr.l], p.left, p.left+w))
 		default:
@@ -3101,7 +3173,7 @@ func (p *preview) scrollRows(m *Model) int {
 		return max(len(p.src), len(styled))
 	}
 
-	return len(splitRows(p.meta))
+	return len(p.splitRows())
 }
 
 // markdown is the file rendered w cells wide, cached while w stays.
@@ -3256,7 +3328,7 @@ func (p *preview) hints(m *Model) string {
 }
 
 // empty reports a diff with nothing in it: no row to move to or act on.
-func (p *preview) empty() bool { return p.kind == pvDiff && p.raw == "(no changes)" }
+func (p *preview) empty() bool { return (p.kind == pvDiff || p.kind == pvAll) && p.raw == noChanges }
 
 // stageHint is what m does on a diff: a staged one's menu only unstages.
 func (p *preview) stageHint() string {
@@ -3314,7 +3386,7 @@ func (p *preview) pickRev(m *Model) tea.Cmd {
 
 		return nil
 
-	case p.kind == pvShow: // a commit's neighbours, not a file's
+	case p.multi(): // a commit's neighbours, not a file's
 		return m.scm.commitPicker(m)
 	case p.kind == pvDiff:
 		path = filepath.Join(p.root, p.path)
@@ -3436,6 +3508,11 @@ func (p *preview) view(m *Model, w, h int) []string {
 			continue
 		}
 
+		if p.heading(vis[k].line) {
+			body = append(body, p.fileRow(vis[k].line, tw, k-p.top == hy))
+			continue
+		}
+
 		if k-p.top == hy && p.gaps[vis[k].line].n > 0 {
 			body = append(body, renderText(gapSt(true), pad(ansi.Strip(p.renderRow(vis[k], tw)), tw, false)))
 			continue
@@ -3501,27 +3578,49 @@ func foldable(raw string) bool {
 // unfolds reports a diff with gaps to unfold, fetched with full context: one
 // file's (not an untracked one, whole already) or a commit's.
 func (p *preview) unfolds() bool {
-	return !p.fixed && p.entry.Letter != 'U' && (p.kind == pvDiff || p.kind == pvRev || p.kind == pvShow)
+	return !p.fixed && p.entry.Letter != 'U' && (p.kind == pvDiff || p.kind == pvRev || p.multi())
 }
 
 // folds reports a diff shown from all, folded or whole.
 func (p *preview) folds() bool { return p.unfolds() && p.all.meta != nil }
 
 // compact shows the rows of all: a file's diff whole after z, else the
-// changes with the unchanged runs between them folded into gaps.
+// changes with the unchanged runs between them folded into gaps, git's own
+// in a fixed one. A blank row parts the files of a diff of several.
 func (p *preview) compact() {
-	rows := shownRows(p.all.meta, p.open, p.full && p.fileDiff())
-	p.lines, p.plain, p.meta, p.gaps = make([]string, len(rows)), make([][]rune, len(rows)), make([]lineMeta, len(rows)), map[int]shownRow{}
+	rows := shownRows(p.all.meta, p.open, p.fixed || p.full && p.fileDiff())
+	n := len(rows) + len(p.files)
+	p.lines, p.plain, p.meta, p.gaps = make([]string, 0, n), make([][]rune, 0, n), make([]lineMeta, 0, n), map[int]shownRow{}
 
-	for k, r := range rows {
+	add := func(line string, plain []rune, meta lineMeta) {
+		p.lines, p.plain, p.meta = append(p.lines, line), append(p.plain, plain), append(p.meta, meta)
+	}
+
+	file := -1
+
+	for _, r := range rows {
 		if r.n > 0 { // the gap: its label, no text, and the first hidden row's numbers, which unfold it
 			l := p.all.meta[r.i]
-			p.lines[k], p.meta[k], p.gaps[k] = dim.Render(fmt.Sprintf("%d hidden lines", r.n)), lineMeta{a: l.a, b: l.b, kind: 'h'}, r
+			p.gaps[len(p.meta)] = r
+			add(dim.Render(fmt.Sprintf("%d hidden lines", r.n)), nil, lineMeta{a: l.a, b: l.b, kind: 'h'})
 
 			continue
 		}
 
-		p.lines[k], p.plain[k], p.meta[k] = p.all.lines[r.i], []rune(p.all.plain[r.i]), p.all.meta[r.i]
+		if p.all.meta[r.i].kind == 'f' && file+1 < len(p.files) {
+			if n := len(p.meta); n > 0 && (p.meta[n-1].kind != 'p' || len(p.plain[n-1]) > 0) {
+				add("", nil, lineMeta{kind: 'p'})
+			}
+
+			file++
+			p.files[file].row = len(p.meta)
+		}
+
+		add(p.all.lines[r.i], []rune(p.all.plain[r.i]), p.all.meta[r.i])
+
+		if file >= 0 {
+			p.files[file].end = len(p.meta)
+		}
 	}
 
 	p.vis = nil
@@ -4371,7 +4470,7 @@ func (p *preview) items(m *Model) []item {
 			item{label: "Markdown Side by Side", hint: "alt+v", run: editorChord('v', tea.ModAlt)})
 	}
 
-	if p.kind != pvShow && !p.untitled() {
+	if !p.multi() && !p.untitled() {
 		more = append(more, item{label: "Edit in $EDITOR", hint: "e", run: key('e')})
 	}
 
@@ -4458,7 +4557,7 @@ func (p *preview) keyItems(_ *Model) []item {
 			item{label: "Go to Previous Change", hint: "[", run: chord('[', 0)})
 	}
 
-	if p.kind == pvDiff || p.kind == pvShow {
+	if p.kind == pvDiff || p.multi() {
 		items = append(items,
 			item{label: "Go to Next File", hint: "}", run: chord('}', 0)},
 			item{label: "Go to Previous File", hint: "{", run: chord('{', 0)})
@@ -4493,7 +4592,7 @@ func (p *preview) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(p.items(m),
 // not fit); centred while no cursor shows.
 func (p *preview) menuAt(m *Model) (x, y int) {
 	if p.split(m) {
-		if i := splitIndex(splitRows(p.meta), p.at().line) - p.top; i >= 0 && i < m.pvH() {
+		if i := splitIndex(p.splitRows(), p.at().line) - p.top; i >= 0 && i < m.pvH() {
 			return m.mainX(), m.mainY() + i + 1
 		}
 	} else if _, _, ok := p.cursor(m.pvW(), m.pvH()); ok {
@@ -4521,7 +4620,7 @@ func (p *preview) changedLines(m *Model) (dels, adds map[int]bool) {
 
 	a, b, ok := p.selection()
 	if p.split(m) { // its cursor is a row: with nothing selected, that row
-		rows := splitRows(p.meta)
+		rows := p.splitRows()
 		ra, rz := p.splitRange(rows)
 
 		for _, sr := range rows[ra:min(rz+1, len(rows))] { // none once an agent took the changes back
@@ -5177,7 +5276,7 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			// Like an editor: a right click outside the selection moves the cursor there.
 			switch {
 			case p.split(m):
-				rows := splitRows(p.meta)
+				rows := p.splitRows()
 				if a, z := p.splitRange(rows); a > p.top+y || z < p.top+y {
 					p.oldHalf = x <= (w-1)/2
 					if n, ok := p.splitPos(w, x, y); ok {

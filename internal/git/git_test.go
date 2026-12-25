@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -1440,4 +1441,150 @@ func TestDiscardKeepsFolder(t *testing.T) {
 		must(t, "make room", os.RemoveAll(path))
 		must(t, "discard with room", Discard(root, Entry{Path: name, Letter: 'D'}))
 	}
+}
+
+// TestUncommitted reads every kind of change with its state: a file staged in
+// part is two patches, an untracked one reads as added, a conflict is against
+// our side, a renamed one has its new name, and a name with quotes and " b/"
+// in it is still that file's.
+func TestUncommitted(t *testing.T) {
+	root := repo(t)
+	odd := "q\"č b/x b.txt"
+
+	mustWrite(t, filepath.Join(root, "both.txt"), "1\n2\n3\n")
+	mustWrite(t, filepath.Join(root, "old.txt"), "a\nb\nc\nd\n")
+	mustWrite(t, filepath.Join(root, "fight.txt"), "base\n")
+	mustWrite(t, filepath.Join(root, odd), "x\n")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-qm", "base")
+	mustGit(t, root, "checkout", "-qb", "feat")
+	mustWrite(t, filepath.Join(root, "fight.txt"), "theirs\n")
+	mustGit(t, root, "commit", "-qam", "theirs")
+	mustGit(t, root, "checkout", "-q", "main")
+	mustWrite(t, filepath.Join(root, "fight.txt"), "ours\n")
+	mustGit(t, root, "commit", "-qam", "ours")
+
+	if _, err := Run(root, "merge", "feat"); err == nil {
+		t.Fatal("the merge must conflict")
+	}
+
+	mustGit(t, root, "mv", "old.txt", "new.txt")
+	mustWrite(t, filepath.Join(root, "both.txt"), "one\n2\n3\n")
+	mustGit(t, root, "add", "both.txt")
+	mustWrite(t, filepath.Join(root, "both.txt"), "one\n2\nthree")
+	mustWrite(t, filepath.Join(root, odd), "x\ny\n")
+	mustWrite(t, filepath.Join(root, "dir", "fresh.txt"), "n1\nn2")
+	mustWrite(t, filepath.Join(root, "bin"), "a\x00b")
+	mustWrite(t, filepath.Join(root, "empty"), "")
+
+	st, err := Stat(root)
+	must(t, "stat", err)
+
+	ps, err := Uncommitted(root, st, true)
+	must(t, "uncommitted", err)
+
+	var got []string
+	for _, p := range ps {
+		got = append(got, fmt.Sprintf("%c %v %s", p.Letter, p.Staged, p.Path))
+	}
+
+	want := []string{
+		"! false fight.txt", "U false bin", "M false both.txt", "U false dir/fresh.txt", "U false empty", "M false " + odd,
+		"M true both.txt", "R true new.txt",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("patches\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	for i, text := range map[int]string{
+		0: "+>>>>>>> feat\n", 1: "Binary files /dev/null and b/bin differ\n", 2: "-3\n+three\n\\ No newline at end of file\n",
+		3: "@@ -0,0 +1,2 @@\n+n1\n+n2\n\\ No newline at end of file\n", 5: "+y\n", 6: "-1\n+one\n",
+	} {
+		if !strings.Contains(ps[i].Text, text) || strings.Count(ps[i].Text, "diff --git ") != 1 || strings.Contains(ps[i].Text, "Unmerged") {
+			t.Errorf("%s: patch\n%s\nwithout %q", got[i], ps[i].Text, text)
+		}
+	}
+
+	for _, i := range []int{2, 5, 6} { // as Stage Selected Ranges reads it again
+		if text, err := EntryPatch(root, ps[i].Entry, true); err != nil || text != ps[i].Text {
+			t.Errorf("%s read alone: %v\n%s", got[i], err, text)
+		}
+	}
+
+	// A status read before the last change: nothing is left out, only not told.
+	ps, err = Uncommitted(root, Status{}, false)
+	must(t, "uncommitted", err)
+
+	if len(ps) != 5 || ps[0].Path != "both.txt" || ps[0].Letter != 0 || !ps[4].Staged {
+		t.Fatalf("without a status: %+v", ps)
+	}
+}
+
+// TestUncommittedOddFiles: a repository of its own, a symlink and a file that
+// became one do not stop the others, and two patches of one file are not one
+// to stage lines of.
+func TestUncommittedOddFiles(t *testing.T) {
+	root := repo(t)
+	mustWrite(t, filepath.Join(root, "was"), "file\n")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-qm", "base")
+	must(t, "remove", os.Remove(filepath.Join(root, "was")))
+	must(t, "symlink", os.Symlink("target", filepath.Join(root, "was")))
+	must(t, "symlink", os.Symlink("nowhere", filepath.Join(root, "link")))
+	mustMkdir(t, filepath.Join(root, "sub"))
+	mustGit(t, filepath.Join(root, "sub"), "init", "-q")
+
+	ps, err := Uncommitted(root, Status{Changes: []Entry{{Path: "was", Letter: 'T'}, {Path: "link", Letter: 'U'}, {Path: "sub/", Letter: 'U'}, {Path: "gone", Letter: 'U'}}}, true)
+	must(t, "uncommitted", err)
+
+	if len(ps) != 5 || !strings.HasSuffix(ps[1].Text, "+nowhere\n\\ No newline at end of file\n") || !strings.Contains(ps[2].Text, "a repository of its own") ||
+		ps[3].Path != "was" || ps[4].Path != "was" {
+		t.Fatalf("patches: %+v", ps)
+	}
+
+	if _, err := EntryPatch(root, ps[3].Entry, true); err == nil {
+		t.Fatal("a file and a symlink are two changes")
+	}
+}
+
+// FuzzSplitPatches: whatever git prints, every line but the conflicts' notes
+// before the first header is in one part, once.
+func FuzzSplitPatches(f *testing.F) {
+	f.Add("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\nBinary files a/y and b/y differ\n")
+	f.Add("* Unmerged path f\ndiff --git \"a/q\\\"\" \"b/q\\\"\"\nold mode 100644\nnew mode 100755\n")
+	f.Add("diff --git a/old b/new\nrename from old\nrename to new\n")
+	f.Add("diff --git \ndiff --git a\n")
+
+	f.Fuzz(func(t *testing.T, out string) {
+		at := 0
+		if !strings.HasPrefix(out, "diff --git ") {
+			if at = strings.Index(out, "\ndiff --git ") + 1; at == 0 {
+				at = len(out)
+			}
+		}
+
+		want := 0
+
+		for line := range strings.Lines(out[at:]) {
+			if !strings.HasPrefix(line, "* Unmerged path ") {
+				want += len(line)
+			}
+		}
+
+		got := 0
+
+		for path, parts := range splitPatches(out) {
+			for _, p := range parts {
+				got += len(p)
+
+				if !strings.HasPrefix(p, "diff --git ") {
+					t.Fatalf("%q: part %q", path, p)
+				}
+			}
+		}
+
+		if got != want {
+			t.Fatalf("%d bytes in the parts, want %d", got, want)
+		}
+	})
 }

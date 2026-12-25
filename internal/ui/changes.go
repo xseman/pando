@@ -65,7 +65,7 @@ func (p *preview) gotoChange(m *Model, d int) tea.Cmd {
 		starts = append(starts, c[0])
 	}
 
-	at, rows := p.at().line, splitRows(p.meta)
+	at, rows := p.at().line, p.splitRows()
 	if r := splitIndex(rows, at); p.split(m) && r >= 0 && rows[r].l >= 0 { // side by side: from its row's start, a change's deletion
 		at = rows[r].l
 	}
@@ -101,7 +101,7 @@ func (p *preview) setLine(m *Model, n int) {
 // row is the cursor's row among the view's rows, wrapped or side by side.
 func (p *preview) row(m *Model) int {
 	if p.split(m) {
-		return splitIndex(splitRows(p.meta), p.at().line)
+		return splitIndex(p.splitRows(), p.at().line)
 	}
 
 	return p.cursorRow(m.pvW())
@@ -117,14 +117,24 @@ func (p *preview) scrollTo(m *Model, off int) {
 	p.top = max(p.row(m)-max(min(off, m.pvH()-1), 0), 0)
 }
 
-// place is where a diff's cursor was by the file's line numbers, for a load
-// whose rows moved to find again: a reload after an agent's edit above it,
-// or the other context mode (the whole file, or only the changes).
+// spot is a row of a diff by its file's line numbers, for a load whose rows
+// moved to find again.
+type spot struct {
+	file fileKey // in a diff of several files
+	nth  int     // that file's place among them, -1 for a row above the first
+	line int     // the row then
+	meta lineMeta
+	col  int
+}
+
+// place is where a diff's cursor was, kept over a reload after an agent's
+// edit above it, or over the other context mode (the whole file, or only the
+// changes).
 type place struct {
-	at, from          lineMeta // the cursor's line and, with sel, the selection's other end
-	sel               bool
-	col, fromCol, off int // off: the cursor's row on screen
-	was               pos // the cursor then: moved since, it stays where it went (onLoad)
+	at, from spot // the cursor's row and, with sel, the selection's other end
+	sel      bool
+	top      spot // the view's first row
+	off      int  // the cursor's row on screen; off it, the view stays with top
 }
 
 // lineNo is the file's line number meta line n of a diff shows, as VS Code's
@@ -140,36 +150,103 @@ func (p *preview) lineNo(n int) int {
 	return n + 1
 }
 
-// keepPlace notes the cursor's place for the next load (onLoad).
+// spotAt notes the row of c.
+func (p *preview) spotAt(c pos) spot {
+	s := spot{nth: p.fileAt(c.line), line: c.line, meta: p.meta[c.line], col: c.col}
+	if s.nth >= 0 {
+		s.file = p.files[s.nth].key()
+	}
+
+	return s
+}
+
+// spotted is where s is now. A file that is gone leaves its place to the
+// other half of it, staged or not, else to the file that took it.
+func (p *preview) spotted(s spot) pos {
+	var n int
+
+	switch {
+	case len(p.files) == 0:
+		n = findPlace(p.meta, s.meta)
+	case s.nth < 0:
+		n = min(s.line, p.files[0].row)
+	default:
+		i := slices.IndexFunc(p.files, func(f diffFile) bool { return f.key() == s.file })
+		if i < 0 {
+			i = slices.IndexFunc(p.files, func(f diffFile) bool { return f.entry.Path == s.file.path })
+		}
+
+		if i < 0 {
+			n = p.files[min(s.nth, len(p.files)-1)].row
+			break
+		}
+
+		n = p.files[i].row + findPlace(p.meta[p.files[i].row:p.files[i].end], s.meta)
+	}
+
+	return pos{n, min(s.col, p.lineLen(n))}
+}
+
+// keepPlace notes the cursor's place for the next load, which notes it anew
+// when it comes (onLoad).
 func (p *preview) keepPlace(m *Model) {
 	c := p.at()
 	if c.line >= len(p.meta) {
 		return
 	}
 
-	k := place{at: p.meta[c.line], col: c.col, off: p.row(m) - p.top, was: p.cur}
+	k := place{at: p.spotAt(c), off: p.row(m) - p.top}
 	if a := p.anchor; a != nil && a.line < len(p.meta) {
-		k.from, k.sel, k.fromCol = p.meta[a.line], true, a.col
+		k.from, k.sel = p.spotAt(*a), true
+	}
+
+	if k.off < 0 || k.off >= m.pvH() {
+		k.top = p.spotAt(pos{line: p.rowLine(m, p.top)})
 	}
 
 	p.keep = &k
 }
 
+// rowLine is the diff's line on row r of the view, wrapped or side by side.
+func (p *preview) rowLine(m *Model, r int) int {
+	if p.split(m) {
+		rows := p.splitRows()
+		sr := rows[max(min(r, len(rows)-1), 0)]
+
+		return max(sr.l, sr.r)
+	}
+
+	vis := p.rows(m.pvW())
+
+	return vis[max(min(r, len(vis)-1), 0)].line
+}
+
 // findAgain puts the cursor and the selection back where keepPlace noted
-// them, by line number, on the same screen row.
+// them, by line number, on the same screen row; a view scrolled off the
+// cursor stays on the rows it showed.
 func (p *preview) findAgain(m *Model) {
 	k := *p.keep
 	p.keep = nil
-
-	n := findPlace(p.meta, k.at)
-	p.cur, p.anchor = pos{n, min(k.col, p.lineLen(n))}, nil
+	p.cur, p.anchor = p.spotted(k.at), nil
 
 	if k.sel {
-		f := findPlace(p.meta, k.from)
-		p.anchor = &pos{f, min(k.fromCol, p.lineLen(f))}
+		a := p.spotted(k.from)
+		p.anchor = &a
 	}
 
-	p.scrollTo(m, k.off)
+	if k.off >= 0 && k.off < m.pvH() {
+		p.scrollTo(m, k.off)
+		return
+	}
+
+	top := p.spotted(k.top).line
+	if p.split(m) {
+		p.top = max(splitIndex(p.splitRows(), top), 0)
+		return
+	}
+
+	p.rows(m.pvW())
+	p.top = p.lineRow[top]
 }
 
 // findPlace is the row of meta for the line k was: the same row, else the
@@ -206,13 +283,10 @@ func (m *Model) stepFile(d int) tea.Cmd {
 	p := &m.pv
 
 	switch p.kind {
-	case pvShow:
-		var starts []int
-
-		for i, l := range p.meta {
-			if l.kind == 'f' {
-				starts = append(starts, i)
-			}
+	case pvShow, pvAll:
+		starts := make([]int, len(p.files))
+		for i := range p.files {
+			starts[i] = p.files[i].row
 		}
 
 		if len(starts) < 2 { // the file names show only when there are several
@@ -304,7 +378,7 @@ func (p *preview) barChanges(m *Model) (kinds []byte, lines []int) {
 	}
 
 	if p.split(m) {
-		for _, sr := range splitRows(p.meta) {
+		for _, sr := range p.splitRows() {
 			kinds = append(kinds, bit(sr.l)|bit(sr.r))
 			lines = append(lines, ifElse(sr.l >= 0, sr.l, sr.r))
 		}

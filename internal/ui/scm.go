@@ -1277,6 +1277,8 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return s.branchPicker(m)
 	case "H":
 		return s.commitPicker(m)
+	case "v":
+		return m.openAll(s.root())
 	case "O":
 		if r != nil && r.kind == rowFile {
 			return m.enterPreview(m.openFile(filepath.Join(r.root, r.entry.Path), false))
@@ -1826,7 +1828,8 @@ func (s *scmView) items() []item {
 		item{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
 		item{label: "Stage All Conflicts", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }})
 	group(item{label: "Sync", hint: "S", run: s.sync})
-	group(item{label: "Show Commits", hint: "H", run: s.commitPicker})
+	group(item{label: "Open All Changes", hint: "v", run: func(m *Model) tea.Cmd { return m.openAll(s.root()) }},
+		item{label: "Show Commits", hint: "H", run: s.commitPicker})
 	group(item{label: "Checkout to…", hint: "B", run: s.branchPicker},
 		item{label: "Checkout to (Detached)…", run: s.detachPicker},
 		item{label: "Merge Branch…", run: s.mergePicker},

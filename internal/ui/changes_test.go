@@ -518,11 +518,11 @@ func TestDiffReloadKeepsPlace(t *testing.T) {
 	m.gitGen++
 	m.pv.reloadIfLive(m)
 	press(m, "up") // while it loads
-	line := m.pv.at().line
+	at = m.pv.meta[m.pv.at().line]
 	loadDiff(m, pvDiff, compactDiff(200, 20, 50, 121))
 
-	if m.pv.at().line != line {
-		t.Fatalf("a cursor moved during the load stays: line %d, want %d", m.pv.at().line, line)
+	if got := m.pv.meta[m.pv.at().line]; got.a != at.a {
+		t.Fatalf("a cursor moved during the load stays on the line it went to: %+v, want %+v", got, at)
 	}
 }
 

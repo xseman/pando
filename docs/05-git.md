@@ -103,6 +103,10 @@ change (`gitGen`) or its file's time or size moved (`readStamp`):
   `MERGE_HEAD`, `rebase-merge`/`rebase-apply`, `CHERRY_PICK_HEAD`.
 - `Diff` of a conflict is `diff --ours`, a two-way diff; an untracked file
   diffs against `/dev/null`.
+- `Uncommitted` is every entry's patch: `diff --ours` and `diff --cached` once
+  each over the whole repository, cut by file (`splitPatches`); untracked files
+  are read in Go (`newFile`), up to 1 MiB each and 16 MiB together.
+  `EntryPatch` reads one of them again.
 - `Continue` runs `rebase --continue`, or commits a merge or cherry-pick,
   with git's `MERGE_MSG` (`--cleanup=strip`) when the box is empty.
 - `Discard`: `checkout -- PATH`, a file or a folder, an untracked one

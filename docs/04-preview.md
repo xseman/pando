@@ -25,11 +25,12 @@ editable, and `editable` also refuses a truncated file and a rendering.
 | `diff`     | working tree or index diff of one file         | Changes: a click, `o`              |
 | `show`     | a commit, or a range of them (`git.Show`)      | `H`'s list                         |
 | `rev`      | what one revision changed in the open file     | `H` in a diff, _Show File History_ |
+| `all`      | everything uncommitted (`git.Uncommitted`)     | `v` in Changes, _Open All Changes_ |
 
 `load` runs `fetch` and `render` in a `tea.Cmd` (chroma for files,
 `parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id`
 no longer matches. A file over 1 MiB or 5000 lines loads truncated and
-read-only. Every 2 s tick, `reloadIfLive` reloads a clean `file` or `diff`;
+read-only. Every 2 s tick, `reloadIfLive` reloads a clean `file`, a `diff` or `all`;
 unsaved text wins over the disk. A `diff` left empty while the other side
 (index or working tree) has changes follows them there (`previewMsg.flipped`),
 its tab with it: Stage All keeps the open diff's changes on screen. A file
@@ -222,8 +223,8 @@ inline                                side by side (diff_view = "split")
 - `s` keeps the cursor's line on its screen row (`scrollTo`). `z` and the
   2 s reload of a live diff note the cursor's and the selection's line
   numbers and screen row (`keepPlace`); `onLoad` finds them again
-  (`findPlace`: the same row, else the next one shown), unless the cursor
-  moved meanwhile. Go to Line counts the file's lines (`lineNo`).
+  (`findPlace`: the same row, else the next one shown); moved or scrolled
+  meanwhile, from where they are then. Go to Line counts the file's lines (`lineNo`).
 - The scrollbar marks changes (`barChanges`, `vbar.marked`): a cell is
   eight slots (`barSlots`), row r of the wrapped or side-by-side rows lands
   on slot r·8h/n, so none is too short. A change is a deletion
@@ -250,6 +251,32 @@ inline                                side by side (diff_view = "split")
   file's revisions on the one shown (`pickRev`). Each is a `rev` diff, entry 0
   the uncommitted change. In a commit's diff, which names each of its files,
   `H` is the list of commits instead.
+
+### Several files
+
+`multidiff.go`: a commit, a range and _Current changes_ (`all`) show their files
+one under another.
+
+```text
+ total.go internal/cart · not staged                      +3 −3    fileRow, on section_bg
+ 10    - func Total(items []Item) int {
+    10 + func Total(items []Item, card *GiftCard) int {
+                                                                   a blank row between files (compact)
+ giftcard.go internal/cart · staged                      +19 −0
+```
+
+- `files` are its files by heading row (`fileAt`, `heading`); a file staged in
+  part is two of them, told apart by `fileKey`: path and side.
+- `loadAll` reads `git.Uncommitted` by the status the last refresh found:
+  conflicts, the working tree's changes by path, then the staged ones. A patch
+  as the last load had it keeps its rendered rows (`diffBlock`), so an agent's
+  write renders one file. Each file is cut at `maxPreviewLines` rows, all of
+  them at `maxDiffRows` (50 000), a last row saying how many are left out.
+- It reads again when git's state or the time or size of a changed file moved
+  (`stamp`: a stat per file each tick), one load at a time (`busy`). The
+  cursor, the selection and a view scrolled off the cursor are found again by
+  file and line (`spotAt`, `spotted`); a file staged meanwhile is followed to
+  its other side, and the unfolded gaps go with their files (`moveGaps`).
 
 ## Markdown
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -1265,6 +1266,263 @@ func Diff(root string, e Entry, full bool) (string, error) {
 	default:
 		return Run(root, withContext(full, "diff", "--", literal(e.Path))...)
 	}
+}
+
+// Patch is what one entry of a repository's status changed, as `git diff`
+// prints it. An entry with no Letter is one git status has not told of yet.
+type Patch struct {
+	Entry
+
+	Text string
+}
+
+// maxNewFile and maxNewFiles are the bytes Uncommitted reads of one untracked
+// file, and of all of them.
+const (
+	maxNewFile  = 1 << 20
+	maxNewFiles = 16 << 20
+)
+
+// Uncommitted is the patch of every entry of st: the merge conflicts against
+// our side, the working tree's changes with the untracked files among them,
+// then the staged ones. One `git diff` reads each side however many files
+// changed, and the untracked files are read here. full gives the whole files
+// as context.
+func Uncommitted(root string, st Status, full bool) ([]Patch, error) {
+	work, err := patches(root, false, full)
+	if err != nil {
+		return nil, err
+	}
+
+	index, err := patches(root, true, full)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []Patch
+
+	left := maxNewFiles
+
+	for _, e := range slices.SortedStableFunc(slices.Values(st.Changes), func(a, b Entry) int { return strings.Compare(a.Path, b.Path) }) {
+		if e.Letter == 'U' {
+			text := newFile(root, e.Path, min(left, maxNewFile))
+			left -= len(text)
+			out = append(out, Patch{e, text})
+		}
+
+		out = append(out, take(work, e)...)
+	}
+
+	var conflicts []Patch
+	for _, e := range st.Conflicts {
+		conflicts = append(conflicts, take(work, e)...)
+	}
+
+	out = append(append(conflicts, out...), untold(work, false)...)
+	for _, e := range st.Staged {
+		out = append(out, take(index, e)...)
+	}
+
+	return append(out, untold(index, true)...), nil
+}
+
+// EntryPatch is entry e's patch as Uncommitted gives it; an error when it has
+// none, or two as a file that became a symlink does.
+func EntryPatch(root string, e Entry, full bool) (string, error) {
+	ps, err := patches(root, e.Staged, full, literal(e.Path))
+	if err != nil {
+		return "", err
+	}
+
+	if texts := ps[e.Path]; len(texts) == 1 {
+		return texts[0], nil
+	}
+
+	return "", fmt.Errorf("%s: not one change", e.Path)
+}
+
+// take is entry e's patches out of ps, which then holds the rest.
+func take(ps map[string][]string, e Entry) []Patch {
+	var out []Patch
+	for _, text := range ps[e.Path] {
+		out = append(out, Patch{e, text})
+	}
+
+	delete(ps, e.Path)
+
+	return out
+}
+
+// untold is what is left of ps, changed since the status was read, by path.
+func untold(ps map[string][]string, staged bool) []Patch {
+	var out []Patch
+	for _, path := range slices.Sorted(maps.Keys(ps)) {
+		out = append(out, take(ps, Entry{Path: path, Staged: staged})...)
+	}
+
+	return out
+}
+
+// patches is one `git diff` of the index, or of the working tree with a
+// conflict against our side, by the files it names.
+func patches(root string, staged, full bool, pathspec ...string) (map[string][]string, error) {
+	side := "--ours"
+	if staged {
+		side = "--cached"
+	}
+
+	args := withContext(full, "diff", side, "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--")
+
+	out, err := Run(root, append(args, pathspec...)...)
+	if err != nil {
+		return nil, err
+	}
+
+	return splitPatches(out), nil
+}
+
+// splitPatches cuts the output of `git diff` into its files' parts by path, a
+// renamed file's the new one. Lines of a file start with a sign, so a header
+// is never one.
+func splitPatches(out string) map[string][]string {
+	const head = "diff --git "
+
+	var (
+		ps   = map[string][]string{}
+		part strings.Builder
+	)
+
+	flush := func() {
+		if path := patchPath(part.String()); strings.HasPrefix(part.String(), head) {
+			ps[path] = append(ps[path], part.String())
+		}
+
+		part.Reset()
+	}
+
+	for line := range strings.Lines(out) {
+		if strings.HasPrefix(line, head) {
+			flush()
+		}
+
+		if !strings.HasPrefix(line, "* Unmerged path ") { // a conflict, before its patch: the part before is another file's
+			part.WriteString(line)
+		}
+	}
+
+	flush()
+
+	return ps
+}
+
+// patchPath is the path a file's part of a diff is about, both names as they
+// stand when they tell none, and "" for what is no part.
+func patchPath(part string) string {
+	first, rest, _ := strings.Cut(part, "\n")
+
+	names, ok := strings.CutPrefix(first, "diff --git ")
+	if !ok {
+		return ""
+	}
+
+	for line := range strings.Lines(rest) {
+		if strings.HasPrefix(line, "@@") {
+			break
+		}
+
+		for _, p := range []string{"rename to ", "copy to "} {
+			if name, ok := strings.CutPrefix(line, p); ok {
+				return unquote(strings.TrimSuffix(name, "\n"))
+			}
+		}
+	}
+
+	half := len(names) / 2 // a/X b/X: the same name twice, which may hold " b/" itself
+
+	a, okA := strings.CutPrefix(unquote(names[:half]), "a/")
+	b, okB := strings.CutPrefix(unquote(names[min(half+1, len(names)):]), "b/")
+
+	if !okA || !okB || a != b {
+		return names
+	}
+
+	return b
+}
+
+// unquote is a path as git prints it: in quotes, escaped as C's strings are,
+// when it holds a quote, a control character or anything but ASCII.
+func unquote(name string) string {
+	if s, err := strconv.Unquote(name); err == nil && strings.HasPrefix(name, `"`) {
+		return s
+	}
+
+	return name
+}
+
+// newFile is an untracked file's patch, every line added, as `git diff
+// --no-index` gives it, up to limit bytes of it.
+func newFile(root, path string, limit int) string {
+	head := "diff --git a/" + path + " b/" + path + "\nnew file mode 100644\n"
+	full := filepath.Join(root, path)
+
+	st, err := os.Lstat(full)
+
+	switch {
+	case err != nil: // gone since
+		return head
+	case Nested(path):
+		return head + "a repository of its own\n"
+	case limit <= 0:
+		return head + "not shown: too much is untracked\n"
+	}
+
+	var text []byte
+
+	switch {
+	case st.Mode()&os.ModeSymlink != 0:
+		target, _ := os.Readlink(full) // gone since: empty
+		text = []byte(target)
+
+	case !st.Mode().IsRegular(): // a pipe would wait for its writer
+		return head + "not a file\n"
+
+	default:
+		f, err := os.Open(full)
+		if err != nil {
+			return head + err.Error() + "\n"
+		}
+
+		text, _ = io.ReadAll(io.LimitReader(f, int64(limit)+1)) // cut short, the next load reads it again
+		_ = f.Close()
+	}
+
+	if bytes.IndexByte(text[:min(len(text), 8000)], 0) >= 0 {
+		return head + "Binary files /dev/null and b/" + path + " differ\n"
+	}
+
+	if len(text) == 0 {
+		return head
+	}
+
+	cut := len(text) > limit
+	if cut {
+		text = text[:limit]
+	}
+
+	lines := strings.SplitAfter(strings.TrimSuffix(string(text), "\n"), "\n")
+
+	var b strings.Builder
+
+	fmt.Fprintf(&b, "%s@@ -0,0 +1,%d @@\n+%s\n", head, len(lines), strings.Join(lines, "+"))
+
+	switch {
+	case cut:
+		b.WriteString("[truncated at 1 MiB]\n")
+	case text[len(text)-1] != '\n':
+		b.WriteString("\\ No newline at end of file\n")
+	}
+
+	return b.String()
 }
 
 // FileAt is file path's text at rev, the index for "", smudged as a
