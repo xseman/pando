@@ -235,6 +235,11 @@ func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	id := d.tab
 	switch d.kind {
 	case dragStrip, dragOpen:
+	case dragTool:
+		if i := slices.IndexFunc(m.tools(m.side), func(t frameTab) bool { return t.id == id }); i >= 0 {
+			d.chip, d.chipOff = ghostLabel(" "+m.tools(m.side)[i].name+" "), 1
+		}
+
 	case dragRow: // a project, by its row's label
 		if d.chip == "" {
 			rows := m.ag.rows(m)
@@ -387,6 +392,11 @@ func (m *Model) slotX(s, k int) (x int, ok bool) {
 	return 0, false
 }
 
+// dropMark is edge with the mark of where a held tab would land in column x.
+func dropMark(edge string, x int) string {
+	return cutHead(edge, x) + "\x1b[m" + renderText(fg(pal.accent), "┃") + cutTail(edge, x+1)
+}
+
 // stripMark draws the drop mark of a tab held over strip s into the top edge
 // its tabs are in.
 func (m *Model) stripMark(edge string, s int) string {
@@ -400,7 +410,5 @@ func (m *Model) stripMark(edge string, s int) string {
 		return edge
 	}
 
-	x += firstTab
-
-	return cutHead(edge, x) + "\x1b[m" + renderText(fg(pal.accent), "┃") + cutTail(edge, x+1)
+	return dropMark(edge, x+firstTab)
 }

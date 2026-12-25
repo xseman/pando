@@ -42,7 +42,7 @@ switched off, so is its `alt+` key.
 | ``ctrl+` `` T, `ctrl+j`                                | the bottom panel, opened or closed                       |
 | ``ctrl+shift+` `` T                                    | new shell in the panel                                   |
 | `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                              |
-| `ctrl+b` T, `ctrl+,` T                                 | hide the left panel, Settings                            |
+| `ctrl+b` T, `ctrl+,` T                                 | hide the side panels, Settings                           |
 | `ctrl+0` T, `ctrl+1`…`ctrl+9` T                        | focus the left panel, editor group N                     |
 | `ctrl+\`                                               | split: the active tab into a new group on the right      |
 | `alt+t` T                                              | quick open's Sessions (`@idle`, `!claude` narrow)        |
@@ -205,6 +205,8 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   The status row: every item but the keys does what its tip says.
 - In a file: drag selects, double click a word, triple click a line. In a
   one-line text box too, the triple click everything.
+- A panel's tab dragged to the other side docks there, dragged among the tabs it
+  takes that place; right click for the same.
 - A file's or session's tab dragged over an editor group: its edge splits the
   group there, its middle or top edge moves the tab in. A divider between groups
   drags, a double click evens the two beside it; a click focuses the group,

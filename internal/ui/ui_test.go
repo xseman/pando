@@ -283,7 +283,8 @@ func TestMouseReportSpilledByTmux(t *testing.T) {
 
 // sideTab is a screen column inside view v's tab, in row 0.
 func sideTab(m *Model, v view) int {
-	for _, t := range m.sideTabs() {
+	tabs, _ := m.layTools(m.side)
+	for _, t := range tabs {
 		if t.id == viewKeys[v] {
 			return m.sideRect().x - 1 + firstTab + t.x + 1
 		}
@@ -596,7 +597,7 @@ func TestNarrowScreen(t *testing.T) {
 		check(keys[0], true)
 
 		side, _ := m.layout()
-		if out := checkWidths(t, m); !strings.Contains(out, ansi.Strip(m.sidebar(side.w)[2])) {
+		if out := checkWidths(t, m); !strings.Contains(out, ansi.Strip(m.sidebar(m.side, side)[2])) {
 			t.Fatalf("%s: the panel is not drawn:\n%s", keys[0], out)
 		}
 

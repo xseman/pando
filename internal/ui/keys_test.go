@@ -330,7 +330,7 @@ func TestPanelOverFind(t *testing.T) {
 	press(m, "ctrl+f", "alt+e", "/", "R")
 
 	w := m.sideRect().w + 2
-	panel := m.sidebar(w)
+	panel := m.sidebar(m.side, rect{0, w})
 
 	for y, l := range strings.Split(checkWidths(t, m), "\n")[:m.panelH()] {
 		if want := ansi.Strip(strings.ReplaceAll(panel[y], caretMark, "")); !strings.HasPrefix(l, want) {

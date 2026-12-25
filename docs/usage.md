@@ -146,8 +146,11 @@ goes there.
   in the attention color, pulsing until you focus it. A group left empty closes;
   one showing nothing closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its
   groups, a restart too.
-- A divider drags to resize. Under 80 columns the left panel gives the main area
-  its room: `alt+e`, `alt+g` or `ctrl+0` open it over the session.
+- Drag a tab of the left panel, such as Sessions or Changes, to the right edge
+  and it gets a panel there; drag it back, or among the other tabs for its
+  order. Its right click menu and _Move View to the Other Side_ do the same.
+- A divider drags to resize. Under 80 columns the panels give the main area
+  their room: `alt+e`, `alt+g` or `ctrl+0` open it over the session.
 - Rest the pointer on a tab, an item of the bottom row or a session whose name is
   cut for the whole of it.
 
@@ -297,7 +300,7 @@ needs pando on its `PATH` or in `~/.local/bin`, ssh that asks nothing (a key,
 a known host key), and with systemd there `loginctl enable-linger`: without
 it, its pando would stop with the last ssh session.
 
-- _Open Machines_ (`ctrl+p`) opens a page: on top every machine, `×` before one
+- The Machines tab, or _Open Machines_ (`ctrl+p`), opens a page: on top every machine, `×` before one
   out of reach, `←` `→` or a click going to one, `+ add` at the end. Under them
   the machine shown: its system, pando version and sessions, _New Session_
   (`n`) and more on `m`, over its projects with their sessions, the busiest
@@ -412,7 +415,7 @@ _Show Last Error_, shows the last one again.
 
 ## Usage
 
-_Open Usage_ in the palette, or a click on the limits in the bottom row, while
+The Usage tab, _Open Usage_ in the palette, or a click on the limits in the bottom row, while
 `usage` is on and `claude`, `codex`, `agy`, `copilot` or `grok` is installed: a
 page with a block per sign-in, the one whose fullest limit resets first on top.
 Its name after the agent's mark (`✳` claude, `◎` codex, `✦` agy, `⬡` copilot,

@@ -1328,7 +1328,7 @@ func (r agRow) lines() seg { return sg(" "+r.tree, fg(pal.panelBorder)) }
 
 // overButton reports the pointer on the button of the row under it.
 func (a *agents) overButton(m *Model) bool {
-	_, ok := hit([]rowAction{a.button.rowAction}, m.mouseX-m.sideRect().x)
+	_, ok := hit([]rowAction{a.button.rowAction}, m.mouseX-m.viewRect(viewAgents).x)
 	return ok
 }
 
@@ -4088,7 +4088,7 @@ func (m *Model) onNewSession(s proto.Session) tea.Cmd {
 		return tea.Batch(m.fetchScreen(), loadSessions())
 	}
 
-	m.side = viewAgents
+	m.front(viewAgents)
 
 	return tea.Batch(m.openSession(s.ID), loadSessions())
 }

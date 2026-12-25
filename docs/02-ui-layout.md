@@ -44,11 +44,12 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
  pando  ⎇ master*                 alt+e files   alt+g changes  × deploy_staging
 ```
 
-- `layout` places two things side by side: the panel and the main area, tabs
-  included. The terminal takes its rows (`termRows`) off the main area
+- `panels` places up to three things side by side: the left panel, the main
+  area and the right panel, tabs included; `layout` is the first two. The terminal takes its rows (`termRows`) off the main area
   (`areaH`), the status row is the last one.
 - `Model.focus` says where the keyboard is: `onSide`, `onMain` or `onPanel`.
-  `ctrl+]` goes panel → editor groups → terminal (`cycleFocus`).
+  `ctrl+]` goes left panel → editor groups → terminal → right panel
+  (`cycleFocus`).
 
 ## Frames
 
@@ -66,8 +67,8 @@ over the screen has a frame of the same line (`frame.go`).
 - The lines are laid before a panel draws: `wires` keeps for each cell which
   of its four ends a line reaches, so a panel adds its own lines and the glyph
   (`wireGlyphs`) joins them to whatever is beside. `wireMain` lays the main
-  area, `wireSide` the panel over it, after the main area is drawn, which on a
-  narrow screen it covers.
+  area, `wireSide` the panels beside it, or on a narrow screen the one over it
+  after the main area is drawn.
 - `panelBar.rows` draws a whole panel: its top edge, the `frameTab`s with at
   the right end what the panel says about the one in front, the line under
   them, the body. A group at the top of the screen has no line over it but
@@ -116,21 +117,28 @@ One terminal cursor, styled by the terminal unless an app asks otherwise:
 
 ## Panel
 
-One panel on the left has a tab for each tool (`tools`): the views Sessions,
-Files, Changes and Search, which it shows (`m.side`), then Usage and Machines,
-which open their page in the main area. What is switched off in Settings has
-no tab. The tabs that do not fit are in a menu under `»` (`layTools`,
-`moreTools`): the last ones go first, the one in front never.
+A panel has a tab for each tool docked there (`tools`): the views Sessions,
+Files, Changes and Search, which it shows, and Usage and Machines, which open
+their page in the main area. What is switched off in Settings has no tab. The
+tabs that do not fit are in a menu under `»` (`layTools`, `moreTools`): the
+last ones go first, the one in front never.
 
-- Its width is `panel_width` in `state.json` (40 until dragged, at least 26,
-  where two tabs and `»` still fit), its place fixed.
+- Every tool starts on the left. A tab dragged to the other side docks there,
+  among its panel's tabs or in a new panel (`dragToolTo`, `moveTool`);
+  `panel_left` and `panel_right` in `state.json` keep the order. A side with no
+  view has no panel, its pages show with the other's (`docked`); a narrow
+  screen has one panel with every tab.
+- `m.side` is the view in front of the panel that has the keyboard, or had it
+  last, `otherView` the one across. `front` changes it, never an assignment.
+- The widths are `panel_width` and `panel_width_right` (40 until dragged, at
+  least 26, where two tabs and `»` still fit).
 - `showView` makes a view stay. `alt+e`, `alt+g` and
   `ctrl+shift+f` only visit one
   (`visitView`): `visit` keeps the view, the hidden panel and the focus it found, and `back`
   (`esc`, or the same key again) puts them back. A file opened from a visit
   closes into the same place. A click or a key into a session or a shell makes
   the view stay, and the panel stays hidden after `ctrl+b`.
-- `ctrl+b` hides the panel (`m.hidden`).
+- `ctrl+b` hides the panels (`m.hidden`).
 - Top to bottom under the tabs: the filter and a blank row while `/` is on
   (`field`), in Files the project's own row (`rootRow`), then the list from
   `bodyTop(v)`, `bodyH(v)` rows of it.
@@ -226,7 +234,7 @@ Nothing is saved; a wider screen undoes it.
 
 | Screen                             | What gives way                                                                      |
 | ---------------------------------- | ----------------------------------------------------------------------------------- |
-| main area under `minEditor` (20)   | the panel narrows                                                                   |
+| main area under `minEditor` (20)   | the panels narrow, the left one first                                               |
 | under `narrowW` (80 columns)       | the panel leaves; with the keyboard in it, it lies over the main area (`m.narrow`)  |
 | groups that do not fit             | the focused one alone ([Editor groups](#editor-groups))                             |
 
@@ -235,6 +243,7 @@ Nothing is saved; a wider screen undoes it.
 | Drag                             | Effect                                 |
 | -------------------------------- | -------------------------------------- |
 | the edges between panel and main | the panel's width, saved on release    |
+| a tool's tab                     | its side and its place there, saved    |
 | the edges between two groups     | their ratio, saved                     |
 | the edge over the terminal       | its height, saved on release           |
 | editor or session tab            | its place among the tabs (`stripSlot`) |

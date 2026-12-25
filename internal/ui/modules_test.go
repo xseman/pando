@@ -18,7 +18,7 @@ func moduleTraces(t *testing.T, m *Model, v view, own string) []string {
 
 	var out []string
 
-	if slices.ContainsFunc(m.tools(), func(t frameTab) bool { return t.id == viewKeys[v] }) {
+	if slices.ContainsFunc(m.tools(m.side), func(t frameTab) bool { return t.id == viewKeys[v] }) {
 		out = append(out, "tab")
 	}
 
@@ -165,7 +165,7 @@ func TestPageModules(t *testing.T) {
 			m.st.Settings.Machines = true
 			page := func(p preview) bool { return p.kind == c.kind }
 			listed := func() bool {
-				tab := slices.ContainsFunc(m.tools(), func(t frameTab) bool { return t.id == c.kind })
+				tab := slices.ContainsFunc(m.tools(m.side), func(t frameTab) bool { return t.id == c.kind })
 				command := slices.ContainsFunc(m.commands(), func(it item) bool { return commandID(it.label) == c.command })
 
 				if tab != command {

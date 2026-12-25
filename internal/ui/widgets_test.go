@@ -564,7 +564,8 @@ func TestDimPiecesCells(t *testing.T) {
 		_ = m.View()
 
 		side, c := m.layout()
-		m.frame = &frame{side, c}
+		f := m.panels()
+		m.frame = &f
 		plain := m.baseFrame(side, c, nil)
 		pieces := m.baseFrame(side, c, soften)
 		m.frame = nil

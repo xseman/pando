@@ -190,21 +190,24 @@ Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 Written by the daemon (`save`). A TUI sends its per-workspace entries on its
 tick, on leaving the workspace and on quitting.
 
-| Key               | Holds; how an entry is forgotten                                |
-| ----------------- | --------------------------------------------------------------- |
-| `projects`        | project paths in Sessions order                                 |
-| `worktrees`       | per project, worktree order from `workspace.move`               |
-| `sessions`        | session specs a restarted daemon respawns                       |
-| `drafts`          | per repository, the commit message; `""`                        |
-| `editors`         | per workspace, the editor groups; `null`, nothing open, gone    |
-| `terminals`       | per workspace, panel `open`, `tab`, `max`, `panel`; `null`/gone |
-| `last_workspace`  | reopened when pando starts outside a repository                 |
-| `spaces_folded`   | folded Sessions headings, paths; sent whole                     |
-| `spaces_pinned`   | pinned project paths, in order; sent whole                      |
-| `seen_env`        | per program, the configs seen or found; never, edit it out      |
-| `panel_width`     | columns of the left panel, 40 unless dragged                    |
-| `terminal_height` | rows of the Terminal panel, 12 unless dragged                   |
-| `active_profile`  | per agent, what a session with no `env` starts with; `[]`       |
+| Key                 | Holds; how an entry is forgotten                                |
+| ------------------- | --------------------------------------------------------------- |
+| `projects`          | project paths in Sessions order                                 |
+| `worktrees`         | per project, worktree order from `workspace.move`               |
+| `sessions`          | session specs a restarted daemon respawns                       |
+| `drafts`            | per repository, the commit message; `""`                        |
+| `editors`           | per workspace, the editor groups; `null`, nothing open, gone    |
+| `terminals`         | per workspace, panel `open`, `tab`, `max`, `panel`; `null`/gone |
+| `last_workspace`    | reopened when pando starts outside a repository                 |
+| `spaces_folded`     | folded Sessions headings, paths; sent whole                     |
+| `spaces_pinned`     | pinned project paths, in order; sent whole                      |
+| `seen_env`          | per program, the configs seen or found; never, edit it out      |
+| `panel_width`       | columns of the left panel, 40 unless dragged                    |
+| `panel_width_right` | the same of the right panel                                     |
+| `panel_left`        | tools docked on the left, in order; sent whole                  |
+| `panel_right`       | tools docked on the right, in order; sent whole                 |
+| `terminal_height`   | rows of the Terminal panel, 12 unless dragged                   |
+| `active_profile`    | per agent, what a session with no `env` starts with; `[]`       |
 
 ```json
 "editors": { "/home/me/app": { "row": true, "ratio": 0.5,

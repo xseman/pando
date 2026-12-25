@@ -22,7 +22,7 @@ func (m *Model) pageOn(kind string) bool {
 // the panel goes back to Sessions, a page closes as esc does it.
 func (m *Model) leaveModules() tea.Cmd {
 	if !m.viewOn(m.side) {
-		m.side = viewAgents
+		m.front(viewAgents)
 	}
 
 	if m.visit != nil && !m.viewOn(m.visit.side) {

@@ -488,8 +488,8 @@ files listed last (`openQuick`) and takes in the new listing once git has it
 (`proto.Usage`, [01-architecture.md](01-architecture.md#usage)): the page asks
 for nothing itself. `Model.usage` is read once (`loadUsage`), then follows the
 `usage` event; opening the page and `r` call `usage.refresh`. It is a page in
-the main area (`pvUsage`, [Pages](#pages)), in the palette and the status row
-while `hasUsage`: `usage` on and an account known.
+the main area (`pvUsage`, [Pages](#pages)), behind its tab, the palette and
+the status row while `hasUsage`: `usage` on and an account known.
 
 A block per account, the one whose fullest limit resets first on top
 (`soonestReset`, `freesAt`), one that does not say after them and one with no

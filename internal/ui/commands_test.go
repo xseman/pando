@@ -2704,7 +2704,7 @@ func TestSideTabsNarrowest(t *testing.T) {
 		for _, v := range []view{viewAgents, viewFiles, viewGit, viewSearch} {
 			m.side = v
 
-			tabs, rest := m.layTools()
+			tabs, rest := m.layTools(m.side)
 			last := tabs[len(tabs)-1]
 			front := slices.ContainsFunc(tabs, func(t frameTab) bool { return t.active && t.id == viewKeys[v] })
 			more := last.id == moreTab
@@ -2729,7 +2729,7 @@ func TestSideTools(t *testing.T) {
 		open := func(name string) {
 			t.Helper()
 
-			tabs, rest := m.layTools()
+			tabs, rest := m.layTools(m.side)
 			all := func(t frameTab) bool { return t.name == name }
 			x := m.sideRect().x + firstTab
 

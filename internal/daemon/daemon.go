@@ -1087,6 +1087,9 @@ func (d *Daemon) save() error {
 		Editors   map[string]proto.Editors  `json:"editors"`
 		Terminals map[string]proto.Terminal `json:"terminals"`
 		Width     int                       `json:"panel_width,omitempty"`
+		WidthR    int                       `json:"panel_width_right,omitempty"`
+		Left      []string                  `json:"panel_left,omitempty"`
+		Right     []string                  `json:"panel_right,omitempty"`
 		TermH     int                       `json:"terminal_height,omitempty"`
 		Sessions  []proto.SessionSpec       `json:"sessions"`
 		Worktrees map[string][]string       `json:"worktrees,omitempty"`
@@ -1095,7 +1098,7 @@ func (d *Daemon) save() error {
 		Pinned    []string                  `json:"spaces_pinned,omitempty"`
 		Seen      map[string][][]string     `json:"seen_env,omitempty"`
 		Active    map[string][]string       `json:"active_profile,omitempty"`
-	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active}, "", "  ")
+	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.WidthR, d.state.Left, d.state.Right, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -1194,6 +1197,9 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		Editors   map[string]*proto.Editors  `json:"editors"`   // null or no tabs forgets the workspace
 		Terminals map[string]*proto.Terminal `json:"terminals"` // null forgets the workspace
 		Width     *int                       `json:"panel_width"`
+		WidthR    *int                       `json:"panel_width_right"`
+		Left      *[]string                  `json:"panel_left"`  // the whole list, replacing the last
+		Right     *[]string                  `json:"panel_right"` // the whole list, replacing the last
 		TermH     *int                       `json:"terminal_height"`
 		Last      *string                    `json:"last_workspace"`
 		Folded    *[]string                  `json:"spaces_folded"`  // the whole list, replacing the last
@@ -1278,6 +1284,18 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		d.state.Width = *p.Width
 	}
 
+	if p.WidthR != nil {
+		d.state.WidthR = *p.WidthR
+	}
+
+	if p.Left != nil {
+		d.state.Left = *p.Left
+	}
+
+	if p.Right != nil {
+		d.state.Right = *p.Right
+	}
+
 	if p.TermH != nil {
 		d.state.TermH = *p.TermH
 	}
@@ -1315,7 +1333,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		usage, _ = json.Marshal(d.usage) // strings, numbers and times
 	}
 
-	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || moved {
+	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.WidthR != nil || p.Left != nil || p.Right != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || moved {
 		err = errors.Join(err, d.save())
 	}
 	d.mu.Unlock()

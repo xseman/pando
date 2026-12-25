@@ -116,7 +116,12 @@ type State struct {
 	Terminals map[string]Terminal `json:"terminals"`
 	// Width is the left panel's width in cells and TermH the Terminal
 	// panel's height in rows, as last dragged; 0 for the defaults.
-	Width    int           `json:"panel_width,omitempty"`
+	Width int `json:"panel_width,omitempty"`
+	// WidthR is the right panel's width; Left and Right are the panels' tabs
+	// by the side they were dragged to, in their order.
+	WidthR   int           `json:"panel_width_right,omitempty"`
+	Left     []string      `json:"panel_left,omitempty"`
+	Right    []string      `json:"panel_right,omitempty"`
 	TermH    int           `json:"terminal_height,omitempty"`
 	Sessions []SessionSpec `json:"sessions"`
 	// Worktrees is each project's worktree paths in the order workspace.move
