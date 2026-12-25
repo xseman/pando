@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
@@ -42,12 +43,18 @@ func sgr(st style) mdStyle {
 	return mdStyle{on, off}
 }
 
-// mdLine is a line wrap builds, a style left open while the words after
-// it share it.
+// mdLine is the line being built, a style left open while the words after it
+// share it. It follows the lines before it in one buffer, which they are cut
+// from: a line costs no memory of its own.
 type mdLine struct {
-	s, p strings.Builder
-	open mdStyle
+	s, p   strings.Builder
+	s0, p0 int // where it starts in them
+	open   mdStyle
 }
+
+// mdChunk is about the size of an mdLine's buffer, which lives as long as
+// any line in it.
+const mdChunk = 4096
 
 func (l *mdLine) add(s string, st mdStyle) {
 	if s == "" {
@@ -64,13 +71,32 @@ func (l *mdLine) add(s string, st mdStyle) {
 	l.p.WriteString(s)
 }
 
+// put is add for text with its styles in it.
+func (l *mdLine) put(t mdText) {
+	l.s.WriteString(l.open.off)
+	l.open = mdStyle{}
+
+	l.s.WriteString(t.s)
+	l.p.WriteString(t.p)
+}
+
+func (l *mdLine) empty() bool { return l.s.Len() == l.s0 && l.p.Len() == l.p0 }
+
 // take is the line, and an empty one to go on with.
 func (l *mdLine) take() mdText {
-	l.s.WriteString(l.open.off)
-	t := mdText{l.s.String(), l.p.String()}
-	l.s.Reset()
-	l.p.Reset()
-	l.open = mdStyle{}
+	l.put(mdText{})
+
+	t := mdText{l.s.String()[l.s0:], l.p.String()[l.p0:]}
+
+	l.s0, l.p0 = l.s.Len(), l.p.Len()
+	if max(l.s0, l.p0) > mdChunk {
+		l.s.Reset()
+		l.p.Reset()
+		l.s.Grow(mdChunk + mdChunk/4)
+		l.p.Grow(mdChunk + mdChunk/4)
+
+		l.s0, l.p0 = 0, 0
+	}
 
 	return t
 }
@@ -88,6 +114,8 @@ type mdTok struct {
 
 type mdRenderer struct {
 	src           []byte
+	text          string // src
+	cur           *mdLine
 	w             int
 	dark          bool
 	styled, plain []string
@@ -101,104 +129,251 @@ func renderMarkdown(src string, w int, dark bool) (styled, plain []string) {
 	return c.render(src, w, dark)
 }
 
-// mdBlocks keeps the layout of a document's top-level blocks by their
-// source, so that laying it out again after an edit renders only the blocks
-// the edit touched: what is left is the parse, a third of the whole.
+// mdBlocks keeps the layout of a document's top-level blocks, so that laying
+// it out again after an edit parses and renders only the blocks around it.
 type mdBlocks struct {
-	key  mdKey
-	done map[string]mdBlock
+	key    mdKey
+	src    string
+	blocks []mdBlock
+	refs   []parser.Reference // what the whole of src defines
 }
 
-// mdKey is what a block's layout depends on besides its source: the width,
-// the colours, and the link references the whole document defines.
+// mdKey is what a block's layout depends on besides its source and the link
+// references the whole document defines.
 type mdKey struct {
 	w    int
 	dark bool
 	pal  palette
-	refs string
 }
 
-type mdBlock struct{ styled, plain []string }
+// mdBlock is a block's rows. Its source starts with the line at at, no block
+// above being open there; -1 when that is not known.
+type mdBlock struct {
+	at            int
+	styled, plain []string
+}
 
-// render is renderMarkdown with the blocks c kept from the last call.
+// render is renderMarkdown with what c kept from the last call.
 func (c *mdBlocks) render(src string, w int, dark bool) (styled, plain []string) {
 	margin := mdText{}
 	if w >= 3*mdMargin+20 {
 		margin, w = mdText{blank(mdMargin), blank(mdMargin)}, w-mdMargin // the right margin; the prefix takes the left
 	}
 
-	r := &mdRenderer{src: []byte(src), w: max(w, 10), dark: dark}
+	key := mdKey{w: max(w, 10), dark: dark, pal: pal}
+	if key != c.key || !c.edit(src, margin) {
+		c.key, c.refs = key, nil
+		c.blocks, c.refs = c.parse(src, 0, margin)
+	}
+
+	c.src = src
+
+	n := 0
+	for _, b := range c.blocks {
+		n += len(b.plain) + 1
+	}
+
+	styled, plain = make([]string, 0, n), make([]string, 0, n)
+
+	for _, b := range c.blocks {
+		if len(b.plain) == 0 { // one that shows nothing, as HTML tags alone, takes no blank line either
+			continue
+		}
+
+		if len(plain) > 0 {
+			styled, plain = append(styled, margin.s), append(plain, margin.p)
+		}
+
+		styled, plain = append(styled, b.styled...), append(plain, b.plain...)
+	}
+
+	return styled, plain
+}
+
+// edit parses what of src is not as in c.src again, from the block before it
+// to the first one after it that still starts where it did: from there on the
+// same lines parse to the same blocks. It reports false for a text to parse
+// whole: a link reference that comes or goes works in all of it.
+func (c *mdBlocks) edit(src string, margin mdText) bool {
+	pre := commonPrefix(src, c.src)
+	if len(c.blocks) == 0 || pre == len(src) && pre == len(c.src) {
+		return src == c.src
+	}
+
+	stays := len(c.src) - commonSuffix(src[pre:], c.src[pre:]) // what c.src has from here on, src has too
+	by := len(src) - len(c.src)
+
+	first, last := 0, 0 // the block before the one the edit is in, and that one
+
+	for i, b := range c.blocks {
+		if c.syncs(i) && b.at < pre {
+			first, last = last, i
+		}
+	}
+
+	from := 0
+	if first > 0 {
+		from = c.blocks[first].at
+	}
+
+	next := c.sync(first, stays) // the block to come out at
+
+	// ponytail: when it does not start there anymore, as after a code fence
+	// left open, all the rest is parsed.
+	for _, end := range []int{c.sync(next+1, stays), len(c.blocks)} {
+		to := c.at(end)
+		if !slices.Equal(mdLabels(c.src[from:to]), mdLabels(src[from:to+by])) {
+			return false
+		}
+
+		blocks, _ := c.parse(src[from:to+by], from, margin)
+		if end == len(c.blocks) {
+			c.blocks = slices.Concat(c.blocks[:first], blocks)
+			break
+		}
+
+		i := slices.IndexFunc(blocks, func(b mdBlock) bool { return b.at == c.at(next)+by })
+		if i < 0 {
+			continue
+		}
+
+		rest := slices.Clone(c.blocks[next:])
+		for j := range rest {
+			if rest[j].at >= 0 {
+				rest[j].at += by
+			}
+		}
+
+		c.blocks = slices.Concat(c.blocks[:first], blocks[:i], rest)
+
+		break
+	}
+
+	return true
+}
+
+// at is where block i starts, the end of the text for the one past the last.
+func (c *mdBlocks) at(i int) int {
+	if i == len(c.blocks) {
+		return len(c.src)
+	}
+
+	return c.blocks[i].at
+}
+
+// syncs reports nothing to be open where block i starts.
+func (c *mdBlocks) syncs(i int) bool {
+	return c.blocks[i].at >= 0 && (i == 0 || c.blocks[i-1].at < c.blocks[i].at)
+}
+
+// sync is the first block from i on that syncs and starts at at or later.
+func (c *mdBlocks) sync(i, at int) int {
+	for i < len(c.blocks) && (!c.syncs(i) || c.blocks[i].at < at) {
+		i++
+	}
+
+	return min(i, len(c.blocks))
+}
+
+// parse lays out src, which is at at in the text, with c.refs defined, and
+// returns those and its own.
+func (c *mdBlocks) parse(src string, at int, margin mdText) ([]mdBlock, []parser.Reference) {
+	var blocks []mdBlock
+
+	r := &mdRenderer{src: []byte(src), text: src, cur: &mdLine{}, w: c.key.w, dark: c.key.dark}
+
 	pc := parser.NewContext()
+	for _, ref := range c.refs {
+		pc.AddReference(ref)
+	}
+
 	doc := mdParser.Parse(text.NewReader(r.src), parser.WithContext(pc))
+	for b := doc.FirstChild(); b != nil; b = b.NextSibling() {
+		r.styled, r.plain = nil, nil
+		r.block(b, margin, margin)
+
+		pos := b.Pos()
+		if pos >= 0 {
+			pos = at + strings.LastIndexByte(src[:pos], '\n') + 1
+		}
+
+		blocks = append(blocks, mdBlock{pos, r.styled, r.plain})
+	}
+
+	return blocks, pc.References()
+}
+
+// mdLabels are the link references src defines, by label.
+func mdLabels(src string) []string {
+	if !strings.Contains(src, "]:") {
+		return nil
+	}
+
+	pc := parser.NewContext()
+	mdParser.Parse(text.NewReader([]byte(src)), parser.WithContext(pc))
 
 	refs := pc.References()
 
-	labels := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		labels = append(labels, string(ref.Label()))
+	labels := make([]string, len(refs))
+	for i, ref := range refs {
+		labels[i] = string(ref.Label())
 	}
 
 	slices.Sort(labels)
 
-	if key := (mdKey{r.w, dark, pal, strings.Join(labels, "\x00")}); key != c.key {
-		c.key, c.done = key, nil
+	return labels
+}
+
+// commonPrefix is how many bytes a and b start with in common.
+func commonPrefix(a, b string) int {
+	n, least := 0, min(len(a), len(b))
+	for n+256 <= least && a[n:n+256] == b[n:n+256] { // most of a long text, compared at once
+		n += 256
 	}
 
-	// A block is its lines up to the next block's: the same lines parse to
-	// the same block, since one starts where no block above is left open.
-	var starts []int
-
-	for b := doc.FirstChild(); b != nil; b = b.NextSibling() {
-		at := b.Pos()
-		if at >= 0 {
-			at = strings.LastIndexByte(src[:at], '\n') + 1
-		}
-
-		starts = append(starts, at)
+	for n < least && a[n] == b[n] {
+		n++
 	}
 
-	done := make(map[string]mdBlock, len(c.done))
-	i := 0
+	return n
+}
 
-	for b := doc.FirstChild(); b != nil; b, i = b.NextSibling(), i+1 {
-		sep := len(r.styled)
-		if sep > 0 {
-			r.line(margin, mdText{})
-		}
-
-		n := len(r.styled)
-
-		end := len(src)
-		if j := slices.IndexFunc(starts[i+1:], func(at int) bool { return at >= 0 }); j >= 0 {
-			end = starts[i+1+j]
-		}
-
-		if starts[i] < 0 || end <= starts[i] { // no source of its own to know it by
-			r.block(b, margin, margin)
-		} else if blk, ok := c.done[src[starts[i]:end]]; ok {
-			r.styled, r.plain = append(r.styled, blk.styled...), append(r.plain, blk.plain...)
-			done[src[starts[i]:end]] = blk
-		} else {
-			r.block(b, margin, margin)
-			done[src[starts[i]:end]] = mdBlock{slices.Clone(r.styled[n:]), slices.Clone(r.plain[n:])}
-		}
-
-		if len(r.styled) == n { // a block that shows nothing, as HTML tags alone, takes no blank line either
-			r.styled, r.plain = r.styled[:sep], r.plain[:sep]
-		}
+// commonSuffix is how many bytes a and b end with in common.
+func commonSuffix(a, b string) int {
+	n, least := 0, min(len(a), len(b))
+	for n+256 <= least && a[len(a)-n-256:len(a)-n] == b[len(b)-n-256:len(b)-n] {
+		n += 256
 	}
 
-	c.done = done
+	for n < least && a[len(a)-1-n] == b[len(b)-1-n] {
+		n++
+	}
 
-	return r.styled, r.plain
+	return n
 }
 
 // mdMargin is the air left and right of rendered Markdown, glow's margin.
 const mdMargin = 2
 
 func (r *mdRenderer) line(prefix, content mdText) {
-	r.styled = append(r.styled, prefix.s+content.s)
-	r.plain = append(r.plain, prefix.p+content.p)
+	r.cur.put(prefix)
+	r.cur.put(content)
+	r.end()
+}
+
+// end ends the line r.cur holds.
+func (r *mdRenderer) end() {
+	t := r.cur.take()
+	r.styled, r.plain = append(r.styled, t.s), append(r.plain, t.p)
+}
+
+// value is the source seg stands for.
+func (r *mdRenderer) value(seg text.Segment) string {
+	if seg.Padding == 0 && !seg.ForceNewline {
+		return r.text[seg.Start:seg.Stop]
+	}
+
+	return string(seg.Value(r.src))
 }
 
 // children renders n's blocks: first prefixes the first line, rest every
@@ -251,11 +426,11 @@ func (r *mdRenderer) block(n ast.Node, first, rest mdText) {
 		lines := n.Lines()
 		for i := range lines.Len() {
 			seg := lines.At(i)
-			b.Write(seg.Value(r.src))
+			b.WriteString(r.value(seg))
 		}
 
 		if n.HasClosure() {
-			b.Write(n.ClosureLine.Value(r.src))
+			b.WriteString(r.value(n.ClosureLine))
 		}
 
 		r.html(b.String(), first, rest, width)
@@ -317,7 +492,7 @@ func (r *mdRenderer) inline(n ast.Node, st style) []mdTok {
 		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 			switch c := c.(type) {
 			case *ast.Text:
-				out = append(out, mdTok{text: string(c.Segment.Value(r.src)), st: st})
+				out = append(out, mdTok{text: r.value(c.Segment), st: st})
 				switch {
 				case c.HardLineBreak():
 					out = append(out, mdTok{hard: true})
@@ -332,7 +507,7 @@ func (r *mdRenderer) inline(n ast.Node, st style) []mdTok {
 
 				for g := c.FirstChild(); g != nil; g = g.NextSibling() {
 					if t, ok := g.(*ast.Text); ok {
-						b.Write(t.Segment.Value(r.src))
+						b.WriteString(r.value(t.Segment))
 					}
 				}
 
@@ -372,7 +547,7 @@ func (r *mdRenderer) inline(n ast.Node, st style) []mdTok {
 
 				for i := range c.Segments.Len() {
 					seg := c.Segments.At(i)
-					b.Write(seg.Value(r.src))
+					b.WriteString(r.value(seg))
 				}
 
 				if m := htmlTag.FindStringSubmatch(b.String()); len(m) > 3 && m[1] == "" {
@@ -397,13 +572,19 @@ func (r *mdRenderer) inline(n ast.Node, st style) []mdTok {
 // wrap flows inline runs into lines at most width cells wide, breaking
 // between words; a word longer than a line is split.
 func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
-	var cur mdLine
-
+	cur := r.cur
 	used, space := 0, false
 	between := mdStyle{} // the space is in the style of the run it comes from
 	prefix := first
+	start := func() {
+		if cur.empty() {
+			cur.put(prefix)
+		}
+	}
 	flush := func() {
-		r.line(prefix, cur.take())
+		start()
+		r.end()
+
 		prefix, used = rest, 0
 	}
 
@@ -421,16 +602,23 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 			space, between = true, st
 		}
 
-		fields := strings.Fields(s)
-		if len(fields) > 0 && t.padL {
-			fields[0] = " " + fields[0]
-		}
+		words := strings.TrimSpace(s)
+		for i := 0; words != ""; i++ {
+			word := words
+			if end := strings.IndexFunc(words, unicode.IsSpace); end >= 0 {
+				word, words = words[:end], strings.TrimLeftFunc(words[end:], unicode.IsSpace)
+			} else {
+				words = ""
+			}
 
-		if len(fields) > 0 && t.padR {
-			fields[len(fields)-1] += " "
-		}
+			if t.padL && i == 0 {
+				word = " " + word
+			}
 
-		for i, word := range fields {
+			if t.padR && words == "" {
+				word += " "
+			}
+
 			ww := strWidth(word)
 
 			sp := b2i((space || i > 0) && used > 0)
@@ -461,12 +649,15 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 					break
 				}
 
+				start()
 				cur.add(part, st)
+
 				word, ww = word[len(part):], ww-strWidth(part)
 
 				flush()
 			}
 
+			start()
 			cur.add(word, st)
 
 			used += ww
@@ -480,6 +671,8 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 
 	if used > 0 {
 		flush()
+	} else {
+		cur.take() // what shows in no cell is no line
 	}
 }
 
@@ -489,19 +682,28 @@ func (r *mdRenderer) code(lines *text.Segments, lang string, first, rest mdText,
 	src := make([]string, lines.Len())
 	for i := range src {
 		seg := lines.At(i)
-		src[i] = strings.TrimRight(expandTabs(string(seg.Value(r.src))), "\r\n")
+		src[i] = strings.TrimRight(expandTabs(r.value(seg)), "\r\n")
 	}
 
 	toks := tokenLines(langLexer(lang), src, len(src), r.dark)
 
 	bg := sgr(plain.Background(pal.mdCodeBg))
+
 	for i, l := range src {
-		body, used := paint(toks[i], pal.mdCodeBg, 0, [2]int{}, false), strWidth(l)+1
-		if used > width {
-			body, l, used = ansi.Truncate(body, width-1, ""), ansi.Truncate(l, width-1, ""), width
+		r.cur.put(first)
+		r.cur.add(" ", bg)
+
+		if used := strWidth(l) + 1; used > width {
+			body := paint(toks[i], pal.mdCodeBg, 0, [2]int{}, false)
+			r.cur.put(mdText{ansi.Truncate(body, width-1, ""), ansi.Truncate(l, width-1, "")})
+		} else {
+			r.cur.put(mdText{p: l})
+			paintTo(&r.cur.s, toks[i], pal.mdCodeBg, 0, [2]int{}, false)
+			r.cur.s.WriteString(bg.on + blank(width-used) + bg.off)
 		}
 
-		r.line(first, mdText{bg.on + " " + bg.off + body + bg.on + blank(width-used) + bg.off, " " + l})
+		r.end()
+
 		first = rest
 	}
 }
@@ -527,12 +729,17 @@ func (r *mdRenderer) table(t *east.Table, first, rest mdText, width int) {
 	}
 
 	widths := make([]int, cols)
+	wants := make([][]mdCell, len(rows)) // each on one line, as wide as it wants
 
-	for _, row := range rows {
+	for y, row := range rows {
+		wants[y] = make([]mdCell, len(row))
 		for i, c := range row {
-			for _, l := range r.cell(c, 1<<20).plain { // on one line, as wide as it wants
-				widths[i] = max(widths[i], ansi.StringWidth(l))
+			cell := mdCell{r.cell(c, 1<<20), 0}
+			for _, l := range cell.plain {
+				cell.w = max(cell.w, strWidth(l))
 			}
+
+			wants[y][i], widths[i] = cell, max(widths[i], cell.w)
 		}
 	}
 
@@ -557,21 +764,24 @@ func (r *mdRenderer) table(t *east.Table, first, rest mdText, width int) {
 	for ri, row := range rows {
 		cells, h := make([]*mdRenderer, len(widths)), 1
 		for i, w := range widths {
-			var toks []mdTok
-			if i < len(row) {
-				toks = row[i]
+			switch {
+			case i >= len(row):
+				cells[i] = &mdRenderer{}
+			case wants[ri][i].w <= w:
+				cells[i] = wants[ri][i].mdRenderer
+			default:
+				cells[i] = r.cell(row[i], max(w, 1))
 			}
 
-			cells[i] = r.cell(toks, max(w, 1))
 			h = max(h, len(cells[i].plain))
 		}
 
 		for y := range h {
-			var line mdText
+			r.cur.put(first)
 
 			for i, w := range widths {
 				if i > 0 {
-					line = line.add(sep)
+					r.cur.put(sep)
 				}
 
 				var cell mdText
@@ -579,7 +789,7 @@ func (r *mdRenderer) table(t *east.Table, first, rest mdText, width int) {
 					cell = mdText{cells[i].styled[y], cells[i].plain[y]}
 				}
 
-				pad, left := max(w-ansi.StringWidth(cell.p), 0), 0
+				pad, left := max(w-strWidth(cell.p), 0), 0
 
 				if i < len(t.Alignments) {
 					switch t.Alignments[i] {
@@ -590,10 +800,13 @@ func (r *mdRenderer) table(t *east.Table, first, rest mdText, width int) {
 					}
 				}
 
-				line = line.add(mdText{blank(left), blank(left)}).add(cell).add(mdText{blank(pad - left), blank(pad - left)})
+				r.cur.put(mdText{blank(left), blank(left)})
+				r.cur.put(cell)
+				r.cur.put(mdText{blank(pad - left), blank(pad - left)})
 			}
 
-			r.line(first, line)
+			r.end()
+
 			first = rest
 		}
 
@@ -608,9 +821,16 @@ func (r *mdRenderer) table(t *east.Table, first, rest mdText, width int) {
 	}
 }
 
+// mdCell is a table's cell laid out, w cells wide.
+type mdCell struct {
+	*mdRenderer
+
+	w int
+}
+
 // cell lays a table cell's runs out w cells wide.
 func (r *mdRenderer) cell(toks []mdTok, w int) *mdRenderer {
-	c := &mdRenderer{src: r.src, w: w, dark: r.dark}
+	c := &mdRenderer{src: r.src, text: r.text, cur: r.cur, w: w, dark: r.dark}
 	c.wrap(toks, mdText{}, mdText{}, w)
 
 	return c

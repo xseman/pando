@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math/rand"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -295,6 +296,13 @@ func TestMarkdownLinkGaps(t *testing.T) {
 	}
 }
 
+// editPieces are what a text is made to hold by random edits: what opens and
+// closes constructs over several lines, above all.
+var editPieces = []string{
+	"", "x", " ", "\"", "'", "`", "/*", "*/", "//", "#", "\"\"\"", "'''", "```", "```go", "---", "<!--", "-->", "{", "}", "(", ")", "[", "]", "<", ">",
+	"from", "import", "return", "FOO", "Bar", "\\", "$", "${", "|", "=", ":", "- ", "* ", "> ", "<script>", "</script>", "<style>", "EOF", "<<EOF", "r#\"", "\"#", "é", "日", ".5e3",
+}
+
 // FuzzMarkdownBlocks holds the blocks a layout keeps to the layout they
 // stand for: an edited document laid out with the blocks of the one before
 // is the document laid out afresh.
@@ -313,13 +321,43 @@ func FuzzMarkdownBlocks(f *testing.F) {
 		var c mdBlocks
 
 		c.render(src, 60, true)
-		gotS, gotP := c.render(edited, 60, true)
-
-		wantS, wantP := renderMarkdown(edited, 60, true)
-		if !slices.Equal(gotP, wantP) || !slices.Equal(gotS, wantS) {
-			t.Fatalf("%q after %q:\n got %q\nwant %q", edited, src, gotP, wantP)
-		}
+		checkMarkdown(t, &c, edited)
+		checkMarkdown(t, &c, src)
 	})
+}
+
+func checkMarkdown(t *testing.T, c *mdBlocks, src string) {
+	t.Helper()
+
+	was := c.src
+	gotS, gotP := c.render(src, 60, true)
+
+	wantS, wantP := renderMarkdown(src, 60, true)
+	if !slices.Equal(gotP, wantP) || !slices.Equal(gotS, wantS) {
+		t.Fatalf("%q after %q:\n got %q\nwant %q", src, was, gotP, wantP)
+	}
+}
+
+// TestMarkdownEdit is FuzzMarkdownBlocks over many edits, one after another,
+// of one document: each lays it out as from nothing.
+func TestMarkdownEdit(t *testing.T) {
+	for _, src := range []string{sampleMD, sampleText(t, "md", 60), "[a][r] and [b]\n\n[r]: http://x\n[b]: /y\n\n- [r]\n\n  [c]: /z\n\n[c]\n===\n"} {
+		rnd := rand.New(rand.NewSource(1)) //nolint:gosec // the same edits each time
+
+		for range ifElse(testing.Short(), 5, 40) {
+			var c mdBlocks
+
+			text := src
+			c.render(text, 60, true)
+
+			for range 25 {
+				at := rnd.Intn(len(text) + 1)
+				piece := slices.Concat(editPieces, []string{"\n", "\n\n", "    ", "[x]: /u\n", "| a |\n|---|\n", "==="})[rnd.Intn(len(editPieces)+6)]
+				text = text[:at] + piece + text[min(at+rnd.Intn(4), len(text)):]
+				checkMarkdown(t, &c, text)
+			}
+		}
+	}
 }
 
 // HTML shows as GitHub shows it: the tags go, a block tag starts a line,
