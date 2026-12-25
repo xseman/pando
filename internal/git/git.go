@@ -606,9 +606,7 @@ func Stage(root string, es ...Entry) error {
 		return nil
 	}
 
-	_, err := Run(root, append([]string{"add", "-A", "--"}, pathspecs(es...)...)...)
-
-	return err
+	return do(root, append([]string{"add", "-A", "--"}, pathspecs(es...)...)...)
 }
 
 // Unstage runs `git reset` on the entries, or `git rm --cached` while the
@@ -623,13 +621,11 @@ func Unstage(root string, es ...Entry) error {
 		args = append([]string{"rm", "--cached", "-f", "-q", "-r", "--"}, pathspecs(es...)...) // -f: a file edited since it was staged too
 	}
 
-	_, err := Run(root, args...)
-
-	return err
+	return do(root, args...)
 }
 
 // StageAll runs `git add -A` over the whole worktree.
-func StageAll(root string) error { _, err := Run(root, "add", "-A"); return err }
+func StageAll(root string) error { return do(root, "add", "-A") }
 
 // StageFiles stages the given paths, repo-relative or absolute, in one call.
 func StageFiles(root string, paths []string) error {
@@ -642,9 +638,7 @@ func StageFiles(root string, paths []string) error {
 		args = append(args, literal(p))
 	}
 
-	_, err := Run(root, args...)
-
-	return err
+	return do(root, args...)
 }
 
 // DiscardTracked reverts every unstaged change to tracked files.
@@ -654,20 +648,16 @@ func DiscardTracked(root string) error { return restore(root, ".") }
 // has no commit to reset to.
 func UnstageAll(root string) error {
 	if !hasHead(root) {
-		_, err := Run(root, "rm", "--cached", "-f", "-q", "-r", ".")
-		return err
+		return do(root, "rm", "--cached", "-f", "-q", "-r", ".")
 	}
 
-	_, err := Run(root, "reset", "-q")
-
-	return err
+	return do(root, "reset", "-q")
 }
 
 // Remove deletes a path from the index and the working tree: VS Code's
 // "Delete File" answer to a deletion conflict.
 func Remove(root string, e Entry) error {
-	_, err := Run(root, "rm", "-q", "--", literal(e.Path))
-	return err
+	return do(root, "rm", "-q", "--", literal(e.Path))
 }
 
 // Discard reverts an unstaged change; untracked files are deleted.
@@ -695,9 +685,7 @@ func restore(root, pathspec string) error {
 		}
 	}
 
-	_, err = Run(root, "checkout", "--", pathspec)
-
-	return err
+	return do(root, "checkout", "--", pathspec)
 }
 
 // Nested reports an untracked path as a repository of its own, a worktree
@@ -937,8 +925,7 @@ func hashObject(root, content string, args ...string) (string, error) {
 
 // writeIndex makes blob sha path's staged version.
 func writeIndex(root, mode, sha, path string) error {
-	_, err := Run(root, "update-index", "--add", "--cacheinfo", mode+","+sha+","+path)
-	return err
+	return do(root, "update-index", "--add", "--cacheinfo", mode+","+sha+","+path)
 }
 
 // Ref is a branch, remote branch or tag with its latest commit.
@@ -989,9 +976,7 @@ func Checkout(root string, r Ref, detach bool) error {
 		args = []string{"switch", "--track", r.Name}
 	}
 
-	_, err := runHooks(root, args...)
-
-	return err
+	return doHooks(root, args...)
 }
 
 // CreateBranch creates a branch at from (HEAD when "") and switches to it.
@@ -1001,15 +986,12 @@ func CreateBranch(root, name, from string) error {
 		args = append(args, from)
 	}
 
-	_, err := runHooks(root, args...)
-
-	return err
+	return doHooks(root, args...)
 }
 
 // RenameBranch renames the branch HEAD is on.
 func RenameBranch(root, name string) error {
-	_, err := Run(root, "branch", "-m", name)
-	return err
+	return do(root, "branch", "-m", name)
 }
 
 // ErrNotMerged is DeleteBranch's error for a branch not fully merged, which
@@ -1050,8 +1032,7 @@ func Merge(root, ref string) error {
 
 // MergeAbort stops the merge in progress, the tree back as it was before.
 func MergeAbort(root string) error {
-	_, err := Run(root, "merge", "--abort")
-	return err
+	return do(root, "merge", "--abort")
 }
 
 // badBranchRe is VS Code's sanitizeBranchName pattern, plus the "?", "@{" and
@@ -1253,7 +1234,7 @@ func Show(root, rev string, full bool) (string, error) {
 		cmd = "diff"
 	}
 
-	return Run(root, withContext(full, cmd, "--no-color", "--no-ext-diff", "--stat", "--patch", rev)...)
+	return Run(root, withContext(full, cmd, "--stat", "--patch", rev)...)
 }
 
 // fullContext makes a diff carry the whole file as context.
@@ -1273,14 +1254,14 @@ func withContext(full bool, args ...string) []string {
 func RevisionDiff(root string, r Revision, full bool) (string, error) {
 	switch {
 	case r.Hash != "":
-		return Run(root, withContext(full, "show", "--format=", "--no-color", "--no-ext-diff", "--diff-merges=first-parent", r.Hash, "--", literal(r.Path))...)
+		return Run(root, withContext(full, "show", "--format=", "--diff-merges=first-parent", r.Hash, "--", literal(r.Path))...)
 	case !hasHead(root):
 		// No HEAD to diff against, so the whole file reads as added.
-		out, err := Run(root, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", r.Path)
+		out, err := Run(root, "diff", "--no-index", "--", "/dev/null", r.Path)
 		return out, noIndex(err)
 	}
 
-	return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "HEAD", "--", literal(r.Path))...)
+	return Run(root, withContext(full, "diff", "HEAD", "--", literal(r.Path))...)
 }
 
 // noIndex drops the exit status 1 that `git diff --no-index` returns when the
@@ -1290,6 +1271,18 @@ func noIndex(err error) error {
 		return nil
 	}
 
+	return err
+}
+
+// do is Run for a command whose output says nothing.
+func do(root string, args ...string) error {
+	_, err := Run(root, args...)
+	return err
+}
+
+// doHooks is runHooks for a command whose output says nothing.
+func doHooks(root string, args ...string) error {
+	_, err := runHooks(root, args...)
 	return err
 }
 
@@ -1314,7 +1307,7 @@ func hasHead(root string) bool {
 }
 
 // Commit runs `git commit -m msg`, committing what is staged.
-func Commit(root, msg string) error { _, err := runHooks(root, "commit", "-q", "-m", msg); return err }
+func Commit(root, msg string) error { return doHooks(root, "commit", "-q", "-m", msg) }
 
 // Continue finishes the operation op (see operation) once its conflicts are
 // staged: a merge or cherry-pick is a commit, with the message git prepared
@@ -1322,12 +1315,10 @@ func Commit(root, msg string) error { _, err := runHooks(root, "commit", "-q", "
 func Continue(root, op, msg string) error {
 	switch {
 	case op == "rebase":
-		_, err := runHooks(root, "-c", "core.editor=true", "rebase", "--continue")
-		return err
+		return doHooks(root, "-c", "core.editor=true", "rebase", "--continue")
 
 	case msg == "": // --no-edit alone would keep the "# Conflicts:" comments
-		_, err := runHooks(root, "commit", "-q", "--no-edit", "--cleanup=strip")
-		return err
+		return doHooks(root, "commit", "-q", "--no-edit", "--cleanup=strip")
 	}
 
 	return Commit(root, msg)
@@ -1357,9 +1348,7 @@ func Amend(root, msg string) error {
 		args = []string{"commit", "-q", "--amend", "-m", msg}
 	}
 
-	_, err := runHooks(root, args...)
-
-	return err
+	return doHooks(root, args...)
 }
 
 // Sync runs `pull --rebase --autostash` then `push`, VS Code's Sync Changes.
@@ -1384,9 +1373,7 @@ func Sync(root string) error {
 // Publish pushes ref, a branch's full name or HEAD, to remote and sets it as
 // the upstream, VS Code's Publish Branch.
 func Publish(root, remote, ref string) error {
-	_, err := runHooks(root, "push", "-u", remote, ref)
-
-	return err
+	return doHooks(root, "push", "-u", remote, ref)
 }
 
 // Remote is a named remote with its push URL.
@@ -1416,7 +1403,7 @@ func Remotes(root string) ([]Remote, error) {
 // our side; full diffs the whole file.
 func Diff(root string, e Entry, full bool) (string, error) {
 	if e.Letter == 'U' {
-		out, err := Run(root, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", e.Path)
+		out, err := Run(root, "diff", "--no-index", "--", "/dev/null", e.Path)
 		return out, noIndex(err)
 	}
 
@@ -1431,7 +1418,7 @@ func diff(root string, staged, full bool, pathspec ...string) (string, error) {
 		side = "--cached"
 	}
 
-	args := withContext(full, "diff", side, "--no-color", "--no-ext-diff", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--")
+	args := withContext(full, "diff", side, "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--")
 
 	return Run(root, append(args, pathspec...)...)
 }
@@ -2014,26 +2001,21 @@ func RandomBranch() string {
 // AddWorktree creates path on branch, creating the branch when it does not exist.
 func AddWorktree(root, path, branch string) error {
 	if _, err := Run(root, "rev-parse", "--verify", "-q", "refs/heads/"+branch); err == nil {
-		_, err = Run(root, "worktree", "add", path, branch)
-		return err
+		return do(root, "worktree", "add", path, branch)
 	}
 
-	_, err := Run(root, "worktree", "add", "-b", branch, path)
-
-	return err
+	return do(root, "worktree", "add", "-b", branch, path)
 }
 
 // RemoveWorktree runs `git worktree remove`, which refuses a worktree with
 // changes in it.
 func RemoveWorktree(root, path string) error {
-	_, err := Run(root, "worktree", "remove", path)
-	return err
+	return do(root, "worktree", "remove", path)
 }
 
 // UnlockWorktree runs `git worktree unlock`.
 func UnlockWorktree(root, path string) error {
-	_, err := Run(root, "worktree", "unlock", path)
-	return err
+	return do(root, "worktree", "unlock", path)
 }
 
 // ListFiles returns repo-relative files honoring .gitignore, capped at limit.
