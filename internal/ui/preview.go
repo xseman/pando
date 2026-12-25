@@ -1321,7 +1321,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 			msg.base, msg.head = stagedText(cp.path)
 
 			msg.trunc = strings.Contains(raw, "\n[truncated at 1 MiB]") ||
-				strings.Count(raw, "\n") >= maxPreviewLines || !utf8.ValidString(raw)
+				strings.Count(strings.TrimSuffix(raw, "\n"), "\n") >= maxPreviewLines || !utf8.ValidString(raw)
 		}
 
 		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again

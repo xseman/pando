@@ -1041,3 +1041,23 @@ func TestTypeAhead(t *testing.T) {
 		t.Fatal("esc waits for a file that does not come")
 	}
 }
+
+// TestLongestEditableFile: a file of maxPreviewLines lines is all there, so it
+// is typed into; one line more is cut and read-only.
+func TestLongestEditableFile(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	path := filepath.Join(m.ws, "a.txt")
+
+	for n, want := range map[int]bool{maxPreviewLines: true, maxPreviewLines + 1: false} {
+		mustWrite(t, path, strings.Repeat("x\n", n))
+
+		p := preview{kind: pvFile, path: path}
+		msg, _ := p.load(m)().(previewMsg)
+
+		p.onLoad(m, msg)
+
+		if p.editable() != want {
+			t.Errorf("%d lines: editable %v", n, p.editable())
+		}
+	}
+}
