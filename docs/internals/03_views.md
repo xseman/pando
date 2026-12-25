@@ -221,8 +221,8 @@ Nothing sorts itself: a session that starts, waits, ends or is used moves no row
   its own (`machineKey`). The same project is one with the same `origin`, or
   with the same place under the home directory where either has none.
 - **A host's other projects** come after this machine's, on top and under the
-  caption alike, with the host's name and `offline` while it is not reached
-  (`hostTag`). They do not move by hand.
+  caption alike, the host's name before the project's and `offline` while it is
+  not reached (`hostTag`). They do not move by hand.
 
 The list is calm while it is in use:
 

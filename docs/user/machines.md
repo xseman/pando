@@ -12,7 +12,7 @@ Sessions lists a project you have on several machines once: under it a row for
 This Machine and one for each host, which fold on their own. The same project
 is one with the same `origin`, or at the same place under the home directory
 when one of them has none. A host's other projects list among this machine's,
-followed by the host's name in its color. A host says `offline` while it is not
+after the host's name in its color. A host says `offline` while it is not
 reached.
 
 ## The Machines page

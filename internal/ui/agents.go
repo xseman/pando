@@ -846,8 +846,8 @@ func (m *Model) hostMark(path string) []seg {
 }
 
 // hostTag is the machine of a host's project in Sessions: the host's name in
-// its color, before the branch, which a narrow row cuts first, and offline
-// while it is not reached; nothing for this machine's.
+// its color, before the project's, so the row says first that it is not here,
+// and offline while it is not reached; nothing for this machine's.
 func (m *Model) hostTag(path string) []seg {
 	host, _ := proto.SplitHost(path)
 	if host == "" {
@@ -1525,18 +1525,21 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg ink, base style, hovered b
 	}
 
 	// A click on the fold folds; ⏎ and the rest of the row open the checkout.
-	left := []seg{foldSeg(r.bare || !r.closed, hovered && !r.bare), sg(" "+agLabel(r), nameSt)}
-
-	tag := m.hostTag(r.project)
+	left := []seg{foldSeg(r.bare || !r.closed, hovered && !r.bare)}
 	if r.kind == agMachine {
 		left = []seg{r.lines(), sg(ifElse(r.bare, " ", strings.TrimSpace(chevron(!r.closed))), dim)}
-		if tag == nil {
-			tag = []seg{sg(" "+agLabel(r), dim)}
-		}
 	}
 
+	tag := m.hostTag(r.project)
 	if !r.many {
 		left = append(left, tag...)
+	}
+
+	switch {
+	case r.kind == agProject:
+		left = append(left, sg(" "+agLabel(r), nameSt))
+	case tag == nil: // this machine
+		left = append(left, sg(" "+agLabel(r), dim))
 	}
 
 	project := r.project // the button's click outlives r

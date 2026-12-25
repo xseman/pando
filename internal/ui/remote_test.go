@@ -66,7 +66,7 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a project on two machines does not list this one's sessions, then the host's:\n%s", out)
 	}
 
-	if l := strings.Split(out, "\n")[lineOf("tool")]; !strings.Contains(l, "tool box") || strings.Contains(l, "@ box") {
+	if l := strings.Split(out, "\n")[lineOf("tool")]; !strings.Contains(l, " box tool") || strings.Contains(l, "@ box") {
 		t.Fatalf("a host's project is not marked by its machine's name:\n%s", out)
 	}
 
