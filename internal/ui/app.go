@@ -3632,18 +3632,20 @@ type base struct {
 }
 
 // baseKey is what the frame under a drag's overlays hangs on while only its
-// motions arrive: the drag, the slot it marks on its strip, the Sessions row
-// it would take, the tab hovered, which the first motion leaves. Under a modal it is the modal, of menus that open one another
-// the first (modal.first), while it takes keys, unless
-// a key may change what is under it (modal.still). Zero for anything else,
-// whose every frame draws it anew. Update drops the base on any other
-// message.
+// motions arrive: the drag, whether it has moved, which marks what it carries
+// as picked up, the slot it marks on its strip, the Sessions row it would
+// take, the tab hovered, which the first motion leaves. Under a modal it is
+// the modal, of menus that open one another the first (modal.first), while it
+// takes keys, unless a key may change what is under it (modal.still). Zero for
+// anything else, whose every frame draws it anew. Update drops the base on any
+// other message.
 type baseKey struct {
-	d    *drag
-	slot int
-	to   string
-	over string
-	md   *modal
+	d     *drag
+	moved bool
+	slot  int
+	to    string
+	over  string
+	md    *modal
 }
 
 func (m *Model) baseKey() baseKey {
@@ -3656,7 +3658,7 @@ func (m *Model) baseKey() baseKey {
 		return baseKey{}
 	}
 
-	return baseKey{d: d, slot: d.slot, to: d.to, over: m.overTab}
+	return baseKey{d: d, moved: d.moved, slot: d.slot, to: d.to, over: m.overTab}
 }
 
 // baseFrame draws the panels and the main area side by side, or the panel over

@@ -1023,8 +1023,15 @@ func TestSpacesDragProjectMark(t *testing.T) {
 		t.Fatalf("a press on a project row starts a drag: %+v", m.drag)
 	}
 
+	m.View() // the frame under the drag, before the project moved
+	m.drawnAt = time.Time{}
+
 	if got := to(3); got != "" {
 		t.Fatalf("the second's upper half is the first's own place: to %q", got)
+	}
+
+	if d := frameDiff(m.View(), freshFrame(m)); d != "" {
+		t.Fatalf("the project does not look picked up: %s", d)
 	}
 
 	if got := to(4); got != second {
