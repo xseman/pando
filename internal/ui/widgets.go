@@ -252,8 +252,9 @@ func cutHeadAt(s string, n int) (head string, w int) {
 	return s, w
 }
 
-// cutTail is ansi.TruncateLeft(s, n, "") byte for byte: s past its first n
-// cells, the escapes among them kept, a cluster the cut splits kept whole.
+// cutTail is ansi.TruncateLeft(s, n, ""): s past its first n cells, the
+// escapes among them kept, a cluster the cut splits kept whole; but a digit
+// and the mark after it, 1️⃣, are the cells they take, not one.
 // plainRun's characters are counted without segmenting them, which
 // TruncateLeft does to each, its loop otherwise.
 func cutTail(s string, n int) string {
@@ -298,7 +299,7 @@ func cutTailAt(s string, n int) (tail string, at int) {
 		}
 
 		state, action := parser.Table.Transition(pstate, s[i])
-		if state == parser.Utf8State {
+		if state == parser.Utf8State || action == parser.PrintAction && strings.HasPrefix(s[i+1:], "\ufe0f") { // 1️⃣ is one cluster of two cells
 			cluster, cw := ansi.FirstGraphemeCluster(s[i:], ansi.GraphemeWidth)
 			if w += cw; w > n {
 				return b.String() + s[i:], w - cw

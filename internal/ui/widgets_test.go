@@ -251,7 +251,8 @@ func FuzzStyle(f *testing.F) {
 }
 
 // FuzzCutTail holds cutTail to ansi.TruncateLeft, byte for byte, on any
-// bytes: escapes cut through, controls, broken UTF-8.
+// bytes: escapes cut through, controls, broken UTF-8; but for a digit a mark
+// makes wide, which TruncateLeft counts as one cell.
 func FuzzCutTail(f *testing.F) {
 	for _, s := range []string{"plain text", "\x1b[38;2;1;2;3mred\x1b[m and \x1b[1mbold", "日本語 wide", "a⚠️b 👍🏽 x\u0301", "┌──┐ ▏box", "\x1b]8;;u\x07link\x1b]8;;\x07 tail", "a\tb\x1b[", ""} {
 		f.Add(s, 4)
@@ -259,6 +260,12 @@ func FuzzCutTail(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, s string, n int) {
+		for i := range len(s) {
+			if _, w := ansi.FirstGraphemeCluster(s[i:], ansi.GraphemeWidth); s[i] < utf8.RuneSelf && w > 1 {
+				t.Skip()
+			}
+		}
+
 		n = max(min(n, 64), -1)
 		if got, want := cutTail(s, n), ansi.TruncateLeft(s, n, ""); got != want {
 			t.Fatalf("cutTail(%q, %d) = %q, TruncateLeft %q", s, n, got, want)
@@ -315,7 +322,7 @@ func TestCutAround(t *testing.T) {
 
 	m := testModel(t)
 
-	for _, s := range []string{"plain text", "日本語 wide", "a⚠️b 👍🏽 x\u0301", "┌──┐ ▏box", "日\x1b[1m本\x1b[m\x1b[31m語", ""} {
+	for _, s := range []string{"plain text", "日本語 wide", "a⚠️b 👍🏽 x\u0301", "漢字 1️⃣ 漢字 2️⃣ 漢", "┌──┐ ▏box", "日\x1b[1m本\x1b[m\x1b[31m語", ""} {
 		ln := fit(s, w)
 
 		for x := range w {
