@@ -1749,6 +1749,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	p.rehit() // the content is new; so are its matches
 	p.syncMarkdown(m)
 	p.cur.line = min(p.cur.line, p.lastLine())
+	p.unfoldAt(p.cur.line)
 	p.revealCursor(m)
 
 	switch cs := changes(p.meta); {

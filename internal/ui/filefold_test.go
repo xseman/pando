@@ -167,6 +167,22 @@ func TestFileFolding(t *testing.T) {
 	}
 }
 
+// TestReloadUnfoldsCursor: an agent's write that puts the cursor's line into a
+// folded block opens it, the cursor's column being past its header's end.
+func TestReloadUnfoldsCursor(t *testing.T) {
+	m, path := editorModel(t, "a.txt", "a\n    b\nc\na long line, the cursor in it\nd\n")
+	m.pv.setFold(0, true)
+	m.pv.setCursor(m, pos{3, 20})
+	m.View()
+
+	mustWrite(t, path, "a\n    b\n    c\n    a long line, the cursor in it\nd\n")
+	m.Update(m.pv.load(m)())
+
+	if out := checkWidths(t, m); !strings.Contains(out, "the cursor in it") || m.pv.cur != (pos{3, 20}) {
+		t.Fatalf("the cursor at %v:\n%s", m.pv.cur, out)
+	}
+}
+
 // TestFoldSelectedBlanks: a folded header's ⋯ follows its whitespace marks,
 // selected too, rather than read past them.
 func TestFoldSelectedBlanks(t *testing.T) {
