@@ -684,8 +684,14 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 	}
 	// ponytail: written as git sees it, without smudge filters (CRLF, LFS).
 	path, mode := filepath.Join(root, e.Path), os.FileMode(0o644)
-	if st, err := os.Stat(path); err == nil {
-		mode = st.Mode().Perm()
+	link := strings.Contains(diff, "\ndeleted file mode 120000\n")
+
+	if st, err := os.Lstat(path); err == nil {
+		mode, link = st.Mode().Perm(), st.Mode()&os.ModeSymlink != 0
+	}
+
+	if link { // its lines are its target's name, and a write goes to the target
+		return fmt.Errorf("%s is a symlink: discard its whole change instead", e.Path)
 	}
 
 	return os.WriteFile(path, []byte(content), mode)

@@ -125,9 +125,9 @@ VS Code does, so no hunk offsets go wrong:
 ```
 
 `MODE` comes from `git ls-files -s`, so an executable bit survives. Reverting
-lines writes the working tree file instead. The diff is read again first: one
-that changed since it was drawn is refused, as its line numbers are of another
-text.
+lines writes the working tree file instead, and is refused for a symlink. The
+diff is read again first: one that changed since it was drawn is refused, as
+its line numbers are of another text.
 
 ## Revisions
 

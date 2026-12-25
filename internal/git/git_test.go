@@ -643,6 +643,33 @@ func TestApplyLines(t *testing.T) {
 	}
 }
 
+// TestRevertLinesOfSymlink refuses to revert lines of a symlink: written as
+// text, the old target landed in the file the link points to.
+func TestRevertLinesOfSymlink(t *testing.T) {
+	root := repo(t)
+	link, target := filepath.Join(root, "link"), filepath.Join(root, "b")
+	mustWrite(t, target, "keep\n")
+	must(t, "link to a", os.Symlink("a", link))
+	must(t, "stage all", StageAll(root))
+	must(t, "commit init", Commit(root, "init"))
+	must(t, "remove the link", os.Remove(link))
+	must(t, "link to b", os.Symlink("b", link))
+
+	first := map[int]bool{1: true}
+	err := ApplyLines(root, Entry{Path: "link", Letter: 'M'}, RevertLines, first, first)
+
+	if got := mustRead(t, target); err == nil || got != "keep\n" {
+		t.Fatalf("a changed link: %v, the file it points to reads %q", err, got)
+	}
+
+	must(t, "remove the link again", os.Remove(link))
+
+	err = ApplyLines(root, Entry{Path: "link", Letter: 'D'}, RevertLines, first, nil)
+	if _, gone := os.Lstat(link); err == nil || !os.IsNotExist(gone) {
+		t.Fatalf("a deleted link: %v, a file in its place: %v", err, gone)
+	}
+}
+
 func TestRevisions(t *testing.T) {
 	root := repo(t)
 
