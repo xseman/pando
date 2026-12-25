@@ -676,7 +676,12 @@ func TestUpdatingHostConnects(t *testing.T) {
 		a.hosts["box"].updating = updating
 		a.hostsMu.Unlock()
 
-		(<-drop)()
+		end := <-drop
+		for len(drop) > 0 { // the last one: a try before it may have failed
+			end = <-drop
+		}
+
+		end()
 		waitFor(t, "the connection to end", func() bool { return host().State != "connected" })
 
 		if h := host(); (h.State == "connecting") != updating || (h.Error == "") != updating {
