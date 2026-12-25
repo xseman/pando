@@ -917,13 +917,16 @@ func (m *Model) putTerm(t proto.Terminal) tea.Cmd {
 const termH = 12
 
 // termRows is the height of the terminal panel in its frame, 0 while it is
-// shut.
+// shut. Where it and the editor do not fit one over the other, the one with
+// the keyboard has the room.
 func (m *Model) termRows() int {
 	switch {
 	case !m.termOpen():
 		return 0
 	case m.termMax:
 		return m.panelH()
+	case m.panelH() < 2*minGroupH:
+		return ifElse(m.focus == onPanel, m.panelH(), 0)
 	}
 
 	return max(min(cmp.Or(m.st.TermH, termH), m.panelH()-minGroupH), minGroupH)
@@ -1051,7 +1054,7 @@ func (m *Model) cycleFocus() tea.Cmd {
 		return tea.Batch(m.focusGroup(groups[0]), m.fetchScreen())
 	case m.focus == onMain && next < len(groups):
 		return tea.Batch(m.focusGroup(groups[next]), m.fetchScreen())
-	case m.focus == onMain && m.termRows() > 0:
+	case m.focus == onMain && m.termOpen():
 		m.focus = onPanel
 		return m.fetchScreen()
 	}
@@ -3117,6 +3120,11 @@ func (m *Model) dragTerm(d *drag, y int, release bool) tea.Cmd {
 // minEditor is the least width the editor area keeps beside the panel.
 const minEditor = 20
 
+// minFrameW and minFrameH are the least screen a panel's lines fit in: its
+// sides around a cell and its blank, a row over the frame's bottom line and
+// the status row.
+const minFrameW, minFrameH = 4, 3
+
 // View draws the panel and the main area side by side, then the status bar,
 // the overlays and the cursor.
 func (m *Model) View() tea.View {
@@ -3134,6 +3142,13 @@ func (m *Model) View() tea.View {
 	v.ReportFocus = true                 // the pointer's shape is for this window alone
 
 	if m.w == 0 || m.h == 0 {
+		return v
+	}
+
+	if m.w < minFrameW || m.h < minFrameH { // the panels' lines alone would not fit
+		v.SetContent(strings.Repeat(blank(m.w)+"\n", m.h+m.barH-1) + blank(m.w))
+		m.drawn = &v
+
 		return v
 	}
 
@@ -4132,7 +4147,7 @@ func staleModal(sessions int) *modal {
 
 // helpModal is the keys of every view.
 func (m *Model) helpModal() *modal {
-	items := []item{heading("Everywhere")}
+	items, w := []item{heading("Everywhere")}, m.w-6 // the box's gap, its sides and a blank in them
 
 	items = append(items, keyRows(m.keysOn(globalKeys), w)...)
 	for v := range viewTitles {

@@ -263,6 +263,8 @@ Nothing is saved; a wider screen undoes it.
 | main area under `minEditor` (20)   | the panels narrow, the left one first                                               |
 | under `narrowW` (80 columns)       | the panel leaves; with the keyboard in it, it lies over the main area (`m.narrow`)  |
 | groups that do not fit             | the focused one alone ([Editor groups](#editor-groups))                             |
+| editor over terminal under 10 rows | the one with the keyboard has them all (`termRows`)                                 |
+| under 4 columns or 3 rows          | all of it: the frame is blank (`minFrameW`, `minFrameH`)                            |
 
 ## Dragging
 

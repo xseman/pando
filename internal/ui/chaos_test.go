@@ -127,7 +127,7 @@ func chaos(t *testing.T, seed uint64, steps int) {
 			log = append(log, fmt.Sprintf("%d wheel %d,%d", step, x, y))
 
 		case n < 95:
-			w, h := 20+r.IntN(160), 6+r.IntN(50)
+			w, h := 1+r.IntN(180), 1+r.IntN(55)
 			msg = tea.WindowSizeMsg{Width: w, Height: h}
 			log = append(log, fmt.Sprintf("%d resize %dx%d", step, w, h))
 
