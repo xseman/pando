@@ -171,8 +171,8 @@ func (p *preview) spotted(s spot) pos {
 	case s.nth < 0:
 		n = min(s.line, p.files[0].row)
 	default:
-		i := fileIn(p.files, s.file)
-		if i < 0 {
+		i, ok := fileIn(fileAts(p.files), s.file)
+		if !ok {
 			n = p.files[min(s.nth, len(p.files)-1)].row
 			break
 		}

@@ -169,30 +169,43 @@ func filesIn(plain []string, meta []lineMeta) []diffFile {
 	return out
 }
 
-// fileIn is where files has key, or its other side once a file is staged or
-// unstaged whole; -1 without either.
-func fileIn(files []diffFile, key fileKey) int {
-	if i := slices.IndexFunc(files, func(f diffFile) bool { return f.key() == key }); i >= 0 {
-		return i
+// fileAts is where each file of a diff is in it.
+func fileAts(files []diffFile) map[fileKey]int {
+	out := make(map[fileKey]int, len(files))
+	for i := range files {
+		out[files[i].key()] = i
 	}
 
-	return slices.IndexFunc(files, func(f diffFile) bool { return f.entry.Path == key.path })
+	return out
+}
+
+// fileIn is where at has key, or its other side once a file is staged or
+// unstaged whole.
+func fileIn(at map[fileKey]int, key fileKey) (int, bool) {
+	i, ok := at[key]
+	if !ok {
+		key.staged = !key.staged
+		i, ok = at[key]
+	}
+
+	return i, ok
 }
 
 // moveFolds keeps the unfolded gaps and the folded files as they were when a
 // reload brings other files among them: a gap knows its file by the names
 // above it.
 func (p *preview) moveFolds(files []diffFile) {
-	shut := map[fileKey]bool{}
+	shut, was, now := map[fileKey]bool{}, fileAts(p.files), fileAts(files)
 
 	for key := range p.shut {
-		i := fileIn(files, key)
-		if i < 0 {
+		i, ok := fileIn(now, key)
+		if !ok {
 			continue
 		}
 
-		if now := files[i].key(); now == key || !slices.ContainsFunc(p.files, func(f diffFile) bool { return f.key() == now }) {
-			shut[now] = true // not a side that was there, open, already
+		to := files[i].key()
+		if _, there := was[to]; to == key || !there { // not a side that was there, open, already
+			shut[to] = true
 		}
 	}
 
@@ -204,7 +217,7 @@ func (p *preview) moveFolds(files []diffFile) {
 			continue
 		}
 
-		if i := fileIn(files, p.files[g.file-1].key()); i >= 0 {
+		if i, ok := fileIn(now, p.files[g.file-1].key()); ok {
 			g.file = i + 1
 			open = append(open, g)
 		}
