@@ -18,9 +18,8 @@ type statusItem struct {
 	segs []seg
 	tip  string
 	run  func(m *Model) tea.Cmd // what a click on it does, nil for nothing
+	w    int                    // the cells it takes, statusLine's to measure
 }
-
-func (it *statusItem) width() int { return segsWidth(it.segs) }
 
 // statusLine is the bottom row, w cells wide, and the cells a click acts on:
 // the project and its branch, then under the main area what just happened or
@@ -29,10 +28,15 @@ func (it *statusItem) width() int { return segsWidth(it.segs) }
 // the cursor's position, then the last keys.
 func (m *Model) statusLine(w int) (string, []rowAction) {
 	left, right := m.statusLeft(), m.statusRight()
+	for _, its := range [][]statusItem{left, right} {
+		for i := range its {
+			its[i].w = segsWidth(its[i].segs)
+		}
+	}
 
 	at := 0
 	for i := range left {
-		at += left[i].width()
+		at += left[i].w
 	}
 
 	if _, c := m.layout(); c.x > 0 {
@@ -42,7 +46,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	room := func() int {
 		n := w - at - 2 // a blank before the middle and one after
 		for i := range right {
-			n -= right[i].width() + 1
+			n -= right[i].w + 1
 		}
 
 		return n
@@ -50,9 +54,19 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	note, noteRun := m.statusNote()
 
-	need := segsWidth(note)
+	d, hints, need := &m.status, "", segsWidth(note)
+	if d.look != lookGen { // all it keeps is styled
+		*d = statusDrawn{look: lookGen}
+	}
+
 	if note == nil {
-		need = segsWidth(keySegs(firstHints(m.hints(), 2), w))
+		hints = m.hints()
+		if d.first.hints != hints || d.first.w != w {
+			d.first = hintsDrawn{hints: hints, w: w, segs: keySegs(firstHints(hints, 2), w)}
+			d.need = segsWidth(d.first.segs)
+		}
+
+		need = d.need
 	}
 
 	for _, tip := range []string{usageTip, posTip} {
@@ -62,9 +76,17 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 	}
 
 	mid := statusItem{segs: note, run: noteRun, tip: ifElse(noteRun != nil, "Show Last Error", "")}
-	if note == nil {
-		mid.segs = keySegs(m.hints(), room())
+	if room := room(); note != nil {
+		mid.segs = cutSegs(note, room)
+	} else {
+		if d.keys.hints != hints || d.keys.w != room {
+			d.keys = hintsDrawn{hints: hints, w: room, segs: cutSegs(keySegs(hints, room), room)}
+		}
+
+		mid.segs = d.keys.segs
 	}
+
+	mid.w = segsWidth(mid.segs)
 
 	var (
 		segs  = m.segBuf[:0]
@@ -76,13 +98,13 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		segs = append(segs, sg(blank(at-x), plain))
 		x = at
 
-		over := it.tip != "" && m.mouseY == m.h-1 && m.mouseX >= x && m.mouseX < x+it.width()
+		over := it.tip != "" && m.mouseY == m.h-1 && m.mouseX >= x && m.mouseX < x+it.w
 		if over {
 			m.tip = it.tip
 		}
 
 		if it.run != nil {
-			zones = append(zones, rowAction{x: x, w: it.width(), run: it.run})
+			zones = append(zones, rowAction{x: x, w: it.w, run: it.run})
 		}
 
 		for _, s := range it.segs {
@@ -91,20 +113,20 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 			}
 
 			segs = append(segs, s)
-			x += ansi.StringWidth(s.s)
 		}
+
+		x += it.w
 	}
 
 	for _, it := range left {
 		put(x, it)
 	}
 
-	mid.segs = cutSegs(mid.segs, room())
 	put(at+1, mid)
 
 	end := w
 	for i := range right {
-		end -= right[i].width() + 1
+		end -= right[i].w + 1
 	}
 
 	for _, it := range right {
@@ -114,18 +136,41 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	m.segBuf = segs
 
-	if d := &m.status; d.w != w || !slices.Equal(d.segs, segs) {
-		d.w, d.segs, d.row = w, append(d.segs[:0], segs...), row(w, 0, segs)
+	if d.w != w || !slices.Equal(d.segs, segs) {
+		d.w, d.segs, d.row = w, append(d.segs[:0], segs...), m.safe(row(w, 0, segs))
 	}
 
-	return m.status.row, zones
+	return d.row, zones
 }
 
-// statusDrawn is the status bar as it was drawn last, w cells wide.
+// statusDrawn is the status bar as it was drawn last, w cells wide, and the
+// line over it.
 type statusDrawn struct {
-	w    int
-	segs []seg
-	row  string
+	look        int
+	w           int
+	segs        []seg
+	row         string
+	first, keys hintsDrawn // the first two hints, need cells wide, and the ones shown
+	need        int
+	line        string
+	lineOf      []byte // the ends in the line's cells
+}
+
+// hintsDrawn are the segs that hints have in w cells.
+type hintsDrawn struct {
+	hints string
+	w     int
+	segs  []seg
+}
+
+// bottomLine is the line under the panels, over the status bar.
+func (m *Model) bottomLine() string {
+	d, g := &m.status, &m.wires
+	if of := g.cells[max(g.w*(g.h-1), 0):]; d.line == "" || !slices.Equal(d.lineOf, of) {
+		d.line, d.lineOf = fg(pal.panelBorder).Render(g.text(0, m.w, g.h-1)), append(d.lineOf[:0], of...)
+	}
+
+	return d.line
 }
 
 // statusLeft is where the work is: the instance when it is a named one, the
@@ -143,7 +188,7 @@ func (m *Model) statusLeft() []statusItem {
 		return out
 	}
 
-	out = append(out, statusItem{[]seg{sg(" "+m.projectName()+" ", bold)}, "Open Project…", (*Model).projectPicker})
+	out = append(out, statusItem{segs: []seg{sg(" "+m.projectName()+" ", bold)}, tip: "Open Project…", run: (*Model).projectPicker})
 
 	root := m.scm.root()
 	if root == "" || !m.viewOn(viewGit) {
@@ -154,12 +199,13 @@ func (m *Model) statusLeft() []statusItem {
 	branch := headLabel(st)
 
 	out = append(out, statusItem{
-		[]seg{sg(" "+icBranch.s()+" "+ansi.Truncate(branch, 32, "…")+" ", dim)},
-		"Checkout Branch/Tag…  " + branch, func(m *Model) tea.Cmd { return m.scm.branchPicker(m) },
+		segs: []seg{sg(" "+icBranch.s()+" "+ansi.Truncate(branch, 32, "…")+" ", dim)},
+		tip:  "Checkout Branch/Tag…  " + branch,
+		run:  func(m *Model) tea.Cmd { return m.scm.branchPicker(m) },
 	})
 
 	if n := moves(st); n != "" {
-		out = append(out, statusItem{[]seg{sg(n+" ", dim)}, "Synchronize Changes  S in Changes", func(m *Model) tea.Cmd { return m.scm.sync(m) }})
+		out = append(out, statusItem{segs: []seg{sg(n+" ", dim)}, tip: "Synchronize Changes  S in Changes", run: func(m *Model) tea.Cmd { return m.scm.sync(m) }})
 	}
 
 	return out
@@ -195,12 +241,13 @@ func (m *Model) statusNote() ([]seg, func(m *Model) tea.Cmd) {
 // cutSegs are ss cut to w cells, the cut marked.
 func cutSegs(ss []seg, w int) []seg {
 	for i, s := range ss {
-		if sw := ansi.StringWidth(s.s); sw > w {
+		sw := strWidth(s.s)
+		if sw > w {
 			ss[i].s = ansi.Truncate(s.s, max(w, 0), "…")
 			return ss[:i+1]
 		}
 
-		w -= ansi.StringWidth(s.s)
+		w -= sw
 	}
 
 	return ss
@@ -243,14 +290,14 @@ func (m *Model) statusRight() []statusItem {
 	var out []statusItem
 
 	if at := m.position(); at != "" {
-		out = append(out, statusItem{[]seg{sg(" "+at+" ", plain)}, posTip, func(m *Model) tea.Cmd { return m.gotoLineQuery(":") }})
+		out = append(out, statusItem{segs: []seg{sg(" "+at+" ", plain)}, tip: posTip, run: func(m *Model) tea.Cmd { return m.gotoLineQuery(":") }})
 	}
 
 	if up := m.up; up != nil { // a click cancels it
 		done := min(up.sent.Load(), up.total)
 		bar := 10 * done / max(up.total, 1)
 		text := fmt.Sprintf(" sending %s to %s %s%s %.1f / %.1f MB ✕ ", up.what, up.host, strings.Repeat("▰", int(bar)), strings.Repeat("▱", 10-int(bar)), float64(done)/(1<<20), float64(up.total)/(1<<20))
-		out = append(out, statusItem{[]seg{sg(text, dim)}, "Cancel", func(*Model) tea.Cmd {
+		out = append(out, statusItem{segs: []seg{sg(text, dim)}, tip: "Cancel", run: func(*Model) tea.Cmd {
 			up.stop()
 
 			return nil
@@ -258,24 +305,24 @@ func (m *Model) statusRight() []statusItem {
 	}
 
 	if f, ok := m.diagFailed[m.pv.path]; ok && m.showsPreview() && m.pv.kind == pvFile { // no problems shown is not none
-		out = append(out, statusItem{[]seg{sg(" ⚠ no diagnostics ", fg(pal.warn))}, f.server + ": " + firstLine(f.err.Error()), func(m *Model) tea.Cmd {
+		out = append(out, statusItem{segs: []seg{sg(" ⚠ no diagnostics ", fg(pal.warn))}, tip: f.server + ": " + firstLine(f.err.Error()), run: func(m *Model) tea.Cmd {
 			m.failed = &failure{f.server + " failed", "", f.err.Error()}
 			return m.showFailure()
 		}})
 	}
 
 	if chip, run := m.updateChip(); chip != nil {
-		out = append(out, statusItem{chip, map[string]string{"available": "Install pando v" + m.upd.Latest, "ready": "Restart to Update"}[m.upd.State], run})
+		out = append(out, statusItem{segs: chip, tip: map[string]string{"available": "Install pando v" + m.upd.Latest, "ready": "Restart to Update"}[m.upd.State], run: run})
 	}
 
 	if chip, agent := m.usageChip(); chip != nil {
-		out = append(out, statusItem{chip, usageTip, (*Model).toggleUsage})
+		out = append(out, statusItem{segs: chip, tip: usageTip, run: (*Model).toggleUsage})
 
 		if to, ok := m.offerChip(agent); ok {
 			out = append(out, statusItem{
-				[]seg{sg(" use "+to.Name+" ", fg(pal.attention))},
-				"Use " + agent + " " + to.Name + " for new sessions",
-				func(m *Model) tea.Cmd { return m.useProfile(to) },
+				segs: []seg{sg(" use "+to.Name+" ", fg(pal.attention))},
+				tip:  "Use " + agent + " " + to.Name + " for new sessions",
+				run:  func(m *Model) tea.Cmd { return m.useProfile(to) },
 			})
 		}
 	}
@@ -289,7 +336,7 @@ func (m *Model) statusRight() []statusItem {
 		}
 
 		st := plain.Foreground(ifElse(pal.light, hex("#ffffff"), hex("#0b0c0c"))).Background(c).Bold(true)
-		out = append(out, statusItem{[]seg{sgOwn(text, st)}, "Go to the next one waiting  alt+a", (*Model).nextAlarm})
+		out = append(out, statusItem{segs: []seg{sgOwn(text, st)}, tip: "Go to the next one waiting  alt+a", run: (*Model).nextAlarm})
 	}
 
 	return out
@@ -359,9 +406,17 @@ func (m *Model) sideHints() string {
 
 // firstHints are the first n of hints.
 func firstHints(hints string, n int) string {
-	hs := strings.Split(hints, "  ")
+	at := 0
+	for range n {
+		i := strings.Index(hints[at:], "  ")
+		if i < 0 {
+			return hints
+		}
 
-	return strings.Join(hs[:min(n, len(hs))], "  ")
+		at += i + 2
+	}
+
+	return hints[:at-2]
 }
 
 // keySegs draws hints in w cells, three blanks apart, the keys darker; the ones

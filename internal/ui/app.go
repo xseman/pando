@@ -197,23 +197,20 @@ type Model struct {
 	sashAt    sash      // the divider under the mouse, zero for none
 	sashSince time.Time // when the mouse came onto it
 	mouseAt   time.Time
-	tip       string               // the name and key of the button under the mouse in the frame being drawn
-	sessTabs  map[string][]string  // each workspace's sessions opened over the editor area, their tabs in its strip: roots, in the order opened
-	sessAfter map[string][]string  // a session tab moved among the files: the files' ids before it then (sessPos)
-	tipDue    time.Time            // when the tipWakeMsg on its way comes, zero for none
-	tipSeen   time.Time            // when a tip was last drawn: moving on, the next one shows at once
-	tipOff    time.Time            // a key or a click puts the tip away until the pointer moves
-	wires     wires                // the lines between the panels of the frame being drawn
-	frame     *frame               // the layout while View draws, which asks for it row by row; nil otherwise
-	drawn     *tea.View            // the last frame View drew, which a still message gets again
-	drawnAt   time.Time            // when View drew it
-	base      *base                // the frame under a drag's overlays (baseKey)
-	safeIn    []string             // the last frame's lines (wcSafeLines)
-	safes     memo[string, string] // the rows of the frame kept under a modal, made wcSafe
-	safeOut   []string             // and each made wcSafe
-	still     bool                 // the last message changed nothing on screen (stillEvent), or a motion waits for the next frame
-	redrawDue bool                 // a redrawMsg is on its way for the motion View skipped
-	index     struct {             // workspace file list for quick open and the Files filter
+	tip       string              // the name and key of the button under the mouse in the frame being drawn
+	sessTabs  map[string][]string // each workspace's sessions opened over the editor area, their tabs in its strip: roots, in the order opened
+	sessAfter map[string][]string // a session tab moved among the files: the files' ids before it then (sessPos)
+	tipDue    time.Time           // when the tipWakeMsg on its way comes, zero for none
+	tipSeen   time.Time           // when a tip was last drawn: moving on, the next one shows at once
+	tipOff    time.Time           // a key or a click puts the tip away until the pointer moves
+	wires     wires               // the lines between the panels of the frame being drawn
+	frame     *frame              // the layout while View draws, which asks for it row by row; nil otherwise
+	drawn     *tea.View           // the last frame View drew, which a still message gets again
+	drawnAt   time.Time           // when View drew it
+	base      *base               // the frame under a drag's overlays (baseKey)
+	still     bool                // the last message changed nothing on screen (stillEvent), or a motion waits for the next frame
+	redrawDue bool                // a redrawMsg is on its way for the motion View skipped
+	index     struct {            // workspace file list for quick open and the Files filter
 		ws    string
 		files []string
 		at    time.Time
@@ -221,13 +218,14 @@ type Model struct {
 
 	// fits and cuts are the rows fitted in this frame and the last, and cut
 	// around an overlay (overlayBox).
-	fits   memo[fitKey, string]
-	cuts   memo[cutKey, [2]string]
-	bars   memo[box, *barDrawn] // the panels by where they are, as drawn last
-	joined kept[[3]string]      // the frame's rows, each of the left panel's, the main area's and the right one's
-	carets []caretRow           // the last frame's rows, without the caret
-	hairs  hairs
-	status statusDrawn
+	fits     memo[fitKey, string]
+	cuts     memo[cutKey, [2]string]
+	bars     memo[box, *barDrawn] // the panels by where they are, as drawn last
+	joined   kept[[3]string]      // the frame's rows, each of the left panel's, the main area's and the right one's
+	carets   []caretRow           // the last frame's rows, without the caret
+	hairs    hairs                // the lines between the panels, and those of the divider under the pointer
+	litHairs hairs
+	status   statusDrawn
 	// segBuf and headBuf hold the pieces of a frame's edge or of the status
 	// row, and the lines in the way of a panel's head, while it is put
 	// together.
@@ -1612,6 +1610,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.ModeReportMsg: // what Bubble Tea switches its width method on
 		if msg.Mode == ansi.ModeUnicodeCore && (msg.Value == ansi.ModeSet || msg.Value == ansi.ModeReset || msg.Value == ansi.ModePermanentlySet) {
 			m.graphemes = true
+			m.forgetRows() // they were made for a terminal that does not
 		}
 
 		return m, nil
@@ -3131,14 +3130,6 @@ func (m *Model) View() tea.View {
 		ls := m.baseFrame(side, c, soften)
 		if m.modal != nil { // the box has the keyboard: the panels' caret goes, once for the frame kept
 			m.takeCaret(ls, nil)
-
-			if !m.graphemes { // made safe here and in the box, not in the rows the box covers for each key
-				m.safes.frame()
-
-				for i, l := range ls {
-					ls[i] = m.safes.get(l, func() string { return wcSafe(l) })
-				}
-			}
 		}
 
 		m.base = &base{key: k, lines: ls}
@@ -3246,10 +3237,6 @@ func (m *Model) View() tea.View {
 		if x, y, ok := m.pv.cursor(m.pvW(), m.pvH()); ok {
 			v.Cursor = tea.NewCursor(m.mainX()+x, m.mainY()+y)
 		}
-	}
-
-	if !m.graphemes && m.modal == nil { // under a modal the frame and the box are safe already
-		lines = m.wcSafeLines(lines)
 	}
 
 	if m.barH > 0 {
@@ -3441,23 +3428,10 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 	m.overlayBox(lines, box, t.rc.x, y0)
 }
 
-// wcSafeLines is wcSafe line by line, a line the last frame had in its row
-// taking the answer it got there: most of a frame's lines are the last one's.
-func (m *Model) wcSafeLines(lines []string) []string {
-	out := make([]string, len(lines))
-
-	for i, l := range lines {
-		if i < len(m.safeIn) && m.safeIn[i] == l {
-			out[i] = m.safeOut[i]
-			continue
-		}
-
-		out[i] = wcSafe(l)
-	}
-
-	m.safeIn, m.safeOut = lines, out
-
-	return out
+// forgetRows drops all the rows kept from the frames drawn before.
+func (m *Model) forgetRows() {
+	m.fits, m.cuts, m.joined, m.carets = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, kept[[3]string]{}, nil
+	m.bars, m.status, m.base = memo[box, *barDrawn]{}, statusDrawn{}, nil
 }
 
 // base is the frame under the overlays, drawn once for a drag or a modal
@@ -3558,7 +3532,7 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 
 	status, _ := m.statusLine(m.w)
 
-	return append(lines, soften(fg(pal.panelBorder).Render(m.wires.text(0, m.w, m.panelH()))), soften(status))
+	return append(lines, soften(m.bottomLine()), soften(status))
 }
 
 // projectPicker is the status bar's project switcher: every project, the one
@@ -3941,7 +3915,7 @@ func (m *Model) overlayBox(lines, box []string, x, y int) {
 			continue
 		}
 
-		bl = ansi.Truncate(bl, max(m.w-x, 0), "") // a box wider than the room left is cut at the edge
+		bl = m.safe(ansi.Truncate(bl, max(m.w-x, 0), "")) // a box wider than the room left is cut at the edge
 		cut := m.cutAround(lines[y+i], x, strWidth(bl))
 		lines[y+i] = cut[0] + "\x1b[m" + ansi.ResetHyperlink() + bl + "\x1b[m" + cut[1] // a link the box covers stops at it
 	}

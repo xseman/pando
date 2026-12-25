@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
+	"math/bits"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -52,7 +53,7 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 		right, rw = nil, 0
 	}
 
-	var b strings.Builder
+	b := make([]byte, 0, 1024) // on the stack, the row is then made once
 
 	paint := func(x seg) {
 		if bg != 0 && !x.ownBg {
@@ -60,14 +61,12 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 		}
 
 		if strings.ContainsAny(x.s, "\t\n") {
-			b.WriteString(x.st.Render(x.s))
+			b = append(b, x.st.Render(x.s)...)
 			return
 		}
 
 		pre, suf := x.st.sides()
-		b.WriteString(pre)
-		b.WriteString(x.s)
-		b.WriteString(suf)
+		b = append(append(append(b, pre...), x.s...), suf...)
 	}
 
 	used := 0
@@ -79,12 +78,15 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 
 		// A segment that fills the row while more text follows ends in … too:
 		// the cut shows, whichever segment it falls on.
-		if sw := strWidth(x.s); sw > rem || sw == rem && slices.ContainsFunc(left[i+1:], func(s seg) bool { return strings.TrimSpace(s.s) != "" }) {
+		sw := strWidth(x.s)
+		if sw > rem || sw == rem && slices.ContainsFunc(left[i+1:], func(s seg) bool { return strings.TrimSpace(s.s) != "" }) {
 			x.s = ansi.Truncate(x.s, rem-1, "") + "…"
+			sw = strWidth(x.s)
 		}
 
+		used += sw
+
 		paint(x)
-		used += strWidth(x.s)
 	}
 
 	if gap := w - rw - used; gap > 0 {
@@ -95,14 +97,14 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 		paint(x)
 	}
 
-	return b.String()
+	return string(b)
 }
 
 // segsWidth is the cells segments take.
 func segsWidth(ss []seg) int {
 	n := 0
 	for _, s := range ss {
-		n += ansi.StringWidth(s.s)
+		n += strWidth(s.s)
 	}
 
 	return n
@@ -145,14 +147,16 @@ func fadedRow(s string, w int) string {
 func fit(s string, w int) string { return fitWith(s, w, "") }
 
 // fitWith is fit(s, w)+tail in one allocation.
-func fitWith(s string, w int, tail string) string {
+func fitWith(s string, w int, tail string) string { return fitFrom(s, strWidth(s), w, tail) }
+
+// fitFrom is fitWith(s, w, tail) for an s that is sw cells wide.
+func fitFrom(s string, sw, w int, tail string) string {
 	if w <= 0 {
 		return tail
 	}
 
 	// Truncate counts some clusters narrower than StringWidth does (1️⃣):
 	// cut a cell shorter until the row fits.
-	sw := strWidth(s)
 	for lim := w; sw > w; lim-- {
 		s = ansi.Truncate(s, lim, "")
 		sw = strWidth(s)
@@ -205,6 +209,11 @@ func cutHead(s string, n int) string {
 			}
 		}
 
+		if k := plainEsc(s[i:]); k > 0 && state == ansi.NormalState {
+			i += k
+			continue
+		}
+
 		_, sw, k, next := ansi.DecodeSequence(s[i:], state, nil)
 		if sw > 0 && s[i] < utf8.RuneSelf { // a byte at a time: cut where StringWidth does, 0🏽 one cluster
 			var seq string
@@ -251,6 +260,14 @@ func cutTail(s string, n int) string {
 
 				w++
 			}
+
+			if k = plainEsc(s[i:]); k > 0 {
+				b.WriteString(s[i : i+k])
+
+				i += k
+
+				continue
+			}
 		}
 
 		state, action := parser.Table.Transition(pstate, s[i])
@@ -292,7 +309,16 @@ func cutTail(s string, n int) string {
 // strWidth is ansi.StringWidth, which segments every character into its
 // grapheme cluster, with plainRun's characters counted without that.
 func strWidth(s string) int {
-	pstate, w := parser.GroundState, 0
+	w, _ := measure(s)
+
+	return w
+}
+
+// measure is strWidth(s), and whether s is plain: plainRun's text and
+// plainEsc's escapes alone, which wcSafe leaves as they are.
+func measure(s string) (w int, plain bool) {
+	pstate := parser.GroundState
+	plain = true
 
 	for i := 0; i < len(s); i++ {
 		if pstate == parser.GroundState {
@@ -302,7 +328,14 @@ func strWidth(s string) int {
 
 				continue
 			}
+
+			if n := plainEsc(s[i:]); n > 0 {
+				i += n - 1
+				continue
+			}
 		}
+
+		plain = false
 
 		state, action := parser.Table.Transition(pstate, s[i])
 		if action == parser.PrintAction || state == parser.Utf8State {
@@ -317,7 +350,7 @@ func strWidth(s string) int {
 		pstate = state
 	}
 
-	return w
+	return w, plain
 }
 
 // spaces is what blank cuts its answer from: rows are padded everywhere.
@@ -348,6 +381,10 @@ func pad(s string, w int, right bool) string {
 // wcwidth, while tmux draws ⚠️ wide: the renderer's idea of the rest of the
 // row is then a cell off, and its next partial redraw lands there.
 func wcSafe(frame string) string {
+	if _, plain := measure(frame); plain {
+		return frame
+	}
+
 	var b strings.Builder
 
 	whole, safe := frame, true // safe: nothing replaced yet, nothing copied: most rows come back as they are
@@ -366,7 +403,7 @@ func wcSafe(frame string) string {
 			continue
 		}
 
-		if n := escLen(frame); state == ansi.NormalState && len(frame) > 1 && frame[0] == ansi.ESC && strings.IndexByte("[]_P^X", frame[1]) >= 0 && n < len(frame) { // a whole escape, a row's SGRs most of all: no width to either
+		if n := plainEsc(frame); n > 0 && state == ansi.NormalState { // no width to either
 			keep(frame[:n])
 			frame = frame[n:]
 
@@ -422,32 +459,84 @@ func wcSafe(frame string) string {
 	return b.String()
 }
 
-// plainRun measures the text s starts with whose every character is one
-// cell to wcwidth and to its grapheme width alike, and a cluster of its own
-// while the next one is such too, or ASCII, or the end: printable ASCII, and
-// box drawing, block elements and geometric shapes (U+2500–U+25FC; ◽◾ are
-// wide). n is its length in bytes and cells in characters, less the last one
-// when other text follows, which a mark there would join.
+// asciiEnd is where the printable ASCII at s[i:] ends. It reads eight bytes at
+// a time: in m the top bit is set of each that is over 0x7f, under a blank or
+// 0x7f itself, the first of them for sure.
+func asciiEnd(s string, i int) int {
+	const ones = 0x0101010101010101
+
+	for ; i+8 <= len(s); i += 8 {
+		c := s[i : i+8]
+		x := uint64(c[0]) | uint64(c[1])<<8 | uint64(c[2])<<16 | uint64(c[3])<<24 | uint64(c[4])<<32 | uint64(c[5])<<40 | uint64(c[6])<<48 | uint64(c[7])<<56
+
+		if m := (x | (x - ones*' ') | (x + ones)) & (ones * 0x80); m != 0 {
+			return i + bits.TrailingZeros64(m)/8
+		}
+	}
+
+	for i < len(s) && s[i] >= ' ' && s[i] < 0x7f {
+		i++
+	}
+
+	return i
+}
+
+// plainEsc is the length of the escape s starts with when it is a whole CSI
+// without intermediate bytes or an OSC of printable ASCII, as a row's colors
+// and links are; 0 for any other, which is left to the parser.
+func plainEsc(s string) int {
+	if len(s) < 3 || s[0] != ansi.ESC {
+		return 0
+	}
+
+	switch s[1] {
+	case '[':
+		for i := 2; i < len(s) && s[i] >= '0' && s[i] < 0x7f; i++ {
+			if s[i] >= '@' {
+				return i + 1
+			}
+		}
+
+	case ']':
+		switch i := asciiEnd(s, 2); {
+		case i < len(s) && s[i] == ansi.BEL:
+			return i + 1
+		case i+1 < len(s) && s[i] == ansi.ESC && s[i+1] == '\\':
+			return i + 2
+		}
+	}
+
+	return 0
+}
+
+// plainRune reports a rune of two bytes or more that is one cell to wcwidth
+// and to its grapheme width alike and no part of its neighbours' clusters: the
+// letters of Europe, punctuation, arrows, technical and box drawing, blocks and
+// shapes (◽◾ are wide), ✓ ✕ and theirs, and the icon fonts' private use area.
+func plainRune(r rune) bool {
+	switch {
+	case r < 0x2010:
+		return r >= 0xae && r < 0x300 || r >= 0x370 && r < 0x483 || r >= 0x48a && r < 0x530
+	case r < 0x2500:
+		return r < 0x2028 || r >= 0x2190 && r < 0x231a || r >= 0x232b && r < 0x23e9
+	}
+
+	return r <= 0x25fc || r >= 0x270c && r < 0x2728 || r >= 0xe000 && r < 0xf900 || r >= 0xf0000 && r < 0xffffe
+}
+
+// plainRun measures the text s starts with that is printable ASCII and
+// plainRune's: n is its length in bytes and cells in characters, less the last
+// one when other text follows, which a mark there would join.
 func plainRun(s string) (n, cells int) {
 	last, i := 0, 0
 	for i < len(s) {
-		if s[i] >= ' ' && s[i] < 0x7f { // a stretch of printable ASCII, a cell a byte
-			j := i + 1
-			for j < len(s) && s[j] >= ' ' && s[j] < 0x7f {
-				j++
-			}
-
+		if j := asciiEnd(s, i); j > i {
 			last, i, cells = j-1, j, cells+j-i
-
 			continue
 		}
 
-		r, size := rune(s[i]), 1
-		if r >= utf8.RuneSelf {
-			r, size = utf8.DecodeRuneInString(s[i:])
-		}
-
-		if (r < ' ' || r >= 0x7f) && (r < 0x2500 || r > 0x25fc) {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if !plainRune(r) {
 			break
 		}
 
@@ -1033,9 +1122,28 @@ type fitKey struct {
 	w       int
 }
 
-// fit is fitWith(s, w, tail), remembered for the frame and the next.
+// fit is fitWith(s, w, tail) made safe, remembered for the frame and the next.
 func (m *Model) fit(s string, w int, tail string) string {
-	return m.fits.get(fitKey{s, tail, w}, func() string { return fitWith(s, w, tail) })
+	return m.fits.get(fitKey{s, tail, w}, func() string {
+		sw, plain := measure(s)
+
+		out := fitFrom(s, sw, w, tail)
+		if plain {
+			return out
+		}
+
+		return m.safe(out)
+	})
+}
+
+// safe is s as the terminal on hand can show it: wcSafe until it measures text
+// as pando does. All a frame is made of goes through it, once while it stays.
+func (m *Model) safe(s string) string {
+	if m.graphemes {
+		return s
+	}
+
+	return wcSafe(s)
 }
 
 // scrollDrag follows a drag on a scrollbar: geo reads the bar as it is, to
@@ -2470,10 +2578,8 @@ func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
 	lines, x, y := md.lines(m)
 	cx, cy, caret := takeCaret(lines, nil)
 
-	if !m.graphemes { // made safe once while it stays, as the frame under it is
-		for i, l := range lines {
-			lines[i] = wcSafe(l)
-		}
+	for i, l := range lines {
+		lines[i] = m.safe(l)
 	}
 
 	md.drawn = drawnBox{keyOf(), lines, cx, cy, caret}

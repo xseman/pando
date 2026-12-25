@@ -216,8 +216,8 @@ func TestFrameMemosExplorer(t *testing.T) {
 // dropMemos forgets every row and line kept from the frames drawn before.
 func dropMemos(m *Model) {
 	m.pv.rowsNow, m.pv.rowsWas = nil, nil
-	m.fits, m.cuts, m.ex.rows = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, memo[exRow, string]{}
-	m.bars, m.joined, m.carets, m.status, m.hairs = memo[box, *barDrawn]{}, kept[[3]string]{}, nil, statusDrawn{}, hairs{}
+	m.forgetRows()
+	m.ex.rows = memo[exRow, string]{}
 }
 
 // TestFrameMemosLook: rows and bars kept from a frame in another look are
