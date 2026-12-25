@@ -914,14 +914,6 @@ func TestResumeAgentAfterRestart(t *testing.T) {
 		t.Fatalf("resume = %v %v", got.Resume, got.Conversation)
 	}
 
-	d.mu.Lock()
-	saveErr := d.save()
-	d.mu.Unlock()
-
-	if saveErr != nil {
-		t.Fatal(saveErr)
-	}
-
 	// A restarted daemon respawns the shell and continues the agent in it.
 	d.Close()
 
@@ -976,14 +968,6 @@ func TestResumeAgentWithoutShell(t *testing.T) {
 		t.Fatalf("an agent run as the session is not marked as one: %+v", got)
 	}
 
-	d.mu.Lock()
-	saveErr := d.save()
-	d.mu.Unlock()
-
-	if saveErr != nil {
-		t.Fatal(saveErr)
-	}
-
 	d.Close()
 
 	d = boot()
@@ -1032,14 +1016,6 @@ func TestResumeAgentNotInstalled(t *testing.T) {
 	sess := d.sessions[s.ID]
 
 	waitFor(t, "the agent to be recognised", func() bool { return remembered(d, sess).Resume != nil })
-
-	d.mu.Lock()
-	saveErr := d.save()
-	d.mu.Unlock()
-
-	if saveErr != nil {
-		t.Fatal(saveErr)
-	}
 
 	d.Close()
 
@@ -1223,14 +1199,6 @@ func TestResumeConversation(t *testing.T) {
 
 	if a, b := d.sessions[ids[0]].info(), d.sessions[ids[len(ids)-1]].info(); a.Name != "code_review" || b.Name != "" {
 		t.Fatalf("named %q and %q", a.Name, b.Name)
-	}
-
-	d.mu.Lock()
-	saveErr := d.save()
-	d.mu.Unlock()
-
-	if saveErr != nil {
-		t.Fatal(saveErr)
 	}
 
 	// Stopping takes the agents down with their shells.
@@ -1989,14 +1957,6 @@ func TestResumeKeepsConfigDir(t *testing.T) {
 		t.Fatalf("seen %v, want %v", seen(), want)
 	}
 
-	d.mu.Lock()
-	saveErr := d.save()
-	d.mu.Unlock()
-
-	if saveErr != nil {
-		t.Fatal(saveErr)
-	}
-
 	d.Close()
 
 	d = boot()
@@ -2079,14 +2039,6 @@ func TestNewSessionEnv(t *testing.T) {
 
 	if got := remembered(d, sess); !got.ResumeExec || !slices.Equal(got.Conversation.Env, []string{"CLAUDE_CONFIG_DIR=" + custom}) {
 		t.Fatalf("remembered %+v, conversation %+v", got, got.Conversation)
-	}
-
-	d.mu.Lock()
-	saveErr := d.save()
-	d.mu.Unlock()
-
-	if saveErr != nil {
-		t.Fatal(saveErr)
 	}
 
 	d.Close()
@@ -2217,14 +2169,6 @@ func TestResumeBackgroundJob(t *testing.T) {
 		if w := sess.worker(0); w != bg.Process.Pid {
 			t.Fatalf("worker %d, want the job's process %d", w, bg.Process.Pid)
 		}
-	}
-
-	d.mu.Lock()
-	saveErr := d.save()
-	d.mu.Unlock()
-
-	if saveErr != nil {
-		t.Fatal(saveErr)
 	}
 
 	d.Close()
