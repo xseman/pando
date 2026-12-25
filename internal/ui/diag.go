@@ -581,6 +581,10 @@ func squiggle(c ink) string {
 // probAt is the problem at column col of row i, the worst there; nil for
 // none.
 func (p *preview) probAt(i, col int) *probSpan {
+	if len(p.probs[i]) == 0 {
+		return nil
+	}
+
 	x := cellsOf(p.plain[i][:charStart(p.plain[i], col)])
 
 	var best *probSpan
