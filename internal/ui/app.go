@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -389,6 +390,10 @@ func Run(dir, open string) error {
 
 	if stale {
 		m.modal = staleModal(len(ss))
+	}
+
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(200) // the next frame makes garbage of the last one: half the collections for a few MB
 	}
 
 	prog := tea.NewProgram(m, tea.WithEnvironment(proto.WithoutNoColor(os.Environ())), tea.WithOutput(defaultCursor{os.Stdout}))
