@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -3820,7 +3821,7 @@ func (t *term) selCols(n int) (a, b int) {
 		return 0, 0
 	}
 
-	a, b = 0, wideCols
+	a, b = 0, math.MaxInt32 // to the end of the line, however wide the window
 	if n == p[1] {
 		a = p[0]
 	}

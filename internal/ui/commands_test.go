@@ -3073,6 +3073,31 @@ func TestTerminalTabsBelongToTheWorktree(t *testing.T) {
 	}
 }
 
+// TestTerminalSelectsWideLines: on a window wider than Toggle Size to Content
+// Width makes a shell, a selected line is copied and drawn to its end.
+func TestTerminalSelectsWideLines(t *testing.T) {
+	m := testModelSized(t, 400, 30)
+	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
+	drainInputs(m)
+	press(m, "ctrl+j")
+
+	line := strings.Repeat("x", wideCols+20) + "end"
+	tv := &m.tv
+	tv.term.id, tv.scr = "t1", proto.Screen{Lines: []string{line, "second line"}}
+	x, y := m.panelInner().x, m.panelInner().y
+
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 2, Y: y + 1, Button: tea.MouseLeft})
+
+	if got := tv.selText(); got != line+"\nsec" {
+		t.Fatalf("selected %q", got)
+	}
+
+	if frame := m.View().Content; !strings.Contains(frame, "\x1b[7m"+line+"\x1b[0m") {
+		t.Fatal("the line is not marked to its end")
+	}
+}
+
 func TestTerminalDragSelectsAndCopies(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
@@ -3090,7 +3115,7 @@ func TestTerminalDragSelectsAndCopies(t *testing.T) {
 		t.Fatalf("selected %q", got)
 	}
 
-	if a, b := tv.selRange(0); a != 6 || b != wideCols {
+	if a, b := tv.selRange(0); a != 6 || b < len("hello world") {
 		t.Fatalf("first row selects to its end: [%d, %d)", a, b)
 	}
 
