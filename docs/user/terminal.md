@@ -20,5 +20,9 @@ Apps that draw images by the kitty graphics protocol (terminal-browser,
 (Ghostty, kitty), also over SSH. Inside tmux it also needs
 `set -g allow-passthrough on`.
 
+A click on an image file enlarges it to the whole editor area, over the groups
+beside it; the panels stay as wide as they are. Another click, or going to
+another tab or group, brings the split back.
+
 To have `alt+s` offer a browser, add
 `browser = ["terminal-browser", "open"]` under `[agents]`.

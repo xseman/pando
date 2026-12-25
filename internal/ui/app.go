@@ -179,6 +179,7 @@ type Model struct {
 	grid      *pane     // the editor groups, VS Code's grid: one group, or splits of them
 	cur       *pane     // the group with the keyboard, its state in Model; a leaf of grid
 	maxed     bool      // the active group fills the editor area, the others waiting
+	bigImage  imageSpot // the image file a click gave the editor area, the other groups waiting; zero for none
 
 	filters   [viewSearch + 1]filter // per view
 	us        usagePage
@@ -1570,6 +1571,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.endDrag())
 	}
 
+	if m.bigImage != (imageSpot{}) && (!m.showsPreview() || !m.pv.maximized(m)) { // left for another tab or group: the grid comes back
+		m.bigImage = imageSpot{}
+		cmd = tea.Batch(cmd, m.fetchScreen())
+	}
+
 	if m.focus == onMain { // nothing covers what has the keyboard
 		m.termMax = false
 	}
@@ -1597,7 +1603,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.base = nil
 	}
 
-	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.spinLater(), m.motionFrame(msg))
+	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.placeImages(), m.spinLater(), m.motionFrame(msg))
 }
 
 // forBox reports a message only the modal's box draws: a key, the pointer
@@ -2054,13 +2060,20 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.syncTabs(), image) // a file opened for the first time tells its indentation now
 
 	case imageMsg:
+		commands := ""
+
 		m.eachGroup(func() {
-			if m.pv.kind == pvFile && m.pv.path == msg.path && m.pv.bin {
+			if m.pv.img.id == msg.img.id {
 				m.pv.img = msg.img
+				commands = msg.commands + m.pv.placeImage(m) // its editor may have another size by now
 			}
 		})
 
-		return m, tea.Raw(m.kitty.write(msg.commands))
+		if commands == "" { // its editor left
+			return m, nil
+		}
+
+		return m, tea.Raw(m.kitty.write(commands))
 
 	case indexMsg:
 		m.onIndex(msg)
