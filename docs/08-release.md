@@ -1,8 +1,5 @@
 # Releasing
 
-How a release is cut, what it ships, and how `install.sh` and the self-update
-fetch and verify it.
-
 ## Pipeline
 
 ```text
@@ -31,19 +28,21 @@ release PR ──merge──▶ tag vX.Y.Z, CHANGELOG.md, draft GitHub release
 - `initial-version: 0.1.0` pins the first release; release-please would
   otherwise start at `1.0.0`.
 - The workflow needs a `RELEASE_PLEASE_TOKEN` secret (PAT with `contents` and
-  `pull-requests` write): pull requests opened with `GITHUB_TOKEN` start no CI.
-- `CGO_ENABLED=0`, so one runner cross-compiles every target.
-- `-X …/internal/update.Version` links the version in. A `dev` build skips
-  the daily check, but `pando update` installs the latest release over it:
-  the way back after `make install`.
+  `pull-requests` write), because pull requests opened with `GITHUB_TOKEN` start
+  no CI.
+- `CGO_ENABLED=0` lets one runner cross-compile every target.
+- `-X …/internal/update.Version` links the version in.
+- A `dev` build skips the daily check. `pando update` still installs the latest
+  release over it: the way back after `make install`.
 - `workflow_dispatch` with a tag rebuilds that tag's artifacts.
 
 ## Asset names are API
 
-`pando-$GOOS-$GOARCH`, no archive, plus `CHECKSUMS.txt`. `install.sh` and
-`update.Asset` derive the name from the running platform and refuse anything
-`CHECKSUMS.txt` does not cover. Renaming an asset breaks every installed pando:
-add platforms, never rename.
+Renaming an asset breaks every installed pando: add platforms, never rename.
+
+Assets are `pando-$GOOS-$GOARCH`, no archive, plus `CHECKSUMS.txt`. `install.sh`
+and `update.Asset` derive the name from the running platform and refuse anything
+`CHECKSUMS.txt` does not cover.
 
 ## install.sh
 
@@ -63,10 +62,11 @@ update.install ─▶ download ─▶ verify ─▶ os.Rename ─▶ "ready"
 
 - The daemon owns it: one download serves every TUI and `pando update`.
 - `WatchUpdates` checks at startup and every 24 h while `update_check` is on.
-- The download lands next to the binary and is renamed over it: the kernel
+- The download lands next to the binary and is renamed over it. The kernel
   refuses writes to a running executable (ETXTBSY), and a rename is atomic for
   anyone starting pando meanwhile.
 - The running process keeps its old inode, so the last step is always "restart
-  to update". The next TUI then finds a daemon from the older build: it
-  restarts it silently when no session runs, else asks (`staleModal`).
+  to update".
+- The next TUI then finds a daemon from the older build. It restarts it silently
+  when no session runs, else asks (`staleModal`).
 - Tests swap `update.Path` and `update.API`; none reaches GitHub.

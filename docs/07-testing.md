@@ -1,8 +1,5 @@
 # Testing
 
-How pando is tested, checked by hand in tmux, and how the demo GIFs are
-recorded.
-
 ```sh
 make test                              # go vet + go test -race ./... (CI)
 make lint                              # golangci-lint (CI), the Windows build too
@@ -12,29 +9,19 @@ go test ./internal/ui -run TestName    # one test
 
 ## Layers
 
-```text
- cheap ────────────────────────────────────────────────────────▶ whole binary
- ┌──────────────┐ ┌───────────┐ ┌──────────────┐ ┌────────────┐ ┌───────────┐
- │ unit + model │ │ fuzz      │ │ daemon over  │ │ git on a   │ │ PTY e2e   │
- │ testModel,   │ │ byte      │ │ a real unix  │ │ temp repo, │ │ TestE2E,  │
- │ press, click │ │ parsers   │ │ socket       │ │            │ │ main_test │
- └──────────────┘ └───────────┘ └──────────────┘ └────────────┘ └───────────┘
-```
+From cheap to the whole binary:
 
-| Layer             | Where                   | Catches                                     |
-| ----------------- | ----------------------- | ------------------------------------------- |
-| unit + model      | `internal/{git,lsp,ui}` | parsing, geometry, rendering, LSP framing   |
-| daemon            | `internal/daemon`       | protocol, settings, config reload, sessions |
-| git               | `internal/{git,ui}`     | real git commands                           |
-| PTY               | `main_test.go`          | autostart, keys, mouse, redraw              |
+| Layer        | Where                        | How                                          | Catches                                     |
+| ------------ | ---------------------------- | -------------------------------------------- | ------------------------------------------- |
+| unit + model | `internal/{git,lsp,ui}`      | `testModel`, `press`, `click`, no terminal   | parsing, geometry, rendering, LSP framing   |
+| fuzz         | next to each byte parser     | random bytes against an invariant            | panics, broken invariants                   |
+| daemon       | `internal/daemon`            | a real unix socket                           | protocol, settings, config reload, sessions |
+| git          | `internal/{git,ui}`          | a temp repository                            | real git commands                           |
+| PTY          | `main_test.go`               | `TestE2E`: the test binary run as `pando`    | autostart, keys, mouse, redraw              |
 
-`TestE2E` re-execs the test binary as `pando` (`PANDO_TEST_MAIN=1`) in a PTY,
-renders it with cvt and asserts on the screen.
-
-`*_windows_test.go` run only on Windows, in CI's `windows` job:
-`go test -race -run 'Windows|LockFile' . ./internal/daemon ./internal/git` covers
-ConPTY output, exit codes, input, resize, kill, the lock and the daemon over
-its socket. Elsewhere `make lint` only type-checks the Windows build.
+`*_windows_test.go` run only in CI's `windows` job: ConPTY, the lock and the
+daemon over its socket. Elsewhere `make lint` only type-checks the Windows
+build.
 
 ## UI tests
 
@@ -50,42 +37,19 @@ color is the point.
 
 ## Helpers
 
-| Helper                         | Does                                        |
-| ------------------------------ | ------------------------------------------- |
-| `mustWrite(t, path, content)`  | writes a file and its parent directories    |
-| `mustRead(t, path) string`     | reads a file back                           |
-| `mustGit(t, root, args…)`      | runs one git command in root                |
-| `touch(t, path)`               | dates a file an hour ahead (foreign edit)   |
-| `fire(m, cmd)`                 | runs a `tea.Cmd`, feeds its message back    |
-| `start(t)` (daemon)            | scratch dirs; returns a boot func           |
-| `call(t, method, params, out)` | one request to the test daemon              |
-| `waitFor(t, what, cond)`       | polls cond until it holds                   |
-| `repo(t)` (git)                | an empty repository with an identity        |
-
-- They fail with `t.Fatalf("<op> %s: %v", what, err)`, naming the step.
+- Setup goes through `mustWrite`, `mustRead` and `mustGit`, which fail the test
+  naming the step. `touch` dates a file an hour ahead, as a foreign edit.
+- In `internal/ui`, `fire` runs a `tea.Cmd` and feeds its message back.
+- In `internal/daemon`, `start` makes scratch dirs and returns a boot func,
+  `call` sends one request, `waitFor` polls until a condition holds.
+- In `internal/git`, `repo` is an empty repository with an identity.
 - Define one only where it is used; an unused helper fails `make lint`.
-- `t.Fatal` is illegal off the test goroutine: `TestConcurrentState` reports
-  with `t.Errorf`.
+- `t.Fatal` is illegal off the test goroutine: use `t.Errorf` there.
 
 ## Fuzzing
 
-| Package           | Fuzzed                                                                |
-| ----------------- | --------------------------------------------------------------------- |
-| `internal/git`    | `parseStatus`, `pickLines`, `splitPatches`, the merge message,        |
-|                   | `failedHook`                                                          |
-| `internal/lsp`    | `parseSignature`                                                      |
-| `internal/daemon` | transcript titles, `parseClaudeUsage`, `parseCodexLimits`,            |
-|                   | `parseAgyQuota`, `parseAgyModels`, `parseCopilotQuota`,               |
-|                   | `kittyFilter`, `snakeName`, `sshHosts`                                |
-| `internal/ui`     | `ecGlob`, `detectIndent`, `splitLoc`, terminal links, `binaryCard`,   |
-|                   | `refine`, `foldRanges`, `parseUserDirs`, `renderText`, `strWidth`,    |
-|                   | `wcSafe`, `headCells`, `cutTail`, `dimLine`, `fuzzyFrom`, `wordRuns`, |
-|                   | `editScript`, `toggleComments`, `shellWords`, the Markdown lexer and  |
-|                   | blocks                                                                |
-| `internal/update` | `checksum`                                                            |
-| `main`            | `backgroundID`                                                        |
-
 ```sh
+grep -rn "^func Fuzz" --include=*_test.go .    # what is fuzzed
 go test -run xxx -fuzz FuzzParseStatus -fuzztime 30s ./internal/git
 ```
 
@@ -94,53 +58,36 @@ the input. Crashers in `testdata/fuzz/` replay in `go test`: commit them.
 
 ## Chaos
 
-`TestChaos` drives the model from a seed with random keys, clicks, drags,
-wheels, resizes and opened files (ttt's chaos monkey): after every event no
-panic, and every row is the window's width. Commands are not run, so it
-reaches no daemon, timer or desktop; `PATH` gets a no-op `xdg-open`.
+`TestChaos` drives the model with random keys, mouse, resizes and opened files.
+No event may panic, and after each one every row is the window's width.
 
 ```sh
 PANDO_CHAOS_SEED=7 PANDO_CHAOS_STEPS=5000 go test ./internal/ui -run TestChaos
 ```
 
-A failure logs its seed and the 30 events before it; fix the bug, then pin it
-with a test of its own, as `TestOverlayBoxWideRunes` does.
+A failure logs its seed and the last events. Fix the bug, then pin it with a
+test of its own, as `TestOverlayBoxWideRunes` does.
 
 ## Language servers in tests
 
-`fakeLSP` (`lspfake_test.go`) is the test binary as a language server, with
-`PANDO_FAKE_LSP` set: `serverModel` points `[lsp]` at `os.Args[0]`. It
-answers hover, signature help inside `A(` and formatting; `deliver` hands
-Update the answers among a command's messages.
+`fakeLSP` (`lspfake_test.go`) is the test binary as a language server.
+`serverModel` opens an editor on it; `deliver` hands Update its answers.
 
 ## Benchmarks
 
-Bubble Tea calls `View` after every `Update`, on the event loop: its cost
-times the message rate (mouse motion with `MouseModeAllMotion`, held to
-`motionGap`; a busy session's screens at up to 60/s) is what is left for
-keys. Tests set `motionGap` to 0, so every motion draws. The daemon's cost
-is per session: its scrollback, and every byte of output through cvt.
+- **UI:** Bubble Tea calls `View` after every `Update`, on the event loop, so
+  its cost times the message rate is time that keys do not get. The rate is mouse
+  motion, held to `motionGap` (0 in tests, so every motion draws), and a busy
+  session's screens, up to 60/s.
+- **Daemon:** the cost is per session: its scrollback, and every byte of output
+  through cvt.
 
-| Benchmark                  | Measures                                                       |
-| -------------------------- | -------------------------------------------------------------- |
-| `BenchmarkViewSession`     | a frame with a busy session over the editor, 220x55            |
-| `BenchmarkViewFile`        | the same with `app.go` open, highlighted                       |
-| `BenchmarkStreaming`       | a busy session's turn: its screen event, then its screen       |
-| `BenchmarkTypeLargeFile`   | a letter typed and deleted in a 4900-line file                 |
-| `BenchmarkTypeMarkdown`    | the same in a Markdown file beside its rendering               |
-| `BenchmarkViewLongLine`    | a minified bundle's long lines, scrolled into                  |
-| `BenchmarkHoverSession`    | the link lookup each mouse motion over a session               |
-| `BenchmarkHoverMachines`   | a mouse motion down Machines, Sessions beside it               |
-| `BenchmarkViewAllChanges`  | a frame of 400 files' changes                                  |
-| `BenchmarkDragTab`         | a frame of a tab dragged over its group, the drop box          |
-| `BenchmarkDragFile`        | a frame of a file dragged from Files                           |
-| `BenchmarkScreenScrolled`  | `session.screen` scrolled into a full scrollback               |
-| `BenchmarkOutput`          | 100 lines of output through cvt into the scrollback            |
-| `BenchmarkQuickOpen*`      | `ctrl+p` over 20 000 files: open, type, browse, Text, the heap |
-| `BenchmarkPaletteType*`    | typing in the commands, back and forth and a name on           |
-| `BenchmarkFuzzySeparators` | fuzzy match of 20 000 paths, with and without a separator      |
-| `BenchmarkModalStreaming`  | a busy session under quick open, the frame dimmed anew         |
-| `BenchmarkDialogOpen`      | a question opened over the screen                              |
+They cover frames, streaming, typing, hovering, dragging, the palette and quick
+open in `internal/ui`, scrollback and output in `internal/daemon`:
+
+```sh
+grep -rn -B4 "^func Benchmark" --include=*_test.go internal
+```
 
 | Command                      | Does                                                           |
 | ---------------------------- | -------------------------------------------------------------- |
@@ -148,22 +95,22 @@ is per session: its scrollback, and every byte of output through cvt.
 | `make bench-cmp`             | the working tree against `BASE` (`HEAD`), with benchstat       |
 | `make profile PROF=ViewFile` | CPU and allocation profiles into `prof/`, and how to open them |
 
-Time is compared, not gated: it moves with the machine. What does not move
-is gated in `go test`, so CI catches a regression:
+Time moves with the machine, so it is compared, not gated. What does not move is
+gated in `go test`, for CI to catch a regression:
 
-- `TestAllocBudgets`: allocations per `View`, hover, streaming turn, a
-  dragged tab's frame, keystroke in a large file, in the palette and in
-  quick open, and a session streaming under it, the same on every
-  machine for a Go version; a budget sits ~15% over the count. `-race`
-  drops `sync.Pool` items at random, so it skips there and `make test`
-  runs it once more without.
-- `TestScrollbackMemory`: the heap a full scrollback takes, on the main and
-  the alternate screen.
+- `TestAllocBudgets`: allocations per frame, hover, streaming turn, drag and
+  keystroke, the same on every machine for a Go version. A budget sits ~15% over
+  the count. It skips under `-race`, which drops `sync.Pool` items at random, so
+  `make test` runs it once more without.
+- `TestScrollbackMemory`: the heap a full scrollback takes, on the main and the
+  alternate screen.
 
-A change that beats a budget lowers it in the same commit; one that has to
-raise it says why. In `go tool pprof -http=:`, View > Flame Graph; for
-allocations add `-sample_index=alloc_space`, for what a heap holds
-`inuse_space`.
+A change that beats a budget lowers it in the same commit; one that has to raise
+it says why.
+
+`make profile` takes `PROF_PKG=./internal/daemon` for the daemon's benchmarks.
+In `go tool pprof -http=:` open View > Flame Graph; `-sample_index=alloc_space`
+shows allocations, `inuse_space` what a heap holds.
 
 ## Interactive checks
 
@@ -180,13 +127,14 @@ tmux capture-pane -p -t gv                          # -e keeps colors
 - `capture-pane -e` maps truecolor to 256 colors.
 - Nerd Font glyphs print blank: check codepoints.
 - The dev machine signs tags: `git -c tag.gpgSign=false tag`.
-- `pando stop` before removing a runtime directory. In a test use
-  `t.TempDir()`: `defer os.RemoveAll` runs before `t.Cleanup`, removes the
-  socket, and the shutdown call never reaches the daemon.
-- On macOS run the tests with `TMPDIR=/private/tmp`, as CI does: the default
-  temp dir sits behind the `/var` symlink, which git resolves and the tests'
-  paths do not, and its socket paths run past 104 bytes. Tests of what
-  pando reads in `/proc` skip there (`needProc`).
+- `pando stop` before removing a runtime directory.
+- In a test the runtime directory is a `t.TempDir()`. A `defer os.RemoveAll`
+  runs before `t.Cleanup` and removes the socket, so the shutdown call never
+  reaches the daemon.
+- On macOS run the tests with `TMPDIR=/private/tmp`, as CI does. The default
+  sits behind the `/var` symlink, which git resolves and the tests' paths do
+  not, and its socket paths run past 104 bytes. Tests of `/proc` skip there
+  (`needProc`).
 
 ## Demo recordings
 
@@ -206,37 +154,32 @@ make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
 - On a busy machine vhs drops frames and a GIF comes out short: `make demo
   JOBS=3`.
 - Private build: `env PATH=$P/bin:$PATH make demo PREFIX=$P`, with `$P`
-  outside `/tmp`: a tape does not see the real one.
-- What a tape does hidden is typed at `TypingSpeed 0ms` (`setup.tape`), so it
-  waits on the screen (`Wait+Screen`), never on how long a line took to type;
-  the tape sets its speed again before `Show`.
+  outside `/tmp`, because a tape does not see the real one.
 
-| File            | Role                                                        |
-| --------------- | ----------------------------------------------------------- |
-| `settings.tape` | 101×29 cells, VS Code 2026 Dark, `bg.png` (made by `make`)  |
-| `setup.tape`    | hidden start: clean env, fresh repo, `source cfg.sh`        |
-| `cfg.sh`        | `cfg <panel width> [preset…] [key=command…]`; `mode=dark`   |
-| `usage/`        | made-up plan limits for `usage.tape`: proxy, fake codex     |
+A tape sources `settings.tape` (the terminal and its palette), then `setup.tape`
+(the hidden start), and calls `cfg` for its config; the presets are listed in
+`cfg.sh`. `usage/` makes up the plan limits of `usage.tape`.
 
-Tape rules:
+### Tape rules
 
-- `Set Theme` and `mode` paint terminal and pando: change both together.
-- `hero.tape` writes `hero.png` with `Screenshot`, then `Sleep`: vhs grabs the
-  next frame, which already shows the next key, and only a shown one.
-- Agents start from the CLI (`session new`, `session wait --until`), hidden;
-  `Hide`/`Show` cuts the awaited turn.
-- vhs cannot send `F12`, `ctrl+.`, `ctrl+s`, `ctrl+\`, `ctrl+space`, `alt+shift`,
-  `alt+s` (its parser reads the `s` as seconds): bind to a ctrl letter
-  (`cfg 26 ctrl+k=editor.saveFile`).
-- Tapes leave TUIs, daemons and claude jobs behind: stop those whose
-  environment has `PANDO_RUNTIME_DIR=/tmp/pando-state/run`, then delete
+- **Palette:** `Set Theme` and `mode` in `cfg.sh` paint terminal and pando:
+  change both together.
+- **Still:** `hero.tape` writes `hero.png` with `Screenshot`, then `Sleep`. vhs
+  grabs the next frame, which already shows the next key, and only a shown one.
+- **Scrolling:** by page (`PageDown`); by line it costs a frame per line.
+- **Hidden steps** are typed at `TypingSpeed 0ms`, so wait on the screen, never
+  on how long a line took to type. Set the speed again before `Show`.
+- **Waiting:** before the first key wait on pando's menu button (`/≡/`), after
+  it on CLI output or claude's answer; never on the welcome screen or a fixed
+  sleep. `Wait+Screen` matches the whole screen: `^` is its start.
+- **Keys** vhs cannot send: `F12`, `ctrl+.`, `ctrl+s`, `ctrl+\`, `ctrl+space`,
+  `alt+shift`, `alt+s` (its parser reads the `s` as seconds). Bind the command
+  to a ctrl letter (`cfg 26 ctrl+k=editor.saveFile`).
+- **Inside a session** only pando's own chords work (T in
+  [09-keys.md](09-keys.md)); a ctrl letter a tape binds goes to the agent.
+- **Agents** start from the CLI, hidden; `Hide`/`Show` cuts the awaited turn.
+  Send the prompt once the session stands in its group: it starts 120 cells wide
+  and claude does not rewrap what it wrote.
+- **Cleanup:** tapes leave TUIs, daemons and claude jobs behind. Stop those
+  whose environment has `PANDO_RUNTIME_DIR=/tmp/pando-state/run`, then delete
   `/tmp/pando-rec`, which holds a copy of claude's login.
-- Inside a session only pando's own chords work (T in [09-keys.md](09-keys.md),
-  such as `alt+g`); a ctrl letter a tape binds goes to the agent.
-- `cfg … claude-ask` for a permission prompt.
-- Wait on pando's menu button (`/≡/`) before a tape's first key, CLI output or
-  claude's answer after it, never the welcome screen or a fixed sleep.
-  `Wait+Screen` matches the whole screen: `^` is its start.
-- A session starts 120 cells wide and claude does not rewrap what it wrote:
-  send the prompt once the session stands in its group.
-- Page (`PageDown`); line scrolling costs a frame per line.

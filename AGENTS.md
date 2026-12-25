@@ -58,64 +58,81 @@ libgit2: git is shelled out.
 
 ## Conventions
 
+**Shape**
+
 - Views share one shape: build rows → render into a windowed list → handle keys
   and mouse. Follow the existing view in `internal/ui` before inventing.
 - UI never blocks: long work runs in `tea.Cmd`s, results come back as messages.
-- The API is the orchestration surface, not a mirror of the TUI: sessions,
-  workspaces, projects and settings belong in it, and a change to any of them
-  adds the proto type first. Files, Changes, Search, diffs and the
-  editor stay TUI-only — they are views over git and the filesystem, which a
-  script already has. Do not add a method whose only caller would be the TUI.
-- A session is driven by a script as much as by a human: anything that makes a
-  caller poll is a missing method. `session.wait` blocks on status or a screen
-  match; keep it that way rather than growing a status endpoint to poll.
+
+**API**
+
+- It is the orchestration surface, not a mirror of the TUI: sessions,
+  workspaces, projects and settings belong in it, and a change to one adds the
+  proto type first. Files, Changes, Search, diffs and the editor stay TUI-only,
+  since a script has git and the filesystem. A method whose only caller would
+  be the TUI does not go in.
+- A script drives a session as much as a human does: anything that makes a
+  caller poll is a missing method. `session.wait` blocks on a status or a screen
+  match; keep it that way rather than add a status endpoint to poll.
 - `skills/pando/SKILL.md` is the contract an agent reads before its first call.
   A change to the session API updates it, and `pando help` keeps pointing at
-  it. Keep it behavioural — states, waits, safety — not a flag dump.
-- Tests: drive the model directly (`testModel`, `press`, `click`, `checkWidths`),
-  no terminal. Daemon tests use a real socket, git tests a temp repository.
-  Setup goes through the shared `mustWrite`/`mustRead`/`mustGit`
-  helpers so a failed step fails where it happened; see `docs/07-testing.md`.
-  A parser that takes bytes and does no I/O gets a fuzz target with a real
-  invariant, not just "did not panic"; keep the `testdata/fuzz` crashers.
-- Config changes go through the daemon so `config.toml` keeps its comments and
+  it. Keep it behavioural (states, waits, safety), not a flag dump.
+- Config changes go through the daemon, so `config.toml` keeps its comments and
   every attached TUI gets the `state` event.
-- Anything that reads an agent's own data (usage limits, profiles, model,
-  transcripts) is keyed by harness: one row per harness in its table
-  (`usageSources`, `configMarks`, `subagentReaders`, `conversations` in
-  `internal/daemon`), found through the harness's own config variable and
-  account file, never through one machine's directory layout. Adding a
-  harness is a new row. A harness left out for later gets a `// ponytail:`
-  note, one that has no such data a plain comment. Say which harnesses a
-  change covers.
+
+**Harnesses**
+
+- What reads an agent's own data (usage limits, profiles, model, transcripts)
+  has one row per harness in its table (`usageSources`, `configMarks`,
+  `subagentReaders`, `conversations` in `internal/daemon`), so adding a harness
+  is a new row. The row finds the data through the harness's own config variable
+  and account file, never through one machine's directory layout.
+- A harness left out for later gets a `// ponytail:` note, one that has no such
+  data a plain comment. Say which harnesses a change covers.
+
+**Tests**
+
+- Drive the model directly (`testModel`, `press`, `click`, `checkWidths`), no
+  terminal. Daemon tests use a real socket, git tests a temp repository.
+- Set up through the shared `mustWrite`/`mustRead`/`mustGit` helpers, so a
+  failed step fails where it happened (`docs/07-testing.md`).
+- A parser that takes bytes and does no I/O gets a fuzz target with a real
+  invariant, not just "did not panic"; keep the `testdata/fuzz` crashers.
+
+**Docs and comments**
+
 - A change in behaviour updates `README.md` (user-facing) or `docs/` (how it
-  works). Keep both terse; tables over prose.
-- `make lint` must stay clean. Never silence a linter to get there: fix the
-  code, or write `//nolint:<linter> // <reason>` — `nolintlint` rejects a
-  directive without both. A deliberately dropped error reads `_ = f()`, with a
-  short comment when the reason is not obvious from the line.
+  works). Keep both terse: one fact lives in one page, tables over prose; what a
+  doc comment already says, the page only points to by name.
 - Doc comments start with the identifier and end with a period. Exported API
   gets one; so does anything whose behaviour the name does not give away.
-- `// ponytail:` marks a deliberate shortcut left for later. Keep them true —
-  they are harvested as a debt ledger, so a stale one is worse than none.
-- Format with `make fmt` (gofumpt). Tabs everywhere (Go, Makefile, Markdown
-  tables aligned with spaces).
-- Code reads in paragraphs: a step and its check sit together, a blank line
-  separates it from the next step, from a `case` longer than two lines, and
-  from a closing `return`. A block (`if`, `for`, `switch`) cuddles only with
-  the one line it uses. `wsl_v5` and `nlreturn` enforce it; `golangci-lint
-  run --fix` inserts the lines.
+- `// ponytail:` marks a deliberate shortcut left for later. They are harvested
+  as a debt ledger, so keep them true: a stale one is worse than none.
+
+**Style**
+
+- `make lint` stays clean, never by silencing a linter: fix the code, or write
+  `//nolint:<linter> // <reason>` (`nolintlint` rejects a directive without
+  both). A deliberately dropped error reads `_ = f()`, with a short comment when
+  the reason is not obvious.
+- Format with `make fmt` (gofumpt). Tabs everywhere: Go, Makefile. Markdown
+  tables are aligned with spaces.
+- Code reads in paragraphs: a step and its check sit together; a blank line
+  separates it from the next step, from a `case` longer than two lines and from
+  a closing `return`. A block (`if`, `for`, `switch`) cuddles only with the one
+  line it uses. `wsl_v5` and `nlreturn` enforce it, `golangci-lint run --fix`
+  inserts the lines.
 
 ## Gotchas
 
 - Unix socket paths cap at ~104 bytes: tests and manual runs need a short
   `PANDO_RUNTIME_DIR`.
-- Always set `PANDO_RUNTIME_DIR`, `PANDO_CONFIG_DIR`, `PANDO_DATA_DIR` when
-  running pando by hand, or you talk to the real daemon. `--instance` drops
-  `PANDO_RUNTIME_DIR`: with it, isolate through `XDG_RUNTIME_DIR` too.
-- `pando stop` before removing a test runtime directory. In a test the
-  runtime directory must be a `t.TempDir()`: a `defer os.RemoveAll` runs
-  before every `t.Cleanup`, so it takes the socket away and the shutdown
-  call silently leaves the daemon running.
+- Running pando by hand, always set `PANDO_RUNTIME_DIR`, `PANDO_CONFIG_DIR` and
+  `PANDO_DATA_DIR`, or you talk to the real daemon. `--instance` drops
+  `PANDO_RUNTIME_DIR`: isolate through `XDG_RUNTIME_DIR` too.
+- `pando stop` before removing a test runtime directory. In a test that
+  directory must be a `t.TempDir()`: a `defer os.RemoveAll` runs before every
+  `t.Cleanup`, takes the socket away, and the shutdown call silently leaves the
+  daemon running.
 - Nerd Font glyphs look empty in tool output: check codepoints, not shapes.
 - Tests run on a machine that signs tags: `git -c tag.gpgSign=false tag`.

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-    <img src="docs/demo/hero.png" alt="pando with Sessions on the left, two projects and their claude sessions in it, two working, one waiting for a yes, one done, and Changes on the right; between them two editor groups side by side, store.go and the claude session that just changed it">
+    <img src="docs/demo/hero.png" alt="pando: Sessions on the left with two projects and their claude sessions, a file and the session that changed it side by side in the middle, Changes on the right">
 </p>
 
 ---
@@ -25,11 +25,11 @@ I wanted to run several coding agents at once, each on its own branch, and
 review what they changed without leaving the terminal. pando takes one idea
 from each of three tools:
 
-- **[Zed](https://zed.dev)**: its agent panel runs agent sessions beside the
-  code; pando runs them side by side over many projects, each in a git worktree.
-- **[herdr](https://github.com/herdrdev/herdr)**: a terminal multiplexer
-  for coding agents; pando borrows its design, not its code: a daemon that
-  holds the sessions and a socket API that drives them.
+- **[Zed](https://zed.dev)**: agent sessions beside the code; pando runs them
+  side by side over many projects, each in a git worktree.
+- **[herdr](https://github.com/herdrdev/herdr)**, a terminal multiplexer for
+  coding agents: a daemon that holds the sessions and a socket API that drives
+  them. pando borrows the design, not the code.
 - **[VS Code](https://code.visualstudio.com)**: Source Control, its diffs and
   an editor, right next to the session.
 
@@ -46,13 +46,15 @@ Every GIF below is pando itself, recorded by `make demo`.
 
 ### Agents in worktrees
 
-Projects → worktrees → sessions, one agent per branch. Sessions shows each one's state as it changes: working, waiting for a yes, done. Subagents and recurring jobs list under their session; an unused one sleeps until opened. Other machines over ssh list their own sessions, a new session starts on any of them, and a session moves to one with its changes and its claude conversation. The Machines page adds a machine found on Tailscale or in `~/.ssh/config`.
+Projects hold worktrees, worktrees hold sessions: one agent per branch. Sessions shows each one's state: working, waiting for a yes, done. Subagents and recurring jobs list under their session; an unused session sleeps until opened.
+
+Machines you reach over ssh, found on Tailscale or in `~/.ssh/config`, list their sessions too. Start a session on any of them, or move one there with its changes and its claude conversation.
 
 [Docs →](docs/usage.md#sessions) · [Other machines →](docs/usage.md#other-machines)
 
 </td>
 <td width="50%">
-    <img src="docs/demo/tui.gif" alt="three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×), and a note on a line of the finished one's diff goes back to its agent, which acts on it" width="100%">
+    <img src="docs/demo/tui.gif" alt="three claude sessions in worktrees of their own: one finishes, one waits for a yes, and a note on a diff goes back to its agent" width="100%">
 </td>
 </tr>
 <tr>
@@ -60,13 +62,13 @@ Projects → worktrees → sessions, one agent per branch. Sessions shows each o
 
 ### Pick up where you left off
 
-`q` closes the TUI and leaves every agent running. Stop the daemon, start pando again: every session comes back and its agent continues the same conversation.
+`q` closes the TUI and leaves every agent running. Even after the daemon stops, the next `pando` brings every session back and its agent continues the same conversation.
 
 [Docs →](docs/usage.md#resume)
 
 </td>
 <td width="50%">
-    <img src="docs/demo/resume.gif" alt="a claude conversation, pando closed and its daemon stopped; the next pando brings the session back and claude continues the same conversation" width="100%">
+    <img src="docs/demo/resume.gif" alt="pando closed and its daemon stopped; the next pando continues the same claude conversation" width="100%">
 </td>
 </tr>
 <tr>
@@ -74,13 +76,13 @@ Projects → worktrees → sessions, one agent per branch. Sessions shows each o
 
 ### Review and commit in place
 
-The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, line-level staging, notes on lines sent to the agent, a file's history, merge conflicts with VS Code's accept actions.
+The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, staging by line, a file's history, accept actions on merge conflicts. Write notes on lines and send them to the agent.
 
 [Docs →](docs/usage.md#review-and-commit)
 
 </td>
 <td width="50%">
-    <img src="docs/demo/diff.gif" alt="a diff inline and side by side, one line reverted, the rest staged and committed, then a conflicting merge resolved and continued with git's message" width="100%">
+    <img src="docs/demo/diff.gif" alt="a diff inline and side by side, a line reverted, the rest committed, then a merge conflict resolved" width="100%">
 </td>
 </tr>
 <tr>
@@ -108,7 +110,7 @@ A README as source, rendered in place, or both side by side scrolling together.
 
 </td>
 <td width="50%">
-    <img src="docs/demo/markdown.gif" alt="a README as source, rendered in place, then both side by side scrolling together" width="100%">
+    <img src="docs/demo/markdown.gif" alt="a README as source, rendered in place, then both side by side" width="100%">
 </td>
 </tr>
 <tr>
@@ -116,13 +118,13 @@ A README as source, rendered in place, or both side by side scrolling together.
 
 ### Never hit a limit blind
 
-Plan limits of every claude and codex sign-in, a meter per limit window. Near a limit pando offers the profile with the most room.
+Plan limits of every claude, codex, agy, copilot and grok sign-in, a meter per limit window. Near a limit pando offers the profile with the most room.
 
 [Docs →](docs/usage.md#usage)
 
 </td>
 <td width="50%">
-    <img src="docs/demo/usage.gif" alt="the Usage page with claude's default and work profiles and codex, a line per limit window; the default near its weekly limit, work made the profile new sessions start with, then the profile picker with each one's room" width="100%">
+    <img src="docs/demo/usage.gif" alt="the Usage page with claude's two profiles and codex, then the profile picker with each one's room" width="100%">
 </td>
 </tr>
 <tr>
@@ -136,7 +138,7 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 
 </td>
 <td width="50%">
-    <img src="docs/demo/groups.gif" alt="store.go split off into an editor group on the right, maximized and restored, then the Terminal panel under them with the shell that ran the shop" width="100%">
+    <img src="docs/demo/groups.gif" alt="a file split off into an editor group on the right, maximized and restored, then the Terminal panel under them" width="100%">
 </td>
 </tr>
 <tr>
@@ -150,7 +152,7 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 
 </td>
 <td width="50%">
-    <img src="docs/demo/quickopen.gif" alt="quick open listing changed files, then files and lines for a word, the lines under their files on the Text tab, the Sessions tree and the commands" width="100%">
+    <img src="docs/demo/quickopen.gif" alt="quick open listing files, lines for a word, the Sessions tree and the commands" width="100%">
 </td>
 </tr>
 </table>
@@ -172,9 +174,8 @@ pando (CLI) ──┼── unix socket, JSON ──▶ daemon ──▶ session
 agents      ──┘
 ```
 
-One daemon owns the sessions; the TUI and the CLI are its clients, so closing
-the TUI leaves every agent running, and every attached TUI follows a change
-made anywhere.
+One daemon owns the sessions; the TUI and the CLI are its clients. Every
+attached TUI follows a change made anywhere.
 
 ## Install
 
@@ -212,7 +213,7 @@ pando main.go:42:5 # the project holding main.go, the file open at line 42
 | `q`            | close pando, asking first; the sessions keep running          |
 
 `pando` again brings the TUI back where it was. `pando stop` stops the daemon
-and every session in it; the next `pando` starts them again.
+and every session; the next `pando` starts them again.
 
 ## Docs
 
@@ -236,8 +237,7 @@ does; [AGENTS.md](AGENTS.md) and the contributor docs above describe the code.
 
 ## Related
 
-Other readers of the same agent files, worth a look when an agent changes its
-format:
+Other readers of the same agent files, for when an agent changes its format:
 
 - [microsoft/copilot-sdk](https://github.com/microsoft/copilot-sdk): copilot's session events
 - [xai-org/grok-build](https://github.com/xai-org/grok-build): grok's own source

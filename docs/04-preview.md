@@ -1,8 +1,8 @@
 # Preview and editor
 
-How the main area shows files, diffs and commits, and how a file
-becomes an editor. Keys: [09-keys.md](09-keys.md); settings and editor/draft
-storage: [06-config.md](06-config.md).
+How the main area shows files, diffs and commits, and how a file becomes an
+editor. Keys: [09-keys.md](09-keys.md); settings and editor/draft storage:
+[06-config.md](06-config.md).
 
 - [Kinds and loading](#kinds-and-loading)
 - [Text model](#text-model)
@@ -18,7 +18,7 @@ storage: [06-config.md](06-config.md).
 ## Kinds and loading
 
 One `preview` struct (`preview.go`) serves every kind. Only `pvFile` is
-editable, and `editable` also refuses a truncated file and a rendering.
+editable, and not when truncated or shown as a rendering (`editable`).
 
 | kind       | Content                                        | Opened by                          |
 | ---------- | ---------------------------------------------- | ---------------------------------- |
@@ -28,47 +28,38 @@ editable, and `editable` also refuses a truncated file and a rendering.
 | `rev`      | what one revision changed in the open file     | `H` in a diff, _Show File History_ |
 | `all`      | everything uncommitted (`git.Uncommitted`)     | `v` in Changes, _Open All Changes_ |
 
-`load` runs `fetch` and `render` in a `tea.Cmd` (chroma for files,
-`parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id` no
-longer matches. A file over 1 MiB or 5000 lines loads truncated and read-only.
-Every 2 s tick, `reloadIfLive` reloads a clean `file`, a `diff` or `all` whose
-file or git state moved (`stamp`); unsaved text wins over the disk. A `diff`
-left empty while the other side (index or working tree) has changes follows them
-there (`previewMsg.flipped`), its tab with it: Stage All keeps the open diff's
-changes on screen. A file with a NUL in its first 8000 bytes is a card instead
-(`binaryCard`, shown as an error is): its name, an image's format and size
-(`image.DecodeConfig`: PNG, JPEG, GIF) or the type `http.DetectContentType`
-sniffs, and its size on disk, over an Open with Default App button
-(`binaryError`; `o` too), as `o` in Files opens it. In a terminal that draws
-kitty images (`kittyOut`) an image file up to 32 MiB is drawn under the button
-(`showImage`, `fileImage`): sent once per card as PNG (`f=100`, a JPEG or GIF
-re-encoded), its cells fitted to the editor when it loads, placeholders whose
-id's high byte (a third diacritic) keeps it apart from a session's images.
+- **Loading:** `load` fetches and renders in a `tea.Cmd`; `onLoad` drops an
+  answer whose `id` no longer matches.
+- **Limits:** a file over 1 MiB or 5000 lines loads truncated and read-only. A
+  line over 20 000 bytes stays plain (`maxTokenize`).
+- **Live reload:** every 2 s, `reloadIfLive` reloads a clean `file`, a `diff` or
+  `all` whose file or git state moved (`stamp`). Unsaved text wins over the
+  disk.
+- **An emptied `diff`**, as after Stage All, follows its changes to the other
+  side, index or working tree, with its tab (`previewMsg.flipped`).
+- **Binary files:** a file with a NUL in its first 8000 bytes is a card with its
+  name, type, size and an Open with Default App button (`binaryCard`).
+- **Images:** a terminal with kitty images draws PNG, JPEG and GIF files up to
+  32 MiB under the card (`showImage`). The placeholders' id has a third
+  diacritic, which keeps it apart from a session's images.
 
-A line longer than `maxTokenize` (20 000 bytes, VS Code's
-maxTokenizationLineLength) stays plain (`tokenizable`): chroma takes a
-second over one of a minified bundle's. A row draws a window on its line
-(`renderRow`): unwrapped, the runes from the left edge to the right
-(`runesIn`, `cutRow`, `headCells` stopping at the cut), so a frame costs
-the rows' width, not their lines'; the whitespace marks, word and find
-highlights work in the window's cells (`BenchmarkViewLongLine`). A row is
-drawn only from what `rowIn` reads for it (`rowIn.draw` touches nothing
-else): a row whose `rowIn` the last frame had takes the row drawn there,
-found by line in `rowsWas`; `lookGen` counts looks, so a theme draws anew.
-`TestFrameMemos` checks random edits, selections, folds, finds, problems
-and mouse against frames drawn with nothing kept.
+### Drawing rows
 
-Code colors follow the terminal's background (`syntaxStyle`): Simple
-Light's (`simpleLightCode`) on a light one, the same rules in shades for a
-dark one (`simpleDarkCode`): variables blue, strings green, numbers brown,
-comments grey, keywords bold, the rest the text's own. `refine` retypes chroma's tokens first, as VS Code's
-grammars tell them apart: a control keyword (`return`, `if`, `import`, …)
-is `KeywordPseudo`; in JavaScript and TypeScript, whose lexers call every name
-`NameOther`, a name before `(` is a function, a capitalized one a class, an
-all-caps one a constant. Markdown lexes with `mdLexer`: chroma's rules and
-one more that takes a run of plain text whole, where chroma tries every rule
-at each character; the tokens are the same (`FuzzMarkdownLexer`), 5–15×
-faster.
+- `renderRow` draws only the visible part of an unwrapped line, so a frame costs
+  the rows' width, not their lines' (`BenchmarkViewLongLine`).
+- A row is drawn only from its `rowIn`. One whose `rowIn` the last frame had is
+  reused, so whatever a row's look depends on must be in `rowIn`.
+  `TestFrameMemos` compares random edits with frames drawn anew.
+
+### Code colors
+
+- `syntaxStyle` uses Simple Light's colors on a light background and the same
+  rules in other shades on a dark one.
+- `refine` retypes chroma's tokens first, as VS Code's grammars tell them apart:
+  control keywords, and in JavaScript and TypeScript functions, classes and
+  constants.
+- `mdLexer` is chroma's Markdown lexer with one more rule, 5–15× faster. Its
+  tokens must stay the same (`FuzzMarkdownLexer`).
 
 ## Text model
 
@@ -84,100 +75,84 @@ meta[]         diff rows: old/new number, kind (c a d h p f)
 vrow{line, from, to}   screen rows; wrapped when wrap is on
 ```
 
-- `pos{line, col}` is a display position into `plain`; `anchor` is the other
-  end of a selection. Styles never enter `plain`, so copy gives code.
-- A tab is `tabW` spaces, not a run to the next stop; `syncTabs` redraws on a
-  change. `tabW` is the active editor's (`tabWidth`): `setPreview` sets it
-  before the load renders, so a tab coming back draws at its own width.
-- A file's own indentation (`p.ind`, `indent.go`) is read in the load's
-  command, with the render: `editorConfig` over `detectIndent`, field by
-  field; `indentOf` puts it over `insert_spaces` and `tab_size`. The tab key
-  inserts spaces or a tab by it.
-- A selection shows its blanks: `blankMarks` picks `·`/`→` per rune,
-  `markBlanks` paints them over the styled line. Files only.
-- The cursor's line is lit the whole width, its number bold, in
-  `line_highlight_bg` (`lineHi`): files shown as text, not while text is
-  selected; a diff tint, a conflict or Go to Line's line wins.
-- The gutter's first column, before the numbers, marks lines against the file's staged
-  text (`base`, read with each load), VS Code's quick diff (`gutter.go`):
-  `diffChanges` diffs by Myers' algorithm the lines between a common prefix
-  and suffix (`editScript`, at most `maxEdits`), in a command after each edit
-  (`noteGutter`, keyed by buffer, edits and base); a change that only added is
-  a thin bar `▎` added, one that also removed `▎` modified (the color tells
-  them apart), a deletion `▾` on the line before it (`▴` on the first), in the scrollbar's
-  change colors. A file with staged changes is diffed against its committed
-  text (`head`) too, VS Code's secondary quick diff: those marks, where no
-  unstaged one is, take its secondary shade (upper case in `chg`, darker on a
-  dark theme, lighter on a light one: `lookDark`). The scrollbar marks them
-  as VS Code's overview ruler does (`fileBarChanges`, `diffMarks`) under the
-  problems, which keep their cells; a click goes to one (`changeMarkAt`).
-- A click on a change's mark (`laneChange`: the mark's column and the one
-  after it; `markHot` widens the change under the pointer to `▌`) or `alt+F3` opens the quick diff (`quickdiff.go`, `p.qd`), a zone
-  under the change as VS Code's: `rows` puts its rows after the line's own
-  (`vrow{line: -1, from: k}`: header, diff, rule), so it scrolls with the
-  text, and the editor keeps the keyboard. It renders the change with
-  `quickCtx` lines of context as a one-hunk diff through `render`, rebuilt
-  as the changes move (`followQuickDiff`). Stage writes the change into the
-  index over the staged text it was found against (`git.StageChange`,
-  refused when that moved); Revert is one `setText`, undoable.
-- Indent guides (`indentGuides`, set as view draws): a line has as many as
-  its indentation takes units, rounded up, a blank line VS Code's
-  `getLinesIndentGuides` count from the lines around it; the unit is the step
-  most lines indent by, else `tabW`. `activeGuide`, the trees', lights
-  the cursor's block; `paintGuides` draws `│` in `whitespace` and
-  `indent_guide` on the cell `guideRoom` clears of a selection's mark,
-  a tab's arrow moving to its next cell. A wrapped line's later rows start
-  with its text and have none. Files only.
-- Every change goes through `preview.edit` (display columns) or `editRaw`
-  (buffer columns) into `buf.apply`, which pushes an undo splice (typing
-  coalesces). Undo or redo back to the text as read or saved (`saved`) is
-  clean again, so the 2 s reload follows the disk; a restored draft
-  (`buffer.draft`) is not until a save.
-- `refresh` re-lexes only the touched lines (a whole 5000-line file takes
-  ~260 ms); undo, save and edits over 100 lines take `refreshAll`. A
-  partial re-lex can miscolor the rest of a block comment until then. Both end
-  in `rehit` (find hits, conflicts).
+- **Positions:** `pos{line, col}` is a display position into `plain`; `anchor`
+  is the other end of a selection. Styles never enter `plain`, so copy gives
+  code.
+- **Tabs:** a tab is `tabW` spaces, not a run to the next stop. `tabW` is the
+  active editor's, and `setPreview` sets it before the load renders, so a tab
+  coming back draws at its own width.
+- **Indentation:** a file's `.editorconfig`, then its own lines, win over
+  `insert_spaces` and `tab_size` (`indentOf`, `indent.go`).
+- **Edits:** every change goes through `preview.edit` (display columns) or
+  `editRaw` (buffer columns) into `buf.apply`, which records the undo.
+- **Clean again:** undo or redo back to the saved text makes the editor clean,
+  so the live reload follows the disk. A restored draft is not clean until a
+  save.
+- **Coloring edits:** `refresh` re-lexes only the touched lines, because a
+  5000-line file takes ~260 ms. The rest of a block comment can be miscolored
+  until undo, save or an edit over 100 lines re-lexes the file (`refreshAll`).
+
+### Marks in the text
+
+Files only:
+
+- **Whitespace** shows as `·` and `→` in a selection (`blankMarks`).
+- **The cursor's line** is lit in `line_highlight_bg` (`lineHi`), not while text
+  is selected. A diff tint, a conflict or Go to Line's line wins.
+- **Indent guides** step by what most lines indent by, else `tabW`; the cursor's
+  block is lit (`indentGuides`, `paintGuides`).
+
+### Change marks and quick diff
+
+The gutter's first column marks changes against the file's staged text
+(`gutter.go`): `▎` added or modified, by color, `▾` deleted below (`▴` above the
+first line). The scrollbar marks them too, under the problems, and a click there
+goes to one.
+
+- `diffChanges` runs in a command after each edit. Past `maxEdits` all between
+  the common start and end counts as one change.
+- Staged changes are marked against the committed text in a second shade, where
+  no unstaged mark is.
+- A click on a mark or `alt+F3` opens the quick diff (`quickdiff.go`), a zone
+  under the change. Its rows are the editor's own (`vrow{line: -1, from: k}`),
+  so it scrolls with the text, and the editor keeps the keyboard.
+- Stage writes the change into the index, and is refused when the staged text
+  moved (`git.StageChange`). Revert is undoable.
 
 ## Editors and editing
 
-The top edge of the main area lists the open editors after the sessions (`●`
-unsaved). A `transient` editor (VS Code's preview editor, italic) is what Files,
-Search and Changes open: `setPreview` puts the next transient one in
-its tab. `pin` keeps it: `editRaw`, or a double click on the tab or the row.
-Quick open, F12 and menus open pinned; `groupSpec` drops the flag.
-Every jump is a history entry with cursor and scroll for Go Back;
-it keeps the file's text only while that has unsaved edits (`historyEntry`),
-and discarding them (`forgetDraft`) drops it there too.
-A file's tab that closes is kept without its text in `closed`, 20 per worktree,
-in memory only (`noteClosed`); `reopenClosed` (`ctrl+shift+t`) brings the last
-one back at its cursor, skipping one open again or gone from the disk.
-`saveEditors` sends the groups (`gridSpec`, each a `groupSpec`: `file` and
-`rev` tabs only) to the daemon; `restoreEditors` reopens them. Go to Line
-takes `:120`, `:120:5`, `:120,5`.
+- **Transient editors:** Files, Search and Changes open a `transient` editor
+  (italic), whose tab the next one takes. An edit or a double click keeps it
+  (`pin`). Quick open, F12 and menus open pinned.
+- **History:** every jump is an entry for Go Back with cursor and scroll. It
+  keeps the file's text only while that has unsaved edits (`historyEntry`).
+- **Reopen closed:** `ctrl+shift+t` brings back the last closed file at its
+  cursor, without discarded edits. It remembers 20 per worktree, in memory only
+  (`reopenClosed`).
+- **Restart:** `saveEditors` sends the groups to the daemon, `restoreEditors`
+  reopens them, pinned. A `rev` comes back as its file, diffs and commits not at
+  all.
+- **Go to Line** takes `:120`, `:120:5`, `:120,5`. In a diff it counts the
+  file's lines.
+- **Keys:** `preview.key` offers a key to `compKey` (suggest), `findKey`, then
+  `editKey`; the first to claim it wins.
 
-`preview.key` offers a key to `compKey` (suggest), `findKey`, then
-`editKey`; the first to claim it wins.
+| Command                   | How it works                                                |
+| ------------------------- | ----------------------------------------------------------- |
+| Copy / Move Line Up, Down | one splice, one undo step                                   |
+| Toggle Line Comment       | the language's token, else a block; `toggleComment`         |
+| Sort Lines Ascending      | the selected lines or the whole file; palette and menu only |
+| Expand / Shrink Selection | word, trimmed line, line, bracket pairs, file; `smartSel`   |
+| Save                      | asks before overwriting a newer file; `errChangedOnDisk`    |
+| Find (`ctrl+f`)           | case, word, regex; read-only kinds have it too              |
+| Replace (`ctrl+h`)        | `$1` in regex mode, preserve case; all is one undo          |
 
-| Command                   | How it works                                                 |
-| ------------------------- | ------------------------------------------------------------ |
-| Copy / Move Line Up, Down | one splice, one undo step                                    |
-| Toggle Line Comment       | `toggleComment`, below                                       |
-| Sort Lines Ascending      | `sortLines`: selected lines or the whole file; palette, menu |
-| Expand / Shrink Selection | `smartSel`: word, trimmed line, line, bracket pairs, file    |
-| Save                      | `errChangedOnDisk` asks before overwriting a newer file      |
-| Find (`ctrl+f`)           | VS Code's widget: case, word, regex; hits tinted (`rehit`)   |
-| Replace (`ctrl+h`)        | `$1` in regex mode, preserve case; `replaceAll` is one undo  |
-
-- Toggle Line Comment puts the language's token at the selection's
-  shallowest indent, else a block (`toggleBlock`); the selection stays, so
-  a second one takes it back. `commentOf` finds the language by file name,
-  extension, then lexer; `commentIn` the one inside a `<script>`, a
-  `<style>` or a code fence. Plain text flashes that it has none.
-- Smart select brackets come from `plain`, no lexer; moving drops the chain.
-- Occurrence highlight: `hlWord` paints the identifier under the cursor
-  wherever it shows. An edit sets `typed` and hides it until the cursor
-  moves; `standsElsewhere` skips a name used once.
-- Read-only kinds have find but no replace.
+- `commentOf` finds the comment syntax by file name, extension, then lexer.
+  Inside a `<script>`, a `<style>` or a code fence `commentIn` takes that
+  language's.
+- Expand Selection finds brackets without a lexer, so one in a string counts.
+- `hlWord` paints the other places of the identifier under the cursor, but not
+  while it is being typed.
 
 ## Diffs and revisions
 
@@ -189,71 +164,62 @@ inline                                side by side (diff_view = "split")
  old new mark code
 ```
 
-- `renderDiff` tints rows (`diffAddBg`/`diffDelBg`) and changed words
-  (`wordRanges`). `tokenLines` lexes an approximate old and new file, so a
-  string opened on a context line colors both sides.
-- `splitRows` pairs each deletion run with the additions after it; under
-  `splitMinW` (90 cells) the split falls back to inline. Side by side the
-  cursor is on a half (`oldHalf`, the new one first; a click picks it):
-  keys move by rows on it (`splitMove`), a drag stays on it, a selection is
-  its rows (`splitRange`): both halves stage, its own copies (`halfText`).
-- A file's diff (`fileDiff`: kinds `diff` and `rev`, not untracked) and a
-  commit's are fetched with full context (`--unified=1000000000`, `unfolds`)
-  and folded in the view: `all` keeps every row, `shownRows` shows each change
-  with `ctxRows` (3) around it and each longer unchanged run as a gap row,
-  `N hidden lines`, carrying its first hidden row's numbers and lit in
-  `hover_bg` under the mouse (`hoverY`). ⏎ on a gap or a click unfolds it in
-  place (`unfold`: the tab keeps the old lines it hid,
-  `gapLines`, so a reload, even with a new change inside them, leaves them
-  shown); Go to Line into a gap unfolds it, and find looks in the rows a
-  gap hides (`findHit.hidden`), unfolding it for the match selected. With
-  `full` a file's diff shows whole; `z` and
-  Toggle Collapse Unchanged Regions flip it for that diff (`refull`) and fold
-  every gap again.
-- A diff over `maxPreviewLines` or a merge's combined diff (`foldable`) is
-  `fixed`: fetched with git's three lines, its gaps git's own. `y`
-  with no selection copies the patch as fetched, full context included.
-- `changes` are the runs of `a` and `d` rows, a deletion and its additions
-  one change. `]` `[` (`gotoChange`) and a click on a scrollbar mark
-  (`markAt`; again on the same cell, its next change) put the cursor on a
-  change's first line, mid view, around the ends as VS Code. `}` `{`
-  (`stepFile`) go to the next file of a commit's diff, its
-  name on the top row and the cursor on its first change, or open the next
-  file of Changes and select it.
-- `s` keeps the cursor's line on its screen row (`scrollTo`). `z` and the
-  2 s reload of a live diff note the cursor's and the selection's line
-  numbers and screen row (`keepPlace`); `onLoad` finds them again
-  (`findPlace`: the same row, else the next one shown); moved or scrolled
-  meanwhile, from where they are then. Go to Line counts the file's lines (`lineNo`).
-- The scrollbar marks changes (`barChanges`, `vbar.marked`): a cell is
-  eight slots (`barSlots`), row r of the wrapped or side-by-side rows lands
-  on slot r·8h/n, so none is too short. A change is a deletion
-  (`diff_del_mark`), an addition (`diff_add_mark`) or both, a line changed
-  (`diff_mod_mark`, yellow, blue on the light theme); in a shared slot the rarer kind wins, deletion
-  over addition over both. Off the slider `markCell` picks the block glyph
-  (`▁`…`█`, `▔`, `▀`) and the two colors, the track's and the marks', that
-  draw the cell's slots best: a mark drawn as track costs most, one missing
-  from the cell more still. On the slider a mark takes the left half (`▌`)
-  in its own color, the slider still showing on the right.
-  A row in view is marked on the slider, one out of view off it (`slotOf`):
-  `thumb` scales apart.
-- A file's diff opens on its first change (`onLoad`, mid view when the
-  whole file hides it); a reload, a tab coming back and a commit keep theirs.
-- The cursor is a whole diff line in both views. `m` (or `shift+F10`) opens the
-  context menu; a diff of a tracked file (not `U` or `!`) adds Stage Selected
-  Ranges and Revert Selected Ranges… (asks first, `confirmRevert`), a staged
-  diff Unstage Selected Ranges. `changedLines` picks the lines (a selection
-  ending at column 0 drops that line; none means the change under the
-  cursor, its deletion with its additions, as VS Code's; side by side, whose
-  cursor is a row, the cursor's row), then
-  `git.ApplyLines` ([05-git.md](05-git.md)). In _Current changes_ the file
-  under the cursor says what its lines can do (`lineOps`); a selection over
-  two files, a renamed file's and an action of the other side are refused
-  (`pickLines`), and a revert does what its question was asked about.
-- `H` in a diff or a revision, and _Show File History_ anywhere, lists the
-  file's revisions on the one shown (`pickRev`). Each is a `rev` diff, entry 0
-  the uncommitted change. In a commit's diff, which names each of its files,
-  `H` is the list of commits instead.
+- `renderDiff` tints rows and changed words. `tokenLines` lexes an approximate
+  old and new file, so a string opened on a context line colors both sides.
+- Side by side falls back to inline under 90 cells (`splitMinW`). Its cursor is
+  on one half (`oldHalf`): moving, dragging and copying stay on that half,
+  staging takes both.
+- `y` with no selection copies the patch as fetched, full context included.
+
+### Unchanged lines
+
+- Diffs of a tracked file, a commit and _Current changes_ are fetched with full
+  context (`unfolds`) and folded in the view: three lines around each change,
+  the rest a row `N hidden lines` (`shownRows`).
+- ⏎, a click, Go to Line or a find match unfolds a gap in place. It stays
+  unfolded over a reload, even with a new change inside (`gapLines`).
+- `z` shows a file's diff whole, or folds every gap again (`refull`).
+- A diff over `maxPreviewLines` and a merge's combined diff are `fixed`: fetched
+  with git's own three lines, so their gaps do not unfold.
+
+### Moving
+
+- The cursor is a whole diff line. A file's diff opens on its first change, a
+  commit at its top. A reload and a tab coming back keep their place.
+- `]` `[` go to the next and previous change, around the ends (`gotoChange`). A
+  deletion and its additions are one change.
+- `}` `{` go to the next and previous file: in the same tab for several files,
+  else among those in Changes (`stepFile`).
+- `s`, `z` and a live reload keep the cursor's line on its screen row
+  (`keepPlace`, `findPlace`).
+
+### Scrollbar marks
+
+`vbar.marked` draws the changes; its comment has the geometry.
+
+- A cell holds eight marks (`barSlots`), so no change is too short to show.
+  Where marks share a slot, a deletion wins over an addition, that over a
+  changed line.
+- A row in view is marked on the slider, one out of view off it (`slotOf`).
+- A click on a mark goes to its change, another click to the cell's next
+  (`markAt`).
+
+### Staging lines
+
+- The context menu (`m`, `shift+F10`) stages, unstages or reverts the selected
+  lines, or without a selection the change under the cursor, side by side the
+  cursor's row (`changedRows`).
+- Untracked and conflicted files have no such actions. In _Current changes_ a
+  selection over two files and a renamed file are refused (`pickLines`).
+- Revert asks first, and reverts what the question was about even when the diff
+  reloads meanwhile (`confirmRevert`).
+- `git.ApplyLines` does the work ([05-git.md](05-git.md)).
+
+### File history
+
+`H` in a diff, and _Show File History_ anywhere, lists the file's revisions
+(`pickRev`). Each opens as a `rev` diff, entry 0 is the uncommitted change. In a
+commit's diff `H` lists commits instead.
 
 ### Several files
 
@@ -268,26 +234,18 @@ one under another.
  giftcard.go internal/cart · staged                      +19 −0
 ```
 
-- `files` are its files by heading row (`fileAt`, `heading`); a file staged in
-  part is two of them, told apart by `fileKey`: path and side.
-- `loadAll` reads `git.Uncommitted` by the status the last refresh found:
-  conflicts, the working tree's changes by path, then the staged ones. A patch
-  as the last load had it keeps its rendered rows (`diffBlock`), so an agent's
-  write renders one file. Each file is cut at `maxPreviewLines` rows, all of
-  them at `maxDiffRows` (50 000), a last row saying how many are left out.
-- `shut` are the files folded into their headings: a click or `space` on one
-  (`foldFile`), Collapse All Files, Expand All Files and the word beside the
-  tabs (`foldAll`). Such a heading is a gap over its file, so find looks in it
-  and unfolds it for the match selected, and a copy takes what it hides. `}`
-  stops on it, `]` goes past it. A reload keeps it (`moveFolds`), a file
-  staged whole too.
-- `titleParts` is what the tabs' row says at its end; a part with `run` is a
-  button (`titleAt`), hit where the last frame drew it (`room`).
-- It reads again when git's state or the time or size of a changed file moved
-  (`stamp`: a stat per file each tick), one load at a time (`busy`). The
-  cursor, the selection and a view scrolled off the cursor are found again by
-  file and line (`spotAt`, `spotted`); a file staged meanwhile is followed to
-  its other side, and the unfolded gaps go with their files (`moveFolds`).
+- **Order in _Current changes_:** conflicts, the working tree's changes by path,
+  then the staged ones. A file staged in part is there twice (`fileKey`).
+- **Limits:** `maxPreviewLines` rows a file, 50 000 in all (`maxDiffRows`). A
+  last row says how many are left out.
+- **Folding a file:** a click or `space` on its heading, Collapse All Files, or
+  the button beside the tabs (`foldFile`, `foldAll`). Find unfolds it for a
+  match, a copy takes what it hides, `}` stops on it and `]` goes past it.
+- **Reload:** when git's state or a changed file's time or size moved, one load
+  at a time. A patch that did not change keeps its rendered rows (`diffBlock`),
+  so an agent's write renders one file.
+- **After a reload** the cursor, the selection and the folds are found again by
+  file and line, also in a file staged meanwhile (`spotted`, `moveFolds`).
 
 ### Notes to the agent
 
@@ -299,20 +257,17 @@ ones, `C` sends the worktree's notes to its agent as one prompt.
            ▌ What if the card holds less than the sum?
 ```
 
-- A `note` holds its repository, path, side, commit, line numbers, the lines
-  themselves and the text. They are the draft `notes:<worktree>` in the state,
-  so they outlive the TUI and every attached one shows them.
-- `noteRow` finds the row a note stands under each time the rows are laid out:
-  its line, else the nearest that reads the same, else the nearest shown, and
-  then the note says `line N:` first. One whose file is not in the diff is not
-  drawn, and is sent all the same.
-- Its rows are of the view only (`vrow.note`, `splitRow.note`), never of
-  `plain` and `meta`: the cursor, a copy, find and staging go past them.
-- `C` takes the sessions of the worktree with their agent in the foreground or
-  asleep (`noteTakers`), a menu when there are several. One that waits for an
-  answer is refused: the text would answer it. The prompt goes as `session
-  send` does, a paste and then `⏎`; the notes leave the diff at once and come
-  back when it fails.
+- **Storage:** notes are the draft `notes:<worktree>` in the state, so they
+  outlive the TUI and every attached one shows them.
+- **Place:** a note stands under its line, else under the nearest that reads the
+  same, else the nearest shown, and then says `line N:` first (`noteRow`). One
+  whose file is not in the diff is not drawn, but still sent.
+- **Rows:** a note's rows are never in `plain` or `meta`, so the cursor, a copy,
+  find and staging pass them by.
+- **Sending:** `C` takes a session whose agent runs or sleeps, and asks when
+  there are several (`noteTakers`). An agent that waits for an answer is
+  refused, because the text would answer it. The notes leave the diff at once
+  and come back when sending fails.
 
 ```text
 internal/cart/total.go:10-17
@@ -325,100 +280,80 @@ A deleted line's place ends in `(deleted)`, a commit's in `in <commit>`.
 
 ## Markdown
 
-`md` is 0 source, 1 rendered (`ctrl+shift+v`, or `Preview` after the tabs), 2 side by side (`alt+v`).
-goldmark parses CommonMark + GFM, `markdown.go` renders in
-glow's layout: `mdMargin` air (dropped under 26 cells), wrapping table cells,
-chroma code blocks on `md_code_bg`, images as `[image: alt]`, HTML as
-GitHub shows it, without CSS (`html`).
-`markdown_width` caps the width (`mdWidth`); side by side uses its whole half,
-and both halves scroll by the same rows (`sideBody`), so what the rendering
-drops, a code block's fences, puts it a little ahead of the source. The
-rendering is cached per width, and per top-level block (`mdBlocks`) by its
-source lines, the width, the colours and the document's link labels: an edit
-parses the file again but lays out only the blocks it changed
-(`FuzzMarkdownBlocks`). It is read, not edited, so it shows no cursor
-(`cursor`).
+`md` is 0 source, 1 rendered (`ctrl+shift+v`), 2 side by side (`alt+v`). A
+rendering is read, not edited, so it has no cursor.
+
+- goldmark parses CommonMark + GFM and `markdown.go` lays it out like glow.
+  Images are `[image: alt]`, HTML looks as on GitHub, without CSS.
+- `markdown_width` caps the width, but not side by side.
+- Side by side both halves scroll by the same rows, so the rendering runs a
+  little ahead of the source: it drops a code block's fences (`sideBody`).
+- `mdBlocks` caches the layout by top-level block, so an edit lays out only the
+  blocks it changed (`FuzzMarkdownBlocks`).
 
 ## Folding
 
-`filefold.go`: a file folds by indentation, VS Code's indentation folding.
-`foldRanges` gives each line the last line of the block it heads: the
-lines indented deeper than it up to the next that is not, blank lines
-inside, so a closing brace stays in view. `p.fold` keeps the folded
-headers (`shut`, sorted) and the ranges for the text at `key` (buffer,
-edits), worked out again only while a fold is shut or the pointer is over
-the gutter; a header that no longer heads a block opens.
+`filefold.go`: a file folds by indentation. A block is the lines indented deeper
+than its header, so a closing brace stays in view (`foldRanges`).
 
-- `rows` skips a folded block's lines, which take its header's row
-  (`lineRow`): wrapping, the quick diff, the scrollbar and `posAt` follow.
-  The header ends in ` ⋯` (`whitespace`).
-- The gutter's lane after the numbers shows `▾` on every block while the
-  pointer is over the gutter (`gutHot`), `▸` on a folded one always (VS
-  Code's `showFoldingControls: mouseover`); a click there folds or unfolds.
-- `moved` steps over a folded block (`visibleLine`); `follow` opens any
-  block the cursor lands in, so Go to Line, find, a change, a symbol or a
-  definition shows it. Folding a block the cursor is in puts it on the
-  header.
-- `refresh` moves folds below an edit along (`shiftFolds`); one whose header
-  went with the edit goes.
-- `ctrl+shift+[` folds the innermost block at the cursor, `ctrl+shift+]`
-  unfolds the one it heads (they need the kitty keyboard protocol); the
-  palette has Fold, Unfold, Toggle Fold, Fold All, Unfold All. Folds stay
-  with the tab, not across a restart.
+- The gutter shows `▾` on every block while the pointer is over it, `▸` on a
+  folded one always. A click there folds or unfolds.
+- `ctrl+shift+[` folds the innermost block at the cursor, `ctrl+shift+]` unfolds
+  the one it heads. Both need the kitty keyboard protocol; the palette has the
+  same commands, and Fold All and Unfold All.
+- The cursor steps over a folded block. A jump into one opens it (`follow`).
+- An edit moves the folds below it along (`shiftFolds`).
+- Folds stay with the tab, not across a restart.
 
 ## Untitled buffers and drafts
 
-`draft.go`. `ctrl+n` opens a `file` with no path (`untitled`), built from its
-buffer instead of fetched. `ctrl+s` opens Save As (`saveAsPrompt`), which
-starts in the worktree, a host's too (it saves there through its pando),
-suggests a path only once typed or asked by tab, then re-points
-the tab and reloads it so chroma lexes it; until then it is plain text (no
-`lexers.Analyse` guess).
+`draft.go`:
 
-Every dirty editor is a draft: `saveDrafts` sends it on the tick, on quit and
-before a workspace switch, diffing against `savedDrafts` so two TUIs do not
-rewrite each other. `onDrafts` puts drafts back on open. A draft keeps its
-mtime, so `errChangedOnDisk` still fires after a restart. Closing unsaved
-text asks; Close All Editors skips dirty tabs. Unsaved text outlives its file:
-one deleted under it stays open, comes back after a restart, and `ctrl+s`
-writes it again.
-
-A file keeps the line endings it has (`buffer.crlf`), and one that is not UTF-8
-opens read-only: saving it would rewrite the bytes the text does not show.
+- **Untitled:** `ctrl+n` opens a `file` with no path. It is plain text until
+  `ctrl+s` asks where to save it (`saveAsPrompt`). In a host's worktree the file
+  is saved on that host.
+- **Drafts:** every dirty editor is one. `saveDrafts` sends it on the tick, on
+  quit and before a workspace switch, `onDrafts` puts it back. It compares with
+  what this TUI sent, so two TUIs do not rewrite each other.
+- **Newer file on disk:** a draft keeps its mtime, so saving still asks after a
+  restart.
+- **Closing** unsaved text asks; Close All Editors skips dirty tabs.
+- **Deleted file:** its unsaved text stays open, survives a restart, and
+  `ctrl+s` writes the file again.
+- **Encoding:** a file keeps its line endings. One that is not UTF-8 opens
+  read-only, because saving would rewrite the bytes the text does not show.
 
 ## Merge conflicts
 
-`conflict.go` decorates `<<<<<<<` / `|||||||` / `=======` / `>>>>>>>` blocks
-from the text alone, using VS Code's rules (`parseConflicts`, on every
-`rehit`); a marker line is drawn in one color, not lexed. `conflictSuffix` puts Accept Current / Incoming / Both on the header
-line and `conflictTitle` `1/2 ▲ ▼` beside the tabs, its arrows to the
-conflict before and after; short labels without the `(Current Change)` note when the full ones do
-not fit; the menu (`shift+F10`) has them for the conflict under the cursor, and
-Accept All and Next Conflict. An accept builds `resolved` and applies it with
-`setText`, one undo step.
+`conflict.go` finds conflict blocks in the text alone, by VS Code's rules, so
+git need not know of them (`parseConflicts`).
+
+- The header line has Accept Current, Incoming and Both, with shorter labels
+  where the full ones do not fit (`conflictSuffix`). The menu has them for the
+  conflict under the cursor, and Accept All.
+- `1/2 ▲ ▼` beside the tabs counts the conflicts and steps through them.
+- An accept is one undo step.
 
 ## Suggestions and formatting
 
-`complete.go` is not a modal: `compKey` takes arrows, `⏎`/`tab`, `esc`, and
-`afterEdit` refilters. It lists `fileWords` at once and, after an 80 ms tick,
-the server's completions (stale `seq` dropped). `autoSuggest` opens it while
-typing in files with a language, not after a line comment's token
-(`inComment`); `ctrl+space` anywhere.
-
-`format.go` pipes the text through the `[format]` tool (stdin to stdout, 10 s
-timeout, on the update loop); `setText` swaps only differing lines. A failing
-tool changes nothing. `format_on_save` runs it in `save`. `commandFor` picks
-by extension, language id, then defaults (`gofmt`). A file with none and a
-language server goes to `textDocument/formatting` (`lspFormat`), with the
-file's indentation, waiting at most 3 s on the update loop: a server still
-starting formats the next time.
+- **Suggestions** (`complete.go`) are no modal: the list takes only its own keys
+  (`compKey`). The file's words show at once, the server's completions after an
+  80 ms tick.
+- They open by themselves in files with a language, not in a line comment
+  (`autoSuggest`), and on `ctrl+space` anywhere.
+- **Formatting** (`format.go`) pipes the text through the `[format]` tool, found
+  by extension, language id, then defaults (`commandFor`). A failing tool
+  changes nothing, and only lines that differ are replaced.
+- Without a tool the language server formats, told the file's indentation
+  (`lspFormat`).
+- Both run on the update loop and freeze the TUI meanwhile: the tool for at most
+  10 s, the server for 3 s. A server still starting formats the next time.
 
 ## Language servers
 
-`internal/lsp` covers definition, references, rename, documentSymbol,
-completion, hover, signatureHelp, formatting, codeAction (with resolve and
-executeCommand) and diagnostics, pushed or pulled (`diagnosticProvider`:
-TypeScript 7).
+`internal/lsp` covers definition, references, rename, symbols, completion,
+hover, parameter hints, formatting, code actions and diagnostics, pushed or
+pulled (TypeScript 7).
 
 ```text
 F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, argv)
@@ -431,62 +366,56 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
         one definition ─▶ openLocation        else ─▶ openPeek
 ```
 
-- Servers start on first use and die with the TUI. Columns convert through
-  `UTF16Col`/`RuneCol` and `docCol`/`displayCol`.
-- The client keeps each document's version and text (`Sync`, `SyncFile` by
-  mtime, `Forget`); every request syncs the editor's text first. Diagnostics
-  arrive on the reader into the pool's `sink`, `diagBox`, whose latest list
-  per file `waitDiags` hands to Update (`diag.go`).
-- With `lsp_diagnostics`: `noteEdits` arms a 300 ms sync of the shown
-  editor whenever its buffer's `edits` count moves (load, edit, undo, format,
-  reload); each git refresh `syncDiags` syncs the editors' files and Changes'
-  changed files under the workspace (`diagFiles`, 50) and forgets
-  the rest. Those syncs use `lspPool.background`, which never restarts a
-  server that died or would not start (a request does) and fails for a
-  workspace switched meanwhile (`reset` sets the pool's root). What a
-  closed server still reports, or reported with nobody taking it yet, is
-  the workspace left's and dropped (`gen`, `sinkFor`, `dropDiags`); a server
-  done starting after the switch closes. A server
-  that would not start for a file is `diagFailed`, which the status row
-  shows while that file does. Turned off (`noteDiags`), the servers go
-  (`reset("")`, so a sync still running starts none) and so does the
-  Problems list; turned on again (`reset(ws)`) they start fresh and report
-  every file again, a broken one nobody opened too. A pulled list for a
-  version since changed is dropped.
-- `probsOf` turns a file's errors and warnings into cells per row, by line
-  number in a diff (its file read from disk, `disk`); one past the last line
-  (a truncated file's) moves to the last line's end (`inText`), a point at a
-  line's end onto its last character; `paintProbs` squiggles
-  them (SGR 4:3 and 58, re-emitted after each SGR inside), `probAtCursor`
-  feeds the status row, `probTip` the pointer's tip, `barProbs` the scrollbar
-  (`probMarks`), `decorateDiags` Files and Changes; `gotoProblem`
-  is F8, `showProblems` the panel's Problems built in a command, built again
-  (`problems(true)`, `peek.follow`) on each change while there is a list.
-- Code actions carry the server's own diagnostics under the range (`near`,
-  from `seen`), which its quick fixes need. They and rename write to disk:
-  `saveForServer` saves first, the `WorkspaceEdit` is applied file by file,
-  then preview and git reload; one that edits, deletes, moves or overwrites a
-  file that reads other than the server has it changes nothing
-  (`checkEdited`). Git is the undo.
-- Go to Symbol flattens the symbol tree; Markdown uses `mdSymbols` (ATX
-  headings) without a server.
-- The References (`peek.go`, `m.refs`) open inline, under the cursor's line
-  (`peekRow`, `withPeek`), `peekH` rows over the text that goes on past
-  them, the editor scrolled to make room, between two rules in the accent
-  (`edge`, VS Code's peekView.border: `▁` over the header, `▔` under the
-  list): the selected hit's source left
-  (three fifths), hits grouped by file right, a hit too long for its row cut
-  at its start so the match shows. They have the keys while open;
-  ⏎ goes there and closes them, `o` keeps them, `esc` or ✕ closes.
-- A server that stops, or would not start, says so with the last 20 lines of
-  its stderr (`Client.fail`, `stderrTail`): the status row shows the first
-  line, _Show Last Error_ all of them.
-- Hover (`hover.go`): a pointer resting `tipDelay` on a word (with `tips`)
-  asks through `lspPool.background`, `ctrl+k` through `get`; `seq` drops a
-  stale answer. The box renders the Markdown (`renderMarkdown`, its margins
-  cut, cached per width), by the pointer, the problem there on top, or under
-  the cursor. Any key or click puts it away, the pointer leaving the word too.
-- Parameter hints (`sigHelp`): `(` and `,` ask for `signatureHelp`, every
-  edit while they show asks again, an answer of none or a key that is not an
-  edit closes them, `esc` too. The active parameter is found in the label by
-  name or by its UTF-16 offsets; the box sits above the cursor's line.
+- **Lifetime:** servers start on first use and die with the TUI.
+- **Columns** convert through `UTF16Col`/`RuneCol` and `docCol`/`displayCol`.
+- **Text:** every request syncs the editor's text first (`Sync`).
+- **Failure:** the status row says that a server stopped or would not start;
+  _Show Last Error_ adds the last 20 lines of its stderr.
+- **Go to Symbol** needs no server in Markdown; it knows ATX headings only
+  (`mdSymbols`).
+
+### Diagnostics
+
+`diag.go`, with `lsp_diagnostics` on:
+
+- **Which files:** the shown editor 300 ms after a change (`noteEdits`), and at
+  each git refresh the open editors and Changes' files, 50 at most
+  (`syncDiags`).
+- **Dead servers:** these syncs never restart one that died or would not start,
+  which would respawn a crashing one every 2 s; a request does
+  (`lspPool.background`). The status row shows `no diagnostics` while such a
+  server's file does.
+- **Switching the workspace** closes the servers and drops their late reports
+  (`gen`).
+- **The setting:** off, the servers and the Problems list go. On again, they
+  start fresh and report every file, also a broken one nobody opened
+  (`noteDiags`).
+- **Where they show:** squiggles in the text, the status row, a tip, the
+  scrollbar, Files, Changes and the panel's Problems (`showProblems`). F8 steps
+  through them.
+- **In a diff** they are placed by line number, from the file on disk
+  (`probsOf`).
+
+### Code actions and rename
+
+- Both write to disk, so `saveForServer` saves the editor first. Git is the
+  undo.
+- Nothing changes when any file reads other than the server has it
+  (`checkEdited`).
+- Quick fixes need the server's own diagnostics sent along (`near`).
+
+### References
+
+`peek.go`: they open inline under the cursor's line, the selected hit's source
+on the left, the hits by file on the right. They have the keyboard while open: ⏎
+goes there and closes them, `o` goes there and keeps them, `esc` closes.
+
+### Hover and parameter hints
+
+`hover.go`:
+
+- **Hover** shows after the pointer rests on a word for `tipDelay` (setting
+  `tips`), or on `ctrl+k`. The pointer never restarts a dead server, `ctrl+k`
+  does. Any key or click puts it away.
+- **Parameter hints** open on `(` and `,` and follow every edit. `esc` or a key
+  that is no edit closes them.
