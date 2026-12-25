@@ -420,7 +420,8 @@ in the same cell.
 | `S`       | sync, or publish a branch with no upstream                 |
 
 The file, folder or group under the mouse has the same at its end: `↗` opens the
-file, `✕` discards, `+` stages, `−` unstages. The button under the message
+file, `✕` discards, `+` stages, `−` unstages. Under a filter (`/`) all of these
+take only the files it shows. The button under the message
 commits, continues a merge, or with nothing to commit publishes or syncs the
 branch; its `▾` amends, or commits and pushes. A file in conflict counts them
 beside its tabs, `1/2 ▲ ▼`: the arrows go to the one before and after.
