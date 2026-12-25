@@ -715,7 +715,7 @@ func TestGitTreeColoursOnlyLetters(t *testing.T) {
 			t.Fatalf("no row %q in %v", text, rowTexts(&m.scm))
 		}
 
-		return m.scm.renderRow(m, i, 40, false)
+		return m.scm.renderRow(m, i, scmKey{lit: -1, w: 40, gen: lookGen})
 	}
 
 	// The name keeps the text colour; only the letter is tinted.

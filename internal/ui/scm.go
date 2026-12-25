@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -68,13 +69,20 @@ type scmView struct {
 	draft    string          // last draft sent to the daemon for the active repo
 	closed   map[string]bool // collapsed repos, sections ("root|Changes") and tree dirs
 	rows     []scmRow
-	sel      int // selected row, -1 = none
-	top      int // scroll offset
+	trees    map[string]*scmTree // each section's files, by sectionKey
+	tree     outline             // rows by the folder they are in
+	heads    []int               // where in rows each repository's start
+	sections []int               // and where the sections are
+	sel      int                 // selected row, -1 = none
+	top      int                 // scroll offset
 	busy     string
 	busyRoot string
-	sent     string      // the message the running commit took
-	past     []string    // the draft, then the commit messages ↑ walks back through
-	guides   guides      // the active indent guide in the frame being drawn
+	sent     string               // the message the running commit took
+	past     []string             // the draft, then the commit messages ↑ walks back through
+	drawn    memo[scmKey, string] // the rows drawn in this frame and the last
+	barred   kept[[2]string]      // and with their cell of the scrollbar, the list's
+	box      drawnMessage
+	styled   int         // the lookGen the message box has its styles from
 	acts     []rowAction // the buttons on the row under the mouse, as drawn, and that row
 	actsRow  scmRow
 }
@@ -155,9 +163,9 @@ func (s *scmView) msgLines(root string) int {
 func (s *scmView) fit(m *Model) {
 	n := 0
 
-	for _, r := range s.rows {
-		if r.kind == rowMsg && r.root == s.root() {
-			n++
+	for _, i := range s.heads {
+		for ; i < len(s.rows) && s.rows[i].root == s.root() && (s.rows[i].kind == rowRepo || s.rows[i].widget()); i++ {
+			n += b2i(s.rows[i].kind == rowMsg)
 		}
 	}
 
@@ -169,7 +177,7 @@ func (s *scmView) fit(m *Model) {
 func (s *scmView) reset() {
 	s.repos, s.status, s.repo = nil, map[string]git.Status{}, 0
 	s.closed, s.top = map[string]bool{}, 0
-	s.rows, s.sel, s.draft = nil, -1, ""
+	s.rows, s.heads, s.sections, s.sel, s.draft = nil, nil, nil, -1, ""
 	s.input.Reset()
 	s.input.Blur()
 }
@@ -227,6 +235,7 @@ func conflictPaths(st git.Status, dir string) (uu, all []string) {
 // onGit takes the daemon's git status and rebuilds the view.
 func (s *scmView) onGit(m *Model, msg gitMsg) {
 	prev := s.root()
+	same := slices.Equal(msg.repos, s.repos) && maps.EqualFunc(msg.status, s.status, sameStatus)
 	s.repos, s.status = msg.repos, msg.status
 
 	s.repo = 0
@@ -240,13 +249,24 @@ func (s *scmView) onGit(m *Model, msg gitMsg) {
 		s.loadDraft(m)
 	}
 
-	s.build(m)
+	if same {
+		s.fit(m)
+	} else {
+		s.build(m)
+	}
+}
+
+// sameStatus reports that the rows of a and b are the same.
+func sameStatus(a, b git.Status) bool {
+	return a.Op == b.Op && slices.Equal(a.Conflicts, b.Conflicts) && slices.Equal(a.Staged, b.Staged) && slices.Equal(a.Changes, b.Changes)
 }
 
 // loadDraft fills the message box with the active repository's saved draft.
 func (s *scmView) loadDraft(m *Model) {
 	s.draft = m.st.Drafts[s.root()]
-	s.input.SetValue(s.draft)
+	if s.draft != "" || s.input.Value() != "" { // most repositories have none: an empty box stays as it is
+		s.input.SetValue(s.draft)
+	}
 }
 
 // saveDraft persists the message box when it changed since the last save.
@@ -312,14 +332,17 @@ func (s *scmView) build(m *Model) {
 	q := m.query(viewGit)
 	multi := len(s.repos) > 1
 
-	was, prev := s.sel, scmRow{kind: -1}
-	if was >= 0 && was < len(s.rows) {
-		prev = s.rows[was]
+	sel, prev := s.sel, scmRow{kind: -1}
+	if sel >= 0 && sel < len(s.rows) {
+		prev = s.rows[sel]
 	}
 
-	below := s.filesBelow(was)
+	below := s.filesBelow(sel)
 
+	was := s.trees
+	s.trees = make(map[string]*scmTree, len(was))
 	s.rows = s.rows[:0]
+
 	for _, root := range s.repos {
 		st := s.status[root]
 		if multi {
@@ -348,14 +371,17 @@ func (s *scmView) build(m *Model) {
 		// staged reads as that; under a filter only the sections it finds files in.
 		dirty := len(st.Conflicts)+len(st.Staged)+len(st.Changes) > 0
 		section := func(title string, entries []git.Entry) {
-			entries = found(q, entries)
-			if len(entries) == 0 && (q != "" || !dirty || title == secConflicts) {
+			key := sectionKey(root, title)
+			t := was[key].at(entries, q)
+			s.trees[key] = t
+
+			if len(t.entries) == 0 && (q != "" || !dirty || title == secConflicts) {
 				return
 			}
 
-			s.rows = append(s.rows, scmRow{kind: rowGap, root: root}, scmRow{kind: rowSection, root: root, title: title, text: strconv.Itoa(len(entries))})
-			if !s.closed[sectionKey(root, title)] {
-				s.rows = append(s.rows, treeRows(root, title, entries, s.closed)...)
+			s.rows = append(s.rows, scmRow{kind: rowGap, root: root}, scmRow{kind: rowSection, root: root, title: title, text: strconv.Itoa(len(t.entries))})
+			if !s.closed[key] {
+				s.rows = t.appendRows(s.rows, root, title, s.closed)
 			}
 		}
 		section(secConflicts, st.Conflicts)
@@ -363,13 +389,68 @@ func (s *scmView) build(m *Model) {
 		section(secChanges, st.Changes)
 	}
 
+	s.index()
+
 	if prev.kind >= 0 {
-		s.sel = s.follow(prev, was, below)
+		s.sel = s.follow(prev, sel, below)
 	}
 
 	if s.sel >= len(s.rows) || (s.sel >= 0 && s.rows[s.sel].still()) {
 		s.sel = -1
 	}
+}
+
+// scmTree is a section's files by folder: the entries of all that filter q
+// leaves. Folding builds the rows again, not this.
+type scmTree struct {
+	all, entries []git.Entry
+	q            string
+	tree         *ptree
+	wider        *scmTree // a shorter query's, for the letter taken back
+}
+
+// at is the tree of all under q: t, one it was narrowed from, or a new one.
+func (t *scmTree) at(all []git.Entry, q string) *scmTree {
+	for t != nil && (!sameSlice(t.all, all) || !strings.HasPrefix(q, t.q)) {
+		t = t.wider
+	}
+
+	if t != nil && t.q == q {
+		return t
+	}
+
+	entries := found(q, all)
+
+	return &scmTree{all: all, entries: entries, q: q, wider: t, tree: buildTree(len(entries), func(i int) string { return entries[i].Path })}
+}
+
+// index notes where in rows the parents of each row are.
+func (s *scmView) index() {
+	s.tree = outlineOf(s.tree, len(s.rows), s.depth)
+	s.heads, s.sections = s.heads[:0], s.sections[:0]
+
+	for i := range s.rows {
+		if i == 0 || s.rows[i].root != s.rows[i-1].root {
+			s.heads = append(s.heads, i)
+		}
+
+		if s.rows[i].kind == rowSection {
+			s.sections = append(s.sections, i)
+		}
+	}
+}
+
+// depth is how deep row i is in its section's tree.
+func (s *scmView) depth(i int) int { return s.rows[i].depth }
+
+// lastUpTo is the last of at, which ascend, that is not past i, -1 for none.
+func lastUpTo(at []int, i int) int {
+	n, _ := slices.BinarySearch(at, i+1)
+	if n == 0 {
+		return -1
+	}
+
+	return at[n-1]
 }
 
 // abs is n without its sign.
@@ -382,8 +463,9 @@ func (s *scmView) filesBelow(i int) (n int) {
 		return 0
 	}
 
-	at := s.rows[i]
-	for _, r := range s.rows[i+1:] {
+	at := &s.rows[i]
+	for j := i + 1; j < len(s.rows); j++ {
+		r := &s.rows[j]
 		if r.root != at.root || r.title != at.title {
 			break
 		}
@@ -400,37 +482,30 @@ func (s *scmView) filesBelow(i int) (n int) {
 // there it goes to the file nearest was, but not from Changes: that is a
 // staged file, which a second ⏎ would unstage.
 func (s *scmView) follow(prev scmRow, was, below int) int {
-	if i := slices.IndexFunc(s.rows, func(r scmRow) bool {
-		return !r.still() && r.kind == prev.kind && r.root == prev.root && r.title == prev.title && r.entry.Path == prev.entry.Path &&
-			r.path == prev.path
-	}); i >= 0 {
-		return i
+	near := -1
+
+	for i := range s.rows {
+		r := &s.rows[i]
+		if r.kind == prev.kind && r.entry.Path == prev.entry.Path && r.path == prev.path && r.root == prev.root && r.title == prev.title && !r.still() {
+			return i
+		}
+
+		if r.kind == rowFile && (near < 0 || abs(i-was) < abs(near-was)) {
+			near = i
+		}
 	}
 
 	next := -1
 
-	for i, r := range slices.Backward(s.rows) {
-		if r.kind != rowFile || r.root != prev.root || r.title != prev.title {
-			continue
-		}
-
-		next = i
-		below--
-
-		if below <= 0 {
-			break
+	for i := len(s.rows) - 1; i >= 0 && (next < 0 || below > 0); i-- {
+		if r := &s.rows[i]; r.kind == rowFile && r.root == prev.root && r.title == prev.title {
+			next = i
+			below--
 		}
 	}
 
 	if next >= 0 || prev.kind == rowFile && prev.title == secChanges {
 		return next
-	}
-
-	near := -1
-	for i, r := range s.rows {
-		if r.kind == rowFile && (near < 0 || abs(i-was) < abs(near-was)) {
-			near = i
-		}
 	}
 
 	return near
@@ -605,43 +680,31 @@ func (s *scmView) stageUntracked(root string) func(*Model) tea.Cmd {
 	}
 }
 
-// treeRows groups entries by directory like VS Code's tree view, compacting
-// single-child directory chains ("src/pkg") into one row.
-func treeRows(root, section string, entries []git.Entry, closed map[string]bool) []scmRow {
-	byPath := make(map[string]git.Entry, len(entries))
+// appendRows appends the files grouped by directory like VS Code's tree view,
+// single-child directory chains ("src/pkg") compacted into one row.
+func (t *scmTree) appendRows(rows []scmRow, root, section string, closed map[string]bool) []scmRow {
+	key := []byte(sectionKey(root, section) + "/")
+	head := len(key)
 
-	paths := make([]string, len(entries))
-	for i, e := range entries {
-		byPath[e.Path], paths[i] = e, e.Path
-	}
+	var walk func(up *ptree, depth int)
 
-	var (
-		out  []scmRow
-		walk func(t *ptree, dir string, depth int)
-	)
+	walk = func(up *ptree, depth int) {
+		for _, d := range up.dirs {
+			d = d.compact()
+			rows = append(rows, scmRow{kind: rowDir, root: root, title: section, text: up.name(d.path), path: d.path, depth: depth})
 
-	walk = func(t *ptree, dir string, depth int) {
-		for _, name := range t.dirNames() {
-			child, label, p := t.dirs[name], name, path.Join(dir, name)
-			for len(child.files) == 0 && len(child.dirs) == 1 {
-				for n, c := range child.dirs {
-					label, p, child = label+"/"+n, path.Join(p, n), c
-				}
-			}
-
-			out = append(out, scmRow{kind: rowDir, root: root, title: section, text: label, path: p, depth: depth})
-			if !closed[sectionKey(root, section)+"/"+p] {
-				walk(child, p, depth+1)
+			if key = append(key[:head], d.path...); !closed[string(key)] {
+				walk(d, depth+1)
 			}
 		}
 
-		for _, f := range t.sortedFiles() {
-			out = append(out, scmRow{kind: rowFile, root: root, title: section, entry: byPath[f], depth: depth})
+		for _, i := range up.files {
+			rows = append(rows, scmRow{kind: rowFile, root: root, title: section, entry: t.entries[i], depth: depth})
 		}
 	}
-	walk(buildTree(paths), "", 0)
+	walk(t.tree, 0)
 
-	return out
+	return rows
 }
 
 func (s *scmView) paneH(m *Model) int { return m.bodyH(viewGit) }
@@ -726,15 +789,10 @@ func (s *scmView) pinned(top, h int) []int {
 // ancestors are the rows above row c that belong over it: its repository's
 // head rows and, for a change, its section header and its folder.
 func (s *scmView) ancestors(c int) []int {
-	r := s.rows[c]
+	r := &s.rows[c]
 
-	first := c
-	for first > 0 && s.rows[first-1].root == r.root {
-		first--
-	}
-
-	var out []int
-	for i := first; i < c && (s.rows[i].kind == rowRepo || s.rows[i].widget()); i++ {
+	out := make([]int, 0, 16)
+	for i := lastUpTo(s.heads, c); i < c && (s.rows[i].kind == rowRepo || s.rows[i].widget()); i++ {
 		out = append(out, i)
 	}
 
@@ -742,18 +800,8 @@ func (s *scmView) ancestors(c int) []int {
 		return out
 	}
 
-	dir := -1
-
-	for i := c - 1; i >= first; i-- {
-		if p := s.rows[i]; dir < 0 && p.kind == rowDir && p.depth < r.depth {
-			dir = i
-		} else if p.kind == rowSection {
-			out = append(out, i)
-			break
-		}
-	}
-
-	if dir >= 0 {
+	out = append(out, lastUpTo(s.sections, c))
+	if dir := int(s.tree[c]); dir >= 0 {
 		out = append(out, dir)
 	}
 
@@ -833,26 +881,34 @@ func (s *scmView) lines(m *Model, w, h int) []string {
 	}
 
 	s.acts = nil
-	s.guides = activeGuide(len(s.rows), s.sel, func(i int) int { return s.rows[i].depth })
 	hover, n := m.hoverRow(viewGit), len(s.rows)
-	l := list{sel: s.sel, top: s.top, bar: m.barState("list:git:")}
+	l := list{sel: s.sel, top: s.top, bar: m.barState("list:git:"), barred: s.barred}
 	l.clamp(n, h)
 	s.top = l.top
+	s.drawn.frame()
+
 	pin := s.pinned(l.top, h)
 	bar := n > h && w > 1
+	ag := s.tree.guide(s.sel, s.top, h, s.depth)
+	sel := ifElse(s.input.Focused(), -1, s.sel)
+	focused := m.focused(viewGit)
 
-	return l.renderBar(w, h, n, s.skip(h), func(i, rw int) string { // the scrollbar runs beside the changes only
+	out := l.renderBar(w, h, n, s.skip(h), func(i, rw int) string { // the scrollbar runs beside the changes only
 		r := i
 		if y := i - l.top; y < len(pin) {
 			r = pin[y]
 		}
 
+		k := scmKey{selected: r == sel, focus: r == sel && focused, hover: i-l.top == hover, lit: ag.level(r), w: rw, gen: lookGen}
 		if bar && rw == w && !s.spans(r) { // the section header keeps its count over the files' letters
-			return s.renderRow(m, r, w-1, i-l.top == hover) + " "
+			k.w, k.tail = w-1, true
 		}
 
-		return s.renderRow(m, r, rw, i-l.top == hover)
+		return s.renderRow(m, r, k)
 	})
+	s.barred = l.barred
+
+	return out
 }
 
 // skip is how many pinned rows the scrollbar leaves above it: all but a
@@ -883,61 +939,145 @@ func (s *scmView) bar(m *Model, y int) (listBar, bool) {
 	return b, g.on() && b.row >= 0 && b.row < g.h
 }
 
-func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
-	r := s.rows[i]
+// scmKey is what a row of Changes is drawn from: a row drawn from the same is
+// the one drawn last. Over 128 bytes a map would allocate for each.
+type scmKey struct {
+	kind                   uint8
+	letter                 byte // a file's status
+	on                     bool // unfolded; a button with something to do
+	bright                 bool // the active repository, a section with files, a button with a menu
+	selected, focus, hover bool
+	tail                   bool   // a blank after the row's w cells
+	name, text             string // a folder's, a file's or a repository's path; what the row says beside it
+	xy                     string
+	pn                     string // its problems' count and color
+	pc                     ink
+	depth, lit             int // lit is the active guide's level on the row, -1 off its run
+	w, gen                 int
+}
+
+// renderRow draws row i, k saying where and how it stands.
+func (s *scmView) renderRow(m *Model, i int, k scmKey) string {
+	r := &s.rows[i]
+	k.kind, k.depth = uint8(r.kind), r.depth
+
+	var acts []seg // the buttons under the mouse
+
 	switch r.kind {
 	case rowMsg:
-		return s.messageRow(m, r.root, r.line, w)
+		return s.messageRow(m, r.root, r.line, k)
 	case rowCommit:
-		return s.commitRow(m, r.root, w, hovered)
-	case rowGap:
-		if i > 0 && s.rows[i-1].kind == rowCommit { // a line under the message, as one closes the tabs
-			return fg(pal.panelBorder).Render(strings.Repeat(frameLine, w))
+		b := s.commitButton(r.root)
+		if k.hover {
+			return s.commitRow(m, b, r.root, k.w, true)
 		}
 
-		return blank(w)
+		k.text, k.on, k.bright = b.label, !b.muted && r.root == s.root(), b.menu
+
+		return s.drawn.get(k, func() string { return s.commitRow(m, b, r.root, k.w, false) })
+
+	case rowGap:
+		k.bright = i > 0 && s.rows[i-1].kind == rowCommit
+		k.selected, k.focus, k.hover = false, false, false
 
 	case rowNote:
-		return row(w, 0, []seg{sg(" No changes", dim)})
-	}
-
-	bg, base := m.rowColors(viewGit, i == s.sel && !s.input.Focused(), hovered)
-
-	lead := append([]seg{sg(" ", plain)}, s.guides.at(i, r.depth)...)
-
-	switch r.kind {
+		k.selected, k.focus, k.hover = false, false, false
 	case rowRepo:
 		st := s.status[r.root]
+		k.name, k.on, k.bright = r.root, !s.closed[r.root], r.root == s.root()
+		k.text = headLabel(st) + moves(st)
 
+	case rowSection:
+		k.name, k.text, k.on, k.bright = r.title, r.text, !s.closed[sectionKey(r.root, r.title)], !r.still()
+		if k.hover && k.bright {
+			acts = s.actSegs(m, *r, k.w)
+		}
+
+	case rowDir:
+		k.name, k.text = r.path, r.text
+		k.on = !s.isClosed(r)
+
+		if k.hover {
+			acts = s.actSegs(m, *r, k.w)
+		}
+
+	case rowFile:
+		k.name, k.letter, k.xy = r.entry.Path, r.entry.Letter, r.entry.XY
+		if len(m.probDeco) > 0 {
+			k.pc, k.pn = m.probDecoFor(filepath.Join(r.root, r.entry.Path))
+		}
+
+		if k.hover {
+			acts = s.actSegs(m, *r, k.w)
+		}
+	}
+
+	if acts != nil {
+		return m.drawScmRow(k, acts)
+	}
+
+	return s.drawn.get(k, func() string { return m.drawScmRow(k, nil) })
+}
+
+// isClosed reports folder row r folded.
+func (s *scmView) isClosed(r *scmRow) bool {
+	var buf [256]byte // long enough for most keys: this is asked of every row on each frame
+
+	key := append(append(append(append(append(buf[:0], r.root...), '|'), r.title...), '/'), r.path...)
+
+	return s.closed[string(key)]
+}
+
+// drawScmRow draws a row of Changes from k, acts in place of what stands at
+// its end.
+func (m *Model) drawScmRow(k scmKey, acts []seg) string {
+	bg, base := m.rowColors(viewGit, k.selected, k.hover)
+	end := func(segs ...seg) []seg {
+		if acts != nil {
+			return acts
+		}
+
+		return segs
+	}
+	lead := appendGuides(append(make([]seg, 0, 8), sg(" ", plain)), k.depth, k.lit)
+
+	var out string
+
+	switch k.kind {
+	case rowGap:
+		out = blank(k.w)
+		if k.bright { // a line under the message, as one closes the tabs
+			out = fg(pal.panelBorder).Render(strings.Repeat(frameLine, k.w))
+		}
+
+	case rowNote:
+		out = row(k.w, 0, []seg{sg(" No changes", dim)})
+	case rowRepo:
 		name := base.Bold(true)
-		if r.root != s.root() {
+		if !k.bright {
 			name = name.Foreground(pal.descFg)
 		}
 
-		return row(w, bg, []seg{foldSeg(!s.closed[r.root], hovered), sg(filepath.Base(r.root), name)},
-			sg(" "+icBranch.s()+" "+headLabel(st)+moves(st)+" ", dim))
+		out = row(k.w, bg, []seg{foldSeg(k.on, k.hover), sg(filepath.Base(k.name), name)}, sg(" "+icBranch.s()+" "+k.text+" ", dim))
 
 	case rowSection:
-		if r.still() {
-			return row(w, 0, []seg{sg(" "+r.title, dim)}, sg("0 ", dim))
+		if !k.bright {
+			out = row(k.w, 0, []seg{sg(" "+k.name, dim)}, sg("0 ", dim))
+			break
 		}
 
-		open := !s.closed[sectionKey(r.root, r.title)]
-
-		return row(w, bg, []seg{foldSeg(open, hovered), sg(r.title, base.Bold(true))}, s.endSegs(m, r, w, hovered, sg(r.text+" ", dim))...)
+		out = row(k.w, bg, []seg{foldSeg(k.on, k.hover), sg(k.name, base.Bold(true))}, end(sg(k.text+" ", dim))...)
 
 	case rowDir:
-		open := !s.closed[sectionKey(r.root, r.title)+"/"+r.path]
-
-		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.path), true, open), sg(r.text, base)), s.endSegs(m, r, w, hovered)...)
+		out = row(k.w, bg, append(lead, sg(chevron(k.on), dim), iconSeg(path.Base(k.name), true, k.on), sg(k.text, base)), end()...)
 
 	case rowFile:
-		name, c := path.Base(r.entry.Path), statusColor(r.entry.Letter)
+		name, c := path.Base(k.name), statusColor(k.letter)
 		nameSt := base // only the letter carries the status colour, as in VS Code
 
-		switch r.entry.XY {
+		switch k.xy {
 		case "", "UU", "AA", "AU", "UA":
-			if r.entry.Letter == 'D' {
+			if k.letter == 'D' {
 				nameSt = nameSt.Strikethrough(true)
 			}
 
@@ -947,17 +1087,20 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 		var right []seg
 
-		if pc, pn := m.probDecoFor(filepath.Join(r.root, r.entry.Path)); pc != 0 && pn != "" { // its problems, as Files shows them
-			nameSt = nameSt.Foreground(pc)
-			right = append(right, sg(" "+pn, base.Foreground(pc)))
+		if k.pc != 0 && k.pn != "" { // its problems, as Files shows them
+			nameSt = nameSt.Foreground(k.pc)
+			right = append(right, sg(" "+k.pn, base.Foreground(k.pc)))
 		}
 
-		right = append(right, sg(" "+string(r.entry.Letter)+" ", base.Foreground(c)))
-
-		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt)), s.endSegs(m, r, w, hovered, right...)...) // a chevron's cells, blank
+		right = append(right, sg(" "+string(k.letter)+" ", base.Foreground(c)))
+		out = row(k.w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt)), end(right...)...) // a chevron's cells, blank
 	}
 
-	return ""
+	if k.tail {
+		out += " "
+	}
+
+	return out
 }
 
 // Changes' buttons, in the text font's own signs so that they match.
@@ -968,16 +1111,12 @@ var (
 	icUnstage = glyph{"", "−", "−"}
 )
 
-// endSegs is the end of row r, w cells wide: what stands there, or under the
-// mouse the row's buttons, the one under the pointer raised.
-func (s *scmView) endSegs(m *Model, r scmRow, w int, hovered bool, end ...seg) []seg {
-	if !hovered {
-		return end
-	}
-
+// actSegs are the buttons of row r, w cells wide and under the mouse, the one
+// under the pointer raised; nil without any.
+func (s *scmView) actSegs(m *Model, r scmRow, w int) []seg {
 	s.acts, s.actsRow = s.buttons(r, w), r
 	if len(s.acts) == 0 {
-		return end
+		return nil
 	}
 
 	over, ok := hit(s.acts, m.mouseX-m.viewRect(viewGit).x)
@@ -1105,35 +1244,113 @@ const msgText = 2
 
 // messageRow is line of a repository's message box, a field on the input's
 // background one column in from the panel's sides.
-func (s *scmView) messageRow(m *Model, root string, line, w int) string {
-	field := w - 2*msgText
+func (s *scmView) messageRow(m *Model, root string, line int, k scmKey) string {
+	field := k.w - 2*msgText
 	if field < 1 {
-		return blank(w)
+		return blank(k.w)
 	}
 
-	var text string
+	hint := commitPlaceholder(s.status[root], field)
 
-	st, draft := s.status[root], m.st.Drafts[root]
-
-	switch box := plain.Background(pal.inputBg); {
-	case root == s.root():
-		s.styleInput(lookDark)
-		s.input.Placeholder = commitPlaceholder(st, field)
-		s.input.SetWidth(field)
-
-		if lines := strings.Split(s.input.View(), "\n"); line < len(lines) {
-			text = ansi.Truncate(realCaret(lines[line]), field, "")
+	if root == s.root() {
+		rows := s.messageRows(hint, k.w)
+		if line < len(rows) {
+			return rows[line]
 		}
 
-	case draft != "":
-		first, _, more := strings.Cut(draft, "\n")
-		text = box.Render(ansi.Truncate(first+ifElse(more, " …", ""), field, "…"))
-
-	default:
-		text = dim.Background(pal.inputBg).Render(commitPlaceholder(st, field))
+		return inBox("", field)
 	}
 
+	k = scmKey{kind: rowMsg, name: m.st.Drafts[root], text: hint, w: k.w, gen: k.gen}
+
+	return s.drawn.get(k, func() string {
+		box := plain.Background(pal.inputBg)
+		if k.name == "" {
+			return inBox(dim.Background(pal.inputBg).Render(hint), field)
+		}
+
+		first, _, more := strings.Cut(k.name, "\n")
+
+		return inBox(box.Render(ansi.Truncate(first+ifElse(more, " …", ""), field, "…")), field)
+	})
+}
+
+// inBox puts text on the message box's background, field cells wide.
+func inBox(text string, field int) string {
 	return " " + underBg(" "+text+blank(field-ansi.StringWidth(text))+" ", pal.inputBg) + " "
+}
+
+// drawnMessage is the active message box as drawn last, a row a line.
+type drawnMessage struct {
+	key  messageKey
+	rows []string
+}
+
+// messageKey is all that the message box is drawn from.
+type messageKey struct {
+	value, hint           string
+	line, col, top        int // the caret, and the first line in view
+	width, height, w, gen int
+	focused, selected     bool
+	from, to              textarea.Position
+}
+
+func (s *scmView) messageKey(hint string, w int) messageKey {
+	in := &s.input
+	k := messageKey{
+		value: in.Value(), hint: hint, line: in.Line(), col: in.Column(), top: in.ScrollYOffset(),
+		width: in.Width(), height: in.Height(), w: w, gen: lookGen, focused: in.Focused(),
+	}
+	k.from, k.to, k.selected = in.Selection()
+
+	return k
+}
+
+// messageRows are the active message box's rows, hint in it while it is empty.
+func (s *scmView) messageRows(hint string, w int) []string {
+	k := s.messageKey(hint, w)
+	if s.box.rows != nil && s.box.key == k {
+		return s.box.rows
+	}
+
+	if s.styled != lookGen {
+		s.styled = lookGen
+		s.styleInput(lookDark)
+	}
+
+	field := w - 2*msgText
+
+	if k.value == "" { // the hint alone, which bubbles wraps and styles cell by cell
+		s.input.SetWidth(field)
+		k = s.messageKey(hint, w)
+		s.box = drawnMessage{k, []string{inBox(ifElse(k.focused, caretMark, "")+dim.Background(pal.inputBg).Render(hint), field)}}
+
+		return s.box.rows
+	}
+
+	var view string
+
+	for range 3 { // a text of more lines than fit, set whole, scrolls to its caret only once View has laid it out
+		s.input.SetWidth(field)
+
+		at := s.messageKey(hint, w)
+		if view != "" && at == k {
+			break
+		}
+
+		k = at
+		if view = s.input.View(); k.height < maxMsgLines {
+			break
+		}
+	}
+
+	s.box = drawnMessage{k, strings.Split(view, "\n")}
+
+	for i, l := range s.box.rows {
+		s.box.rows[i] = inBox(ansi.Truncate(realCaret(l), field, ""), field)
+	}
+
+	return s.box.rows
 }
 
 // commitItems are the ways to commit.
@@ -1179,8 +1396,8 @@ func (s *scmView) commitButton(root string) commitButton {
 
 // commitRow draws root's button, as wide as the message box over it and like
 // it one row; muted with nothing to do, or in a repository not the active one.
-func (s *scmView) commitRow(m *Model, root string, w int, hovered bool) string {
-	b, n := s.commitButton(root), w-2
+func (s *scmView) commitRow(m *Model, b commitButton, root string, w int, hovered bool) string {
+	n := w - 2
 	if n < 1 {
 		return blank(w)
 	}

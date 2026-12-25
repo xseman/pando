@@ -281,7 +281,7 @@ func (pk *peek) view(m *Model, w, h int) []string {
 	level := func(i int) int { return ifElse(pk.rows[i].loc >= 0, 1, 0) } // a hit under its file
 	ag := activeGuide(len(pk.rows), pk.l.sel, level)
 	right := pk.l.render(rw, body, len(pk.rows), func(i, rww int) string {
-		return pk.renderRow(m, i, rww, i == hover, ag.at(i, level(i)))
+		return pk.renderRow(m, i, rww, i == hover, appendGuides(nil, level(i), ag.level(i)))
 	})
 
 	var out []string

@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/lsp"
 )
 
@@ -210,6 +211,91 @@ func TestFrameMemosExplorer(t *testing.T) {
 		if want := m.View().Content; got != want {
 			t.Fatalf("step %d (%s): a kept row differs from one drawn anew", i, op)
 		}
+	}
+}
+
+// TestFrameMemosLists is TestFrameMemos on Changes, Search and the folder
+// picker.
+func TestFrameMemosLists(t *testing.T) {
+	entries := func(rng *rand.Rand) (out []git.Entry) {
+		for i := range 40 {
+			if rng.IntN(3) > 0 {
+				out = append(out, git.Entry{Path: fmt.Sprintf("d%d/s%d/f%d.go", i/10, i/5, i), Letter: "MADU"[rng.IntN(4)]})
+			}
+		}
+
+		return out
+	}
+
+	for _, c := range []struct {
+		name string
+		open func(m *Model)
+		keys []string
+		data func(m *Model, rng *rand.Rand)
+	}{
+		{"changes", func(m *Model) { press(m, "ctrl+shift+g") }, []string{"c", "a", "alt+enter", "esc", "esc", "left", "right", "}"}, func(m *Model, rng *rand.Rand) {
+			msg := gitMsg{ws: m.ws, repos: []string{m.ws, filepath.Join(m.ws, "src")}, status: map[string]git.Status{}}
+			for _, r := range msg.repos {
+				msg.status[r] = git.Status{Branch: "main", Staged: entries(rng), Changes: entries(rng)}
+			}
+
+			m.Update(msg)
+		}},
+		{"search", func(m *Model) { press(m, "ctrl+shift+f") }, []string{"a", "esc", "t", "left", "right", "ctrl+i", "alt+c", "tab"}, func(m *Model, rng *rand.Rand) {
+			m.sr.query.SetValue("handler")
+			m.Update(searchMsg{gen: m.sr.gen, files: foundIn(10 * rng.IntN(30)), partial: rng.IntN(2) == 0})
+		}},
+		{"picker", func(m *Model) {
+			for i := range 30 {
+				mustMkdir(t, filepath.Join(m.ws, fmt.Sprint("d", i)))
+			}
+
+			m.modal = newDirPicker(m, "Open Folder", "Open", m.ws, func(*Model, string) tea.Cmd { return nil })
+		}, []string{"d", "1", "/", "backspace", "tab", "left", "right"}, func(m *Model, rng *rand.Rand) {
+			mustMkdir(t, filepath.Join(m.ws, fmt.Sprint("e", rng.IntN(100))))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := testModelSized(t, 120, 40)
+			rng := rand.New(rand.NewPCG(6, 1))
+
+			keys := append([]string{"down", "down", "up", "pgdown", "pgup", "home", "end"}, c.keys...)
+
+			c.open(m)
+
+			for i := range 500 {
+				var op string
+
+				switch r := rng.IntN(10); {
+				case r < 6:
+					if op = keys[rng.IntN(len(keys))]; c.name == "picker" || m.modal == nil {
+						press(m, op)
+					}
+
+				case r < 8:
+					x, y := rng.IntN(m.sideRect().w), rng.IntN(m.h)
+					op = fmt.Sprintf("move %d,%d", x, y)
+					m.Update(tea.MouseMotionMsg{X: x, Y: y})
+
+				case r < 9:
+					op = "wheel"
+
+					m.Update(tea.MouseWheelMsg{X: 5, Y: 15, Button: []tea.MouseButton{tea.MouseWheelDown, tea.MouseWheelUp}[rng.IntN(2)]})
+
+				default:
+					op = "data"
+
+					c.data(m, rng)
+				}
+
+				got := m.View().Content
+				dropMemos(m)
+
+				if want := m.View().Content; got != want {
+					t.Fatalf("step %d (%s): a kept row differs from one drawn anew", i, op)
+				}
+			}
+		})
 	}
 }
 

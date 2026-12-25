@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"image/color"
-	"maps"
 	"math"
 	"math/bits"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -690,24 +688,13 @@ func activeGuide(n, sel int, depth func(int) int) guides {
 	return guides{act, end, lit}
 }
 
-// at is row i's indent guides, depth of them: a │ under each of its
-// ancestors' chevrons in the whitespace color, the active one in
-// indent_guide's.
-func (g guides) at(i, depth int) []seg {
-	rule := func(n int) seg { return sg(strings.Repeat("│ ", n), fg(pal.whitespace)) }
-	if i <= g.act || i > g.end {
-		return []seg{rule(depth)}
-	}
-
-	return []seg{rule(g.lit), sg("│ ", fg(pal.indentGuide)), rule(depth - g.lit - 1)}
-}
-
 // list is a windowed selection: the wheel scrolls the view only, keys move
 // the selection and snap the view to it. sel -1 = nothing selected yet.
 // bar is the mouse on its scrollbar, which draws the slider held or hovered.
 type list struct {
 	sel, top int
 	bar      barState
+	barred   kept[[2]string] // the rows with their cell of the scrollbar, as last drawn
 }
 
 func (l *list) clamp(n, h int) {
@@ -784,7 +771,7 @@ func (l *list) renderBar(w, h, n, skip int, rowFn func(i, w int) string) []strin
 		}
 
 		if bar && y >= skip {
-			line += cells[y-skip]
+			line = l.barred.row(y-skip, [2]string{line, cells[y-skip]}, func(k [2]string) string { return k[0] + k[1] })
 		}
 
 		out[y] = line
@@ -1274,56 +1261,6 @@ func (s barState) slider(b vbar) ink {
 	}
 
 	return pal.sliderBg
-}
-
-// ptree groups slash-separated relative paths by directory.
-type ptree struct {
-	dirs  map[string]*ptree
-	files []string // full relative paths of the files directly in this directory
-}
-
-func buildTree(paths []string) *ptree {
-	root := &ptree{}
-	for _, p := range paths {
-		t := root
-
-		parts := strings.Split(p, "/")
-		for _, d := range parts[:len(parts)-1] {
-			if t.dirs == nil {
-				t.dirs = map[string]*ptree{}
-			}
-
-			if t.dirs[d] == nil {
-				t.dirs[d] = &ptree{}
-			}
-
-			t = t.dirs[d]
-		}
-
-		t.files = append(t.files, p)
-	}
-
-	return root
-}
-
-// byLowerBase orders paths by base name, case-insensitively.
-func byLowerBase(a, b string) int {
-	return strings.Compare(strings.ToLower(filepath.Base(a)), strings.ToLower(filepath.Base(b)))
-}
-
-func (t *ptree) dirNames() []string {
-	names := slices.Collect(maps.Keys(t.dirs))
-	slices.SortFunc(names, byLowerBase)
-
-	return names
-}
-
-// sortedFiles orders the directory's files by base name.
-func (t *ptree) sortedFiles() []string {
-	files := slices.Clone(t.files)
-	slices.SortFunc(files, byLowerBase)
-
-	return files
 }
 
 // filterLead stands before the text of a panel's filter: the key that opens it.

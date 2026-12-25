@@ -31,8 +31,15 @@ type explorer struct {
 	root     string
 	expanded map[string]bool
 	nodes    []exNode
-	l        list
-	deco     map[string]byte
+	tree     outline // nodes by their parents
+	// open and found are what nodes were last made from: the unfolded folders
+	// in tree order, or what the filter found. A rebuild that comes to the same
+	// leaves nodes alone.
+	open  []*folder
+	found *fileFilter
+	read  map[string]*folder // open by path
+	l     list
+	deco  map[string]byte
 	// clip is what Cut or Copy took for Paste, VS Code's explorer clipboard:
 	// pando's own, not the system's, and kept across workspaces.
 	clip []string
@@ -48,7 +55,6 @@ type explorer struct {
 	// tick off the UI loop (relist); gen counts the changes made here that
 	// drop it, so a relist begun before one is not taken.
 	remote  map[string][]proto.DirEntry
-	walked  []string // the host folders the last rebuild drew
 	gen     int
 	listing bool // a relist is under way
 }
@@ -66,6 +72,27 @@ type exRow struct {
 	rw, gen           int // the row's width; lookGen, the palette and icons
 }
 
+// folder is what an unfolded folder shows: its folders first, then its files.
+type folder struct {
+	path   string
+	nodes  []exNode
+	dirs   int       // the first of nodes that are folders
+	mod    time.Time // settled
+	hidden bool      // read with the hidden files
+}
+
+// fileFilter is what a filter found in the index: the files whose name
+// matches, or whose path does when the query has a slash.
+type fileFilter struct {
+	q      string
+	files  []string // the index
+	hidden bool
+	paths  []string
+	next   int         // the index is searched up to here
+	nodes  []exNode    // paths under their directories, once shown
+	wider  *fileFilter // what a shorter query found, for the letter taken back
+}
+
 // ponytail: filter matches stop here; a narrower query shows the rest.
 const maxFilterMatches = 2000
 
@@ -74,55 +101,149 @@ func (e *explorer) setRoot(m *Model, root string) {
 	e.rebuild(m)
 }
 
-// rebuild re-reads every expanded directory, keeping the selection by path.
-// With a Ctrl+F query it shows the matching files of the whole workspace
-// under their directories instead.
+// rebuild reads every expanded directory that changed, keeping the selection
+// by path. With a Ctrl+F query it shows the matching files of the whole
+// workspace under their directories instead.
 func (e *explorer) rebuild(m *Model) {
-	selPath := ""
-	if e.l.sel >= 0 && e.l.sel < len(e.nodes) {
-		selPath = e.nodes[e.l.sel].path
-	}
-
-	e.nodes, e.walked = e.nodes[:0], e.walked[:0]
+	var (
+		open []*folder
+		hits *fileFilter
+	)
 
 	switch q := m.query(viewFiles); {
 	case !m.viewOn(viewFiles): // no tree to read the folders for
 	case q != "":
-		e.filtered(m, q)
+		hits = e.filtered(m, q)
 	default:
-		e.walk(m, e.root, 0)
+		open = e.unfold(m, make([]*folder, 0, len(e.open)+1), e.root, 0)
 	}
 
-	if selPath != "" {
-		e.l.sel = -1
-		for i, n := range e.nodes {
-			if n.path == selPath {
-				e.l.sel = i
-			}
-		}
+	if hits != e.found || !slices.Equal(open, e.open) {
+		e.open, e.found = open, hits
+		e.relay()
 	}
 
 	e.l.clamp(len(e.nodes), m.bodyH(viewFiles))
 }
 
-func (e *explorer) walk(m *Model, dir string, depth int) {
-	var nodes []exNode
-	if host, _ := proto.SplitHost(dir); host != "" {
-		nodes = e.hostNodes(m, dir, depth)
-	} else {
-		nodes = localNodes(m, dir, depth)
+// relay lays nodes out anew from open or found.
+func (e *explorer) relay() {
+	selPath := ""
+	if n := e.selected(); n != nil {
+		selPath = n.path
 	}
 
-	slices.SortFunc(nodes, func(a, b exNode) int {
-		return cmp.Or(b2i(b.dir)-b2i(a.dir), strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)))
-	})
+	e.nodes = e.nodes[:0]
+	e.read = make(map[string]*folder, len(e.open))
 
-	for _, n := range nodes {
-		e.nodes = append(e.nodes, n)
-		if n.dir && e.expanded[n.path] {
-			e.walk(m, n.path, depth+1)
+	switch {
+	case e.found != nil:
+		if e.found.nodes == nil {
+			e.found.lay(e.root)
+		}
+
+		e.nodes = append(e.nodes, e.found.nodes...)
+
+	case len(e.open) > 0:
+		e.lay(e.open)
+	}
+
+	e.tree = outlineOf(e.tree, len(e.nodes), e.depth)
+
+	if selPath != "" {
+		e.l.sel = slices.IndexFunc(e.nodes, func(n exNode) bool { return n.path == selPath })
+	}
+}
+
+// depth is how deep row i is in the tree.
+func (e *explorer) depth(i int) int { return e.nodes[i].depth }
+
+// unfold appends folder dir and the unfolded ones in it to open, in the order
+// the tree shows them.
+func (e *explorer) unfold(m *Model, open []*folder, dir string, depth int) []*folder {
+	f := e.folder(m, dir, depth)
+	open = append(open, f)
+
+	for _, n := range f.nodes[:f.dirs] {
+		if e.expanded[n.path] {
+			open = e.unfold(m, open, n.path, depth+1)
 		}
 	}
+
+	return open
+}
+
+// lay appends the rows of the first of open, the folders unfolded in it under
+// their own, and is the ones left.
+func (e *explorer) lay(open []*folder) []*folder {
+	f, open := open[0], open[1:]
+	e.read[f.path] = f
+	from := 0
+
+	for i, n := range f.nodes[:f.dirs] {
+		if e.expanded[n.path] {
+			e.nodes = append(e.nodes, f.nodes[from:i+1]...)
+			from = i + 1
+			open = e.lay(open)
+		}
+	}
+
+	e.nodes = append(e.nodes, f.nodes[from:]...)
+
+	return open
+}
+
+// modGrain is how coarse a file system may keep a folder's time.
+const modGrain = 2 * time.Second
+
+// settled is mod, the time of a folder read at now, if what is in the folder
+// stays as it was as long as the time does; else zero: one changed that
+// recently may change again without another time.
+func settled(mod, now time.Time) time.Time {
+	if now.Sub(mod) <= modGrain {
+		return time.Time{}
+	}
+
+	return mod
+}
+
+// folder is what folder dir shows, the one shown now unless it changed.
+func (e *explorer) folder(m *Model, dir string, depth int) *folder {
+	was := e.read[dir]
+	f := &folder{path: dir, hidden: m.st.Settings.Hidden}
+
+	if host, _ := proto.SplitHost(dir); host != "" {
+		f.nodes = e.hostNodes(m, dir, depth)
+	} else {
+		now := time.Now()
+
+		st, err := os.Stat(dir)
+		if err == nil && was != nil && was.hidden == f.hidden && !was.mod.IsZero() && was.mod.Equal(st.ModTime()) {
+			return was
+		}
+
+		var links bool // to a folder or a file, which may change on its own
+
+		f.nodes, links = localNodes(m, dir, depth)
+		if err == nil && !links {
+			f.mod = settled(st.ModTime(), now)
+		}
+	}
+
+	slices.SortFunc(f.nodes, func(a, b exNode) int {
+		return cmp.Or(b2i(b.dir)-b2i(a.dir), compareFold(a.name, b.name))
+	})
+
+	if was != nil && slices.Equal(was.nodes, f.nodes) {
+		was.mod, was.hidden = f.mod, f.hidden
+		return was
+	}
+
+	for f.dirs < len(f.nodes) && f.nodes[f.dirs].dir {
+		f.dirs++
+	}
+
+	return f
 }
 
 // hostWait is how long a host's folder is waited for before Files
@@ -134,8 +255,6 @@ const hostWait = 3 * time.Second
 // shortcut: the read holds the frame for a round trip to the host, hostWait
 // at most; a folder that took longer shows empty until the next relist.
 func (e *explorer) hostNodes(m *Model, dir string, depth int) []exNode {
-	e.walked = append(e.walked, dir)
-
 	ents, ok := e.remote[dir]
 	if !ok {
 		if err := callHost(dir, "fs.list", map[string]string{"path": dir}, &ents); err != nil {
@@ -162,9 +281,9 @@ func (e *explorer) hostNodes(m *Model, dir string, depth int) []exNode {
 }
 
 // forget drops what a host's folders were read as: a change made here
-// shows at once, not at the next relist.
+// shows at once, not at the next relist. Local ones are read again as well.
 func (e *explorer) forget() {
-	e.remote = nil
+	e.remote, e.read = nil, nil
 	e.gen++
 }
 
@@ -172,7 +291,13 @@ func (e *explorer) forget() {
 // files open, off the UI loop: what an agent there changes shows as a
 // change here does, within a tick.
 func (e *explorer) relist(m *Model) tea.Cmd {
-	dirs := slices.Clone(e.walked)
+	var dirs []string
+
+	if host, _ := proto.SplitHost(e.root); host != "" {
+		for _, f := range e.open {
+			dirs = append(dirs, f.path)
+		}
+	}
 
 	m.eachGroup(func() {
 		if m.pv.kind == pvFile && onHost(m.pv.path) {
@@ -244,11 +369,12 @@ func (e *explorer) reread(m *Model) tea.Cmd {
 	return m.refreshGit()
 }
 
-// localNodes are folder dir's files and folders on this machine.
-func localNodes(m *Model, dir string, depth int) []exNode {
+// localNodes are folder dir's files and folders on this machine; links reports
+// symbolic links among them.
+func localNodes(m *Model, dir string, depth int) (nodes []exNode, links bool) {
 	ents, _ := os.ReadDir(dir)
 
-	nodes := make([]exNode, 0, len(ents))
+	nodes = make([]exNode, 0, len(ents))
 	for _, ent := range ents {
 		name := ent.Name()
 		if name == ".git" || (!m.st.Settings.Hidden && strings.HasPrefix(name, ".")) {
@@ -259,6 +385,8 @@ func localNodes(m *Model, dir string, depth int) []exNode {
 
 		isDir := ent.IsDir()
 		if ent.Type()&os.ModeSymlink != 0 {
+			links = true
+
 			if st, err := os.Stat(p); err == nil {
 				isDir = st.IsDir()
 			}
@@ -267,51 +395,105 @@ func localNodes(m *Model, dir string, depth int) []exNode {
 		nodes = append(nodes, exNode{path: p, name: name, depth: depth, dir: isDir})
 	}
 
-	return nodes
+	return nodes, links
 }
 
-// filtered lists index files whose name matches q (the whole path when q
-// contains a slash), with their directories.
-func (e *explorer) filtered(m *Model, q string) {
+// filtered are the index files whose name matches q (the whole path when q
+// contains a slash), nil while the index is still loading.
+func (e *explorer) filtered(m *Model, q string) *fileFilter {
 	if m.index.ws != e.root {
-		return // the index is still loading
+		return nil
 	}
 
-	byPath := strings.Contains(q, "/")
+	f := &fileFilter{q: q, files: m.index.files, hidden: m.st.Settings.Hidden}
+	from := e.found
 
-	var paths []string
+	for from != nil && !from.narrows(f) {
+		from = from.wider
+	}
 
-	for _, f := range m.index.files {
-		if !m.st.Settings.Hidden && (strings.HasPrefix(f, ".") || strings.Contains(f, "/.")) {
+	if from != nil {
+		if from.q == q {
+			return from
+		}
+
+		f.wider, f.next = from, from.next
+		f.take(from.paths)
+	}
+
+	f.next += f.take(f.files[f.next:])
+
+	return f
+}
+
+// narrows reports that o finds nothing in the same index that f does not.
+func (f *fileFilter) narrows(o *fileFilter) bool {
+	return sameSlice(f.files, o.files) && f.hidden == o.hidden &&
+		(f.q == o.q || strings.HasPrefix(o.q, f.q) && strings.Trim(f.q, fuzzySeps) != "" && // separators alone match themselves
+			strings.Contains(f.q, "/") == strings.Contains(o.q, "/"))
+}
+
+// take adds what matches of files until there are maxFilterMatches, and is how
+// many of them it looked at.
+func (f *fileFilter) take(files []string) int {
+	byPath := strings.Contains(f.q, "/")
+
+	for i, p := range files {
+		if len(f.paths) == maxFilterMatches {
+			return i
+		}
+
+		if !f.hidden && (strings.HasPrefix(p, ".") || strings.Contains(p, "/.")) {
 			continue
 		}
 
-		target := f
-		if !byPath {
-			target = filepath.Base(f)
-		}
-
-		if fuzzy(q, target) >= 0 {
-			if paths = append(paths, f); len(paths) == maxFilterMatches {
-				break
-			}
+		if fuzzy(f.q, ifElse(byPath, p, filepath.Base(p))) >= 0 {
+			f.paths = append(f.paths, p)
 		}
 	}
 
-	var walk func(t *ptree, dir string, depth int)
+	return len(files)
+}
 
-	walk = func(t *ptree, dir string, depth int) {
-		for _, name := range t.dirNames() {
-			p := filepath.Join(dir, name)
-			e.nodes = append(e.nodes, exNode{path: p, name: name, depth: depth, dir: true})
-			walk(t.dirs[name], p, depth+1)
+// lay makes nodes of the paths found in folder root.
+func (f *fileFilter) lay(root string) {
+	files, root := f.paths, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator)
+
+	size := 0
+	for _, p := range files {
+		size += len(root) + len(p)
+	}
+
+	var b strings.Builder // the paths' text, in one piece
+
+	b.Grow(size)
+
+	for _, p := range files {
+		b.WriteString(root)
+		b.WriteString(p)
+	}
+
+	text := filepath.FromSlash(b.String())
+
+	paths := make([]string, len(files))
+	for i, p := range files {
+		paths[i], text = text[:len(root)+len(p)], text[len(root)+len(p):]
+	}
+
+	var walk func(t *ptree, depth int)
+
+	walk = func(t *ptree, depth int) {
+		for _, d := range t.dirs {
+			path := paths[d.first()][:len(root)+len(d.path)]
+			f.nodes = append(f.nodes, exNode{path: path, name: t.name(d.path), depth: depth, dir: true})
+			walk(d, depth+1)
 		}
 
-		for _, f := range t.sortedFiles() {
-			e.nodes = append(e.nodes, exNode{path: filepath.Join(e.root, f), name: filepath.Base(f), depth: depth})
+		for _, i := range t.files {
+			f.nodes = append(f.nodes, exNode{path: paths[i], name: t.name(files[i]), depth: depth})
 		}
 	}
-	walk(buildTree(paths), e.root, 0)
+	walk(buildTree(len(files), func(i int) string { return files[i] }), 0)
 }
 
 func (e *explorer) selected() *exNode {
@@ -473,13 +655,9 @@ func (e *explorer) sticky(h int) int {
 		return -1
 	}
 
-	for i := top; i >= 0; i-- {
-		if e.nodes[i].depth < e.nodes[top+1].depth {
-			return ifElse(i < top, i, -1)
-		}
-	}
+	up := int(e.tree[top+1])
 
-	return -1
+	return ifElse(up < top, up, -1)
 }
 
 // snap scrolls the selection into view, not under the sticky folder either.
@@ -496,13 +674,13 @@ func (e *explorer) lines(m *Model, w, h int) []string {
 	filtering := m.query(viewFiles) != ""
 	hover := m.hoverRow(viewFiles)
 	e.l.bar = m.barState("list:files")
-	ag := activeGuide(len(e.nodes), e.l.sel, func(i int) int { return e.nodes[i].depth })
 	focused := m.focused(viewFiles)
 
 	e.l.clamp(len(e.nodes), h)
 	e.rows.frame()
 
 	top, stick := e.l.top, e.sticky(h)
+	ag := e.tree.guide(e.l.sel, top, h, e.depth)
 
 	return e.l.render(w, h, len(e.nodes), func(i, rw int) string {
 		y := i - top
@@ -513,14 +691,10 @@ func (e *explorer) lines(m *Model, w, h int) []string {
 		n := e.nodes[i]
 		k := exRow{
 			n: n, open: filtering || e.expanded[n.path], faded: e.cut && slices.Contains(e.clip, n.path), letter: e.deco[n.path],
-			sel: e.marked[n.path] || i == e.l.sel && len(e.marked) == 0, hover: y == hover, lit: -1, rw: rw, gen: lookGen,
+			sel: e.marked[n.path] || i == e.l.sel && len(e.marked) == 0, hover: y == hover, lit: ag.level(i), rw: rw, gen: lookGen,
 		}
 		k.focus = k.sel && focused // a selected row's color: every marked row's, not the cursor's alone
 		k.pc, k.pn = m.probDecoFor(n.path)
-
-		if i > ag.act && i <= ag.end {
-			k.lit = ag.lit
-		}
 
 		return e.rows.get(k, func() string { return m.drawExRow(k) })
 	})
@@ -564,16 +738,12 @@ func (m *Model) drawExRow(k exRow) string {
 
 	// VS Code's indent guides, one under each open folder's chevron, the
 	// active one lit.
-	var g guides // the row off the active guide's run
-	if k.lit >= 0 {
-		g = guides{act: -1, lit: k.lit}
-	}
-
 	if right != nil { // a cut name stays clear of the letter
 		right = append([]seg{sg(" ", plain)}, right...)
 	}
 
-	left := append(append([]seg{sg(" ", dim)}, g.at(0, n.depth)...), sg(chev, dim), iconSeg(n.name, n.dir, k.open), sg(n.name, name))
+	left := appendGuides(append(make([]seg, 0, 8), sg(" ", dim)), n.depth, k.lit)
+	left = append(left, sg(chev, dim), iconSeg(n.name, n.dir, k.open), sg(n.name, name))
 
 	return row(k.rw, bg, left, right...)
 }
@@ -671,13 +841,9 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 
-		for i := e.l.sel - 1; i >= 0; i-- {
-			if e.nodes[i].depth < n.depth {
-				e.l.sel = i
-				e.snap(m)
-
-				break
-			}
+		if up := int(e.tree[e.l.sel]); up >= 0 {
+			e.l.sel = up
+			e.snap(m)
 		}
 
 	case "r":

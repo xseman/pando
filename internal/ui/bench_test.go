@@ -305,6 +305,15 @@ func TestAllocBudgets(t *testing.T) {
 	press(quick, "w", "i", "d")
 
 	next, under := scrolled(session.term.scr), scrolled(streamed.term.scr)
+	files, changes, results := filesModel(t, 5000)(), changesModel(t, 1, 5000)(), searchModel(t, false, 20000)()
+	downUp := func(m *Model) func() {
+		return func() {
+			press(m, "down")
+			_ = m.View()
+			press(m, "up")
+			_ = m.View()
+		}
+	}
 
 	a, x := held.area(), 0
 
@@ -347,6 +356,9 @@ func TestAllocBudgets(t *testing.T) {
 		{"a session streaming under quick open", 220, func() {
 			stream(streamed, "s1", under())
 		}},
+		{"down and up in 5000 files", 690, downUp(files)},
+		{"down and up in 5000 changes", 210, downUp(changes)},
+		{"down and up in 20 000 search hits", 370, downUp(results)},
 		{"a tab dragged", 25, func() {
 			x = (x + 7) % (a.w - 10)
 			held.Update(tea.MouseMotionMsg{X: a.x + 5 + x, Y: a.y + a.h/2, Button: tea.MouseLeft})

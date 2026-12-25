@@ -211,8 +211,8 @@ func parseColor(s string) (ink, bool) {
 }
 
 // lookGen counts the looks applied that differ from the one before: what was
-// drawn in an older one is drawn again.
-var lookGen int
+// drawn in an older one is drawn again. From 1, as 0 is what was not drawn yet.
+var lookGen = 1
 
 // applyLook selects the palette, applies the config's [colors] overrides
 // (invalid ones are skipped; pando doctor lists the keys) and the icon set.

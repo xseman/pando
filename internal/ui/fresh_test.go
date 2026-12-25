@@ -56,6 +56,7 @@ func dropCaches(m *Model) []func() {
 		dropped(&m.dims), dropped(&m.halves),
 		dropped(&m.segBuf), dropped(&m.wires), dropped(&m.profileOn),
 		dropped(&m.ag.laid), dropped(&m.ag.drawn), dropped(&m.wsAt),
+		dropped(&m.scm.drawn), dropped(&m.scm.box), dropped(&m.sr.drawn), dropped(&m.sr.head), dropped(&m.sr.laid),
 	}
 
 	noteRaw, noteList := m.noteRaw, m.noteList

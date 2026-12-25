@@ -81,9 +81,29 @@ type searchView struct {
 	busy                    bool
 	gen                     int
 	cancel                  context.CancelFunc
-	closed                  map[string]bool
+	closed                  map[string]bool // changed through fold
+	laid                    laidHits
+	drawn                   memo[srKey, string] // the rows drawn in this frame and the last
+	head                    memo[srHead, string]
+	styled                  int // the lookGen the boxes have their styles from
 	l                       list
 	ws                      string // workspace the results belong to
+}
+
+// laidHits are the rows last laid out and what they were made from: the files,
+// which a batch of results replaces whole, and whether they were a tree.
+type laidHits struct {
+	files []searchFile
+	tree  bool
+	rows  []srRow
+	up    outline
+	count int  // the matches in all files
+	done  bool // what is folded is as it was, too
+}
+
+// of reports that l is made from files, as a tree or not.
+func (l *laidHits) of(files []searchFile, tree bool) bool {
+	return l.done && l.tree == tree && sameSlice(l.files, files)
 }
 
 func (s *searchView) init() {
@@ -171,77 +191,87 @@ func (s *searchView) clear() {
 func (s *searchView) headH() int { return 4 + 2*b2i(s.showDetails) }
 
 // rows lists the result rows: files with their matching lines,
-// or grouped under directories in tree mode.
+// or grouped under directories in tree mode. They are laid out once for the
+// files and what is folded.
 func (s *searchView) rows() []srRow {
-	if !s.tree {
-		var out []srRow
+	if s.laid.of(s.files, s.tree) {
+		return s.laid.rows
+	}
 
+	l := laidHits{files: s.files, tree: s.tree, rows: s.laid.rows[:0], done: true}
+
+	if s.tree {
+		s.layTree(&l)
+	} else {
 		for i := range s.files {
-			out = append(out, s.fileRows(i, 0)...)
+			s.layFile(&l, i, 0)
 		}
-
-		return out
 	}
 
-	byPath := make(map[string]int, len(s.files))
-
-	paths := make([]string, len(s.files))
-	for i, f := range s.files {
-		byPath[f.path], paths[i] = i, f.path
+	for i := range s.files {
+		l.count += s.files[i].count
 	}
 
+	l.up = outlineOf(s.laid.up, len(l.rows), func(i int) int { return l.rows[i].depth })
+	s.laid = l
+
+	return l.rows
+}
+
+// layTree lays the files out under their directories.
+func (s *searchView) layTree(l *laidHits) {
 	var (
-		out  []srRow
-		walk func(t *ptree, dir string, depth int)
+		count func(t *ptree) int
+		walk  func(t *ptree, depth int)
 	)
 
-	walk = func(t *ptree, dir string, depth int) {
-		for _, name := range t.dirNames() {
-			child, label, p := t.dirs[name], name, path.Join(dir, name)
-			for len(child.files) == 0 && len(child.dirs) == 1 { // compact single-child chains
-				for n, c := range child.dirs {
-					label, p, child = label+"/"+n, path.Join(p, n), c
-				}
-			}
+	count = func(t *ptree) int { // the matches under a directory
+		n := 0
+		for _, i := range t.files {
+			n += s.files[i].count
+		}
 
-			out = append(out, srRow{file: -1, line: -1, dir: p, label: label, depth: depth, count: s.dirCount(p)})
-			if !s.closed["dir:"+p] {
-				walk(child, p, depth+1)
+		for _, d := range t.dirs {
+			n += count(d)
+		}
+
+		return n
+	}
+
+	walk = func(t *ptree, depth int) {
+		for _, d := range t.dirs {
+			child := d.compact()
+			l.rows = append(l.rows, srRow{file: -1, line: -1, dir: child.path, label: t.name(child.path), depth: depth, count: count(child)})
+
+			if !s.closed["dir:"+child.path] {
+				walk(child, depth+1)
 			}
 		}
 
-		for _, f := range t.sortedFiles() {
-			out = append(out, s.fileRows(byPath[f], depth)...)
+		for _, i := range t.files {
+			s.layFile(l, i, depth)
 		}
 	}
-	walk(buildTree(paths), "", 0)
-
-	return out
+	walk(buildTree(len(s.files), func(i int) string { return s.files[i].path }), 0)
 }
 
-// fileRows is one file's header and, unless it is folded, its matching lines.
-func (s *searchView) fileRows(i, depth int) []srRow {
-	out := []srRow{{file: i, line: -1, depth: depth}}
-	if !s.closed[s.files[i].path] {
-		for j := range s.files[i].lines {
-			out = append(out, srRow{file: i, line: j, depth: depth + b2i(s.tree)}) // the tree's guide runs under its file
-		}
+// layFile lays out one file's header and, unless it is folded, its matching
+// lines.
+func (s *searchView) layFile(l *laidHits, i, depth int) {
+	l.rows = append(l.rows, srRow{file: i, line: -1, depth: depth})
+	if s.closed[s.files[i].path] {
+		return
 	}
 
-	return out
+	for j := range s.files[i].lines {
+		l.rows = append(l.rows, srRow{file: i, line: j, depth: depth + b2i(l.tree)}) // the tree's guide runs under its file
+	}
 }
 
-// dirCount is how many matches sit under a directory.
-func (s *searchView) dirCount(dir string) int {
-	n := 0
-
-	for _, f := range s.files {
-		if strings.HasPrefix(f.path, dir+"/") {
-			n += f.count
-		}
-	}
-
-	return n
+// fold folds the file or folder foldKey names, or unfolds it.
+func (s *searchView) fold(key string, shut bool) {
+	s.closed[key] = shut
+	s.laid.done = false
 }
 
 func (s *searchView) toggle(m *Model, key string) tea.Cmd {
@@ -323,10 +353,12 @@ func (s *searchView) onResult(msg searchMsg) tea.Cmd {
 
 	at, line := "", 0
 
-	if rows := s.rows(); s.l.sel >= 0 && s.l.sel < len(rows) && rows[s.l.sel].file >= 0 {
-		f := s.files[rows[s.l.sel].file]
-		if at = f.path; rows[s.l.sel].line >= 0 {
-			line = f.lines[rows[s.l.sel].line].line
+	if s.l.sel >= 0 {
+		if rows := s.rows(); s.l.sel < len(rows) && rows[s.l.sel].file >= 0 {
+			f := s.files[rows[s.l.sel].file]
+			if at = f.path; rows[s.l.sel].line >= 0 {
+				line = f.lines[rows[s.l.sel].line].line
+			}
 		}
 	}
 
@@ -335,9 +367,12 @@ func (s *searchView) onResult(msg searchMsg) tea.Cmd {
 		s.err = msg.err.Error()
 	}
 
-	s.l.sel = slices.IndexFunc(s.rows(), func(r srRow) bool {
-		return r.file >= 0 && s.files[r.file].path == at && (line == 0 && r.line < 0 || r.line >= 0 && s.files[r.file].lines[r.line].line == line)
-	})
+	s.l.sel = -1
+	if at != "" { // else nothing to find: a batch for a hidden view lays nothing out
+		s.l.sel = slices.IndexFunc(s.rows(), func(r srRow) bool {
+			return r.file >= 0 && s.files[r.file].path == at && (line == 0 && r.line < 0 || r.line >= 0 && s.files[r.file].lines[r.line].line == line)
+		})
+	}
 
 	if msg.partial {
 		return waitSearch(msg.ch)
@@ -778,33 +813,101 @@ const (
 	excLead = "exclude"
 )
 
+// srHead is what a row over the results is drawn from.
+type srHead struct {
+	y       int
+	view    string // a box as it draws itself
+	focused bool
+	text    string // the summary, st its style
+	st      style
+	on      [3]bool // the query's toggles, or the boxes of files open
+	over    int     // the button under the mouse, -1 for none
+	acts    bool    // the summary has buttons
+	tree    bool
+	w, gen  int
+}
+
+// srKey is what a result row is drawn from: a row drawn from the same is the
+// one drawn last.
+type srKey struct {
+	ln                     *searchLine // a match's, which nothing changes once it is found
+	name, dir              string      // a file's name and where it is, a directory's label
+	folder, open           bool
+	count, depth           int
+	lit                    int // the active guide's level on the row, -1 off its run
+	selected, focus, hover bool
+	w, gen                 int
+}
+
 func (s *searchView) lines(m *Model, w, h int) []string {
-	rule := func(w int) seg { return sg(strings.Repeat(frameLine, max(w, 0)), fg(pal.panelBorder)) }
-	out := []string{
-		s.inputRow(m, &s.query, w, ""),
-		row(w, 0, []seg{rule(w - 3)}, sg(ifElse(s.showDetails, " ▾ ", " ◂ "), dim)),
+	s.drawn.frame()
+	s.head.frame()
+
+	if s.styled != lookGen {
+		s.styled = lookGen
+		for _, in := range []*textBox{&s.query, &s.include, &s.exclude} {
+			in.SetStyles(inputStyles(lookDark))
+		}
 	}
+
+	over := m.hoverRow(viewSearch)
+	rule := func(w int) seg { return sg(strings.Repeat(frameLine, max(w, 0)), fg(pal.panelBorder)) }
+	ruleRow := func(y int, draw func() string) string {
+		return s.head.get(srHead{y: y, on: [3]bool{s.showDetails}, w: w, gen: lookGen}, draw)
+	}
+
+	out := make([]string, 0, max(h, s.headH()))
+	out = append(out, s.inputRow(m, &s.query, w, over, 0, ""), ruleRow(1, func() string {
+		return row(w, 0, []seg{rule(w - 3)}, sg(ifElse(s.showDetails, " ▾ ", " ◂ "), dim))
+	}))
 
 	if s.showDetails {
-		out = append(out, s.inputRow(m, &s.include, w, incLead), s.inputRow(m, &s.exclude, w, excLead))
+		out = append(out, s.inputRow(m, &s.include, w, over, 2, incLead), s.inputRow(m, &s.exclude, w, over, 3, excLead))
 	}
 
-	out = append(out, s.summary(m, w), row(w, 0, []seg{rule(w)}))
+	out = append(out, s.summary(m, w, over), ruleRow(-1, func() string { return row(w, 0, []seg{rule(w)}) }))
 
-	if m.hoverRow(viewSearch) == 1 && m.mouseX-m.viewRect(viewSearch).x >= w-3 {
+	if over == 1 && m.mouseX-m.viewRect(viewSearch).x >= w-3 {
 		m.tip = "Toggle Files to Include  ^i"
 	}
 
 	rows := s.rows()
 	bh := max(h-len(out), 0)
 	s.l.clamp(len(rows), bh)
-	hover := m.hoverRow(viewSearch) - len(out)
+	hover := over - len(out)
 	s.l.bar = m.barState("list:search")
-	ag := activeGuide(len(rows), s.l.sel, func(i int) int { return rows[i].depth })
+	ag := s.laid.up.guide(s.l.sel, s.l.top, bh, func(i int) int { return rows[i].depth })
+	focused := m.focused(viewSearch)
 
 	return append(out, s.l.render(w, bh, len(rows), func(i, rw int) string {
-		return s.renderRow(m, rows[i], rw, i == s.l.sel, i-s.l.top == hover, ag.at(i, rows[i].depth))
+		k := s.rowKey(&rows[i], rw)
+		k.selected, k.lit = i == s.l.sel, ag.level(i)
+		k.focus, k.hover = k.selected && focused, !k.selected && i-s.l.top == hover
+
+		return s.drawn.get(k, func() string { return m.drawHitRow(k) })
 	})...)
+}
+
+// rowKey is what r says, w cells wide.
+func (s *searchView) rowKey(r *srRow, w int) srKey {
+	k := srKey{depth: r.depth, w: w, gen: lookGen}
+
+	switch {
+	case r.file < 0: // a directory in tree mode
+		k.folder, k.name, k.dir, k.count, k.open = true, r.label, r.dir, r.count, !s.closed["dir:"+r.dir]
+	case r.line < 0:
+		f := &s.files[r.file]
+		k.name, k.count, k.open = path.Base(f.path), f.count, !s.closed[f.path]
+
+		if dir := path.Dir(f.path); dir != "." && !s.tree {
+			k.dir = dir
+		}
+
+	default:
+		k.ln = &s.files[r.file].lines[r.line]
+	}
+
+	return k
 }
 
 // inputLead is what stands before a box's text: its label, then ❱.
@@ -812,7 +915,7 @@ func inputLead(label string) string { return " " + label + ifElse(label == "", "
 
 // inputRow is a one-row prompt: ❱ in the accent while it has the keyboard, the
 // text, and after the query its toggles.
-func (s *searchView) inputRow(m *Model, in *textBox, w int, label string) string {
+func (s *searchView) inputRow(m *Model, in *textBox, w, hover, y int, label string) string {
 	lead, tw := inputLead(label), w-strWidth(inputLead(label))-1
 
 	var acts []rowAction
@@ -825,15 +928,21 @@ func (s *searchView) inputRow(m *Model, in *textBox, w int, label string) string
 		return blank(w)
 	}
 
-	in.SetStyles(inputStyles(lookDark))
 	in.SetWidth(tw)
 
-	left := []seg{
-		sg(strings.TrimSuffix(lead, "❱ "), dim), sg("❱ ", ifElse(in.Focused(), fg(pal.accent), dim)),
-		sgOwn(ansi.Truncate(realCaret(in.View()), tw, ""), plain),
+	k := srHead{y: y, view: in.View(), focused: in.Focused(), over: s.over(m, acts, hover == 0), w: w, gen: lookGen}
+	if in == &s.query {
+		k.on = [3]bool{s.caseSens, s.word, s.regex}
 	}
 
-	return row(w, 0, left, s.actSegs(m, acts, 0, []bool{s.caseSens, s.word, s.regex})...)
+	return s.head.get(k, func() string {
+		left := []seg{
+			sg(strings.TrimSuffix(lead, "❱ "), dim), sg("❱ ", ifElse(k.focused, fg(pal.accent), dim)),
+			sgOwn(ansi.Truncate(realCaret(k.view), tw, ""), plain),
+		}
+
+		return row(w, 0, left, actSegs(acts, k.over, k.on)...)
+	})
 }
 
 // toggles are the query's buttons, at its right end: match case, whole word
@@ -872,26 +981,36 @@ func placeRight(w int, acts []rowAction) []rowAction {
 	return acts
 }
 
-// actSegs draws acts, buttons of row y: those that are on in the accent, the
-// one under the mouse lit, its tip noted.
-func (s *searchView) actSegs(m *Model, acts []rowAction, y int, on []bool) []seg {
-	over, ok := hit(acts, m.mouseX-m.viewRect(viewSearch).x)
-	ok = ok && m.hoverRow(viewSearch) == y
+// over is the one of acts, the buttons of a row the mouse is on, under it, its
+// tip noted; -1 for none.
+func (s *searchView) over(m *Model, acts []rowAction, hovered bool) int {
+	if !hovered {
+		return -1
+	}
+
+	x := m.mouseX - m.viewRect(viewSearch).x
+
+	i := slices.IndexFunc(acts, func(a rowAction) bool { return x >= a.x && x < a.x+a.w })
+	if i >= 0 {
+		m.tip = acts[i].tip
+	}
+
+	return i
+}
+
+// actSegs draws acts: those that are on in the accent, the one at over lit.
+func actSegs(acts []rowAction, over int, on [3]bool) []seg {
 	out := make([]seg, len(acts))
 
 	for i, a := range acts {
-		out[i] = sg(a.label(), dim)
-
-		switch hot := ok && a.x == over.x; {
+		switch {
 		case i < len(on) && on[i]:
 			out[i] = sgOwn(a.label(), toggledOn())
-		case hot:
+		case i == over:
 			out[i] = sgOwn(a.label(), keycapHot())
+		default:
+			out[i] = sg(a.label(), dim)
 		}
-	}
-
-	if ok {
-		m.tip = over.tip
 	}
 
 	return out
@@ -909,17 +1028,14 @@ func (s *searchView) clickBox(m *Model, in *textBox, label string, x int) tea.Cm
 
 // matches counts every match of the last search.
 func (s *searchView) matches() int {
-	n := 0
-	for _, f := range s.files {
-		n += f.count
-	}
+	s.rows() // counts them
 
-	return n
+	return s.laid.count
 }
 
 // summary says how many matches there are in how many files, or what went
 // wrong, with the results' buttons at its end.
-func (s *searchView) summary(m *Model, w int) string {
+func (s *searchView) summary(m *Model, w, hover int) string {
 	n := s.matches()
 	text, st := "", dim
 
@@ -938,7 +1054,10 @@ func (s *searchView) summary(m *Model, w int) string {
 		}
 	}
 
-	return row(w, 0, []seg{sg(" "+text, st)}, s.actSegs(m, s.sumActs(w), s.headH()-2, nil)...)
+	acts := s.sumActs(w)
+	k := srHead{y: -2, text: text, st: st, over: s.over(m, acts, hover == s.headH()-2), acts: acts != nil, tree: s.tree, w: w, gen: lookGen}
+
+	return s.head.get(k, func() string { return row(w, 0, []seg{sg(" "+text, st)}, actSegs(acts, k.over, [3]bool{})...) })
 }
 
 func plural(n int, word string) string {
@@ -949,34 +1068,25 @@ func plural(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-// renderRow draws r behind its indent guides.
-func (s *searchView) renderRow(m *Model, r srRow, w int, selected, hovered bool, guides []seg) string {
-	bg, base := m.rowColors(viewSearch, selected, hovered)
+// drawHitRow draws a result row from k, behind its indent guides.
+func (m *Model) drawHitRow(k srKey) string {
+	bg, base := m.rowColors(viewSearch, k.selected, k.hover)
 
-	lead := append([]seg{sg(" ", plain)}, guides...)
+	lead := appendGuides(append(make([]seg, 0, 16), sg(" ", plain)), k.depth, k.lit)
 
-	if r.file < 0 { // a directory in tree mode
-		open := !s.closed["dir:"+r.dir]
-
-		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.dir), true, open), sg(r.label, base)),
-			sg(" "+strconv.Itoa(r.count)+" ", dim))
+	if k.folder {
+		return row(k.w, bg, append(lead, sg(chevron(k.open), dim), iconSeg(path.Base(k.dir), true, k.open), sg(k.name, base)),
+			sg(" "+strconv.Itoa(k.count)+" ", dim))
 	}
 
-	f := s.files[r.file]
-	if r.line < 0 {
-		name, dir := path.Base(f.path), path.Dir(f.path)
-		if dir == "." || s.tree {
-			dir = ""
-		}
-
-		return row(w, bg, append(lead, sg(chevron(!s.closed[f.path]), dim), iconSeg(name, false, false), sg(name, base.Bold(true)), sg(" "+dir, dim)),
-			sg(" "+strconv.Itoa(f.count)+" ", dim))
+	if k.ln == nil {
+		return row(k.w, bg, append(lead, sg(chevron(k.open), dim), iconSeg(k.name, false, false), sg(k.name, base.Bold(true)), sg(" "+k.dir, dim)),
+			sg(" "+strconv.Itoa(k.count)+" ", dim))
 	}
 
-	ln := f.lines[r.line]
-	num := fmt.Sprintf("%4d ", ln.line) // the line, as the editor counts it
+	num := fmt.Sprintf("%4d ", k.ln.line) // the line, as the editor counts it
 
-	return row(w, bg, append(append(lead, sg(num, dim)), matchSegs(ln, w-1-2*r.depth-len(num), base, ifElse(bg == 0, dim, base))...))
+	return row(k.w, bg, append(append(lead, sg(num, dim)), matchSegs(*k.ln, k.w-1-2*k.depth-len(num), base, ifElse(bg == 0, dim, base))...))
 }
 
 // replText is one match's replacement; $1 expands in regex mode.
@@ -1099,7 +1209,7 @@ func (s *searchView) toggleTree() {
 
 func (s *searchView) collapseAll() {
 	for _, r := range s.rows() {
-		s.closed[s.foldKey(r)] = true
+		s.fold(s.foldKey(r), true)
 	}
 
 	s.l = list{sel: -1} // the rows it stood among are gone
@@ -1123,7 +1233,7 @@ func (s *searchView) open(m *Model, rows []srRow) tea.Cmd {
 	r := rows[s.l.sel]
 	if r.line < 0 {
 		k := s.foldKey(r)
-		s.closed[k] = !s.closed[k]
+		s.fold(k, !s.closed[k])
 
 		return nil
 	}
@@ -1236,7 +1346,7 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "l", "right":
 		if r != nil && r.line < 0 {
-			s.closed[s.foldKey(*r)] = false
+			s.fold(s.foldKey(*r), false)
 		}
 
 	case "h", "left":
@@ -1251,7 +1361,7 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 
-		s.closed[s.foldKey(*r)] = true
+		s.fold(s.foldKey(*r), true)
 
 	case "i":
 		return s.focus()
