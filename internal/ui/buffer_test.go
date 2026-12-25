@@ -606,7 +606,7 @@ func TestIndentGuides(t *testing.T) {
 
 	b.start()
 
-	b.pad(18)
+	b.pad(18, 0)
 	b.put(17, "│", plain)
 
 	in := rowIn{rowKey: rowKey{lv: 17, unit: 1}}

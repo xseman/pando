@@ -42,14 +42,14 @@ func (b *brush) esc(esc string) uint16 {
 }
 
 // text puts cells from to to of styled s on the row, the first of s being cell
-// at. A wide character the left edge cuts leaves its other half blank, one the
-// right edge cuts is left out.
+// at. A wide character the left edge cuts leaves its other half blank in its
+// colors, one the right edge cuts is left out.
 func (b *brush) text(s string, at, from, to int) {
 	on, link := "", uint16(0)
 	st := uint16(0)      // on's number, 0 also for one that has none yet
 	onAt, onEnd := 0, -1 // s[onAt:onEnd] is on, while only escapes made it
 
-	b.pad(min(at, to) - from)
+	b.pad(min(at, to)-from, 0)
 
 	for i := 0; i < len(s); {
 		if s[i] == ansi.ESC {
@@ -95,6 +95,10 @@ func (b *brush) text(s string, at, from, to int) {
 		char := s[i : i+n]
 		i += n
 
+		if on != "" && st == 0 {
+			st = b.esc(on)
+		}
+
 		switch {
 		case w == 0: // a mark an escape parts from its base, or a control character
 			if k := len(b.cells) - 1; k >= 0 && at > from {
@@ -102,17 +106,13 @@ func (b *brush) text(s string, at, from, to int) {
 			}
 
 		case at >= from && at+w <= to:
-			if on != "" && st == 0 {
-				st = b.esc(on)
-			}
-
 			b.cells = append(b.cells, rowCell{text: char, on: st, link: link})
 			for range w - 1 {
 				b.cells = append(b.cells, rowCell{on: st, link: link})
 			}
 
 		case at < from:
-			b.pad(min(at+w, to) - from)
+			b.pad(min(at+w, to)-from, st)
 		}
 
 		at += w
@@ -141,10 +141,10 @@ func clusterAt(s string, i int) (n, cells int) {
 	return len(seq), cells
 }
 
-// pad puts n blank cells on the row.
-func (b *brush) pad(n int) {
+// pad puts n blank cells on the row, in the escape numbered on.
+func (b *brush) pad(n int, on uint16) {
 	for range n {
-		b.cells = append(b.cells, rowCell{text: " "})
+		b.cells = append(b.cells, rowCell{text: " ", on: on})
 	}
 }
 

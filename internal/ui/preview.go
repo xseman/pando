@@ -2631,7 +2631,7 @@ func (in *rowIn) drawGuides(b *brush, org, end, s0, s1 int) {
 			st = st.Background(pal.textSelBg)
 		}
 
-		b.pad(x + 1 - len(b.cells))
+		b.pad(x+1-len(b.cells), 0)
 		b.put(x, "│", st)
 	}
 }
@@ -3020,7 +3020,7 @@ func (in *rowIn) draw(b *brush) (body string, cells int, safe bool) {
 
 		// A selected line break shows as one selected cell after the text.
 		if in.brk && last && text >= org && len(b.cells) < in.tw {
-			b.pad(1)
+			b.pad(1, 0)
 			b.paint(len(b.cells)-1, len(b.cells), sel)
 		}
 	}

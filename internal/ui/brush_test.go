@@ -71,6 +71,19 @@ func FuzzBrushText(f *testing.F) {
 	})
 }
 
+// TestBrushKeepsTint: the half of a wide character the left edge leaves stands
+// on the character's own background, a diff's tint above all.
+func TestBrushKeepsTint(t *testing.T) {
+	var b brush
+
+	b.start()
+	b.text("\x1b[42m日本\x1b[m", 0, 1, 4)
+
+	if got, want := b.row(0), "\x1b[42m 本\x1b[m"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestBrushKeepsMarks: a lexer may color an accent apart from its letter,
 // also from the last one of the row.
 func TestBrushKeepsMarks(t *testing.T) {
