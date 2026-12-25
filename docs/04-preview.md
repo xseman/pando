@@ -289,6 +289,40 @@ one under another.
   file and line (`spotAt`, `spotted`); a file staged meanwhile is followed to
   its other side, and the unfolded gaps go with their files (`moveFolds`).
 
+### Notes to the agent
+
+`notes.go`: `c` in a diff writes a note on the cursor's line or the selected
+ones, `C` sends the worktree's notes to its agent as one prompt.
+
+```text
+    17 +     return card.Take(sum)
+           ▌ What if the card holds less than the sum?
+```
+
+- A `note` holds its repository, path, side, commit, line numbers, the lines
+  themselves and the text. They are the draft `notes:<worktree>` in the state,
+  so they outlive the TUI and every attached one shows them.
+- `noteRow` finds the row a note stands under each time the rows are laid out:
+  its line, else the nearest that reads the same, else the nearest shown, and
+  then the note says `line N:` first. One whose file is not in the diff is not
+  drawn, and is sent all the same.
+- Its rows are of the view only (`vrow.note`, `splitRow.note`), never of
+  `plain` and `meta`: the cursor, a copy, find and staging go past them.
+- `C` takes the sessions of the worktree with their agent in the foreground or
+  asleep (`noteTakers`), a menu when there are several. One that waits for an
+  answer is refused: the text would answer it. The prompt goes as `session
+  send` does, a paste and then `⏎`; the notes leave the diff at once and come
+  back when it fails.
+
+```text
+internal/cart/total.go:10-17
+> func Total(items []Item, card *GiftCard) int {
+> … (five lines at most)
+Make the card optional.
+```
+
+A deleted line's place ends in `(deleted)`, a commit's in `in <commit>`.
+
 ## Markdown
 
 `md` is 0 source, 1 rendered (`ctrl+shift+v`, or `Preview` after the tabs), 2 side by side (`alt+v`).

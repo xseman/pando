@@ -196,7 +196,8 @@ tick, on leaving the workspace and on quitting.
 | `projects`          | project paths in Sessions order                                 |
 | `worktrees`         | per project, worktree order from `workspace.move`               |
 | `sessions`          | session specs a restarted daemon respawns                       |
-| `drafts`            | per repository, the commit message; `""`                        |
+| `drafts`            | per repository, the commit message; `notes:<worktree>`, the     |
+|                     | notes on its diffs as JSON; `""`                                |
 | `editors`           | per workspace, the editor groups; `null`, nothing open, gone    |
 | `terminals`         | per workspace, panel `open`, `tab`, `max`, `panel`; `null`/gone |
 | `last_workspace`    | reopened when pando starts outside a repository                 |

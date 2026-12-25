@@ -125,6 +125,8 @@ type Model struct {
 	savedEds  proto.Editors  // the open editors the daemon was last told about
 	savedTerm proto.Terminal // the workspace's Terminal panel, as this TUI last told the daemon
 
+	noteRaw     string // the notes on diffs as the state keeps them, and read (notes)
+	noteList    []note
 	savedDrafts map[string]string // per draft key: the unsaved text the daemon was last told about
 	branchSeen  string            // the open worktree's branch the worktree list was last reloaded for
 	ticks       int
@@ -1980,6 +1982,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return m, nil
 
+	case notesSentMsg:
+		return m, m.onNotesSent(msg)
 	case newSessionMsg:
 		return m, m.onNewSession(proto.Session(msg))
 	case besideMsg:
@@ -3664,7 +3668,7 @@ var hotkeys = map[view][][2]string{
 
 var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t", "sessions"}, {"alt+a", "next waiting"}, {"alt+s", "new session"}, {"alt+n", "new tab"}, {"^p", "anything"}, {"^⇧p", "actions"}, {"^⇧f", "search"}, {"^f", "find"}, {"^`", "terminal"}, {"^]", "next panel"}, {"^0 ^1", "panel, editor"}, {"^tab", "next tab"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^⇧t", "reopen file"}, {"^⇧m", "problems"}, {"alt+, alt+.", "back, forward"}, {"^b", "hide panel"}, {"< >", "panel width"}, {"^,", "settings"}, {"esc", "back"}, {"q", "quit"}}
 
-var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"m", "stage, revert lines"}, {"s", "side by side"}, {"H", "history"}, {"O", "open file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"w", "wrap"}, {"F12", "definition"}, {"⇧F12", "references"}, {"F2", "rename"}, {"^.", "quick fix"}, {"^k", "hover"}, {"e", "$EDITOR"}, {"esc", "close"}}
+var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"m", "stage, revert lines"}, {"c", "note to the agent"}, {"C", "send notes"}, {"s", "side by side"}, {"H", "history"}, {"O", "open file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"w", "wrap"}, {"F12", "definition"}, {"⇧F12", "references"}, {"F2", "rename"}, {"^.", "quick fix"}, {"^k", "hover"}, {"e", "$EDITOR"}, {"esc", "close"}}
 
 // keyRows lays key and description pairs out in two columns.
 func keyRows(pairs [][2]string) []item {

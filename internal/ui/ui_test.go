@@ -1864,7 +1864,7 @@ func TestDeleteAsksThenReplaced(t *testing.T) {
 
 func TestSplitDiff(t *testing.T) {
 	_, _, meta, _ := render(pvDiff, "src/app.ts", sampleDiff, true)
-	if got := splitRows(meta); !slices.Equal(got, []splitRow{{0, 0, false}, {1, 2, false}, {-1, 3, false}, {4, 4, false}}) {
+	if got := splitRows(meta); !slices.Equal(got, []splitRow{{l: 0, r: 0}, {l: 1, r: 2}, {l: -1, r: 3}, {l: 4, r: 4}}) {
 		t.Fatalf("split rows = %+v", got)
 	}
 
@@ -1953,7 +1953,7 @@ func TestDiffLineMenu(t *testing.T) {
 	click(m, m.mainX()+m.pv.gutter()+2, m.mainY()+1, tea.MouseRight)
 
 	if m.modal == nil || m.pv.anchor == nil || !slices.Equal(labels(m), []string{
-		"Stage Selected Ranges", "Revert Selected Ranges…", "", "Copy", "", "Select All", "", "Find", "Go to Line…",
+		"Stage Selected Ranges", "Revert Selected Ranges…", "", "Write Note…", "", "Copy", "", "Select All", "", "Find", "Go to Line…",
 		"", "Open File at This Line", "Toggle Collapse Unchanged Regions", "Edit in $EDITOR",
 	}) {
 		t.Fatalf("menu = %v, selection kept = %v", m.modal, m.pv.anchor != nil)
@@ -1976,7 +1976,7 @@ func TestDiffLineMenu(t *testing.T) {
 	m.pv.entry = git.Entry{Path: "new.ts", Letter: 'U'}
 	m.pv.menu(m, 0, 0)
 
-	if labels(m)[0] != "Copy" || slices.Contains(labels(m), "Stage Selected Ranges") {
+	if labels(m)[0] != "Write Note…" || slices.Contains(labels(m), "Stage Selected Ranges") {
 		t.Fatalf("untracked files have no stage/revert actions: %v", labels(m))
 	}
 }

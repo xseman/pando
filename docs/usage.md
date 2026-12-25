@@ -424,6 +424,14 @@ moves on, and a copy holds that half's lines only. During a merge, rebase or
 cherry-pick the commit continues it, with git's own message when yours is
 empty.
 
+To tell the agent what to change, press `c` on a line of a diff or on selected
+ones, write a note and `⏎`. It stands under the line; `c` there again, or a
+click on it, edits it, and an emptied one goes. `C` sends all the notes of the
+worktree to its agent in one prompt, each with its file, line and the code, and
+asks which session when there are several. An agent that waits for your answer
+gets them only after you gave it one. Notes not sent yet are kept when you
+close pando; _Discard Notes…_ in the diff's menu (`m`) drops them.
+
 When a commit, push, pull or checkout fails, a window shows all it printed,
 its hooks' output too, and says what became of it: a commit a hook stopped
 made nothing and keeps your message. `y` copies the output, `esc` closes. An

@@ -207,7 +207,11 @@ func (p *preview) keepPlace(m *Model) {
 func (p *preview) rowLine(m *Model, r int) int {
 	if p.split(m) {
 		rows := p.splitRows()
+
 		sr := rows[max(min(r, len(rows)-1), 0)]
+		if sr.note != "" {
+			return sr.on
+		}
 
 		return max(sr.l, sr.r)
 	}

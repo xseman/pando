@@ -74,7 +74,7 @@ Projects → worktrees → sessions, one agent per branch. Sessions shows each o
 
 ### Review and commit in place
 
-The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, line-level staging, GitLens-style history, merge conflicts with VS Code's accept actions.
+The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, line-level staging, notes on lines sent to the agent, GitLens-style history, merge conflicts with VS Code's accept actions.
 
 [Docs →](docs/usage.md#review-and-commit)
 

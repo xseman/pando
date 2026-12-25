@@ -87,7 +87,10 @@ const (
 type pos struct{ line, col int }
 
 // vrow is one screen row: runes [from, to) of a line.
-type vrow struct{ line, from, to int }
+type vrow struct {
+	line, from, to int
+	note           string // a row of a note under the line, in place of its text
+}
 
 // The kinds a preview can show. The zero value, "", is no preview at all;
 // only pvFile is editable.
@@ -120,6 +123,8 @@ type preview struct {
 	meta    []lineMeta // diff rows: line numbers and change kind
 	pairs   []splitRow // meta side by side, as of pairsOf (splitRows)
 	pairsOf []lineMeta
+	notes   []note // those of the worktree not sent yet, their text wrapped to noteW cells
+	noteW   int
 	keep    *place // the cursor's place while a diff reloads, to find again (keepPlace)
 	oldHalf bool   // side by side, the cursor is on the old half: its keys, drags and copies stay there
 	// A diff fetched with full context (unfolds) shows its changes with
@@ -1936,6 +1941,8 @@ func (p *preview) rows(w int) []vrow {
 	}
 
 	p.vis, p.visKey, p.lineRow, p.wide = p.vis[:0], key, make([]int, len(p.plain)), 0
+	noted := p.noted()
+
 	for i := 0; i < len(p.plain); i++ {
 		l := p.plain[i]
 		p.lineRow[i] = len(p.vis)
@@ -1947,7 +1954,7 @@ func (p *preview) rows(w int) []vrow {
 			for j, r := range l {
 				c := runeCells(r)
 				if cells+c > tw && j > from {
-					p.vis = append(p.vis, vrow{i, from, j})
+					p.vis = append(p.vis, vrow{line: i, from: from, to: j})
 					from, cells = j, 0
 				}
 
@@ -1955,10 +1962,14 @@ func (p *preview) rows(w int) []vrow {
 			}
 		}
 
-		p.vis = append(p.vis, vrow{i, from, len(l)})
+		p.vis = append(p.vis, vrow{line: i, from: from, to: len(l)})
+		for _, s := range noted[i] {
+			p.vis = append(p.vis, vrow{line: i, from: len(l), to: len(l), note: s})
+		}
+
 		if i == zone {
 			for k := range zh {
-				p.vis = append(p.vis, vrow{-1, k, 0})
+				p.vis = append(p.vis, vrow{line: -1, from: k})
 			}
 		}
 
@@ -1981,7 +1992,7 @@ func (p *preview) cursorRow(w int) int {
 	}
 
 	k := p.lineRow[c.line]
-	for k+1 < len(vis) && vis[k+1].line == c.line && vis[k+1].from <= c.col {
+	for k+1 < len(vis) && vis[k+1].line == c.line && vis[k+1].from <= c.col && vis[k+1].note == "" {
 		k++
 	}
 
@@ -2852,6 +2863,8 @@ func (p *preview) split(m *Model) bool {
 type splitRow struct {
 	l, r int
 	full bool
+	note string // a row of a note under line on, in place of both halves
+	on   int
 }
 
 // splitRows pairs each run of deletions with the additions right after it.
@@ -2901,10 +2914,35 @@ func splitRows(meta []lineMeta) []splitRow {
 // frame and a key ask several times.
 func (p *preview) splitRows() []splitRow {
 	if n := len(p.meta); n == 0 || n != len(p.pairsOf) || &p.meta[0] != &p.pairsOf[0] {
-		p.pairs, p.pairsOf = splitRows(p.meta), p.meta
+		p.pairs, p.pairsOf = withNotes(splitRows(p.meta), p.noted()), p.meta
 	}
 
 	return p.pairs
+}
+
+// withNotes puts each line's notes in rows of their own under it.
+func withNotes(rows []splitRow, noted map[int][]string) []splitRow {
+	if len(noted) == 0 {
+		return rows
+	}
+
+	var out []splitRow
+
+	for _, sr := range rows {
+		out = append(out, sr)
+
+		for i, k := range []int{sr.l, sr.r} {
+			if i == 1 && sr.l == sr.r {
+				break
+			}
+
+			for _, s := range noted[k] {
+				out = append(out, splitRow{l: -1, r: -1, full: true, note: s, on: k})
+			}
+		}
+	}
+
+	return out
 }
 
 // splitIndex is the side-by-side row meta line n is drawn on.
@@ -3059,6 +3097,8 @@ func (p *preview) splitBody(m *Model, w, h int) []string {
 		sel := p.top+k >= sa && p.top+k <= sz // drawn on the cursor's half
 
 		switch {
+		case sr.note != "":
+			body = append(body, p.noteLine(sr.note, w, k == hy))
 		case sr.full && p.meta[sr.l].kind == 'h':
 			body = append(body, renderText(gapSt(k == hy), center(strings.TrimSpace("⋯ "+ansi.Strip(p.lines[sr.l])), w)))
 		case sr.full && p.meta[sr.l].kind == 'f':
@@ -3301,13 +3341,13 @@ func (p *preview) hints(m *Model) string {
 	case p.empty(), !p.ready: // nothing yet to move to or act on
 		return "esc close"
 	case p.kind == pvDiff:
-		return "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  ? keys"
+		return m.noteHint() + "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  ? keys"
 	case p.kind == pvRev: // one file's history: nothing to stage, no other file
-		return "] change  H history  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
+		return m.noteHint() + "] change  H history  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
 	case p.kind == pvAll:
-		return "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  esc close"
+		return m.noteHint() + "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  esc close"
 	case p.meta != nil: // a commit's: nothing to stage
-		return "] change  } file  H commits  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
+		return m.noteHint() + "] change  } file  H commits  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
 	case p.side(m):
 		return "p rendered  s source only  esc close"
 	case p.md == 1 && p.kind == pvFile:
@@ -3464,6 +3504,7 @@ func (p *preview) title(m *Model) seg {
 func (p *preview) view(m *Model, w, h int) []string {
 	p.rowsWas, p.rowsNow = p.rowsNow, p.rowsWas[:0]
 	p.syncMarkdown(m)
+	p.syncNotes(m)
 
 	p.probs = m.probsOf(p)
 	if t := p.probTip; t != nil && m.mouseX == t.x && m.mouseY == t.y && !p.hoverShown(m) { // VS Code's hover over a squiggle; a server's hover holds it
@@ -3532,6 +3573,11 @@ func (p *preview) view(m *Model, w, h int) []string {
 	for k := p.top; k < len(vis) && k < p.top+h; k++ {
 		if vis[k].line < 0 { // the quick diff's zone
 			body = append(body, p.qd.row(m, vis[k].from, tw, m.mainY()+k-p.top))
+			continue
+		}
+
+		if vis[k].note != "" {
+			body = append(body, p.noteLine(vis[k].note, tw, k-p.top == hy))
 			continue
 		}
 
@@ -4454,6 +4500,7 @@ func (p *preview) items(m *Model) []item {
 	}
 
 	review = append(review, p.conflictItems()...)
+	notes := p.noteItems(m)
 
 	if _, argv := m.lspCommand(p.path); p.kind == pvFile && len(argv) > 0 {
 		code = append(code,
@@ -4528,7 +4575,7 @@ func (p *preview) items(m *Model) []item {
 
 	// VS Code's groups: going somewhere in the code, changing it, history,
 	// the clipboard, the selection, finding; the file's own last.
-	return p.own(menuGroups(review, code, format, history, clip, []item{{label: "Select All", hint: "^a", run: editorChord('a', tea.ModCtrl)}}, find, more))
+	return p.own(menuGroups(review, notes, code, format, history, clip, []item{{label: "Select All", hint: "^a", run: editorChord('a', tea.ModCtrl)}}, find, more))
 }
 
 // own binds items to the file they were made for: by the time one is picked,
@@ -5211,6 +5258,16 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			return p.gotoChange(m, ifElse(s == "]", 1, -1))
 		}
 
+	case "c":
+		if p.meta != nil && p.ready {
+			return p.writeNote(m)
+		}
+
+	case "C":
+		if p.meta != nil {
+			return m.sendNotes()
+		}
+
 	case "}", "{":
 		return m.stepFile(ifElse(s == "}", 1, -1))
 	case "z":
@@ -5437,6 +5494,11 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 		if mo.Button != tea.MouseLeft || y < 0 || y >= h {
 			return nil
+		}
+
+		if n := p.noteUnder(m, y); n >= 0 {
+			p.setLine(m, n)
+			return p.writeNote(m)
 		}
 
 		if n := p.overHeading(m, y); n >= 0 && mo.Mod&tea.ModShift == 0 {
