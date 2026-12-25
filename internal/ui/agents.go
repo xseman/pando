@@ -1785,20 +1785,24 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	hovered := m != nil
 
 	// A click on the fold folds; ⏎ and the rest of the row open the checkout.
-	left := []seg{foldSeg(k.bare || !k.closed, hovered && !k.bare), sg(" "+k.name, nameSt)}
+	left := []seg{foldSeg(k.bare || !k.closed, hovered && !k.bare)}
 	if k.kind == agMachine {
 		left = []seg{k.lines(), sg(ifElse(k.bare, " ", strings.TrimSpace(chevron(!k.closed))), dim)}
-		if k.host == "" {
-			left = append(left, sg(" "+k.name, dim))
-		}
 	}
 
-	if k.host != "" { // the machine, before the branch, which a narrow row cuts first
+	if k.host != "" { // before the project's name, so the row says first that it is not here
 		left = append(left, sg(" "+k.host, fg(k.hostC).Bold(true)))
 	}
 
 	if k.offline {
 		left = append(left, sg(" offline", dim))
+	}
+
+	switch {
+	case k.kind == agProject:
+		left = append(left, sg(" "+k.name, nameSt))
+	case k.host == "": // this machine
+		left = append(left, sg(" "+k.name, dim))
 	}
 
 	project := r.project // the button's click outlives r
