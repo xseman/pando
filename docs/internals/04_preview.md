@@ -49,11 +49,16 @@ editable, and not when truncated or shown as a rendering (`editable`).
 
 ### Drawing rows
 
-- `renderRow` draws only the visible part of an unwrapped line, so a frame costs
-  the rows' width, not their lines' (`BenchmarkViewLongLine`).
-- A row is drawn only from its `rowIn`. One whose `rowIn` the last frame had is
-  reused, so whatever a row's look depends on must be in `rowIn`.
-  `TestFrameMemos` compares random edits with frames drawn anew.
+- `rowIn.draw` draws only the visible part of an unwrapped line, so a frame costs
+  the rows' width, not their lines' (`BenchmarkViewLongLine`). A highlighted row
+  goes through a `brush`: the line's cells first, then what lies on them.
+- A row is drawn only from its `rowIn`, and one whose `rowIn` the last frame had
+  is reused wherever it stands now (`drawRow`). While `rowsState` is the same,
+  a row is taken by its number without reading either. So whatever a row's look
+  depends on must be in both.
+- Lines are never changed in place: an edit puts new slices in (`replain`), and
+  what is kept about a line is known by its address.
+- `TestFrameMemos` compares random edits with frames drawn anew.
 
 ### Code colors
 
