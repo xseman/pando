@@ -74,7 +74,7 @@ over the screen has a frame of the same line (`frame.go`).
   are grey, so color never says alone which one is in front.
 - The tab under the mouse goes from grey to ink, and in an editor group it
   gets the box in `panel_border`, closed below (`wires.tabBox`); where the two
-  boxes meet, the edge is the front tab's.
+  boxes meet, the edge is the front tab's. Its tip comes up below that line.
 - The lines are laid before a panel draws: `wires` keeps for each cell which
   of its four ends a line reaches, so a panel adds its own lines and the glyph
   (`wireGlyphs`) joins them to whatever is beside. `wireMain` lays the main

@@ -3166,6 +3166,10 @@ func (m *Model) View() tea.View {
 
 	if m.tip != "" && m.tipShown() && m.modal == nil && m.drag == nil {
 		box, x, y := m.hoverBox(strings.Split(m.tip, "\n"))
+		if m.overTab != "" && y > m.mouseY && y+len(box) < m.panelH() {
+			y++ // clear of the line under the tabs, the outline's bottom
+		}
+
 		m.overlayBox(lines, box, x, y)
 		m.tipSeen = time.Now()
 	}

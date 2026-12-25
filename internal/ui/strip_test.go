@@ -404,6 +404,13 @@ func TestTabHoverBox(t *testing.T) {
 				t.Errorf("over %s: tab %d moved", c.over, i)
 			}
 		}
+
+		elapse(m, tipDelay) // a file's tip comes up below the outline
+
+		out = strings.Split(checkWidths(t, m), "\n")
+		if under := ansi.Cut(out[frameTop-1], x0, x1); under != c.under || c.over == tabs[2].id && !strings.Contains(out[frameTop], "╭") {
+			t.Errorf("over %s with its tip:\n%q\n%q", c.over, under, out[frameTop])
+		}
 	}
 }
 
