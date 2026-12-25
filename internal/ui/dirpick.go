@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"image/color"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -260,7 +258,7 @@ func (f *dirForm) size() (w, h int) { return 72, dirListH + 7 }
 func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.iw = w - 2
 	edge := frameOf()
-	side := renderText(edge.st, frameSide)
+	side := edge.st.Render(frameSide)
 	empty := side + blank(f.iw) + side
 	out := []string{edge.titled(m, w, f.title, seg{}), empty}
 
@@ -274,7 +272,7 @@ func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.ptop = max(min(f.ptop, f.place), f.place-dirListH+1, 0)
 	bar := vbar{len(f.dirs), dirListH, f.top}.cells(barState{})
 
-	rowBg := func(focused, sel bool) color.Color {
+	rowBg := func(focused, sel bool) ink {
 		switch {
 		case sel && focused:
 			return pal.selBg
@@ -282,7 +280,7 @@ func (f *dirForm) lines(m *Model, w, _ int) []string {
 			return pal.hoverBg
 		}
 
-		return nil
+		return 0
 	}
 
 	for r := range dirListH {
@@ -302,7 +300,7 @@ func (f *dirForm) lines(m *Model, w, _ int) []string {
 	}
 
 	segs, _ := f.buttonSegs()
-	out = append(out, empty, side+row(f.iw, nil, append([]seg{sg(strings.Repeat(" ", f.buttonX()), plain)}, segs...))+side)
+	out = append(out, empty, side+row(f.iw, 0, append([]seg{sg(strings.Repeat(" ", f.buttonX()), plain)}, segs...))+side)
 
 	return append(out, edge.bottom(w))
 }
@@ -317,9 +315,9 @@ func (f *dirForm) buttonSegs() ([]seg, []int) {
 
 	at, lit := 0, ifElse(f.at == dirButtons, f.btn, 1)
 	for i, l := range []string{"Cancel", f.ok} {
-		st := lipgloss.NewStyle().Background(pal.mutedButtonBg).Foreground(pal.mutedButtonFg)
+		st := plain.Background(pal.mutedButtonBg).Foreground(pal.mutedButtonFg)
 		if i == lit {
-			st = lipgloss.NewStyle().Background(pal.buttonBg).Foreground(pal.buttonFg)
+			st = plain.Background(pal.buttonBg).Foreground(pal.buttonFg)
 		}
 
 		if i > 0 {

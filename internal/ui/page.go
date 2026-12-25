@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"image/color"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -227,7 +226,7 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 	for k := l.top; k < len(rows) && len(out) < h; k++ {
 		r, y := rows[k], len(out)
 
-		var bg color.Color
+		var bg ink
 
 		switch {
 		case r.key != "" && r.key == l.sel && m.focus == onMain:

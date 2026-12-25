@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
@@ -115,7 +114,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	m.segBuf = segs
 
-	return row(w, nil, segs), zones
+	return row(w, 0, segs), zones
 }
 
 // statusLeft is where the work is: the instance when it is a named one, the
@@ -125,7 +124,7 @@ func (m *Model) statusLeft() []statusItem {
 	var out []statusItem
 
 	if n := m.st.Instance; n != "" { // as VS Code's remote indicator; its tip says how to open it again
-		st := lipgloss.NewStyle().Foreground(pal.badgeFg).Background(pal.badgeBg)
+		st := plain.Foreground(pal.badgeFg).Background(pal.badgeBg)
 		out = append(out, statusItem{segs: []seg{sgOwn(" "+n+" ", st)}, tip: "Instance  pando --instance " + n})
 	}
 
@@ -278,7 +277,7 @@ func (m *Model) statusRight() []statusItem {
 			text += "+" + strconv.Itoa(more) + " "
 		}
 
-		st := lipgloss.NewStyle().Foreground(ifElse(pal.light, hex("#ffffff"), hex("#0b0c0c"))).Background(c).Bold(true)
+		st := plain.Foreground(ifElse(pal.light, hex("#ffffff"), hex("#0b0c0c"))).Background(c).Bold(true)
 		out = append(out, statusItem{[]seg{sgOwn(text, st)}, "Go to the next one waiting  alt+a", (*Model).nextAlarm})
 	}
 

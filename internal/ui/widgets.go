@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -34,16 +33,16 @@ func b2i(b bool) int {
 
 type seg struct {
 	s     string
-	st    lipgloss.Style
+	st    style
 	ownBg bool // keep the segment's background under a row highlight (badges)
 }
 
-func sg(s string, st lipgloss.Style) seg    { return seg{s: s, st: st} }
-func sgOwn(s string, st lipgloss.Style) seg { return seg{s: s, st: st, ownBg: true} }
+func sg(s string, st style) seg    { return seg{s: s, st: st} }
+func sgOwn(s string, st style) seg { return seg{s: s, st: st, ownBg: true} }
 
 // row paints left segments and right-aligned segments into exactly w cells.
 // A non-nil bg is applied to every segment so inner styles don't break it.
-func row(w int, bg color.Color, left []seg, right ...seg) string {
+func row(w int, bg ink, left []seg, right ...seg) string {
 	rw := 0
 	for _, r := range right {
 		rw += strWidth(r.s)
@@ -56,19 +55,19 @@ func row(w int, bg color.Color, left []seg, right ...seg) string {
 	var b strings.Builder
 
 	paint := func(x seg) {
-		if bg != nil && !x.ownBg {
+		if bg != 0 && !x.ownBg {
 			x.st = x.st.Background(bg)
 		}
 
-		if pre, suf, ok := textSides(x.st, x.s); ok {
-			b.WriteString(pre)
-			b.WriteString(x.s)
-			b.WriteString(suf)
-
+		if strings.ContainsAny(x.s, "\t\n") {
+			b.WriteString(x.st.Render(x.s))
 			return
 		}
 
-		b.WriteString(x.st.Render(x.s))
+		pre, suf := x.st.sides()
+		b.WriteString(pre)
+		b.WriteString(x.s)
+		b.WriteString(suf)
 	}
 
 	used := 0
@@ -112,7 +111,7 @@ func segsWidth(ss []seg) int {
 // ruled is row with its every cell underlined in the accent: a hairline
 // under it, thinner than a ▁, as the tab strip's │ marks a drop between
 // tabs, and nothing moves to make room for it.
-func ruled(w int, bg color.Color, left []seg, right ...seg) string {
+func ruled(w int, bg ink, left []seg, right ...seg) string {
 	fill := sg(blank(w-segsWidth(left)-segsWidth(right)), plain)
 	left = append(slices.Clone(left), fill)
 	right = slices.Clone(right)
@@ -128,7 +127,7 @@ func ruled(w int, bg color.Color, left []seg, right ...seg) string {
 
 // markedRow is row, ruled when rule holds: a list's row with a drag's drop
 // mark under it or without.
-func markedRow(rule bool, w int, bg color.Color, left []seg, right ...seg) string {
+func markedRow(rule bool, w int, bg ink, left []seg, right ...seg) string {
 	if rule {
 		return ruled(w, bg, left, right...)
 	}
@@ -139,91 +138,7 @@ func markedRow(rule bool, w int, bg color.Color, left []seg, right ...seg) strin
 // fadedRow is row s, w cells wide, as the place a drag picked it up from:
 // without its colors, its edge dashed.
 func fadedRow(s string, w int) string {
-	return renderText(dim, "╎"+ansi.Cut(ansi.Strip(s), 1, w))
-}
-
-// renderSides are the escapes st.Render puts either side of a line of text
-// with no tab, for st of colors and text attributes only (no width, padding,
-// border, or spaces styled apart): pre+text+suf is that text rendered,
-// without the pass over every property Render makes.
-func renderSides(st lipgloss.Style) (pre, suf string) {
-	k, ok := textKey(st)
-	if !ok {
-		pre, suf, _ = strings.Cut(st.Render("\x00"), "\x00")
-		return pre, suf
-	}
-
-	return sidesOf(k, st)
-}
-
-// renderText is st.Render(s) byte for byte, through textSides where it can.
-func renderText(st lipgloss.Style, s string) string {
-	if pre, suf, ok := textSides(st, s); ok {
-		return pre + s + suf
-	}
-
-	return st.Render(s)
-}
-
-// textSides are renderSides(st) where pre+s+suf is st.Render(s) byte for
-// byte (FuzzRenderText holds it): s one line with no tab, st colors and
-// attributes only, and none that Render styles a rune at a time (underline,
-// strikethrough). Render passes over every property a style has, a frame's
-// costliest call; the sides are kept per style.
-func textSides(st lipgloss.Style, s string) (pre, suf string, ok bool) {
-	if strings.ContainsAny(s, "\t\n") {
-		return "", "", false
-	}
-
-	k, ok := textKey(st)
-	if !ok || k.ul != lipgloss.UnderlineNone || k.strike || st.GetUnderlineSpaces() || st.GetStrikethroughSpaces() {
-		return "", "", false
-	}
-
-	pre, suf = sidesOf(k, st)
-
-	return pre, suf, true
-}
-
-// styleKey is what Render styles text by: colors and attributes.
-type styleKey struct {
-	bold, italic, strike, reverse, blink, faint bool
-	ul                                          lipgloss.Underline
-	fg, bg, ulColor                             color.Color
-}
-
-// textKey is st's styleKey; ok is false for a style that lays text out
-// (width, padding, margins, borders, a transform, a link, a value).
-func textKey(st lipgloss.Style) (k styleKey, ok bool) {
-	pt, pr, pb, pl := st.GetPadding()
-	mt, mr, mb, ml := st.GetMargin()
-	border, bt, br, bb, bl := st.GetBorder()
-
-	if link, _ := st.GetHyperlink(); link != "" || st.Value() != "" || st.GetTransform() != nil ||
-		st.GetWidth()|st.GetHeight()|st.GetMaxWidth()|st.GetMaxHeight()|pt|pr|pb|pl|mt|mr|mb|ml != 0 ||
-		bt || br || bb || bl || border != (lipgloss.Border{}) {
-		return k, false
-	}
-
-	return styleKey{
-		st.GetBold(), st.GetItalic(), st.GetStrikethrough(), st.GetReverse(), st.GetBlink(), st.GetFaint(),
-		st.GetUnderlineStyle(), st.GetForeground(), st.GetBackground(), st.GetUnderlineColor(),
-	}, true
-}
-
-// sides holds the escapes either side of text by styleKey.
-var sides sync.Map
-
-func sidesOf(k styleKey, st lipgloss.Style) (pre, suf string) {
-	if v, ok := sides.Load(k); ok {
-		s, _ := v.([2]string)
-		return s[0], s[1]
-	}
-
-	pre, suf, _ = strings.Cut(st.Render("\x00"), "\x00")
-	sides.Store(k, [2]string{pre, suf})
-
-	return pre, suf
+	return dim.Render("╎" + ansi.Cut(ansi.Strip(s), 1, w))
 }
 
 // fit truncates or pads a pre-styled line to exactly w cells.
@@ -566,11 +481,11 @@ func (m *Model) hoverBox(lines []string) (box []string, x, y int) {
 	}
 
 	f := frameOf()
-	side := renderText(f.st, frameSide)
+	side := f.st.Render(frameSide)
 	box = append(box, f.titled(m, iw+2, "", seg{}))
 
 	for _, l := range lines {
-		box = append(box, side+row(iw, nil, []seg{sg(" "+l, plain)})+side)
+		box = append(box, side+row(iw, 0, []seg{sg(" "+l, plain)})+side)
 	}
 
 	box = append(box, f.bottom(iw+2))
@@ -799,7 +714,7 @@ func (b vbar) cells(s barState) []string {
 	}
 
 	on := plain.Background(pal.trackBg)
-	slider, track := renderText(on.Foreground(s.slider(b)), "▐"), renderText(on, " ")
+	slider, track := on.Foreground(s.slider(b)).Render("▐"), on.Render(" ")
 
 	ty, sh := b.thumb()
 	for i := range out {
@@ -816,7 +731,7 @@ func (b vbar) cells(s barState) []string {
 // markSet is how marked draws a kind of row, 1, 2 or both: its color, and
 // its rank where kinds share a half.
 type markSet struct {
-	cols [4]color.Color
+	cols [4]ink
 	rank [4]int
 }
 
@@ -824,11 +739,11 @@ type markSet struct {
 // changed lines. probMarks are a file's problems: red errors over yellow
 // warnings.
 func diffMarks() markSet {
-	return markSet{[4]color.Color{nil, pal.diffDelMark, pal.diffAddMark, pal.diffModMark}, [4]int{0, 3, 2, 1}}
+	return markSet{[4]ink{0, pal.diffDelMark, pal.diffAddMark, pal.diffModMark}, [4]int{0, 3, 2, 1}}
 }
 
 func probMarks() markSet {
-	return markSet{[4]color.Color{nil, pal.errc, pal.warn, pal.errc}, [4]int{0, 3, 1, 3}}
+	return markSet{[4]ink{0, pal.errc, pal.warn, pal.errc}, [4]int{0, 3, 1, 3}}
 }
 
 // marked are the bar's cells with marks on them, as VS Code's overview
@@ -882,7 +797,7 @@ func (b vbar) marked(s barState, kinds []byte, set markSet) []string {
 				}
 			}
 
-			out[i] = renderText(fg(set.cols[top]).Background(s.slider(b)), "▌")
+			out[i] = fg(set.cols[top]).Background(s.slider(b)).Render("▌")
 
 			continue
 		}
@@ -927,7 +842,7 @@ func markCell(cell [barSlots]byte, set markSet) string {
 
 	for f := range byte(4) {
 		for bg := range byte(4) {
-			if f != 0 && !have[f] || bg != 0 && !have[bg] || f == bg || f == 0 && pal.trackBg == nil {
+			if f != 0 && !have[f] || bg != 0 && !have[bg] || f == bg || f == 0 && pal.trackBg == 0 {
 				continue
 			}
 
@@ -972,10 +887,10 @@ func markCell(cell [barSlots]byte, set markSet) string {
 // paintCell draws glyph g in kind f's color over kind bg's, kind 0 the
 // track's.
 func paintCell(g string, f, bg byte, set markSet) string {
-	col := func(k byte) color.Color { return ifElse(k == 0, pal.trackBg, set.cols[k]) }
+	col := func(k byte) ink { return ifElse(k == 0, pal.trackBg, set.cols[k]) }
 
-	st := lipgloss.NewStyle()
-	if c := col(bg); c != nil {
+	st := plain
+	if c := col(bg); c != 0 {
 		st = st.Background(c)
 	}
 
@@ -1012,12 +927,12 @@ func (b vbar) hcells(s barState) string {
 		return blank(max(b.h, 0))
 	}
 
-	half := func(c color.Color, n int) string {
-		if c == nil {
+	half := func(c ink, n int) string {
+		if c == 0 {
 			return blank(max(n, 0))
 		}
 
-		return renderText(fg(c), strings.Repeat("▄", max(n, 0)))
+		return fg(c).Render(strings.Repeat("▄", max(n, 0)))
 	}
 	x, sw := b.thumb()
 
@@ -1177,7 +1092,7 @@ func (m *Model) barState(id string) barState {
 // slider is the slider's color on bar b: scrollbar_slider_active while held,
 // scrollbar_slider_hover while the pointer rests on it, as VS Code's slider
 // shades under the pointer.
-func (s barState) slider(b vbar) color.Color {
+func (s barState) slider(b vbar) ink {
 	ty, sh := b.thumb()
 
 	switch {
@@ -1437,7 +1352,8 @@ func inputStyles(dark bool) textinput.Styles {
 	// The prompt and the placeholder in VS Code's input.placeholderForeground:
 	// bubbles' ANSI 7 and 240 vanish, or pass for typed text, on a light theme.
 	for _, ss := range []*textinput.StyleState{&st.Focused, &st.Blurred} {
-		ss.Text, ss.Placeholder, ss.Prompt = ss.Text.Background(pal.inputBg), fg(pal.descFg).Background(pal.inputBg), fg(pal.descFg).Background(pal.inputBg)
+		hint := fg(pal.descFg).Background(pal.inputBg).lip()
+		ss.Text, ss.Placeholder, ss.Prompt = ss.Text.Background(pal.inputBg.color()), hint, hint
 	}
 
 	st.Blurred.Text = st.Focused.Text // VS Code's input keeps its text's color without focus, bubbles' greys it
@@ -1524,14 +1440,14 @@ func (m *Model) dimmer() func(string) string {
 	// The colors halfway, kept while the terminal's stay and they are few: a
 	// session can paint in thousands.
 	if m.halves.to != [2]string{m.fg, m.bg} || m.halves.dark != m.dark || len(m.halves.of) > 4096 {
-		m.halves.to, m.halves.dark, m.halves.of = [2]string{m.fg, m.bg}, m.dark, map[color.Color]string{}
+		m.halves.to, m.halves.dark, m.halves.of = [2]string{m.fg, m.bg}, m.dark, map[ink]string{}
 	}
 
 	half := m.halves.of
-	blend := func(c color.Color) string {
+	blend := func(c ink) string {
 		h, ok := half[c]
 		if !ok {
-			r, g, b, _ := lipgloss.Blend1D(3, c, bg)[1].RGBA() // 16 bits a channel, as color.RGBAModel reads them
+			r, g, b, _ := lipgloss.Blend1D(3, c.color(), bg)[1].RGBA() // 16 bits a channel, as color.RGBAModel reads them
 			h = strconv.Itoa(int(r>>8)) + ";" + strconv.Itoa(int(g>>8)) + ";" + strconv.Itoa(int(b>>8))
 			half[c] = h
 		}
@@ -1539,7 +1455,7 @@ func (m *Model) dimmer() func(string) string {
 		return h
 	}
 
-	text := blend(fg)
+	text := blend(inkOf(fg))
 
 	return func(s string) string {
 		if s == "" {
@@ -1553,7 +1469,7 @@ func (m *Model) dimmer() func(string) string {
 // dimLine is ln with each color through blend, which gives a color's "r;g;b",
 // and the terminal's own text color as text: every SGR is rewritten where it
 // stands, the text and every other escape copied.
-func dimLine(ln, text string, blend func(color.Color) string) string {
+func dimLine(ln, text string, blend func(ink) string) string {
 	var b strings.Builder
 
 	b.Grow(len(ln) + len(ln)/2)              // colors grow into "38;2;r;g;b"
@@ -1622,7 +1538,7 @@ func escLen(s string) int {
 // dimSGR writes the SGR whose parameters are params with its colors through
 // blend, and text for the default text color wherever it resets to it. It
 // reads params in place: a row has an SGR every few cells.
-func dimSGR(b *strings.Builder, params, text string, blend func(color.Color) string) {
+func dimSGR(b *strings.Builder, params, text string, blend func(ink) string) {
 	b.WriteString("\x1b[")
 
 	first, reset := true, false // reset: the default text color is the last one set
@@ -1654,12 +1570,12 @@ func dimSGR(b *strings.Builder, params, text string, blend func(color.Color) str
 			reset = false
 
 		case n >= 30 && n <= 37, n >= 90 && n <= 97:
-			put("38;2;", blend(ansi.BasicColor(ifElse(n >= 90, n-90+8, n-30))))
+			put("38;2;", blend(ansi16(ifElse(n >= 90, n-90+8, n-30))))
 
 			reset = false
 
 		case n >= 40 && n <= 47, n >= 100 && n <= 107:
-			put("48;2;", blend(ansi.BasicColor(ifElse(n >= 100, n-100+8, n-40))))
+			put("48;2;", blend(ansi16(ifElse(n >= 100, n-100+8, n-40))))
 
 		case n == 38 || n == 48 || n == 58:
 			var (
@@ -1684,14 +1600,14 @@ func dimSGR(b *strings.Builder, params, text string, blend func(color.Color) str
 			}
 
 			c, used := sgrColor(ps[:min(k, len(ps))])
-			if !colon && c != nil {
+			if !colon && c != 0 {
 				for range used {
 					_, to = sgrParam(params, to)
 				}
 			}
 
 			switch {
-			case c == nil || n == 58: // the underline's color is not dimmed
+			case c == 0 || n == 58: // the underline's color is not dimmed
 				put(params[i:min(to-1, len(params))], "")
 			case n == 38:
 				put("38;2;", blend(c))
@@ -1745,7 +1661,7 @@ func sgrNum(s string) int {
 // sgrColor is the color an SGR's 38 or 48 sets with the parameters after it,
 // and how many of them it takes: 5;n or 2;r;g;b, a colon form's 2 with an
 // empty color space first. Nil for any other.
-func sgrColor(ps []string) (color.Color, int) {
+func sgrColor(ps []string) (ink, int) {
 	num := func(s string) (uint8, bool) {
 		v, err := strconv.Atoi(s)
 		return uint8(v), err == nil && v >= 0 //nolint:gosec // over 255 wraps, as Ultraviolet reads it
@@ -1754,7 +1670,7 @@ func sgrColor(ps []string) (color.Color, int) {
 	switch {
 	case len(ps) >= 2 && ps[0] == "5":
 		if v, ok := num(ps[1]); ok {
-			return ansi.IndexedColor(v), 2
+			return ansi16(int(v)), 2
 		}
 
 	case len(ps) >= 5 && ps[0] == "2" && ps[1] == "": // 2::r:g:b
@@ -1767,11 +1683,11 @@ func sgrColor(ps []string) (color.Color, int) {
 		bl, ok3 := num(ps[3])
 
 		if ok1 && ok2 && ok3 {
-			return color.RGBA{r, g, bl, 0xff}, 4
+			return inkOf(color.RGBA{r, g, bl, 0xff}), 4
 		}
 	}
 
-	return nil, 0
+	return 0, 0
 }
 
 // newMessageArea is the commit message box: VS Code's grows with its text up
@@ -1801,8 +1717,8 @@ func areaStyles(dark bool) textarea.Styles {
 		i textinput.StyleState
 	}{{&st.Focused, in.Focused}, {&st.Blurred, in.Blurred}} {
 		p.a.Text, p.a.CursorLine, p.a.Placeholder, p.a.Prompt = p.i.Text, p.i.Text, p.i.Placeholder, p.i.Prompt
-		p.a.EndOfBuffer = lipgloss.NewStyle().Background(pal.inputBg)
-		p.a.Selection = lipgloss.NewStyle().Background(pal.textSelBg) // the editor's
+		p.a.EndOfBuffer = plain.Background(pal.inputBg).lip()
+		p.a.Selection = plain.Background(pal.textSelBg).lip() // the editor's
 	}
 
 	st.Cursor.Color, st.Cursor.Blink = nil, false // as inputStyles'
@@ -1917,7 +1833,7 @@ func modalInput(prompt string) textBox {
 	st := in.Styles()
 	st.Cursor.Blink = false // as inputStyles'
 	// A completion's rest in the placeholder's color: bubbles' ANSI 240 passes for typed text on a light theme.
-	st.Focused.Suggestion, st.Blurred.Suggestion = dim, dim
+	st.Focused.Suggestion, st.Blurred.Suggestion = dim.lip(), dim.lip()
 	in.SetStyles(st)
 	in.Focus()
 
@@ -2408,7 +2324,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 
 // label is a row's label, marked where the query matched it; a file's has
 // its icon after any indent, and in the name view its name before its folder.
-func (md *modal) label(dst []seg, it *item, st, note lipgloss.Style) []seg {
+func (md *modal) label(dst []seg, it *item, st, note style) []seg {
 	if it.words { // a line found: its number dim, the query's words lit in the text
 		n := int(it.dimTo)
 		dst = append(dst, sg(it.label[:n], note))
@@ -2519,7 +2435,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 
 	mid := md.x < 0
 	f := frameOf()
-	side := renderText(f.st, frameSide)
+	side := f.st.Render(frameSide)
 	lines := make([]string, 0, h)
 
 	var note seg
@@ -2556,7 +2472,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 	for _, r := range md.l.render(iw, rows, len(md.disp), func(i, rw int) string {
 		it := md.disp[i]
 		if it.cont {
-			var bg color.Color
+			var bg ink
 			if i-1 == md.l.sel {
 				bg = pal.selBg
 			}
@@ -2566,7 +2482,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 
 		if it.sep {
 			if it.hint != "" {
-				return row(rw, nil, []seg{sg(" "+it.label, dim)}, sg(it.hint+" ", dim))
+				return row(rw, 0, []seg{sg(" "+it.label, dim)}, sg(it.hint+" ", dim))
 			}
 
 			if it.label != "" {
@@ -2585,7 +2501,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 		}
 
 		if it.segs != nil {
-			var bg color.Color
+			var bg ink
 			if o := md.owner(i); o == md.l.sel && md.disp[o].run != nil {
 				bg = pal.selBg
 			}
@@ -2621,7 +2537,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 
 // hintRow is a box's last row, its keys.
 func hintRow(hints string, w int) string {
-	return row(w, nil, append([]seg{sg(" ", plain)}, keySegs(hints, w-2)...))
+	return row(w, 0, append([]seg{sg(" ", plain)}, keySegs(hints, w-2)...))
 }
 
 // boxRowKey is what an item's row in a box hangs on.
@@ -2637,7 +2553,7 @@ type boxRowKey struct {
 // each piece: a box draws a few dozen rows for each key.
 func (md *modal) itemRow(it *item, sel bool, rw int) string {
 	r := md.roleSides(sel && it.run != nil, it.run != nil)
-	if !r.ok || strings.ContainsAny(it.label+it.hint+it.inline, "\t\n") { // a piece row draws through Render
+	if strings.ContainsAny(it.label+it.hint+it.inline, "\t\n") { // a piece row draws through Render
 		return md.itemRowSegs(it, sel, rw)
 	}
 
@@ -2666,11 +2582,10 @@ type part struct {
 
 // roles are the escapes of the styles a box's rows are drawn in, on a row
 // lit or not: its text, the text lit where the query matched, the notes and
-// their lit matches, the blanks. ok is false where one has no plain sides.
+// their lit matches, the blanks.
 type roles struct {
 	st, hi, note, noteHi, gap [2]string
 	lit                       bool
-	ok                        bool
 }
 
 // roleSides are the roles for a row lit or not, and of an item that runs or
@@ -2686,18 +2601,18 @@ func (md *modal) roleSides(lit, runs bool) *roles {
 		st = dim
 	}
 
-	var bg color.Color
+	var bg ink
 	if lit {
 		bg = pal.selBg
-		if pal.selFg != nil {
+		if pal.selFg != 0 {
 			st = st.Foreground(pal.selFg)
 		}
 	}
 
-	r := &roles{lit: lit, ok: true}
+	r := &roles{lit: lit}
 	for _, x := range []struct {
 		to *[2]string
-		st lipgloss.Style
+		st style
 	}{
 		{&r.st, st},
 		{&r.hi, st.Foreground(pal.highlightFg).Bold(true)},
@@ -2705,12 +2620,12 @@ func (md *modal) roleSides(lit, runs bool) *roles {
 		{&r.noteHi, note.Foreground(pal.highlightFg).Bold(true)},
 		{&r.gap, plain},
 	} {
-		if bg != nil {
+		if bg != 0 {
 			x.st = x.st.Background(bg)
 		}
 
-		pre, suf, ok := textSides(x.st, "x")
-		*x.to, r.ok = [2]string{pre, suf}, r.ok && ok
+		pre, suf := x.st.sides()
+		*x.to = [2]string{pre, suf}
 	}
 
 	if md.roles == nil {
@@ -2784,11 +2699,7 @@ func (md *modal) iconPart(file string, lit bool) (part, bool) {
 			x.st = x.st.Background(pal.selBg)
 		}
 
-		pre, suf, sides := textSides(x.st, "x")
-		if !sides {
-			return part{}, false
-		}
-
+		pre, suf := x.st.sides()
 		p = part{x.s, [2]string{pre, suf}}
 
 		if md.icons == nil {
@@ -2894,10 +2805,10 @@ func (md *modal) itemRowSegs(it *item, sel bool, rw int) string {
 		st = dim
 	}
 
-	var bg color.Color
+	var bg ink
 	if sel && it.run != nil {
 		bg, note = pal.selBg, dim // the grey can be the selection's own color (the terminal theme's 8)
-		if pal.selFg != nil {
+		if pal.selFg != 0 {
 			st = st.Foreground(pal.selFg)
 		}
 	}
@@ -2920,8 +2831,8 @@ func (md *modal) itemRowSegs(it *item, sel bool, rw int) string {
 func (md *modal) dialogView(iw int) string {
 	msg, hints, hintH := md.dialogBody(iw)
 	f := frameOf()
-	side := renderText(f.st, frameSide)
-	lines := []string{renderText(f.st, "╭"+strings.Repeat(frameLine, iw)+"╮")}
+	side := f.st.Render(frameSide)
+	lines := []string{f.st.Render("╭" + strings.Repeat(frameLine, iw) + "╮")}
 
 	if md.x < 0 {
 		lines = append(lines, side+blank(iw)+side)
@@ -2951,11 +2862,11 @@ func (md *modal) dialogView(iw int) string {
 	at := 0
 
 	for k, i := range order {
-		st := lipgloss.NewStyle().Background(pal.mutedButtonBg).Foreground(pal.mutedButtonFg)
+		st := plain.Background(pal.mutedButtonBg).Foreground(pal.mutedButtonFg)
 
 		switch hot := i == md.hover; {
 		case i == md.l.sel:
-			st = lipgloss.NewStyle().Background(ifElse(hot, pal.buttonHoverBg, pal.buttonBg)).Foreground(pal.buttonFg)
+			st = plain.Background(ifElse(hot, pal.buttonHoverBg, pal.buttonBg)).Foreground(pal.buttonFg)
 		case hot:
 			st = st.Background(pal.selBg)
 		}
@@ -3465,7 +3376,7 @@ func fuzzyHits(pattern, s string) []int {
 // appendMarked is label in st after out's segments, with the bytes at, a
 // fuzzy match, in the accent: VS Code's list.highlightForeground. A row grows
 // one slice.
-func appendMarked(out []seg, label string, at []int, st lipgloss.Style) []seg {
+func appendMarked(out []seg, label string, at []int, st style) []seg {
 	hi := st.Foreground(pal.highlightFg).Bold(true)
 	last := 0
 

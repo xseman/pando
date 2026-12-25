@@ -3,7 +3,6 @@ package ui
 import (
 	"cmp"
 	"fmt"
-	"image/color"
 	"slices"
 	"strings"
 
@@ -113,17 +112,17 @@ func (p *preview) marker(line int) bool {
 
 // conflictBg is VS Code's merge decoration for line: header and content of
 // the current, common ancestor and incoming blocks; the splitter has none.
-func (p *preview) conflictBg(line int) color.Color {
+func (p *preview) conflictBg(line int) ink {
 	c, ok := p.conflictAt(line)
 	if !ok {
-		return nil
+		return 0
 	}
 
 	switch {
 	case line == c.start:
 		return pal.mergeCurrentHeadBg
 	case line == c.split:
-		return nil
+		return 0
 	case line == c.end:
 		return pal.mergeIncomingHeadBg
 	case line > c.split:

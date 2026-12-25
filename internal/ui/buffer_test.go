@@ -599,7 +599,7 @@ func TestIndentGuides(t *testing.T) {
 	// guide in every cell: the row grows by a guide's bytes with each, where
 	// it once doubled and a line 47 cells in froze the window. 17 levels
 	// fail in megabytes, not in all the memory there is.
-	bar := [2]string{renderText(fg(pal.whitespace), "│"), renderText(fg(pal.indentGuide), "│")}
+	bar := [2]string{fg(pal.whitespace).Render("│"), fg(pal.indentGuide).Render("│")}
 
 	deep := paintGuides(blank(17)+"│", 17, 1, 0, bar, 0, 80, 0, 0)
 	if got := ansi.Strip(deep); got != " "+strings.Repeat("│", 17) {

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"image/color"
 	"io"
 	"maps"
 	"os"
@@ -60,7 +59,7 @@ type exRow struct {
 	n                 exNode
 	open, faded       bool // a folder unfolded; a file cut, faded until pasted
 	letter            byte // its git status's
-	pc                color.Color
+	pc                ink
 	pn                string // its problems' color and count
 	sel, focus, hover bool
 	lit               int // the active guide's level on the row, -1 off its run
@@ -458,10 +457,10 @@ func (m *Model) rootRow(w int) string {
 
 	ws, room := m.workspace(m.ws), w-ansi.StringWidth(name)-6 // as headRow's
 	if ws == nil || ws.Branch == "" || room < 4 {
-		return row(w, nil, left)
+		return row(w, 0, left)
 	}
 
-	return row(w, nil, left, sg(wtGlyph(*ws).s()+" "+ansi.Truncate(ws.Branch, room, "…")+" ", dim))
+	return row(w, 0, left, sg(wtGlyph(*ws).s()+" "+ansi.Truncate(ws.Branch, room, "…")+" ", dim))
 }
 
 // sticky is the folder drawn over the tree's first line once the tree scrolls
@@ -551,7 +550,7 @@ func (m *Model) drawExRow(k exRow) string {
 		right = []seg{sg(string(letter)+" ", fg(statusColor(letter)))}
 	}
 
-	if k.pc != nil { // VS Code's problems: the name in their color, a file's count
+	if k.pc != 0 { // VS Code's problems: the name in their color, a file's count
 		name = name.Foreground(k.pc)
 
 		if k.pn != "" {

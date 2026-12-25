@@ -259,11 +259,11 @@ func TestTabChips(t *testing.T) {
 	b := panelBar{lit: true, boxed: true}
 	tabs := m.editorTabs()
 
-	if got := b.segs(&tabs[1], false, false)[1].st; !got.GetBold() {
+	if got := b.segs(&tabs[1], false, false)[1].st; got.attrs&attrBold == 0 {
 		t.Fatal("the tab in front is not bold")
 	}
 
-	if got := b.segs(&tabs[0], false, false)[1].st; got.GetBold() || got.GetForeground() != dim.GetForeground() {
+	if got := b.segs(&tabs[0], false, false)[1].st; got.attrs&attrBold != 0 || got.fg != dim.fg {
 		t.Fatalf("a tab behind is not dim: %+v", got)
 	}
 

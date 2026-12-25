@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -50,7 +49,7 @@ func (m *Model) onUpdate(u proto.Update) tea.Cmd {
 // of the time, which is nearly always.
 func (m *Model) updateChip() ([]seg, func(m *Model) tea.Cmd) {
 	// chip is icon and body in st, padded a cell either side.
-	chip := func(icon glyph, st lipgloss.Style, body ...seg) []seg {
+	chip := func(icon glyph, st style, body ...seg) []seg {
 		return append(append([]seg{sg(" "+icon.s()+" ", st)}, body...), sg(" ", st))
 	}
 

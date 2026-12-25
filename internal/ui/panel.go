@@ -133,7 +133,7 @@ func (m *Model) panelBody(w, h int) []string {
 		return m.probs.view(m, w, h)
 	}
 
-	return []string{row(w, nil, []seg{sg("  No problems have been detected in the workspace.", dim)})}
+	return []string{row(w, 0, []seg{sg("  No problems have been detected in the workspace.", dim)})}
 }
 
 // panelMouse is a mouse event at body cell (x, y) of the panel.

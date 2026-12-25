@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"image/color"
 	"io"
 	"maps"
 	"net/url"
@@ -23,7 +22,6 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
@@ -235,7 +233,7 @@ type Model struct {
 	halves struct {
 		to   [2]string
 		dark bool
-		of   map[color.Color]string
+		of   map[ink]string
 	}
 
 	ex  explorer
@@ -539,8 +537,8 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func hexColor(c color.Color) string {
-	if c == nil {
+func hexColor(c ink) string {
+	if c == 0 {
 		return ""
 	}
 
@@ -1005,9 +1003,9 @@ func (m *Model) listBar(v view, y int) (listBar, bool) {
 }
 
 // rowColors are a list row's background and default text style.
-func (m *Model) rowColors(v view, selected, hovered bool) (color.Color, lipgloss.Style) {
+func (m *Model) rowColors(v view, selected, hovered bool) (ink, style) {
 	base := plain
-	if pal.selFg != nil {
+	if pal.selFg != 0 {
 		base = fg(pal.selFg)
 	}
 
@@ -1020,7 +1018,7 @@ func (m *Model) rowColors(v view, selected, hovered bool) (color.Color, lipgloss
 		return pal.hoverBg, plain
 	}
 
-	return nil, plain
+	return 0, plain
 }
 
 // fixFocus moves the keyboard off a panel that is no longer on screen.
@@ -1613,7 +1611,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.BackgroundColorMsg:
-		m.dark, m.bg = msg.IsDark(), hexColor(msg.Color) // the palette follows it
+		m.dark, m.bg = msg.IsDark(), hexColor(inkOf(msg.Color)) // the palette follows it
 		m.look()
 		m.scm.styleInput(lookDark)
 		m.pv.raw = ""
@@ -1621,7 +1619,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.pv.load(m)
 
 	case tea.ForegroundColorMsg:
-		m.fg = hexColor(msg.Color)
+		m.fg = hexColor(inkOf(msg.Color))
 		return m, nil
 
 	case blinkMsg:
@@ -3366,7 +3364,7 @@ func (m *Model) trackSash() tea.Cmd {
 // sashStyle is how sash s draws when it is more than a plain divider: the
 // accent while it is dragged, sash_hover once the pointer has rested on it,
 // VS Code's sash.activeBorder and sash.hoverBorder. ok is false otherwise.
-func (m *Model) sashStyle(s sash) (lipgloss.Style, bool) {
+func (m *Model) sashStyle(s sash) (style, bool) {
 	if d := m.drag; d != nil {
 		return fg(pal.accent), s == sash{d.kind, d.split}
 	}
@@ -3415,18 +3413,18 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 
 	st := fg(pal.accent)
 	label := ansi.Truncate(t.label, max(w-4, 0), "…")
-	badge := renderText(lipgloss.NewStyle().Background(pal.buttonBg).Foreground(pal.buttonFg), " "+label+" ")
+	badge := plain.Background(pal.buttonBg).Foreground(pal.buttonFg).Render(" " + label + " ")
 	pad := (w - 2 - ansi.StringWidth(badge)) / 2
 
-	bar := renderText(st, "│")
+	bar := st.Render("│")
 	box := make([]string, h)
 
 	for i := range box {
 		switch i {
 		case 0:
-			box[i] = renderText(st, "┌"+strings.Repeat("─", w-2)+"┐")
+			box[i] = st.Render("┌" + strings.Repeat("─", w-2) + "┐")
 		case h - 1:
-			box[i] = renderText(st, "└"+strings.Repeat("─", w-2)+"┘")
+			box[i] = st.Render("└" + strings.Repeat("─", w-2) + "┘")
 		case h / 2:
 			box[i] = bar + blank(pad) + badge + blank(w-2-pad-ansi.StringWidth(badge)) + bar
 		default:
@@ -3538,7 +3536,7 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 
 	status, _ := m.statusLine(m.w)
 
-	return append(lines, soften(renderText(fg(pal.panelBorder), m.wires.text(0, m.w, m.panelH()))), soften(status))
+	return append(lines, soften(fg(pal.panelBorder).Render(m.wires.text(0, m.w, m.panelH()))), soften(status))
 }
 
 // projectPicker is the status bar's project switcher: every project, the one
@@ -3671,7 +3669,7 @@ func welcome(keys [][2]string, w, h int) []string {
 	left := sg(blank((w-blockW)/2), plain)
 
 	for _, k := range keys {
-		out = append(out, row(w, nil, []seg{left, sg(pad(k[0], keyW, false), bold), sg(k[1], dim)}))
+		out = append(out, row(w, 0, []seg{left, sg(pad(k[0], keyW, false), bold), sg(k[1], dim)}))
 	}
 
 	return out
@@ -3700,7 +3698,7 @@ func keyRows(pairs [][2]string) []item {
 	}
 
 	cell := func(p [2]string, dw int) string {
-		return renderText(bold, pad(p[0], kw+2, false)) + renderText(dim, pad(p[1], dw, false))
+		return bold.Render(pad(p[0], kw+2, false)) + dim.Render(pad(p[1], dw, false))
 	}
 
 	var out []item
@@ -3717,7 +3715,7 @@ func keyRows(pairs [][2]string) []item {
 	return out
 }
 
-func heading(s string) item { return item{label: renderText(bold, s), styled: true} }
+func heading(s string) item { return item{label: bold.Render(s), styled: true} }
 
 // viewItems are the commands that belong to no view.
 func (m *Model) viewItems() []item {

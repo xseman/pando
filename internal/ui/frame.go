@@ -1,11 +1,9 @@
 package ui
 
 import (
-	"image/color"
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -209,9 +207,9 @@ func (m *Model) wireSide() {
 
 // panelBar is how a panel draws around what it shows.
 type panelBar struct {
-	lit   bool        // the panel has the keyboard
-	boxed bool        // the tab in front has a box
-	alert color.Color // what its session wants of the user, nil for nothing
+	lit   bool // the panel has the keyboard
+	boxed bool // the tab in front has a box
+	alert ink  // what its session wants of the user, nil for nothing
 	// buttons stand after what the bar says at its right end.
 	buttons []barButton
 }
@@ -224,7 +222,7 @@ func (b *panelBar) segs(t *frameTab, over, onMark bool) []seg {
 	switch {
 	case t.active:
 		st = bold.Foreground(pal.selFg)
-	case t.bg != nil: // in ink already
+	case t.bg != 0: // in ink already
 		st = plain.Background(t.bg)
 	case over:
 		st = plain
@@ -258,7 +256,7 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 	out := make([]string, 0, at.h)
 	out = append(out, b.line(m, at, 0, tabs, front), b.tabs(m, at, tabs, right), b.line(m, at, frameTop-1, tabs, front))
 
-	side := renderText(hair, frameSide)
+	side := hair.Render(frameSide)
 	room := max(at.w-2-left, 1)
 
 	l := blank(1 + left)
@@ -274,7 +272,7 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 
 		end := side
 		if e := g.at(x1, at.y+frameTop+i); e != wireN|wireS {
-			end = renderText(hair, wireGlyphs[e])
+			end = hair.Render(wireGlyphs[e])
 		}
 
 		out = append(out, m.framed(l, m.fit(s, room, ""), end))
@@ -285,15 +283,15 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 
 // litColor is the color of the line around the tab in front, nil for the
 // others': the alert's, or the accent's with the keyboard.
-func (b *panelBar) litColor() color.Color {
+func (b *panelBar) litColor() ink {
 	switch {
-	case b.alert != nil:
+	case b.alert != 0:
 		return b.alert
 	case b.lit:
 		return pal.focusBorder
 	}
 
-	return nil
+	return 0
 }
 
 // line is row y of the panel in at, a line of its frame: over the tab in front
@@ -302,8 +300,8 @@ func (b *panelBar) line(m *Model, at box, y int, tabs []frameTab, front int) str
 	hair, end := fg(pal.panelBorder), at.x+at.w
 
 	c := b.litColor()
-	if c == nil || front < 0 || y == 0 && !b.boxed {
-		return renderText(hair, m.wires.text(at.x, end, at.y+y))
+	if c == 0 || front < 0 || y == 0 && !b.boxed {
+		return hair.Render(m.wires.text(at.x, end, at.y+y))
 	}
 
 	x0 := at.x + firstTab + tabs[front].x
@@ -315,9 +313,9 @@ func (b *panelBar) line(m *Model, at box, y int, tabs []frameTab, front int) str
 
 	x1 = min(x1, end)
 
-	return renderText(hair, m.wires.text(at.x, x0, at.y+y)) +
-		renderText(fg(c), m.wires.text(x0, x1, at.y+y)) +
-		renderText(hair, m.wires.text(x1, end, at.y+y))
+	return hair.Render(m.wires.text(at.x, x0, at.y+y)) +
+		fg(c).Render(m.wires.text(x0, x1, at.y+y)) +
+		hair.Render(m.wires.text(x1, end, at.y+y))
 }
 
 // tabs is the row of the tabs of the panel in at. right is cut at its start
@@ -327,14 +325,14 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 	segs, x := m.segBuf[:0], 0
 
 	// to draws up to column end: the lines in the way, the box's in litColor.
-	to := func(end int, st lipgloss.Style) {
+	to := func(end int, st style) {
 		for ; x < end; x++ {
 			segs = append(segs, sg(wireGlyphs[m.wires.at(at.x+x, y)], st))
 		}
 	}
 
 	lit := hair
-	if c := b.litColor(); c != nil {
+	if c := b.litColor(); c != 0 {
 		lit = fg(c)
 	}
 
@@ -403,17 +401,17 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 
 	m.segBuf = segs
 
-	return row(w, nil, segs)
+	return row(w, 0, segs)
 }
 
 // boxFrame is how a box's frame draws.
-type boxFrame struct{ st lipgloss.Style }
+type boxFrame struct{ st style }
 
 func frameOf() boxFrame { return boxFrame{fg(pal.boxBorder)} }
 
 // rule is a line across a box w cells wide, joined to its sides.
 func (f *boxFrame) rule(w int) string {
-	return renderText(f.st, "├"+strings.Repeat(frameLine, max(w-2, 0))+"┤")
+	return f.st.Render("├" + strings.Repeat(frameLine, max(w-2, 0)) + "┤")
 }
 
 // frameTab is a tab over a panel or in a box's top edge, x cells from the
@@ -423,14 +421,14 @@ type frameTab struct {
 	i      int    // its editor's index, -1 for none
 	x, w   int
 	icon   string
-	state  color.Color // a session's, its icon's color; nil for the label's own
+	state  ink // a session's, its icon's color; nil for the label's own
 	name   string
 	mark   string // of one that closes: ● with unsaved changes, the ✕ under the mouse, else blank
 	active bool
 	closes bool // its ✕ closes it, which the one in front always shows
 	italic bool
 	tip    string
-	bg     color.Color // session_highlight's tint
+	bg     ink // session_highlight's tint
 }
 
 // tabEnd is the mark of a tab that closes: the ✕ under the mouse, ●
@@ -472,9 +470,9 @@ func (t *frameTab) label() string {
 
 // segs draws the tab in st, a session's icon in its state's color, onMark
 // with its ✕ raised.
-func (t *frameTab) segs(st lipgloss.Style, onMark bool) []seg {
+func (t *frameTab) segs(st style, onMark bool) []seg {
 	icon, name, mark := st, st, st
-	if t.state != nil {
+	if t.state != 0 {
 		icon = st.Foreground(t.state)
 	}
 
@@ -556,7 +554,7 @@ func (f *boxFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 	segs = append(segs, line(w-boxTab-strWidth(right.s)-x), right, line(min(boxTab-1, w-1-x)), sg("╮", f.st))
 	m.segBuf = segs
 
-	return row(w, nil, segs)
+	return row(w, 0, segs)
 }
 
 // titled is the frame's top edge with title set into it, as a tab in front.
@@ -577,7 +575,7 @@ const minRight = 10
 
 // bottom is the frame's bottom edge, w cells wide.
 func (f *boxFrame) bottom(w int) string {
-	return renderText(f.st, "╰"+strings.Repeat(frameLine, max(w-2, 0))+"╯")
+	return f.st.Render("╰" + strings.Repeat(frameLine, max(w-2, 0)) + "╯")
 }
 
 // framedKey is a row as framed takes it.
@@ -640,7 +638,7 @@ func tabAt(tabs []frameTab, x int) (t *frameTab, onMark bool) {
 
 // litSash is the sash that draws as more than two edges: the one dragged, or
 // the one the pointer has rested on, in its color; zero for none.
-func (m *Model) litSash() (sash, lipgloss.Style) {
+func (m *Model) litSash() (sash, style) {
 	s := m.sashUnder(m.mouseX, m.mouseY) // not sashAt: a key may have taken that one away
 	if d := m.drag; d != nil {
 		s = sash{d.kind, d.split}
@@ -663,7 +661,7 @@ func (m *Model) drawSash(lines []string) {
 	a := m.area()
 
 	lit := func(x, y, w int) {
-		lines[y] = cutHead(lines[y], x) + "\x1b[m" + renderText(st, m.wires.text(x, x+w, y)) + cutTail(lines[y], x+w)
+		lines[y] = cutHead(lines[y], x) + "\x1b[m" + st.Render(m.wires.text(x, x+w, y)) + cutTail(lines[y], x+w)
 	}
 
 	down := func(x, y0, y1 int) {

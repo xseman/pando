@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/lsp"
 )
@@ -277,7 +276,7 @@ func (pk *peek) view(m *Model, w, h int) []string {
 		hover = pk.l.at(y-1, len(pk.rows))
 	}
 
-	rule := func(glyph string) string { return renderText(fg(pal.accent), strings.Repeat(glyph, w)) }
+	rule := func(glyph string) string { return fg(pal.accent).Render(strings.Repeat(glyph, w)) }
 
 	level := func(i int) int { return ifElse(pk.rows[i].loc >= 0, 1, 0) } // a hit under its file
 	ag := activeGuide(len(pk.rows), pk.l.sel, level)
@@ -373,7 +372,7 @@ func highlight(styled string, a, b, w int) string {
 		return ansi.Cut(styled, 0, w)
 	}
 
-	hl := matchStyle(lipgloss.NewStyle())
+	hl := matchStyle(style{})
 
 	return ansi.Cut(styled, 0, a) + "\x1b[m" + hl.Render(string(plain[a:b])) + ansi.Cut(styled, b, w)
 }

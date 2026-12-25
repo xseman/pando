@@ -3,7 +3,6 @@ package ui
 import (
 	"cmp"
 	"fmt"
-	"image/color"
 	"maps"
 	"os"
 	"os/exec"
@@ -16,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
@@ -783,8 +781,8 @@ func (m *Model) hostTag(path string) []seg {
 }
 
 // hostColor is host's color, by its place in the hosts setting.
-func (m *Model) hostColor(host string) color.Color {
-	colors := []color.Color{pal.highlightFg, pal.added, pal.attention, pal.modified} // hues in both themes: the light accent is black
+func (m *Model) hostColor(host string) ink {
+	colors := []ink{pal.highlightFg, pal.added, pal.attention, pal.modified} // hues in both themes: the light accent is black
 	i := max(slices.Index(m.st.Settings.Hosts, host), 0)
 
 	return colors[i%len(colors)]
@@ -979,7 +977,7 @@ func shortAgo(t, now time.Time) string {
 // (idle, unseen since it finished), ∞ between the runs of a recurring job, ○
 // idle, and ✕ for a process that exited with a code; ◌ asleep, nothing
 // running until it is opened.
-func sessionGlyph(s proto.Session) (string, color.Color) {
+func sessionGlyph(s proto.Session) (string, ink) {
 	switch {
 	case dozing(s):
 		return "◌ ", pal.ignored
@@ -1024,7 +1022,7 @@ func works(s proto.Session) bool {
 
 // stateGlyph is session s's symbol as drawn now: ⠴ on the frame every
 // spinner on screen has while s works.
-func (m *Model) stateGlyph(s proto.Session) (string, color.Color) {
+func (m *Model) stateGlyph(s proto.Session) (string, ink) {
 	g, c := sessionGlyph(s)
 	if works(s) {
 		g = spinFrames[m.spun] + " "
@@ -1096,7 +1094,7 @@ func limitWord(s proto.Session, now time.Time) string {
 // color: waiting for an answer (×) or ended with an error (✕) in the error's,
 // finished unseen (✓) in the attention's; nil for any other state. soft is
 // the pulse's other shade.
-func sessionTint(s proto.Session) (tint, soft color.Color) {
+func sessionTint(s proto.Session) (tint, soft ink) {
 	switch sessionState(s) {
 	case "blocked", "exited":
 		return pal.blockedBg, pal.blockedSoftBg
@@ -1106,18 +1104,18 @@ func sessionTint(s proto.Session) (tint, soft color.Color) {
 		return pal.doneBg, pal.doneSoftBg
 	}
 
-	return nil, nil
+	return 0, 0
 }
 
 // highlight is the background session s's row and tab get: its tint, which
 // pulses while the state it came to is one nobody clicked it for yet; nil
 // when session_highlight is off or s is on screen.
-func (m *Model) highlight(s proto.Session) color.Color {
+func (m *Model) highlight(s proto.Session) ink {
 	tint, soft := sessionTint(s)
 
 	switch {
-	case tint == nil, m.st.Settings.SessHi == "off", m.inView(s.ID):
-		return nil
+	case tint == 0, m.st.Settings.SessHi == "off", m.inView(s.ID):
+		return 0
 	case m.pulses(s) && !m.blinkOn:
 		return soft
 	}
@@ -1130,7 +1128,7 @@ func (m *Model) highlight(s proto.Session) color.Color {
 func (m *Model) pulses(s proto.Session) bool {
 	tint, _ := sessionTint(s)
 
-	return tint != nil && m.st.Settings.SessHi != "steady" && m.st.Settings.SessHi != "off" && m.seen[s.ID] != sessionState(s)
+	return tint != 0 && m.st.Settings.SessHi != "steady" && m.st.Settings.SessHi != "off" && m.seen[s.ID] != sessionState(s)
 }
 
 // acknowledge marks the states of sessions ids as seen: a click on one, or
@@ -1203,7 +1201,7 @@ func sessionRank(s proto.Session) int {
 }
 
 // groupGlyph is a project's symbol: its most demanding session, · for none.
-func groupGlyph(ss []proto.Session) (string, color.Color) {
+func groupGlyph(ss []proto.Session) (string, ink) {
 	if len(ss) == 0 {
 		return "· ", pal.ignored
 	}
@@ -1266,7 +1264,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 		case i == a.l.top && stick >= 0:
 			return draw(stick, y, rw)
 		case j+1 == slot && rows[j].kind == agGap: // the gap between projects, as a rule in the accent
-			return renderText(fg(pal.accent), strings.Repeat("─", rw))
+			return fg(pal.accent).Render(strings.Repeat("─", rw))
 		case j >= from && j <= last:
 			return fadedRow(draw(j, y, rw), rw)
 		}
@@ -1290,7 +1288,7 @@ func (a *agents) overButton(m *Model, bs ...rowAction) bool {
 
 // buttonSeg is button b on row r, x cells in, raised under the pointer, else
 // in st; a click runs it (mouse).
-func (a *agents) buttonSeg(m *Model, r agRow, b rowAction, x int, st lipgloss.Style) seg {
+func (a *agents) buttonSeg(m *Model, r agRow, b rowAction, x int, st style) seg {
 	b.x, b.w = x, ansi.StringWidth(b.label())
 	a.buttons.row, a.buttons.acts = r, append(a.buttons.acts, b)
 
@@ -1300,7 +1298,7 @@ func (a *agents) buttonSeg(m *Model, r agRow, b rowAction, x int, st lipgloss.St
 
 	m.tip = b.tip
 
-	return sgOwn(b.label(), lipgloss.NewStyle().Background(pal.badgeBg).Foreground(pal.badgeFg))
+	return sgOwn(b.label(), plain.Background(pal.badgeBg).Foreground(pal.badgeFg))
 }
 
 // startSegs are the buttons that start a session in row r's worktree or
@@ -1335,7 +1333,7 @@ func moveButton(id, profile string) rowAction {
 // is folded says how many sessions it hides, with the symbol and the highlight
 // of the most urgent. Under the pointer the pin is a button, after those that
 // start a session.
-func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
+func (a *agents) headRow(m *Model, r agRow, w int, bg ink, base style, hovered bool) (ink, []seg, []seg) {
 	sessions := slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool { return m.projectOf(s.Workspace) != r.project })
 
 	nameSt := base.Bold(true)
@@ -1366,7 +1364,7 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 
 	if r.closed && !r.bare {
 		for _, s := range sessions {
-			if bg == nil {
+			if bg == 0 {
 				bg = m.highlight(s)
 			}
 		}
@@ -1392,7 +1390,7 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 // subRow is what session r.s runs besides itself: a subagent, or a recurring
 // job its agent set up. A label the row cuts is whole in its tip, over what
 // it runs on.
-func (a *agents) subRow(m *Model, r agRow, w int, base lipgloss.Style, hovered bool) []seg {
+func (a *agents) subRow(m *Model, r agRow, w int, base style, hovered bool) []seg {
 	mark := "↪ "
 	if r.job {
 		mark = "∞ "
@@ -1423,10 +1421,10 @@ func (a *agents) subRow(m *Model, r agRow, w int, base lipgloss.Style, hovered b
 // whose bold comes and goes with the pulse; one asleep steps back, dimmed. The
 // selection and the row under the pointer keep their own color, and under the
 // pointer the profile is a button that moves the session to another.
-func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
+func (a *agents) sessRow(m *Model, r agRow, w int, bg ink, base style, hovered bool) (ink, []seg, []seg) {
 	glyph, c := m.stateGlyph(r.s)
 	tint, soft := sessionTint(r.s)
-	needs := tint != nil && m.st.Settings.SessHi != "off"
+	needs := tint != 0 && m.st.Settings.SessHi != "off"
 	on := m.sess == r.s.ID
 
 	nameSt := base
@@ -1434,12 +1432,12 @@ func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 	switch {
 	case needs:
 		nameSt = base.Bold(true)
-	case dozing(r.s) && bg == nil:
+	case dozing(r.s) && bg == 0:
 		nameSt = dim
 	}
 
 	switch {
-	case bg != nil:
+	case bg != 0:
 	case on:
 		bg = pal.hoverBg
 	case needs:
@@ -3643,9 +3641,9 @@ func (m *Model) ensureTerm() tea.Cmd {
 // printing logs, or a browser drawing frames, would read as working, and a
 // browser shows its loading itself. Only an agent shows a glyph, one started
 // by hand in a terminal too; a terminal or a browser gets "".
-func (m *Model) tabGlyph(s proto.Session) (string, color.Color) {
+func (m *Model) tabGlyph(s proto.Session) (string, ink) {
 	if (s.Agent == termAgent || s.Agent == "browser") && !m.runsAgent(s) {
-		return "", nil
+		return "", 0
 	}
 
 	return m.stateGlyph(s)

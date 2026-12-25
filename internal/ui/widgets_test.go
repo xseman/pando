@@ -28,7 +28,7 @@ func TestRowShowsCut(t *testing.T) {
 		{[]seg{sg("fmt.Println(s.Total", plain), sg("())", plain)}, "fmt.Println(s.Tota…"},
 		{[]seg{sg("fmt.Println(s.Total", plain), sg("  ", plain)}, "fmt.Println(s.Total"},
 	} {
-		if got := ansi.Strip(row(19, nil, c.left)); got != c.want {
+		if got := ansi.Strip(row(19, 0, c.left)); got != c.want {
 			t.Errorf("row = %q, want %q", got, c.want)
 		}
 	}
@@ -157,81 +157,39 @@ func TestDialogButtonsGap(t *testing.T) {
 	t.Fatalf("no button row:\n%s", checkWidths(t, m))
 }
 
-// FuzzRenderText holds renderText to lipgloss: the text st.Render makes of
-// s, byte for byte, for a style of any colors, attributes and layout.
-func FuzzRenderText(f *testing.F) {
+// FuzzStyle holds a style to lipgloss: the text Render makes of s, cell for
+// cell, for any colors and attributes, and byte for byte where lipgloss
+// does not write the spaces apart, as it does under a line. The colors
+// survive the way into an ink and back.
+func FuzzStyle(f *testing.F) {
 	for _, s := range []string{"", "x", "a b", "\t", "one\ntwo", "⚠️ wide 世界", "\x1b[1mbold\x1b[m", " "} {
-		f.Add(uint32(0), uint8(0), uint8(0), s)
-		f.Add(uint32(0b111111), uint8(3), uint8(5), s)
-		f.Add(uint32(1<<12|1<<6), uint8(1), uint8(2), s)
-		f.Add(uint32(1<<17|1<<18|1<<19|1<<20), uint8(1), uint8(1), s)
+		f.Add(uint8(0), uint8(0), uint8(0), uint8(0), s)
+		f.Add(uint8(0b11111), uint8(3), uint8(5), uint8(1), s)
+		f.Add(uint8(0b01001), uint8(1), uint8(2), uint8(0), s)
 	}
 
-	colors := []color.Color{nil, hex("#0069cc"), ansi16(3), lipgloss.Color("200"), lipgloss.NoColor{}}
+	colors := []color.Color{nil, lipgloss.Color("#0069cc"), lipgloss.Color("3"), lipgloss.Color("200"), lipgloss.NoColor{}, lipgloss.Color("#000000")}
 
-	f.Fuzz(func(t *testing.T, flags uint32, fgc, bgc uint8, s string) {
-		on := func(bit int) bool { return flags&(1<<bit) != 0 }
-		st := lipgloss.NewStyle().Bold(on(0)).Italic(on(1)).Faint(on(2)).Reverse(on(3)).Blink(on(4)).Strikethrough(on(5)).
-			Foreground(colors[int(fgc)%len(colors)]).Background(colors[int(bgc)%len(colors)])
+	f.Fuzz(func(t *testing.T, as, fgc, bgc, ulc uint8, s string) {
+		as %= 1 << 5
+		fg, bg, ul := colors[int(fgc)%len(colors)], colors[int(bgc)%len(colors)], colors[int(ulc)%len(colors)]
+		st := style{inkOf(fg), inkOf(bg), inkOf(ul), attrs(as)}
 
-		if on(6) {
-			st = st.Underline(true)
+		has := func(a attrs) bool { return attrs(as)&a != 0 }
+		lg := lipgloss.NewStyle().Bold(has(attrBold)).Italic(has(attrItalic)).Underline(has(attrUnderline)).
+			Strikethrough(has(attrStrike)).Reverse(has(attrReverse)).Foreground(fg).Background(bg).UnderlineColor(ul)
+
+		got, want := st.Render(s), lg.Render(s)
+		if attrs(as)&(attrUnderline|attrStrike) == 0 && got != want {
+			t.Fatalf("%+v on %q:\n got %q\nwant %q", st, s, got, want)
 		}
 
-		if on(7) {
-			st = st.UnderlineSpaces(on(8))
+		if utf8.ValidString(s) && !strings.Contains(s, "\x1b") && ansi.Strip(got) != ansi.Strip(want) { // lipgloss cuts a broken character or escape apart under a line
+			t.Fatalf("%+v on %q shows %q, want %q", st, s, ansi.Strip(got), ansi.Strip(want))
 		}
 
-		if on(9) {
-			st = st.Width(int(fgc % 12))
-		}
-
-		if on(10) {
-			st = st.Padding(0, int(bgc%3))
-		}
-
-		if on(11) {
-			st = st.Margin(0, int(fgc%2))
-		}
-
-		if on(12) {
-			st = st.Border(lipgloss.NormalBorder())
-		}
-
-		if on(13) {
-			st = st.Inline(true)
-		}
-
-		if on(14) {
-			st = st.MaxWidth(int(bgc % 6))
-		}
-
-		if on(15) {
-			st = st.Hyperlink("https://x.y")
-		}
-
-		if on(16) {
-			st = st.Transform(strings.ToUpper)
-		}
-
-		if on(17) {
-			st = st.BorderStyle(lipgloss.RoundedBorder())
-		}
-
-		if on(18) {
-			st = st.BorderTop(true)
-		}
-
-		if on(19) {
-			st = st.PaddingLeft(int(fgc % 2)).MarginBottom(int(bgc % 2))
-		}
-
-		if on(20) {
-			st = st.Height(int(bgc % 3))
-		}
-
-		if got, want := renderText(st, s), st.Render(s); got != want {
-			t.Fatalf("flags %b on %q:\n got %q\nwant %q", flags, s, got, want)
+		if x := lg.Render("x"); st.Render("x") != x { // a letter under a line is written as any other
+			t.Fatalf("%+v: %q, want %q", st, st.Render("x"), x)
 		}
 	})
 }
@@ -460,12 +418,12 @@ func checkDim(t *testing.T, ln string) {
 
 	fg, bg := lipgloss.Color("#cccccc"), lipgloss.Color("#1e1e1e")
 	blendC := func(c color.Color) color.Color { return color.RGBAModel.Convert(lipgloss.Blend1D(3, c, bg)[1]) }
-	blendS := func(c color.Color) string {
-		r, g, b, _ := blendC(c).RGBA()
+	blendS := func(c ink) string {
+		r, g, b, _ := blendC(c.color()).RGBA()
 		return fmt.Sprintf("%d;%d;%d", r>>8, g>>8, b>>8)
 	}
 
-	got, want := dimCellsOf(dimLine(ln, blendS(fg), blendS)), dimCellsOf(dimCells(ln, fg, blendC))
+	got, want := dimCellsOf(dimLine(ln, blendS(inkOf(fg)), blendS)), dimCellsOf(dimCells(ln, fg, blendC))
 	if len(got) != len(want) {
 		t.Fatalf("%q: %d cells, want %d", ln, len(got), len(want))
 	}
@@ -541,8 +499,8 @@ func dimCells(ln string, fg color.Color, blend func(color.Color) color.Color) st
 // row dimmed whole: no piece leans on the colors the one before it left set.
 func TestDimPiecesCells(t *testing.T) {
 	fg, bg := lipgloss.Color("#cccccc"), lipgloss.Color("#1e1e1e")
-	blendS := func(c color.Color) string {
-		r, g, b, _ := lipgloss.Blend1D(3, c, bg)[1].RGBA()
+	blendS := func(c ink) string {
+		r, g, b, _ := lipgloss.Blend1D(3, c.color(), bg)[1].RGBA()
 		return fmt.Sprintf("%d;%d;%d", r>>8, g>>8, b>>8)
 	}
 	soften := func(s string) string {
@@ -550,7 +508,7 @@ func TestDimPiecesCells(t *testing.T) {
 			return s
 		}
 
-		return dimLine(s, blendS(fg), blendS)
+		return dimLine(s, blendS(inkOf(fg)), blendS)
 	}
 
 	m := benchModel(t)
@@ -664,7 +622,7 @@ func TestPromptEditsAsAFile(t *testing.T) {
 
 	checkWidths(t, m)
 
-	if want := lipgloss.NewStyle().Background(pal.textSelBg).Render("go"); !strings.Contains(md.caret[1], want) {
+	if want := plain.Background(pal.textSelBg).Render("go"); !strings.Contains(md.caret[1], want) {
 		t.Fatalf("the selection is not painted: %q", md.caret[1])
 	}
 

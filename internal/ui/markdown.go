@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -22,12 +21,12 @@ var mdParser = goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
 // mdText is a piece of rendered output, styled and as plain text.
 type mdText struct{ s, p string }
 
-func mdt(s string, st lipgloss.Style) mdText {
+func mdt(s string, st style) mdText {
 	if s == "" {
 		return mdText{}
 	}
 
-	return mdText{renderText(st, s), s}
+	return mdText{st.Render(s), s}
 }
 
 func (a mdText) add(b mdText) mdText { return mdText{a.s + b.s, a.p + b.p} }
@@ -38,8 +37,8 @@ func (a mdText) add(b mdText) mdText { return mdText{a.s + b.s, a.p + b.p} }
 type mdStyle struct{ on, off string }
 
 // sgr is st's mdStyle; st styles text only, without width, padding or borders.
-func sgr(st lipgloss.Style) mdStyle {
-	on, off := renderSides(st)
+func sgr(st style) mdStyle {
+	on, off := st.sides()
 	return mdStyle{on, off}
 }
 
@@ -82,7 +81,7 @@ func (l *mdLine) take() mdText {
 // them; the pad wraps with its word.
 type mdTok struct {
 	text       string
-	st         lipgloss.Style
+	st         style
 	hard       bool
 	padL, padR bool
 }
@@ -225,7 +224,7 @@ func (r *mdRenderer) block(n ast.Node, first, rest mdText) {
 	case *ast.Heading:
 		// glow's: the title a chip in the accent, the others marked by their #s.
 		if n.Level == 1 {
-			toks := r.inline(n, lipgloss.NewStyle().Background(pal.accent).Foreground(pal.buttonFg).Bold(true))
+			toks := r.inline(n, plain.Background(pal.accent).Foreground(pal.buttonFg).Bold(true))
 			if len(toks) > 0 {
 				toks[0].padL, toks[len(toks)-1].padR = true, true
 			}
@@ -308,13 +307,13 @@ func (r *mdRenderer) block(n ast.Node, first, rest mdText) {
 }
 
 // inline flattens n's inline content into styled runs.
-func (r *mdRenderer) inline(n ast.Node, st lipgloss.Style) []mdTok {
+func (r *mdRenderer) inline(n ast.Node, st style) []mdTok {
 	var (
 		out  []mdTok
-		walk func(n ast.Node, st lipgloss.Style)
+		walk func(n ast.Node, st style)
 	)
 
-	walk = func(n ast.Node, st lipgloss.Style) {
+	walk = func(n ast.Node, st style) {
 		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 			switch c := c.(type) {
 			case *ast.Text:
@@ -492,9 +491,9 @@ func (r *mdRenderer) code(lines *text.Segments, lang string, first, rest mdText,
 
 	toks := tokenLines(langLexer(lang), src, r.dark)
 
-	bg := sgr(lipgloss.NewStyle().Background(pal.mdCodeBg))
+	bg := sgr(plain.Background(pal.mdCodeBg))
 	for i, l := range src {
-		body, used := paint(toks[i], pal.mdCodeBg, nil, [2]int{}, false), strWidth(l)+1
+		body, used := paint(toks[i], pal.mdCodeBg, 0, [2]int{}, false), strWidth(l)+1
 		if used > width {
 			body, l, used = ansi.Truncate(body, width-1, ""), ansi.Truncate(l, width-1, ""), width
 		}
@@ -647,7 +646,7 @@ func htmlAttrs(s string) map[string]string {
 func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 	type open struct {
 		tag    string
-		st     lipgloss.Style // the style before it opened
+		st     style // the style before it opened
 		center bool
 	}
 
@@ -744,7 +743,7 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 				blocks = append(blocks, open{tag: name, center: strings.EqualFold(a["align"], "center") || name == "center" || center()})
 			}
 
-			var next lipgloss.Style
+			var next style
 
 			switch name {
 			case "b", "strong":
@@ -758,7 +757,7 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 			case "code", "kbd":
 				next = st.Background(pal.mdCodeBg).Foreground(pal.mdCode)
 			case "h1":
-				next, h1 = lipgloss.NewStyle().Background(pal.accent).Foreground(pal.buttonFg).Bold(true), len(toks)
+				next, h1 = plain.Background(pal.accent).Foreground(pal.buttonFg).Bold(true), len(toks)
 			case "h2", "h3", "h4", "h5", "h6":
 				next = accent
 				toks = append(toks, mdTok{text: strings.Repeat("#", int(name[1]-'0')) + " ", st: accent})

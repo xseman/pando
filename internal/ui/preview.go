@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"image/color"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,7 +19,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"
@@ -1709,13 +1707,13 @@ func (p *preview) at() pos { return pos{p.cur.line, min(p.cur.col, p.lineLen(p.c
 
 // lineNumSt is a file's line number: faint gray, the cursor's line in the
 // active color.
-func lineNumSt(active bool) lipgloss.Style {
+func lineNumSt(active bool) style {
 	c := pal.lineNumber
 	if active {
 		c = pal.lineNumberActive
 	}
 
-	if c == nil {
+	if c == 0 {
 		return plain
 	}
 
@@ -1745,23 +1743,23 @@ func (p *preview) gutter() int {
 // underlay is the color under a row's text, the whole width, nil for none:
 // the line Go to Line is about to go to, a conflict block, the cursor's line
 // in a file, faintly.
-func (p *preview) underlay(line int) color.Color {
+func (p *preview) underlay(line int) ink {
 	switch {
 	case line == p.rangeHi-1:
 		return pal.rangeHiBg
-	case p.conflictBg(line) != nil:
+	case p.conflictBg(line) != 0:
 		return p.conflictBg(line)
 	case p.lineHi(line):
 		return pal.lineHiBg
 	}
 
-	return nil
+	return 0
 }
 
 // lineHi reports line drawn on the current line's background: the cursor's
 // in a file shown as text, while nothing is selected.
 func (p *preview) lineHi(line int) bool {
-	if pal.lineHiBg == nil || p.kind != pvFile || p.md == 1 || line != p.cur.line {
+	if pal.lineHiBg == 0 || p.kind != pvFile || p.md == 1 || line != p.cur.line {
 		return false
 	}
 
@@ -1771,7 +1769,7 @@ func (p *preview) lineHi(line int) bool {
 }
 
 // rowBg is a diff row's tint, or a merge conflict's, nil for other rows.
-func (p *preview) rowBg(line int) color.Color {
+func (p *preview) rowBg(line int) ink {
 	if line < len(p.meta) {
 		return diffBg(p.meta[line].kind)
 	}
@@ -1782,7 +1780,7 @@ func (p *preview) rowBg(line int) color.Color {
 func (p *preview) gutterText(line int, first bool) string {
 	gw, bg := p.gutter(), p.rowBg(line)
 
-	if bg == nil && p.lineHi(line) {
+	if bg == 0 && p.lineHi(line) {
 		bg = pal.lineHiBg
 	}
 
@@ -1795,12 +1793,12 @@ func (p *preview) gutterText(line int, first bool) string {
 		k.fg = ifElse(line == p.cur.line, pal.lineNumberActive, pal.lineNumber)
 	}
 
-	var st lipgloss.Style // a change mark's, built only for a row that has one
+	var st style // a change mark's, built only for a row that has one
 	if line < len(p.chg) && p.chg[line] != 0 {
 		st = k.style()
 	}
 
-	pre, suf := numSides(k)
+	pre, suf := k.style().sides()
 
 	// A file's change mark leads, in the margin before the numbers (numPad).
 	switch sp := pre + " " + suf; {
@@ -1820,41 +1818,25 @@ func (p *preview) gutterText(line int, first bool) string {
 // line number color fg (nil: plain), on bg.
 type numKey struct {
 	diff   bool
-	fg, bg color.Color
+	fg, bg ink
 }
 
-func (k numKey) style() lipgloss.Style {
+func (k numKey) style() style {
 	st := dim
 
 	switch {
 	case k.diff:
-	case k.fg == nil:
+	case k.fg == 0:
 		st = plain
 	default:
 		st = fg(k.fg)
 	}
 
-	if k.bg != nil {
+	if k.bg != 0 {
 		st = st.Background(k.bg)
 	}
 
 	return st
-}
-
-// numStyles holds renderSides of each numKey: the rows of a frame share a
-// few, and a style built per row cost a tenth of the frame.
-var numStyles sync.Map
-
-func numSides(k numKey) (pre, suf string) {
-	if v, ok := numStyles.Load(k); ok {
-		s, _ := v.([2]string)
-		return s[0], s[1]
-	}
-
-	pre, suf = renderSides(k.style())
-	numStyles.Store(k, [2]string{pre, suf})
-
-	return pre, suf
 }
 
 func runeCells(r rune) int {
@@ -2432,7 +2414,7 @@ func (p *preview) indentGuides() indentGuides {
 		return indentGuides{}
 	}
 
-	bar := [2]string{renderText(fg(pal.whitespace), "│"), renderText(fg(pal.indentGuide), "│")}
+	bar := [2]string{fg(pal.whitespace).Render("│"), fg(pal.indentGuide).Render("│")}
 	if lv := p.guide.lv; sameLines(p.guideOf, p.plain) && p.guideTab == tabW && len(lv) == len(p.plain) {
 		return indentGuides{lv, p.guide.unit, activeGuide(len(lv), p.at().line, func(i int) int { return lv[i] }), bar}
 	}
@@ -2549,7 +2531,7 @@ func paintGuides(body string, lv, unit, lit int, bar [2]string, start, end, s0, 
 
 		bar := bar[b2i(k == lit)]
 		if c >= s0 && c < s1 {
-			bar = renderText(fg(ifElse(k == lit, pal.indentGuide, pal.whitespace)).Background(pal.textSelBg), "│")
+			bar = fg(ifElse(k == lit, pal.indentGuide, pal.whitespace)).Background(pal.textSelBg).Render("│")
 		}
 
 		x := c - start
@@ -2565,7 +2547,7 @@ func paintGuides(body string, lv, unit, lit int, bar [2]string, start, end, s0, 
 
 // markBlanks draws marks over a styled line's blanks in st; the text around
 // keeps its own style.
-func markBlanks(styled string, line []rune, marks []string, st lipgloss.Style) string {
+func markBlanks(styled string, line []rune, marks []string, st style) string {
 	if marks == nil {
 		return styled
 	}
@@ -2584,7 +2566,7 @@ func markBlanks(styled string, line []rune, marks []string, st lipgloss.Style) s
 
 		b.WriteString(ansi.Cut(styled, at, runFrom))
 		b.WriteString("\x1b[m")
-		b.WriteString(renderText(st, run.String()))
+		b.WriteString(st.Render(run.String()))
 
 		at, runFrom = c, -1
 
@@ -2632,7 +2614,7 @@ func paintSpans(styled string, spans []cellSpan, start, end int) string {
 
 		b.WriteString(ansi.Cut(styled, at, c0))
 		b.WriteString("\x1b[m")
-		b.WriteString(renderText(lipgloss.NewStyle().Background(sp.bg), ansi.Strip(ansi.Cut(styled, c0, c1))))
+		b.WriteString(plain.Background(sp.bg).Render(ansi.Strip(ansi.Cut(styled, c0, c1))))
 		at = c1
 	}
 
@@ -2684,8 +2666,8 @@ type rowKey struct {
 	aCol, zCol               int  // the selection's ends on the row's line, -1 off it
 	lv, unit, lit            int  // the row's guide levels, their step, the one lit
 	bar                      [2]string
-	under, bg                color.Color // the row's background, or a diff's tint to its end
-	gen                      int         // lookGen: the palette it is drawn in
+	under, bg                ink // the row's background, or a diff's tint to its end
+	gen                      int // lookGen: the palette it is drawn in
 }
 
 // rowDrawn is a row as drawn from in.
@@ -2723,7 +2705,7 @@ func (p *preview) rowIn(vr vrow, w int) rowIn {
 		under: p.underlay(vr.line), gen: lookGen,
 	}, full: full, probs: p.probs[vr.line]}
 
-	if in.under == nil {
+	if in.under == 0 {
 		in.bg = p.rowBg(vr.line)
 	}
 
@@ -2795,7 +2777,7 @@ func (in *rowIn) draw() string {
 
 	if in.shut { // a folded block's header ends in ⋯, VS Code's placeholder
 		line = append(line[:len(line):len(line)], ' ', '⋯')
-		styled += renderText(fg(pal.whitespace), " ⋯")
+		styled += fg(pal.whitespace).Render(" ⋯")
 
 		if in.wrap {
 			end = min(start+cellsOf(line), start+in.tw)
@@ -2818,7 +2800,7 @@ func (in *rowIn) draw() string {
 	if in.outside {
 		b.WriteString(paintSpans(styled, in.spans, start, end))
 	} else {
-		sel := lipgloss.NewStyle().Background(pal.textSelBg)
+		sel := plain.Background(pal.textSelBg)
 
 		s0, s1 := 0, len(line) // in the window's runes
 		if in.aCol >= 0 {
@@ -2834,20 +2816,20 @@ func (in *rowIn) draw() string {
 		b.WriteString(ansi.Cut(styled, start, c0))
 		b.WriteString("\x1b[m")
 		// Selected text drops its colors, the whitespace markers keep theirs.
-		b.WriteString(ansi.Cut(markBlanks(renderText(sel, string(line)), line, in.marks, sel.Foreground(pal.whitespace)), c0, c1))
+		b.WriteString(ansi.Cut(markBlanks(sel.Render(string(line)), line, in.marks, sel.Foreground(pal.whitespace)), c0, c1))
 		b.WriteString(ansi.Cut(styled, c1, end))
 		// A selected line break shows as one selected cell after the text.
 		if lineCells := cellsOf(line); in.brk && last && lineCells >= start && lineCells-start < in.tw {
-			b.WriteString(renderText(sel, " "))
+			b.WriteString(sel.Render(" "))
 		}
 	}
 
 	body := paintProbs(paintGuides(b.String(), in.lv, in.unit, in.lit, in.bar, off+start, off+end, off+c0, off+c1), in.probs, off+start)
-	if in.under != nil {
+	if in.under != 0 {
 		body = underBg(body+blank(max(in.tw-ansi.StringWidth(body), 0)), in.under)
-	} else if in.bg != nil { // tinted diff rows fill the width, like an editor
+	} else if in.bg != 0 { // tinted diff rows fill the width, like an editor
 		if used := ansi.StringWidth(body); used < in.tw {
-			body += renderText(lipgloss.NewStyle().Background(in.bg), blank(in.tw-used))
+			body += plain.Background(in.bg).Render(blank(in.tw - used))
 		}
 	}
 
@@ -3105,13 +3087,13 @@ func (p *preview) splitBody(m *Model, w, h int) []string {
 		case sr.note != "":
 			body = append(body, p.noteLine(sr.note, w, k == hy))
 		case sr.full && p.meta[sr.l].kind == 'h':
-			body = append(body, renderText(gapSt(k == hy), center(strings.TrimSpace("⋯ "+ansi.Strip(p.lines[sr.l])), w)))
+			body = append(body, gapSt(k == hy).Render(center(strings.TrimSpace("⋯ "+ansi.Strip(p.lines[sr.l])), w)))
 		case sr.full && p.meta[sr.l].kind == 'f':
 			body = append(body, p.fileRow(sr.l, w, sel, k == hy))
 		case sr.full:
 			body = append(body, ansi.Cut(p.lines[sr.l], p.left, p.left+w))
 		default:
-			body = append(body, p.splitHalf(sr.l, true, sel && p.oldHalf, lw)+renderText(dim, "│")+p.splitHalf(sr.r, false, sel && !p.oldHalf, w-1-lw))
+			body = append(body, p.splitHalf(sr.l, true, sel && p.oldHalf, lw)+dim.Render("│")+p.splitHalf(sr.r, false, sel && !p.oldHalf, w-1-lw))
 		}
 	}
 
@@ -3148,7 +3130,7 @@ func (p *preview) splitHalf(i int, old, sel bool, w int) string {
 	}
 
 	st, ms := dim, fg(mc)
-	if bg != nil {
+	if bg != 0 {
 		st, ms = st.Background(bg), ms.Background(bg)
 	}
 
@@ -3156,7 +3138,7 @@ func (p *preview) splitHalf(i int, old, sel bool, w int) string {
 
 	body := ansi.Cut(p.lines[i], p.left, p.left+tw)
 	if sel { // selected text drops its own colors, as it does inline
-		body = lipgloss.NewStyle().Background(bg).Render(ansi.Strip(body))
+		body = plain.Background(bg).Render(ansi.Strip(body))
 	}
 
 	if !old { // the new side is the file, its problems squiggled, selected too
@@ -3167,8 +3149,8 @@ func (p *preview) splitHalf(i int, old, sel bool, w int) string {
 
 	if used := ansi.StringWidth(body); used < tw {
 		pad := blank(tw - used)
-		if bg != nil {
-			pad = lipgloss.NewStyle().Background(bg).Render(pad)
+		if bg != 0 {
+			pad = plain.Background(bg).Render(pad)
 		}
 
 		body += pad
@@ -3317,14 +3299,14 @@ func (p *preview) sideBody(w, h int) []string {
 	for i := p.top; i < min(p.top+h, n); i++ {
 		left, right := "", ""
 		if i < len(p.src) {
-			left = renderText(lineNumSt(false), blank(numPad)+fmt.Sprintf("%*d ", p.numW, i+1)) + ansi.Cut(p.src[i], p.left, p.left+lw-gw)
+			left = lineNumSt(false).Render(blank(numPad)+fmt.Sprintf("%*d ", p.numW, i+1)) + ansi.Cut(p.src[i], p.left, p.left+lw-gw)
 		}
 
 		if i < len(styled) {
 			right = " " + styled[i]
 		}
 
-		body = append(body, fit(left, lw)+renderText(dim, "│")+fit(right, rw))
+		body = append(body, fit(left, lw)+dim.Render("│")+fit(right, rw))
 	}
 
 	return body
@@ -3498,7 +3480,7 @@ func (p *preview) title(m *Model) seg {
 			st, m.tip = keycapHot(), t.tip
 		}
 
-		out.WriteString(renderText(st, t.s))
+		out.WriteString(st.Render(t.s))
 	}
 
 	return sgOwn(out.String(), plain)
@@ -3533,7 +3515,7 @@ func (p *preview) view(m *Model, w, h int) []string {
 		if p.bin { // a key's chip, VS Code's primary button under the mouse, its hover shade held down
 			st := keycapHot()
 			if p.overOpenDefault(m.mouseX-m.mainX(), m.mouseY-m.mainY()) {
-				st = lipgloss.NewStyle().Background(ifElse(p.binDown, pal.buttonHoverBg, pal.buttonBg)).Foreground(pal.buttonFg).Bold(p.binDown)
+				st = plain.Background(ifElse(p.binDown, pal.buttonHoverBg, pal.buttonBg)).Foreground(pal.buttonFg).Bold(p.binDown)
 			}
 
 			body = append(body, "", "  "+st.Render(openDefaultLabel)+dim.Render(" o"), "")
@@ -3592,7 +3574,7 @@ func (p *preview) view(m *Model, w, h int) []string {
 		}
 
 		if k-p.top == hy && p.gaps[vis[k].line].n > 0 {
-			body = append(body, renderText(gapSt(true), pad(ansi.Strip(p.renderRow(vis[k], tw)), tw, false)))
+			body = append(body, gapSt(true).Render(pad(ansi.Strip(p.renderRow(vis[k], tw)), tw, false)))
 			continue
 		}
 
@@ -3749,7 +3731,7 @@ func (p *preview) hoverY(m *Model, w, h int) int {
 
 // gapSt draws a gap's label, lit across the row under the mouse: a click
 // unfolds it.
-func gapSt(hot bool) lipgloss.Style {
+func gapSt(hot bool) style {
 	if hot {
 		return plain.Background(pal.hoverBg)
 	}
@@ -4146,13 +4128,13 @@ func (p *preview) findSpans(i int, line []rune, lo, hi int) []cellSpan {
 // cellSpan is a range of cells painted with a background.
 type cellSpan struct {
 	from, to int
-	bg       color.Color
+	bg       ink
 }
 
 // underBg lays a background under styled text, through the resets that end its
 // own colors.
-func underBg(styled string, bg color.Color) string {
-	on, _, _ := strings.Cut(lipgloss.NewStyle().Background(bg).Render("x"), "x")
+func underBg(styled string, bg ink) string {
+	on, _, _ := strings.Cut(plain.Background(bg).Render("x"), "x")
 	return on + strings.NewReplacer("\x1b[m", "\x1b[m"+on, "\x1b[0m", "\x1b[0m"+on).Replace(styled) + "\x1b[m"
 }
 
@@ -4347,7 +4329,7 @@ type findLook struct {
 }
 
 // findEdge is a find widget's frame, in the accent color while it has the keyboard.
-func findEdge(editing bool) lipgloss.Style {
+func findEdge(editing bool) style {
 	if editing {
 		return fg(pal.accent)
 	}
@@ -4366,7 +4348,7 @@ func findInput(t *textBox, field int) string {
 
 	text := realCaret(t.View())
 	if pad := field - ansi.StringWidth(text); pad > 0 {
-		return text + lipgloss.NewStyle().Background(pal.inputBg).Render(blank(pad))
+		return text + plain.Background(pal.inputBg).Render(blank(pad))
 	}
 
 	return ansi.Truncate(text, field, "")

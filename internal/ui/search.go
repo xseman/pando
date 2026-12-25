@@ -20,7 +20,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
 )
@@ -645,14 +644,14 @@ func (s *searchView) lines(m *Model, w, h int) []string {
 	rule := func(w int) seg { return sg(strings.Repeat(frameLine, max(w, 0)), fg(pal.panelBorder)) }
 	out := []string{
 		s.inputRow(m, &s.query, w, ""),
-		row(w, nil, []seg{rule(w - 3)}, sg(ifElse(s.showDetails, " ▾ ", " ◂ "), dim)),
+		row(w, 0, []seg{rule(w - 3)}, sg(ifElse(s.showDetails, " ▾ ", " ◂ "), dim)),
 	}
 
 	if s.showDetails {
 		out = append(out, s.inputRow(m, &s.include, w, incLead), s.inputRow(m, &s.exclude, w, excLead))
 	}
 
-	out = append(out, s.summary(m, w), row(w, nil, []seg{rule(w)}))
+	out = append(out, s.summary(m, w), row(w, 0, []seg{rule(w)}))
 
 	if m.hoverRow(viewSearch) == 1 && m.mouseX-m.viewRect(viewSearch).x >= w-3 {
 		m.tip = "Toggle Files to Include  ^i"
@@ -696,7 +695,7 @@ func (s *searchView) inputRow(m *Model, in *textBox, w int, label string) string
 		sgOwn(ansi.Truncate(realCaret(in.View()), tw, ""), plain),
 	}
 
-	return row(w, nil, left, s.actSegs(m, acts, 0, []bool{s.caseSens, s.word, s.regex})...)
+	return row(w, 0, left, s.actSegs(m, acts, 0, []bool{s.caseSens, s.word, s.regex})...)
 }
 
 // toggles are the query's buttons, at its right end: match case, whole word
@@ -801,7 +800,7 @@ func (s *searchView) summary(m *Model, w int) string {
 		}
 	}
 
-	return row(w, nil, []seg{sg(" "+text, st)}, s.actSegs(m, s.sumActs(w), s.headH()-2, nil)...)
+	return row(w, 0, []seg{sg(" "+text, st)}, s.actSegs(m, s.sumActs(w), s.headH()-2, nil)...)
 }
 
 func plural(n int, word string) string {
@@ -839,7 +838,7 @@ func (s *searchView) renderRow(m *Model, r srRow, w int, selected, hovered bool,
 	ln := f.lines[r.line]
 	num := fmt.Sprintf("%4d ", ln.line) // the line, as the editor counts it
 
-	return row(w, bg, append(append(lead, sg(num, dim)), matchSegs(ln, w-1-2*r.depth-len(num), base, ifElse(bg == nil, dim, base))...))
+	return row(w, bg, append(append(lead, sg(num, dim)), matchSegs(ln, w-1-2*r.depth-len(num), base, ifElse(bg == 0, dim, base))...))
 }
 
 // replText is one match's replacement; $1 expands in regex mode.
@@ -897,7 +896,7 @@ const matchLead = 5
 // highlighted in base, the text around them in rest. A line longer than w
 // cells starts at most matchLead before its first match, less where w is too
 // short for both: the match is what the row is for.
-func matchSegs(ln searchLine, w int, base, rest lipgloss.Style) []seg {
+func matchSegs(ln searchLine, w int, base, rest style) []seg {
 	text := strings.ReplaceAll(ln.text, "\t", " ") // same byte offsets
 	start := len(text) - len(strings.TrimLeft(text, " "))
 

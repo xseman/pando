@@ -2,7 +2,6 @@ package ui
 
 import (
 	"cmp"
-	"image/color"
 	"slices"
 	"strconv"
 	"strings"
@@ -359,7 +358,7 @@ func (sp *settingsPage) head(m *Model, w int) string {
 		x = t.x + t.w
 	}
 
-	return row(w-find, nil, segs) + sp.field(find)
+	return row(w-find, 0, segs) + sp.field(find)
 }
 
 // field is the search w cells wide: its caret while it has the keyboard,
@@ -386,7 +385,7 @@ func (sp *settingsPage) body(m *Model, w, h int) []string {
 	sp.above, sp.covered = settingsHead, sp.drop != nil
 	sp.follow = sp.follow || sp.drop != nil // the row of an open dropdown stays in view
 
-	out := []string{sp.head(m, w), renderText(fg(pal.panelBorder), strings.Repeat(frameLine, w))}
+	out := []string{sp.head(m, w), fg(pal.panelBorder).Render(strings.Repeat(frameLine, w))}
 	out = append(out, sp.draw(m, rows, w, w, max(h-settingsHead, 0))...)
 	out = out[:min(len(out), h)]
 
@@ -420,13 +419,13 @@ func (sp *settingsPage) drawDrop(m *Model, lines []string, w, y int) {
 	}
 
 	cur, f := d.s.get(m), frameOf()
-	side := renderText(f.st, frameSide)
+	side := f.st.Render(frameSide)
 	over := d.valueAt(m.mouseX-m.mainX(), m.mouseY-m.mainY())
 
 	out := []string{f.titled(m, d.w, "", seg{})}
 
 	for i := d.from; i < d.from+d.n; i++ {
-		var bg color.Color
+		var bg ink
 
 		switch i {
 		case d.sel:
