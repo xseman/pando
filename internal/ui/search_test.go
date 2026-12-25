@@ -57,6 +57,8 @@ func TestSearchEngines(t *testing.T) {
 
 		if _, _, err := runSearch(context.Background(), root, searchOpts{query: "(", regex: true}, e, nil); err == nil {
 			t.Errorf("%s: an invalid regex reports an error", e)
+		} else if e == "rg" && err.Error() != "regex parse error: unclosed group" {
+			t.Errorf("rg says why the regex is invalid: %v", err)
 		}
 	}
 }
