@@ -431,7 +431,7 @@ func (m *Model) closeGroup() tea.Cmd {
 // keyboard: VS Code's Move Editor into Group, and a tab dropped on a group.
 func (m *Model) moveTabTo(id string, dst *pane, side int) tea.Cmd {
 	src, file := m.cur, slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == id })
-	if side == sideInto && dst == src || file < 0 && m.sess != id && !slices.Contains(m.sessTabs[m.ws], id) {
+	if side == sideInto && dst == src || file < 0 && (m.session(id) == nil || m.sess != id && !slices.Contains(m.sessTabs[m.ws], id)) { // a session may end while its tab is held
 		return nil
 	}
 

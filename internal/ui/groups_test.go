@@ -1055,6 +1055,41 @@ func TestDragSessionOntoSession(t *testing.T) {
 	checkWidths(t, m)
 }
 
+// TestDropEndedSession: a session that ended while its tab was held is not
+// put into the group the tab is dropped on.
+func TestDropEndedSession(t *testing.T) {
+	m := testModelSized(t, 160, 40)
+	drainInputs(m)
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "codex"}, Status: "idle"})
+	fire(m, m.switchSession("s2"))
+	fire(m, m.switchSession("s1"))
+	m.side, m.focus = viewAgents, onSide // the session has the keyboard, and ctrl+\ is its own
+	press(m, `ctrl+\`)
+
+	ps := m.grid.leaves()
+	if len(ps) != 2 || m.sess != "s1" {
+		t.Fatalf("s1 in the right one of two groups: %d, session %q", len(ps), m.sess)
+	}
+
+	l, r := ps[0].boxIn(m.area()), ps[1].boxIn(m.area())
+	tab := m.editorTabs()[slices.IndexFunc(m.editorTabs(), func(f frameTab) bool { return f.id == "s1" })]
+
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: r.y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: l.x + l.w/2, Y: l.y + l.h/2, Button: tea.MouseLeft})
+
+	if m.drag == nil {
+		t.Fatal("the press holds nothing")
+	}
+
+	m.Update(sessionsMsg{m.sessions[1]})
+	m.Update(tea.MouseReleaseMsg{X: l.x + l.w/2, Y: l.y + l.h/2, Button: tea.MouseLeft})
+	checkWidths(t, m)
+
+	if slices.Contains(m.stripSessions(), "s1") {
+		t.Fatalf("s1 ended and has a tab: %v", m.stripSessions())
+	}
+}
+
 // TestFileBesideSession: an image opened over a session opens in a group
 // right of it, the keyboard staying with the session; again, in that group;
 // a source file clicked in the session goes there too, one opened otherwise
