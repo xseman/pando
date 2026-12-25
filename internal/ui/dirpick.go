@@ -296,7 +296,7 @@ func (f *dirForm) lines(m *Model, w, _ int) []string {
 			right = row(lw, rowBg(f.at == dirList, i == f.sel), []seg{sg(" "+f.dirs[i], plain)})
 		}
 
-		out = append(out, side+left+" "+right+bar[r]+side)
+		out = append(out, side+fit(left+" "+right+bar[r], f.iw)+side) // a box narrower than the places cuts them
 	}
 
 	segs, _ := f.buttonSegs()

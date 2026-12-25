@@ -2242,8 +2242,9 @@ func (md *modal) refilter() {
 
 	if i := slices.IndexFunc(md.disp, func(it item) bool { return it.lead }); i >= 0 && (!last || lifted) { // a match ranked above it stays the one ⏎ runs
 		md.focus(i)
-		md.reveal = true
 	}
+
+	md.reveal = md.l.sel >= 0
 }
 
 // match is an item a query matched: its index, its score, its matchGroup.
@@ -2408,7 +2409,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 
 	if md.form != nil {
 		w, h = md.form.size()
-		w, h = min(w, x1-x0-2), min(h, m.h)
+		w, h = max(min(w, x1-x0-2), 3), min(h, m.h)
 
 		return x0 + (x1-x0-w)/2, (m.h - h) / 2, w, h, 0
 	}
@@ -2426,10 +2427,10 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 			w = max(w, ansi.StringWidth(it.hint))
 		}
 
-		w = min(max(min(w+4, 64), row+4), x1-x0-2) // a cell's gap each side of the buttons
+		w = max(min(max(min(w+4, 64), row+4), x1-x0-2), 3) // a cell's gap each side of the buttons
 		msg, _, hintH := md.dialogBody(w - 2)
-		h = len(msg) + hintH + 4 + b2i(md.x < 0)
-		// ponytail: taller than the terminal clips the bottom, buttons and all; scroll the message if one ever does.
+		// ponytail: taller than the terminal cuts the text's end; scroll the message if one ever does.
+		h = min(len(msg)+hintH+4+b2i(md.x < 0), m.h)
 		if md.x < 0 {
 			return max(x0+(x1-x0-w)/2, x0), max((m.h-h)/2, 0), w, h, 0
 		}
@@ -2466,7 +2467,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	}
 
 	md.w = max(md.w, w)
-	w = min(md.w, x1-x0-2)
+	w = max(min(md.w, x1-x0-2), 3)
 	around := md.head() + md.feet()
 	maxRows := max(m.h-around-2, 1)
 
@@ -2570,8 +2571,8 @@ func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
 		}
 	}
 
-	list := md.form == nil && !md.dialog && !md.reveal
-	if list && md.drawn.lines != nil && md.drawn.key == keyOf() {
+	list := md.form == nil && !md.dialog
+	if list && !md.reveal && md.drawn.lines != nil && md.drawn.key == keyOf() {
 		return &md.drawn, md.drawn.key.x, md.drawn.key.y, md.drawn.key.w
 	}
 
@@ -2605,7 +2606,12 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 	}
 
 	if md.dialog {
-		return strings.Split(md.dialogView(iw), "\n"), x, y
+		lines := strings.Split(md.dialogView(iw), "\n")
+		if over := len(lines) - h; over > 0 { // the buttons stay, the text before them is cut
+			lines = slices.Delete(lines, max(h-2, 0), max(h-2, 0)+over)
+		}
+
+		return lines, x, y
 	}
 
 	mid := md.x < 0

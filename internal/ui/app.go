@@ -3710,8 +3710,9 @@ var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t",
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"m", "stage, revert lines"}, {"c", "note to the agent"}, {"C", "send notes"}, {"s", "side by side"}, {"H", "history"}, {"O", "open file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"w", "wrap"}, {"F12", "definition"}, {"⇧F12", "references"}, {"F2", "rename"}, {"^.", "quick fix"}, {"^k", "hover"}, {"e", "$EDITOR"}, {"esc", "close"}}
 
-// keyRows lays key and description pairs out in two columns.
-func keyRows(pairs [][2]string) []item {
+// keyRows lays key and description pairs out in two columns, in one where w
+// cells do not hold them.
+func keyRows(pairs [][2]string, w int) []item {
 	kw, dw := 5, 10 // the widest key and the widest left-column description
 	for i, p := range pairs {
 		kw = max(kw, ansi.StringWidth(p[0]))
@@ -3724,11 +3725,16 @@ func keyRows(pairs [][2]string) []item {
 		return bold.Render(pad(p[0], kw+2, false)) + dim.Render(pad(p[1], dw, false))
 	}
 
+	cols := 1
+	if 2*(kw+2+dw)+3 <= w {
+		cols = 2
+	}
+
 	var out []item
 
-	for i := 0; i < len(pairs); i += 2 {
+	for i := 0; i < len(pairs); i += cols {
 		label := cell(pairs[i], dw)
-		if i+1 < len(pairs) {
+		if cols == 2 && i+1 < len(pairs) {
 			label += "   " + cell(pairs[i+1], ansi.StringWidth(pairs[i+1][1]))
 		}
 
@@ -4128,18 +4134,18 @@ func staleModal(sessions int) *modal {
 func (m *Model) helpModal() *modal {
 	items := []item{heading("Everywhere")}
 
-	items = append(items, keyRows(m.keysOn(globalKeys))...)
+	items = append(items, keyRows(m.keysOn(globalKeys), w)...)
 	for v := range viewTitles {
 		if !m.viewOn(view(v)) {
 			continue
 		}
 
 		items = append(items, item{}, heading(viewTitles[v]))
-		items = append(items, keyRows(hotkeys[view(v)])...)
+		items = append(items, keyRows(hotkeys[view(v)], w)...)
 	}
 
 	items = append(items, item{}, heading("A file"))
-	items = append(items, keyRows(previewKeys)...)
+	items = append(items, keyRows(previewKeys, w)...)
 
 	return newMenu("Keys", -1, 0, items...)
 }
