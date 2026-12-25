@@ -2593,7 +2593,7 @@ func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
 // lines are the box's rows at x, y.
 func (md *modal) lines(m *Model) ([]string, int, int) {
 	x, y, w, h, rows := md.rect(m)
-	iw := w - 2
+	iw := max(w-2, 0)
 
 	if md.reveal {
 		md.l.snap(rows)
