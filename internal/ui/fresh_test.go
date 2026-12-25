@@ -40,7 +40,7 @@ func dropCaches(m *Model) []func() {
 	back := []func(){
 		dropped(&m.still), dropped(&m.drawn), dropped(&m.drawnAt), dropped(&m.base), dropped(&m.tabsAt),
 		dropped(&m.fits), dropped(&m.cuts), dropped(&m.ex.rows),
-		dropped(&m.bars), dropped(&m.joined), dropped(&m.carets), dropped(&m.status), dropped(&m.hairs),
+		dropped(&m.bars), dropped(&m.joined), dropped(&m.carets), dropped(&m.around), dropped(&m.status), dropped(&m.hairs),
 		dropped(&m.dims), dropped(&m.halves),
 		dropped(&m.segBuf), dropped(&m.wires), dropped(&m.profileOn),
 	}

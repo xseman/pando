@@ -231,7 +231,8 @@ func word(s string) uint64 {
 // foldedText is s for match, which folds the case of ASCII itself: s, or a
 // lowered copy where s has another letter with a case or a broken byte.
 func foldedText(s string) string {
-	if isASCII(s) || strings.IndexFunc(s, func(r rune) bool { return r >= utf8.RuneSelf && (r == utf8.RuneError || unicode.ToLower(r) != r) }) < 0 {
+	past := s[asciiEnd(s, 0):] // most often nothing, or a command's "…"
+	if strings.IndexFunc(past, func(r rune) bool { return r >= utf8.RuneSelf && (r == utf8.RuneError || unicode.ToLower(r) != r) }) < 0 {
 		return s
 	}
 

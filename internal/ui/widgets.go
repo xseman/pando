@@ -2918,8 +2918,12 @@ func (md *modal) inputRow(m *Model, k entryKey) string {
 
 	md.input.SetWidth(k.w - 4 - strWidth(md.input.Prompt)) // a blank before it, its caret after
 
-	line := caretIn(side + " " + fit(realCaret(md.input.View()), k.w-3) + side)
-	*in = boxEntry{k, m.safe(line.out), line.at}
+	line := md.input.line(k.w - 3)
+	if line.at >= 0 {
+		line.at += 2 // past the side and the blank
+	}
+
+	*in = boxEntry{k, side + " " + m.safe(line.out) + side, line.at}
 
 	return in.line
 }
@@ -2983,27 +2987,28 @@ func (md *modal) itemRows(m *Model, lines []string, k *boxKey) []string {
 
 	for y := range k.rows {
 		i := k.top + y
-		on := boxRowKey{w: rw, look: lookGen, kind: noKind, wc: k.edges.wc}
+
+		now = append(now, boxRow{key: boxRowKey{w: rw, look: lookGen, kind: noKind, wc: k.edges.wc}})
+		on := &now[y]
 
 		if bar != nil {
-			on.bar = bar[y]
+			on.key.bar = bar[y]
 		}
 
 		var it *item
 
 		if i < md.size() {
 			it = md.row(i)
-			md.rowKey(&on, it, i)
+			md.rowKey(&on.key, it, i)
 		}
 
-		drawn := boxRow{key: on}
-		if j := i - was.top; j >= 0 && j < len(was.rows) && was.rows[j].key == on {
-			drawn = was.rows[j]
+		if j := i - was.top; j >= 0 && j < len(was.rows) && was.rows[j].key == on.key {
+			on.s = was.rows[j].s
 		} else {
-			drawn.s = md.boxRow(m, it, &on)
+			on.s = md.boxRow(m, it, &on.key)
 		}
 
-		now, lines = append(now, drawn), append(lines, drawn.s)
+		lines = append(lines, on.s)
 	}
 
 	was.top, was.rows, was.spare = k.top, now, was.rows

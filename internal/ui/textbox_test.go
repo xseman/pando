@@ -260,3 +260,23 @@ func FuzzTextBox(f *testing.F) {
 		}
 	})
 }
+
+// TestTextBoxLine: what line draws by itself is the input's own view, caret
+// included.
+func TestTextBoxLine(t *testing.T) {
+	for _, prompt := range []string{"", "› "} {
+		for _, value := range []string{"", "g", "Git: Checkout to", "ten  cells", "seventeen cells..", "žltý", "日本"} {
+			for at := range len([]rune(value)) + 1 {
+				b := modalInput(prompt)
+				b.SetWidth(16)
+				b.SetValue(value)
+				b.SetCursor(at)
+
+				got, want := b.line(20), caretIn(fit(realCaret(b.View()), 20))
+				if d := frameDiff(tea.NewView(got.out), tea.NewView(want.out)); d != "" || got.at != want.at {
+					t.Errorf("%q%q, caret at %d: at %d, want %d: %s", prompt, value, at, got.at, want.at, d)
+				}
+			}
+		}
+	}
+}

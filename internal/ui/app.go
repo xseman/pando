@@ -225,6 +225,7 @@ type Model struct {
 	bars     memo[box, *barDrawn] // the panels by where they are, as drawn last
 	joined   kept[[3]string]      // the frame's rows, each of the left panel's, the main area's and the right one's
 	carets   []caretRow           // the last frame's rows, without the caret
+	around   [2]kept[cutKey]      // what shows left and right of the modal's box, by the box's row
 	hairs    hairs                // the lines between the panels, and those of the divider under the pointer
 	litHairs hairs
 	status   statusDrawn
@@ -3304,7 +3305,7 @@ func (m *Model) View() tea.View {
 	if m.modal == nil && side.w > c.x { // on a narrow screen the panel lies over the main area, its boxes too
 		for i, l := range m.base.lines {
 			if lines[i] != l {
-				lines[i] = m.cutAround(l, side.w, 0)[0] + "\x1b[m" + ansi.ResetHyperlink() + m.cutAround(lines[i], side.w, 0)[1]
+				lines[i] = m.cutAround(l, side.w, 0)[0] + linkEnd + m.cutAround(lines[i], side.w, 0)[1]
 			}
 		}
 	}
@@ -3562,7 +3563,7 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 // forgetRows drops all the rows kept from the frames drawn before.
 func (m *Model) forgetRows() {
 	m.fits, m.cuts, m.joined, m.carets = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, kept[[3]string]{}, nil
-	m.bars, m.status, m.base = memo[box, *barDrawn]{}, statusDrawn{}, nil
+	m.bars, m.status, m.base, m.around = memo[box, *barDrawn]{}, statusDrawn{}, nil, [2]kept[cutKey]{}
 }
 
 // base is the frame under the overlays, drawn once for a drag or a modal
@@ -4009,16 +4010,19 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 		return strings.Join(lines, "\n")
 	}
 
-	var cuts [][2]string
+	left := func(k cutKey) string { return m.cutAround(k.ln, k.x, k.bw)[0] + linkEnd }
+	right := func(k cutKey) string { return "\x1b[m" + m.cutAround(k.ln, k.x, k.bw)[1] }
 
 	n := len(lines)
 	for i, l := range lines {
-		n += len(l)
-		if j := i - over.y; j >= 0 && j < len(over.box) {
-			c := m.cutAround(l, over.x, over.w)
-			cuts = append(cuts, c)
-			n += len(c[0]) + len(c[1]) + len(over.box[j]) + 16 - len(l)
+		j := i - over.y
+		if j < 0 || j >= len(over.box) {
+			n += len(l)
+			continue
 		}
+
+		k := cutKey{l, over.x, over.w, m.w}
+		n += len(m.around[0].row(j, k, left)) + len(over.box[j]) + len(m.around[1].row(j, k, right))
 	}
 
 	var b strings.Builder
@@ -4036,16 +4040,17 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 			continue
 		}
 
-		c := cuts[j]
-		b.WriteString(c[0])
-		b.WriteString("\x1b[m" + ansi.ResetHyperlink()) // a link the box covers stops at it
+		b.WriteString(m.around[0].out[j])
 		b.WriteString(over.box[j])
-		b.WriteString("\x1b[m")
-		b.WriteString(c[1])
+		b.WriteString(m.around[1].out[j])
 	}
 
 	return b.String()
 }
+
+// linkEnd stands before a box: a link it covers stops at it, and so does a
+// style.
+var linkEnd = "\x1b[m" + ansi.ResetHyperlink()
 
 // overlayBox draws a box over the screen's lines at x, y.
 func (m *Model) overlayBox(lines, box []string, x, y int) {
@@ -4056,7 +4061,7 @@ func (m *Model) overlayBox(lines, box []string, x, y int) {
 
 		bl = m.safe(ansi.Truncate(bl, max(m.w-x, 0), "")) // a box wider than the room left is cut at the edge
 		cut := m.cutAround(lines[y+i], x, strWidth(bl))
-		lines[y+i] = cut[0] + "\x1b[m" + ansi.ResetHyperlink() + bl + "\x1b[m" + cut[1] // a link the box covers stops at it
+		lines[y+i] = cut[0] + linkEnd + bl + "\x1b[m" + cut[1]
 	}
 }
 

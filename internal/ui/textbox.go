@@ -262,6 +262,20 @@ func (b *textBox) View() string {
 	return left + painted + caretMark + right
 }
 
+// line is the view in w cells, its caret the terminal's, of a box whose text
+// has no style (modalInput). While that is no more than what was typed, the
+// input does not draw it: it would style each piece apart.
+func (b *textBox) line(w int) caretRow {
+	v, lead := b.Value(), strWidth(b.Prompt)
+
+	typed := b.Focused() && !b.selected && !b.ShowSuggestions && b.EchoMode == textinput.EchoNormal
+	if typed && (v != "" || b.Placeholder == "") && isASCII(v) && len(v) <= min(b.Width(), w-lead) {
+		return caretRow{out: b.Styles().Focused.Prompt.Render(b.Prompt) + v + blank(w-lead-len(v)), at: lead + b.Position()}
+	}
+
+	return caretIn(fit(realCaret(b.View()), w))
+}
+
 // runeAt is the rune drawn at cell x of the view.
 func (b *textBox) runeAt(x int) int {
 	at, n, cx := b.Position(), len([]rune(b.Value())), b.caretCell()
