@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -129,5 +130,23 @@ func TestFormatKeepsView(t *testing.T) {
 
 	if len(m.pv.plain) != len(m.pv.buf.lines) {
 		t.Fatalf("view has %d lines, buffer %d", len(m.pv.plain), len(m.pv.buf.lines))
+	}
+}
+
+// TestFormatInDeletedFolder saves a file whose folder is gone: it is formatted
+// as ever, and the save makes the folder again.
+func TestFormatInDeletedFolder(t *testing.T) {
+	m, path := editorModel(t, filepath.Join("gone", "a.txt"), "b\na\n")
+	m.st.Settings.Format = map[string][]string{"txt": {"sort"}}
+	m.st.Settings.FmtSave = true
+
+	if err := os.RemoveAll(filepath.Dir(path)); err != nil {
+		t.Fatal(err)
+	}
+
+	press(m, "c", "ctrl+s")
+
+	if got := mustRead(t, path); got != "a\ncb\n" {
+		t.Fatalf("saved %q", got)
 	}
 }

@@ -180,8 +180,8 @@ func commentIn(c commentSyntax, text string, line int) commentSyntax {
 	return c
 }
 
-// commentEdit is a line after a toggle, and where it changed: by runes from a
-// column, which a cursor past that column follows.
+// commentEdit is a line after a toggle or an indent, and where it changed: by
+// runes from a column, which a cursor past that column follows.
 type commentEdit struct {
 	text   string
 	at, by int
@@ -306,11 +306,15 @@ func (p *preview) toggleComment(m *Model) tea.Cmd {
 		lines = append(lines, string(p.buf.line(i)))
 	}
 
-	out := toggleComments(lines, commentIn(c, text, a.line))
-	lines = lines[:0]
+	return p.putLines(m, a, z, sel, toggleComments(lines, commentIn(c, text, a.line)))
+}
 
-	for _, e := range out {
-		lines = append(lines, e.text)
+// putLines puts out in place of the lines a to z, one undo step. The
+// selection stays on them, and the cursor with its text.
+func (p *preview) putLines(m *Model, a, z pos, sel bool, out []commentEdit) tea.Cmd {
+	lines := make([]string, len(out))
+	for i, e := range out {
+		lines[i] = e.text
 	}
 
 	// follow moves a position with its text, in buffer coordinates: past its

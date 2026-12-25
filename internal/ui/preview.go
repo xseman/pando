@@ -173,6 +173,7 @@ type preview struct {
 	qd         *quickDiff // the quick diff open under a change, nil for none
 	numW       int        // digits of the line-number gutter
 	ready      bool
+	ahead      []tea.Msg // keys and pastes that came while the file loads (typeAhead)
 	read       readStamp // what its last load read, to skip a reload that would read the same
 	wrap       bool
 	top        int    // first visible screen row
@@ -374,7 +375,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 		}
 
 		if e := m.editors[i]; p.buf == nil { // its text, unsaved edits and all, and its indentation till the load tells it
-			p.buf, p.ind = e.buf, e.ind
+			p.buf, p.ind, p.trunc = e.buf, e.ind, e.trunc
 		}
 
 		m.editors[i], m.edIdx = p.snapshot(), i
@@ -1250,6 +1251,12 @@ func (p *preview) load(m *Model) tea.Cmd {
 		cp.raw = "" // force a render: the draft, not the file, is what shows
 	}
 
+	// The text as this editor saved it: grown past the limit, it stays whole.
+	mine, saved := p.buf != nil && !p.trunc, ""
+	if mine {
+		saved = p.buf.saved
+	}
+
 	if p.kind == pvAll {
 		p.busy = true
 		st := m.gitLast[p.root]
@@ -1306,6 +1313,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 		}
 
 		msg.raw, msg.err = raw, err
+		text := raw // to draw: a long file's is cut
 
 		if cp.kind == pvFile {
 			if st, serr := os.Stat(cp.path); serr == nil && host == "" { // a host's time came with it
@@ -1314,12 +1322,15 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 			msg.base, msg.head = stagedText(cp.path)
 
-			msg.trunc = strings.Contains(raw, "\n[truncated at 1 MiB]") ||
-				strings.Count(raw, "\n") >= maxPreviewLines || !utf8.ValidString(raw)
+			if !mine || newBuffer(raw, time.Time{}).saved != saved {
+				text = cutLong(raw)
+			}
+
+			msg.trunc = strings.Contains(raw, "\n[truncated at 1 MiB]") || text != raw || !utf8.ValidString(raw)
 		}
 
 		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again
-			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, raw, dark)
+			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, text, dark)
 			if cp.kind == pvDiff && len(msg.meta) > maxPreviewLines {
 				msg.cutOf = changesIn(raw, cp.path)
 			}
@@ -1411,6 +1422,68 @@ func (p *preview) editable() bool {
 	return p.kind == pvFile && p.ready && p.err == "" && p.buf != nil && !p.trunc && p.md != 1
 }
 
+// loading reports a file not read yet.
+func (p *preview) loading() bool { return p.kind == pvFile && !p.ready && p.err == "" }
+
+// typeAhead puts in what was typed while the file loaded. In one that turns
+// out read-only the text is dropped: its letters are commands there.
+func (p *preview) typeAhead(m *Model) tea.Cmd {
+	msgs, id := p.ahead, p.id()
+	p.ahead = nil
+
+	if p.err != "" {
+		return nil
+	}
+
+	cmds := make([]tea.Cmd, 0, len(msgs))
+
+	for _, msg := range msgs {
+		if p.id() != id { // a key closed it: the rest is not the next tab's
+			break
+		}
+
+		switch msg := msg.(type) {
+		case tea.PasteMsg:
+			cmds = append(cmds, p.paste(m, msg))
+		case tea.KeyPressMsg:
+			if msg.Text == "" || p.editable() || p.find.editing {
+				cmds = append(cmds, p.key(m, msg))
+			}
+		}
+	}
+
+	return tea.Batch(cmds...)
+}
+
+// paste puts a paste into the find box, else over the selection.
+func (p *preview) paste(m *Model, msg tea.PasteMsg) tea.Cmd {
+	switch {
+	case p.loading():
+		p.ahead = append(p.ahead, msg)
+	case p.find.editing:
+		in := &p.find.input
+		if p.repl.Focused() {
+			in = &p.repl
+		}
+
+		cmd := in.Update(msg)
+
+		p.refind(m)
+
+		return cmd
+
+	case p.editable():
+		a, z, ok := p.selection()
+		if !ok {
+			a, z = p.at(), p.at()
+		}
+
+		return p.edit(m, a, z, msg.Content)
+	}
+
+	return nil
+}
+
 // hostFile is a host's file as fetch reads one here, through its pando,
 // and when it was written, which a save there checks.
 func hostFile(path string) (string, time.Time, error) {
@@ -1493,6 +1566,19 @@ func (p *preview) fetch(full bool) (string, error) {
 	return "", nil
 }
 
+// cutLong is a file's first maxPreviewLines lines, one more saying so when it
+// has others.
+func cutLong(raw string) string {
+	lines := strings.SplitN(raw, "\n", maxPreviewLines+1)
+	if len(lines) <= maxPreviewLines || lines[maxPreviewLines] == "" {
+		return raw
+	}
+
+	lines[maxPreviewLines] = fmt.Sprintf("[truncated at %d lines]", maxPreviewLines)
+
+	return strings.Join(lines, "\n")
+}
+
 // render returns the styled lines, the same lines as plain text, and for
 // diffs the per-row line numbers and change kinds.
 func render(kind, path, raw string, dark bool) (styled, plainLines []string, meta []lineMeta, numW int) {
@@ -1502,10 +1588,6 @@ func render(kind, path, raw string, dark bool) (styled, plainLines []string, met
 	}
 
 	plainLines = strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
-	if len(plainLines) > maxPreviewLines {
-		plainLines = append(plainLines[:maxPreviewLines:maxPreviewLines], fmt.Sprintf("[truncated at %d lines]", maxPreviewLines))
-	}
-
 	styled = slices.Clone(plainLines)
 
 	// An untitled buffer stays plain until it is saved: edits render a line at
@@ -1628,7 +1710,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	}
 
 	if p.kind == pvFile {
-		p.trunc, p.ind = msg.trunc && !p.dirty(), msg.ind // unsaved text was whole when it was read
+		p.trunc, p.ind = msg.trunc && !p.dirty() && p.draft == "", msg.ind // unsaved text was whole when it was read
 		if opened && len(msg.raw) <= maxPreviewBytes && !utf8.ValidString(msg.raw) {
 			m.flash(filepath.Base(p.path)+" is not UTF-8: read-only", false)
 		}
@@ -3339,8 +3421,6 @@ func (p *preview) hints(m *Model) string {
 		return m.noteHint() + "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  esc close"
 	case p.meta != nil: // a commit's: nothing to stage
 		return m.noteHint() + "] change  } file  H commits  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
-	case p.side(m):
-		return "p rendered  s source only  esc close"
 	case p.md == 1 && p.kind == pvFile:
 		return "p source  s side by side  y copy" + tree + "  esc close"
 	case p.untitled(): // no path, so no language server and no history: only what works
@@ -3359,6 +3439,8 @@ func (p *preview) hints(m *Model) string {
 	}
 
 	switch {
+	case p.side(m):
+		out += "^⇧v rendered  alt+v source only"
 	case isMarkdown(p.path):
 		out += "^⇧v rendered  alt+v side by side  ^f find"
 	case m.hasServer(p.path):
@@ -4171,8 +4253,10 @@ func (p *preview) toggleFind(m *Model, key string) {
 	p.refind(m)
 }
 
-// findW is the widest the find widget gets; findStatusW fits "123 of 456".
-const findW, findStatusW = 60, 12
+// findW is the widest the find widget gets, findMinW the least that fits an
+// editor group; findStatusW fits "123 of 456". Under findCountW the widget
+// leaves the count out and under findTogglesW the toggles too, as VS Code's.
+const findW, findCountW, findTogglesW, findMinW, findStatusW = 60, 36, 25, 16, 12
 
 // findRect is where the find widget sits in the editor body: its first column
 // and its width. It covers the body's top findH rows at the right edge, as
@@ -4181,7 +4265,7 @@ func (p *preview) findRect(m *Model) (x0, bw int, ok bool) {
 	w := m.pvW()
 	bw = min(findW, w-2)
 
-	return w - bw - 1, bw, p.find.on && p.ready && bw >= 36 && m.pvH() >= p.findH()
+	return w - bw - 1, bw, p.find.on && p.ready && bw >= findMinW && m.pvH() >= p.findH()
 }
 
 // findH is the widget's height in rows: the frame around the query, plus a
@@ -4218,16 +4302,24 @@ func findLayout(acts []rowAction, bw int) (field int) {
 	used := 0
 
 	for i := range acts {
-		acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		if i >= 3 || bw >= findTogglesW {
+			acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		}
+
 		used += acts[i].w
 	}
+
+	count := 0
+	if bw >= findCountW {
+		count = 2 + findStatusW
+	}
 	// "│ ▸ " query, toggles, "  " status, arrows, " │"
-	field = bw - used - findStatusW - 8
+	field = bw - used - count - 6
 	x := 4 + field
 
 	for i := range acts {
 		if i == 3 {
-			x += 2 + findStatusW
+			x += count
 		}
 
 		acts[i].x = x
@@ -4239,7 +4331,7 @@ func findLayout(acts []rowAction, bw int) (field int) {
 
 // replActs are the replace row's buttons, under the query's toggles:
 // preserve case, then replace and replace all.
-func (p *preview) replActs(field int) []rowAction {
+func (p *preview) replActs(field, bw int) []rowAction {
 	acts := []rowAction{
 		{g: icPreserve, tip: "Preserve Case  alt+p", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+p"); return nil }},
 		{g: icReplace, tip: "Replace  ⏎", run: func(m *Model) tea.Cmd { return m.pv.replaceOne(m) }},
@@ -4248,7 +4340,10 @@ func (p *preview) replActs(field int) []rowAction {
 	x := 4 + field
 
 	for i := range acts {
-		acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		if i > 0 || bw >= findTogglesW {
+			acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		}
+
 		if i == 1 {
 			x += 2
 		}
@@ -4280,7 +4375,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 	}
 
 	if p.replOn {
-		m.noteTip(p.replActs(field), x, y+2)
+		m.noteTip(p.replActs(field, bw), x, y+2)
 	}
 
 	lead := "  "
@@ -4301,7 +4396,11 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 		var r strings.Builder
 		r.WriteString(edge.Render("│") + "   " + findInput(&p.repl, field))
 
-		for i, a := range p.replActs(field) {
+		for i, a := range p.replActs(field, bw) {
+			if a.w == 0 {
+				continue
+			}
+
 			st := dim
 			if i == 0 && p.findPreserve {
 				st = onStyle
@@ -4374,8 +4473,12 @@ func findRow(field int, acts []rowAction, l findLook) string {
 	b.WriteString(edge.Render("│") + " " + l.lead + findInput(l.input, field))
 
 	for i, a := range acts {
-		if i == 3 {
+		if i == 3 && a.x > acts[2].x+acts[2].w { // the count has its room
 			b.WriteString("  " + status.Render(fit(l.status, findStatusW)))
+		}
+
+		if a.w == 0 {
+			continue
 		}
 
 		st := dim
@@ -5063,9 +5166,17 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case p.page():
 		return m.pageOf(p.kind).key(m, k)
+	case p.loading() && (k.String() != "esc" || len(p.ahead) > 0): // esc alone gives up on a slow host's file
+		p.ahead = append(p.ahead, k)
+		return nil
 	}
 
+	shown := p.hoverShown(m)
 	p.hov = hover{seq: p.hov.seq + 1} // a key puts the hover away, as VS Code's
+
+	if shown && k.String() == "esc" { // and that is all esc does
+		return nil
+	}
 
 	if cmd, ok := p.compKey(m, k); ok {
 		return cmd
@@ -5342,7 +5453,7 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			}
 
 		case y == 2 && p.replOn:
-			if a, ok := hit(p.replActs(field), x-x0); ok {
+			if a, ok := hit(p.replActs(field, bw), x-x0); ok {
 				return a.run(m)
 			}
 

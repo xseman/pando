@@ -568,7 +568,13 @@ func runSearch(ctx context.Context, root string, o searchOpts, engine string, pa
 	case errors.As(err, &exit) && exit.ExitCode() == 1: // no matches
 		err = nil
 	case err != nil:
-		if msg, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n"); msg != "" {
+		msg, more, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n")
+		if _, why, ok := strings.Cut(more, "\nerror: "); ok { // rg draws where the regex breaks before it says why
+			why, _, _ = strings.Cut(why, "\n")
+			msg = "regex parse error: " + why
+		}
+
+		if msg != "" {
 			err = errors.New(msg)
 		}
 	}

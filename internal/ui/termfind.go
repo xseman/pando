@@ -278,7 +278,7 @@ func (t *term) findRect(w, h int) (x0, bw int, ok bool) {
 	tw := w - 1 // the scrollbar
 	bw = min(findW, tw-2)
 
-	return tw - bw - 1, bw, t.find.on && bw >= 36 && h >= 3
+	return tw - bw - 1, bw, t.find.on && bw >= findMinW && h >= 3
 }
 
 // findActs are the widget's buttons, as the editor's: the three toggles,

@@ -180,7 +180,8 @@ func TestE2E(t *testing.T) {
 	send("a.go\r")
 	wait("package a")
 
-	send("q") // preview has no focus: q asks before quitting
+	send("\x1be") // alt+e: the file opened has the keyboard, Files takes it back
+	send("q")     // no text there: q asks before quitting
 	wait("Close pando?")
 	send("\r") // Close: the TUI exits, the daemon keeps the session
 

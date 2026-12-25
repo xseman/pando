@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -314,5 +315,17 @@ func TestMarkdownHTML(t *testing.T) {
 
 	if !strings.Contains(styled[0], bgParams(pal.accent)) || !strings.Contains(styled[2], "\x1b[1m") {
 		t.Errorf("styles: %q / %q", styled[0], styled[2])
+	}
+}
+
+// TestMarkdownSideHints: the source of the side by side view is typed into, so
+// its hints are chords, not letters.
+func TestMarkdownSideHints(t *testing.T) {
+	m, _ := editorModel(t, "a.md", "# hi\n")
+	m.Update(tea.WindowSizeMsg{Width: 150, Height: 40})
+	press(m, "alt+v")
+
+	if h := m.pv.hints(m); !m.pv.side(m) || !strings.HasPrefix(h, "^⇧v rendered  alt+v source only") {
+		t.Fatalf("side %v, hints %q", m.pv.side(m), h)
 	}
 }

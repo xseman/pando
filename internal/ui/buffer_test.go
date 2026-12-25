@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/xseman/pando/internal/proto"
 )
 
 func TestBufferSplice(t *testing.T) {
@@ -722,6 +723,80 @@ func TestInsertSpaces(t *testing.T) {
 	}
 }
 
+// TestTabShiftsLines: tab over whole lines indents them and shift+tab takes a
+// level back, one undo step each, where it used to type over the selection.
+func TestTabShiftsLines(t *testing.T) {
+	t.Cleanup(func() { tabW = 4 })
+
+	for _, tc := range []struct {
+		name, text string
+		spaces     bool
+		keys       []string
+		want       string
+	}{
+		{"lines, the last one at its start left out", "one\ntwo\nthree\n", false, []string{"shift+down", "shift+down", "tab"}, "\tone\n\ttwo\nthree\n"},
+		{"the selection stays", "one\ntwo\n", false, []string{"right", "shift+down", "tab", "tab"}, "\t\tone\n\t\ttwo\n"},
+		{"backwards", "one\ntwo\n", false, []string{"ctrl+end", "shift+up", "shift+up", "tab"}, "\tone\n\ttwo\n"},
+		{"an empty line stays empty", "one\n\ntwo\n", false, []string{"shift+down", "shift+down", "shift+end", "tab"}, "\tone\n\n\ttwo\n"},
+		{"spaces to the next level", "one\n   two\n    three\n", true, []string{"ctrl+a", "tab"}, "    one\n    two\n        three\n"},
+		{"one whole line", "one\n", false, []string{"shift+end", "tab"}, "\tone\n"},
+		{"part of a line is typed over", "one\n", false, []string{"shift+right", "tab"}, "\tne\n"},
+		{"out", "\t\tone\n\ttwo\nthree\n", false, []string{"ctrl+a", "shift+tab"}, "\tone\ntwo\nthree\n"},
+		{"out, between two levels", "      one\n    two\n  three\n", true, []string{"ctrl+a", "shift+tab"}, "    one\ntwo\nthree\n"},
+		{"out, the cursor's line", "\tone\n\ttwo\n", false, []string{"end", "shift+tab"}, "one\n\ttwo\n"},
+		{"out, a part of a line", "\tone\n", false, []string{"end", "shift+left", "shift+tab"}, "one\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := editorModel(t, "a.txt", tc.text)
+			m.setSettings(map[string]any{"tab_size": 4, "insert_spaces": tc.spaces})
+			press(m, tc.keys...)
+
+			if got := m.pv.buf.disk(); got != tc.want {
+				t.Fatalf("%v wrote %q, want %q", tc.keys, got, tc.want)
+			}
+
+			press(m, "ctrl+z")
+
+			if got := m.pv.buf.disk(); tc.keys[len(tc.keys)-2] != "tab" && got != tc.text {
+				t.Fatalf("one undo left %q, want %q", got, tc.text)
+			}
+		})
+	}
+}
+
+// TestShiftLinesKeepsTheCursor: the cursor and the selection go with the text,
+// and nothing to take away leaves the file unchanged.
+func TestShiftLinesKeepsTheCursor(t *testing.T) {
+	t.Cleanup(func() { tabW = 4 })
+
+	m, _ := editorModel(t, "a.txt", "one\ntwo\n")
+	m.setSettings(map[string]any{"tab_size": 4, "insert_spaces": false})
+	press(m, "end", "shift+tab")
+
+	if m.pv.dirty() || m.pv.cur != (pos{0, 3}) {
+		t.Fatalf("dirty %v, cursor %v", m.pv.dirty(), m.pv.cur)
+	}
+
+	press(m, "left", "shift+down", "tab")
+
+	if got := m.pv.selectedText(); got != "e\n    tw" && got != "e\n\ttw" {
+		t.Fatalf("selected %q", got)
+	}
+
+	press(m, "shift+tab")
+
+	if got := m.pv.selectedText(); got != "e\ntw" {
+		t.Fatalf("selected %q", got)
+	}
+
+	m.pv.trunc = true // read-only
+	press(m, "tab", "shift+tab")
+
+	if got := m.pv.buf.text(); got != "one\ntwo" {
+		t.Fatalf("a read-only file became %q", got)
+	}
+}
+
 // TestSortLines sorts the lines a selection touches, or the whole file
 // without one, as VS Code's Sort Lines Ascending does.
 func TestSortLines(t *testing.T) {
@@ -864,6 +939,38 @@ func TestLineEndingsNotDoubled(t *testing.T) {
 	}
 }
 
+// TestPasteLineBreaks pastes lines as a terminal sends them, ended by \r, and
+// as a Windows clipboard holds them: pando's own text gets \n for each, a
+// session the bytes as they came.
+func TestPasteLineBreaks(t *testing.T) {
+	const pasted = "a\rb\r\nc"
+
+	m, path := editorModel(t, "a.txt", "one\n")
+	m.Update(tea.PasteMsg{Content: pasted})
+	press(m, "ctrl+s")
+
+	if got := mustRead(t, path); got != "a\nb\ncone\n" {
+		t.Fatalf("saved %q", got)
+	}
+
+	m = gitModel(t)
+	press(m, "c")
+	m.Update(tea.PasteMsg{Content: pasted})
+
+	if got := m.scm.input.Value(); got != "a\nb\nc" {
+		t.Fatalf("the commit message is %q", got)
+	}
+
+	m.switchSession("s1")
+	m.focus = onMain
+	m.inputs = make(chan proto.InputParams, 8)
+	m.Update(tea.PasteMsg{Content: pasted})
+
+	if in := <-m.inputs; in.Paste != pasted {
+		t.Fatalf("the session got %q", in.Paste)
+	}
+}
+
 // TestSaveAfterTouch saves over a file whose time alone moved, as a branch
 // left and come back to leaves it: nobody else changed it.
 func TestSaveAfterTouch(t *testing.T) {
@@ -897,5 +1004,133 @@ func TestReloadAfterSave(t *testing.T) {
 
 	if got := m.pv.buf.text(); got != "" {
 		t.Fatalf("shows %q of an empty file", got)
+	}
+}
+
+// TestTypeAhead types while the file is still being read: the text goes in
+// once it is, and in a file that turns out read-only its letters run nothing.
+func TestTypeAhead(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	path, big := filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "big.txt")
+	mustWrite(t, path, "one\n")
+	mustWrite(t, big, strings.Repeat("x\n", maxPreviewLines+1))
+
+	m.focus = onMain
+	cmd := m.openFile(path, false)
+	press(m, "X", "Y", "enter")
+	m.Update(tea.PasteMsg{Content: "Z"})
+	press(m, "ctrl+s")
+	fire(m, cmd)
+
+	if got := mustRead(t, path); got != "XY\nZone\n" {
+		t.Fatalf("saved %q", got)
+	}
+
+	cmd = m.openFile(big, false)
+	press(m, "q", "w")
+	fire(m, cmd)
+
+	if m.pv.path != big || m.st.Settings.Wrap || m.pv.dirty() {
+		t.Fatalf("shows %s, wraps %v", m.pv.path, m.st.Settings.Wrap)
+	}
+
+	m.openFile(path, false)
+	press(m, "esc")
+
+	if m.pv.path == path {
+		t.Fatal("esc waits for a file that does not come")
+	}
+}
+
+// TestEditPastTheLimit grows a file past maxPreviewLines: undo, a save, the
+// reload after it and a tab coming back keep it whole and editable, where the
+// lines over the limit used to give way to "[truncated at 5000 lines]".
+func TestEditPastTheLimit(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	path, other := filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "b.txt")
+	mustWrite(t, path, strings.Repeat("x\n", maxPreviewLines-10))
+	mustWrite(t, other, "other\n")
+
+	m.focus = onMain
+	fire(m, m.openFile(path, false))
+
+	whole := func(step string, lines int) {
+		t.Helper()
+
+		if last := string(m.pv.plain[len(m.pv.plain)-1]); !m.pv.editable() || len(m.pv.plain) != lines || last != "x" {
+			t.Fatalf("%s: %d lines, want %d, the last %q, editable %v", step, len(m.pv.plain), lines, last, m.pv.editable())
+		}
+	}
+
+	m.Update(tea.PasteMsg{Content: strings.Repeat("y\n", 20)})
+	whole("pasted", maxPreviewLines+10)
+	press(m, "z", "ctrl+z")
+	whole("undone", maxPreviewLines+10)
+	press(m, "ctrl+z")
+	whole("undone to the file's own", maxPreviewLines-10)
+	press(m, "ctrl+y")
+	whole("redone", maxPreviewLines+10)
+
+	fire(m, m.openFile(other, false))
+	fire(m, m.openFile(path, false))
+	whole("back unsaved", maxPreviewLines+10)
+
+	press(m, "ctrl+s")
+	fire(m, m.pv.load(m))
+	whole("saved and read again", maxPreviewLines+10)
+
+	fire(m, m.openFile(other, false))
+	fire(m, m.openFile(path, false))
+	whole("back saved", maxPreviewLines+10)
+
+	mustWrite(t, path, strings.Repeat("x\n", maxPreviewLines+30))
+	fire(m, m.pv.load(m))
+
+	if m.pv.editable() || len(m.pv.plain) != maxPreviewLines+1 {
+		t.Fatalf("another's long text: %d lines, editable %v", len(m.pv.plain), m.pv.editable())
+	}
+
+	fire(m, m.openFile(other, false))
+	fire(m, m.openFile(path, false))
+
+	if m.pv.editable() {
+		t.Fatal("a tab read as read-only comes back editable")
+	}
+}
+
+// TestUndoTypedOverSelection: a word typed over a selection goes in one undo,
+// which brings the selected text back.
+func TestUndoTypedOverSelection(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "alpha beta\n")
+	press(m, "ctrl+shift+right", "W", "O", "R", "D", "ctrl+z")
+
+	if got := m.pv.buf.text(); got != "alpha beta" {
+		t.Fatalf("one undo left %q", got)
+	}
+
+	press(m, "home", "shift+right", "backspace", "x", "ctrl+z")
+
+	if got := m.pv.buf.text(); got != "lpha beta" {
+		t.Fatalf("a deletion is a step of its own: %q", got)
+	}
+}
+
+// TestLongestEditableFile: a file of maxPreviewLines lines is all there, so it
+// is typed into; one line more is cut and read-only.
+func TestLongestEditableFile(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	path := filepath.Join(m.ws, "a.txt")
+
+	for n, want := range map[int]bool{maxPreviewLines: true, maxPreviewLines + 1: false} {
+		mustWrite(t, path, strings.Repeat("x\n", n))
+
+		p := preview{kind: pvFile, path: path}
+		msg, _ := p.load(m)().(previewMsg)
+
+		p.onLoad(m, msg)
+
+		if p.editable() != want {
+			t.Errorf("%d lines: editable %v", n, p.editable())
+		}
 	}
 }

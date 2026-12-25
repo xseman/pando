@@ -449,7 +449,7 @@ func TestViewsModalsAndFocus(t *testing.T) {
 		t.Fatalf("preview content:\n%s", out)
 	}
 
-	press(m, "ctrl+]") // left → main
+	press(m, "ctrl+0", "ctrl+]") // left → main
 
 	if m.focus != onMain {
 		t.Fatalf("ctrl+] focuses main, focus = %d", m.focus)

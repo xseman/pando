@@ -759,3 +759,32 @@ func TestFilesSticky(t *testing.T) {
 		t.Fatalf("a click folds the folder and shows it: %+v, top %d", n, m.ex.l.top)
 	}
 }
+
+// TestNewFileTakesTheKeyboard: a file made in Files is typed into next, not
+// commanded by the letters.
+func TestNewFileTakesTheKeyboard(t *testing.T) {
+	m := testModel(t)
+	m.side, m.focus = viewFiles, onSide
+	press(m, "n", "a")
+	pressFire(m, "enter")
+	press(m, "d")
+
+	if m.modal != nil || m.pv.text() != "d\n" {
+		t.Fatalf("modal %v, text %q", m.modal != nil, m.pv.text())
+	}
+}
+
+// A name cut for room keeps a cell between itself and its git letter.
+func TestFileNameClearOfLetter(t *testing.T) {
+	m := testModel(t)
+	name := strings.Repeat("n", 60)
+	mustWrite(t, filepath.Join(m.ws, name), "")
+
+	m.ex.deco = map[string]byte{filepath.Join(m.ws, name): 'U'}
+	m.ex.rebuild(m)
+	m.showView(viewFiles)
+
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "n… U ") {
+		t.Errorf("no gap before the letter:\n%s", v)
+	}
+}

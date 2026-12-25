@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/xseman/pando/internal/proto"
@@ -178,14 +179,14 @@ func (b *buffer) apply(a, z pos, text string, cur pos) pos {
 	e := edit{a: b.clamp(a), z: end, text: prev, cur: cur}
 	// Typing one character after the last one extends that undo step.
 	insert := prev == "" && !strings.Contains(text, "\n")
-	if last := len(b.undos) - 1; b.typing && insert && last >= 0 &&
-		b.undos[last].z == b.clamp(a) && b.undos[last].text == "" {
+	if last := len(b.undos) - 1; b.typing && insert && last >= 0 && b.undos[last].z == b.clamp(a) {
 		b.undos[last].z = end
 	} else {
 		b.undos = append(b.undos, e)
 	}
 
-	b.typing = insert
+	// A character typed over a selection starts one: undo brings the selected text back.
+	b.typing = insert || text != "\n" && utf8.RuneCountInString(text) == 1
 	b.redos, b.dirty = nil, true
 
 	return end
@@ -459,7 +460,15 @@ func (p *preview) editKey(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 
 		return p.edit(m, a, z, "\n"+indentOf(p.buf.line(a.line))), true
 
+	case "shift+tab":
+		return p.shiftLines(m, true), true
+
 	case "tab":
+		// Over whole lines tab indents them, inside one it types, as VS Code's.
+		if hasSel && (a.line != z.line || a.col == 0 && z.col == p.lineLen(z.line)) {
+			return p.shiftLines(m, false), true
+		}
+
 		if !hasSel {
 			a, z = c, c
 		}

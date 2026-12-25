@@ -2048,3 +2048,30 @@ func FuzzSplitPatches(f *testing.F) {
 		}
 	})
 }
+
+// TestListFilesKeepsTheTracked: a pile of untracked files over the limit does
+// not push the repository's own out of the list.
+func TestListFilesKeepsTheTracked(t *testing.T) {
+	root := t.TempDir()
+	mustGit(t, root, "init", "-q")
+
+	for _, f := range []string{"a.go", "z z.go"} {
+		mustWrite(t, filepath.Join(root, f), "x\n")
+	}
+
+	mustGit(t, root, "add", "-A")
+
+	for _, f := range []string{"n1", "n2", "n3"} {
+		mustWrite(t, filepath.Join(root, "new", f), "x\n")
+	}
+
+	for limit, want := range map[int][]string{
+		100: {"new/n1", "new/n2", "new/n3", "a.go", "z z.go"},
+		3:   {"new/n1", "a.go", "z z.go"},
+		1:   {"a.go"},
+	} {
+		if got := ListFiles(root, limit); !slices.Equal(got, want) {
+			t.Errorf("limit %d: %q, want %q", limit, got, want)
+		}
+	}
+}

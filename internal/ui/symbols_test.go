@@ -193,3 +193,22 @@ func TestPickerCancelInShorterFile(t *testing.T) {
 		}
 	}
 }
+
+// TestSymbolTakesTheKeyboard: a symbol chosen with the keyboard in the side
+// panel puts it in the file; one only shown on the way leaves it.
+func TestSymbolTakesTheKeyboard(t *testing.T) {
+	m, path := editorModel(t, "a.go", "a\nb\n")
+	m.focus = onSide
+	m.openSymbols(symbolsMsg{path: path, query: "@", syms: []lsp.Symbol{{Name: "a", EndCol: 1}, {Name: "b", Line: 1, EndCol: 1}}})
+	press(m, "down")
+
+	if m.focus != onSide {
+		t.Fatal("showing a symbol took the keyboard")
+	}
+
+	press(m, "enter")
+
+	if m.focus != onMain {
+		t.Fatal("the keyboard stayed in the side panel")
+	}
+}

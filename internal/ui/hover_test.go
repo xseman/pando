@@ -207,3 +207,21 @@ func TestFormatServerMissing(t *testing.T) {
 		}
 	}
 }
+
+// TestEscClosesTheHoverAlone: esc over a hover puts it away and leaves the
+// file open.
+func TestEscClosesTheHoverAlone(t *testing.T) {
+	m, _ := editorModel(t, "a.go", "package a\n")
+	m.pv.hov.text = "**a**"
+	press(m, "esc")
+
+	if m.pv.kind != pvFile || m.pv.hov.text != "" {
+		t.Fatalf("shows %q, hover %q", m.pv.kind, m.pv.hov.text)
+	}
+
+	press(m, "esc")
+
+	if m.pv.kind == pvFile {
+		t.Fatal("the next esc closes the file")
+	}
+}
