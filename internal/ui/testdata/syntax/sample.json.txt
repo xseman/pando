@@ -1,0 +1,23 @@
+{
+	"name": "orders",
+	"version": "1.4.2",
+	"private": true,
+	"scripts": {
+		"build": "vite build --mode production",
+		"test": "vitest run --coverage",
+		"lint": "eslint \"src/**/*.{ts,tsx}\""
+	},
+	"dependencies": {
+		"react": "^19.0.0",
+		"react-dom": "^19.0.0",
+		"zod": "4.1.0"
+	},
+	"orders": [
+		{ "id": 1, "total": 12.5, "tags": ["new", "vip"], "note": null },
+		{ "id": 2, "total": -3.25e2, "tags": [], "note": "leave it at the door \u20ac" },
+		{ "id": 3, "total": 0, "done": false, "lines": [{ "count": 2, "price": 9.99 }] }
+	],
+	"engines": {
+		"node": ">=22"
+	}
+}

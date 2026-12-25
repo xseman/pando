@@ -1,0 +1,67 @@
+import { EventEmitter } from "node:events";
+import type { Order, Line } from "./types";
+
+/**
+ * Keeps the open orders and says when one of them changes.
+ * @template T the shape of an order
+ */
+export interface StoreOptions<T extends Order = Order> {
+	readonly url: string;
+	retries?: number;
+	onError?: (error: Error, order: T | null) => void;
+}
+
+const MAX_RETRIES = 5;
+const PATTERN = /^order-(\d+)\/[a-z]+$/gi;
+
+type Handler = (order: Order) => Promise<void>;
+
+export abstract class OrderStore<T extends Order> extends EventEmitter {
+	private readonly orders = new Map<number, T>();
+	#timer: ReturnType<typeof setTimeout> | undefined;
+
+	constructor(private readonly options: StoreOptions<T>) {
+		super();
+		this.options = { retries: MAX_RETRIES, ...options };
+	}
+
+	get size(): number {
+		return this.orders.size;
+	}
+
+	async load(ids: number[], signal?: AbortSignal): Promise<T[]> {
+		// one request per id, the server has no batch call
+		const loaded = await Promise.all(
+			ids.map(async (id) => {
+				const response = await fetch(`${this.options.url}/orders/${id}?full=${true}`, { signal });
+				if (!response.ok) {
+					throw new Error(`order ${id}: ${response.status} ${response.statusText}`);
+				}
+
+				return (await response.json()) as T;
+			}),
+		);
+
+		for (const order of loaded) {
+			const known = this.orders.get(order.id);
+			if (known !== undefined && known.updated >= order.updated) {
+				continue;
+			}
+
+			this.orders.set(order.id, order);
+			this.emit("change", order);
+		}
+
+		return loaded.filter((order) => order.lines.length > 0 && !order.done);
+	}
+
+	total(lines: Line[]): number {
+		return lines.reduce((sum, line) => sum + line.count * line.price * 1.2e0, 0);
+	}
+}
+
+export function parse(id: string): number | null {
+	const match = PATTERN.exec(id);
+
+	return match ? Number(match[1]) : null;
+}

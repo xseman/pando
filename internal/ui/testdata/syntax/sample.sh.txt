@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# install.sh: downloads the last release and puts it on the PATH.
+set -euo pipefail
+
+readonly REPO="example/orders"
+BIN_DIR="${BIN_DIR:-${HOME}/.local/bin}"
+retries=5
+
+die() {
+	echo "install: $*" >&2
+	exit 1
+}
+
+usage() {
+	cat <<TEXT
+Usage: install.sh [--version VERSION] [--dir DIR]
+  installs into ${BIN_DIR}
+TEXT
+}
+
+while [[ $# -gt 0 ]]; do
+	case "${1}" in
+		--version) version="${2:?}"; shift 2 ;;
+		--dir | -d) BIN_DIR="${2}"; shift 2 ;;
+		-h | --help) usage; exit 0 ;;
+		*) die "unknown option '${1}'" ;;
+	esac
+done
+
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m)
+if [ "${arch}" = "x86_64" ] || [ "${arch}" = amd64 ]; then
+	arch="amd64"
+fi
+
+for ((i = 1; i <= retries; i++)); do
+	if curl -fsSL "https://example.com/${REPO}/${os}-${arch}.tar.gz" -o /tmp/orders.tgz; then
+		break
+	fi
+
+	sleep $((i * 2))
+done
+
+mkdir -p "${BIN_DIR}" && tar -xzf /tmp/orders.tgz -C "${BIN_DIR}" || die "cannot unpack"
+printf 'installed %s\n' "$(command -v orders)"
+export PATH="${BIN_DIR}:${PATH}"

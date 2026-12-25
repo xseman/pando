@@ -1,0 +1,66 @@
+"""Orders kept in memory and written to disk.
+
+The file is JSON, one order per line.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterator
+
+MAX_RETRIES = 5
+PATTERN = re.compile(r"^order-(\d+)/[a-z]+$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Order:
+    """One purchase."""
+
+    id: int
+    total: float = 0.0
+    tags: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def big(self) -> bool:
+        return self.total > 1_000.50 and "vip" in self.tags
+
+
+class Store:
+    def __init__(self, path: Path, *, retries: int = MAX_RETRIES) -> None:
+        self._path = path
+        self._orders: dict[int, Order] = {}
+        self.retries = retries
+
+    def __iter__(self) -> Iterator[Order]:
+        yield from sorted(self._orders.values(), key=lambda o: o.id)
+
+    async def load(self, limit: int | None = None) -> int:
+        '''Reads the file; a line that is not JSON is skipped.'''
+        count = 0
+        for number, line in enumerate(self._path.read_text().splitlines(), start=1):
+            if limit is not None and count >= limit:
+                break
+            try:
+                data: dict[str, Any] = json.loads(line)
+            except json.JSONDecodeError as error:
+                print(f"{self._path}:{number}: {error.msg!r} at {error.pos:>4}")
+                continue
+            finally:
+                await asyncio.sleep(0)
+
+            order = Order(**data)
+            self._orders[order.id] = order
+            count += 1
+
+        # nothing read is no error
+        return count or -1
+
+
+def parse(text: str) -> int:
+    if match := PATTERN.match(text):
+        return int(match.group(1), 10) % 0xFF
+    raise ValueError("not an order: %s\n" % text)

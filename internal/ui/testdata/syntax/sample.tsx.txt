@@ -1,0 +1,64 @@
+import { memo, useCallback, useMemo, useState } from "react";
+import { useOrders } from "../hooks/useOrders";
+import styles from "./OrderTable.module.css";
+
+interface OrderTableProps {
+	customer: string;
+	compact?: boolean;
+	onSelect: (id: number) => void;
+}
+
+const COLUMNS = ["id", "created", "total"] as const;
+
+/** One row; it renders again only when its order changes. */
+const Row = memo(function Row({ order, onSelect }: { order: Order; onSelect: () => void }) {
+	return (
+		<tr className={styles.row} data-id={order.id} onClick={onSelect}>
+			<td>{order.id}</td>
+			<td title="created">{new Date(order.created).toLocaleDateString("sk-SK")}</td>
+			<td className={order.total < 0 ? styles.negative : undefined}>{order.total.toFixed(2)} EUR</td>
+		</tr>
+	);
+});
+
+export function OrderTable({ customer, compact = false, onSelect }: OrderTableProps) {
+	const { orders, loading, error } = useOrders(customer);
+	const [filter, setFilter] = useState<string>("");
+
+	const shown = useMemo(() => {
+		const needle = filter.trim().toLowerCase();
+
+		return orders.filter((order) => `${order.id} ${order.note ?? ""}`.toLowerCase().includes(needle));
+	}, [orders, filter]);
+
+	const handleSelect = useCallback((id: number) => () => onSelect(id), [onSelect]);
+
+	if (loading) {
+		return <Spinner size="large" />;
+	}
+
+	if (error !== null) {
+		return <p role="alert">Orders did not load: {error.message}</p>;
+	}
+
+	return (
+		<section className={compact ? styles.compact : styles.full}>
+			<input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
+			{/* the header stays while the rows scroll */}
+			<table>
+				<thead>
+					<tr>
+						{COLUMNS.map((column) => (
+							<th key={column}>{column}</th>
+						))}
+					</tr>
+				</thead>
+				<tbody>
+					{shown.map((order) => (
+						<Row key={order.id} order={order} onSelect={handleSelect(order.id)} />
+					))}
+				</tbody>
+			</table>
+		</section>
+	);
+}

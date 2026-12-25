@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+	<meta charset="utf-8">
+	<title>Orders &amp; totals</title>
+	<link rel="stylesheet" href="/assets/orders.css">
+	<style>
+		.row { color: #0052a3; margin: 0 auto; }
+		.row:hover { background: rgba(0, 0, 0, 0.05); }
+	</style>
+	<script type="module">
+		import { load } from "./orders.js";
+
+		const table = document.querySelector("#orders");
+		load(table, { limit: 20 }).then((count) => {
+			console.log(`loaded ${count} orders`); // for the tests
+		});
+	</script>
+</head>
+<body class="page page--wide" data-theme="light">
+	<!-- The header is the same on
+	     every page. -->
+	<header>
+		<h1>Orders</h1>
+		<nav aria-label="Main">
+			<a href="/orders?state=open&amp;page=1" class="active">Open</a>
+			<a href="/orders?state=done">Done</a>
+		</nav>
+	</header>
+	<main id="content">
+		<p>There are <strong>20</strong> open orders, the <em>oldest</em> first.</p>
+		<table id="orders">
+			<thead>
+				<tr><th scope="col">Id</th><th scope="col">Created</th><th>Total</th></tr>
+			</thead>
+			<tbody>
+				<tr class="row"><td>1</td><td>2026-01-02</td><td>12,50 &euro;</td></tr>
+				<tr class="row"><td>2</td><td>2026-01-03</td><td>99,00 &euro;</td></tr>
+			</tbody>
+		</table>
+		<form method="post" action="/orders">
+			<label for="note">Note</label>
+			<input id="note" name="note" type="text" placeholder="Leave it at the door" required>
+			<button type="submit" disabled>Send</button>
+		</form>
+	</main>
+</body>
+</html>

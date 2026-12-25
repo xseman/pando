@@ -1,0 +1,47 @@
+@import url("reset.css");
+
+:root {
+	--accent: #0052a3;
+	--gap: 0.75rem;
+	color-scheme: light dark;
+}
+
+/* The table scrolls, its header stays
+   where it is. */
+.order-table {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+	gap: var(--gap);
+	margin: 0 auto;
+	max-width: calc(100% - 2 * var(--gap));
+}
+
+.order-table > thead th:not(:last-child)::after,
+#totals td[data-sign="-"] {
+	content: "·";
+	color: rgba(197, 0, 11, 0.8);
+	font: bold 14px/1.4 "Inter", system-ui, sans-serif;
+}
+
+.row:hover,
+.row:focus-visible {
+	background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+	transition: background-color 120ms ease-in-out;
+	outline: 2px solid currentColor !important;
+}
+
+@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
+	.order-table {
+		grid-template-columns: 1fr;
+	}
+
+	.row a:nth-child(2n + 1) {
+		text-decoration: underline;
+		transform: translate3d(0, -50%, 0) rotate(45deg);
+	}
+}
+
+@keyframes fade {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}

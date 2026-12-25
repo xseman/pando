@@ -1,0 +1,48 @@
+# The pipeline of every push.
+name: ci
+
+on:
+  push:
+    branches: [main, "release/*"]
+  pull_request:
+
+env:
+  GO_VERSION: "1.26"
+  RETRIES: 5
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Test
+        run: |
+          go vet ./...
+          go test -race ./... | tee test.log
+          if grep -q FAIL test.log; then
+            exit 1
+          fi
+      - name: Upload the log # also when a test failed
+        if: always()
+        uses: actions/upload-artifact@v5
+        with: &upload
+          name: 'log-${{ matrix.os }}'
+          path: test.log
+          retention-days: 7
+  release:
+    needs: [test]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - run: make release
+        env: { TOKEN: "${{ secrets.TOKEN }}", DRY: false, SIZE: 1.5e3 }

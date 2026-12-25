@@ -1,0 +1,49 @@
+# Orders
+
+Orders keeps the open orders of a shop in **memory** and writes them to disk. See the
+[design notes](docs/design.md) before you change the *format* of the file.
+
+## Install
+
+1. Download the binary for your system from [releases](https://example.com/releases).
+2. Put it on your `PATH`.
+3. Run `orders --help`.
+
+```sh
+curl -fsSL https://example.com/install.sh | sh
+orders serve --port 8080 --data ./orders.json
+```
+
+## Use
+
+- `orders list` shows the open orders, the oldest first
+- `orders add <name>` adds one; the name may have spaces, **quoted**
+  - `--price` is in cents
+  - `--tag key=value` may be given more than once
+- [x] written to disk after every change
+- [ ] a lock between two processes
+
+> A correction is a new order: nothing that was written
+> is changed later.
+
+| Command | Changes the file | Since |
+| ------- | :--------------: | ----: |
+| `list`  | no               | 1.0   |
+| `add`   | yes              | 1.0   |
+| `prune` | yes, ~~always~~ with `--force` | 1.4 |
+
+### From Go
+
+```go
+store, err := orders.Open("orders.json")
+if err != nil {
+	return fmt.Errorf("open: %w", err)
+}
+
+defer store.Close() // writes what is left
+```
+
+The server answers at <http://localhost:8080>. An image shows as its text: ![The list](docs/list.png)
+
+---
+

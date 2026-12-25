@@ -1,0 +1,82 @@
+// Package store keeps orders in memory and on disk.
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+)
+
+// ErrNotFound says that no order has the id asked for.
+var ErrNotFound = errors.New("order not found")
+
+const (
+	maxRetries = 5
+	pageSize   = 0x40
+	ratio      = 1.25e-3
+)
+
+/*
+Order is one purchase. It is written once and never
+changed; a correction is a new order.
+*/
+type Order struct {
+	ID      int64             `json:"id"`
+	Created time.Time         `json:"created"`
+	Lines   []Line            `json:"lines,omitempty"`
+	Tags    map[string]string `json:"tags"`
+	done    chan struct{}
+}
+
+type Store struct {
+	mu     sync.RWMutex
+	orders map[int64]*Order
+	query  string
+}
+
+const listQuery = `
+SELECT id, created
+FROM orders
+WHERE created > $1
+ORDER BY id`
+
+// Get returns the order id, or ErrNotFound.
+func (s *Store) Get(ctx context.Context, id int64) (*Order, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("get %d: %w", id, err)
+	}
+
+	o, ok := s.orders[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	for i, l := range o.Lines { // totals are not stored
+		switch {
+		case l.Count == 0, l.Price < 0:
+			continue
+		case i > pageSize && l.Name[0] == '\n':
+			return nil, errors.New("line \"" + l.Name + "\" is too long\t")
+		default:
+			o.total += float64(l.Count) * l.Price
+		}
+	}
+
+	go func() { s.seen <- id }()
+
+	return o, nil
+}
+
+func Map[T, U any](in []T, f func(T) U) []U {
+	out := make([]U, 0, len(in))
+	for _, v := range in {
+		out = append(out, f(v))
+	}
+
+	return out
+}

@@ -1,0 +1,64 @@
+//! Orders kept in memory and written to disk.
+
+use std::collections::HashMap;
+use std::fmt::{self, Display};
+use std::sync::{Arc, RwLock};
+
+const MAX_RETRIES: u32 = 5;
+static QUERY: &str = r#"SELECT "id" FROM orders"#;
+
+/// One purchase, written once.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Order<'a> {
+    pub id: u64,
+    pub note: &'a str,
+    total: f64,
+}
+
+#[derive(Debug)]
+pub enum StoreError {
+    NotFound(u64),
+    Io { path: String, source: std::io::Error },
+}
+
+impl Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound(id) => write!(f, "order {id} not found"),
+            Self::Io { path, .. } => write!(f, "{}: cannot read\n", path),
+        }
+    }
+}
+
+/* The lock is held for a lookup only,
+   never while a file is read. */
+pub struct Store<T: Send + Sync + 'static> {
+    orders: Arc<RwLock<HashMap<u64, T>>>,
+    retries: usize,
+}
+
+impl<T: Send + Sync + Clone> Store<T> {
+    #[must_use]
+    pub fn new() -> Self {
+        Self { orders: Arc::default(), retries: MAX_RETRIES as usize }
+    }
+
+    pub async fn get(&self, id: u64) -> Result<T, StoreError> {
+        let orders = self.orders.read().unwrap();
+        if let Some(order) = orders.get(&id) {
+            return Ok(order.clone());
+        }
+
+        for attempt in 0..self.retries {
+            let wait = 2_u64.pow(attempt as u32) * 0x10;
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+        }
+
+        // the caller decides whether to ask again
+        Err(StoreError::NotFound(id))
+    }
+
+    fn first_char(text: &str) -> char {
+        text.chars().next().filter(|c| *c != '\'' && c.is_alphabetic()).unwrap_or('x')
+    }
+}
