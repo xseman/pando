@@ -571,10 +571,9 @@ func deleteFile(uri string) error {
 	return os.Remove(path)
 }
 
-// applyEdits splices edits into a file.
-// checkEdited refuses an edit, a delete or an overwrite of a file that reads other than the server's text
-// of it: written by an agent since, or not saved in another tab. They would
-// land on other lines.
+// checkEdited refuses an edit, a delete or an overwrite of a file that reads
+// other than the server's text of it: written by an agent since, or not saved
+// in another tab. They would land on other lines.
 func (c *Client) checkEdited(uris []string) error {
 	c.dmu.Lock()
 	defer c.dmu.Unlock()
@@ -595,6 +594,7 @@ func (c *Client) checkEdited(uris []string) error {
 	return nil
 }
 
+// applyEdits splices edits into a file.
 func applyEdits(path string, edits []textEdit) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
