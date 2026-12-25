@@ -39,6 +39,10 @@ const ErrChanged = "the file changed on disk"
 // none, one that ended among them.
 const ErrUnknownSession = "unknown session"
 
+// ErrInputFull is session.input's refusal of keys the session has no room
+// for: its program reads none. None of them was sent.
+const ErrInputFull = "nothing was sent: too much input already waits for the session's program to read"
+
 // Host is a machine in hosts, as host.list reports it.
 type Host struct {
 	Name    string `json:"name"`

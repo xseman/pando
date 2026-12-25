@@ -357,17 +357,33 @@ func Run(dir, open string) error {
 		m.modal = staleModal(len(ss))
 	}
 
-	go func() { // one ordered writer, so keystrokes never reorder
-		for p := range m.inputs {
-			_ = proto.Call("session.input", p, nil) // a dead session drops its keystrokes
-		}
-	}()
+	prog := tea.NewProgram(m, tea.WithEnvironment(proto.WithoutNoColor(os.Environ())), tea.WithOutput(defaultCursor{os.Stdout}))
 
-	_, err = tea.NewProgram(m, tea.WithEnvironment(proto.WithoutNoColor(os.Environ())), tea.WithOutput(defaultCursor{os.Stdout})).Run()
+	go sendInputs(m.inputs, prog.Send) // one ordered writer, so keystrokes never reorder
+
+	_, err = prog.Run()
+
 	m.kitty.forgetSent(time.Now()) // the terminal read those it ever will
 	m.kitty.forgetProbe()
 
 	return err
+}
+
+// sendInputs sends what is typed to its sessions, in order. A dead session
+// drops its keystrokes; one whose program reads none says so once, not at
+// every key.
+func sendInputs(inputs <-chan proto.InputParams, show func(tea.Msg)) {
+	full := false
+
+	for p := range inputs {
+		err := proto.Call("session.input", p, nil)
+		was := full
+
+		full = err != nil && strings.Contains(err.Error(), proto.ErrInputFull)
+		if full && !was {
+			show(flashMsg{err.Error(), true})
+		}
+	}
 }
 
 // appCursor is a session's cursor at x, y in the style its app asked for

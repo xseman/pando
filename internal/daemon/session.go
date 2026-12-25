@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -43,6 +44,7 @@ type session struct {
 
 	mu         sync.Mutex
 	emu        *cvt.Emulator
+	pending    chan []byte // input its app has not taken yet (feed)
 	lastOutput time.Time
 	busySince  time.Time
 	lastViewed time.Time
@@ -121,7 +123,8 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 
 	s := &session{
 		spec: spec, cmd: cmd, pty: f, done: make(chan struct{}),
-		emu: cvt.NewEmulator(cols, rows), cursorVisible: true, mouse: map[int]bool{}, status: "running",
+		emu: cvt.NewEmulator(cols, rows), pending: make(chan []byte, feedQueue),
+		cursorVisible: true, mouse: map[int]bool{}, status: "running",
 	}
 	s.keepBack()
 	// Answer OSC 10/11 color queries with the attached terminal's colors so
@@ -155,7 +158,7 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 
 	write := func(b []byte) { _, _ = s.emu.Write(b) } // the emulator absorbs anything
 
-	go feed(f, s.emu)
+	go feed(f, s.emu, s.pending)
 
 	go func() {
 		buf := make([]byte, 32*1024)
@@ -242,13 +245,19 @@ func (s *session) setMode(m ansi.Mode, on bool) {
 	}
 }
 
+// feedQueue is how many pieces of input wait for an app that is not reading,
+// feedSize the most bytes in one.
+const (
+	feedQueue = 1024
+	feedSize  = 32 * 1024
+)
+
 // feed copies what the emulator has for the app, its replies and the keys
 // typed, to the app's terminal until the input pipe closes. It takes every
 // piece at once: who types holds s.mu, and would wait for an app that has
-// failed or reads nothing with the whole daemon behind it. What a full queue
-// has no room for is dropped.
-func feed(app io.Writer, emu io.Reader) {
-	typed := make(chan []byte, 1024)
+// failed or reads nothing with the whole daemon behind it. input refuses keys
+// a full queue has no room for; the emulator's replies are dropped.
+func feed(app io.Writer, emu io.Reader, typed chan []byte) {
 	defer close(typed)
 
 	go func() {
@@ -257,7 +266,7 @@ func feed(app io.Writer, emu io.Reader) {
 		}
 	}()
 
-	buf := make([]byte, 32*1024)
+	buf := make([]byte, feedSize)
 
 	for {
 		n, err := emu.Read(buf)
@@ -913,10 +922,21 @@ func xtermKey(code rune, mod uv.KeyMod) (seq string, ok bool) {
 
 // input writes to the app. Text takes the emulator's pipe with the keys, the
 // paste and the mouse: written straight to the PTY it could overtake keys the
-// copier still held, as a ctrl+u landing after the next call's line.
+// copier still held, as a ctrl+u landing after the next call's line. It sends
+// all of p or, with no room for it, none.
 func (s *session) input(p proto.InputParams) error {
 	if s.isAsleep() {
 		return errAsleep
+	}
+
+	s.mu.Lock() // whatever writes to the pipe holds it, so the room seen here stays
+	defer s.mu.Unlock()
+
+	// A piece per key, and at most five more: the text's and the paste's cut
+	// ends, the paste's brackets, the mouse and the one feed is handing over.
+	pieces := len(p.Keys) + (len(p.Text)+len(p.Paste))/feedSize + 5
+	if len(s.pending)+pieces > feedQueue {
+		return errors.New(proto.ErrInputFull)
 	}
 
 	if p.Text != "" {
@@ -928,9 +948,6 @@ func (s *session) input(p proto.InputParams) error {
 			s.unsuspend()
 		}
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	s.active = time.Now()
 	s.touched, s.inputAt = s.active, s.active

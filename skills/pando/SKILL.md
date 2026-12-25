@@ -235,6 +235,10 @@ pando session keys reviewer shift+tab
 Every key is parsed before any is delivered, so a typo late in the list sends
 nothing. `pando session keys` with no keys prints the names it accepts.
 
+`send` and `keys` fail with `nothing was sent: …` when the session's program
+has stopped reading and too much input already waits for it. What was taken
+before is delivered once it reads again: look at the session before you retry.
+
 ## A page a person fills in
 
 When a person must act in a web page on this machine (a login, a consent),

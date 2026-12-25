@@ -5,6 +5,7 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -129,5 +130,56 @@ func TestInputNobodyReads(t *testing.T) {
 		case <-time.After(15 * time.Second):
 			t.Fatalf("%s: the daemon answers nobody", name)
 		}
+	}
+}
+
+// TestInputRefusedWhenFull types into a program that reads nothing until its
+// input is refused: once it reads again it gets all that was taken and none
+// of what was refused.
+func TestInputRefusedWhenFull(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	ws := t.TempDir()
+	read, got := filepath.Join(ws, "read"), filepath.Join(ws, "got")
+
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{
+		"sh", "-c", "stty raw -echo; echo READY; until [ -e read ]; do sleep 0.05; done; exec cat >got",
+	}}, &s)
+	call(t, "session.wait", proto.WaitParams{ID: s.ID, Match: "READY", Timeout: 15000}, nil)
+
+	keys := slices.Repeat([]proto.Key{{Code: 'a', Text: "a"}}, 100)
+	taken := 200_000 // more than a terminal holds
+	call(t, "session.input", proto.InputParams{ID: s.ID, Paste: strings.Repeat("x", taken)}, nil)
+
+	var err error
+
+	for range 2 * feedQueue / len(keys) {
+		if err = proto.Call("session.input", proto.InputParams{ID: s.ID, Text: "b", Keys: keys}, nil); err != nil {
+			break
+		}
+
+		taken += 1 + len(keys)
+	}
+
+	if err == nil || !strings.Contains(err.Error(), proto.ErrInputFull) {
+		t.Fatalf("a full queue answers %v", err)
+	}
+
+	mustWrite(t, read, "")
+
+	size := func() int {
+		b, _ := os.ReadFile(got) // not there until the program reads
+
+		return len(b)
+	}
+
+	waitFor(t, "the program to read what was taken", func() bool { return size() >= taken })
+	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "z"}, nil)
+	waitFor(t, "input to be taken again", func() bool { return strings.HasSuffix(mustRead(t, got), "z") })
+
+	if n := size(); n != taken+1 {
+		t.Fatalf("the program read %d bytes, %d were taken", n, taken+1)
 	}
 }

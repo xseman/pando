@@ -230,6 +230,38 @@ func fakeDaemon(t *testing.T, answer func(method, params string) proto.Response)
 	}()
 }
 
+// TestFullSessionSaysSoOnce types into a session whose program reads nothing:
+// the refusal shows once, not at every key, and again once keys got through
+// in between. A session that is gone drops its keys without a word.
+func TestFullSessionSaysSoOnce(t *testing.T) {
+	fakeDaemon(t, func(_, params string) proto.Response {
+		switch {
+		case strings.Contains(params, "full"):
+			return proto.Response{Error: proto.ErrInputFull}
+		case strings.Contains(params, "gone"):
+			return proto.Response{Error: proto.ErrUnknownSession + ` "gone"`}
+		}
+
+		return proto.Response{}
+	})
+
+	inputs := make(chan proto.InputParams, 8)
+	for _, id := range []string{"gone", "full", "full", "full", "s1", "full"} {
+		inputs <- proto.InputParams{ID: id, Text: "a"}
+	}
+
+	close(inputs)
+
+	var shown []tea.Msg
+
+	sendInputs(inputs, func(msg tea.Msg) { shown = append(shown, msg) })
+
+	want := flashMsg{proto.ErrInputFull, true}
+	if len(shown) != 2 || shown[0] != want || shown[1] != want {
+		t.Fatalf("shown %+v", shown)
+	}
+}
+
 // TestCallsRefused: what the daemon refuses, or a script did first, leaves the
 // list as the daemon has it, and a session that ended meanwhile keeps no
 // worktree from being deleted.

@@ -437,6 +437,11 @@ session, put off until `session.wake` (`sleep.go`).
   poll). The exit of the process it stops neither closes it nor falls back.
 - `d.moving` keeps a sleep and a wake of one session apart.
 
+Input waits for the program in a queue of its own (`feed`, `feedQueue`
+pieces), so one that reads nothing blocks neither its session's lock nor the
+daemon. `session.input` that does not fit is refused whole
+(`proto.ErrInputFull`); the TUI shows the first refusal only (`sendInputs`).
+
 ## Hosts
 
 The daemon follows the pando of each machine in `hosts` (`remote.go`).
