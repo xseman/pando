@@ -113,6 +113,25 @@ func BenchmarkTypeAt(b *testing.B) {
 	})
 }
 
+// BenchmarkTypeSlowly types a letter and deletes it with a pause after each, in
+// which a language server is asked for suggestions and has none, each drawn.
+func BenchmarkTypeSlowly(b *testing.B) {
+	eachPlace(b, func(b *testing.B, m *Model) {
+		b.Helper()
+
+		for b.Loop() {
+			for _, key := range []tea.Msg{keyMsg("x"), tea.KeyPressMsg{Code: tea.KeyBackspace}} {
+				m.Update(key)
+				_ = m.View()
+				m.Update(compTickMsg{m.pv.comp.seq})
+				_ = m.View()
+				m.Update(compMsg{seq: m.pv.comp.seq})
+				_ = m.View()
+			}
+		}
+	})
+}
+
 // BenchmarkRecolor is the part of BenchmarkTypeAt that colors the text again.
 func BenchmarkRecolor(b *testing.B) {
 	eachPlace(b, func(b *testing.B, m *Model) {

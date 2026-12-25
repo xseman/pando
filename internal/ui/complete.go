@@ -245,7 +245,7 @@ func (p *preview) wordsFor(word string) []compItem {
 	c := &p.comp
 
 	at := wordsPlace{p.buf, p.buf.edits, len(p.buf.lines), len(p.buf.line(c.line)) - utf8.RuneCountInString(word)}
-	if at != (wordsPlace{p.buf, c.wordsAt.edits + 1, c.wordsAt.lines, c.wordsAt.rest}) {
+	if at != c.wordsAt && at != (wordsPlace{p.buf, c.wordsAt.edits + 1, c.wordsAt.lines, c.wordsAt.rest}) {
 		c.words = nil
 	}
 

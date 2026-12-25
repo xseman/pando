@@ -32,6 +32,8 @@ type buffer struct {
 	modAt  time.Time // mtime at load: a newer one means someone else wrote
 	typing bool      // the last change was a plain insert, so the next one coalesces
 	edits  int       // changes so far, undo and redo too: a new count is new text for the language server
+	joined string    // what join gave last, for the lines in joins
+	joins  [][]rune
 }
 
 // edit undoes one change: put text back over the range [a, z).
@@ -65,37 +67,76 @@ func draftBuffer(text string, mod time.Time) *buffer {
 	return b
 }
 
-func (b *buffer) text() string {
-	n := len(b.lines)
-	for _, l := range b.lines {
-		n += len(l)
+// join is the lines with a newline after each. Those an edit left alone take
+// their text over from the last time: a language server is sent all of it
+// with every word typed.
+func (b *buffer) join() string {
+	was, lines := b.joins, b.lines
+	if b.joined != "" && sameSlice(was, lines) {
+		return b.joined
+	}
+
+	same, above, below := min(len(was), len(lines)), 0, 0
+	for above < same && sameSlice(was[above], lines[above]) {
+		above++
+	}
+
+	for below < same-above && sameSlice(was[len(was)-1-below], lines[len(lines)-1-below]) {
+		below++
+	}
+
+	head := lineAt(b.joined, above)
+	tail := b.joined[head+lineAt(b.joined[head:], len(was)-above-below):]
+
+	n := head + len(tail)
+	for _, l := range lines[above : len(lines)-below] {
+		n += len(l) + 1
 	}
 
 	var sb strings.Builder
 
 	sb.Grow(n)
+	sb.WriteString(b.joined[:head])
 
-	for i, l := range b.lines {
-		if i > 0 {
-			sb.WriteByte('\n')
-		}
-
+	for _, l := range lines[above : len(lines)-below] {
 		for _, r := range l {
 			sb.WriteRune(r)
 		}
+
+		sb.WriteByte('\n')
 	}
 
-	return sb.String()
+	sb.WriteString(tail)
+
+	b.joined, b.joins = sb.String(), lines
+
+	return b.joined
 }
 
-// disk is the text as a save writes it: with the final newline and the line
-// endings its file had.
-func (b *buffer) disk() string {
-	text := b.text()
-	if b.endNL {
-		text += "\n"
+// lineAt is where line n of text starts.
+func lineAt(text string, n int) int {
+	at := 0
+	for range n {
+		at += strings.IndexByte(text[at:], '\n') + 1
 	}
 
+	return at
+}
+
+func (b *buffer) text() string { return strings.TrimSuffix(b.join(), "\n") }
+
+// whole is the text with the final newline its file had.
+func (b *buffer) whole() string {
+	if b.endNL {
+		return b.join()
+	}
+
+	return b.text()
+}
+
+// disk is the text as a save writes it: whole, with its file's line endings.
+func (b *buffer) disk() string {
+	text := b.whole()
 	if b.crlf {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
@@ -229,30 +270,7 @@ func (b *buffer) step(from, to *[]edit) (pos, bool) {
 }
 
 // unchanged reports the text to be the one last read or saved.
-func (b *buffer) unchanged() bool {
-	rest := b.saved
-
-	for i, l := range b.lines {
-		if i > 0 {
-			if rest == "" || rest[0] != '\n' {
-				return false
-			}
-
-			rest = rest[1:]
-		}
-
-		for _, r := range l {
-			c, n := utf8.DecodeRuneInString(rest)
-			if n == 0 || c != r {
-				return false
-			}
-
-			rest = rest[n:]
-		}
-	}
-
-	return rest == ""
-}
+func (b *buffer) unchanged() bool { return b.text() == b.saved }
 
 // save writes the buffer, keeping the file's mode; it refuses when the file
 // changed on disk since it was read unless force is set.
@@ -341,7 +359,7 @@ func (p *preview) unsaved() string {
 		return ""
 	}
 
-	return p.unsavedOr(p.buf.text())
+	return p.buf.whole()
 }
 
 // refresh re-renders what an edit touched: buffer lines [from, newTo) take
@@ -453,7 +471,7 @@ func (p *preview) replain(from, oldTo int, plain [][]rune) {
 // refreshAll takes the whole buffer again, after an undo, a draft, another
 // name or look.
 func (p *preview) refreshAll() {
-	p.raw = p.unsavedOr(p.buf.text())
+	p.raw = p.buf.whole()
 
 	if p.trunc { // it shows cut short, and takes no edits
 		p.code = renderFile(p.path, cutLong(p.raw), lookDark)
@@ -488,18 +506,10 @@ func (p *preview) recolored() {
 // text is what the editor holds, the file's own content when it has no buffer.
 func (p *preview) text() string {
 	if p.buf != nil {
-		return p.unsavedOr(p.buf.text())
+		return p.buf.whole()
 	}
 
 	return p.raw
-}
-
-func (p *preview) unsavedOr(text string) string {
-	if p.buf != nil && p.buf.endNL {
-		return text + "\n"
-	}
-
-	return text
 }
 
 // edit replaces the display range [a, z) with text and puts the cursor after

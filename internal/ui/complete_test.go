@@ -177,6 +177,25 @@ func TestSuggestBoxFits(t *testing.T) {
 	}
 }
 
+// TestWordsAfterDelete: the word after the cursor that a delete joined to the
+// typed one is no word of its own any more.
+func TestWordsAfterDelete(t *testing.T) {
+	m, _ := editorModel(t, "a.go", "b bar\n")
+	m.pv.setCursor(m, pos{0, 1})
+
+	press(m, "a")
+
+	if got := m.pv.comp.items; len(got) != 1 || got[0].text != "bar" {
+		t.Fatalf("ba suggests %v, want bar", got)
+	}
+
+	press(m, "delete")
+
+	if got := m.pv.comp.items; len(got) != 0 {
+		t.Fatalf("babar suggests %v", got)
+	}
+}
+
 // TestWordsWhileTyping: the words kept from one key to the next are those the
 // file has, whatever is typed, taken back or changed beside the word.
 func TestWordsWhileTyping(t *testing.T) {
@@ -189,6 +208,7 @@ func TestWordsWhileTyping(t *testing.T) {
 	for range 3000 {
 		key := keys[rng.IntN(len(keys))]
 		press(m, key)
+		m.pv.onComp(compMsg{seq: m.pv.comp.seq}) // a language server with nothing to suggest
 
 		if !m.pv.comp.on || len(m.pv.comp.words) == 0 {
 			continue
