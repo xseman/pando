@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -414,4 +416,43 @@ func TestSearchTypesInFilesToExclude(t *testing.T) {
 	if m.sr.exclude.Value() != "x" {
 		t.Fatalf("query %q, include %q, exclude %q", m.sr.query.Value(), m.sr.include.Value(), m.sr.exclude.Value())
 	}
+}
+
+// FuzzReplaceLine: a replacement takes the place of each match and of nothing
+// else, and the match's case changes its letters' alone.
+func FuzzReplaceLine(f *testing.F) {
+	f.Add("Foo foo FOO", "foo", "čaj")
+	f.Add("a.b", ".", "$1")
+
+	f.Fuzz(func(t *testing.T, line, find, with string) {
+		if find == "" || !utf8.ValidString(line+find+with) {
+			return
+		}
+
+		re := regexp.MustCompile("(?i)" + regexp.QuoteMeta(find))
+		parts := re.Split(line, -1)
+
+		if got, n := replaceLine(line, re, with, false, false); got != strings.Join(parts, with) || n != len(parts)-1 {
+			t.Fatalf("%q with %q for %q: %q, %d times", line, with, find, got, n)
+		}
+
+		got, _ := replaceLine(line, re, with, false, true)
+		for _, m := range re.FindAllString(line, -1) {
+			rep := keepCase(m, with)
+			if !utf8.ValidString(rep) || utf8.RuneCountInString(rep) != utf8.RuneCountInString(with) {
+				t.Fatalf("%q in the case of %q: %q", with, m, rep)
+			}
+
+			var ok bool
+			if got, ok = strings.CutPrefix(got, parts[0]+rep); !ok {
+				t.Fatalf("%q with %q for %q: rest %q", line, with, find, got)
+			}
+
+			parts = parts[1:]
+		}
+
+		if got != parts[0] {
+			t.Fatalf("%q with %q for %q ends in %q", line, with, find, got)
+		}
+	})
 }
