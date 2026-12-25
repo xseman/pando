@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -70,7 +71,14 @@ func runFormatter(argv []string, path, src string) (string, error) {
 	}
 
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-	cmd.Dir = filepath.Dir(path)
+
+	// The file's folder may be gone from under it: a save makes it again.
+	for dir := filepath.Dir(path); cmd.Dir == ""; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(dir); err == nil || dir == filepath.Dir(dir) {
+			cmd.Dir = dir
+		}
+	}
+
 	cmd.Stdin = strings.NewReader(src)
 
 	var out, stderr bytes.Buffer
