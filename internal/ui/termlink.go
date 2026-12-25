@@ -232,6 +232,7 @@ type linkHover struct {
 	termLink          // from and to count the cells of the rows run together
 	n, ry, rows, cols int
 	sx, sy            int
+	text              string // the logical line as the daemon renders it
 	target            string // the file or the URL it opens
 	search            bool   // no such file here, but printed with a line: quick open looks for it
 }
@@ -248,26 +249,49 @@ func (h *linkHover) tip() string {
 	return "Open File in Editor  ^click"
 }
 
-// paintLink underlines the link under the pointer on screen row y of line,
-// and puts its tip up.
-// ponytail: the link loses its colors under the pointer, the trade the
-// selection and the find hits make (paintSpans).
-func (t *term) paintLink(m *Model, y int, line string) string {
+// linked is the columns of the link under the pointer on screen row y, none
+// the zero value; it puts the link's tip up. The link draws underlined.
+// ponytail: it loses its colors under the pointer, the trade the selection
+// and the find hits make (paintSpans).
+func (t *term) linked(m *Model, y int) [2]int {
 	h := t.link
 	if h == nil || y < h.ry || y >= h.ry+h.rows || t.lineAt(h.ry) != h.n || m.mouseX != h.sx || m.mouseY != h.sy {
-		return line
+		return [2]int{}
 	}
 
 	off := (y - h.ry) * h.cols
 
 	a, b := max(h.from-off, 0), h.to-off
 	if b <= a {
-		return line
+		return [2]int{}
 	}
 
 	m.tip = h.tip()
 
-	return ansi.Cut(line, 0, a) + "\x1b[0;4m" + ansi.Strip(ansi.Cut(line, a, b)) + "\x1b[0m" + ansi.Cut(line, b, wideCols)
+	return [2]int{a, b}
+}
+
+// lineLinks are the links of a logical line, looked for once while the
+// pointer moves along it.
+type lineLinks struct {
+	line  string
+	found []termLink
+}
+
+// hoverAt is linkAt for the pointer moving along: on the link it is on
+// already it asks the disk nothing, which a click then does.
+func (t *term) hoverAt(m *Model, id string, x, y int) *linkHover {
+	if h := t.link; h != nil && y >= 0 && y < len(t.scr.Lines) {
+		ry, _, line := t.runOn(y)
+		if at := x + (y-ry)*t.scr.Cols; h.text == line && h.n == t.lineAt(ry) && at >= h.from && at < h.to {
+			still := *h
+			still.ry = ry
+
+			return &still
+		}
+	}
+
+	return t.linkAt(m, id, x, y)
 }
 
 // linkAt is the link at cell x of screen row y, resolved against the
@@ -287,7 +311,11 @@ func (t *term) linkAt(m *Model, id string, x, y int) *linkHover {
 
 	host, _ := proto.SplitHost(id)
 
-	for _, l := range termLinks(line) {
+	if t.links.line != line {
+		t.links = lineLinks{line, termLinks(line)}
+	}
+
+	for _, l := range t.links.found {
 		if x < l.from || x >= l.to {
 			continue
 		}
@@ -296,7 +324,7 @@ func (t *term) linkAt(m *Model, id string, x, y int) *linkHover {
 			return nil // its files are on host: one at the same path here is another file
 		}
 
-		h := &linkHover{termLink: l, n: t.lineAt(ry), ry: ry, rows: rows, cols: t.scr.Cols}
+		h := &linkHover{termLink: l, n: t.lineAt(ry), ry: ry, rows: rows, cols: t.scr.Cols, text: line}
 		if h.target = resolveLink(bases, l); h.target == "" {
 			// Not here: worth a search when printed with a line, or as a path
 			// with a directory and an extension (rg -l, git status from a subdirectory).
@@ -321,7 +349,7 @@ func (t *term) runOn(y int) (ry, rows int, line string) {
 	// The emulator pads a row it cleared with spaces: one that ends in
 	// them did not run on.
 	full := func(i int) bool {
-		return t.scr.Cols > 0 && ansi.StringWidth(strings.TrimRight(ansi.Strip(t.scr.Lines[i]), " ")) >= t.scr.Cols
+		return t.scr.Cols > 0 && strWidth(t.scr.Lines[i]) >= t.scr.Cols && ansi.StringWidth(strings.TrimRight(ansi.Strip(t.scr.Lines[i]), " ")) >= t.scr.Cols
 	}
 
 	ry, last := y, y

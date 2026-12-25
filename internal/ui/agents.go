@@ -3773,6 +3773,9 @@ type term struct {
 	selecting bool
 	find      termFind   // ⌃f: VS Code's terminal find widget
 	link      *linkHover // the link under the pointer, which ctrl+click follows
+	links     lineLinks  // the links of the line last looked at
+	drawn     []termRow  // the rows of the last frame, top to bottom
+	spare     []termRow  // the ones before them, whose room the next frame's take
 	followed  bool       // a ctrl+click followed a link: its release is not the app's either
 }
 
@@ -3834,16 +3837,6 @@ func (t *term) selCols(n int) (a, b int) {
 
 // selRange is the selection's columns on screen row y.
 func (t *term) selRange(y int) (a, b int) { return t.selCols(t.lineAt(y)) }
-
-// mark draws the selection on screen row y as reverse video.
-func (t *term) mark(y int, line string) string {
-	a, b := t.selRange(y)
-	if b <= a {
-		return line
-	}
-
-	return ansi.Cut(line, 0, a) + "\x1b[7m" + ansi.Strip(ansi.Cut(line, a, b)) + "\x1b[0m" + ansi.Cut(line, b, wideCols)
-}
 
 // selText is the selected text on screen, lines trimmed on the right.
 func (t *term) selText() string {
@@ -3948,11 +3941,11 @@ func (m *Model) fetchSession(id string) tea.Cmd {
 		return tea.Batch(cmds...)
 	}
 
-	m.eachGroup(func() {
-		if m.sess == id {
-			cmds = append(cmds, m.fetchMain())
+	for _, p := range m.grid.leaves() {
+		if ifElse(p == m.cur, m.sess, p.g.sess) == id {
+			m.within(p, func() { cmds = append(cmds, m.fetchMain()) })
 		}
-	})
+	}
 
 	return tea.Batch(cmds...)
 }
@@ -4046,6 +4039,8 @@ func (m *Model) onScreen(msg screenMsg) tea.Cmd {
 			if t.t.id == msg.id && t.t.scroll > 0 { // the page moved up with its text, as the daemon moved it
 				t.t.scroll += msg.scr.Pushed - t.t.scr.Pushed
 			}
+
+			takeLines(msg.scr.Lines, t.t.scr.Lines)
 
 			t.t.id, t.t.scr = msg.id, msg.scr
 			if t.t.scroll = min(t.t.scroll, msg.scr.Scrollback); t.t.ownScroll() { // back on its own live view
@@ -4361,12 +4356,9 @@ func (t *term) view(m *Model, w, _ int) []string {
 		return nil
 	}
 
-	lines := slices.Clone(t.scr.Lines)
-	for i := range lines {
-		lines[i] = t.mark(i, t.paintFind(i, t.paintLink(m, i, lines[i])))
-	}
+	h := len(t.scr.Lines)
 
-	return m.withBar(lines, w, t.bar(len(lines)), m.barState("session"))
+	return t.rows(m, w, 0, h, t.bar(h).cells(m.barState("session")))
 }
 
 // bar is the terminal's scrollbar: its scrollback above the h rows it shows;
@@ -4443,7 +4435,7 @@ func (t *term) mouse(m *Model, id string, msg tea.MouseMsg, x, y int) tea.Cmd {
 	}
 
 	if _, motion := msg.(tea.MouseMotionMsg); motion && mo.Button == tea.MouseNone {
-		if t.link = t.linkAt(m, id, x, y); t.link != nil {
+		if t.link = t.hoverAt(m, id, x, y); t.link != nil {
 			t.link.sx, t.link.sy = mo.X, mo.Y
 		}
 
@@ -4792,7 +4784,7 @@ func (m *Model) fetchTerm() tea.Cmd {
 // termPanelLines are the bottom panel: its tabs, then the body of the one in
 // front.
 func (m *Model) termPanelLines() []string {
-	b, at, in := panelBar{lit: m.focus == onPanel}, m.termBox(), m.panelInner()
+	b, at, in := panelBar{lit: m.focus == onPanel, fitted: m.ptab == ptTerm}, m.termBox(), m.panelInner()
 	out := b.rows(m, at, m.termTabs(), seg{}, in.x-at.x-1, m.panelBody(in.w, in.h))
 
 	if len(out) > tabsAt {
@@ -4806,21 +4798,12 @@ func (m *Model) termPanelLines() []string {
 func (m *Model) termScreen(w, h int) []string {
 	t := &m.tv
 
-	tw := max(w-1, 0) // the scrollbar has the last column
-
-	out := make([]string, 0, max(h, 0))
-	for i := range max(h, 0) {
-		if t.id == t.term.id && i < len(t.scr.Lines) {
-			line := t.mark(i, t.paintFind(i, t.paintLink(m, i, t.scr.Lines[i])))
-			if t.wide {
-				line = ansi.Cut(line, t.left, t.left+tw)
-			}
-
-			out = append(out, line)
-		}
+	n := min(len(t.scr.Lines), max(h, 0))
+	if t.id != t.term.id {
+		n = 0
 	}
 
-	return m.withBar(out, w, t.bar(h), m.barState("terminal"))
+	return t.rows(m, w, ifElse(t.wide, t.left, 0), n, t.bar(h).cells(m.barState("terminal")))
 }
 
 // focusTerminal opens the terminal when it is shut and puts the keyboard in it.

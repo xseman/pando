@@ -303,16 +303,6 @@ func (t *term) findSpans(y int) []cellSpan {
 	return spans
 }
 
-// paintFind lays the matches on screen row y of line.
-func (t *term) paintFind(y int, line string) string {
-	spans := t.findSpans(y)
-	if spans == nil {
-		return line
-	}
-
-	return paintSpans(line, spans, 0, max(ansi.StringWidth(line), spans[len(spans)-1].to))
-}
-
 func (t *term) findStatus() string {
 	switch {
 	case t.find.input.Value() == "":

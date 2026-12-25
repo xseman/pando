@@ -238,6 +238,8 @@ type panelBar struct {
 	lit   bool // the panel has the keyboard
 	boxed bool // the tab in front has a box
 	alert ink  // what its session wants of the user, nil for nothing
+	// fitted is a body whose rows are as wide as the room they get.
+	fitted bool
 	// buttons stand after what the bar says at its right end.
 	buttons []barButton
 }
@@ -291,7 +293,7 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 	for i := range max(at.h-frameTop, 0) {
 		k := bodyRow{edge: edge, pad: pad, room: room, end: hair[g.at(x1, at.y+frameTop+i)]}
 		if i < len(body) {
-			k.s = body[i]
+			k.s, k.fitted = body[i], b.fitted
 		}
 
 		out = append(out, drawn.body.row(i, k, m.framed))
@@ -662,10 +664,15 @@ func (f *boxFrame) bottom(w int) string {
 type bodyRow struct {
 	edge, s, end string
 	pad, room    int
+	fitted       bool // s is that wide already
 }
 
 // framed is k drawn.
 func (m *Model) framed(k bodyRow) string {
+	if k.fitted {
+		return k.edge + blank(k.pad) + k.s + "\x1b[m" + k.end
+	}
+
 	return k.edge + blank(k.pad) + m.fit(k.s, k.room, "") + k.end
 }
 

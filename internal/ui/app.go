@@ -3621,6 +3621,11 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 func (m *Model) forgetRows() {
 	m.fits, m.cuts, m.joined, m.carets = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, kept[[3]string]{}, nil
 	m.bars, m.status, m.base, m.around = memo[box, *barDrawn]{}, statusDrawn{}, nil, [2]kept[cutKey]{}
+	m.term.drawn, m.tv.drawn = nil, nil
+
+	for _, p := range m.grid.leaves() {
+		p.g.term.drawn = nil
+	}
 }
 
 // base is the frame under the overlays, drawn once for a drag or a modal
@@ -3811,7 +3816,7 @@ func (m *Model) mainLines() []string {
 
 // editorLines is the active group: its tabs, then what it shows.
 func (m *Model) editorLines() []string {
-	b, in := m.boxOf(m.cur), m.inner()
+	b, in, bar := m.boxOf(m.cur), m.inner(), m.groupBar()
 
 	var (
 		rows  []string
@@ -3820,7 +3825,7 @@ func (m *Model) editorLines() []string {
 
 	switch {
 	case m.showsSession():
-		rows, right = m.term.view(m, in.w, in.h), m.sessionHint()
+		rows, right, bar.fitted = m.term.view(m, in.w, in.h), m.sessionHint(), true
 
 	case m.pv.kind != "":
 		h := m.pvH()
@@ -3834,7 +3839,6 @@ func (m *Model) editorLines() []string {
 		rows = welcome(m.keysOn(welcomeKeys), in.w, in.h)
 	}
 
-	bar := m.groupBar()
 	out := bar.rows(m, b, m.editorTabs(), right, in.x-b.x-1, rows)
 
 	if m.focus != offMain && len(out) > tabsAt { // a tab drags in its own group

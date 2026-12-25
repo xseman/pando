@@ -3094,8 +3094,8 @@ func TestTerminalDragSelectsAndCopies(t *testing.T) {
 		t.Fatalf("first row selects to its end: [%d, %d)", a, b)
 	}
 
-	if !strings.Contains(ansi.Strip(tv.mark(1, "second line")), "second line") || !strings.Contains(tv.mark(1, "second line"), "\x1b[7msec\x1b[0m") {
-		t.Fatalf("row 1 marked %q", tv.mark(1, "second line"))
+	if frame := m.View().Content; !strings.Contains(ansi.Strip(frame), "second line") || !strings.Contains(frame, "\x1b[7msec\x1b[0m") {
+		t.Fatalf("row 1 is not marked: %q", frame)
 	}
 
 	_, cmd := m.Update(tea.MouseReleaseMsg{X: x + 2, Y: y + 1, Button: tea.MouseLeft})
