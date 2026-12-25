@@ -69,24 +69,29 @@ anything it changes (a save, a stage, a commit).
 - **Slow repositories:** the tick waits at least 10x what the last refresh took,
   so a status that takes 0.5 s is read every 5 s.
 - **Nested repositories** are looked for at most every 30 s.
+- **A start** begins the first refresh while the daemon lists the workspaces
+  (`gitAhead`).
 - **Open files and diffs** read again only when a refresh found a change or the
   file itself moved (`readStamp`).
 
 ```text
  refreshGit (skipped while the last one runs)
    Discover(workspace) ─▶ repository roots
-   per root, Stat:
+   per root, a few at once (Each), Stat:
      git status --porcelain -z --branch --renames --untracked-files=all
                 --ignored=matching
        └─ parseStatus ─▶ Branch, Upstream, Ahead, Behind, entries, Ignored
-     git rev-parse --git-dir ─▶ operationIn ─▶ Op, MergeMsg
+     git remote -v, only where .git/config names none ─▶ NoRemote
+     gitDir, read from .git ─▶ operationIn ─▶ Op, MergeMsg
    Decorations: entries + Ignored ─▶ letters in Files
    gitMsg ─▶ Model.Update
 ```
 
 The walk for untracked files is most of the cost on a large worktree, so one
 `git status` gives the ignored paths too. 50 000 files with a 120 000-file
-`node_modules` took git 0.78 of a core idle, now 0.09.
+`node_modules` took git 0.78 of a core idle, now 0.09. pando's own part of a
+refresh is under a millisecond, and a walk of its own to tell that nothing
+changed costs as much as git's: a stat per file either way.
 
 - **Entries** fall into `Staged` (X), `Changes` (Y; `??` as `U`, which the view
   splits off as Untracked) and `Conflicts` (letter `!`, the pair in `XY`).
@@ -121,11 +126,15 @@ hunk offsets go wrong:
            git update-index --add --cacheinfo MODE,sha,PATH
 ```
 
-- `MODE` is the one the index has, so an executable bit survives.
-- Reverting lines writes the working tree file instead, and is refused for a
-  symlink.
+- `MODE` is the one the index has, a staged deletion's the diff's, so an
+  executable bit survives. A mode change is no line and stays where it is.
+- All the lines of a file that is new or gone, a symlink or a submodule go
+  through `git add` and `git reset`. Some lines of the last two are refused, and
+  so is a revert of them.
+- Reverting lines writes the working tree file instead.
 - A diff that changed since it was drawn is refused, as its line numbers are of
-  another text (`applyPick`).
+  another text (`applyPick`), and so is one whose old side is not the staged
+  text, as a `textconv` shows it.
 
 ## Revisions
 
@@ -137,8 +146,10 @@ or a merge's combined diff, is fetched again with git's three lines
 ([04_preview.md](04_preview.md#diffs-and-revisions)).
 
 An editor's gutter compares the file with its staged text, and with its
-committed text too when it has staged changes (`FileAt`). An untracked file or
-one in conflict has neither. The quick diff's Stage Change is `StageChange`.
+committed text too when it has staged changes (`FileAt`). An untracked file, one
+in conflict or a symlink has neither. The quick diff's Stage Change is
+`StageChange`: the change's lines go in with the file's own endings and through
+its filters (`hash-object --path`), the others as they were staged.
 
 ## Branches
 

@@ -206,6 +206,7 @@ Editable files and read-only views (a diff, a revision, a rendering):
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `⏎`, `tab`, `⌫`, `del`                | type; `⏎` keeps the indent, `tab` follows the file's indentation                                                           |
 | `(` `,`                               | parameter hints, the active one in bold; `esc` closes them                                                                 |
+| `tab`, `shift+tab`                    | over whole selected lines: indent them, take one level back; `shift+tab` alone the cursor's line                           |
 | `ctrl+z`, `ctrl+y` `ctrl+shift+z`     | undo, redo                                                                                                                 |
 | `ctrl+x`, `ctrl+v`                    | cut (the line without a selection), paste                                                                                  |
 | `ctrl+shift+k` `ctrl+shift+d`         | delete the line or selection                                                                                               |

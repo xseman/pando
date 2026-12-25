@@ -16,6 +16,8 @@ box over it.
 | `H`       | the commits, and everything the branch changed            |
 | `S`       | sync, or publish a branch with no upstream                |
 
+Under a filter (`/`) all of these take only the files it shows.
+
 During a merge, rebase or cherry-pick the commit continues it, with git's own
 message when yours is empty, and always in a rebase. A file with conflicts
 counts them beside its tabs; the arrows there go to the previous and next one.

@@ -29,9 +29,11 @@ editable, and not when truncated or shown as a rendering (`editable`).
 | `all`      | everything uncommitted (`git.Uncommitted`)     | `v` in Changes, _Open All Changes_ |
 
 - **Loading:** `load` fetches and renders in a `tea.Cmd`; `onLoad` drops an
-  answer whose `id` no longer matches.
-- **Limits:** a file over 1 MiB or 5000 lines loads truncated and read-only. A
-  line over 20 000 bytes stays plain (`maxTokenize`).
+  answer whose `id` no longer matches. Keys and pastes that come meanwhile wait
+  for the file (`typeAhead`); a read-only one drops their text.
+- **Limits:** a file over 1 MiB or 5000 lines loads truncated and read-only; one
+  edited past 5000 lines stays whole and editable while its tab is open. A line
+  over 20 000 bytes stays plain (`maxTokenize`).
 - **Live reload:** every 2 s, `reloadIfLive` reloads a clean `file`, a `diff` or
   `all` whose file or git state moved (`stamp`). Unsaved text wins over the
   disk.
@@ -166,6 +168,9 @@ inline                                side by side (diff_view = "split")
 
 - `renderDiff` tints rows and changed words. `tokenLines` lexes an approximate
   old and new file, so a string opened on a context line colors both sides.
+- A changed mode or name stands over the lines as git tells it.
+- Over `maxPreviewLines` rows the rest is cut, a last row saying how many
+  (`cutLines`); the title still counts every change (`cutOf`).
 - Side by side falls back to inline under 90 cells (`splitMinW`). Its cursor is
   on one half (`oldHalf`): moving, dragging and copying stay on that half,
   staging takes both.
@@ -210,7 +215,9 @@ inline                                side by side (diff_view = "split")
   lines, or without a selection the change under the cursor, side by side the
   cursor's row (`changedRows`).
 - Untracked and conflicted files have no such actions. In _Current changes_ a
-  selection over two files and a renamed file are refused (`pickLines`).
+  selection over two files is refused (`pickLines`).
+- A renamed file's diff is against the path it had, and its lines unstage as
+  any. A file that became a symlink has no such actions.
 - Revert asks first, and reverts what the question was about even when the diff
   reloads meanwhile (`confirmRevert`).
 - `git.ApplyLines` does the work ([05_git.md](05_git.md)).
@@ -416,6 +423,7 @@ goes there and closes them, `o` goes there and keeps them, `esc` closes.
 
 - **Hover** shows after the pointer rests on a word for `tipDelay` (setting
   `tips`), or on `ctrl+k`. The pointer never restarts a dead server, `ctrl+k`
-  does. Any key or click puts it away.
+  does. Any key or click puts it away, `esc` doing no more than that, and so
+  does the pointer leaving the word.
 - **Parameter hints** open on `(` and `,` and follow every edit. `esc` or a key
   that is no edit closes them.

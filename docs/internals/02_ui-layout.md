@@ -235,11 +235,13 @@ Problems with their count (`panel.go`, `termTabs`).
 
 Nothing is saved; a wider screen undoes it.
 
-| Screen                           | What gives way                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------- |
-| main area under `minEditor` (20) | the panels narrow, the left one first                                              |
-| under `narrowW` (80 columns)     | the panel leaves; with the keyboard in it, it lies over the main area (`m.narrow`) |
-| groups that do not fit           | all but the focused one, the tree kept                                             |
+| Screen                             | What gives way                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| main area under `minEditor` (20)   | the panels narrow, the left one first                                              |
+| under `narrowW` (80 columns)       | the panel leaves; with the keyboard in it, it lies over the main area (`m.narrow`) |
+| groups that do not fit             | all but the focused one, the tree kept                                             |
+| editor over terminal under 10 rows | the one without the keyboard (`termRows`)                                          |
+| under 4 columns or 3 rows          | all of it: the frame is blank (`minFrameW`, `minFrameH`)                           |
 
 ## Dragging
 
@@ -262,6 +264,8 @@ Nothing is saved; a wider screen undoes it.
 - **A held tab** rides under the pointer (`dragGhost`), a file or session row
   as the tab the press opened it in. `dropBox` draws where it would land. On
   `◀` or `▶` it scrolls its strip (`dragScroll`).
+- **`esc`**, or a box that opens, ends a drag (`endDrag`): what it carries stays
+  where it was, an edge where it is.
 - **Another worktree's session** has no group to go to: the groups are those of
   the worktree in view.
 

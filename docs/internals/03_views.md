@@ -115,7 +115,10 @@ and removes what it began there.
 | Changes   | staging it leaves conflicts alone; `U` stages the untracked ones only                              |
 
 - **Row buttons** (`endSegs`) take the place of the letter or count under the
-  mouse. On a folder or a group they take all of it (`stageRow`).
+  mouse. On a folder or a group they take all of it (`stageRow`), under a
+  filter only the files it shows (`inView`), as `a`, `u`, `U` and `d` do.
+- **`⏎`** on a file stages or unstages it and goes on to the next one of its
+  group (`follow`).
 - **`v`** shows every uncommitted change of the repository in one tab
   ([04_preview.md](04_preview.md#several-files)).
 - **Several repositories** each have a heading over their groups.
@@ -405,7 +408,8 @@ screen, 60 to 120 columns.
 | Actions  | the Command Palette, the command run last first; `ctrl+shift+p` opens it |
 
 - **It shows at once** over the files listed last (`openQuick`) and takes in the
-  new listing once git has it (`onFiles`).
+  new listing once git has it (`onFiles`). Over 20 000 files leave out untracked
+  ones first. What `⏎` opens takes the keyboard.
 - **Separators** (`.` `-` `_` `/` space) match any other or none, in the query
   and the name alike: `superdental` finds `super.dental`. That holds for every
   picker and filter (`skipFuzzySeps`), Text (`looseQuery`) and Sessions, where a
@@ -479,8 +483,8 @@ follows the `usage` event; opening the page and `r` call `usage.refresh`.
   least half a cell. `levelStyle` colors it from 75% and 90%. Nothing is
   projected: shares and resets are as measured.
 - **Its width** is up to `usMeter` (48) cells. Short of room (`usMeterWide`, 20)
-  the mark of new sessions loses its words, and the names are cut before a meter
-  goes under `usMeterMin` (5).
+  the mark of new sessions loses its words, and a pool's name, then the
+  accounts' are cut before a meter goes under `usMeterMin` (5).
 - **A pool** (`Limit.Pool`) is a block of lines after the plan's own.
 - **A model's limit** (`Limit.Model`) is a `┃` on its pool's line of the window,
   its share in the tip. With no such line it gets one of its own.
