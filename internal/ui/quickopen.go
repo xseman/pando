@@ -73,6 +73,7 @@ type quickOpenState struct {
 
 	query           string // the one the text belongs to
 	text            []searchFile
+	rows            []item // text as byFile lists it, room for the next batch's
 	truncated, busy bool
 	err             error
 	gen             int
@@ -572,7 +573,7 @@ func (q *quickOpenState) byFile(m *Model) []item {
 		n += len(f.lines)
 	}
 
-	out := make([]item, 0, n+1) // the rows, an "all in Search" after them
+	out := slices.Grow(q.rows[:0], n+1) // the rows, an "all in Search" after them
 
 	for _, f := range q.text {
 		if len(f.lines) == 0 {
@@ -588,6 +589,8 @@ func (q *quickOpenState) byFile(m *Model) []item {
 			out = append(out, item{label: label, always: true, run: q.openAt(f.path, ln), words: true, dimTo: uint8(digits + 4)}) //nolint:gosec // a line number's digits and four blanks
 		}
 	}
+
+	q.rows = out
 
 	return out
 }

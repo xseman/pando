@@ -2132,14 +2132,9 @@ func (md *modal) refilter() {
 	// Where groups are capped, the always rows filed under a group (All's
 	// sessions) go before the first group found that holds the query's
 	// words worse than their best row; the rest close the list.
-	var ranked []item
+	var ranked, always []int // of items
 
-	n, lift := 0, -1
-	for i := range md.items {
-		n += b2i(md.items[i].always)
-	}
-
-	always := make([]item, 0, n)
+	lift := -1
 
 	for i := range md.items {
 		it := &md.items[i]
@@ -2147,22 +2142,25 @@ func (md *modal) refilter() {
 		switch {
 		case !it.always:
 		case q != "" && md.caps != nil && it.group != "":
-			ranked = append(ranked, *it)
+			ranked = append(ranked, i)
+
 			if it.segs != nil { // a row of the tree, not its heading or "+ N more"
 				lift = max(lift, wordsScore(md.pattern, it.label))
 			}
 
 		default:
-			always = append(always, *it)
+			always = append(always, i)
 		}
 	}
 
-	put := func(rows []item) { // a block, a blank row over it
+	put := func(rows []int) { // a block, a blank row over it
 		if len(md.disp) > 0 && len(rows) > 0 {
 			md.disp = append(md.disp, item{})
 		}
 
-		md.disp = append(md.disp, rows...)
+		for _, i := range rows {
+			md.disp = append(md.disp, md.items[i])
+		}
 	}
 
 	// A query's matches come first: what ⏎ runs is the best of them.
