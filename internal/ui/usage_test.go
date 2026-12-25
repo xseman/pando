@@ -572,6 +572,7 @@ func TestRowButtons(t *testing.T) {
 // short of cells keeps its name and drops the buttons.
 func TestStartButtons(t *testing.T) {
 	m := usageModel(t)
+	m.st.Agents = map[string][]string{"claude": {"sh"}, "codex": {"sh"}} // installed on CI too
 	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}, "codex": {"codex", "resume", "{id}"}}
 	m.side, m.st.Width = viewAgents, 47
 	project := m.st.Projects[0]
