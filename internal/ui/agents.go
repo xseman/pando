@@ -287,41 +287,32 @@ func holds(words []string, s string) bool {
 // word, as quick open's files and Text match them. A space stays: it parts
 // the fields searchText joins, so a word is not found across two.
 func loose(s string) string {
-	if isASCII(s) { // most names: no accents to look for, asked for every row at each letter typed
-		var buf [128]byte
-
-		b := buf[:0]
-
-		for i := range len(s) {
-			if s[i] == ' ' || !isFuzzySep(s[i]) {
-				b = append(b, lowerASCII(s[i]))
-			}
-		}
-
-		return string(b)
-	}
-
 	return strings.Map(func(r rune) rune {
 		if r != ' ' && r < utf8.RuneSelf && isFuzzySep(byte(r)) {
 			return -1
 		}
 
-		return r
-	}, unaccented(s))
+		return unaccent(r)
+	}, s)
 }
 
 // accents maps the accented letters of Slovak and Czech to their base letter.
-var accents = strings.NewReplacer("á", "a", "ä", "a", "č", "c", "ď", "d", "é", "e", "ě", "e", "í", "i", "ĺ", "l", "ľ", "l", "ň", "n",
-	"ó", "o", "ô", "o", "ö", "o", "ŕ", "r", "ř", "r", "š", "s", "ť", "t", "ú", "u", "ů", "u", "ü", "u", "ý", "y", "ž", "z")
+var accents = map[rune]rune{
+	'á': 'a', 'ä': 'a', 'č': 'c', 'ď': 'd', 'é': 'e', 'ě': 'e', 'í': 'i', 'ĺ': 'l', 'ľ': 'l', 'ň': 'n',
+	'ó': 'o', 'ô': 'o', 'ö': 'o', 'ŕ': 'r', 'ř': 'r', 'š': 's', 'ť': 't', 'ú': 'u', 'ů': 'u', 'ü': 'u', 'ý': 'y', 'ž': 'z',
+}
 
 // unaccented is s lowercased, its accents dropped, as hits compares it.
-func unaccented(s string) string {
-	s = strings.ToLower(s)
-	if isASCII(s) {
-		return s
+func unaccented(s string) string { return strings.Map(unaccent, s) }
+
+// unaccent is unaccented for one letter.
+func unaccent(r rune) rune {
+	r = unicode.ToLower(r)
+	if r < utf8.RuneSelf {
+		return r
 	}
 
-	return accents.Replace(s)
+	return cmp.Or(accents[r], r)
 }
 
 // firstHit selects the first row the filter finds, a session before a
