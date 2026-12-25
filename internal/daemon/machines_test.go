@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -276,6 +277,47 @@ func TestHostUpdate(t *testing.T) {
 
 	if got := mustRead(t, log); got != "new stop "+filepath.Dir(sockB)+"\n" {
 		t.Fatalf("pando there ran %q", got)
+	}
+}
+
+// TestBehind: a host too old to follow is behind, one on this system with an
+// older release or another build of its own, and one on another system with a
+// release older than the newest known; never a newer one or one not reached.
+func TestBehind(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "pando")
+	mustWrite(t, exe, "12345")
+
+	executable = func() (string, error) { return exe, nil }
+
+	t.Cleanup(func() { executable, update.Version = os.Executable, update.Dev })
+
+	here := runtime.GOOS + "/" + runtime.GOARCH
+
+	for _, c := range []struct {
+		here, latest string
+		r            remote
+		want         bool
+	}{
+		{"0.19.0", "", remote{system: here, version: "0.18.2"}, true},
+		{"0.19.0", "0.20.0", remote{system: here, version: "0.19.0"}, false}, // it would get this one
+		{"0.19.0", "", remote{system: here, version: "0.20.0"}, false},
+		{"0.19.0", "", remote{}, true},
+		{"0.19.0", "", remote{state: "unreachable", system: here, version: "0.18.2"}, false},
+		{"0.19.0", "", remote{state: "unreachable", old: true}, true},
+		{"0.19.0", "", remote{system: "plan9/arm", version: "0.18.2"}, true},
+		{"0.19.0", "0.20.0", remote{system: "plan9/arm", version: "0.19.0"}, true},
+		{"0.19.0", "", remote{system: "plan9/arm", version: update.Dev}, false},
+		{update.Dev, "", remote{system: "plan9/arm", version: "0.18.2"}, false},
+		{update.Dev, "", remote{system: here, version: "0.20.0"}, true},
+		{update.Dev, "", remote{system: here, version: update.Dev, build: "5-1700000000"}, false},
+		{update.Dev, "", remote{system: here, version: update.Dev, build: "6-1700000000"}, true},
+	} {
+		update.Version = c.here
+		c.r.state = cmp.Or(c.r.state, "connected")
+
+		if got := c.r.behind(c.latest); got != c.want {
+			t.Errorf("%+v behind %s (newest %q) = %v", c.r, c.here, c.latest, got)
+		}
 	}
 }
 

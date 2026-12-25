@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -237,20 +239,47 @@ func (m *Model) removeHost(name string) tea.Cmd {
 // version, older or not.
 func updatable(mc machine) bool { return mc.h.Old || mc.host != "" && mc.h.State == "connected" }
 
-// updateHost asks before name's pando becomes this one (or its newest
-// release) and restarts there: its sessions restart with it.
-func (m *Model) updateHost(name string) tea.Cmd {
-	m.modal = newDialog("Update pando on "+name+"?",
-		item{label: "Update and restart it", hint: "its sessions restart: their programs are stopped and resumed, scrollback is lost", run: func(*Model) tea.Cmd {
+// behind are the hosts whose pando is older than what host.update brings.
+func (m *Model) behind() []string {
+	var names []string
+
+	for _, h := range m.hosts {
+		if h.Behind {
+			names = append(names, h.Name)
+		}
+	}
+
+	return names
+}
+
+// updateHosts asks before the pando on each of names becomes this one (or its
+// newest release) and restarts there: its sessions restart with it. They
+// update at once, and one message says how all of them went.
+func (m *Model) updateHosts(names ...string) tea.Cmd {
+	on := strings.Join(names, ", ")
+	m.modal = newDialog("Update pando on "+on+"?",
+		item{label: "Update and restart", hint: "the sessions there restart: their programs are stopped and resumed, scrollback is lost", run: func(*Model) tea.Cmd {
 			update := func() tea.Msg {
-				if err := proto.Call("host.update", map[string]string{"name": name}, nil); err != nil {
-					return flashMsg{err.Error(), true}
+				errs := make([]error, len(names))
+
+				var wg sync.WaitGroup
+
+				for i, name := range names {
+					wg.Go(func() {
+						errs[i] = proto.Call("host.update", map[string]string{"name": name}, nil)
+					})
 				}
 
-				return flashMsg{"pando on " + name + " updated, connecting…", false}
+				wg.Wait()
+
+				if err := errors.Join(errs...); err != nil {
+					return flashMsg{"not updated: " + strings.ReplaceAll(err.Error(), "\n", " · "), true}
+				}
+
+				return flashMsg{"pando on " + on + " updated, connecting…", false}
 			}
 
-			return tea.Batch(flash("updating pando on "+name+"…", false), update)
+			return tea.Batch(flash("updating pando on "+on+"…", false), update)
 		}},
 		item{label: "Cancel"})
 
@@ -428,11 +457,12 @@ func (m *Model) machineTabs() (tabs, hosts []string) {
 // and how busy each is, then the projects of the one selected. Its rows' keys
 // name their machine (host): "m:HOST" its row in the table, "p:PATH" a
 // project, "f:HOST" the caption over those folded, "r:HOST" what brings one
-// out of reach back, "a:HOST" Add Project; "add" is Add Machine.
+// out of reach back, "a:HOST" Add Project; "add" is Add Machine, "update"
+// Update pando on all those behind.
 type machinesPage struct {
 	pageList
 
-	at        string             // the machine whose projects show, which Add Machine keeps
+	at        string             // the machine whose projects show, which Add Machine and Update pando keep
 	unfolded  bool               // the projects with nothing awake list too
 	loads     map[string]loadMsg // by host, its last answer; none until the first
 	asked     map[string]bool    // the hosts whose answer is on its way
@@ -449,7 +479,7 @@ func (mp *machinesPage) host() string {
 	kind, rest, ok := strings.Cut(mp.sel, ":")
 
 	switch {
-	case !ok: // Add Machine
+	case !ok: // Add Machine, Update pando
 		return mp.at
 	case kind == "p":
 		host, _ := proto.SplitHost(rest)
@@ -619,22 +649,28 @@ func (c mcCols) loadSegs(l proto.Load, measured bool) []seg {
 	return out
 }
 
-// machineRow is mc in the table: its name, what runs there, how busy it is
-// and its sessions ss counted by state, or why it is not reached.
+// machineRow is mc in the table: its name, marked when its pando is behind,
+// what runs there, how busy it is and its sessions ss counted by state, or why
+// it is not reached.
 func (mp *machinesPage) machineRow(m *Model, mc machine, ss []proto.Session, c mcCols, w int) pgRow {
-	name := pad(ansi.Truncate(cmp.Or(mc.host, thisMachine), mcNameW-2, "…"), mcNameW, false)
-	left := []seg{sg(rowMargin+name, bold)}
+	mark, older := "", ""
+	if mc.h.Behind {
+		mark, older = " "+icUp.s(), " · an older pando: u updates it"
+	}
+
+	name := ansi.Truncate(cmp.Or(mc.host, thisMachine), mcNameW-2-strWidth(mark), "…")
+	left := []seg{sg(rowMargin+name, bold), sg(pad(mark, mcNameW-strWidth(name), false), fg(pal.headerAccent))}
 
 	if mc.h.State != "connected" {
 		why := strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · ")
 
-		return pgRow{key: "m:" + mc.host, left: append(left, sg(ansi.Truncate(why, max(w-segsWidth(left)-1, 0), "…"), dim)), tip: why}
+		return pgRow{key: "m:" + mc.host, left: append(left, sg(ansi.Truncate(why, max(w-segsWidth(left)-1, 0), "…"), dim)), tip: why + older}
 	}
 
 	system, version := cmp.Or(mc.h.System, "–"), cmp.Or(mc.h.Version, "–")
 	left = append(left, sg(pad(system+" · "+version, c.about, false), dim))
 
-	tip := system + " · pando " + version
+	tip := system + " · pando " + version + older
 
 	if msg, answered := mp.loads[mc.host]; msg.err != nil {
 		why := unmeasured(msg)
@@ -679,7 +715,18 @@ func (mp *machinesPage) rows(m *Model, w int) []pgRow {
 		rows = append(rows, mp.machineRow(m, mc, ss, c, w))
 	}
 
-	rows = append(rows, pgRow{key: "add", left: []seg{sg(rowMargin+"+ Add Machine…", dim)}, act: (*Model).addMachine}, pgRow{})
+	rows = append(rows, pgRow{key: "add", left: []seg{sg(rowMargin+"+ Add Machine…", dim)}, act: (*Model).addMachine})
+
+	if names := m.behind(); len(names) > 0 {
+		rows = append(rows, pgRow{
+			key:  "update",
+			left: []seg{sg(rowMargin+icUp.s()+" Update pando on "+ifElse(len(names) == 1, names[0], plural(len(names), "machine"))+"…", fg(pal.headerAccent))},
+			tip:  "with an older pando: " + strings.Join(names, ", "),
+			act:  func(m *Model) tea.Cmd { return m.updateHosts(names...) },
+		})
+	}
+
+	rows = append(rows, pgRow{})
 	rows = append(rows, mp.projectRows(m, mp.machine(ms), by, w)...)
 
 	if !slices.Contains(keys(rows), mp.sel) { // its row is gone: it stays on its machine
@@ -701,7 +748,7 @@ func (mp *machinesPage) projectRows(m *Model, mc machine, by map[string][]proto.
 
 	switch {
 	case mc.h.Old:
-		action("r:", "Update pando…", func(m *Model) tea.Cmd { return m.updateHost(mc.host) })
+		action("r:", "Update pando…", func(m *Model) tea.Cmd { return m.updateHosts(mc.host) })
 	case mc.h.State != "connected":
 		action("r:", "Reconnect", func(*Model) tea.Cmd { return reconnectHost(mc.host) })
 	}
@@ -872,7 +919,7 @@ func (m *Model) moreItems(mc machine) []item {
 	}{
 		{item{label: "New Session…", hint: "n", run: func(m *Model) tea.Cmd { return m.newSessionFromPage(host) }}, mc.h.State == "connected"},
 		{item{label: "Add Project…", run: func(m *Model) tea.Cmd { return m.addProjectOn(host) }}, host != "" && mc.h.State == "connected"},
-		{item{label: "Update pando", hint: "u", run: func(m *Model) tea.Cmd { return m.updateHost(host) }}, updatable(mc)},
+		{item{label: "Update pando", hint: "u", run: func(m *Model) tea.Cmd { return m.updateHosts(host) }}, updatable(mc)},
 		{item{label: "Reconnect", hint: "r", run: func(*Model) tea.Cmd { return reconnectHost(host) }}, host != ""},
 		{item{label: "Remove…", hint: "del", run: func(m *Model) tea.Cmd { return m.removeHost(host) }}, host != ""},
 	}
@@ -930,7 +977,8 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "enter", "space":
 		if strings.HasPrefix(mp.sel, "m:") { // on to what is under the table
 			ks := keys(rows)
-			mp.sel, mp.follow = ks[min(slices.Index(ks, "add")+1, len(ks)-1)], true
+			table := max(slices.Index(ks, "add"), slices.Index(ks, "update")) // its last row
+			mp.sel, mp.follow = ks[min(table+1, len(ks)-1)], true
 
 			return nil
 		}
@@ -946,7 +994,7 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "u":
 		if updatable(mc) {
-			return m.updateHost(mc.host)
+			return m.updateHosts(mc.host)
 		}
 
 	case "r", "ctrl+r":

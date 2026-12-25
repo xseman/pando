@@ -496,7 +496,7 @@ func pickHostsToUpdate() error {
 	var rows []ui.HostRow
 
 	for _, h := range hosts {
-		if behind(h) {
+		if h.Behind {
 			rows = append(rows, ui.HostRow{Name: h.Name, System: h.System, Pando: "pando " + cmp.Or(h.Version, "–")})
 		}
 	}
@@ -515,22 +515,6 @@ func pickHostsToUpdate() error {
 	return eachHost(names, "updated", func(name string) error {
 		return proto.Call("host.update", map[string]string{"name": name}, nil)
 	})
-}
-
-// behind is whether host's pando is older than this one: too old to
-// follow, an older release, or any release where this is a build of its
-// own, which host.update copies there.
-func behind(h proto.Host) bool {
-	switch {
-	case h.Old:
-		return true
-	case h.Version == "":
-		return false
-	case update.Version == update.Dev:
-		return h.Version != update.Dev
-	}
-
-	return update.Compare(h.Version, update.Version) < 0
 }
 
 // eachHost runs do on each of names in turn, saying how each went.

@@ -35,9 +35,10 @@ go from machine to machine; `m` or a right click opens a machine's menu.
   `user@host`. Where pando is missing, _Install and Add_ copies this one to
   `~/.local/bin`. Another system gets this release from `install.sh` (Linux and
   macOS); a build of your own installs nothing there.
-- **Update** (`u`): the pando there becomes this one, or on another system the
-  newest release. It restarts, its sessions with it. One too old to follow
-  needs this first.
+- **Update** (`u`): a machine with an older pando has `↑` after its name, and
+  _Update pando on N machines…_ under the table does them all. The pando there
+  becomes this one, or on another system the newest release. It restarts, its
+  sessions with it. One too old to follow needs this first.
 - **From a shell:** `pando host ls`, `find`, `load`, `add`, `rm`, `reconnect` and
   `update`. In a terminal, `add` and `update` with no name ask which.
 

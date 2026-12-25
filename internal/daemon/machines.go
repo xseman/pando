@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -204,6 +205,53 @@ cat >"$p.new" && chmod 755 "$p.new" && mv "$p.new" "$p"`)
 	}
 
 	return d.hostReconnect(name)
+}
+
+// behind is whether hostUpdate has a newer pando for r: this one where both
+// run one system, else the newest release, latest when a check found one.
+// Two builds of their own say no version, so there another one counts as
+// older. One not reached is behind only when refused for its age.
+func (r *remote) behind(latest string) bool {
+	switch {
+	case r.old:
+		return true
+	case r.state != "connected":
+		return false
+	case r.version == "": // older than the field
+		return true
+	case r.system != runtime.GOOS+"/"+runtime.GOARCH:
+		newest := update.Version
+		if update.Compare(latest, newest) > 0 {
+			newest = latest
+		}
+
+		return r.version != update.Dev && update.Compare(r.version, newest) < 0
+
+	case update.Version != update.Dev:
+		return update.Compare(r.version, update.Version) < 0
+	}
+
+	return r.version != update.Dev || !sameSize(r.build)
+}
+
+// sameSize is whether build, a proto.BuildID, is as large as the pando
+// sendPando copies.
+// ponytail: a copy keeps the size and not the time, and two builds of one
+// size pass as the same; compare hashes once BuildID is one.
+func sameSize(build string) bool {
+	exe, err := executable()
+	if err != nil {
+		return true // nothing to send either
+	}
+
+	st, err := os.Stat(exe)
+	if err != nil {
+		return true
+	}
+
+	size, _, _ := strings.Cut(build, "-")
+
+	return size == strconv.FormatInt(st.Size(), 10)
 }
 
 // hostRemove is host.remove: name leaves hosts. Its sessions run on there.

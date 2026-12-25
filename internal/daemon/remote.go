@@ -39,6 +39,7 @@ type remote struct {
 	dir      string // the runtime directory of its daemon there
 	system   string // GOOS/GOARCH of its pando
 	version  string
+	build    string            // proto.BuildID of its pando
 	env      map[string]string // the agents' config variables its daemon runs with (proto.Ping)
 	sessions []proto.Session
 	wss      []proto.Workspace
@@ -320,7 +321,7 @@ func (d *Daemon) mirror(r *remote) error {
 	}()
 
 	d.hostsMu.Lock()
-	r.home, r.dir, r.env, r.system, r.version = p.Home, path.Dir(p.Socket), p.Env, p.System, p.Version
+	r.home, r.dir, r.env, r.system, r.version, r.build = p.Home, path.Dir(p.Socket), p.Env, p.System, p.Version, p.Build
 	d.hostsMu.Unlock()
 
 	if err := d.rereadSessions(r); err != nil {
@@ -452,13 +453,15 @@ func (d *Daemon) rereadAccounts(r *remote) error {
 
 // hostList is host.list: the machines in hosts, in its order.
 func (d *Daemon) hostList() []proto.Host {
+	latest := d.updateStatus().Latest
+
 	d.hostsMu.Lock()
 	defer d.hostsMu.Unlock()
 
 	out := make([]proto.Host, 0, len(d.hostOrder))
 	for _, name := range d.hostOrder {
 		if r := d.hosts[name]; r != nil {
-			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Accounts: r.accounts})
+			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Behind: r.behind(latest), Accounts: r.accounts})
 		}
 	}
 

@@ -536,6 +536,8 @@ Machine_ first, over the projects of the one selected.
   meters stand empty until the first answer, so nothing moves when it comes; an
   error, as from a daemon older than the method, is said in their place
   (`unmeasured`).
+- **One behind** (`proto.Host.Behind`) has `↑` after its name, and a row under Add
+  Machine updates all of them at once (`updateHosts`).
 - **Adding** (`addMachine`) picks from `host.find`'s machines, or takes what is
   typed as it is. One with no pando (`proto.NoPando`) asks to _Install and Add_
   (`onAdded`).

@@ -296,6 +296,42 @@ func TestUpdateHost(t *testing.T) {
 	}
 }
 
+// TestUpdateBehind: a host whose pando is older is marked, and one row
+// updates all of those; with none there is no such row.
+func TestUpdateBehind(t *testing.T) {
+	m := machinesModel(t)
+	_ = m.openMachines("box")
+
+	if body := plainLines(m.mp.body(m, 140, 40)); strings.Contains(body, "Update pando") || strings.Contains(body, icUp.s()) {
+		t.Fatalf("nothing is behind, yet:\n%s", body)
+	}
+
+	m.hosts[0].Behind = true
+
+	if body := plainLines(m.mp.body(m, 45, 40)); !strings.Contains(body, "box "+icUp.s()) || !strings.Contains(body, "Update pando on box…") {
+		t.Fatalf("box is behind, yet:\n%s", body)
+	}
+
+	m.hosts[1].Behind, m.hosts[1].Old = true, true
+	m.mp.body(m, 140, 40)
+	press(m, "enter") // over the row, to the projects
+
+	if !strings.HasPrefix(m.mp.sel, "p:box:") {
+		t.Fatalf("⏎ on box selects %q", m.mp.sel)
+	}
+
+	y := bodyY(t, m, "Update pando on 2 machines…")
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 60, Y: y})
+
+	if m.modal == nil || m.modal.title != "Update pando on box, beast?" {
+		t.Fatalf("the row opened %+v", m.modal)
+	}
+
+	if m.mp.at != "box" {
+		t.Fatalf("the row moved the page to %q", m.mp.at)
+	}
+}
+
 // TestMachinesPage: the arrows go from machine to machine, the menu and keys
 // are the selected one's, and New Session starts in a project of it.
 func TestMachinesPage(t *testing.T) {

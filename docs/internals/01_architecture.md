@@ -449,8 +449,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   Another system gets this release by its `install.sh`; from a `dev` build that
   is refused, as no release is that build.
 - **`host.update`** sends this binary when both run the same system, else runs
-  `pando update` there, then restarts the daemon it follows. The UI offers it
-  for a host too old to follow (`errOlder`).
+  `pando update` there, then restarts the daemon it follows. `host.list` says
+  which hosts are `behind` (`remote.behind`), one too old to follow (`errOlder`)
+  among them.
 - **`host.find`** lists Tailscale's machines and those of `~/.ssh/config` (no
   `Include`), and asks each for its system and pando version within `findWait`.
 - **`host.load`** measures this machine's processor, memory and the disk its
