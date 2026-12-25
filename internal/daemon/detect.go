@@ -51,7 +51,10 @@ type rules struct {
 
 const screenLines = 12
 
-var promptLine = regexp.MustCompile(`(?m)^\s*❯`)
+// promptLine reports a line that starts with ❯.
+func promptLine(line string) bool {
+	return strings.HasPrefix(strings.TrimLeft(line, "\t\n\f\r "), "❯")
+}
 
 var agentRules = map[string]rules{
 	"claude": {
@@ -156,7 +159,7 @@ func screenState(program, title string, lines []string) string {
 		return "running"
 	case r.backgroundLine != nil && r.backgroundLine.MatchString(text):
 		return ""
-	case r.idlePrompt && promptLine.MatchString(text), has(chrome, r.idle):
+	case r.idlePrompt && slices.ContainsFunc(tail, promptLine), has(chrome, r.idle):
 		return "idle"
 	}
 
@@ -167,7 +170,7 @@ func screenState(program, title string, lines []string) string {
 // when that sits under a rule; -1 when a dialog took its place.
 func inputBox(lines []string) int {
 	for i := len(lines) - 1; i > 0; i-- {
-		if promptLine.MatchString(lines[i]) {
+		if promptLine(lines[i]) {
 			if strings.HasPrefix(strings.TrimSpace(lines[i-1]), "─") {
 				return i
 			}
@@ -264,7 +267,7 @@ func screenMode(program string, lines []string) string {
 // line, where the app draws it: text of an answer higher up does not count.
 func (r rules) scrolledBack(lines []string) bool {
 	for i := len(lines) - 1; i >= 0; i-- {
-		if promptLine.MatchString(lines[i]) {
+		if promptLine(lines[i]) {
 			return r.scrolled.MatchString(strings.Join(lines[max(i-4, 0):i], "\n"))
 		}
 	}
@@ -277,7 +280,7 @@ func (r rules) scrolledBack(lines []string) bool {
 // a turn writes into. Empty with no prompt in view.
 func aboveInput(lines []string) string {
 	for i := len(lines) - 1; i >= 0; i-- {
-		if promptLine.MatchString(lines[i]) {
+		if promptLine(lines[i]) {
 			return strings.Join(lines[:max(i-2, 0)], "\n")
 		}
 	}
