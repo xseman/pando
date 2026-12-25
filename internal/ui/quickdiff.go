@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -242,9 +245,20 @@ func (m *Model) stageChange() tea.Cmd {
 		return nil
 	}
 
-	path, old, lines := p.path, slices.Clone(p.base[c.a0:c.a1]), slices.Clone(p.rawLines()[c.b0:c.b1])
+	path, old, text, whole := p.path, slices.Clone(p.base[c.a0:c.a1]), p.buf.disk(), p.editable()
 
-	return func() tea.Msg { return changeStagedMsg{git.StageChange(path, c.a0, c.a1, old, lines)} }
+	return func() tea.Msg {
+		raw, err := os.ReadFile(path)
+
+		switch saved := newBuffer(string(raw), time.Time{}); { // the editor ends every line alike, where the file may not
+		case err == nil && saved.disk() == text:
+			text = string(raw)
+		case !whole:
+			return changeStagedMsg{errors.New(filepath.Base(path) + " is not shown as it is on disk: stage the whole file")}
+		}
+
+		return changeStagedMsg{git.StageChange(path, c.a0, c.a1, old, strings.SplitAfter(text, "\n")[c.b0:c.b1])}
+	}
 }
 
 // onChangeStaged reads the file's staged text and git again, or says why the

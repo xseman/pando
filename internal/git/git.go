@@ -3,6 +3,7 @@ package git
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -708,7 +709,17 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 	}
 
 	if op != RevertLines {
-		return writeIndex(root, e.Path, content)
+		mode, _, err := indexEntry(root, e.Path)
+		if err != nil {
+			return err
+		}
+
+		sha, err := hashObject(root, content, "-w", noFilters)
+		if err != nil {
+			return err
+		}
+
+		return writeIndex(root, cmp.Or(mode, "100644"), sha, e.Path)
 	}
 	// ponytail: written as git sees it, without smudge filters (CRLF, LFS).
 	path, mode := filepath.Join(root, e.Path), os.FileMode(0o644)
@@ -804,20 +815,40 @@ func pickLines(diff string, dels, adds map[int]bool, fromOld bool) (string, erro
 	return s, nil
 }
 
-// writeIndex stores content as path's staged version, keeping its file mode.
-func writeIndex(root, path, content string) error {
-	mode := "100644"
-	if out, _ := Run(root, "ls-files", "-s", "--", literal(path)); len(strings.Fields(out)) > 0 {
-		mode = strings.Fields(out)[0]
-	}
-
-	sha, err := run(root, strings.NewReader(content), nil, "hash-object", "-w", "--no-filters", "--stdin")
+// indexEntry is path's line in the index: its file mode and its blob, "" for
+// a path that is not there or in conflict.
+func indexEntry(root, path string) (mode, sha string, err error) {
+	out, err := Run(root, "ls-files", "-s", "-z", "--", literal(path))
 	if err != nil {
-		return err
+		return "", "", err
 	}
 
-	_, err = Run(root, "update-index", "--add", "--cacheinfo", mode+","+strings.TrimSpace(sha)+","+path)
+	for line := range strings.SplitSeq(out, "\x00") { // more than one: a conflict's sides, or files in a folder of that name
+		info, name, _ := strings.Cut(line, "\t")
+		if f := strings.Fields(info); name == path && len(f) == 3 && f[2] == "0" {
+			return f[0], f[1], nil
+		}
+	}
 
+	return "", "", nil
+}
+
+// textMode reports the mode of a file with lines of its own: not a symlink,
+// a submodule or no file at all.
+func textMode(mode string) bool { return mode == "100644" || mode == "100755" }
+
+// noFilters has hashObject take a text as it is.
+const noFilters = "--no-filters"
+
+// hashObject is content's blob, stored with -w among args.
+func hashObject(root, content string, args ...string) (string, error) {
+	sha, err := run(root, strings.NewReader(content), nil, append([]string{"hash-object", "--stdin"}, args...)...)
+	return strings.TrimSpace(sha), err
+}
+
+// writeIndex makes blob sha path's staged version.
+func writeIndex(root, mode, sha, path string) error {
+	_, err := Run(root, "update-index", "--add", "--cacheinfo", mode+","+sha+","+path)
 	return err
 }
 
@@ -1538,7 +1569,7 @@ var errStagedMoved = errors.New("the staged text changed: try again")
 
 // StageChange stages one change from an editor, VS Code's Stage Change: lines
 // [a0, a1) of file path's staged text, which must still read old, become
-// lines. The text keeps its line endings and final newline.
+// lines, which bring their endings; every other line keeps its own.
 func StageChange(path string, a0, a1 int, old, lines []string) error {
 	root, err := Root(filepath.Dir(path))
 	if err != nil {
@@ -1552,28 +1583,88 @@ func StageChange(path string, a0, a1 int, old, lines []string) error {
 
 	name := strings.TrimSuffix(prefix, "\n") + filepath.Base(path) // from the root, which update-index counts from wherever it runs
 
-	text, err := Run(root, "cat-file", "blob", ":0:"+name)
+	mode, sha, err := indexEntry(root, name)
+
+	switch {
+	case err != nil:
+		return err
+	case !textMode(mode):
+		return fmt.Errorf("%s has no staged text: stage the whole file", name)
+	}
+
+	text, err := FileAt("", path)
 	if err != nil {
 		return err
 	}
 
-	eol := "\n"
-	if strings.Contains(text, "\r\n") {
-		eol = "\r\n"
-	}
-
-	staged := strings.Split(strings.TrimSuffix(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), "\n")
-
-	if a0 < 0 || a1 > len(staged) || a0 > a1 || !slices.Equal(staged[a0:a1], old) {
+	staged := splitLines(text)
+	if a0 < 0 || a1 > len(staged) || a0 > a1 || !slices.EqualFunc(staged[a0:a1], old, func(l, o string) bool {
+		return strings.TrimSuffix(strings.ReplaceAll(l, "\r\n", "\n"), "\n") == o
+	}) {
 		return errStagedMoved
 	}
 
-	out := strings.Join(slices.Concat(staged[:a0], lines, staged[a1:]), eol)
-	if strings.HasSuffix(text, "\n") || text == "" {
-		out += eol
+	filters, err := cleaning(root, name, sha, text)
+	if err != nil {
+		return err
 	}
 
-	return writeIndex(root, name, out)
+	out := slices.Concat(staged[:a0], lines, staged[a1:])
+	for i := range len(out) - 1 {
+		switch { // the staged text's last line, which had no newline, ends as the lines beside it
+		case strings.HasSuffix(out[i], "\n"):
+		case strings.Contains(out[max(i-1, 0)]+out[i+1], "\r\n"):
+			out[i] += "\r\n"
+		default:
+			out[i] += "\n"
+		}
+	}
+
+	if sha, err = hashObject(root, strings.Join(out, ""), "-w", filters); err != nil {
+		return err
+	}
+
+	return writeIndex(root, mode, sha, name)
+}
+
+// splitLines are text's lines with their endings, an empty text's one empty.
+func splitLines(text string) []string {
+	lines := strings.SplitAfter(text, "\n")
+	if n := len(lines) - 1; n > 0 && lines[n] == "" {
+		lines = lines[:n]
+	}
+
+	return lines
+}
+
+// cleaning is hash-object's argument for an edited text of path, whose staged
+// blob sha a checkout writes as text: through path's filters when they take
+// text back to that blob, else as it is where only its CRLFs tell the two
+// apart, which `git add` leaves alone once they are staged. Any other text
+// would change in lines nobody chose.
+func cleaning(root, path, sha, text string) (string, error) {
+	through := "--path=" + path
+
+	back, err := hashObject(root, text, through)
+	if err != nil || back == sha {
+		return through, err
+	}
+
+	asIs, err := hashObject(root, text, noFilters)
+	if err != nil {
+		return "", err
+	}
+
+	lf, err := hashObject(root, strings.ReplaceAll(text, "\r\n", "\n"), noFilters)
+	if err != nil {
+		return "", err
+	}
+
+	if asIs != sha || back != lf {
+		return "", fmt.Errorf("a filter changes more of %s than this: stage the whole file", path)
+	}
+
+	return noFilters, nil
 }
 
 // Worktree is one checkout of a repository; Branch is "(detached)" when it

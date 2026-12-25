@@ -150,9 +150,10 @@ long or a merge's combined diff is fetched again with git's three lines
 An editor's gutter compares the file with its staged text, `git cat-file
 --filters :./NAME` from its folder (`FileAt`), and a file with staged
 changes with its committed text too (`HEAD:./NAME`), both read with each
-load: an untracked file or one in conflict has none. Its quick diff's
-Stage Change rewrites the staged text with one change (`StageChange`,
-`hash-object` and `update-index --cacheinfo`, as staging selected lines).
+load: an untracked file, one in conflict or a symlink has none. Its quick
+diff's Stage Change rewrites the staged text with one change (`StageChange`,
+`hash-object --path` and `update-index --cacheinfo`): the change's lines with
+the file's own endings and through its filters, the others as they were staged.
 
 
 ## Branches

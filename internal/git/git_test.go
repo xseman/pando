@@ -1,6 +1,7 @@
 package git
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1248,7 +1249,7 @@ func TestStageChange(t *testing.T) {
 	mustWrite(t, path, "a\r\nb\r\nc\r\n")
 	mustGit(t, root, "-c", "core.autocrlf=false", "add", ".") // the index keeps them, whatever the user's config
 
-	must(t, "stage", StageChange(path, 1, 2, []string{"b"}, []string{"B", "B2"}))
+	must(t, "stage", StageChange(path, 1, 2, []string{"b"}, []string{"B\r\n", "B2\r\n"}))
 
 	if got, _ := Run(root, "show", ":a.txt"); got != "a\r\nB\r\nB2\r\nc\r\n" {
 		t.Fatalf("staged %q", got)
@@ -1256,6 +1257,56 @@ func TestStageChange(t *testing.T) {
 
 	if err := StageChange(path, 1, 2, []string{"b"}, nil); err == nil {
 		t.Fatal("the staged text moved: no stage")
+	}
+}
+
+// TestStageChangeKeepsTheRest: a change goes into the index with its own line
+// endings and through the file's filters, as `git add` would bring it, and
+// every other line stays as it was staged.
+func TestStageChangeKeepsTheRest(t *testing.T) {
+	for _, c := range []struct {
+		name, config, attrs string
+		staged              string
+		a0, a1              int
+		old, lines          []string
+		want                string // or "refused"
+	}{
+		{"mixed endings", "", "", "a\r\nb\nc\nd\n", 2, 3, []string{"c"}, []string{"C\n"}, "a\r\nb\nC\nd\n"},
+		{"a final newline added", "", "", "a\nb", 1, 2, []string{"b"}, []string{"B\n"}, "a\nB\n"},
+		{"a final newline removed", "", "", "a\nb\n", 1, 2, []string{"b"}, []string{"B"}, "a\nB"},
+		{"a line after a last one without", "", "", "a\r\nb", 2, 2, nil, []string{"c\r\n"}, "a\r\nb\r\nc\r\n"},
+		{"the first lines of an empty file", "", "", "", 0, 1, []string{""}, []string{"a\n", "b\n"}, "a\nb\n"},
+		{"all deleted", "", "", "a\nb\n", 0, 2, []string{"a", "b"}, []string{""}, ""},
+		{"CRLF in the worktree alone", "true", "", "a\nb\nc\n", 1, 2, []string{"b"}, []string{"B\r\n"}, "a\nB\nc\n"},
+		{"CRLF staged before autocrlf", "true", "", "a\r\nb\r\nc\r\n", 1, 2, []string{"b"}, []string{"B\r\n"}, "a\r\nB\r\nc\r\n"},
+		{"a clean filter", "", "f.txt filter=up", "A\nB\n", 1, 2, []string{"b"}, []string{"c\n"}, "A\nC\n"},
+		{"a filter that changes other lines", "", "f.txt filter=up", "x\nB\n", 1, 2, []string{"b"}, []string{"c\n"}, "refused"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := repo(t)
+			path := filepath.Join(root, "f.txt")
+			mustWrite(t, path, c.staged)
+			mustGit(t, root, "-c", "core.autocrlf=false", "add", ".")
+			mustGit(t, root, "config", "core.autocrlf", cmp.Or(c.config, "false"))
+			mustGit(t, root, "config", "filter.up.clean", "tr a-z A-Z")
+			mustGit(t, root, "config", "filter.up.smudge", "tr A-Z a-z")
+			mustWrite(t, filepath.Join(root, ".gitattributes"), c.attrs)
+
+			err := StageChange(path, c.a0, c.a1, c.old, c.lines)
+			got := strings.TrimPrefix(stagedAs(t, root, "f.txt"), "100644 ")
+
+			if c.want == "refused" {
+				if err == nil || got != c.staged {
+					t.Fatalf("not refused: %v, staged %q", err, got)
+				}
+
+				return
+			}
+
+			if err != nil || got != c.want {
+				t.Fatalf("%v, staged %q, want %q", err, got, c.want)
+			}
+		})
 	}
 }
 
@@ -1268,7 +1319,7 @@ func TestStageChangeInFolder(t *testing.T) {
 	mustWrite(t, filepath.Join(root, "a.txt"), "root\n")
 	mustGit(t, root, "add", ".")
 
-	must(t, "stage", StageChange(path, 0, 1, []string{"one"}, []string{"ONE"}))
+	must(t, "stage", StageChange(path, 0, 1, []string{"one"}, []string{"ONE\n"}))
 
 	if in, at := stagedAs(t, root, "sub/a.txt"), stagedAs(t, root, "a.txt"); in != "100644 ONE\n" || at != "100644 root\n" {
 		t.Fatalf("staged %q in the folder, %q at the root", in, at)
