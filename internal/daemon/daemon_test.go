@@ -26,26 +26,26 @@ import (
 
 // start points pando at a scratch runtime/config/data dir and returns a boot
 // func; calling it again after Close restarts the daemon on the same dirs.
-func start(t *testing.T) func() *Daemon {
-	t.Helper()
-	tmp := t.TempDir()
-	t.Setenv("PANDO_RUNTIME_DIR", filepath.Join(tmp, "run"))
+func start(tb testing.TB) func() *Daemon {
+	tb.Helper()
+	tmp := tb.TempDir()
+	tb.Setenv("PANDO_RUNTIME_DIR", filepath.Join(tmp, "run"))
 
 	if err := os.MkdirAll(proto.Dir(), 0o700); err != nil {
-		t.Fatalf("mkdir %s: %v", proto.Dir(), err)
+		tb.Fatalf("mkdir %s: %v", proto.Dir(), err)
 	}
 
 	boot := func() *Daemon {
 		d, err := New(filepath.Join(tmp, "cfg"), filepath.Join(tmp, "cfg"), filepath.Join(tmp, "data"))
 		if err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 
 		_ = os.Remove(proto.SocketPath()) // a previous boot's socket, if any
 
 		ln, err := net.Listen("unix", proto.SocketPath())
 		if err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 
 		go func() { _ = d.Serve(ln) }() // Close makes Accept return
@@ -88,11 +88,11 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 // call sends one request to the running daemon; an error fails the test here
 // rather than as a puzzling assertion further down.
-func call(t *testing.T, method string, params, out any) {
-	t.Helper()
+func call(tb testing.TB, method string, params, out any) {
+	tb.Helper()
 
 	if err := proto.Call(method, params, out); err != nil {
-		t.Fatalf("%s: %v", method, err)
+		tb.Fatalf("%s: %v", method, err)
 	}
 }
 
