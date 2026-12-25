@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -692,5 +693,69 @@ func TestOpenFilesFollowMoves(t *testing.T) {
 
 	if m.pv.path != at("new", "texts", "z.txt") || len(m.ex.clip) != 0 {
 		t.Fatalf("after its folder was moved: %s, still cut %q", m.pv.path, m.ex.clip)
+	}
+}
+
+// TestFilesSticky holds the folder over Files' first line once the tree is
+// scrolled into it: the nearest one of the row below, gone when that row is in
+// none or the folder is in view. A click on it folds it and shows it, and a
+// selection under it scrolls out.
+func TestFilesSticky(t *testing.T) {
+	m := testModelSized(t, 100, 20)
+	for i := range 15 {
+		mustWrite(t, filepath.Join(m.ws, "a", "in", fmt.Sprintf("f%02d.txt", i)), "x\n")
+	}
+
+	for i := range 15 {
+		mustWrite(t, filepath.Join(m.ws, "a", fmt.Sprintf("g%02d.txt", i)), "x\n")
+		mustWrite(t, filepath.Join(m.ws, fmt.Sprintf("z%02d.txt", i)), "x\n")
+	}
+
+	m.ex.setRoot(m, m.ws)
+	press(m, "ctrl+shift+e")
+
+	m.ex.expanded[filepath.Join(m.ws, "a")], m.ex.expanded[filepath.Join(m.ws, "a", "in")] = true, true
+	m.ex.rebuild(m)
+
+	h := m.bodyH(viewFiles)
+	at := func(name string) int {
+		return slices.IndexFunc(m.ex.nodes, func(n exNode) bool { return n.name == name })
+	}
+	first := func(top int) string {
+		m.ex.l.top = top
+		checkWidths(t, m)
+
+		return strings.Trim(ansi.Strip(m.ex.lines(m, 40, h)[0]), " ▐")
+	}
+
+	a, in, last := at("a"), at("in"), at("f14.txt")
+	for _, c := range []struct {
+		top  int
+		want string
+	}{
+		{a, "a"},                   // its own row
+		{in, "in"},                 // its own row, not a's
+		{in + 1, "in"},             // over f00
+		{last - 1, "in"},           // f14 below it
+		{last, "a"},                // g00 below it is a's
+		{at("g14.txt"), "g14.txt"}, // the row below is in no folder
+	} {
+		if got := first(c.top); !strings.HasSuffix(got, c.want) || strings.Contains(got, ".txt") != strings.Contains(c.want, ".txt") {
+			t.Errorf("top %d: %q, want %q", c.top, got, c.want)
+		}
+	}
+
+	m.focus = onSide
+	m.ex.l.top, m.ex.l.sel = in+5, in+6
+	press(m, "up")
+
+	if m.ex.l.sel != in+5 || m.ex.l.top != in+4 {
+		t.Fatalf("a selection under the folder scrolls out: sel %d, top %d", m.ex.l.sel, m.ex.l.top)
+	}
+
+	click(m, m.sideRect().x+8, m.bodyTop(viewFiles), tea.MouseLeft)
+
+	if n := m.ex.selected(); m.ex.expanded[filepath.Join(m.ws, "a", "in")] || n == nil || n.name != "in" || m.ex.l.sel < m.ex.l.top {
+		t.Fatalf("a click folds the folder and shows it: %+v, top %d", n, m.ex.l.top)
 	}
 }

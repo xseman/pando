@@ -52,6 +52,10 @@ after a yes (`askSend`). One under way is in the status row with how much
 has gone (`upload`, `send`); a click there or `esc` in a list cancels it,
 and what it began there is removed.
 
+Scrolled down, the folder of the tree's first row covers that line
+(`explorer.sticky`), as a project's heading does in Sessions: a click there
+folds it.
+
 The context menu (`m`, right click) follows VS Code's; groups are split by
 `separator()` rows. Right click below the tree acts on the root, with Refresh
 and Show Hidden Files added.
@@ -142,8 +146,8 @@ and Show Hidden Files added.
   diff in the transient tab, `alt+⏎` copies its hash; `H` there or in Changes
   opens the list on the commit shown.
 - With several repositories each has a heading of its own over its groups.
-  Scrolled, that and the group's heading stick to the top
-  (`scmView.pinned`).
+  Scrolled, that, the group's heading and the folder of the first row stick
+  to the top (`scmView.pinned`).
 
 ## Sessions
 

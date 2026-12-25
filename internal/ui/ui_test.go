@@ -2125,6 +2125,72 @@ func TestGitSticky(t *testing.T) {
 	}
 }
 
+// TestGitStickyFolder keeps the folder the first shown change is in under the
+// sticky header: a click there folds it into view, and the scrollbar, which runs
+// beside it, stays where it is.
+func TestGitStickyFolder(t *testing.T) {
+	m := testModelSized(t, 100, 40)
+	root := m.ws
+
+	var changes []git.Entry
+
+	for _, dir := range []string{"a", "b"} {
+		for i := range 30 {
+			changes = append(changes, git.Entry{Path: fmt.Sprintf("%s/%s%02d.go", dir, dir, i), Letter: 'M'})
+		}
+	}
+
+	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Changes: changes}}})
+	press(m, "ctrl+shift+g")
+
+	h := m.scm.paneH(m)
+	dir := func(name string) int {
+		return slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.kind == rowDir && r.path == name })
+	}
+	a, b := dir("a"), dir("b")
+
+	const head = 4 // the message box, its button, the blank under it and the header stick over a folder
+
+	if a < head || b < a {
+		t.Fatalf("folders at %d and %d: %v", a, b, rowTexts(&m.scm))
+	}
+
+	for _, c := range []struct{ top, want int }{
+		{a - head, -1},    // a itself is the first row, under the header itself
+		{a - head + 1, a}, // a00 is
+		{b - head - 1, a}, // a29 is
+		{b - head, b},     // b itself is, on the line it is on
+		{b - head + 1, b},
+	} {
+		got := -1
+		if p := m.scm.pinned(c.top, h); len(p) > head {
+			got = p[head]
+		}
+
+		if got != c.want {
+			t.Errorf("top %d: folder %d sticks, want %d", c.top, got, c.want)
+		}
+
+		if m.scm.top = c.top; c.want >= 0 && m.scm.skip(h) != head {
+			t.Errorf("top %d: the scrollbar starts at row %d, want %d", c.top, m.scm.skip(h), head)
+		}
+	}
+
+	m.scm.top = b - head + 5
+	checkWidths(t, m)
+
+	line := func(y int) string { return ansi.Strip(m.scm.lines(m, 40, h)[y]) }
+	if !strings.Contains(line(head), " b") || strings.Contains(line(head), ".go") {
+		t.Fatalf("b sticks under the header: %q", line(head))
+	}
+
+	click(m, m.sideRect().x+6, m.bodyTop(viewGit)+head, tea.MouseLeft)
+
+	if !m.scm.closed[sectionKey(root, secChanges)+"/b"] || m.scm.sel != b || m.scm.top > b || m.scm.under(b, m.scm.top, h) {
+		t.Fatalf("a click folds b into view: sel %d of %d, top %d", m.scm.sel, b, m.scm.top)
+	}
+}
+
 // TestMergeChanges is VS Code's Merge Changes group: conflicted files above
 // the staged ones, stage-only, a question before staging a file that still
 // holds markers, and a message box that offers to continue.

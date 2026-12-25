@@ -437,7 +437,7 @@ func (e *explorer) reveal(m *Model, path string) {
 	for i, n := range e.nodes {
 		if n.path == path {
 			e.l.sel = i
-			e.l.snap(m.bodyH(viewFiles))
+			e.snap(m)
 		}
 	}
 }
@@ -464,6 +464,35 @@ func (m *Model) rootRow(w int) string {
 	return row(w, nil, left, sg(wtGlyph(*ws).s()+" "+ansi.Truncate(ws.Branch, room, "…")+" ", dim))
 }
 
+// sticky is the folder drawn over the tree's first line once the tree scrolls
+// into it, as Sessions' heading is: the one the row on the line below is in, -1
+// when that is in view, at the top or in a short view. The row it covers
+// scrolls on unseen.
+func (e *explorer) sticky(h int) int {
+	top := e.l.top
+	if top == 0 || h < 4 || top+1 >= len(e.nodes) {
+		return -1
+	}
+
+	for i := top; i >= 0; i-- {
+		if e.nodes[i].depth < e.nodes[top+1].depth {
+			return ifElse(i < top, i, -1)
+		}
+	}
+
+	return -1
+}
+
+// snap scrolls the selection into view, not under the sticky folder either.
+func (e *explorer) snap(m *Model) {
+	h := m.bodyH(viewFiles)
+	e.l.snap(h)
+
+	if e.l.top == e.l.sel && e.sticky(h) >= 0 {
+		e.l.top--
+	}
+}
+
 func (e *explorer) lines(m *Model, w, h int) []string {
 	filtering := m.query(viewFiles) != ""
 	hover := m.hoverRow(viewFiles)
@@ -471,13 +500,21 @@ func (e *explorer) lines(m *Model, w, h int) []string {
 	ag := activeGuide(len(e.nodes), e.l.sel, func(i int) int { return e.nodes[i].depth })
 	focused := m.focused(viewFiles)
 
+	e.l.clamp(len(e.nodes), h)
 	e.rows.frame()
 
+	top, stick := e.l.top, e.sticky(h)
+
 	return e.l.render(w, h, len(e.nodes), func(i, rw int) string {
+		y := i - top
+		if y == 0 && stick >= 0 {
+			i = stick
+		}
+
 		n := e.nodes[i]
 		k := exRow{
 			n: n, open: filtering || e.expanded[n.path], faded: e.cut && slices.Contains(e.clip, n.path), letter: e.deco[n.path],
-			sel: e.marked[n.path] || i == e.l.sel && len(e.marked) == 0, hover: i-e.l.top == hover, lit: -1, rw: rw, gen: lookGen,
+			sel: e.marked[n.path] || i == e.l.sel && len(e.marked) == 0, hover: y == hover, lit: -1, rw: rw, gen: lookGen,
 		}
 		k.focus = k.sel && focused // a selected row's color: every marked row's, not the cursor's alone
 		k.pc, k.pn = m.probDecoFor(n.path)
@@ -567,6 +604,12 @@ func (e *explorer) target() string {
 	return filepath.Dir(n.path)
 }
 
+// move moves the selection d rows and scrolls to it.
+func (e *explorer) move(m *Model, d int) {
+	e.l.move(d, len(e.nodes), m.bodyH(viewFiles))
+	e.snap(m)
+}
+
 func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	h, cnt := m.bodyH(viewFiles), len(e.nodes)
 	n := e.selected()
@@ -582,20 +625,20 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		}
 
 		e.markRun(max(0, min(cnt-1, e.l.sel+map[bool]int{true: -1, false: 1}[k.String() == "shift+up"])))
-		e.l.snap(h)
+		e.snap(m)
 
 	case "up", "k":
-		e.l.move(-1, cnt, h)
+		e.move(m, -1)
 	case "down", "j":
-		e.l.move(1, cnt, h)
+		e.move(m, 1)
 	case "pgup":
-		e.l.move(-h, cnt, h)
+		e.move(m, -h)
 	case "pgdown":
-		e.l.move(h, cnt, h)
+		e.move(m, h)
 	case "g", "home":
-		e.l.move(-cnt, cnt, h)
+		e.move(m, -cnt)
 	case "G", "end":
-		e.l.move(cnt, cnt, h)
+		e.move(m, cnt)
 	case "enter", "space": // ⏎ goes into the file, space shows it and stays here
 		if n != nil && n.dir {
 			e.toggle(m, n)
@@ -628,7 +671,7 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		for i := e.l.sel - 1; i >= 0; i-- {
 			if e.nodes[i].depth < n.depth {
 				e.l.sel = i
-				e.l.snap(h)
+				e.snap(m)
 
 				break
 			}
@@ -995,6 +1038,10 @@ func (e *explorer) mouse(m *Model, msg tea.MouseMsg, y int) tea.Cmd {
 		e.l.wheel(wheelDelta(mo), len(e.nodes), h)
 	case tea.MouseClickMsg:
 		i := e.l.at(y, len(e.nodes))
+		if s := e.sticky(h); y == 0 && s >= 0 {
+			i = s
+		}
+
 		if i < 0 {
 			if mo.Button == tea.MouseRight { // below the tree: the root's menu
 				e.l.sel, e.marked = -1, nil
@@ -1029,6 +1076,8 @@ func (e *explorer) mouse(m *Model, msg tea.MouseMsg, y int) tea.Cmd {
 
 		if n.dir {
 			e.toggle(m, n)
+			e.snap(m) // folded from the sticky row it is above the view
+
 			return nil
 		}
 

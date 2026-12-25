@@ -646,11 +646,11 @@ func (s *scmView) snap(m *Model, i int) {
 
 // pinned are the rows drawn over the top of the changes pane once it is
 // scrolled down: the head of the repository the first shown row is in (its
-// message box and the blank under it) and the header of its section, as VS
-// Code's sticky scroll pins a tree's parents. The rows beneath scroll on
-// unseen, so scrolling by one hides exactly one row.
-// ponytail: tree folders do not stick; several repositories hand over with a
-// jump when the next one's own rows reach the top.
+// message box and the blank under it), the header of its section and the
+// folder it is in, as VS Code's sticky scroll pins a tree's parents. The rows
+// beneath scroll on unseen, so scrolling by one hides exactly one row.
+// ponytail: several repositories hand over with a jump when the next one's own
+// rows reach the top.
 func (s *scmView) pinned(top, h int) []int {
 	var p []int
 	for top+len(p) < len(s.rows) {
@@ -670,7 +670,7 @@ func (s *scmView) pinned(top, h int) []int {
 }
 
 // ancestors are the rows above row c that belong over it: its repository's
-// head rows and, for a change, its section header.
+// head rows and, for a change, its section header and its folder.
 func (s *scmView) ancestors(c int) []int {
 	r := s.rows[c]
 
@@ -684,13 +684,23 @@ func (s *scmView) ancestors(c int) []int {
 		out = append(out, i)
 	}
 
-	if r.kind == rowFile || r.kind == rowDir {
-		for i := c - 1; i >= first; i-- {
-			if s.rows[i].kind == rowSection {
-				out = append(out, i)
-				break
-			}
+	if r.kind != rowFile && r.kind != rowDir {
+		return out
+	}
+
+	dir := -1
+
+	for i := c - 1; i >= first; i-- {
+		if p := s.rows[i]; dir < 0 && p.kind == rowDir && p.depth < r.depth {
+			dir = i
+		} else if p.kind == rowSection {
+			out = append(out, i)
+			break
 		}
+	}
+
+	if dir >= 0 {
+		out = append(out, dir)
 	}
 
 	return out
@@ -791,8 +801,16 @@ func (s *scmView) lines(m *Model, w, h int) []string {
 	})
 }
 
-// skip is how many pinned rows the scrollbar leaves above it.
-func (s *scmView) skip(h int) int { return len(s.pinned(max(s.top, 1), h)) }
+// skip is how many pinned rows the scrollbar leaves above it: all but a
+// folder, whose coming and going would move it.
+func (s *scmView) skip(h int) int {
+	p := s.pinned(max(s.top, 1), h)
+	if n := len(p); n > 0 && s.rows[p[n-1]].kind == rowDir {
+		return n - 1
+	}
+
+	return len(p)
+}
 
 // bar is the scrollbar beside row y of the view, below its pinned rows.
 func (s *scmView) bar(m *Model, y int) (listBar, bool) {
@@ -2130,6 +2148,10 @@ func (s *scmView) click(m *Model, r scmRow, i, x int, mo tea.Mouse) tea.Cmd {
 	s.input.Blur()
 
 	cmd := tea.Batch(s.setRepo(m, r.root), s.activate(m, &r, true))
+	if r.kind == rowDir && s.sel >= 0 { // folded from the sticky row it is above the view
+		s.snap(m, s.sel)
+	}
+
 	if m.clicks.double(mo.X, mo.Y) && r.kind == rowFile {
 		m.pin()
 	}
