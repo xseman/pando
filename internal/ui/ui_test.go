@@ -2592,6 +2592,18 @@ func TestOverlayBoxWideRunes(t *testing.T) {
 	}
 }
 
+// TestOverlayBoxAbove: a drag's label over the window's top edge, in one three
+// rows high, shows what is on it.
+func TestOverlayBoxAbove(t *testing.T) {
+	m := testModelSized(t, 12, 3)
+	lines := []string{strings.Repeat("a", 12)}
+	m.overlayBox(lines, []string{"[up]", "[on]"}, 0, -1)
+
+	if got := ansi.Strip(lines[0]); got != "[on]aaaaaaaa" {
+		t.Fatalf("%q", got)
+	}
+}
+
 // An editable file's context menu groups its items as VS Code's does, in a
 // thin frame at the pointer; its Copy copies rather than types a y.
 func TestEditorMenuGroups(t *testing.T) {

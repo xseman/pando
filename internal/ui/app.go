@@ -3918,7 +3918,7 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 // overlayBox draws a box over the screen's lines at x, y.
 func (m *Model) overlayBox(lines, box []string, x, y int) {
 	for i, bl := range box {
-		if y+i >= len(lines) {
+		if y+i < 0 || y+i >= len(lines) {
 			continue
 		}
 
