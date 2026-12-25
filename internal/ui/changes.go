@@ -273,11 +273,13 @@ func (m *Model) stepFile(d int) tea.Cmd {
 		k = ifElse(d > 0, 0, len(files)-1)
 	}
 
-	i := files[k]
-	s.sel = i
-	s.snap(m, i)
+	r := s.rows[files[k]]
+	s.sel = files[k]
+	cmd := s.setRepo(m, r.root) // builds the rows anew, the selection follows
 
-	return tea.Batch(s.setRepo(m, s.rows[i].root), s.activate(m, &s.rows[i], true))
+	s.snap(m, s.sel)
+
+	return tea.Batch(cmd, s.activate(m, &r, true))
 }
 
 // barChanges are the diff's rows as its scrollbar counts them, wrapped or

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -191,6 +192,31 @@ func TestStepFileInSourceControl(t *testing.T) {
 
 	if last := files[len(files)-1]; m.pv.path != last.entry.Path {
 		t.Fatalf("{ from the first file opened %q, want the last, %q", m.pv.path, last.entry.Path)
+	}
+}
+
+// TestStepFileAcrossRepositories steps into the next repository's file while
+// this one's message box shrinks to its first line and moves the rows under it.
+func TestStepFileAcrossRepositories(t *testing.T) {
+	m := gitModel(t)
+	one, two := m.ws, filepath.Join(m.ws, "libs", "two")
+	m.scm.onGit(m, gitMsg{ws: one, repos: []string{one, two}, status: map[string]git.Status{
+		one: {Branch: "main", Changes: []git.Entry{{Path: "a.go", Letter: 'M'}}},
+		two: {Branch: "main", Changes: []git.Entry{{Path: "b.go", Letter: 'M'}}},
+	}})
+	m.scm.input.SetValue("subject\n\nbody\nmore")
+	m.scm.fit(m)
+
+	m.pv = preview{kind: pvDiff, root: one, path: "a.go", entry: git.Entry{Path: "a.go", Letter: 'M'}}
+	m.preview, m.focus = true, onMain
+	press(m, "}")
+
+	if m.pv.root != two || m.pv.path != "b.go" {
+		t.Fatalf("} opened %q of %s, want b.go of %s", m.pv.path, m.pv.root, two)
+	}
+
+	if r := m.scm.selected(); r == nil || r.root != two || r.entry.Path != "b.go" {
+		t.Fatalf("Changes selects %+v", r)
 	}
 }
 
