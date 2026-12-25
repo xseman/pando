@@ -62,49 +62,41 @@ func settingsSections() []string {
 	return settingsMade.sections
 }
 
+// choice is a setting with one of opts, written as key; def is what it is when
+// the config names none.
+func choice(section, group, label, key, def string, opts []string, get func(m *Model) string) setting {
+	return setting{
+		section: section, group: group, label: label, opts: opts,
+		get: func(m *Model) string { return cmp.Or(get(m), def) },
+		set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{key: v}) },
+	}
+}
+
+// number is a setting with one of ns, each shown as hint has it.
+func number(section, group, label, key string, ns []int, hint func(int) string, get func(m *Model) int) setting {
+	opts := make([]string, len(ns))
+	for i, n := range ns {
+		opts[i] = hint(n)
+	}
+
+	return setting{
+		section: section, group: group, label: label, opts: opts,
+		get: func(m *Model) string { return hint(get(m)) },
+		set: func(m *Model, v string) tea.Cmd {
+			return m.setSettings(map[string]any{key: ns[max(slices.Index(opts, v), 0)]})
+		},
+	}
+}
+
 func newSettings() []setting {
-	ints := func(ns []int, hint func(int) string) []string {
-		out := make([]string, len(ns))
-		for i, n := range ns {
-			out[i] = hint(n)
-		}
-
-		return out
-	}
-	pick := func(ns []int, hint func(int) string, v string) int {
-		return ns[max(slices.Index(ints(ns, hint), v), 0)]
-	}
-
 	return []setting{
-		{
-			section: "Appearance", group: "Theme", label: "Color theme", opts: themeNames,
-			get: func(m *Model) string { return cmp.Or(m.st.Settings.Theme, "vscode") },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"color_theme": v}) },
-		},
-
-		{
-			section: "Appearance", group: "Layout", label: "Menu", opts: []string{menuButton, menuRow, "off"},
-			get: func(m *Model) string { return cmp.Or(m.st.Settings.Menu, "off") },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"menu": v}) },
-		},
-
+		choice("Appearance", "Theme", "Color theme", "color_theme", "vscode", themeNames, func(m *Model) string { return m.st.Settings.Theme }),
+		choice("Appearance", "Layout", "Menu", "menu", "off", []string{menuButton, menuRow, "off"}, func(m *Model) string { return m.st.Settings.Menu }),
 		checkbox("Files", "Tree", "Hidden files", "hidden", func(m *Model) bool { return m.st.Settings.Hidden }),
 		checkbox("Files", "Editor", "Word wrap", "word_wrap", func(m *Model) bool { return m.st.Settings.Wrap }),
-		{
-			section: "Files", group: "Editor", label: "Tab size", opts: ints(tabSizes, strconv.Itoa),
-			get: func(m *Model) string { return strconv.Itoa(tabSize(m.st.Settings.TabSize)) },
-			set: func(m *Model, v string) tea.Cmd {
-				return m.setSettings(map[string]any{"tab_size": pick(tabSizes, strconv.Itoa, v)})
-			},
-		},
+		number("Files", "Editor", "Tab size", "tab_size", tabSizes, strconv.Itoa, func(m *Model) int { return tabSize(m.st.Settings.TabSize) }),
 		checkbox("Files", "Editor", "Insert spaces", "insert_spaces", func(m *Model) bool { return m.st.Settings.Spaces }),
-		{
-			section: "Files", group: "Editor", label: "Markdown width", opts: ints(mdWidths, mdWidthHint),
-			get: func(m *Model) string { return mdWidthHint(m.st.Settings.MDWidth) },
-			set: func(m *Model, v string) tea.Cmd {
-				return m.setSettings(map[string]any{"markdown_width": pick(mdWidths, mdWidthHint, v)})
-			},
-		},
+		number("Files", "Editor", "Markdown width", "markdown_width", mdWidths, mdWidthHint, func(m *Model) int { return m.st.Settings.MDWidth }),
 		checkbox("Files", "Language", "Format on save", "format_on_save", func(m *Model) bool { return m.st.Settings.FmtSave }),
 		checkbox("Files", "Language", "Diagnostics", "lsp_diagnostics", func(m *Model) bool { return m.st.Settings.Diags }),
 
@@ -120,40 +112,14 @@ func newSettings() []setting {
 			},
 		},
 
-		{
-			section: "Sessions", group: "Waiting", label: "Session highlight", opts: []string{"tint", "steady", "off"},
-			get: func(m *Model) string { return cmp.Or(m.st.Settings.SessHi, "tint") },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"session_highlight": v}) },
-		},
+		choice("Sessions", "Waiting", "Session highlight", "session_highlight", "tint", []string{"tint", "steady", "off"}, func(m *Model) string { return m.st.Settings.SessHi }),
 		checkbox("Sessions", "Waiting", "Sounds", "sounds", func(m *Model) bool { return m.st.Settings.Sounds }),
-		{
-			section: "Sessions", group: "Agents", label: "Sleep after", opts: ints(sleepAfters, sleepHint),
-			get: func(m *Model) string { return sleepHint(m.st.Settings.Sleep) },
-			set: func(m *Model, v string) tea.Cmd {
-				return m.setSettings(map[string]any{"sleep_after": pick(sleepAfters, sleepHint, v)})
-			},
-		},
+		number("Sessions", "Agents", "Sleep after", "sleep_after", sleepAfters, sleepHint, func(m *Model) int { return m.st.Settings.Sleep }),
 		checkbox("Sessions", "Agents", "Claude in background", "claude_background", func(m *Model) bool { return m.st.Settings.ClaudeBg }),
-		{
-			section: "Sessions", group: "Machines", label: "Upload limit", opts: ints(uploadLimits, uploadHint),
-			get: func(m *Model) string { return uploadHint(m.st.Settings.Upload) },
-			set: func(m *Model, v string) tea.Cmd {
-				return m.setSettings(map[string]any{"upload_limit": pick(uploadLimits, uploadHint, v)})
-			},
-		},
+		number("Sessions", "Machines", "Upload limit", "upload_limit", uploadLimits, uploadHint, func(m *Model) int { return m.st.Settings.Upload }),
 
-		{
-			section: "Usage", group: "Profiles", label: "Switch profile", opts: []string{"off", "notify", "auto"},
-			get: func(m *Model) string { return cmp.Or(m.st.Settings.Switch, "off") },
-			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"profile_switch": v}) },
-		},
-		{
-			section: "Usage", group: "Profiles", label: "Switch at", opts: ints(switchAts, switchHint),
-			get: func(m *Model) string { return switchHint(m.st.Settings.SwitchAt) },
-			set: func(m *Model, v string) tea.Cmd {
-				return m.setSettings(map[string]any{"profile_switch_at": pick(switchAts, switchHint, v)})
-			},
-		},
+		choice("Usage", "Profiles", "Switch profile", "profile_switch", "off", []string{"off", "notify", "auto"}, func(m *Model) string { return m.st.Settings.Switch }),
+		number("Usage", "Profiles", "Switch at", "profile_switch_at", switchAts, switchHint, func(m *Model) int { return m.st.Settings.SwitchAt }),
 
 		checkbox("Modules", "Side panels", "Files", "files", func(m *Model) bool { return m.st.Settings.Files }),
 		checkbox("Modules", "Side panels", "Changes", "changes", func(m *Model) bool { return m.st.Settings.Changes }),
