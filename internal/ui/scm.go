@@ -48,9 +48,12 @@ type scmRow struct {
 	depth int
 }
 
-// widget reports rows nothing selects: the message box, a blank and the note
-// that there is nothing to commit.
+// widget reports the message box, a blank and the note that there is nothing
+// to commit.
 func (r scmRow) widget() bool { return r.kind >= rowMsg && r.kind <= rowNote }
+
+// still reports rows nothing selects: a widget, and a section with no files.
+func (r scmRow) still() bool { return r.widget() || r.kind == rowSection && r.text == "0" }
 
 // scmView is the Changes view: per repository a message box and what is in
 // conflict, staged and changed, all as list rows.
@@ -66,9 +69,11 @@ type scmView struct {
 	top      int // scroll offset
 	busy     string
 	busyRoot string
-	sent     string   // the message the running commit took
-	past     []string // the draft, then the commit messages ↑ walks back through
-	guides   guides   // the active indent guide in the frame being drawn
+	sent     string      // the message the running commit took
+	past     []string    // the draft, then the commit messages ↑ walks back through
+	guides   guides      // the active indent guide in the frame being drawn
+	acts     []rowAction // the buttons on the row under the mouse, as drawn, and that row
+	actsRow  scmRow
 }
 
 // pastMsg answers an ↑ from the message box's draft: the commit messages to
@@ -341,13 +346,15 @@ func (s *scmView) build(m *Model) {
 			s.rows = append(s.rows, scmRow{kind: rowNote, root: root})
 		}
 
-		// A section is there while it has files, those the filter finds.
+		// Staged and Changes both stand while there is any change, so that none
+		// staged reads as that; under a filter only the sections it finds files in.
+		dirty := len(st.Conflicts)+len(st.Staged)+len(st.Changes) > 0
 		section := func(title string, entries []git.Entry) {
 			if q != "" {
 				entries = slices.DeleteFunc(slices.Clone(entries), func(e git.Entry) bool { return fuzzy(q, e.Path) < 0 })
 			}
 
-			if len(entries) == 0 {
+			if len(entries) == 0 && (q != "" || !dirty || title == secConflicts) {
 				return
 			}
 
@@ -365,7 +372,7 @@ func (s *scmView) build(m *Model) {
 		s.sel = s.follow(prev, was)
 	}
 
-	if s.sel >= len(s.rows) || (s.sel >= 0 && s.rows[s.sel].widget()) {
+	if s.sel >= len(s.rows) || (s.sel >= 0 && s.rows[s.sel].still()) {
 		s.sel = -1
 	}
 }
@@ -378,7 +385,7 @@ func abs(n int) int { return max(n, -n) }
 // else none. A row number alone would land on whatever took its place.
 func (s *scmView) follow(prev scmRow, was int) int {
 	if i := slices.IndexFunc(s.rows, func(r scmRow) bool {
-		return r.kind == prev.kind && r.root == prev.root && r.title == prev.title && r.entry.Path == prev.entry.Path &&
+		return !r.still() && r.kind == prev.kind && r.root == prev.root && r.title == prev.title && r.entry.Path == prev.entry.Path &&
 			r.path == prev.path
 	}); i >= 0 {
 		return i
@@ -583,7 +590,7 @@ func (s *scmView) paneH(m *Model) int { return m.bodyH(viewGit) }
 func (s *scmView) nearest(t, dir int) int {
 	for _, d := range []int{dir, -dir} {
 		for j := t; j >= 0 && j < len(s.rows); j += d {
-			if !s.rows[j].widget() {
+			if !s.rows[j].still() {
 				return j
 			}
 		}
@@ -755,6 +762,7 @@ func (s *scmView) lines(m *Model, w, h int) []string {
 		return []string{row(w, nil, []seg{sg(" No git repository in this workspace", dim)})}
 	}
 
+	s.acts = nil
 	s.guides = activeGuide(len(s.rows), s.sel, func(i int) int { return s.rows[i].depth })
 	hover, n := m.hoverRow(viewGit), len(s.rows)
 	l := list{sel: s.sel, top: s.top, bar: m.barState("list:git:")}
@@ -830,14 +838,18 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 			sg(" "+icBranch.s()+" "+headLabel(st)+moves(st)+" ", dim))
 
 	case rowSection:
+		if r.still() {
+			return row(w, nil, []seg{sg(" "+r.title, dim)}, sg("0 ", dim))
+		}
+
 		open := !s.closed[sectionKey(r.root, r.title)]
 
-		return row(w, bg, []seg{foldSeg(open, hovered), sg(r.title, base.Bold(true))}, sg(r.text+" ", dim))
+		return row(w, bg, []seg{foldSeg(open, hovered), sg(r.title, base.Bold(true))}, s.endSegs(m, r, w, hovered, sg(r.text+" ", dim))...)
 
 	case rowDir:
 		open := !s.closed[sectionKey(r.root, r.title)+"/"+r.path]
 
-		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.path), true, open), sg(r.text, base)))
+		return row(w, bg, append(lead, sg(chevron(open), dim), iconSeg(path.Base(r.path), true, open), sg(r.text, base)), s.endSegs(m, r, w, hovered)...)
 
 	case rowFile:
 		name, c := path.Base(r.entry.Path), statusColor(r.entry.Letter)
@@ -862,10 +874,111 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 		right = append(right, sg(" "+string(r.entry.Letter)+" ", base.Foreground(c)))
 
-		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt)), right...) // a chevron's cells, blank
+		return row(w, bg, append(lead, sg("  ", plain), iconSeg(name, false, false), sg(name, nameSt)), s.endSegs(m, r, w, hovered, right...)...) // a chevron's cells, blank
 	}
 
 	return ""
+}
+
+// Changes' buttons, in the text font's own signs so that they match.
+var (
+	icOpen    = glyph{"", "↗", "↗"}
+	icRevert  = glyph{"", "✕", "✕"}
+	icStage   = glyph{"", "+", "+"}
+	icUnstage = glyph{"", "−", "−"}
+)
+
+// endSegs is the end of row r, w cells wide: what stands there, or under the
+// mouse the row's buttons, the one under the pointer raised.
+func (s *scmView) endSegs(m *Model, r scmRow, w int, hovered bool, end ...seg) []seg {
+	if !hovered {
+		return end
+	}
+
+	s.acts, s.actsRow = s.buttons(r, w), r
+	if len(s.acts) == 0 {
+		return end
+	}
+
+	over, ok := hit(s.acts, m.mouseX-m.viewRect(viewGit).x)
+	out := make([]seg, len(s.acts))
+
+	for i, a := range s.acts {
+		out[i] = sg(a.label(), plain)
+		if ok && a.x == over.x {
+			out[i], m.tip = sgOwn(a.label(), keycapHot()), a.tip
+		}
+	}
+
+	return out
+}
+
+// buttons are what a click does with a file, a folder or a section, at the
+// end of a row w cells wide: each what its key or its menu does.
+func (s *scmView) buttons(r scmRow, w int) []rowAction {
+	var out []rowAction
+
+	add := func(g glyph, tip string, run func(*Model) tea.Cmd) {
+		out = append(out, rowAction{g: g, tip: tip, run: run})
+	}
+
+	if r.kind == rowFile && r.entry.Letter != 'D' && r.entry.XY != "DD" {
+		add(icOpen, "Open File  O", func(m *Model) tea.Cmd { return s.openFile(m, r) })
+	}
+
+	if r.title == secChanges {
+		add(icRevert, ifElse(r.kind == rowSection, "Discard All Changes…", ifElse(r.entry.Letter == 'U', "Delete File…", "Discard Changes…"))+"  d",
+			func(m *Model) tea.Cmd { return s.discard(m, r) })
+	}
+
+	stage := func(m *Model) tea.Cmd { return s.stageRow(m, r) }
+	all, staged := r.kind == rowSection, r.title == secStaged
+
+	switch {
+	case all && staged:
+		add(icUnstage, "Unstage All  u", stage)
+	case all && r.title == secChanges:
+		add(icStage, "Stage All  a", stage)
+	case all:
+		add(icStage, "Stage All Conflicts", stage)
+	case staged:
+		add(icUnstage, "Unstage"+ifElse(r.kind == rowFile, "  ⏎", " Folder"), stage)
+	default:
+		add(icStage, "Stage"+ifElse(r.kind == rowFile, "  ⏎", " Folder"), stage)
+	}
+
+	for i := range out {
+		out[i].w = strWidth(out[i].label())
+		out[i].x = w - (len(out)-i)*out[i].w
+	}
+
+	return out
+}
+
+// stageRow stages what row r holds, or unstages it under Staged: a file, a
+// folder or the whole section.
+func (s *scmView) stageRow(m *Model, r scmRow) tea.Cmd {
+	dir := git.Entry{Path: r.path}
+
+	switch {
+	case r.kind == rowFile:
+		return s.activate(m, &r, false)
+	case r.title == secConflicts:
+		return s.stageConflicts(m, r.root, r.path)
+	case r.title == secStaged && r.kind == rowSection:
+		return s.run(r.root, "unstaging", func(root string) scmMsg { return scmMsg{err: git.UnstageAll(root)} })
+	case r.title == secStaged:
+		return s.run(r.root, "unstaging", func(root string) scmMsg { return scmMsg{err: git.Unstage(root, dir)} })
+	case r.kind == rowSection:
+		return s.stageAll(r.root)
+	}
+
+	return s.run(r.root, "staging", func(root string) scmMsg { return scmMsg{err: git.Stage(root, dir)} })
+}
+
+// openFile goes into file row r's file.
+func (s *scmView) openFile(m *Model, r scmRow) tea.Cmd {
+	return m.enterPreview(m.openFile(filepath.Join(r.root, r.entry.Path), false))
 }
 
 // commitPlaceholder is the empty message box's hint: during a merge or
@@ -1281,7 +1394,7 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return m.openAll(s.root())
 	case "O":
 		if r != nil && r.kind == rowFile {
-			return m.enterPreview(m.openFile(filepath.Join(r.root, r.entry.Path), false))
+			return s.openFile(m, *r)
 		}
 
 	case "d":
@@ -1798,19 +1911,12 @@ func (s *scmView) items() []item {
 	}
 
 	if r != nil && r.kind == rowDir {
-		dir, root, row := git.Entry{Path: r.path}, r.root, *r
-		switch r.title {
-		case secConflicts:
-			group(item{label: "Stage Folder", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, root, dir.Path) }})
-		case secStaged:
-			group(item{label: "Unstage Folder", run: func(_ *Model) tea.Cmd {
-				return s.run(root, "unstaging", func(root string) scmMsg { return scmMsg{err: git.Unstage(root, dir)} })
-			}})
+		row := *r
 
-		default:
-			group(item{label: "Stage Folder", run: func(_ *Model) tea.Cmd {
-				return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.Stage(root, dir)} })
-			}}, item{label: "Discard Folder…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
+		group(item{label: ifElse(r.title == secStaged, "Unstage Folder", "Stage Folder"), run: func(m *Model) tea.Cmd { return s.stageRow(m, row) }})
+
+		if r.title == secChanges {
+			items = append(items, item{label: "Discard Folder…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 		}
 	}
 
@@ -1881,7 +1987,7 @@ func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	}
 
 	if mo.Button == tea.MouseRight {
-		if s.rows[i].widget() {
+		if s.rows[i].still() {
 			return nil
 		}
 
@@ -1895,6 +2001,11 @@ func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 // click handles a left click on r, row i, at column x.
 func (s *scmView) click(m *Model, r scmRow, i, x int, mo tea.Mouse) tea.Cmd {
+	if a, ok := hit(s.acts, x); ok && r == s.actsRow && mo.Button == tea.MouseLeft {
+		s.input.Blur()
+		return tea.Batch(s.setRepo(m, r.root), a.run(m))
+	}
+
 	switch r.kind {
 	case rowRepo:
 		if x < 1 {
@@ -1912,8 +2023,9 @@ func (s *scmView) click(m *Model, r scmRow, i, x int, mo tea.Mouse) tea.Cmd {
 		}
 
 		return tea.Batch(cmd, s.input.Focus())
+	}
 
-	case rowGap, rowNote:
+	if r.still() {
 		return nil
 	}
 

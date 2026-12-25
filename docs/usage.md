@@ -413,6 +413,9 @@ in the same cell.
 | `H`       | the commits, and everything the branch changed             |
 | `S`       | sync, or publish a branch with no upstream                 |
 
+The file, folder or group under the mouse has the same at its end: `↗` opens the
+file, `✕` discards, `+` stages, `−` unstages.
+
 In a diff, `s` switches inline and side by side, and selected lines stage,
 unstage or revert (`m`). Side by side, a click picks the half the cursor
 moves on, and a copy holds that half's lines only. During a merge, rebase or

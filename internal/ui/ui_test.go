@@ -736,7 +736,7 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 		t.Fatalf("first selectable row = %+v", r)
 	}
 
-	want := []string{"Changes:4", "a", "b.go", "c.go", "x/y", "z.go", "d.go"}
+	want := []string{"Staged:0", "Changes:4", "a", "b.go", "c.go", "x/y", "z.go", "d.go"}
 	if got := rowTexts(&m.scm); !slices.Equal(got, want) {
 		t.Fatalf("tree rows = %v, want %v", got, want)
 	}

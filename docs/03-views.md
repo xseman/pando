@@ -105,11 +105,15 @@ and Show Hidden Files added.
 | Group   | Notes                                                                                            |
 | ------- | ------------------------------------------------------------------------------------------------ |
 | Merge   | only while conflicts exist; staging marks resolved, asks if markers remain; `UD`/`DU` ask which  |
-| Staged  | left out while nothing is                                                                        |
+| Staged  | `0`, dimmed, while nothing is: it and Changes stand while there is any change, but not under `/` |
 | Changes | staging it leaves merge entries alone; `U` stages the untracked ones only                        |
 
-- `⏎` stages or unstages the row, a folder or a group whole; `o` goes into its
+- `⏎` stages or unstages the file, folds a folder or a group; `o` goes into its
   diff, `O` into the file.
+- The row under the mouse ends in buttons (`endSegs`, `buttons`), where its
+  letter or count stands otherwise: `↗` the file, `✕` discard, after its
+  question, `+` stage or `−` unstage. On a folder or a group they take all of
+  it (`stageRow`). Each runs what its key or menu runs, and its tip names it.
 - `v`, _Open All Changes_, shows every uncommitted change of the repository in
   one tab, _Current changes_ ([04-preview.md](04-preview.md#several-files)).
 - `d` discards after a dialog: tracked files go back to the index

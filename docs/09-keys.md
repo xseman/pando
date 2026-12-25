@@ -204,8 +204,9 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   the pointer: close it. Double click on the empty editor area: untitled file;
   past the tabs in the top edge: the empty screen, its keys to a new session or
   file, the tabs staying open.
-- Changes: a click shows the file's diff, a double click keeps it. Sessions: a
-  click on a project opens its checkout, on the cell before its name folds it.
+- Changes: a click shows the file's diff, a double click keeps it; the buttons at
+  the end of the row under the pointer open, discard, stage and unstage. A
+  file's heading in a diff of several folds it. Sessions: a click on a project opens its checkout, on the cell before its name folds it.
   The status row: every item but the keys does what its tip says.
 - In a file: drag selects, double click a word, triple click a line. In a
   one-line text box too, the triple click everything.
