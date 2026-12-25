@@ -1227,3 +1227,31 @@ func FuzzColumns(f *testing.F) {
 func (p *preview) renderRow(vr vrow, w int) string {
 	return p.drawRow(vr, w, false).fit(w, "")
 }
+
+// TestWideAfterEdits keeps the widest line, which the horizontal scrollbar is
+// as long as, right while edits lay only their own lines out.
+func TestWideAfterEdits(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "aaaa\nbbbbbbbb\ncccccccc\nd\n")
+	drainInputs(m)
+
+	p := &m.pv
+
+	for _, c := range []struct {
+		at   pos
+		key  string
+		wide int
+	}{
+		{pos{1, 8}, "x", 9},         // the widest grows
+		{pos{1, 9}, "backspace", 8}, // and is one of two again
+		{pos{1, 8}, "backspace", 8},
+		{pos{2, 8}, "backspace", 7}, // the last of them
+		{pos{3, 1}, "x", 7},
+	} {
+		p.setCursor(m, c.at)
+		press(m, c.key)
+
+		if p.wide != c.wide {
+			t.Fatalf("%s at %v: %d cells wide, want %d", c.key, c.at, p.wide, c.wide)
+		}
+	}
+}

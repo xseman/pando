@@ -417,8 +417,7 @@ func (p *preview) replain(from, oldTo int, plain [][]rune) {
 	}
 
 	// Lines that take the rows they took, none hidden, move nothing else.
-	moves := len(old) != len(plain) || len(p.fold.shut) > 0 || len(p.lineRow) != len(p.plain) || p.vis == nil ||
-		!p.visKey.wrap && (widest > p.wide || slices.ContainsFunc(old, func(s lineSize) bool { return int(s.cells) == p.wide && widest < p.wide }))
+	moves := len(old) != len(plain) || len(p.fold.shut) > 0 || len(p.lineRow) != len(p.plain) || p.vis == nil
 
 	for i := from; i < newTo && !moves; i++ {
 		at := p.lineRow[i]
@@ -430,8 +429,18 @@ func (p *preview) replain(from, oldTo int, plain [][]rune) {
 		}
 	}
 
-	if moves {
+	switch {
+	case moves:
 		p.visKey = rowsKey{}
+	case p.visKey.wrap:
+	case widest < p.wide && slices.ContainsFunc(old, func(s lineSize) bool { return int(s.cells) == p.wide }): // it was the widest
+		p.wide = 0
+		for i := range p.sizes {
+			p.wide = max(p.wide, int(p.sizes[i].cells))
+		}
+
+	default:
+		p.wide = max(p.wide, widest)
 	}
 
 	if len(p.conf) > 0 || slices.ContainsFunc(gone, conflictMark) || slices.ContainsFunc(plain, conflictMark) {
