@@ -391,7 +391,10 @@ func (p *preview) barChanges(m *Model) (kinds []byte, lines []int) {
 	}
 
 	if p.split(m) {
-		for _, sr := range p.splitRows() {
+		rows := p.splitRows()
+		kinds, lines = make([]byte, 0, len(rows)), make([]int, 0, len(rows))
+
+		for _, sr := range rows {
 			kinds = append(kinds, bit(sr.l)|bit(sr.r))
 			lines = append(lines, ifElse(sr.l >= 0, sr.l, sr.r))
 		}
@@ -399,7 +402,10 @@ func (p *preview) barChanges(m *Model) (kinds []byte, lines []int) {
 		return kinds, lines
 	}
 
-	for _, vr := range p.rows(m.pvW()) {
+	rows := p.rows(m.pvW())
+	kinds, lines = make([]byte, 0, len(rows)), make([]int, 0, len(rows))
+
+	for _, vr := range rows {
 		kinds, lines = append(kinds, bit(vr.line)), append(lines, vr.line)
 	}
 

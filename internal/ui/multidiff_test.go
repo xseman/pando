@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -224,6 +225,44 @@ func TestAllChangesReuse(t *testing.T) {
 	}
 }
 
+// TestAllChangesCuts: the rows put together from the cuts kept with the files
+// are those worked out from every row, a gap unfolded and a file folded too.
+func TestAllChangesCuts(t *testing.T) {
+	m := allModel(t)
+	p := &m.pv
+
+	check := func(when string) {
+		t.Helper()
+
+		got, files := *p, slices.Clone(p.files)
+
+		p.blocks = nil
+		p.compact()
+
+		if !slices.Equal(got.lines, p.lines) || !slices.Equal(got.meta, p.meta) || !slices.EqualFunc(got.plain, p.plain, slices.Equal) ||
+			!maps.Equal(got.gaps, p.gaps) || !slices.Equal(files, p.files) || got.widest != p.widest {
+			t.Errorf("%s: %d rows of the cuts, %d worked out", when, len(got.meta), len(p.meta))
+		}
+
+		p.blocks = got.blocks
+	}
+
+	check("loaded")
+
+	if !p.unfold(m, p.files[1].row+1) {
+		t.Fatal("no gap under the heading")
+	}
+
+	check("a gap unfolded")
+
+	p.foldFile(m, p.files[2].row)
+	check("a file folded")
+
+	p.fixed = true
+	p.compact()
+	check("git's own rows")
+}
+
 // TestAllChangesLong: past the rows a diff shows whole, git's three lines
 // stand around the changes, each file is cut on its own and none is missing.
 func TestAllChangesLong(t *testing.T) {
@@ -304,7 +343,7 @@ func BenchmarkViewAllChanges(b *testing.B) {
 
 	b.Run("render", func(b *testing.B) {
 		for b.Loop() {
-			var msg previewMsg
+			msg := previewMsg{fixed: true}
 			msg.renderAll(ps, m.pv.blocks[1:], true)
 		}
 	})

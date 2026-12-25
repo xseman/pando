@@ -126,13 +126,13 @@ type preview struct {
 	keep    *place // the cursor's place while a diff reloads, to find again (keepPlace)
 	oldHalf bool   // side by side, the cursor is on the old half: its keys, drags and copies stay there
 	// A diff fetched with full context (unfolds) shows its changes with
-	// ctxRows around them: all holds every row, open the gaps unfolded, gaps
-	// the rows of all hidden behind each gap row shown. fixed is a diff git
-	// gave three lines of context: too long to unfold, or a merge's combined
-	// diff.
-	all   diffRows
+	// ctxRows around them: all holds every row by file, those above the first
+	// apart, open the gaps unfolded, gaps the rows of all hidden behind each gap
+	// row shown. fixed is a diff git gave three lines of context: too long to
+	// unfold, or a merge's combined diff.
+	all   []diffRows
 	open  []gapLines
-	gaps  map[int]shownRow
+	gaps  map[int]hiddenRows
 	fixed bool
 	cutOf int // the changes git has in a diff shown cut short, 0 for one shown whole
 	// files are those of a diff that spans several, in its order; blocks, what
@@ -201,6 +201,7 @@ type preview struct {
 	sig        sigHelp // the parameter hints of the call being typed
 	left       int     // horizontal scroll in cells when not wrapping
 	wide       int     // cells of the widest line, measured with the rows while not wrapping
+	widest     int     // the same of a diff shown from all, known from its cuts
 	cur        pos
 	anchor     *pos // selection start; nil = no selection
 	reveal     bool // center the cursor once the content loads
@@ -269,7 +270,7 @@ type previewMsg struct {
 	ind          indent   // a file's own indentation
 }
 
-// diffRows are a rendered diff's rows, every one of them.
+// diffRows are a file's rows in a rendered diff, every one of them.
 type diffRows struct {
 	lines, plain []string
 	meta         []lineMeta
@@ -1684,7 +1685,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		p.base, p.head, p.baseGen = msg.base, msg.head, p.baseGen+1
 	}
 
-	if msg.lines == nil { // the content is unchanged: nothing moved, the cursor may have
+	if msg.lines == nil && msg.blocks == nil { // the content is unchanged: nothing moved, the cursor may have
 		p.keep = nil
 		p.revealCursor(m)
 
@@ -1696,14 +1697,8 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	}
 
 	opened := !p.ready && p.cur == (pos{}) && p.top == 0 // not a reload, nor a tab coming back to where it was
-	p.raw, p.lines, p.meta, p.numW, p.ready, p.vis = msg.raw, msg.lines, msg.meta, msg.numW, true, nil
+	p.raw, p.lines, p.meta, p.numW, p.ready = msg.raw, msg.lines, msg.meta, msg.numW, true
 	p.cutOf, p.code = msg.cutOf, msg.code
-
-	p.plain = make([][]rune, len(msg.plain))
-	for i, l := range msg.plain {
-		p.plain[i] = []rune(l)
-	}
-
 	p.disk = msg.disk
 
 	if p.multi() {
@@ -1716,11 +1711,16 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		p.files, p.blocks = files, msg.blocks
 	}
 
-	if p.fixed = p.fixed || msg.fixed; (p.unfolds() || p.multi()) && msg.meta != nil {
-		p.all = diffRows{msg.lines, msg.plain, msg.meta}
+	if p.fixed = p.fixed || msg.fixed; (p.unfolds() || p.multi()) && (msg.meta != nil || msg.blocks != nil) {
+		p.all = msg.parts()
 		p.compact()
 	} else { // git's own rows, a diff grown too long to fold among them: no gaps of an earlier load
-		p.all, p.gaps = diffRows{}, nil
+		p.all, p.gaps, p.vis = nil, nil, nil
+
+		p.plain = make([][]rune, len(msg.plain))
+		for i, l := range msg.plain {
+			p.plain[i] = []rune(l)
+		}
 	}
 
 	if p.kind == pvFile {
@@ -2010,21 +2010,29 @@ func (p *preview) rows(w int) []vrow {
 	}
 
 	if len(p.lineRow) != len(p.plain) {
-		p.lineRow = make([]int, len(p.plain))
+		p.lineRow = slices.Grow(p.lineRow[:0], len(p.plain))[:len(p.plain)]
 	}
 
-	p.vis, p.visKey, p.wide = p.vis[:0], key, 0
+	p.vis, p.visKey, p.wide = slices.Grow(p.vis[:0], len(p.plain)), key, 0
 	p.visGen++
 	noted, hidden := p.noted(), -1
 
-	for i, size := range p.measured() {
+	var sizes []lineSize // what the widest line is not known without
+
+	if !p.wrap && p.all != nil {
+		p.wide = p.widest
+	} else {
+		sizes = p.measured()
+	}
+
+	for i := range p.plain {
 		if i <= hidden {
 			continue
 		}
 
 		p.lineRow[i] = len(p.vis)
-		if !p.wrap {
-			p.wide = max(p.wide, int(size.cells))
+		if !p.wrap && sizes != nil {
+			p.wide = max(p.wide, int(sizes[i].cells))
 		}
 
 		p.vis = p.lineRows(p.vis, i, key.tw)
@@ -2054,11 +2062,16 @@ func (p *preview) rows(w int) []vrow {
 
 // lineRows adds to rows those of line i, wrapped at tw cells, 0 for one row.
 func (p *preview) lineRows(rows []vrow, i, tw int) []vrow {
-	l, size := p.plain[i], p.size(i)
+	l := p.plain[i]
+	if tw == 0 {
+		return append(rows, vrow{line: i, to: len(l)})
+	}
+
+	size := p.size(i)
 	from, off := 0, 0
 
 	switch {
-	case tw == 0 || int(size.cells) <= tw || p.heading(i):
+	case int(size.cells) <= tw || p.heading(i):
 	case size.flat:
 		for ; from+tw < len(l); from += tw {
 			rows = append(rows, vrow{line: i, from: from, to: from + tw, off: from})
@@ -2207,11 +2220,17 @@ func (p *preview) selection() (a, b pos, ok bool) {
 // rowText is row i's text, a diff's gap the rows it hides: a selection
 // over a gap holds them, as VS Code's over a collapsed region does.
 func (p *preview) rowText(i int) string {
-	if g := p.gaps[i]; g.n > 0 {
-		return strings.Join(p.all.plain[g.i:g.i+g.n], "\n")
+	if p.gaps[i].n > 0 {
+		return strings.Join(p.behind(i), "\n")
 	}
 
 	return string(p.plain[i])
+}
+
+// behind is the text of the rows hidden behind the gap on row i.
+func (p *preview) behind(i int) []string {
+	g := p.gaps[i]
+	return p.all[g.part].plain[g.i : g.i+g.n]
 }
 
 func (p *preview) selectedText() string {
@@ -3036,7 +3055,7 @@ type splitRow struct {
 
 // splitRows pairs each run of deletions with the additions right after it.
 func splitRows(meta []lineMeta) []splitRow {
-	var out []splitRow
+	out := make([]splitRow, 0, len(meta))
 
 	for i := 0; i < len(meta); {
 		switch meta[i].kind {
@@ -3882,64 +3901,75 @@ func (p *preview) unfolds() bool {
 }
 
 // folds reports a diff shown from all, folded or whole.
-func (p *preview) folds() bool { return p.unfolds() && p.all.meta != nil }
+func (p *preview) folds() bool { return p.unfolds() && p.all != nil }
 
 // compact shows the rows of all: a file's diff whole after z, else the
 // changes with the unchanged runs between them folded into gaps, git's own
 // in a fixed one, and a file in shut into its heading. A blank row parts the
 // files of a diff of several.
 func (p *preview) compact() {
-	rows := shownRows(p.all.meta, p.open, p.fixed || p.full && p.fileDiff())
-	n := len(rows) + len(p.files)
-	p.lines, p.plain, p.meta, p.gaps = make([]string, 0, n), make([][]rune, 0, n), make([]lineMeta, 0, n), map[int]shownRow{}
+	whole := p.fixed || p.full && p.fileDiff()
+	cuts := make([]*diffCut, len(p.all))
+	rows, file := 0, 0
 
-	add := func(line string, plain []rune, meta lineMeta) {
-		p.lines, p.plain, p.meta = append(p.lines, line), append(p.plain, plain), append(p.meta, meta)
+	for i, part := range p.all {
+		named := b2i(part.meta[0].kind == 'f')
+		file += named
+
+		var open []gapLines
+
+		for _, g := range p.open {
+			if g.file == file {
+				g.file = named // counted in the part
+				open = append(open, g)
+			}
+		}
+
+		if i < len(p.blocks) && p.blocks[i].cut.whole == whole && len(open) == 0 {
+			cuts[i] = &p.blocks[i].cut
+		} else {
+			cuts[i] = new(cutRows(part, open, whole))
+		}
+
+		rows += len(cuts[i].meta) + 1
 	}
 
-	file, shut := -1, -1 // the files so far, and the heading of the one whose rows are folded
+	p.lines, p.plain, p.meta, p.gaps = make([]string, 0, rows), make([][]rune, 0, rows), make([]lineMeta, 0, rows), map[int]hiddenRows{}
+	p.widest, p.visKey = 0, rowsKey{}
 
-	for _, r := range rows {
-		if head := p.all.meta[r.i].kind == 'f'; shut >= 0 && !head {
-			g := p.gaps[shut]
-			g.n += max(r.n, 1)
-			p.gaps[shut] = g
+	add := func(c *diffCut) {
+		p.lines, p.plain, p.meta = append(p.lines, c.lines...), append(p.plain, c.plain...), append(p.meta, c.meta...)
+		p.widest = max(p.widest, c.wide)
+	}
 
-			continue
-		}
+	file = -1 // the files so far
 
-		shut = -1
-
-		if r.n > 0 { // the gap: its label, no text, and the first hidden row's numbers, which unfold it
-			l := p.all.meta[r.i]
-			p.gaps[len(p.meta)] = r
-			add(dim.Render(fmt.Sprintf("%d hidden lines", r.n)), nil, lineMeta{a: l.a, b: l.b, kind: 'h'})
-
-			continue
-		}
-
-		if p.all.meta[r.i].kind == 'f' && file+1 < len(p.files) {
+	for i, cut := range cuts {
+		if cut.meta[0].kind == 'f' && file+1 < len(p.files) {
 			if n := len(p.meta); n > 0 && p.meta[n-1].kind != 'f' && (p.meta[n-1].kind != 'p' || len(p.plain[n-1]) > 0) {
-				add("", nil, lineMeta{kind: 'p'})
+				add(&blankCut)
 			}
 
 			file++
 			p.files[file].row = len(p.meta)
 
 			if p.shut[p.files[file].key()] { // a gap from the name down
-				shut = len(p.meta)
-				p.gaps[shut] = shownRow{i: r.i, n: 1}
+				all := p.all[i]
+				cut = new(cutRows(diffRows{all.lines[:1], all.plain[:1], all.meta[:1]}, nil, true))
+				cut.gaps = []gapRow{{0, shownRow{0, len(all.meta)}}}
 			}
 		}
 
-		add(p.all.lines[r.i], []rune(p.all.plain[r.i]), p.all.meta[r.i])
+		for _, g := range cut.gaps {
+			p.gaps[len(p.meta)+g.at] = hiddenRows{i, g.shownRow}
+		}
+
+		add(cut)
 
 		if file >= 0 {
-			p.files[file].end = len(p.meta)
+			p.files[file].end = len(p.meta) - b2i(cut.meta[len(cut.meta)-1].kind == 'h') // but for a gap at its end
 		}
 	}
-
-	p.vis = nil
 }
 
 // refold shows what is folded now: the rows move under the cursor and the
@@ -4297,8 +4327,8 @@ func (p *preview) hitsIn(out []findHit, from, to int) []findHit {
 
 	for i := from; i < to; i++ {
 		line := p.plain[i]
-		if g, hidden := p.gaps[i]; hidden { // a gap's label: the rows it hides, found as VS Code finds in them
-			for _, text := range p.all.plain[g.i : g.i+g.n] {
+		if p.gaps[i].n > 0 { // a gap's label: the rows it hides, found as VS Code finds in them
+			for _, text := range p.behind(i) {
 				out = f.matches(out, text, i, nil, true)
 			}
 

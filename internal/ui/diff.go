@@ -461,6 +461,54 @@ type gapLines struct{ file, a, z int }
 // set the gap of n rows that starts there.
 type shownRow struct{ i, n int }
 
+// diffCut is what a view shows of a file's diff, or of a diff's rows before
+// its first file: whole or with gaps.
+type diffCut struct {
+	whole bool
+	lines []string
+	plain [][]rune
+	meta  []lineMeta
+	gaps  []gapRow
+	wide  int // cells of the widest line
+}
+
+// gapRow is a gap by the row it shows on.
+type gapRow struct {
+	at int
+	shownRow
+}
+
+// hiddenRows are the rows of a part of the diff behind a gap.
+type hiddenRows struct {
+	part int
+	shownRow
+}
+
+// cutRows cuts out what shownRows says of a part's rows.
+func cutRows(all diffRows, open []gapLines, whole bool) diffCut {
+	rows := shownRows(all.meta, open, whole)
+	n := len(rows)
+	c := diffCut{whole: whole, lines: make([]string, n), plain: make([][]rune, n), meta: make([]lineMeta, n)}
+
+	for i, r := range rows {
+		c.lines[i], c.meta[i] = all.lines[r.i], all.meta[r.i]
+
+		if r.n > 0 { // the gap: its label, no text, and the first hidden row's numbers, which unfold it
+			c.lines[i], c.meta[i].kind = dim.Render(fmt.Sprintf("%d hidden lines", r.n)), 'h'
+			c.gaps = append(c.gaps, gapRow{i, r})
+		} else {
+			c.plain[i] = []rune(all.plain[r.i])
+		}
+
+		c.wide = max(c.wide, int(sizeOf(c.plain[i]).cells))
+	}
+
+	return c
+}
+
+// blankCut is the row that parts two files.
+var blankCut = cutRows(diffRows{[]string{""}, []string{""}, []lineMeta{{kind: 'p'}}}, nil, true)
+
 // shownRows are the rows of a full-context diff a view shows, VS Code's
 // Collapse Unchanged Regions: within each file, a run of unchanged rows
 // keeps ctxRows next to the changes around it, and the rest is one gap,

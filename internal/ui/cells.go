@@ -153,7 +153,7 @@ func sizeOf(line []rune) lineSize {
 // size is line i's, from sizes while they hold its text.
 func (p *preview) size(i int) lineSize {
 	if len(p.sizes) != len(p.plain) {
-		p.sizes = make([]lineSize, len(p.plain))
+		p.sizes = slices.Grow(p.sizes[:0], len(p.plain))[:len(p.plain)] // one left from another text is known by its address
 	}
 
 	l := p.plain[i]

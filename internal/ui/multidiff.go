@@ -44,6 +44,7 @@ type diffBlock struct {
 
 	limit      int // the rows it was cut to
 	rows       diffRows
+	cut        diffCut // rows with none of their gaps unfolded
 	numW       int
 	adds, dels int
 }
@@ -86,8 +87,8 @@ func (msg *previewMsg) loadAll(p *preview, st git.Status, dark bool) {
 	msg.renderAll(ps, blocks, dark)
 }
 
-// renderAll fills the message with the rows of ps, those of a patch in old
-// taken from there.
+// renderAll fills the message with the blocks of ps, those in old taken from
+// there.
 func (msg *previewMsg) renderAll(ps []git.Patch, old []diffBlock, dark bool) {
 	if len(ps) == 0 {
 		msg.raw = noChanges
@@ -96,32 +97,56 @@ func (msg *previewMsg) renderAll(ps []git.Patch, old []diffBlock, dark bool) {
 		return
 	}
 
-	had := map[git.Patch]diffBlock{}
-	for _, b := range old {
-		had[b.Patch] = b
+	had := make(map[git.Patch]*diffBlock, len(old))
+	for i := range old {
+		had[old[i].Patch] = &old[i]
+	}
+
+	msg.blocks, msg.files = make([]diffBlock, len(ps)), make([]diffFile, len(ps))
+	rows, size := 0, 0
+
+	for i, patch := range ps {
+		limit := min(maxPreviewLines, max(maxDiffRows-rows, 0))
+
+		b := had[patch]
+		if b == nil || b.limit != limit || b.cut.whole != msg.fixed {
+			b = new(renderPatch(patch, limit, msg.fixed, dark))
+		}
+
+		msg.blocks[i] = *b
+		msg.files[i] = diffFile{entry: b.Entry, adds: b.adds, dels: b.dels}
+		msg.numW = max(msg.numW, b.numW)
+		rows, size = rows+len(b.rows.meta), size+len(patch.Text)
 	}
 
 	var raw strings.Builder
 
-	for _, patch := range ps {
-		limit := min(maxPreviewLines, max(maxDiffRows-len(msg.meta), 0))
+	raw.Grow(size)
 
-		b, ok := had[patch]
-		if !ok || b.limit != limit {
-			b = renderPatch(patch, limit, dark)
-		}
-
-		raw.WriteString(patch.Text)
-
-		msg.blocks = append(msg.blocks, b)
-		msg.files = append(msg.files, diffFile{entry: b.Entry, adds: b.adds, dels: b.dels})
-		msg.numW = max(msg.numW, b.numW)
-		msg.lines = append(msg.lines, b.rows.lines...)
-		msg.plain = append(msg.plain, b.rows.plain...)
-		msg.meta = append(msg.meta, b.rows.meta...)
+	for i := range ps {
+		raw.WriteString(ps[i].Text)
 	}
 
 	msg.raw = raw.String()
+}
+
+// parts are a diff's rows by file, those above its first apart.
+func (msg *previewMsg) parts() []diffRows {
+	var out []diffRows
+
+	for i := range msg.blocks {
+		out = append(out, msg.blocks[i].rows)
+	}
+
+	for from, to := 0, 0; from < len(msg.meta); from = to {
+		for to++; to < len(msg.meta) && msg.meta[to].kind != 'f'; {
+			to++
+		}
+
+		out = append(out, diffRows{msg.lines[from:to], msg.plain[from:to], msg.meta[from:to]})
+	}
+
+	return out
 }
 
 func patchLines(ps []git.Patch) (n int) {
@@ -133,8 +158,8 @@ func patchLines(ps []git.Patch) (n int) {
 }
 
 // renderPatch is a patch's heading and at most limit rows under it, a last
-// one saying when there are more.
-func renderPatch(patch git.Patch, limit int, dark bool) diffBlock {
+// one saying when there are more. fixed is git's own cut, whole as it is.
+func renderPatch(patch git.Patch, limit int, fixed, dark bool) diffBlock {
 	b := diffBlock{Patch: patch, limit: limit}
 	lines := parseDiff(expandTabs(strings.ReplaceAll(patch.Text, "\r", "")), "")
 	lines[0].text = patch.Path
@@ -144,6 +169,7 @@ func renderPatch(patch git.Patch, limit int, dark bool) diffBlock {
 	}
 
 	b.rows.lines, b.rows.plain, b.rows.meta, b.numW = renderDiff(cutLines(lines, limit+1), "", dark)
+	b.cut = cutRows(b.rows, nil, fixed)
 
 	return b
 }

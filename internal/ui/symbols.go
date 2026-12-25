@@ -158,13 +158,15 @@ func (m *Model) gotoLineQuery(query string) tea.Cmd {
 	last, side := p.lastLine()+1, func(l int) lineMeta { return lineMeta{b: l} }
 
 	if p.meta != nil { // a diff goes by the file's lines, as its status bar counts; a deleted file's by its old ones
-		rows, newest, oldest := p.meta, 0, 0
-		if p.folds() { // the lines in its gaps too
-			rows = p.all.meta
+		parts, newest, oldest := p.all, 0, 0
+		if !p.folds() {
+			parts = []diffRows{{meta: p.meta}}
 		}
 
-		for _, l := range rows {
-			newest, oldest = max(newest, l.b), max(oldest, l.a)
+		for _, part := range parts { // the lines in its gaps too
+			for _, l := range part.meta {
+				newest, oldest = max(newest, l.b), max(oldest, l.a)
+			}
 		}
 
 		if last = newest; newest == 0 {
