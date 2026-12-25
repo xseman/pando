@@ -191,7 +191,8 @@ inline                                side by side (diff_view = "split")
 
 - `renderDiff` tints rows (`diffAddBg`/`diffDelBg`) and changed words
   (`wordRanges`). `tokenLines` lexes an approximate old and new file, so a
-  string opened on a context line colors both sides.
+  string opened on a context line colors both sides. A changed mode or name
+  stands over the lines as git tells it, an empty file's mode alone.
 - `splitRows` pairs each deletion run with the additions after it; under
   `splitMinW` (90 cells) the split falls back to inline. Side by side the
   cursor is on a half (`oldHalf`, the new one first; a click picks it):

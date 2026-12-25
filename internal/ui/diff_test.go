@@ -244,6 +244,29 @@ func TestSplitDiffSelection(t *testing.T) {
 	}
 }
 
+// TestDiffWithoutLines: a changed mode or name shows as git tells it, alone or
+// over the changed lines, and so does an empty file; none leaves the diff
+// blank.
+func TestDiffWithoutLines(t *testing.T) {
+	const hunk = "index 1..2 100644\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n"
+
+	for _, c := range []struct {
+		raw  string
+		want []string
+	}{
+		{"old mode 100644\nnew mode 100755\n", []string{"old mode 100644", "new mode 100755"}},
+		{"old mode 100644\nnew mode 100755\n" + hunk, []string{"old mode 100644", "new mode 100755", "a", "b"}},
+		{"similarity index 100%\nrename from e\nrename to f\n", []string{"rename from e", "rename to f"}},
+		{"new file mode 100644\nindex 0000000..e69de29\n", []string{"new file mode 100644"}},
+		{"deleted file mode 100755\nindex e69de29..0000000\n", []string{"deleted file mode 100755"}},
+		{hunk, []string{"a", "b"}},
+	} {
+		if _, plain, _, _ := render(pvDiff, "f", "diff --git a/f b/f\n"+c.raw, true); !slices.Equal(plain, c.want) {
+			t.Errorf("%q shows %q, want %q", c.raw, plain, c.want)
+		}
+	}
+}
+
 func TestOpenFileFromDiff(t *testing.T) {
 	m := diffModel(t, 120, 20)
 	mustWrite(t, filepath.Join(m.ws, "src", "app.ts"), "a\nb\nc\nd\ne\n")

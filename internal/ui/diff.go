@@ -23,14 +23,13 @@ type diffLine struct {
 }
 
 var diffMeta = []string{
-	"index ", "--- ", "+++ ", "old mode", "new mode", "similarity", "rename ", "copy ",
-	"new file mode", "deleted file mode", "\\",
+	"index ", "--- ", "+++ ", "similarity", "new file mode", "deleted file mode", "\\",
 }
 
 // parseDiff turns `git diff` or `git show` output into rows: headers are
-// dropped, text outside hunks (a commit message, the stat) stays plain, and
-// a file-name row starts each file, but in the diff of one file, path, which
-// its tab names.
+// dropped but for a changed mode or name, which no line tells, text outside
+// hunks (a commit message, the stat) stays plain, and a file-name row starts
+// each file, but in the diff of one file, path, which its tab names.
 func parseDiff(raw, path string) []diffLine {
 	var out []diffLine
 
@@ -101,6 +100,10 @@ func parseDiff(raw, path string) []diffLine {
 
 			out = append(out, diffLine{lineMeta{kind: 'p'}, line})
 		}
+	}
+
+	if header := strings.Split(raw, "\n"); len(out) == 0 && len(header) > 1 { // an empty file, new or gone: its mode is all git has to say
+		out = append(out, diffLine{lineMeta{kind: 'p'}, header[1]})
 	}
 
 	return out
