@@ -936,7 +936,11 @@ func TestHostCheck(t *testing.T) {
 		t.Fatalf("a move to a machine without its program: %v", err)
 	}
 
-	if a.sessions[s.ID] == nil || a.sessions[s.ID].status == "asleep" {
+	a.mu.Lock()
+	kept := a.sessions[s.ID]
+	a.mu.Unlock()
+
+	if kept == nil || kept.info().Status == "asleep" {
 		t.Fatal("a refused move stopped the session")
 	}
 
