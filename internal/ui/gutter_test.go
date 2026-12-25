@@ -281,6 +281,7 @@ func TestQuickDiffStageKeepsEndings(t *testing.T) {
 func TestStagedTextOfSymlink(t *testing.T) {
 	m, path := editorModel(t, "a.txt", "text\n")
 	link := filepath.Join(filepath.Dir(path), "link")
+
 	mustGit(t, m.ws, "init", "-q")
 
 	if err := os.Symlink("a.txt", link); err != nil {

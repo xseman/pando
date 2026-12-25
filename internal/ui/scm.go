@@ -224,15 +224,6 @@ func conflictPaths(st git.Status, dir string) (uu, all []string) {
 	return uu, all
 }
 
-func paths(entries []git.Entry) []string {
-	out := make([]string, len(entries))
-	for i, e := range entries {
-		out[i] = e.Path
-	}
-
-	return out
-}
-
 // onGit takes the daemon's git status and rebuilds the view.
 func (s *scmView) onGit(m *Model, msg gitMsg) {
 	prev := s.root()
@@ -417,13 +408,16 @@ func (s *scmView) follow(prev scmRow, was, below int) int {
 	}
 
 	next := -1
+
 	for i, r := range slices.Backward(s.rows) {
 		if r.kind != rowFile || r.root != prev.root || r.title != prev.title {
 			continue
 		}
 
 		next = i
-		if below--; below <= 0 {
+		below--
+
+		if below <= 0 {
 			break
 		}
 	}

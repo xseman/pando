@@ -53,6 +53,15 @@ func overRow(t *testing.T, m *Model, kind int, title, file string, n int) (drawn
 	return ansi.Strip(ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y], rc.x, rc.x+rc.w)), x, y
 }
 
+func paths(entries []git.Entry) []string {
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = e.Path
+	}
+
+	return out
+}
+
 // gitSides is the paths git has on either side of the index.
 func gitSides(t *testing.T, m *Model) string {
 	t.Helper()

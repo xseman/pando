@@ -703,46 +703,42 @@ func TestRevertLinesOfSymlink(t *testing.T) {
 // its lines: the index then holds what git's own command puts there.
 func TestApplyLinesOfOddFiles(t *testing.T) {
 	stage, unstage := []string{"add", "--"}, []string{"restore", "--staged", "--"}
+	git := func(dir string, args ...string) func(root string) error {
+		return func(root string) error {
+			_, err := Run(filepath.Join(root, dir), args...)
+			return err
+		}
+	}
+	commit := git("mod", "commit", "-q", "--allow-empty", "-m", "two")
+	write := func(root string) error { return os.WriteFile(filepath.Join(root, "new"), []byte("1\n2\n"), 0o600) }
 
 	for _, c := range []struct {
-		name   string
-		path   string
-		change func(t *testing.T, root string)
-		e      Entry
-		git    []string // the command that does the same with the whole file
+		name  string
+		path  string
+		steps []func(root string) error
+		e     Entry
+		git   []string // the command that does the same with the whole file
 	}{
-		{"a submodule's commit", "mod", func(t *testing.T, root string) {
-			mustGit(t, filepath.Join(root, "mod"), "commit", "-q", "--allow-empty", "-m", "two")
+		{"a submodule's commit", "mod", []func(string) error{commit}, Entry{Letter: 'M'}, stage},
+		{"a staged submodule's commit", "mod", []func(string) error{commit, git("", "add", "mod")}, Entry{Letter: 'M', Staged: true}, unstage},
+		{"a submodule removed", "mod", []func(string) error{git("", "rm", "-q", "--cached", "mod")}, Entry{Letter: 'D', Staged: true}, unstage},
+		{"a symlink", "link", []func(string) error{
+			func(root string) error { return os.Remove(filepath.Join(root, "link")) },
+			func(root string) error { return os.Symlink("elsewhere", filepath.Join(root, "link")) },
 		}, Entry{Letter: 'M'}, stage},
-		{"a staged submodule's commit", "mod", func(t *testing.T, root string) {
-			mustGit(t, filepath.Join(root, "mod"), "commit", "-q", "--allow-empty", "-m", "two")
-			mustGit(t, root, "add", "mod")
-		}, Entry{Letter: 'M', Staged: true}, unstage},
-		{"a submodule removed", "mod", func(t *testing.T, root string) {
-			mustGit(t, root, "rm", "-q", "--cached", "mod")
-		}, Entry{Letter: 'D', Staged: true}, unstage},
-		{"a symlink", "link", func(t *testing.T, root string) {
-			must(t, "remove", os.Remove(filepath.Join(root, "link")))
-			must(t, "link", os.Symlink("elsewhere", filepath.Join(root, "link")))
-		}, Entry{Letter: 'M'}, stage},
-		{"a deleted file", "run.sh", func(t *testing.T, root string) {
-			must(t, "remove", os.Remove(filepath.Join(root, "run.sh")))
+		{"a deleted file", "run.sh", []func(string) error{
+			func(root string) error { return os.Remove(filepath.Join(root, "run.sh")) },
 		}, Entry{Letter: 'D'}, stage},
-		{"a staged deletion", "run.sh", func(t *testing.T, root string) {
-			mustGit(t, root, "rm", "-q", "run.sh")
-		}, Entry{Letter: 'D', Staged: true}, unstage},
-		{"a new file", "new", func(t *testing.T, root string) {
-			mustWrite(t, filepath.Join(root, "new"), "1\n2\n")
-			mustGit(t, root, "add", "new")
-		}, Entry{Letter: 'A', Staged: true}, unstage},
-		{"a file to be added", "new", func(t *testing.T, root string) {
-			mustWrite(t, filepath.Join(root, "new"), "1\n2\n")
-			mustGit(t, root, "add", "-N", "new")
-		}, Entry{Letter: 'A'}, stage},
+		{"a staged deletion", "run.sh", []func(string) error{git("", "rm", "-q", "run.sh")}, Entry{Letter: 'D', Staged: true}, unstage},
+		{"a new file", "new", []func(string) error{write, git("", "add", "new")}, Entry{Letter: 'A', Staged: true}, unstage},
+		{"a file to be added", "new", []func(string) error{write, git("", "add", "-N", "new")}, Entry{Letter: 'A'}, stage},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := oddRepo(t)
-			c.change(t, root)
+			for _, step := range c.steps {
+				must(t, "change", step(root))
+			}
+
 			c.e.Path = c.path
 
 			op := StageLines
@@ -844,6 +840,29 @@ func TestApplyLinesRefused(t *testing.T) {
 	}
 }
 
+// TestApplyLinesConverted stages a line of a file in CRLF under core.autocrlf
+// and one a clean filter changes as `git add` would: what the diff shows.
+func TestApplyLinesConverted(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "config", "core.autocrlf", "true")
+	mustGit(t, root, "config", "filter.up.clean", "tr a-z A-Z")
+	mustWrite(t, filepath.Join(root, ".gitattributes"), "up.txt filter=up\n")
+	mustWrite(t, filepath.Join(root, "crlf.txt"), "1\r\n2\r\n3\r\n")
+	mustWrite(t, filepath.Join(root, "up.txt"), "a\nb\nc\n")
+	mustGit(t, root, "add", ".")
+	mustWrite(t, filepath.Join(root, "crlf.txt"), "one\r\n2\r\nthree\r\n")
+	mustWrite(t, filepath.Join(root, "up.txt"), "x\nb\nz\n")
+
+	third := map[int]bool{3: true}
+	for path, want := range map[string]string{"crlf.txt": "100644 1\n2\nthree\n", "up.txt": "100644 A\nB\nZ\n"} {
+		must(t, path, ApplyLines(root, Entry{Path: path, Letter: 'M'}, StageLines, third, third))
+
+		if got := stagedAs(t, root, path); got != want {
+			t.Errorf("%s: staged %q, want %q", path, got, want)
+		}
+	}
+}
+
 // TestApplyLinesRename unstages a line of a renamed file: it stays renamed,
 // the rest of its lines staged. By its new path alone git has it all added.
 func TestApplyLinesRename(t *testing.T) {
@@ -917,6 +936,7 @@ func TestApplyLinesInvariant(t *testing.T) {
 		}
 
 		mode := []os.FileMode{0o644, 0o755}[rng.IntN(2)]
+
 		mustWrite(t, path, joined(olds))
 		must(t, "chmod", os.Chmod(path, mode))
 		mustGit(t, root, "add", ".")
@@ -937,7 +957,9 @@ func TestApplyLinesInvariant(t *testing.T) {
 			t.Fatalf("%d, op %d on %+v:\nstaged %q\n  want %q", i, op, parts, got, text)
 		}
 
-		if mustGit(t, root, append(whole, e.Path)...); all && got != stagedAs(t, root, e.Path) {
+		mustGit(t, root, append(whole, e.Path)...)
+
+		if all && got != stagedAs(t, root, e.Path) {
 			t.Fatalf("%d: every line staged %q, git %q", i, got, stagedAs(t, root, e.Path))
 		}
 	}
@@ -985,7 +1007,9 @@ func joined(lines []string) string {
 	var b strings.Builder
 
 	for i, l := range lines {
-		if b.WriteString(l); i < len(lines)-1 && !strings.HasSuffix(l, "\n") {
+		b.WriteString(l)
+
+		if i < len(lines)-1 && !strings.HasSuffix(l, "\n") {
 			b.WriteByte('\n')
 		}
 	}
