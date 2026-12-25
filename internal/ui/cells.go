@@ -100,10 +100,11 @@ type lineSize struct {
 	text   *rune // the line it measures, by its first rune's address, which an edit changes
 	n      int32 // its runes
 	cells  int32
-	indent int32 // its leading blanks, -1 when it has nothing else
-	flat   bool  // every rune is a character of one cell: its columns are its cells
-	lone   bool  // every rune is a character of its own, as wide to wcwidth
-	blank  bool  // whitespace alone, of any kind
+	indent int32  // its leading blanks, -1 when it has nothing else
+	flat   bool   // every rune is a character of one cell: its columns are its cells
+	lone   bool   // every rune is a character of its own, as wide to wcwidth
+	blank  bool   // whitespace alone, of any kind
+	heads  uint32 // headBit of each of its words, 0 until fileWords asks
 	marks  []cellMark
 }
 
@@ -156,7 +157,7 @@ func (p *preview) size(i int) lineSize {
 	}
 
 	l := p.plain[i]
-	if s := p.sizes[i]; int(s.n) != len(l) || len(l) > 0 && s.text != &l[0] || !s.known() {
+	if s := &p.sizes[i]; int(s.n) != len(l) || len(l) > 0 && s.text != &l[0] || !s.known() {
 		p.sizes[i] = sizeOf(l)
 	}
 

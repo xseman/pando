@@ -300,8 +300,12 @@ func (p *preview) fileWords(word string) []compItem {
 			}
 
 			skip := -1
-			if i == cur { // the word being typed is not a suggestion
+
+			switch {
+			case i == cur: // the word being typed is not a suggestion
 				skip = p.comp.from
+			case !p.mayHold(i, low):
+				continue
 			}
 
 			for w := range wordsWith(lines[i], low, skip) {
@@ -316,6 +320,39 @@ func (p *preview) fileWords(word string) []compItem {
 	}
 
 	return out
+}
+
+// mayHold tells whether line i can have a word that starts with low, by the
+// first letters of its words, which stay known until the line changes.
+func (p *preview) mayHold(i int, low []rune) bool {
+	if len(low) == 0 {
+		return true
+	}
+
+	heads := p.size(i).heads
+	if heads == 0 {
+		heads = headsRead
+		for w := range wordsWith(p.buf.lines[i], nil, -1) {
+			heads |= headBit(w[0])
+		}
+
+		p.sizes[i].heads = heads
+	}
+
+	return heads&(headBit(low[0])|headBit(utf8.RuneSelf)) != 0 // K, the sign of kelvin, is k in lower case
+}
+
+// headsRead is in the heads of a line even when it has no words.
+const headsRead = 1 << 30
+
+// headBit is one bit for a word's first letter, its case aside, and one for
+// all that are not ASCII.
+func headBit(r rune) uint32 {
+	if r >= utf8.RuneSelf {
+		return 1
+	}
+
+	return 1 << ((r | 0x20) & 31)
 }
 
 // wordsWith are line's identifiers of two characters or more that start with
