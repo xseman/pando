@@ -4333,9 +4333,10 @@ func (m *Model) newTerm() tea.Cmd {
 }
 
 // toggleTerminal is ⌃`: it opens the terminal and focuses it, and closes it
-// when it is already open, wherever the focus is.
+// when it is already open, wherever the focus is; one open without room to show
+// comes up.
 func (m *Model) toggleTerminal() tea.Cmd {
-	if m.termOpen() {
+	if m.termRows() > 0 {
 		m.termMax = false
 		cmd := m.setTermOpen(false)
 		m.fixFocus()

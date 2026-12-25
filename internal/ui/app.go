@@ -919,13 +919,16 @@ func (m *Model) putTerm(t proto.Terminal) tea.Cmd {
 const termH = 12
 
 // termRows is the height of the terminal panel in its frame, 0 while it is
-// shut.
+// shut. Where it and the editor do not fit one over the other, the one with
+// the keyboard has the room.
 func (m *Model) termRows() int {
 	switch {
 	case !m.termOpen():
 		return 0
 	case m.termMax:
 		return m.panelH()
+	case m.panelH() < 2*minGroupH:
+		return ifElse(m.focus == onPanel, m.panelH(), 0)
 	}
 
 	return max(min(cmp.Or(m.st.TermH, termH), m.panelH()-minGroupH), minGroupH)
@@ -1053,7 +1056,7 @@ func (m *Model) cycleFocus() tea.Cmd {
 		return tea.Batch(m.focusGroup(groups[0]), m.fetchScreen())
 	case m.focus == onMain && next < len(groups):
 		return tea.Batch(m.focusGroup(groups[next]), m.fetchScreen())
-	case m.focus == onMain && m.termRows() > 0:
+	case m.focus == onMain && m.termOpen():
 		m.focus = onPanel
 		return m.fetchScreen()
 	}
@@ -1506,6 +1509,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	_, cmd := m.update(msg)
 	cmd = tea.Batch(cmd, m.prune())
+
+	if m.modal != nil && m.drag != nil { // the box has the pointer now, the button's release too
+		cmd = tea.Batch(cmd, m.endDrag())
+	}
 
 	if m.focus == onMain { // nothing covers what has the keyboard
 		m.termMax = false
@@ -2490,6 +2497,12 @@ func (m *Model) unspill(k tea.KeyPressMsg) (tea.KeyPressMsg, bool) {
 }
 
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
+	if d := m.drag; d != nil && k.String() == "esc" {
+		if cmd := m.endDrag(); d.moved { // the key was for the drag, not for what is under it
+			return cmd
+		}
+	}
+
 	if m.modal != nil {
 		// The palette and Quick Open replace any modal; a list keeps ⌃p as ↑.
 		switch s := k.String(); {
@@ -3077,6 +3090,23 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 	return m.saveWidth()
 }
 
+// carries reports a drag of a thing to another place, with the button's
+// release what puts it there; the others act as the pointer moves.
+func (d *drag) carries() bool {
+	return slices.Contains([]int{dragStrip, dragOpen, dragTool, dragRow, dragProfile}, d.kind)
+}
+
+// endDrag ends the drag before its button is let go: what it carries stays
+// where it was, an edge or a selection where the pointer brought it.
+func (m *Model) endDrag() tea.Cmd {
+	if m.drag.carries() {
+		m.drag = nil
+		return nil
+	}
+
+	return m.dragMouse(tea.MouseReleaseMsg(m.pointer))
+}
+
 // dragTerm resizes the bottom panel by the border over it, as VS Code's sash does;
 // the height is saved when the row is let go.
 func (m *Model) dragTerm(d *drag, y int, release bool) tea.Cmd {
@@ -3099,6 +3129,11 @@ func (m *Model) dragTerm(d *drag, y int, release bool) tea.Cmd {
 // minEditor is the least width the editor area keeps beside the panel.
 const minEditor = 20
 
+// minFrameW and minFrameH are the least screen a panel's lines fit in: its
+// sides around a cell and its blank, a row over the frame's bottom line and
+// the status row.
+const minFrameW, minFrameH = 4, 3
+
 // View draws the panel and the main area side by side, then the status bar,
 // the overlays and the cursor.
 func (m *Model) View() tea.View {
@@ -3116,6 +3151,13 @@ func (m *Model) View() tea.View {
 	v.ReportFocus = true                 // the pointer's shape is for this window alone
 
 	if m.w == 0 || m.h == 0 {
+		return v
+	}
+
+	if m.w < minFrameW || m.h < minFrameH { // the panels' lines alone would not fit
+		v.SetContent(strings.Repeat(blank(m.w)+"\n", m.h+m.barH-1) + blank(m.w))
+		m.drawn = &v
+
 		return v
 	}
 
@@ -3692,8 +3734,9 @@ var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t",
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"m", "stage, revert lines"}, {"c", "note to the agent"}, {"C", "send notes"}, {"s", "side by side"}, {"H", "history"}, {"O", "open file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"w", "wrap"}, {"F12", "definition"}, {"⇧F12", "references"}, {"F2", "rename"}, {"^.", "quick fix"}, {"^k", "hover"}, {"e", "$EDITOR"}, {"esc", "close"}}
 
-// keyRows lays key and description pairs out in two columns.
-func keyRows(pairs [][2]string) []item {
+// keyRows lays key and description pairs out in two columns, in one where w
+// cells do not hold them.
+func keyRows(pairs [][2]string, w int) []item {
 	kw, dw := 5, 10 // the widest key and the widest left-column description
 	for i, p := range pairs {
 		kw = max(kw, ansi.StringWidth(p[0]))
@@ -3706,11 +3749,16 @@ func keyRows(pairs [][2]string) []item {
 		return bold.Render(pad(p[0], kw+2, false)) + dim.Render(pad(p[1], dw, false))
 	}
 
+	cols := 1
+	if 2*(kw+2+dw)+3 <= w {
+		cols = 2
+	}
+
 	var out []item
 
-	for i := 0; i < len(pairs); i += 2 {
+	for i := 0; i < len(pairs); i += cols {
 		label := cell(pairs[i], dw)
-		if i+1 < len(pairs) {
+		if cols == 2 && i+1 < len(pairs) {
 			label += "   " + cell(pairs[i+1], ansi.StringWidth(pairs[i+1][1]))
 		}
 
@@ -4108,20 +4156,20 @@ func staleModal(sessions int) *modal {
 
 // helpModal is the keys of every view.
 func (m *Model) helpModal() *modal {
-	items := []item{heading("Everywhere")}
+	items, w := []item{heading("Everywhere")}, m.w-6 // the box's gap, its sides and a blank in them
 
-	items = append(items, keyRows(m.keysOn(globalKeys))...)
+	items = append(items, keyRows(m.keysOn(globalKeys), w)...)
 	for v := range viewTitles {
 		if !m.viewOn(view(v)) {
 			continue
 		}
 
 		items = append(items, item{}, heading(viewTitles[v]))
-		items = append(items, keyRows(hotkeys[view(v)])...)
+		items = append(items, keyRows(hotkeys[view(v)], w)...)
 	}
 
 	items = append(items, item{}, heading("A file"))
-	items = append(items, keyRows(previewKeys)...)
+	items = append(items, keyRows(previewKeys, w)...)
 
 	return newMenu("Keys", -1, 0, items...)
 }

@@ -509,6 +509,12 @@ func (u *usagePage) cols(accounts []proto.Account, w int) usCols {
 		c.nameW = max(c.markX+1, planW)
 	}
 
+	if short := usMeterMin - rest(); short > 0 { // a pool's name gives way first, whole where … would be most of it
+		if c.poolW = max(c.poolW-short, 0); c.poolW < 6 {
+			c.poolW = 0
+		}
+	}
+
 	if short := usMeterMin - rest(); short > 0 { // the names are cut for the meters
 		c.nameW = max(c.nameW-short, 6)
 		c.markX = min(c.markX, c.nameW-1)
@@ -635,13 +641,16 @@ func (u *usagePage) block(m *Model, a proto.Account, c usCols, cw int) []pgRow {
 				name = ""
 			}
 
-			r.left = append(r.left, sg(pad(name, c.poolW, false), plain), sg(pad(l.lim.Window, c.windowW, false)+"  ", dim))
+			r.left = append(r.left, sg(pad(pad(name, c.poolW-2, false), c.poolW, false), plain), sg(pad(l.lim.Window, c.windowW, false), dim), sg(blank(2*b2i(c.meterW > 0)), plain))
 			r.left = append(r.left, limitMeter(c.meterW, l.lim.Percent, l.ticks, plain)...)
 			r.right = []seg{
 				sg(fmt.Sprintf("%6.0f%%", l.lim.Percent), levelStyle(l.lim.Percent, plain)),
 				sg(pad(until(l.lim.Resets, now), usReset, true), dim),
 			}
-			r.tip = tickTip(l)
+
+			if r.tip = tickTip(l); strWidth(l.name()) > max(c.poolW-2, 0) { // the row cut whose limit it is
+				r.tip = strings.TrimSpace(l.name() + "   " + r.tip)
+			}
 
 		case i == len(limits) && a.Note != "":
 			note := a.Note

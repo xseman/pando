@@ -606,3 +606,73 @@ func TestRevisionBackKeepsEdits(t *testing.T) {
 		t.Fatalf("back on a.go: %q, dirty %v; want the unsaved edits", got, m.pv.dirty())
 	}
 }
+
+// TestCloseTabBehind: closing a tab that is not in front leaves what is, a
+// file on either side of it, the session or the empty screen.
+func TestCloseTabBehind(t *testing.T) {
+	open := func() *Model {
+		m := testModelSized(t, 140, 30)
+		drainInputs(m)
+
+		m.focus = onMain
+		for _, f := range []string{"README.md", ".env", "src/deep/x.go"} {
+			fire(m, m.openFile(filepath.Join(m.ws, f), false))
+		}
+
+		return m
+	}
+	middle := func(m *Model, i int) {
+		tabs := m.editorTabs()
+		at := slices.IndexFunc(tabs, func(t frameTab) bool { return t.i == i })
+		click(m, m.stripX()+tabs[at].x+1, m.stripY(), tea.MouseMiddle)
+	}
+	front := func(m *Model) string {
+		if m.edIdx < 0 || m.editors[m.edIdx].path != m.pv.path {
+			return fmt.Sprintf("tab %d of %d over %q", m.edIdx, len(m.editors), m.pv.path)
+		}
+
+		return filepath.Base(m.pv.path)
+	}
+
+	m := open()
+	middle(m, 0)
+
+	if got := front(m); got != "x.go" || len(m.editors) != 2 {
+		t.Fatalf("the first of three closed, the last in front: %s", got)
+	}
+
+	fire(m, m.showEditor(0))
+	middle(m, 1)
+
+	if got := front(m); got != ".env" || len(m.editors) != 1 {
+		t.Fatalf("the last closed, the first in front: %s", got)
+	}
+
+	m = open()
+	middle(m, 2)
+
+	if got := front(m); got != ".env" {
+		t.Fatalf("the one in front closed, its neighbour comes: %s", got)
+	}
+
+	m = open()
+	m.switchSession("s1")
+
+	for _, i := range []int{0, 1, 0} { // the second time the file loaded behind the session
+		middle(m, i)
+
+		if !m.showsSession() {
+			t.Fatalf("a file's tab closed beside the session in front: %d files left, shows %q", len(m.editors), m.pv.path)
+		}
+	}
+
+	m = open()
+	m.showWelcome()
+	middle(m, 0)
+
+	if m.edIdx != -1 || m.pv.kind != "" || len(m.editors) != 2 {
+		t.Fatalf("a tab closed under the empty screen: tab %d, shows %q", m.edIdx, m.pv.path)
+	}
+
+	checkWidths(t, m)
+}

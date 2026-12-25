@@ -94,6 +94,8 @@ func walk(t *testing.T, seed int64, errs bool) string {
 		func() (string, tea.Cmd) { return "cycle", m.cycleTerm(1) },
 		func() (string, tea.Cmd) { return "sidebar", m.toggleSidebar() },
 		func() (string, tea.Cmd) { return "wide", m.toggleTermWide() },
+		func() (string, tea.Cmd) { return "focus", m.cycleFocus() },
+		func() (string, tea.Cmd) { _, c := m.Update(keyMsg("ctrl+1")); return "ctrl+1", c },
 		func() (string, tea.Cmd) {
 			if m.grid.g != nil {
 				return "nogroup", nil
@@ -102,7 +104,7 @@ func walk(t *testing.T, seed int64, errs bool) string {
 			return "close", m.closeGroup()
 		},
 		func() (string, tea.Cmd) {
-			w, h := 120+r.Intn(120), 30+r.Intn(30)
+			w, h := 120+r.Intn(120), 4+r.Intn(56) // under 12 rows the editor and the terminal take turns
 			_, c := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 
 			return fmt.Sprintf("win %dx%d", w, h), c

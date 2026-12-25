@@ -132,3 +132,25 @@ func cellOf(t *testing.T, m *Model, text string) (x, y int) {
 
 	return 0, 0
 }
+
+// TestPromptShowsItsEnd: a prompt opened with more than fits shows where the
+// typing goes, and still does as the window narrows and widens.
+func TestPromptShowsItsEnd(t *testing.T) {
+	m := testModelSized(t, 80, 24)
+	m.modal = newPrompt("Save As", strings.Repeat("folder/", 12)+"main.go", func(*Model, string) tea.Cmd { return nil })
+
+	for _, w := range []int{80, 40, 120} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 24})
+
+		out := checkWidths(t, m)
+		if c := m.View().Cursor; !strings.Contains(out, "/main.go") || c == nil {
+			t.Fatalf("%d wide: no end of the value, cursor %+v:\n%s", w, c, out)
+		}
+	}
+
+	press(m, "home")
+
+	if out := checkWidths(t, m); strings.Contains(out, "/main.go") && !strings.Contains(out, " folder/") {
+		t.Fatalf("home shows the start:\n%s", out)
+	}
+}

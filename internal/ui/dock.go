@@ -11,7 +11,7 @@ import (
 // moreTab is the id of », the tab of the tools a panel has no room for.
 const moreTab = "more"
 
-// menuTab is the id of ≡, the button before the left panel's tabs that opens
+// menuTab is the id of ≡, the button before the first panel's tabs that opens
 // the menus.
 const menuTab = "menu"
 
@@ -127,10 +127,11 @@ func (m *Model) front(v view) {
 // tools are the tabs of the panel with view front in front. A page opens in
 // the main area, so its tab never is.
 func (m *Model) tools(front view) []frameTab {
-	ids := m.docked()[m.sideOf(front)]
+	docked := m.docked()
+	ids := docked[m.sideOf(front)]
 	out := make([]frameTab, 0, len(ids)+2)
 
-	if m.st.Settings.Menu == menuButton && m.sideOf(front) == 0 {
+	if m.st.Settings.Menu == menuButton && (m.sideOf(front) == 0 || len(docked[0]) == 0) {
 		out = append(out, frameTab{id: menuTab, i: -1, name: "≡", tip: "Menu  F10"})
 	}
 
