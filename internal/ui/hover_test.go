@@ -28,7 +28,7 @@ func serverModel(t *testing.T, name, text string) (*Model, string) {
 func deliver(m *Model, cmd tea.Cmd) {
 	for _, msg := range runAll(cmd) {
 		switch msg.(type) {
-		case hoverMsg, sigMsg, hoverTickMsg:
+		case hoverMsg, sigMsg, hoverTickMsg, lspMsg, previewMsg:
 			_, next := m.Update(msg)
 			deliver(m, next)
 		}
@@ -48,6 +48,23 @@ func screenAt(t *testing.T, m *Model, text string) (x, y int) {
 	t.Fatalf("%q is not on screen", text)
 
 	return 0, 0
+}
+
+// TestDefinitionUnsaved goes to a definition in a file whose lines moved since
+// it was saved: the columns asked for and landed on are the editor's, not
+// those of the line the disk has there.
+func TestDefinitionUnsaved(t *testing.T) {
+	m, _ := serverModel(t, "a.go", "package a\n\nfunc B() int {\n\tx := 1\n\treturn x\n}\n")
+	m.pv.cur = pos{0, 0}
+	press(m, "enter", "enter")
+	m.pv.cur = pos{6, 11} // on return's x
+
+	_, cmd := m.Update(keyMsg("f12"))
+	deliver(m, cmd)
+
+	if a, b, ok := m.pv.selection(); !ok || a != (pos{5, 4}) || b != (pos{5, 5}) {
+		t.Fatalf("landed on %v to %v (%v), want the x of x := 1", a, b, ok)
+	}
 }
 
 func onScreen(m *Model, text string) bool {

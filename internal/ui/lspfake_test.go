@@ -6,14 +6,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 // fakeLSPEnv makes the test binary a language server instead (TestMain):
 // a test points [lsp] at os.Args[0] with it set. It answers hover with A's
-// doc, signature help inside A( with A's parameters, and formatting by
-// trimming each line's end and turning leading tabs into spaces when asked.
+// doc, signature help inside A( with A's parameters, a definition with the
+// first place the word asked about stands, and formatting by trimming each
+// line's end and turning leading tabs into spaces when asked.
 // Set to "die" it says why on stderr and exits.
 const fakeLSPEnv = "PANDO_FAKE_LSP"
 
@@ -104,6 +106,26 @@ func fakeLSP() {
 			reply(msg.ID, map[string]any{
 				"signatures":      []any{map[string]any{"label": "A(x int, y int)", "documentation": "A adds them.", "parameters": []any{map[string]any{"label": "x int"}, map[string]any{"label": "y int"}}}},
 				"activeParameter": strings.Count(before[i:], ","),
+			})
+
+		case "textDocument/definition":
+			p := msg.Params.Position
+			from, to := wordRange([]rune(lines[p.Line]), p.Character)
+			word := string([]rune(lines[p.Line])[from:to])
+
+			at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, word) })
+			if word == "" || at < 0 {
+				reply(msg.ID, nil)
+				continue
+			}
+
+			col := strings.Index(lines[at], word)
+			reply(msg.ID, map[string]any{
+				"uri": msg.Params.TextDocument.URI,
+				"range": map[string]any{
+					"start": map[string]any{"line": at, "character": col},
+					"end":   map[string]any{"line": at, "character": col + len(word)},
+				},
 			})
 
 		case "textDocument/formatting":

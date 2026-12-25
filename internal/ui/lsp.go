@@ -397,7 +397,7 @@ func (m *Model) lspGo(refs bool) tea.Cmd {
 	}
 
 	at := p.at()
-	raw := fileLine(p.path, at.line)
+	raw := p.rawLine(at.line)
 	col := lsp.UTF16Col(raw, docCol(raw, at.col))
 	path, root, pool, text := p.path, m.ws, &m.lsps, p.text()
 
@@ -660,6 +660,9 @@ func (m *Model) onLSP(msg lspMsg) tea.Cmd {
 // into the columns the preview shows.
 func (m *Model) openLocation(l lsp.Location) tea.Cmd {
 	raw := fileLine(l.Path, l.Line)
+	if m.pv.kind == pvFile && m.pv.path == l.Path { // the server answered for its unsaved text
+		raw = m.pv.rawLine(l.Line)
+	}
 
 	col, end := displayCol(raw, lsp.RuneCol(raw, l.Col)), 0
 	if l.EndLine == l.Line {
