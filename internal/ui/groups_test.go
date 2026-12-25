@@ -1111,7 +1111,7 @@ func TestBrowserBesideSession(t *testing.T) {
 		t.Fatalf("%d groups, the keyboard in the left %v showing %q, the right shows %q", len(ps), m.cur == ps[0], m.sess, ps[1].g.sess)
 	}
 
-	if slices.ContainsFunc(m.mainSessions(), func(s proto.Session) bool { return s.ID == "b1" }) {
+	if slices.ContainsFunc(m.mainSessions(), func(s *proto.Session) bool { return s.ID == "b1" }) {
 		t.Fatal("the browser is listed in Sessions")
 	}
 

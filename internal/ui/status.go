@@ -211,11 +211,14 @@ func (m *Model) statusLeft() []statusItem {
 	return out
 }
 
+// noted reports the message that came last still over the keys at t.
+func (m *Model) noted(t time.Time) bool { return m.msg != "" && t.Sub(m.msgAt) < 5*time.Second }
+
 // statusNote is what stands over the keys for a while: the message that just
 // came, an error's opening the whole of it, a commit or a push still running,
 // the problem under the cursor; nil for none.
 func (m *Model) statusNote() ([]seg, func(m *Model) tea.Cmd) {
-	if m.msg != "" && time.Since(m.msgAt) < 5*time.Second {
+	if m.noted(time.Now()) {
 		if m.msgErr {
 			return []seg{sg(m.msg, fg(pal.errc))}, (*Model).showFailure
 		}

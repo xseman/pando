@@ -102,11 +102,20 @@ func TestPanelTabs(t *testing.T) {
 	checkWidths(t, m)
 }
 
+// agentsOnly are m's sessions with its shells gone.
+func agentsOnly(m *Model) (out []proto.Session) {
+	for _, s := range m.mainSessions() {
+		out = append(out, *s)
+	}
+
+	return out
+}
+
 // The last shell gone shuts the panel on the Terminal, not on another tab.
 func TestPanelStaysForItsLists(t *testing.T) {
 	m := panelModel(t)
 	m.ptab = ptProblems
-	m.Update(sessionsMsg(m.mainSessions()))
+	m.Update(sessionsMsg(agentsOnly(m)))
 
 	if !m.termOpen() {
 		t.Fatal("the last shell gone shuts the panel on the Problems tab")
@@ -211,7 +220,7 @@ func TestNewShellTakesNoKeyboard(t *testing.T) {
 		t.Fatalf("New Terminal over the Problems: focus %d, tab %d", m.focus, m.ptab)
 	}
 
-	m.sessions = m.mainSessions()
+	m.sessions = agentsOnly(m)
 	m.tv.id = ""
 	m.setTermOpen(false)
 	runAll(m.key(keyMsg("ctrl+shift+`")))

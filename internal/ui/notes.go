@@ -327,7 +327,7 @@ func (p *preview) writeNote(m *Model) tea.Cmd {
 // One it ended in is at a shell's prompt, which would run them.
 func (m *Model) noteTakers(ws string) []proto.Session {
 	return slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool {
-		return s.Workspace != ws || s.Agent == termAgent || s.Status == "exited" || !m.runsAgent(s)
+		return s.Workspace != ws || s.Agent == termAgent || s.Status == "exited" || !m.runsAgent(&s)
 	})
 }
 

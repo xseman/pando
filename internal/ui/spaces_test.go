@@ -745,8 +745,8 @@ func TestSessionsFilter(t *testing.T) {
 		{"nike.idp", "nike_idp", true},
 		{"nike-idp", "nikeidp", true},
 		{"nikeidp", "nike idp", false},
-		{"claude", searchText(agRow{kind: agSession, s: proto.Session{SessionSpec: proto.SessionSpec{Agent: "claude"}, Program: "claude"}}), false},
-		{"shell", searchText(agRow{kind: agSession, s: proto.Session{SessionSpec: proto.SessionSpec{Agent: "shell"}, Title: "Pyenv"}}), false},
+		{"claude", searchText(agRow{kind: agSession, s: &proto.Session{SessionSpec: proto.SessionSpec{Agent: "claude"}, Program: "claude"}}), false},
+		{"shell", searchText(agRow{kind: agSession, s: &proto.Session{SessionSpec: proto.SessionSpec{Agent: "shell"}, Title: "Pyenv"}}), false},
 		{"more", searchText(agRow{kind: agMore, count: 2}), false},
 		{"master", searchText(agRow{kind: agProject, project: "/w/p", ws: proto.Workspace{Path: "/w/p", Branch: "master", Main: true}}), true},
 	} {

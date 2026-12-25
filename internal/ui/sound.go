@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"slices"
 	"sync"
 	"time"
 
@@ -58,17 +57,19 @@ const soundGap = time.Second // one cue per second, a batch of finishes is one s
 func (m *Model) soundFor(next []proto.Session) string {
 	cue := ""
 
-	for _, s := range next {
+	for i := range next {
+		s := &next[i]
 		if s.ID == m.sess {
 			continue
 		}
 
-		i := slices.IndexFunc(m.sessions, func(o proto.Session) bool { return o.ID == s.ID })
-		if i < 0 {
-			continue
+		if i >= len(m.sessions) || m.sessions[i].ID != s.ID { // where it was, mostly
+			if i = sessionAt(m.sessions, s.ID); i < 0 {
+				continue
+			}
 		}
 
-		old := m.sessions[i]
+		old := &m.sessions[i]
 		switch {
 		case s.Status == "blocked" && old.Status != "blocked":
 			return "request"

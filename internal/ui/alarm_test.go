@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -113,5 +114,95 @@ func TestSpinner(t *testing.T) {
 
 	if m.spinWake {
 		t.Fatal("the ticker stops with the work")
+	}
+}
+
+// TestSpinnerUnseen: with no ⠴ on screen a spinMsg gives the last frame again
+// and sends no other, till a message comes that may bring one back.
+func TestSpinnerUnseen(t *testing.T) {
+	m := sessionsModel(t, 3)
+	tabs := m.sessTabs
+	turn := func() string {
+		m.Update(spinMsg{})
+
+		return m.View().Content
+	}
+
+	shown := m.View().Content
+	if turn() == shown || !m.spinWake {
+		t.Fatalf("a ⠴ on screen turns on: ticker %v", m.spinWake)
+	}
+
+	m.side, m.sessTabs = viewFiles, nil
+	m.Update(tickMsg{})
+
+	hidden := m.View().Content
+	_ = turn() // the frame before it had one
+
+	if turn() != hidden || m.spinWake {
+		t.Fatalf("nothing turns, and the ticker rests: ticker %v", m.spinWake)
+	}
+
+	m.side, m.sessTabs = viewAgents, tabs
+	m.Update(tickMsg{})
+
+	shown = m.View().Content
+	if !m.spinWake || turn() == shown || !m.spinWake {
+		t.Fatalf("back on screen, it turns: ticker %v", m.spinWake)
+	}
+}
+
+// TestTurnedNothingOwedFrame: a spinMsg and a blinkMsg with nothing to turn
+// give the last frame again, but not one that a message before them, not
+// drawn yet, has changed.
+func TestTurnedNothingOwedFrame(t *testing.T) {
+	for _, idle := range []tea.Msg{spinMsg{}, blinkMsg{}} {
+		m := testModel(t)
+		m.flash("copied preview", false)
+
+		if !strings.Contains(m.View().Content, "copied preview") {
+			t.Fatal("the note is not shown")
+		}
+
+		m.msgAt = time.Time{} // long expired
+		m.Update(tickMsg{})
+		m.Update(idle)
+
+		if strings.Contains(m.View().Content, "copied preview") {
+			t.Fatalf("%T hides that the note expired", idle)
+		}
+	}
+}
+
+// TestTurnedNothingByTheClock: what only time changes, a note's end and the
+// projects that settle once the pointer rests, is drawn by the next spinMsg
+// or blinkMsg, with nothing to turn too.
+func TestTurnedNothingByTheClock(t *testing.T) {
+	for _, idle := range []tea.Msg{spinMsg{}, blinkMsg{}} {
+		m := testModel(t)
+		m.flash("copied preview", false)
+		m.View()
+
+		m.msgAt, m.drawnAt = m.msgAt.Add(-time.Minute), m.drawnAt.Add(-time.Minute)
+		m.Update(idle)
+
+		if strings.Contains(m.View().Content, "copied preview") {
+			t.Fatalf("%T: the note stays past its time", idle)
+		}
+
+		m.ag.kept = map[string]bool{} // held, and nothing holds it now
+		m.focus = onMain
+		m.Update(idle)
+
+		if m.still {
+			t.Fatalf("%T: the list settled, the frame did not", idle)
+		}
+
+		m.View()
+		m.Update(idle)
+
+		if !m.still {
+			t.Fatalf("%T: nothing changed, yet the frame is drawn again", idle)
+		}
 	}
 }

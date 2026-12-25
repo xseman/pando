@@ -234,7 +234,7 @@ func TestModulesOldDaemon(t *testing.T) {
 // only the way to the page goes.
 func TestMachineDetailsOff(t *testing.T) {
 	m := machinesModel(t)
-	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.s.ID == "box:r1" })
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "box:r1" })
 	details := func() bool {
 		return slices.ContainsFunc(m.ag.items(m), func(it item) bool { return it.label == "Machine Details" })
 	}

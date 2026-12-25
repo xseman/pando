@@ -764,8 +764,8 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 
 	narrowed, q := len(states)+len(agents) > 0, strings.Join(words, " ")
 
-	sessions := slices.DeleteFunc(sorted(m.mainSessions()), func(s proto.Session) bool {
-		is := " " + sessionState(s) + ifElse(s.Shell, " shell", "") // "@run" is "@running"
+	drop := func(s *proto.Session) bool {
+		is := " " + sessionState(*s) + ifElse(s.Shell, " shell", "") // "@run" is "@running"
 		for _, w := range states {
 			if !strings.Contains(is, " "+w) {
 				return true
@@ -779,9 +779,9 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 		}
 
 		return false
-	})
+	}
 
-	rows := m.ag.treeRows(m, sessions, q, true)
+	rows := m.ag.treeRows(m, drop, q, true)
 	if q != "" {
 		rows = matching(q, rows)
 	}
@@ -791,7 +791,7 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 		rows = withSessions(rows)
 	}
 
-	every := map[string][]proto.Session{} // a project's glyph is its most urgent session's, listed or not
+	every := map[string][]*proto.Session{} // a project's glyph is its most urgent session's, listed or not
 	for _, s := range m.mainSessions() {
 		every[m.projectOf(s.Workspace)] = append(every[m.projectOf(s.Workspace)], s)
 	}
@@ -882,10 +882,10 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 			it.run = func(m *Model) tea.Cmd { return m.enterWorkspace(path) }
 
 		case agSession:
-			glyph, c := sessionGlyph(r.s)
-			name := sessionName(r.s)
+			glyph, c := sessionGlyph(*r.s)
+			name := sessionName(*r.s)
 			it.segs = append([]seg{sg("    ", plain), sg(glyph, fg(c))}, markRuns(name, wordRuns(q, name), plain)...)
-			it.right = []seg{qoStatus(r.s, c, now)}
+			it.right = []seg{qoStatus(*r.s, c, now)}
 			it.sess = true
 
 			if lead < 0 && (q != "" || narrowed || r.s.ID == m.sess) { // browsing, the one on screen

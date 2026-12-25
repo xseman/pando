@@ -112,6 +112,7 @@ type Model struct {
 	shape     string // the mouse pointer's, as last set
 	st        proto.State
 	wss       []proto.Workspace
+	wsAt      map[string]int // by path, where in wss a worktree was found last (workspaceAt)
 	sessions  []proto.Session
 	profileOn map[string]string // per session ID, the profile its row and title name (profileOf); nil since state or sessions last came
 	ws, sess  string
@@ -145,6 +146,9 @@ type Model struct {
 	blinking    bool              // its ticker runs
 	spinWake    bool              // a spinMsg is on its way
 	spun        int               // the frame of spinFrames every spinner shows
+	spins       bool              // a spinner was drawn since the last spinMsg
+	pulsed      bool              // a pulsing tint was drawn since the last blinkMsg
+	turned      bool              // the last spinMsg or blinkMsg had one of them to turn
 	waking      map[string]bool   // sessions a session.wake is on its way for
 	carrying    map[string]string // sessions session.host moves now: the machine each goes to
 	events      <-chan proto.Event
@@ -211,6 +215,7 @@ type Model struct {
 	drawnAt   time.Time           // when View drew it
 	base      *base               // the frame under a drag's overlays (baseKey)
 	still     bool                // the last message changed nothing on screen (stillEvent), or a motion waits for the next frame
+	owed      bool                // a message since the last View changed what is on screen
 	redrawDue bool                // a redrawMsg is on its way for the motion View skipped
 	index     struct {            // workspace file list for quick open and the Files filter
 		ws    string
@@ -1026,7 +1031,11 @@ func (m *Model) hoverRow(v view) int {
 		return -1
 	}
 
-	if _, ok := m.listBar(v, y); ok && m.mouseX == rc.x+rc.w-1 { // the scrollbar is not the row
+	if m.mouseX < rc.x+rc.w-1 { // asked first: whether there is a bar takes the whole list
+		return y
+	}
+
+	if _, ok := m.listBar(v, y); ok { // the scrollbar is not the row
 		return -1
 	}
 
@@ -1229,7 +1238,7 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 	}
 
 	end := []item{{label: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.hideSession() }}}
-	if !m.harness(*s) {
+	if !m.harness(s) {
 		end = []item{{label: "Close", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(id), m.hideSession()) }}}
 	}
 
@@ -1526,23 +1535,51 @@ func (m *Model) switchSession(id string) tea.Cmd {
 }
 
 func (m *Model) session(id string) *proto.Session {
-	for i := range m.sessions {
-		if m.sessions[i].ID == id {
-			return &m.sessions[i]
-		}
+	if i := sessionAt(m.sessions, id); i >= 0 {
+		return &m.sessions[i]
 	}
 
 	return nil
 }
 
-func (m *Model) workspace(path string) *proto.Workspace {
-	for i := range m.wss {
-		if m.wss[i].Path == path {
-			return &m.wss[i]
+// sessionAt is the place of session id in ss, -1 for none.
+func sessionAt(ss []proto.Session, id string) int {
+	for i := range ss { // in place: IndexFunc copies half a kilobyte for each
+		if ss[i].ID == id {
+			return i
 		}
 	}
 
+	return -1
+}
+
+func (m *Model) workspace(path string) *proto.Workspace {
+	if i := m.workspaceAt(path); i >= 0 {
+		return &m.wss[i]
+	}
+
 	return nil
+}
+
+// workspaceAt is the place of worktree path in wss, -1 for none. Where it was
+// found last is looked at first: Sessions asks for each of its own.
+func (m *Model) workspaceAt(path string) int {
+	if i, ok := m.wsAt[path]; ok && i < len(m.wss) && m.wss[i].Path == path {
+		return i
+	}
+
+	i := slices.IndexFunc(m.wss, func(w proto.Workspace) bool { return w.Path == path })
+	if i < 0 {
+		return -1
+	}
+
+	if m.wsAt == nil || len(m.wsAt) > len(m.wss) { // worktrees gone since are in it
+		m.wsAt = make(map[string]int, len(m.wss))
+	}
+
+	m.wsAt[path] = i
+
+	return i
 }
 
 // showsPreview reports whether the main area draws the preview.
@@ -1585,26 +1622,38 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.visit = nil
 	}
 
-	m.ag.hold(m)
+	settled := m.ag.hold(m)
 
 	m.noteDiags()
 	m.noteOpened()
 
-	m.still = stillEvent(msg)
-
 	_, motion := msg.(tea.MouseMotionMsg)
 	_, redraw := msg.(redrawMsg)
+	_, spin := msg.(spinMsg)
+	_, blink := msg.(blinkMsg)
+	stale := settled || m.noted(m.drawnAt) && !m.noted(time.Now()) // by the clock alone, no message says so
+	unseen := (spin || blink) && !m.turned && !stale               // it turned nothing on screen
+	still := stillEvent(msg) || unseen
+	m.still, m.owed = still && !m.owed, m.owed || !still
+
+	if !motion && !redraw && !spin && !blink { // none of these changes what Sessions lists
+		m.ag.laid = nil
+	}
 
 	keep := motion || redraw // what lies under a drag changes with anything but its motion
 	if m.base != nil && m.base.key.md != nil {
 		keep = keep || forBox(msg) // under a modal, with anything it does not take
 	}
 
-	if !keep {
+	if !keep && !unseen {
 		m.base = nil
 	}
 
-	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.placeImages(), m.spinLater(), m.motionFrame(msg))
+	if !spin || m.turned { // else the next message may bring a spinner on screen
+		cmd = tea.Batch(cmd, m.spinLater())
+	}
+
+	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.placeImages(), m.motionFrame(msg))
 }
 
 // forBox reports a message only the modal's box draws: a key, the pointer
@@ -1629,7 +1678,7 @@ func (m *Model) noteOpened() {
 	m.opened = slices.Insert(slices.DeleteFunc(m.opened, func(id string) bool { return id == m.sess }), 0, m.sess)
 
 	if s := m.session(m.sess); s != nil {
-		m.ag.follow(m, &agRow{kind: agSession, project: m.projectOf(s.Workspace), s: *s})
+		m.ag.follow(m, &agRow{kind: agSession, project: m.projectOf(s.Workspace), s: s})
 		m.ag.snap(m)
 	}
 }
@@ -1712,6 +1761,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case blinkMsg:
+		m.turned, m.pulsed = m.pulsed || m.tiled(), false // a group's frame pulses too
+
 		if !m.wantsBlink() {
 			m.blinking, m.blinkOn = false, false
 			return m, nil
@@ -1723,6 +1774,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case spinMsg: // Update's spinLater sends the next
 		m.spinWake, m.spun = false, (m.spun+1)%len(spinFrames)
+		m.turned, m.spins = m.spins, false
+
 		return m, nil
 
 	case redrawMsg:
@@ -1861,9 +1914,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sessionsMsg:
 		var next string
 
-		alive := func(id string) bool {
-			return slices.ContainsFunc(msg, func(s proto.Session) bool { return s.ID == id })
-		}
+		alive := func(id string) bool { return sessionAt(msg, id) >= 0 }
 
 		for _, p := range m.grid.leaves() {
 			if p != m.cur {
@@ -3082,7 +3133,11 @@ func (m *Model) sideMouse(v view, msg tea.MouseMsg) tea.Cmd {
 		m.scm.input.Blur()
 	}
 
-	if b, ok := m.listBar(v, y); ok && x == rc.w-1 { // the wheel over it scrolls the list, below
+	if x < rc.w-1 {
+		return m.viewMouse(v, msg, x, y)
+	}
+
+	if b, ok := m.listBar(v, y); ok { // the wheel over it scrolls the list, below
 		m.overBar = barPoint{b.id, b.row}
 
 		switch {
@@ -3220,6 +3275,8 @@ const minFrameW, minFrameH = 4, 3
 func (m *Model) View() tea.View {
 	m.frameN, m.drawing = m.frameN+1, true
 	defer func() { m.drawing = false }()
+
+	m.owed = false
 
 	if m.still && m.drawn != nil {
 		return *m.drawn

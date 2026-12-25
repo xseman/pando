@@ -103,8 +103,8 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a move to a host out of reach: %q", labels)
 	}
 
-	if tag := segsText(m.hostTag("box:/srv/tool")); tag != " box offline" {
-		t.Fatalf("a host out of reach is tagged %q", tag)
+	if l := strings.Split(checkWidths(t, m), "\n")[lineOf("tool")]; !strings.Contains(l, "tool box offline") {
+		t.Fatalf("a host out of reach is tagged %q", l)
 	}
 }
 
@@ -992,6 +992,32 @@ func TestMachinesUnderProject(t *testing.T) {
 	checkWidths(t, m)
 }
 
+// TestCloseRowWithoutSession: a project's row and a worktree's hold no
+// session, and closing one from Sessions asks and goes on.
+func TestCloseRowWithoutSession(t *testing.T) {
+	for _, kind := range []int{agProject, agMachine, agWorkspace} {
+		m := machinesModel(t)
+		m.focus = onSide
+		m.side = viewAgents
+		m.wss = append(m.wss, proto.Workspace{Path: m.ws + "-wt", Project: m.ws, Branch: "feat"})
+		m.sessions[0].Workspace = m.ws + "-wt"
+
+		rows := m.ag.rows(m)
+		m.ag.l.sel = slices.IndexFunc(rows, func(r agRow) bool { return r.kind == kind })
+		press(m, "x")
+
+		if m.modal == nil {
+			t.Fatalf("row kind %d: closing it asks nothing", kind)
+		}
+
+		press(m, "enter")
+
+		if m.modal != nil {
+			t.Fatalf("row kind %d: the dialog stays", kind)
+		}
+	}
+}
+
 // TestMachinesFiltered: the filter keeps the machine of what it finds, and
 // only that one.
 func TestMachinesFiltered(t *testing.T) {
@@ -1000,7 +1026,7 @@ func TestMachinesFiltered(t *testing.T) {
 	m.sessions[1].Name = "remote-one"
 
 	var got []string
-	for _, r := range matching("remote", m.ag.treeRows(m, m.mainSessions(), "remote", false)) {
+	for _, r := range matching("remote", m.ag.treeRows(m, nil, "remote", false)) {
 		got = append(got, agLabel(r))
 	}
 

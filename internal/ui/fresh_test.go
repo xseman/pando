@@ -38,11 +38,12 @@ func dropped[T any](p *T) func() {
 // the package, and returns what puts it back, last first.
 func dropCaches(m *Model) []func() {
 	back := []func(){
-		dropped(&m.still), dropped(&m.drawn), dropped(&m.drawnAt), dropped(&m.base), dropped(&m.tabsAt),
+		dropped(&m.still), dropped(&m.owed), dropped(&m.drawn), dropped(&m.drawnAt), dropped(&m.base), dropped(&m.tabsAt),
 		dropped(&m.fits), dropped(&m.cuts), dropped(&m.ex.rows),
 		dropped(&m.bars), dropped(&m.joined), dropped(&m.carets), dropped(&m.around), dropped(&m.status), dropped(&m.hairs),
 		dropped(&m.dims), dropped(&m.halves),
 		dropped(&m.segBuf), dropped(&m.wires), dropped(&m.profileOn),
+		dropped(&m.ag.laid), dropped(&m.ag.drawn), dropped(&m.wsAt),
 	}
 
 	noteRaw, noteList := m.noteRaw, m.noteList

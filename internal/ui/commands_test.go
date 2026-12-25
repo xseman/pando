@@ -1643,7 +1643,7 @@ func TestTerminalPanel(t *testing.T) {
 		t.Fatalf("reopened: open=%v id=%q", m.termOpen(), m.tv.id)
 	}
 
-	m.Update(sessionsMsg(m.mainSessions()))
+	m.Update(sessionsMsg(agentsOnly(m)))
 
 	if m.termOpen() || m.termRows() != 0 {
 		t.Fatal("the last terminal tab closing shuts the panel")
@@ -3502,7 +3502,7 @@ func TestSpacesSchedules(t *testing.T) {
 	}
 
 	idle := proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "idle"}
-	if g, _ := groupGlyph([]proto.Session{idle, s1}); g != "∞ " {
+	if g, _ := groupGlyph([]*proto.Session{&idle, &s1}); g != "∞ " {
 		t.Fatalf("its project's symbol beside an idle one: %q", g)
 	}
 
@@ -3699,14 +3699,14 @@ func TestSpacesLimit(t *testing.T) {
 		t.Fatalf("a question first, then the limit: %v", q)
 	}
 
-	if g, _ := groupGlyph([]proto.Session{s1, blocked}); g != "× " {
+	if g, _ := groupGlyph([]*proto.Session{&s1, &blocked}); g != "× " {
 		t.Fatalf("a question outranks a limit in its project's symbol: %q", g)
 	}
 
 	done := blocked
 	done.Status, done.Attention = "idle", true
 
-	if g, _ := groupGlyph([]proto.Session{done, s1}); g != "⊘ " {
+	if g, _ := groupGlyph([]*proto.Session{&done, &s1}); g != "⊘ " {
 		t.Fatalf("a limit outranks a finished session: %q", g)
 	}
 

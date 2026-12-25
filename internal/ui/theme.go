@@ -210,14 +210,14 @@ func parseColor(s string) (ink, bool) {
 	return 0, false
 }
 
-// lookGen counts the looks applied: what was drawn in an older one is
-// drawn again.
+// lookGen counts the looks applied that differ from the one before: what was
+// drawn in an older one is drawn again.
 var lookGen int
 
 // applyLook selects the palette, applies the config's [colors] overrides
 // (invalid ones are skipped; pando doctor lists the keys) and the icon set.
 func applyLook(theme string, dark bool, icons string, colors map[string]string) {
-	lookGen++
+	was, wasDark, wasNerd := pal, lookDark, iconsNerd
 
 	switch {
 	case theme == "terminal":
@@ -238,6 +238,10 @@ func applyLook(theme string, dark bool, icons string, colors map[string]string) 
 	iconsNerd = icons == "nerd"
 	accent = plain.Foreground(pal.headerAccent).Bold(true)
 	dim = fg(pal.descFg)
+
+	if pal != was || lookDark != wasDark || iconsNerd != wasNerd { // each state event applies it again
+		lookGen++
+	}
 }
 
 func fg(c ink) style { return plain.Foreground(c) }

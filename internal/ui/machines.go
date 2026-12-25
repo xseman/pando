@@ -20,7 +20,7 @@ import (
 type machine struct {
 	host string // "" for this machine
 	h    proto.Host
-	ss   []proto.Session
+	ss   []*proto.Session
 }
 
 // machines are this machine, then the hosts in their order, each with the
@@ -544,7 +544,7 @@ func (mp *machinesPage) rows(m *Model, w int) []pgRow {
 }
 
 // machineProjects are mc's projects, the busy ones first.
-func (m *Model) machineProjects(mc machine, by map[string][]proto.Session) []string {
+func (m *Model) machineProjects(mc machine, by map[string][]*proto.Session) []string {
 	var projects []string
 
 	if mc.host == "" {
@@ -564,13 +564,13 @@ func (m *Model) machineProjects(mc machine, by map[string][]proto.Session) []str
 
 // sessionsByProject are the sessions as Sessions lists them, by the project
 // of their worktree: one pass, as Machines redraws on each mouse motion.
-func (m *Model) sessionsByProject() map[string][]proto.Session {
+func (m *Model) sessionsByProject() map[string][]*proto.Session {
 	project := make(map[string]string, len(m.wss))
 	for _, w := range m.wss {
 		project[w.Path] = w.Project
 	}
 
-	by := map[string][]proto.Session{}
+	by := map[string][]*proto.Session{}
 
 	for _, s := range sorted(m.mainSessions()) {
 		if p, ok := project[s.Workspace]; ok {
@@ -586,8 +586,7 @@ func (m *Model) sessionsByProject() map[string][]proto.Session {
 func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 	by := m.sessionsByProject()
 	projects := m.machineProjects(mc, by)
-
-	var rows []pgRow
+	rows := make([]pgRow, 0, 2*len(projects)+len(mc.ss)+2)
 
 	for _, p := range projects {
 		path := p
@@ -613,16 +612,21 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 		})
 
 		for _, s := range ss {
-			g, c := m.stateGlyph(s)
+			g, c := m.stateGlyph(*s)
 			word := m.sessionWord(s)
 
-			if tint, _ := sessionTint(s); tint != 0 {
+			if tint, _ := sessionTint(*s); tint != 0 {
 				word.st = fg(c)
+			}
+
+			name := sessionName(*s)
+			if room := max(w-24, 10); strWidth(name) > room { // every session's, listed or not: few are cut
+				name = ansi.Truncate(name, room, "…")
 			}
 
 			rows = append(rows, pgRow{
 				key:   "s:" + s.ID,
-				left:  []seg{sg(pgMargin+"  ", plain), sg(g, fg(c)), sg(ansi.Truncate(sessionName(s), max(w-24, 10), "…"), ifElse(dozing(s), dim, plain))},
+				left:  []seg{sg(pgMargin+"  ", plain), sg(g, fg(c)), sg(name, ifElse(dozing(s), dim, plain))},
 				right: []seg{word, sg(" ", plain)},
 				act:   func(m *Model) tea.Cmd { return m.switchSession(s.ID) },
 			})
