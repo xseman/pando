@@ -143,11 +143,7 @@ func renderPatch(patch git.Patch, limit int, dark bool) diffBlock {
 		b.adds, b.dels = b.adds+b2i(l.kind == 'a'), b.dels+b2i(l.kind == 'd')
 	}
 
-	if len(lines) > limit+1 {
-		lines = append(lines[:limit+1:limit+1], diffLine{lineMeta{kind: 'p'}, fmt.Sprintf("[%d more lines]", len(lines)-limit-1)})
-	}
-
-	b.rows.lines, b.rows.plain, b.rows.meta, b.numW = renderDiff(lines, "", dark)
+	b.rows.lines, b.rows.plain, b.rows.meta, b.numW = renderDiff(cutLines(lines, limit+1), "", dark)
 
 	return b
 }

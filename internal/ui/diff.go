@@ -109,6 +109,16 @@ func parseDiff(raw, path string) []diffLine {
 	return out
 }
 
+// cutLines are the first n of a diff's rows, a last one saying how many are
+// left out.
+func cutLines(lines []diffLine, n int) []diffLine {
+	if len(lines) <= n {
+		return lines
+	}
+
+	return append(lines[:n:n], diffLine{lineMeta{kind: 'p'}, fmt.Sprintf("[%d more lines]", len(lines)-n)})
+}
+
 // wordRanges pairs each run of deletions with the additions right after it
 // and returns, per row, the rune range that differs (common prefix and suffix
 // excluded). Lines that share nothing get no range.

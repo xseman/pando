@@ -134,6 +134,7 @@ type preview struct {
 	open  []gapLines
 	gaps  map[int]shownRow
 	fixed bool
+	cutOf int // the changes git has in a diff shown cut short, 0 for one shown whole
 	// files are those of a diff that spans several, in its order; blocks, what
 	// Current changes was rendered from, and busy, one of its loads under way.
 	files  []diffFile
@@ -234,6 +235,7 @@ type previewMsg struct {
 	repo         string
 	revs         []git.Revision
 	flipped      bool // a diff's changes moved to or from the index: the tab follows them
+	cutOf        int  // the changes git has in a diff cut short
 	fixed        bool // too long to unfold, or a merge's combined diff: git's three lines of context
 	files        []diffFile
 	blocks       []diffBlock
@@ -295,7 +297,7 @@ func (p *preview) label(ws string) (name, context string) {
 			kind = "merge conflict, against ours"
 		}
 
-		if n := len(changes(p.meta)); n > 0 {
+		if n := cmp.Or(p.cutOf, len(changes(p.meta))); n > 0 {
 			kind += "  " + plural(n, "change")
 		}
 
@@ -1323,6 +1325,9 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again
 			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, raw, dark)
+			if cp.kind == pvDiff && len(msg.meta) > maxPreviewLines {
+				msg.cutOf = changesIn(raw, cp.path)
+			}
 
 			if cp.kind == pvFile {
 				msg.ind = fileIndent(cp.path, raw)
@@ -1498,12 +1503,7 @@ func (p *preview) fetch(full bool) (string, error) {
 func render(kind, path, raw string, dark bool) (styled, plainLines []string, meta []lineMeta, numW int) {
 	raw = expandTabs(strings.ReplaceAll(raw, "\r", ""))
 	if kind != pvFile {
-		lines := parseDiff(raw, path)
-		if n := ifElse(kind == pvShow, maxDiffRows, maxPreviewLines); len(lines) > n {
-			lines = lines[:n]
-		}
-
-		return renderDiff(lines, path, dark)
+		return renderDiff(cutLines(parseDiff(raw, path), ifElse(kind == pvShow, maxDiffRows, maxPreviewLines)), path, dark)
 	}
 
 	plainLines = strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
@@ -1606,6 +1606,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 
 	opened := !p.ready && p.cur == (pos{}) && p.top == 0 // not a reload, nor a tab coming back to where it was
 	p.raw, p.lines, p.meta, p.numW, p.ready, p.vis = msg.raw, msg.lines, msg.meta, msg.numW, true, nil
+	p.cutOf = msg.cutOf
 
 	p.plain = make([][]rune, len(msg.plain))
 	for i, l := range msg.plain {

@@ -213,7 +213,9 @@ inline                                side by side (diff_view = "split")
   every gap again.
 - A diff over `maxPreviewLines` or a merge's combined diff (`foldable`) is
   `fixed`: fetched with git's three lines, its gaps git's own. `y`
-  with no selection copies the patch as fetched, full context included.
+  with no selection copies the patch as fetched, full context included. More
+  rows than that are cut (`cutLines`), a last one saying how many are left out;
+  the title counts every change git has (`cutOf`).
 - `changes` are the runs of `a` and `d` rows, a deletion and its additions
   one change. `]` `[` (`gotoChange`) and a click on a scrollbar mark
   (`markAt`; again on the same cell, its next change) put the cursor on a

@@ -29,6 +29,19 @@ func changes(meta []lineMeta) [][2]int {
 	return out
 }
 
+// changesIn counts the changes of a diff as git gives it, those past the rows
+// a view shows too.
+func changesIn(raw, path string) int {
+	lines := parseDiff(raw, path)
+
+	meta := make([]lineMeta, len(lines))
+	for i := range lines {
+		meta[i] = lines[i].lineMeta
+	}
+
+	return len(changes(meta))
+}
+
 func changed(kind byte) bool { return kind == 'a' || kind == 'd' }
 
 // stepTo is the first of starts after line c (d 1) or the last before it
