@@ -1292,8 +1292,13 @@ func workspaces(projects []string, order map[string][]string) []proto.Workspace 
 
 	git.Each(len(projects), func(at int) {
 		p := projects[at]
+		origins := make(chan string, 1) // read beside the worktrees: it takes git half as long again
+
+		go func() { origins <- git.Origin(p) }()
 
 		wts, err := git.Worktrees(p)
+		origin := <-origins
+
 		if err != nil || len(wts) == 0 {
 			each[at] = []proto.Workspace{{Path: p, Project: p, Main: true}}
 			return
@@ -1311,7 +1316,7 @@ func workspaces(projects []string, order map[string][]string) []proto.Workspace 
 
 		var ws []proto.Workspace
 		for i, w := range wts {
-			ws = append(ws, proto.Workspace{Path: w.Path, Project: p, Branch: w.Branch, Main: i == 0, Parent: paths[forks[w.Branch]]})
+			ws = append(ws, proto.Workspace{Path: w.Path, Project: p, Branch: w.Branch, Main: i == 0, Parent: paths[forks[w.Branch]], Origin: origin})
 		}
 
 		rank := func(w proto.Workspace) int {

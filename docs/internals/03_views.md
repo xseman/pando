@@ -215,9 +215,14 @@ Nothing sorts itself: a session that starts, waits, ends or is used moves no row
   not. Sessions are not pinned on their own.
 - **A folded project** on top stays in its place (`spaces_folded`). Only a
   switch into it opens it, and a pinned one stays shut then too.
-- **A host's projects** come after this machine's, on top and under the caption
-  alike, with the host's name and `offline` while it is not reached (`hostTag`).
-  They do not move by hand.
+- **A project on several machines** (`leads`) is one heading where the first of
+  them lists, over a row per machine (`agMachine`), this one first. It is on top
+  with any of them; its pin and fold go for all, and each machine's row folds on
+  its own (`machineKey`). The same project is one with the same `origin`, or
+  with the same place under the home directory where either has none.
+- **A host's other projects** come after this machine's, on top and under the
+  caption alike, with the host's name and `offline` while it is not reached
+  (`hostTag`). They do not move by hand.
 
 The list is calm while it is in use:
 

@@ -430,8 +430,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
 - **Config there:** the `ping` names the host's home and its agents' config
   variables (`configEnv`). A move finds the agent's config there by them, else
   under that home.
-- **Worktrees** list under the host's own projects, even one at the same place
-  as a project here: only a move or a copy ties the two.
+- **Worktrees** come under the host's own projects. Each carries its project's
+  `origin` (`git.Origin`), by which Sessions puts the machines of one project
+  together.
 - **Files:** a host's Files and editor go through `fs.*` (`files.go`).
   `fs.write` refuses a file written since it was read (`proto.ErrChanged`).
   Dropped files go in one tar stream over ssh instead.

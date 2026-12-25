@@ -22,6 +22,7 @@ import (
 
 const (
 	agProject = iota
+	agMachine // one of the machines a project is on, under its heading: folds, and holds what the project has there
 	agEmpty   // a project's worktrees no session runs in, in one row: it opens on them
 	agWorkspace
 	agSession
@@ -44,7 +45,8 @@ type agRow struct {
 	s       proto.Session
 	bare    bool // a project with no session: one row under agMore, dimmed, no fold
 	tail    bool // a row under agMore: a tight list, no rule between its projects
-	closed  bool // a project heading that lists nothing under it, an agEmpty or agMore row shut
+	many    bool // a project on several machines (leads): its heading, over an agMachine row for each
+	closed  bool // a project heading or agMachine row that lists nothing under it, an agEmpty or agMore row shut
 	count   int  // agEmpty, agMore: how many worktrees or projects it stands for
 	sub     proto.Subagent
 	job     bool   // agSub: a recurring job the session's agent set up, not a subagent
@@ -152,14 +154,16 @@ func (r agRow) inert() bool { return r.kind == agGap || r.kind == agSub }
 // they sit under. A project that matches brings all it holds.
 func matching(q string, out []agRow) []agRow {
 	keep := make([]bool, len(out))
-	project, ws, whole := -1, -1, false
+	project, machine, ws, whole := -1, -1, -1, false
 
 	for i, r := range out {
 		switch r.kind {
 		case agProject:
-			project, ws, whole = i, -1, false
+			project, machine, ws, whole = i, -1, -1, false
+		case agMachine: // the one before it may have matched alone
+			machine, ws, whole = i, -1, hits(q, searchText(out[project]))
 		case agMore:
-			project, ws, whole = -1, -1, false
+			project, machine, ws, whole = -1, -1, -1, false
 		case agWorkspace:
 			ws = i
 		}
@@ -168,9 +172,13 @@ func matching(q string, out []agRow) []agRow {
 			continue
 		}
 
-		keep[i], whole = true, whole || r.kind == agProject
+		keep[i], whole = true, whole || r.kind == agProject || r.kind == agMachine
 		if project >= 0 {
 			keep[project] = true
+		}
+
+		if machine >= 0 {
+			keep[machine] = true
 		}
 
 		if r.kind == agSession && ws >= 0 {
@@ -195,8 +203,8 @@ func matching(q string, out []agRow) []agRow {
 // of the checkout it holds (merged); agMore's nothing, it is no find.
 func searchText(r agRow) string {
 	switch {
-	case r.kind == agProject && r.project != "":
-		return agLabel(r) + " " + filepath.Base(filepath.Dir(r.project)) + " " + r.ws.Branch
+	case r.kind == agProject && r.project != "", r.kind == agMachine:
+		return filepath.Base(r.project) + " " + filepath.Base(filepath.Dir(r.project)) + " " + r.ws.Branch
 	case r.kind == agMore:
 		return ""
 	case r.kind == agSession: // its branch too, which finds what runs in a worktree
@@ -294,14 +302,20 @@ func (a *agents) openHit(m *Model) tea.Cmd {
 // project, all its sessions asleep or none at all, goes under agMore, A–Z, a
 // row each. No state moves a row in its list. One
 // asleep opens there in place (opened) and goes on top once a session in it
-// wakes. With all every project is unfolded, as quick open's
-// Sessions tab lists them. A host's projects are among this machine's, marked
-// with the host (hostTag).
+// wakes. A project on several machines (leads) is one heading over a row for
+// each; a host's own is among this machine's, marked with the host (hostTag).
+// With all every project is unfolded and on its own, as quick open's Sessions
+// tab lists them.
 func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool) []agRow {
 	var (
 		open [][]agRow
 		tail [][]agRow
 	)
+
+	var lead map[string]string
+	if !all {
+		lead = m.leads()
+	}
 
 	awake := a.awake(m)
 	busy := m.busyProjects()
@@ -313,9 +327,10 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 		}
 	}
 	head := func(p string) agRow {
-		top := awake[p]
+		top, many := awake[p], lead[p] != ""
+		bare := p != "" && !busy[p] && !top && !many
 
-		return agRow{kind: agProject, project: p, bare: p != "" && !busy[p] && !top, tail: !top, closed: !all && (top && a.collapsed[p] || !top && (!busy[p] || !a.opened[p]))}
+		return agRow{kind: agProject, project: p, many: many, bare: bare, tail: !top, closed: !all && (top && a.collapsed[p] || !top && (bare || !a.opened[p]))}
 	}
 
 	known, inUse := map[string]bool{}, map[string]bool{}
@@ -323,14 +338,17 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 		inUse[s.Workspace] = inUse[s.Workspace] || s.Agent != termAgent
 	}
 
-	for _, p := range m.projects() {
+	projects := m.projects()
+
+	// under are heading or machine row h and what its project holds.
+	under := func(h agRow) []agRow {
 		var (
 			home       proto.Workspace // its own checkout, on the heading
 			wts, empty []proto.Workspace
 		)
 
 		for _, w := range m.wss {
-			if w.Project != p {
+			if w.Project != h.project {
 				continue
 			}
 
@@ -346,10 +364,49 @@ func (a *agents) treeRows(m *Model, sessions []proto.Session, q string, all bool
 			}
 		}
 
-		rows := projectRows(head(p), home, wts, sessions, q)
+		if h.kind == agMachine {
+			h.bare = !busy[h.project] && len(wts)+len(empty) == 0
+		}
+
+		rows := projectRows(h, home, wts, sessions, q)
 
 		if h := rows[0]; !h.bare && !h.closed && len(empty) > 0 {
 			rows = append(rows, a.emptyRows(m, h, empty)...)
+		}
+
+		return rows
+	}
+
+	for _, p := range projects {
+		h := head(p)
+		if !h.many {
+			add(under(h))
+			continue
+		}
+
+		if lead[p] != p { // under the heading of the one that leads it
+			continue
+		}
+
+		rows := []agRow{h}
+
+		for _, there := range projects {
+			if lead[there] != p {
+				continue
+			}
+
+			block := under(agRow{kind: agMachine, project: there, tail: h.tail, closed: a.collapsed[machineKey(there)]})
+			if there == p {
+				rows[0].ws = block[0].ws
+			}
+
+			for i := range block[1:] {
+				block[1+i].depth++
+			}
+
+			if !h.closed || q != "" {
+				rows = append(rows, block...)
+			}
 		}
 
 		add(rows)
@@ -413,6 +470,9 @@ func (a *agents) emptyRows(m *Model, head agRow, wts []proto.Workspace) []agRow 
 
 // moreKey is the opened key of project p's agEmpty row, of agMore's for "".
 func moreKey(p string) string { return "more:" + p }
+
+// machineKey is the fold key of project p's agMachine row, its heading's is p.
+func machineKey(p string) string { return "machine:" + p }
 
 // projectRows are project heading head, holding its own checkout home, and,
 // open, home's sessions, then its linked worktrees wts with theirs, each
@@ -535,9 +595,12 @@ func nestBlocks(rows []agRow, parent map[string]string) []agRow {
 	return out
 }
 
-// merged reports an open project heading that holds the project's own
-// checkout, which has no row of its own.
-func (r agRow) merged() bool { return r.kind == agProject && r.ws.Path != "" }
+// merged reports an open project heading or machine row that holds the
+// project's own checkout, which has no row of its own.
+func (r agRow) merged() bool { return r.heads() && r.ws.Path != "" }
+
+// heads reports r the heading of a project, or of what one has on a machine.
+func (r agRow) heads() bool { return r.kind == agProject || r.kind == agMachine }
 
 // checkout is the worktree row r resumes in: its own, a project's checkout for
 // a heading, which holds it only open.
@@ -563,7 +626,8 @@ func (m *Model) busyProjects() map[string]bool {
 // awake are the projects listed on top: with a session that is not asleep, or
 // with the one on screen whatever it is, so the project in use stays there;
 // also one just switched into (picked) or pinned. Sessions outside every known
-// worktree count for project "".
+// worktree count for project "". One on several machines (leads) is on top
+// with any of them.
 func (m *Model) awake() map[string]bool {
 	out := map[string]bool{}
 	for _, p := range m.projects() {
@@ -574,6 +638,15 @@ func (m *Model) awake() map[string]bool {
 		if p := m.projectOf(s.Workspace); !dozing(s) || s.ID == m.sess {
 			out[p] = true
 		}
+	}
+
+	lead := m.leads()
+	for p, l := range lead {
+		out[l] = out[l] || out[p]
+	}
+
+	for p, l := range lead {
+		out[p] = out[l]
 	}
 
 	return out
@@ -699,13 +772,15 @@ func (a *agents) pick(p string) {
 // session in it is asleep, picked on top when it has none. Either way it
 // unfolds, one folded on top before too.
 func (a *agents) lift(m *Model, p string) tea.Cmd {
+	a.fold(machineKey(p), false)
+
 	if !m.busyProjects()[p] {
 		a.pick(p)
 
-		return a.unfold(p)
+		return a.unfold(m.leadOf(p))
 	}
 
-	return a.openInPlace(p)
+	return a.openInPlace(m.leadOf(p))
 }
 
 // openInPlace opens project p where it lists under agMore, unfolded for when
@@ -807,6 +882,90 @@ func (m *Model) projects() []string {
 	return out
 }
 
+// leads ties a project to its like on other machines: each of them, the one
+// listed first too, to that first one, whose heading Sessions lists them
+// under. One on a single machine is not in it. A project is the same by the
+// repository its origin names or, where one of the two has none, by its place
+// under the home directory.
+func (m *Model) leads() map[string]string {
+	projects := m.projects()
+	if len(projects) == 0 {
+		return nil
+	}
+
+	if host, _ := proto.SplitHost(projects[len(projects)-1]); host == "" { // a host's come last: there are none
+		return nil
+	}
+
+	origin := make(map[string]string, len(m.wss))
+	for _, w := range m.wss {
+		origin[w.Project] = w.Origin
+	}
+
+	type place struct{ host, path, home string }
+
+	places := make([]place, len(projects))
+	homes := map[string]string{}
+
+	for i, p := range projects {
+		host, path := proto.SplitHost(p)
+		if _, ok := homes[host]; !ok {
+			homes[host] = m.homeOf(host)
+		}
+
+		places[i] = place{host, path, homes[host]}
+	}
+
+	lead := map[string]string{}
+	taken := map[[2]string]bool{} // a lead and a machine that has it: a second clone there is a project of its own
+
+	for i, p := range projects {
+		at := places[i]
+		if at.host == "" {
+			continue
+		}
+
+		first := ""
+
+		for j, q := range projects[:i] {
+			on := places[j]
+			if on.host == at.host || origin[p] != origin[q] && origin[p] != "" && origin[q] != "" {
+				continue
+			}
+
+			if l := lead[q]; l != "" && l != q || taken[[2]string{q, at.host}] {
+				continue
+			}
+
+			moved, _ := movedHome(at.path, at.home, on.home)
+			if at.path == on.path || moved == on.path { // over another clone of it elsewhere
+				first = q
+				break
+			}
+
+			if first == "" && origin[p] != "" && origin[p] == origin[q] {
+				first = q
+			}
+		}
+
+		if first != "" {
+			lead[p], lead[first] = first, first
+			taken[[2]string{first, at.host}] = true
+		}
+	}
+
+	return lead
+}
+
+// leadOf is the project whose heading lists p in Sessions: p itself, or the
+// one that leads it (leads).
+func (m *Model) leadOf(p string) string { return cmp.Or(m.leads()[p], p) }
+
+// pinned reports the project heading id pinned, by any machine's of it (leads).
+func (m *Model) pinned(id string, lead map[string]string) bool {
+	return slices.ContainsFunc(m.st.Pinned, func(p string) bool { return p == id || lead[p] == id })
+}
+
 // togglePin pins project id, or unpins it, dropping what is
 // not a project now (one closed since, a session id saved back when
 // sessions pinned too); Sessions keeps its selection on the row it was on.
@@ -814,11 +973,14 @@ func (m *Model) togglePin(id string) tea.Cmd {
 	sel := m.ag.selected(m)
 	m.ag.kept = nil // asked for: it moves now
 
+	lead := m.leads()
+	pinned := m.pinned(id, lead)
+
 	pins := slices.DeleteFunc(append([]string{}, m.st.Pinned...), func(p string) bool { // not nil: null would keep the list saved before
 		host, _ := proto.SplitHost(p) // a host's projects are in no list here
-		return p == id || host == "" && !slices.Contains(m.st.Projects, p) || host != "" && !slices.Contains(m.st.Settings.Hosts, host)
+		return p == id || lead[p] == id || host == "" && !slices.Contains(m.st.Projects, p) || host != "" && !slices.Contains(m.st.Settings.Hosts, host)
 	})
-	if !slices.Contains(m.st.Pinned, id) {
+	if !pinned {
 		pins = append(pins, id)
 	}
 
@@ -902,7 +1064,7 @@ func (a *agents) bar(m *Model, y int) (listBar, bool) {
 
 // pinLabel is the menu item that pins project id, or unpins it.
 func (m *Model) pinLabel(id string) string {
-	if slices.Contains(m.st.Pinned, id) {
+	if m.pinned(id, m.leads()) {
 		return "Unpin Project"
 	}
 
@@ -932,6 +1094,10 @@ func agLabel(r agRow) string {
 		}
 
 		return filepath.Base(r.project)
+
+	case agMachine:
+		host, _ := proto.SplitHost(r.project)
+		return cmp.Or(host, thisMachine)
 
 	case agWorkspace:
 		return r.ws.Branch + " " + filepath.Base(r.ws.Path)
@@ -1250,7 +1416,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 				right = a.startSegs(m, r, rw, rw-segsWidth(left))
 			}
 
-		case agProject:
+		case agProject, agMachine:
 			bg, left, right = a.headRow(m, r, rw, bg, base, y == hover)
 		case agSub:
 			left = a.subRow(m, r, rw, base, y == hover)
@@ -1339,9 +1505,19 @@ func moveButton(id, profile string) rowAction {
 // pin once it is pinned; neither on main or master, where most are. One that
 // is folded says how many sessions it hides, with the symbol and the highlight
 // of the most urgent. Under the pointer the pin is a button, after those that
-// start a session.
+// start a session. A machine's row is the same for what the project has
+// there, with the machine for a name and no pin; over such rows the heading
+// leaves the machine and the branch to them.
 func (a *agents) headRow(m *Model, r agRow, w int, bg ink, base style, hovered bool) (ink, []seg, []seg) {
-	sessions := slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool { return m.projectOf(s.Workspace) != r.project })
+	var lead map[string]string
+	if r.many {
+		lead = m.leads()
+	}
+
+	sessions := slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool {
+		p := m.projectOf(s.Workspace)
+		return p != r.project && lead[p] != r.project
+	})
 
 	nameSt := base.Bold(true)
 	if !slices.ContainsFunc(sessions, func(s proto.Session) bool { return !dozing(s) }) { // nothing awake in it: it steps back with its sessions
@@ -1349,14 +1525,29 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg ink, base style, hovered b
 	}
 
 	// A click on the fold folds; ⏎ and the rest of the row open the checkout.
-	left := append([]seg{foldSeg(r.bare || !r.closed, hovered && !r.bare), sg(" "+agLabel(r), nameSt)}, m.hostTag(r.project)...)
+	left := []seg{foldSeg(r.bare || !r.closed, hovered && !r.bare), sg(" "+agLabel(r), nameSt)}
+
+	tag := m.hostTag(r.project)
+	if r.kind == agMachine {
+		left = []seg{r.lines(), sg(ifElse(r.bare, " ", strings.TrimSpace(chevron(!r.closed))), dim)}
+		if tag == nil {
+			tag = []seg{sg(" "+agLabel(r), dim)}
+		}
+	}
+
+	if !r.many {
+		left = append(left, tag...)
+	}
 
 	project := r.project // the button's click outlives r
-	pinned := slices.Contains(m.st.Pinned, project)
+	pinned := r.kind == agProject && m.pinned(project, lead)
 
 	// ends puts the pin, or icon where it is not pinned, before what the row ends in.
 	ends := func(icon []seg, end ...seg) []seg {
 		switch {
+		case hovered && r.kind == agMachine:
+			icon = append(icon, a.startSegs(m, r, w-segsWidth(end), w-segsWidth(end)-segsWidth(left))...)
+
 		case hovered && project != "":
 			b := rowAction{g: ifElse(pinned, icPinned, icPin), tip: m.pinLabel(project) + "  p", run: func(m *Model) tea.Cmd { return m.togglePin(project) }}
 			x := w - segsWidth(end) - 3
@@ -1369,7 +1560,7 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg ink, base style, hovered b
 		return append(icon, end...)
 	}
 
-	if r.closed && !r.bare {
+	if r.closed && !r.bare && (len(sessions) > 0 || !r.many) {
 		for _, s := range sessions {
 			if bg == 0 {
 				bg = m.highlight(s)
@@ -1382,7 +1573,7 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg ink, base style, hovered b
 	}
 
 	branch, room := wsName(r.ws), w-segsWidth(left)-5 // two blanks before it, its icon and a blank, one after it
-	usual := branch == "main" || branch == "master"
+	usual := branch == "main" || branch == "master" || r.many
 
 	switch {
 	case usual && !r.bare && !hovered:
@@ -1549,7 +1740,7 @@ func (a *agents) noteWoken(m *Model, prev []proto.Session) {
 			delete(a.picked, p)
 
 			if a.top(m, p) { // held under agMore, it stays open there
-				delete(a.opened, p)
+				delete(a.opened, m.leadOf(p))
 			}
 		}
 	}
@@ -1585,10 +1776,12 @@ func (a *agents) reveal(m *Model, from *agRow, path string) tea.Cmd {
 		}
 
 	default:
-		delete(a.opened, w.Project) // on top now: shut when it sinks again
+		head := m.leadOf(w.Project)
+		delete(a.opened, head) // on top now: shut when it sinks again
 
-		if a.collapsed[w.Project] && !slices.Contains(m.st.Pinned, w.Project) {
-			saved = a.unfold(w.Project)
+		if shut := a.collapsed[head]; shut && !m.pinned(head, m.leads()) || !shut && a.collapsed[machineKey(w.Project)] {
+			a.fold(machineKey(w.Project), false)
+			saved = a.unfold(head)
 		}
 	}
 
@@ -1596,7 +1789,8 @@ func (a *agents) reveal(m *Model, from *agRow, path string) tea.Cmd {
 
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.shows(path) })
 	if i < 0 && w != nil { // a pinned project folded in place: its heading
-		i = slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == w.Project })
+		head := m.leadOf(w.Project)
+		i = slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == head })
 	}
 
 	if i >= 0 {
@@ -1622,13 +1816,14 @@ func (r agRow) same(o agRow) bool {
 		return o.kind == agSession && o.s.ID == r.s.ID
 	}
 
-	return o.kind == r.kind && o.project == r.project && (o.ws.Path == r.ws.Path || r.kind == agProject) // a heading holds its checkout only open
+	return o.kind == r.kind && o.project == r.project && (o.ws.Path == r.ws.Path || r.heads()) // a heading holds its checkout only open
 }
 
 // follow keeps the selection on row r, the one selected before the rows
 // changed, rather than on whatever took its place. A row gone into its
-// project, one asleep under agMore, leaves it on the project, a project gone
-// under a folded agMore on that.
+// machine's leaves it on that, one gone into its project, one asleep under
+// agMore, leaves it on the project, a project gone under a folded agMore on
+// that.
 func (a *agents) follow(m *Model, r *agRow) {
 	if r == nil {
 		return
@@ -1637,8 +1832,13 @@ func (a *agents) follow(m *Model, r *agRow) {
 	rows := a.rows(m)
 
 	i := slices.IndexFunc(rows, r.same)
-	if i < 0 && r.kind != agProject {
-		i = slices.IndexFunc(rows, func(o agRow) bool { return o.kind == agProject && o.project == r.project })
+	if i < 0 && !r.heads() {
+		i = slices.IndexFunc(rows, func(o agRow) bool { return o.kind == agMachine && o.project == r.project })
+	}
+
+	if i < 0 {
+		head := m.leadOf(r.project)
+		i = slices.IndexFunc(rows, func(o agRow) bool { return o.kind == agProject && o.project == head })
 	}
 
 	if i < 0 {
@@ -1714,7 +1914,7 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return a.activate(m, r)
 
 	case "left", "h", "right": // as a folder in Files
-		if r != nil && (r.kind == agProject && !r.bare || r.kind == agEmpty || r.kind == agMore) && r.closed == (k.String() == "right") {
+		if r != nil && (r.heads() && !r.bare || r.kind == agEmpty || r.kind == agMore) && r.closed == (k.String() == "right") {
 			return a.activate(m, r)
 		}
 
@@ -1787,6 +1987,13 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 
 		return saved
 
+	case agMachine:
+		a.fold(machineKey(r.project), !r.closed)
+		a.follow(m, r)
+		a.snap(m)
+
+		return a.saveFolds()
+
 	case agEmpty, agMore:
 		if a.opened == nil {
 			a.opened = map[string]bool{}
@@ -1810,10 +2017,10 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 }
 
 // click is a click on row r at column x: a project heading folds in its first
-// two cells, where the pointer shows the fold; elsewhere it opens the project's
-// own checkout.
+// two cells, where the pointer shows the fold, a machine's row up to its fold;
+// elsewhere it opens the project's own checkout, on that machine.
 func (a *agents) click(m *Model, r *agRow, x int) tea.Cmd {
-	if r == nil || r.kind != agProject || r.bare || x < 2 {
+	if r == nil || !r.heads() || r.bare || x < ifElse(r.kind == agMachine, r.indent()+2, 2) {
 		return a.activate(m, r)
 	}
 
@@ -1846,7 +2053,7 @@ func (m *Model) workspaceFor(r *agRow) string {
 // asksWorktree reports row r a project's with more than one worktree to pick
 // from: its heading, or the one its empty worktrees are in.
 func (m *Model) asksWorktree(r *agRow) bool {
-	if r == nil || r.project == "" || r.kind != agProject && r.kind != agEmpty {
+	if r == nil || r.project == "" || !r.heads() && r.kind != agEmpty {
 		return false
 	}
 
@@ -2612,9 +2819,14 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 			}
 		}
 
+		name := filepath.Base(r.project)
+		if m.leads()[r.project] != "" { // the other machines keep theirs
+			name += " on " + agLabel(agRow{kind: agMachine, project: r.project})
+		}
+
 		kill = m.sessionsIn(paths...)
 		title = fmt.Sprintf("Close project %s? It leaves Sessions, nothing on disk changes.%s",
-			filepath.Base(r.project), killedText(len(kill)))
+			name, killedText(len(kill)))
 		label, method, params = "Close Project", "project.remove", map[string]string{"path": r.project}
 
 	default:
@@ -2737,7 +2949,7 @@ func (a *agents) items(m *Model) []item {
 		{label: "Go to Next Waiting", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
 	}
 
-	if r != nil && (r.kind == agWorkspace || r.kind == agSession || r.kind == agProject && r.project != "") { // a worktree to resume in
+	if r != nil && (r.kind == agWorkspace || r.kind == agSession || r.heads() && r.project != "") { // a worktree to resume in
 		create = slices.Insert(create, 1, item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }})
 	}
 

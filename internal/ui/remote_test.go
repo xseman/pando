@@ -22,7 +22,7 @@ import (
 )
 
 // TestHostSessions: a host's projects list among this machine's, marked
-// with the host, a project of the same place too. Its menu moves or
+// with the host, one of the same place under that one. Its menu moves or
 // copies it back here, as a session here goes to a host reached.
 func TestHostSessions(t *testing.T) {
 	m := testModelSized(t, 120, 30)
@@ -62,8 +62,8 @@ func TestHostSessions(t *testing.T) {
 		return -1
 	}
 
-	if strings.Contains(out, thisMachine) {
-		t.Fatalf("a host's sessions are not among this machine's, on top:\n%s", out)
+	if here, there := lineOf(thisMachine), lineOf("▾ box"); here > lineOf("local-one") || lineOf("local-one") > there || there > lineOf("remote-one") {
+		t.Fatalf("a project on two machines does not list this one's sessions, then the host's:\n%s", out)
 	}
 
 	if l := strings.Split(out, "\n")[lineOf("tool")]; !strings.Contains(l, "tool box") || strings.Contains(l, "@ box") {
@@ -890,5 +890,159 @@ func TestHostSaveGivesUp(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "not answering") || time.Since(start) > 2*hostWait {
 		t.Fatalf("a save to a silent host: %v after %v", err, time.Since(start))
+	}
+}
+
+// TestMachinesUnderProject: a project on several machines is one heading over
+// a row per machine, which folds, and opens again on a switch into it.
+func TestMachinesUnderProject(t *testing.T) {
+	m := machinesModel(t)
+	m.sessions[0].Agent = "codex"
+	here, there := m.ws, m.wss[len(m.wss)-1].Path
+	m.wss = append(m.wss,
+		proto.Workspace{Path: "box:/w/feat", Project: there, Branch: "feat"},
+		proto.Workspace{Path: "box:/srv/tool", Project: "box:/srv/tool", Branch: "main", Main: true})
+	m.sessions = append(m.sessions,
+		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r2", Workspace: "box:/w/feat", Agent: "codex"}, Status: "idle"},
+		proto.Session{SessionSpec: proto.SessionSpec{ID: "box:r3", Workspace: "box:/srv/tool", Agent: "codex"}, Status: "idle"})
+	showView(m, viewAgents)
+
+	tree := func() string {
+		var out []string
+
+		for _, r := range m.ag.rows(m) {
+			switch r.kind {
+			case agGap:
+			case agSession:
+				out = append(out, strings.Repeat(" ", r.depth+1)+r.s.ID)
+			case agProject:
+				out = append(out, r.project)
+			default:
+				out = append(out, strings.Repeat(" ", r.depth+1)+agLabel(r))
+			}
+		}
+
+		return strings.Join(out, "\n")
+	}
+	rowOf := func(kind int, project string) int {
+		return slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == kind && r.project == project })
+	}
+
+	open := here + "\n This Machine\n  s1\n box\n  box:r1\n  feat feat\n   box:r2\nbox:/srv/tool\n box:r3"
+	if got := tree(); got != open {
+		t.Fatalf("the tree is\n%s\nwant\n%s", got, open)
+	}
+
+	shut := here + "\n This Machine\n  s1\n box\nbox:/srv/tool\n box:r3"
+
+	m.ag.l.sel = rowOf(agMachine, there)
+	press(m, "left")
+
+	if got := tree(); got != shut || !slices.Contains(m.ag.folded, machineKey(there)) || m.ag.l.sel != rowOf(agMachine, there) {
+		t.Fatalf("← leaves row %d of\n%s\nfolded %q", m.ag.l.sel, got, m.ag.folded)
+	}
+
+	if l := ansi.Strip(m.ag.lines(m, 40, 20)[m.ag.l.sel]); !strings.HasPrefix(l, " └─ ▸ box ") || !strings.HasSuffix(l, " 2 ") {
+		t.Fatalf("a machine folded says %q", l)
+	}
+
+	m.switchWorkspace("box:/w/feat")
+
+	if r := m.ag.selected(m); tree() != open || r == nil || r.ws.Path != "box:/w/feat" {
+		t.Fatalf("a switch into a folded machine selects %+v of\n%s", r, tree())
+	}
+
+	i := rowOf(agMachine, there)
+	r := m.ag.rows(m)[i]
+	m.ag.click(m, &r, r.indent()) // its fold
+
+	if got := tree(); got != shut {
+		t.Fatalf("a click on the fold leaves\n%s", got)
+	}
+
+	r = m.ag.rows(m)[i]
+	m.ag.click(m, &r, r.indent()+3) // its name
+
+	if m.ws != there || tree() != open {
+		t.Fatalf("a click on box goes to %q, the tree\n%s", m.ws, tree())
+	}
+
+	m.ag.l.sel = rowOf(agMachine, there)
+	press(m, "x")
+
+	if m.modal == nil || !strings.Contains(m.modal.title, " on box?") {
+		t.Fatalf("closing one machine's asks %+v", m.modal)
+	}
+
+	m.modal = nil
+	m.ag.l.sel = rowOf(agProject, here)
+	press(m, "p")
+	press(m, "left")
+
+	if got := tree(); got != here+"\nbox:/srv/tool\n box:r3" || !m.ag.top(m, there) {
+		t.Fatalf("the project folded leaves\n%s", got)
+	}
+
+	press(m, "p")
+
+	if len(m.st.Pinned) != 0 {
+		t.Fatalf("still pinned: %q", m.st.Pinned)
+	}
+
+	checkWidths(t, m)
+}
+
+// TestMachinesFiltered: the filter keeps the machine of what it finds, and
+// only that one.
+func TestMachinesFiltered(t *testing.T) {
+	m := machinesModel(t)
+	m.sessions[0].Agent, m.sessions[0].Name = "codex", "local-one"
+	m.sessions[1].Name = "remote-one"
+
+	var got []string
+	for _, r := range matching("remote", m.ag.treeRows(m, m.mainSessions(), "remote", false)) {
+		got = append(got, agLabel(r))
+	}
+
+	if want := []string{filepath.Base(m.ws), "box", "remote-one "}; !slices.Equal(got, want) {
+		t.Fatalf("the filter leaves %q, want %q", got, want)
+	}
+}
+
+// TestLeads: the origin says which projects are the same, a place under the
+// home directory only where one has none; a second clone on one machine stays
+// on its own.
+func TestLeads(t *testing.T) {
+	m := machinesModel(t)
+	here, there := m.ws, m.wss[len(m.wss)-1].Path
+	origins := func(here, there string) {
+		m.wss[0].Origin, m.wss[1].Origin = here, there
+	}
+
+	for _, c := range []struct {
+		here, there string
+		same        bool
+	}{
+		{"", "", true},
+		{"github.com/a/b", "", true},
+		{"github.com/a/b", "github.com/a/b", true},
+		{"github.com/a/b", "github.com/fork/b", false},
+	} {
+		origins(c.here, c.there)
+
+		if got := m.leads()[there] == here; got != c.same {
+			t.Errorf("origins %q and %q: the same project %v, want %v", c.here, c.there, got, c.same)
+		}
+	}
+
+	origins("github.com/a/b", "github.com/a/b")
+
+	for _, p := range []string{"box:/srv/b", "beast:/srv/c"} {
+		m.wss = append(m.wss, proto.Workspace{Path: p, Project: p, Main: true, Origin: "github.com/a/b"})
+	}
+
+	want := map[string]string{here: here, there: here, "beast:/srv/c": here}
+	if got := m.leads(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("leads %q, want %q", got, want)
 	}
 }
