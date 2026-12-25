@@ -3398,8 +3398,6 @@ func (p *preview) hints(m *Model) string {
 		return m.noteHint() + "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  esc close"
 	case p.meta != nil: // a commit's: nothing to stage
 		return m.noteHint() + "] change  } file  H commits  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
-	case p.side(m):
-		return "p rendered  s source only  esc close"
 	case p.md == 1 && p.kind == pvFile:
 		return "p source  s side by side  y copy" + tree + "  esc close"
 	case p.untitled(): // no path, so no language server and no history: only what works
@@ -3418,6 +3416,8 @@ func (p *preview) hints(m *Model) string {
 	}
 
 	switch {
+	case p.side(m):
+		out += "^⇧v rendered  alt+v source only"
 	case isMarkdown(p.path):
 		out += "^⇧v rendered  alt+v side by side  ^f find"
 	case m.hasServer(p.path):
