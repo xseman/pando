@@ -65,6 +65,16 @@ func BenchmarkFrameHoverRow(b *testing.B) {
 	benchFrames(b, m, tea.MouseMotionMsg{X: x, Y: y + 1}, tea.MouseMotionMsg{X: x, Y: y + 2})
 }
 
+// BenchmarkFrameWheel scrolls the file in front down and back up.
+func BenchmarkFrameWheel(b *testing.B) {
+	m := tabsModel(b)
+	wheel := func(button tea.MouseButton) tea.Msg {
+		return tea.MouseWheelMsg{X: m.mainX() + 20, Y: 20, Button: button}
+	}
+
+	benchFrames(b, m, wheel(tea.MouseWheelDown), wheel(tea.MouseWheelDown), wheel(tea.MouseWheelUp), wheel(tea.MouseWheelUp))
+}
+
 // BenchmarkFrameFocus gives the keyboard to the panel on the left and back.
 func BenchmarkFrameFocus(b *testing.B) {
 	benchFrames(b, tabsModel(b), keyMsg("ctrl+0"), keyMsg("ctrl+1"))
@@ -88,7 +98,7 @@ func BenchmarkFrameResize(b *testing.B) {
 func BenchmarkFrameGroups(b *testing.B) {
 	m := tabsModel(b)
 
-	for _, side := range []int{sideDown, sideDown, sideRight} { // the first group's front tab moves out, app.go last
+	for _, side := range []int{sideDown, sideDown, sideRight} { // the first group's front tab moves out
 		m.stash()
 		m.load(m.grid.leaves()[0])
 		fire(m, m.splitEditor(side))
@@ -98,6 +108,7 @@ func BenchmarkFrameGroups(b *testing.B) {
 		b.Fatalf("%d groups on screen, want 4", n)
 	}
 
+	openApp(b, m)
 	benchFrames(b, m, keyMsg("down"), keyMsg("up"))
 }
 
