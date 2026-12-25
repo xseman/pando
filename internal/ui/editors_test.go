@@ -267,10 +267,6 @@ func TestTabChips(t *testing.T) {
 		t.Fatalf("a tab behind is not dim: %+v", got)
 	}
 
-	if s := edge(); strings.Contains(s, bgParams(pal.hoverBg)) {
-		t.Fatalf("a tab is raised with no pointer on it: %q", s)
-	}
-
 	lines := m.paneLines(m.cur)
 	box := func(row int) string {
 		return ansi.Strip(ansi.Cut(lines[row], firstTab+tabs[1].x-1, firstTab+tabs[1].x+tabs[1].w+1))
@@ -296,18 +292,14 @@ func TestTabChips(t *testing.T) {
 		t.Fatalf("a click on the first tab shows it: %d", m.edIdx)
 	}
 
-	// The mouse over a tab tints it in hover_bg, and only while it is there.
-	m.Update(tea.MouseMotionMsg{X: m.stripX() + tabs[1].x + 1, Y: m.stripY()})
+	pointAt(m, m.stripX()+tabs[1].x+1, m.stripY())
+	edge()
 
-	if s := edge(); !strings.Contains(s, bgParams(pal.hoverBg)) || m.tip != tabTip(m.editors[1].path) {
-		t.Fatalf("a hovered tab is not tinted, its tip %q its path: %q", m.tip, s)
+	if m.tip != tabTip(m.editors[1].path) {
+		t.Fatalf("the tip of a hovered tab is not its path: %q", m.tip)
 	}
 
-	m.Update(tea.MouseMotionMsg{X: m.stripX() + tabs[1].x + 1, Y: 5})
-
-	if s := edge(); strings.Contains(s, bgParams(pal.hoverBg)) {
-		t.Fatalf("the tint stays once the mouse leaves: %q", s)
-	}
+	pointAt(m, m.stripX()+tabs[1].x+1, 5)
 
 	m.focus = onSide // the group without the keyboard: a grey box, still bold
 

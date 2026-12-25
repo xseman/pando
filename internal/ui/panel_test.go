@@ -157,20 +157,26 @@ func TestProblemsTabLists(t *testing.T) {
 	}
 }
 
-// A tab under the mouse, not the one in front, is raised on the hover tint.
+// TestPanelTabHover: a tab over a line, as a panel's are, is grey and goes to
+// ink under the mouse, with no box and no tint: the lines around it stay.
 func TestPanelTabHover(t *testing.T) {
 	m := panelModel(t)
-	edge := func() string { return m.termPanelLines()[tabsAt] }
+	grey := "\x1b[" + fgParams(pal.descFg) + "mProblems"
 
-	if strings.Contains(edge(), bgParams(pal.hoverBg)) {
-		t.Fatalf("a tab is raised with no pointer on it: %q", edge())
+	if edge := m.termPanelLines()[tabsAt]; !strings.Contains(edge, grey) {
+		t.Fatalf("a tab with no pointer on it: %q", edge)
 	}
 
+	before := strings.Split(checkWidths(t, m), "\n")
 	x, y := at(t, m, "Problems")
-	m.Update(tea.MouseMotionMsg{X: x + 1, Y: y})
+	pointAt(m, x+1, y)
 
-	if !strings.Contains(edge(), bgParams(pal.hoverBg)) {
-		t.Fatalf("the hovered tab: %q", edge())
+	if edge := m.termPanelLines()[tabsAt]; strings.Contains(edge, grey) || strings.Contains(edge, bgParams(pal.hoverBg)) {
+		t.Fatalf("the hovered tab: %q", edge)
+	}
+
+	if after := strings.Split(checkWidths(t, m), "\n"); !slices.Equal(before, after) {
+		t.Fatalf("the hover moved something:\n%s", strings.Join(after, "\n"))
 	}
 }
 

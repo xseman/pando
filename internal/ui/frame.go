@@ -142,14 +142,21 @@ func (g *wires) panel(b box, open bool) {
 	g.down(x1, top, b.y+b.h)
 }
 
-// frontBox draws the box of the tab in front, w cells wide from column x, in
-// the panel whose top edge is row y: open to what is under it.
+// tabBox draws the box of a tab w cells wide from column x, in the panel whose
+// top edge is row y: over it and down its sides, to the line under the tabs.
+func (g *wires) tabBox(x, y, w int) {
+	under := y + frameTop - 1
+
+	g.across(x-1, x+w, y)
+	g.down(x-1, y, under)
+	g.down(x+w, y, under)
+}
+
+// frontBox is tabBox for the tab in front: open to what is under it.
 func (g *wires) frontBox(x, y, w int) {
 	l, r, under := x-1, x+w, y+frameTop-1
 
-	g.across(l, r, y)
-	g.down(l, y, under)
-	g.down(r, y, under)
+	g.tabBox(x, y, w)
 	g.cut(l, under, wireE)
 	g.cut(r, under, wireW)
 
@@ -205,18 +212,18 @@ type panelBar struct {
 	buttons []barButton
 }
 
-// segs draws tab t over a panel: in front bold; the one under the mouse raised,
-// onMark its ✕ too.
+// segs draws tab t over a panel: in front bold, else grey, in ink under the
+// mouse, onMark its ✕ raised.
 func (b *panelBar) segs(t *frameTab, over, onMark bool) []seg {
 	st := dim
 
 	switch {
 	case t.active:
 		st = bold.Foreground(pal.selFg)
-	case over:
-		st = dim.Background(pal.hoverBg)
-	case t.bg != nil:
+	case t.bg != nil: // in ink already
 		st = plain.Background(t.bg)
+	case over:
+		st = plain
 	}
 
 	return t.segs(st, onMark)
@@ -237,6 +244,11 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 	front := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active })
 	if front >= 0 && b.boxed {
 		g.frontBox(at.x+firstTab+tabs[front].x, at.y, tabs[front].w)
+	}
+
+	over := slices.IndexFunc(tabs, func(t frameTab) bool { return t.id == m.overTab })
+	if over >= 0 && over != front && b.boxed && m.modal == nil {
+		g.tabBox(at.x+firstTab+tabs[over].x, at.y, tabs[over].w)
 	}
 
 	out := make([]string, 0, at.h)
@@ -497,22 +509,18 @@ func (t *frameTab) segs(st lipgloss.Style, onMark bool) []seg {
 }
 
 // segs draws tab t in the frame: in front bold, else grey.
-func (f *boxFrame) segs(t *frameTab, over bool) []seg {
+func (f *boxFrame) segs(t *frameTab) []seg {
 	st := dim
-
-	switch {
-	case t.active:
+	if t.active {
 		st = bold.Foreground(pal.selFg)
-	case over:
-		st = dim.Background(pal.hoverBg)
 	}
 
 	return t.segs(st, false)
 }
 
-// top is the frame's top edge, w cells wide: its tabs, the one under the mouse
-// raised, and before the far corner right, what the box has to say, cut at its
-// start where the tabs leave it less room.
+// top is the frame's top edge, w cells wide: its tabs, and before the far
+// corner right, what the box has to say, cut at its start where the tabs leave
+// it less room.
 func (f *boxFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 	line := func(n int) seg { return sg(strings.Repeat(frameLine, max(n, 0)), f.st) }
 
@@ -523,11 +531,6 @@ func (f *boxFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 
 	for i := range tabs {
 		t := &tabs[i]
-		over := t.id == m.overTab && m.modal == nil
-
-		if over {
-			m.tip = t.tip
-		}
 
 		if i == 0 {
 			segs = append(segs, line(boxTab-x))
@@ -535,7 +538,7 @@ func (f *boxFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 			segs = append(segs, sg(blank(boxTab+t.x-x), plain))
 		}
 
-		segs = append(segs, f.segs(t, over)...)
+		segs = append(segs, f.segs(t)...)
 		x = boxTab + t.x + t.w
 	}
 

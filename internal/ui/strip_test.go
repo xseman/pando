@@ -355,6 +355,58 @@ func TestCloseOnHover(t *testing.T) {
 	}
 }
 
+// TestTabHoverBox: the tab under the mouse has the box of the one in front,
+// closed below, whichever side of it the tab is on. The edge they share stays
+// the front tab's, the tint of a session that waits stays, and nothing moves.
+func TestTabHoverBox(t *testing.T) {
+	m := groupsModel(t)
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "ask", Name: "deploy", Workspace: m.ws, Agent: "claude"}, Status: "blocked"})
+	m.openSessTab("ask")
+
+	tabs := m.editorTabs()
+	click(m, m.stripX()+tabs[1].x+1, m.stripY(), tea.MouseLeft) // README.md, between the session and .env
+
+	tabs = m.editorTabs()
+	if len(tabs) != 3 || !tabs[1].active || tabs[0].bg == nil {
+		t.Fatalf("the tabs: %+v", tabs)
+	}
+
+	x0 := m.stripX() + tabs[0].x - 1
+	x1 := m.stripX() + tabs[2].x + tabs[2].w + 1
+	lit := "\x1b[" + fgParams(pal.focusBorder) + "m"
+	bar := func(k int) string { return strings.Repeat(frameLine, tabs[k].w) }
+	open := blank(tabs[1].w)
+
+	for _, c := range []struct{ over, top, under, corner string }{
+		{"none", blank(tabs[0].w+1) + "╭" + bar(1) + "╮" + blank(tabs[2].w+1), "─" + bar(0) + "╯" + open + "╰" + bar(2) + "─", "╭"},
+		{"ask", "╭" + bar(0) + "┬" + bar(1) + "╮" + blank(tabs[2].w+1), "┴" + bar(0) + "╯" + open + "╰" + bar(2) + "─", "┬" + bar(1) + "╮"},
+		{tabs[2].id, blank(tabs[0].w+1) + "╭" + bar(1) + "┬" + bar(2) + "╮", "─" + bar(0) + "╯" + open + "╰" + bar(2) + "┴", "╭" + bar(1) + "┬"},
+	} {
+		pointAt(m, x0, 10)
+
+		for _, tab := range tabs {
+			if tab.id == c.over {
+				pointAt(m, m.stripX()+tab.x+1, m.stripY())
+			}
+		}
+
+		out := strings.Split(checkWidths(t, m), "\n")
+		if top, under := ansi.Cut(out[0], x0, x1), ansi.Cut(out[frameTop-1], x0, x1); top != c.top || under != c.under {
+			t.Errorf("over %s:\n%q %q, want\n%q %q", c.over, top, under, c.top, c.under)
+		}
+
+		if lines := m.paneLines(m.cur); !strings.Contains(lines[0], lit+c.corner) || !strings.Contains(lines[tabsAt], bgParams(tabs[0].bg)) || strings.Contains(lines[tabsAt], bgParams(pal.hoverBg)) {
+			t.Errorf("over %s: %q %q", c.over, lines[0], lines[tabsAt])
+		}
+
+		for i, tab := range m.editorTabs() {
+			if tab.x != tabs[i].x || tab.w != tabs[i].w {
+				t.Errorf("over %s: tab %d moved", c.over, i)
+			}
+		}
+	}
+}
+
 // TestBrowserTabNoGlyph: a browser's tab shows no working spinner while it
 // draws frames, and none for seconds after: the page shows its loading.
 func TestBrowserTabNoGlyph(t *testing.T) {
