@@ -69,7 +69,7 @@ func (p *preview) foldEnd() []int32 {
 		return nil
 	}
 
-	if !sameLines(p.fold.of, p.plain) || len(p.fold.end) != len(p.plain) {
+	if !sameSlice(p.fold.of, p.plain) || len(p.fold.end) != len(p.plain) {
 		p.fold.end, p.fold.of = foldRanges(p.measured()), p.plain
 		p.fold.gen += b2i(len(p.fold.shut) > 0) // with none the rows stay
 

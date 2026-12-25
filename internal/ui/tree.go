@@ -85,7 +85,8 @@ func (t *ptree) first() int {
 }
 
 // sameSlice reports a and b to be one slice: a list that is only ever replaced
-// whole is the same one then, without a look at what is in it.
+// whole, as a text's lines by an edit (buffer.go's splice), is the same one
+// then, without a look at what is in it.
 func sameSlice[E any](a, b []E) bool {
 	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }

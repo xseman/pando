@@ -17,8 +17,9 @@ import (
 // stand where the text does.
 
 // loneCells is the width of a rune that is a character of its own beside
-// ASCII or another such rune, 0 for one that may join its neighbours or that
-// only the width tables know.
+// ASCII or another such rune and as wide to every terminal, 0 for one that may
+// join its neighbours or that only the width tables know. TestLoneCells holds
+// it to what the library says of each.
 func loneCells(r rune) int {
 	switch {
 	case r >= ' ' && r < 0x7f:
@@ -26,10 +27,14 @@ func loneCells(r rune) int {
 	case r < utf8.RuneSelf: // a control character takes no cell; tabs are already spaces
 		return 0
 	case r < 0x0300: // Latin
-		return b2i(r > 0xa0 && r != 0xa9 && r != 0xad && r != 0xae)
-	case r >= 0x0391 && r < 0x0483 && r != 0x03a2, r >= 0x2500 && r < 0x25fd: // Greek, Cyrillic; boxes, blocks and shapes
+		return b2i(r > 0xa0 && r != 0xad)
+	case r >= 0x0391 && r < 0x0483 && r != 0x03a2, // Greek, Cyrillic
+		r >= 0x2010 && r < 0x2028, r >= 0x2190 && r < 0x2200, // punctuation, arrows
+		r >= 0x23a0 && r < 0x23cf, r >= 0x2500 && r < 0x25fd, // brackets, boxes, blocks and shapes
+		r >= 0x2729 && r < 0x274c, r >= 0x2758 && r < 0x2795: // the stars and marks agents draw with
 		return 1
-	case r >= 0x3041 && r < 0x3097, r >= 0x30a1 && r < 0x30fb, r >= 0x4e00 && r < 0xa000, r >= 0xac00 && r < 0xd7a4: // kana, Han, Hangul
+	case r >= 0x3041 && r < 0x3097, r >= 0x30a1 && r < 0x30fb, // kana
+		r >= 0x3400 && r < 0x4dc0, r >= 0x4e00 && r < 0xa000, r >= 0xac00 && r < 0xd7a4: // Han, Hangul
 		return 2
 	}
 
@@ -166,7 +171,7 @@ func (p *preview) size(i int) lineSize {
 
 // measured is the size of every line.
 func (p *preview) measured() []lineSize {
-	if sameLines(p.sizesOf, p.plain) && len(p.sizes) == len(p.plain) {
+	if sameSlice(p.sizesOf, p.plain) && len(p.sizes) == len(p.plain) {
 		return p.sizes
 	}
 

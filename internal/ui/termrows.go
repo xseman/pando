@@ -97,7 +97,7 @@ func (r *termRow) paint(m *Model) string {
 // cleanCut is where the first w cells of a line end, and how many it has up
 // to there, when they are made of nothing but colors and characters that are a
 // cluster of their own whatever is around them, as wide to wcwidth as to their
-// grapheme width (cleanRune); ok is false for any other. One pass where
+// grapheme width (loneCells); ok is false for any other. One pass where
 // strWidth, ansi.Truncate and wcSafe take one each, and segment every wide
 // character.
 func cleanCut(s string, w int) (n, cells int, ok bool) {
@@ -115,7 +115,7 @@ func cleanCut(s string, w int) (n, cells int, ok bool) {
 			var r rune
 
 			r, size = utf8.DecodeRuneInString(s[n:])
-			if wide = cleanRune(r); wide == 0 {
+			if wide = loneCells(r); wide == 0 {
 				return 0, 0, false
 			}
 		}
@@ -128,22 +128,6 @@ func cleanCut(s string, w int) (n, cells int, ok bool) {
 	}
 
 	return n, cells, true
-}
-
-// cleanRune is the width of a character cleanCut takes, 0 for one it does
-// not: letters with accents, punctuation, arrows, frames, blocks and the
-// symbols agents draw with, CJK. TestCleanRunes holds it to what the library
-// says of each.
-func cleanRune(r rune) int {
-	switch {
-	case r >= 0xa1 && r <= 0x17f && r != 0xad, r >= 0x2010 && r <= 0x2027, r >= 0x2190 && r <= 0x21ff,
-		r >= 0x23a0 && r <= 0x23ce, r >= 0x2500 && r <= 0x25fc, r >= 0x2729 && r <= 0x274b, r >= 0x2758 && r <= 0x2794:
-		return 1
-	case r >= 0x3041 && r <= 0x3096, r >= 0x30a1 && r <= 0x30fa, r >= 0x3400 && r <= 0x4dbf, r >= 0x4e00 && r <= 0x9fff, r >= 0xac00 && r <= 0xd7a3:
-		return 2
-	}
-
-	return 0
 }
 
 // painted is line with its cells [a, b) in look alone, their colors gone:

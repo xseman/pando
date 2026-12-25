@@ -2508,7 +2508,7 @@ func (p *preview) indentGuides() indentGuides {
 	}
 
 	line := p.at().line
-	if g := p.guide; sameLines(p.guideOf, p.plain) && p.guideTab == tabW && len(g.lv) == len(p.plain) {
+	if g := p.guide; sameSlice(p.guideOf, p.plain) && p.guideTab == tabW && len(g.lv) == len(p.plain) {
 		if line != p.guideLine {
 			g.act, p.guideLine = activeGuideOf(g.lv, line), line
 		}
@@ -2579,12 +2579,6 @@ func activeGuideOf(lv []int32, line int) guides {
 	}
 
 	return activeGuide(len(lv), line, func(i int) int { return int(lv[i]) })
-}
-
-// sameLines reports a and b to be one slice: the lines are never changed in
-// place, an edit puts new ones in (buffer.go's splice).
-func sameLines[T any](a, b []T) bool {
-	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 // rowIn is everything row vr of the text is drawn from: draw reads nothing

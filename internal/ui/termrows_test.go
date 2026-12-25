@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // oddLine is a line of what terminals measure in their own ways: marks that
@@ -19,34 +17,6 @@ func oddLine(n, _ int) string {
 	}
 
 	return strconv.Itoa(n%3) + all[n%len(all)]
-}
-
-// TestCleanRunes: a character cleanCut takes is as wide as the library
-// says, alone and between others, and no terminal measures it another way.
-func TestCleanRunes(t *testing.T) {
-	taken := 0
-
-	for r := rune(0); r <= 0x10ffff; r++ {
-		w := cleanRune(r)
-		if w == 0 {
-			continue
-		}
-
-		taken++
-
-		s := "a" + string(r) + string(r) + "b"
-		if got := ansi.StringWidth(s); got != 2+2*w {
-			t.Fatalf("%U twice between letters is %d cells, not %d", r, got-2, 2*w)
-		}
-
-		if got := wcSafe(s); got != s {
-			t.Fatalf("%U is not the same to every terminal: %q", r, got)
-		}
-	}
-
-	if taken < 30000 {
-		t.Fatalf("%d characters", taken)
-	}
 }
 
 // TestFitCells: fitting a row by cleanCut draws what fit does.

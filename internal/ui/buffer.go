@@ -349,7 +349,7 @@ func (p *preview) unsaved() string {
 func (p *preview) refresh(from, oldTo, newTo int) {
 	p.shiftFolds(from, oldTo, newTo)
 
-	if p.code == nil || !sameLines(p.code.styled, p.lines) {
+	if p.code == nil || !sameSlice(p.code.styled, p.lines) {
 		p.refreshAll()
 		return
 	}
@@ -394,7 +394,7 @@ func (p *preview) replain(from, oldTo int, plain [][]rune) {
 	p.numW = len(strconv.Itoa(len(p.plain)))
 	p.sizes = slices.Replace(p.sizes[:len(was)], from, oldTo, make([]lineSize, len(plain))...)
 
-	if sameLines(p.sizesOf, was) { // the loop below measures the rest
+	if sameSlice(p.sizesOf, was) { // the loop below measures the rest
 		p.sizesOf = p.plain
 	}
 
@@ -407,11 +407,11 @@ func (p *preview) replain(from, oldTo int, plain [][]rune) {
 	}
 
 	if sameLevel { // the guides and the folds read nothing but the indentation
-		if sameLines(p.guideOf, was) {
+		if sameSlice(p.guideOf, was) {
 			p.guideOf = p.plain
 		}
 
-		if sameLines(p.fold.of, was) {
+		if sameSlice(p.fold.of, was) {
 			p.fold.of = p.plain
 		}
 	}

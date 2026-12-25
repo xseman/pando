@@ -12,27 +12,41 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// loneCells answers for the library that draws the text: every rune it
-// knows is that wide, and joins neither what stands before nor after it.
+// TestLoneCells: a rune loneCells knows is as wide as the library says, joins
+// neither what stands before nor after it, and no terminal measures it another
+// way.
 func TestLoneCells(t *testing.T) {
+	known := 0
+
 	for r := rune(' '); r <= utf8.MaxRune; r++ {
 		cells := loneCells(r)
 		if cells == 0 {
 			continue
 		}
 
-		if s := string(r); ansi.StringWidth(s) != cells {
+		known++
+
+		s := string(r)
+		if ansi.StringWidth(s) != cells || ansi.StringWidth("a"+s+s+"b") != 2+2*cells {
 			t.Fatalf("%q %U: %d cells, drawn as %d", s, r, cells, ansi.StringWidth(s))
 		}
 
-		for _, o := range []string{"a", "é", "Ж", "│", "値", "か", "가"} {
-			for _, s := range []string{string(r) + o, o + string(r)} {
+		if got := wcSafe(s); got != s {
+			t.Fatalf("%q %U is not the same to every terminal: %q", s, r, got)
+		}
+
+		for _, o := range []string{"a", "é", "©", "Ж", "…", "→", "│", "✔", "値", "か", "가"} {
+			for _, s := range []string{s + o, o + s} {
 				first, _ := utf8.DecodeRuneInString(s)
 				if c, _ := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth); c != string(first) {
 					t.Fatalf("%q %U is one character with %q", s, r, o)
 				}
 			}
 		}
+	}
+
+	if known < 30000 {
+		t.Fatalf("%d characters", known)
 	}
 }
 
