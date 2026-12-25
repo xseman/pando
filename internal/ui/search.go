@@ -586,6 +586,14 @@ func runSearch(ctx context.Context, root string, o searchOpts, engine string, pa
 // "path\0line[:\0]text" from `git grep -z` and `grep -Z`.
 func parseSearchLine(engine string, b []byte, re *regexp.Regexp) (string, searchLine, bool) {
 	if engine == "rg" {
+		if p, ln, ok := parseRgMatch(b); ok {
+			return p, ln, true
+		}
+
+		if !bytes.HasPrefix(b, []byte(`{"type":"match"`)) { // a file begun or ended
+			return "", searchLine{}, false
+		}
+
 		var ev struct {
 			Type string `json:"type"`
 			Data struct {
@@ -638,6 +646,130 @@ func parseSearchLine(engine string, b []byte, re *regexp.Regexp) (string, search
 	}
 
 	return string(p), ln, true
+}
+
+// parseRgMatch reads a match as ripgrep writes nearly every one: its keys in
+// their order, the text plain or with the short escapes. encoding/json reads
+// the rest, six times slower.
+func parseRgMatch(b []byte) (p string, ln searchLine, ok bool) {
+	ok = true
+
+	lit := func(s string) {
+		var found bool
+
+		b, found = bytes.CutPrefix(b, []byte(s))
+		ok = ok && found
+	}
+	str := func() []byte {
+		text, n := jsonText(b)
+		ok = ok && n >= 0
+		b = b[max(n, 0):]
+
+		return text
+	}
+	num := func() int {
+		n, digits := 0, 0
+		for digits < len(b) && digits < 10 && b[digits] >= '0' && b[digits] <= '9' {
+			n, digits = n*10+int(b[digits]-'0'), digits+1
+		}
+
+		ok = ok && digits > 0 && (digits == 1 || b[0] != '0')
+		b = b[digits:]
+
+		return n
+	}
+
+	lit(`{"type":"match","data":{"path":{"text":"`)
+
+	p = string(str())
+
+	lit(`"},"lines":{"text":"`)
+
+	ln.text = strings.TrimRight(string(str()), "\r\n")
+
+	lit(`"},"line_number":`)
+
+	ln.line = num()
+
+	lit(`,"absolute_offset":`)
+	num()
+	lit(`,"submatches":[`)
+
+	for ok && len(b) > 0 && b[0] != ']' {
+		if ln.ranges != nil {
+			lit(",")
+		}
+
+		lit(`{"match":{"text":"`)
+		str()
+		lit(`"},"start":`)
+
+		start := num()
+
+		lit(`,"end":`)
+
+		end := num()
+
+		lit("}")
+
+		ln.ranges = append(ln.ranges, [2]int{min(start, len(ln.text)), min(end, len(ln.text))})
+	}
+
+	lit("]}}")
+
+	return p, ln, ok && len(b) == 0 && p != ""
+}
+
+// jsonText is the text of the JSON string b goes on with, after its opening
+// quote, and where its closing one is; -1 for one encoding/json has to read.
+func jsonText(b []byte) (text []byte, end int) {
+	end = bytes.IndexByte(b, '"')
+	if end < 0 {
+		return nil, -1
+	}
+
+	if text = b[:end]; bytes.IndexByte(text, '\\') >= 0 {
+		if text, end = unescape(b); end < 0 {
+			return nil, -1
+		}
+	} else if bytes.ContainsFunc(text, unicode.IsControl) {
+		return nil, -1
+	}
+
+	if !utf8.Valid(text) {
+		return nil, -1
+	}
+
+	return text, end
+}
+
+// unescape is jsonText for a string with escapes in it.
+func unescape(b []byte) (text []byte, end int) {
+	text = make([]byte, 0, 128) // most lines
+
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+
+		switch {
+		case c == '"':
+			return text, i
+		case c < ' ':
+			return nil, -1
+		case c == '\\' && i+1 < len(b):
+			i++
+
+			short := strings.IndexByte(`"\/bfnrt`, b[i])
+			if short < 0 { // \u
+				return nil, -1
+			}
+
+			c = "\"\\/\b\f\n\r\t"[short]
+		}
+
+		text = append(text, c)
+	}
+
+	return nil, -1
 }
 
 // The words before the files to include and exclude.

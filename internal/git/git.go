@@ -169,6 +169,10 @@ func run(dir string, stdin io.Reader, env []string, args ...string) (string, err
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
+	if len(args) > 0 && (args[0] == "diff" || args[0] == "show") { // read here, not looked at: whatever a person's config draws them with
+		args = slices.Insert(slices.Clone(args), 1, "--no-color", "--no-ext-diff")
+	}
+
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	// LANGUAGE=en: git's messages stay English in any locale, for the few
 	// that are matched and read, as VS Code's are.
@@ -201,9 +205,7 @@ func Root(dir string) (string, error) {
 // the daemon can ask while it holds its lock.
 func CommonDir(dir string) string {
 	for ; ; dir = filepath.Dir(dir) {
-		dotGit := filepath.Join(dir, ".git")
-
-		st, err := os.Stat(dotGit)
+		own, err := gitDir(dir)
 		if err != nil {
 			if filepath.Dir(dir) == dir {
 				return ""
@@ -212,21 +214,29 @@ func CommonDir(dir string) string {
 			continue
 		}
 
-		if st.IsDir() {
-			return dotGit
+		b, err := os.ReadFile(filepath.Join(own, "commondir"))
+		if err != nil { // the main worktree's or a submodule's, which share none
+			return own
 		}
 
-		b, _ := os.ReadFile(dotGit) // a linked worktree's: "gitdir: <its directory in the repository>"
-
-		gitDir := under(dir, strings.TrimPrefix(string(b), "gitdir:"))
-
-		b, err = os.ReadFile(filepath.Join(gitDir, "commondir"))
-		if err != nil { // a submodule's, which shares none
-			return gitDir
-		}
-
-		return under(gitDir, string(b))
+		return under(own, string(b))
 	}
+}
+
+// gitDir is the git directory of the worktree at root itself, a linked one's
+// among the repository's worktrees. It reads git's own files, as every
+// refresh asks for it.
+func gitDir(root string) (string, error) {
+	dotGit := filepath.Join(root, ".git")
+
+	st, err := os.Stat(dotGit)
+	if err != nil || st.IsDir() {
+		return dotGit, err
+	}
+
+	b, err := os.ReadFile(dotGit) // "gitdir: <its directory in the repository>"
+
+	return under(root, strings.TrimPrefix(string(b), "gitdir:")), err
 }
 
 // under is path as git wrote it in a file, relative to dir unless absolute.
@@ -282,25 +292,65 @@ type Status struct {
 	MergeMsg string
 }
 
+// Equal reports two parses of the same status.
+func (s Status) Equal(o Status) bool {
+	return s.Branch == o.Branch && s.Upstream == o.Upstream && s.NoRemote == o.NoRemote && s.Ahead == o.Ahead && s.Behind == o.Behind &&
+		s.Op == o.Op && s.MergeMsg == o.MergeMsg && slices.Equal(s.Staged, o.Staged) && slices.Equal(s.Changes, o.Changes) &&
+		slices.Equal(s.Conflicts, o.Conflicts) && slices.Equal(s.Ignored, o.Ignored)
+}
+
 // Stat runs `git status --porcelain --branch` over root and adds the
 // operation in progress. The ignored paths come in the same walk: a second
 // status for them would walk the worktree again, which on a large one is
 // most of what a refresh costs.
 func Stat(root string) (Status, error) {
+	var (
+		wg       sync.WaitGroup
+		noRemote bool
+	)
+
+	if !namesRemote(root) { // git reads more than the repository's own file: only it can tell there is none
+		wg.Go(func() {
+			rs, err := Remotes(root)
+			noRemote = err == nil && len(rs) == 0
+		})
+	}
+
 	out, err := Run(root, "status", "--porcelain", "-z", "--branch", "--renames", "--untracked-files=all", "--ignored=matching")
+
+	wg.Wait()
+
 	if err != nil {
 		return Status{}, err
 	}
 
 	s := parseStatus(out)
 	s.Op, s.MergeMsg = operation(root)
-
-	if s.Branch != "" && s.Upstream == "" {
-		rs, err := Remotes(root)
-		s.NoRemote = err == nil && len(rs) == 0
-	}
+	s.NoRemote = noRemote && s.Branch != "" && s.Upstream == ""
 
 	return s, nil
+}
+
+// namesRemote reports a remote with a URL in the configuration of root's
+// repository, which spares a refresh the git that would list it.
+func namesRemote(root string) bool {
+	b, _ := os.ReadFile(filepath.Join(CommonDir(root), "config")) // none: git is asked
+
+	remote := false
+
+	for line := range strings.Lines(string(b)) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			remote = strings.HasPrefix(line, `[remote "`)
+		}
+
+		key, url, _ := strings.Cut(line, "=")
+		if remote && strings.TrimSpace(key) == "url" && strings.TrimSpace(url) != "" {
+			return true
+		}
+	}
+
+	return false
 }
 
 // operation names the merge, rebase or cherry-pick in progress, as VS Code
@@ -320,38 +370,6 @@ func operation(root string) (op, msg string) {
 	}
 
 	return op, msg
-}
-
-// gitDirs are the git dirs gitDir found, by root, with the stamp of the
-// root's .git they were found under: every refresh asks again, and only a
-// worktree removed and added back moves one.
-var gitDirs sync.Map
-
-// foundDir is a gitDirs entry.
-type foundDir struct{ dir, dotGit string }
-
-// gitDir is root's own git dir, a linked worktree's included.
-func gitDir(root string) (string, error) {
-	dotGit := ""
-	if st, err := os.Stat(filepath.Join(root, ".git")); err == nil {
-		dotGit = st.ModTime().String() + " " + strconv.FormatInt(st.Size(), 10)
-	}
-
-	if v, ok := gitDirs.Load(root); ok {
-		if f := v.(foundDir); f.dotGit == dotGit { //nolint:forcetypeassert // only gitDir stores, and only foundDir
-			return f.dir, nil
-		}
-	}
-
-	out, err := Run(root, "rev-parse", "--path-format=absolute", "--git-dir")
-	if err != nil {
-		return "", err
-	}
-
-	d := strings.TrimSpace(out)
-	gitDirs.Store(root, foundDir{d, dotGit})
-
-	return d, nil
 }
 
 // IndexStamp tells root's index apart from what it was: its time and size,
@@ -416,10 +434,9 @@ func HasConflictMarkers(root, path string) bool {
 func parseStatus(raw string) Status {
 	var s Status
 
-	parts := strings.Split(raw, "\x00")
-	for i := 0; i < len(parts); i++ {
-		p := parts[i]
-		if len(p) < 4 {
+	for raw != "" {
+		var p string
+		if p, raw, _ = strings.Cut(raw, "\x00"); len(p) < 4 {
 			// "XY path": shorter than that it carries no path, and an entry
 			// with an empty one would name the repository root itself.
 			continue
@@ -435,10 +452,7 @@ func parseStatus(raw string) Status {
 		var orig string
 
 		if x == 'R' || x == 'C' || y == 'R' || y == 'C' { // y: in the working tree alone, its new path known to the index by git add -N
-			i++
-			if i < len(parts) {
-				orig = parts[i]
-			}
+			orig, raw, _ = strings.Cut(raw, "\x00")
 		}
 
 		switch {
@@ -450,7 +464,7 @@ func parseStatus(raw string) Status {
 		case x == '?':
 			s.Changes = append(s.Changes, Entry{Path: path, Letter: 'U'})
 		case x == 'U' || y == 'U' || (x == 'A' && y == 'A') || (x == 'D' && y == 'D'):
-			s.Conflicts = append(s.Conflicts, Entry{Path: path, Letter: '!', XY: string([]byte{x, y})})
+			s.Conflicts = append(s.Conflicts, Entry{Path: path, Letter: '!', XY: p[:2]})
 		default:
 			if x != ' ' {
 				s.Staged = append(s.Staged, Entry{Path: path, Orig: orig, Letter: x, Staged: true})
@@ -496,7 +510,7 @@ func parseBranch(s *Status, h string) {
 // Code dims it: an ignored directory (node_modules/), or the files of one a
 // pattern only empties (logs/ under *.log), not the directory itself.
 func Decorations(root string, st Status) map[string]byte {
-	d := map[string]byte{}
+	d := make(map[string]byte, len(st.Staged)+len(st.Changes)+len(st.Conflicts)+len(st.Ignored))
 
 	for _, e := range slices.Concat(st.Staged, st.Changes, st.Conflicts) {
 		abs := filepath.Join(root, e.Path)
@@ -504,10 +518,12 @@ func Decorations(root string, st Status) map[string]byte {
 			d[abs] = e.Letter
 		}
 
-		for dir := filepath.Dir(abs); len(dir) > len(root); dir = filepath.Dir(dir) {
-			if _, ok := d[dir]; !ok {
-				d[dir] = '*'
+		for i := strings.LastIndexByte(abs, filepath.Separator); i > len(root); i = strings.LastIndexByte(abs[:i], filepath.Separator) {
+			if _, ok := d[abs[:i]]; ok { // so are the folders above it
+				break
 			}
+
+			d[abs[:i]] = '*'
 		}
 	}
 
@@ -518,13 +534,28 @@ func Decorations(root string, st Status) map[string]byte {
 	return d
 }
 
-// Discover returns the repo containing dir plus child repos up to two levels down.
-func Discover(dir string) []string {
-	var roots []string
-	if r, err := Root(dir); err == nil {
-		roots = append(roots, r)
+// Each runs do for 0 to n-1, a few at once: what git is asked about several
+// repositories waits for the slowest answer, not for all of them in a row.
+func Each(n int, do func(i int)) {
+	var wg sync.WaitGroup
+
+	slots := make(chan struct{}, 8)
+
+	for i := range n {
+		slots <- struct{}{}
+
+		wg.Go(func() {
+			do(i)
+
+			<-slots
+		})
 	}
 
+	wg.Wait()
+}
+
+// Discover returns the repo containing dir plus child repos up to two levels down.
+func Discover(dir string) []string {
 	var (
 		child []string
 		walk  func(d string, depth int)
@@ -553,8 +584,14 @@ func Discover(dir string) []string {
 	walk(dir, 2)
 	slices.Sort(child)
 
-	for _, c := range child {
-		if r, err := Root(c); err == nil && !slices.Contains(roots, r) {
+	dirs := append([]string{dir}, child...)
+	found := make([]string, len(dirs)) // "" for one git does not take for a repository
+	Each(len(dirs), func(i int) { found[i], _ = Root(dirs[i]) })
+
+	var roots []string
+
+	for _, r := range found {
+		if r != "" && !slices.Contains(roots, r) {
 			roots = append(roots, r)
 		}
 	}
@@ -1049,11 +1086,18 @@ func Revisions(root, path string) ([]Revision, error) {
 		return []Revision{{Subject: "Uncommitted changes", Path: path}}, nil
 	}
 
-	if _, err := Run(root, "diff", "--quiet", "HEAD", "--", literal(path)); ExitCode(err) == 1 {
-		revs = append(revs, Revision{Subject: "Uncommitted changes", Path: path})
-	}
+	var wg sync.WaitGroup
+
+	wg.Go(func() {
+		if _, err := Run(root, "diff", "--quiet", "HEAD", "--", literal(path)); ExitCode(err) == 1 {
+			revs = append(revs, Revision{Subject: "Uncommitted changes", Path: path})
+		}
+	})
 
 	out, err := Run(root, "log", "--follow", "--format=%x00%H%x1f%h%x1f%ar%x1f%s", "--name-only", "--", literal(path))
+
+	wg.Wait()
+
 	if err != nil {
 		return nil, err
 	}
@@ -1098,28 +1142,48 @@ type Log struct {
 // branch: of the local one and the remotes' the nearest to HEAD, so a branch
 // made from a remote's main ahead of a stale local one holds only its own.
 func ReadLog(root string) (Log, error) {
-	var l Log
+	var (
+		l  Log
+		wg sync.WaitGroup
+	)
 
 	start := "HEAD"
 
 	name, refs := mainBranch(root)
 	if len(refs) > 0 {
+		var (
+			base    string
+			baseErr error
+		)
+
+		// With several refs it is the best common ancestor of HEAD and any of them.
+		wg.Go(func() { base, baseErr = Run(root, append([]string{"merge-base", "HEAD"}, refs...)...) })
+
 		own, err := commits(root, append([]string{"HEAD", "--not"}, refs...)...)
+
+		wg.Wait()
+
 		if err != nil {
 			return l, err
 		}
 
-		// With several refs it is the best common ancestor of HEAD and any of them.
-		base, err := Run(root, append([]string{"merge-base", "HEAD"}, refs...)...)
-		if err == nil && len(own) > 0 { // an error: HEAD shares no commit with it
+		if baseErr == nil && len(own) > 0 { // an error: HEAD shares no commit with it
 			start = strings.TrimSpace(base)
 			l.Own, l.Main, l.Range = own, name, start+".."+own[0].Hash
 		}
 	}
 
+	var (
+		rest    []LogCommit
+		restErr error
+	)
+
+	wg.Go(func() { rest, restErr = commits(root, "-n", "200", start) })
+
 	if l.Range != "" {
 		stat, err := Run(root, "diff", "--numstat", l.Range)
 		if err != nil {
+			wg.Wait()
 			return l, err
 		}
 
@@ -1134,10 +1198,11 @@ func ReadLog(root string) (Log, error) {
 		}
 	}
 
-	rest, err := commits(root, "-n", "200", start)
+	wg.Wait()
+
 	l.Rest = rest
 
-	return l, err
+	return l, restErr
 }
 
 // commits is git log of revs, options first.
@@ -1230,7 +1295,21 @@ func noIndex(err error) error {
 
 // hasHead reports whether root has a commit: an unborn branch has none.
 func hasHead(root string) bool {
+	if own, err := gitDir(root); err == nil { // a branch git's files name: no need to ask
+		head, _ := os.ReadFile(filepath.Join(own, "HEAD"))
+		if ref, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: "); ok {
+			common := CommonDir(root)
+			_, err := os.Stat(filepath.Join(common, ref))
+			packed, _ := os.ReadFile(filepath.Join(common, "packed-refs")) // none: no branch in it
+
+			if err == nil || bytes.Contains(packed, []byte(" "+ref+"\n")) {
+				return true
+			}
+		}
+	}
+
 	_, err := Run(root, "rev-parse", "--verify", "-q", "HEAD")
+
 	return err == nil
 }
 
@@ -1378,15 +1457,20 @@ const (
 // changed, and the untracked files are read here. full gives the whole files
 // as context.
 func Uncommitted(root string, st Status, full bool) ([]Patch, error) {
-	work, err := patches(root, false, full)
-	if err != nil {
-		return nil, err
+	var (
+		sides [2]map[string][]string
+		errs  [2]error
+	)
+
+	Each(2, func(i int) { sides[i], errs[i] = patches(root, i == 1, full) })
+
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	index, err := patches(root, true, full)
-	if err != nil {
-		return nil, err
-	}
+	work, index := sides[0], sides[1]
 
 	var out []Patch
 
@@ -1466,32 +1550,35 @@ func patches(root string, staged, full bool, pathspec ...string) (map[string][]s
 // renamed file's the new one. Lines of a file start with a sign, so a header
 // is never one.
 func splitPatches(out string) map[string][]string {
-	const head = "diff --git "
-
-	var (
-		ps   = map[string][]string{}
-		part strings.Builder
+	const (
+		head = "\ndiff --git "
+		note = "* Unmerged path " // a conflict, before its patch: it ends the part of another file
 	)
 
-	flush := func() {
-		if path := patchPath(part.String()); strings.HasPrefix(part.String(), head) {
-			ps[path] = append(ps[path], part.String())
-		}
+	ps := map[string][]string{}
 
-		part.Reset()
-	}
-
-	for line := range strings.Lines(out) {
-		if strings.HasPrefix(line, head) {
-			flush()
-		}
-
-		if !strings.HasPrefix(line, "* Unmerged path ") { // a conflict, before its patch: the part before is another file's
-			part.WriteString(line)
+	at := 0
+	if !strings.HasPrefix(out, head[1:]) { // what stands before the first file's part is none of them
+		if at = strings.Index(out, head) + 1; at == 0 {
+			return ps
 		}
 	}
 
-	flush()
+	for out = out[at:]; out != ""; {
+		part := out
+		if end := strings.Index(out, head); end >= 0 {
+			part = out[:end+1]
+		}
+
+		out = out[len(part):]
+
+		if strings.Contains(part, "\n"+note) {
+			part = strings.Join(slices.DeleteFunc(strings.SplitAfter(part, "\n"), func(l string) bool { return strings.HasPrefix(l, note) }), "")
+		}
+
+		path := patchPath(part)
+		ps[path] = append(ps[path], part)
+	}
 
 	return ps
 }
@@ -1799,14 +1886,27 @@ func Forks(root, base string, branches []string) map[string]string {
 		refs = append(refs, "refs/heads/"+b)
 	}
 
-	out, err := Run(root, append([]string{"log", "-g", "--date=unix", "--format=%gD %H %gs"}, refs...)...)
-	if err != nil {
+	// The commits the branches hold that base does not, on any remote either
+	// (a fetch moves it there first), with their parents: what is not among
+	// them is on base.
+	off := append(append([]string{"log", "--format=%H %P"}, refs...), "--not", "refs/heads/"+base, "--glob=refs/remotes/*/"+base, "--")
+
+	var (
+		outs [2]string
+		errs [2]error
+	)
+
+	Each(2, func(i int) {
+		outs[i], errs[i] = Run(root, [][]string{append([]string{"log", "-g", "--date=unix", "--format=%gD %H %gs"}, refs...), off}[i]...)
+	})
+
+	if errs[0] != nil || errs[1] != nil {
 		return forks
 	}
 
 	starts, stood := map[string]branchStart{}, map[string]map[string]arrival{}
 
-	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") { // newest first: a branch's last line is its creation
+	for line := range strings.SplitSeq(strings.TrimSpace(outs[0]), "\n") { // newest first: a branch's last line is its creation
 		selector, rest, _ := strings.Cut(line, " ")
 		commit, subject, _ := strings.Cut(rest, " ")
 		ref, at, _ := strings.Cut(strings.TrimSuffix(selector, "}"), "@{")
@@ -1829,17 +1929,9 @@ func Forks(root, base string, branches []string) map[string]string {
 		starts[branch] = branchStart{commit: commit, from: from}
 	}
 
-	// The commits the branches hold that base does not, on any remote either
-	// (a fetch moves it there first), with their parents: what is not among
-	// them is on base.
-	out, err = Run(root, append(append([]string{"log", "--format=%H %P"}, refs...), "--not", "refs/heads/"+base, "--glob=refs/remotes/*/"+base, "--")...)
-	if err != nil {
-		return forks
-	}
-
 	parents := map[string][]string{}
 
-	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(outs[1]), "\n") {
 		if f := strings.Fields(line); len(f) > 0 {
 			parents[f[0]] = f[1:]
 		}

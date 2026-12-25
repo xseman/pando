@@ -1453,13 +1453,15 @@ func (d *Daemon) workspaces() []proto.Workspace {
 // workspace. order puts a project's worktrees in the order it names, git's
 // for the rest after them; Main stays git's first, the project's checkout.
 func workspaces(projects []string, order map[string][]string) []proto.Workspace {
-	out := []proto.Workspace{}
+	each := make([][]proto.Workspace, len(projects))
 
-	for _, p := range projects {
+	git.Each(len(projects), func(at int) {
+		p := projects[at]
+
 		wts, err := git.Worktrees(p)
 		if err != nil || len(wts) == 0 {
-			out = append(out, proto.Workspace{Path: p, Project: p, Main: true})
-			continue
+			each[at] = []proto.Workspace{{Path: p, Project: p, Main: true}}
+			return
 		}
 
 		paths, branches := map[string]string{}, []string{}
@@ -1487,10 +1489,10 @@ func workspaces(projects []string, order map[string][]string) []proto.Workspace 
 
 		slices.SortStableFunc(ws, func(a, b proto.Workspace) int { return rank(a) - rank(b) })
 
-		out = append(out, ws...)
-	}
+		each[at] = ws
+	})
 
-	return out
+	return append([]proto.Workspace{}, slices.Concat(each...)...) // [], not null, where there is none
 }
 
 // moveWorkspace puts worktree path at index to among its project's, the

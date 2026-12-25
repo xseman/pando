@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -151,8 +150,9 @@ type Model struct {
 	events      <-chan proto.Event
 	inputs      chan proto.InputParams
 	gitBusy     bool
-	frameN      int  // counts Views: what is worked out once per frame (tabsAt)
-	drawing     bool // View is running
+	gitAhead    chan gitMsg // the first refresh, which Run started (gitAhead)
+	frameN      int         // counts Views: what is worked out once per frame (tabsAt)
+	drawing     bool        // View is running
 	tabsAt      tabsMemo
 	flights     int       // takeoff's screens so far
 	kitty       kittyOut  // the images of sessions, in a terminal that draws them
@@ -349,7 +349,11 @@ func Run(dir, open string) error {
 		return err
 	}
 
-	_ = proto.Call("workspace.list", nil, &wss) // an empty list still opens dir
+	ahead, asked := gitAhead(cmp.Or(dir, st.LastWorkspace))
+
+	if dir == "" { // else the list comes once dir is on it
+		_ = proto.Call("workspace.list", nil, &wss) // an empty list opens the directory pando starts in
+	}
 
 	ws, last := lastWorkspace(dir, st, wss)
 	if !last {
@@ -367,6 +371,10 @@ func Run(dir, open string) error {
 
 	m := New(st, wss, ss, ws, events)
 	m.open = open
+
+	if ws == asked {
+		m.gitAhead = ahead
+	}
 
 	if stale {
 		m.modal = staleModal(len(ss))
@@ -696,6 +704,13 @@ func (m *Model) refreshGit() tea.Cmd {
 	}
 
 	m.gitBusy = true
+
+	if ahead := m.gitAhead; ahead != nil {
+		m.gitAhead = nil
+
+		return func() tea.Msg { return <-ahead }
+	}
+
 	ws := m.ws
 
 	repos := m.gitRepos // a repository cloned or removed shows within reposEvery
@@ -703,25 +718,59 @@ func (m *Model) refreshGit() tea.Cmd {
 		repos = nil
 	}
 
-	return func() tea.Msg {
-		start := time.Now()
+	return func() tea.Msg { return readGit(ws, repos) }
+}
 
-		msg := gitMsg{ws: ws, repos: repos, status: map[string]git.Status{}, index: map[string]string{}, deco: map[string]byte{}}
-		if msg.repos == nil {
-			msg.repos, msg.found = git.Discover(ws), true
-		}
+// readGit asks git for the status of ws's repositories, for which it looks
+// first where repos is nil.
+func readGit(ws string, repos []string) gitMsg {
+	start := time.Now()
 
-		for _, r := range msg.repos {
-			if st, err := git.Stat(r); err == nil {
-				msg.status[r], msg.index[r] = st, git.IndexStamp(r)
-				maps.Copy(msg.deco, git.Decorations(r, st))
-			}
-		}
-
-		msg.took = time.Since(start)
-
-		return msg
+	msg := gitMsg{ws: ws, repos: repos, status: map[string]git.Status{}, index: map[string]string{}, deco: map[string]byte{}}
+	if msg.repos == nil {
+		msg.repos, msg.found = git.Discover(ws), true
 	}
+
+	stats := make([]struct {
+		git.Status
+		index string
+		err   error
+	}, len(msg.repos))
+
+	git.Each(len(stats), func(i int) {
+		stats[i].index = git.IndexStamp(msg.repos[i]) // before the status: one that moves meanwhile is read again
+		stats[i].Status, stats[i].err = git.Stat(msg.repos[i])
+	})
+
+	for i, r := range msg.repos {
+		if stats[i].err == nil {
+			msg.status[r], msg.index[r] = stats[i].Status, stats[i].index
+			maps.Copy(msg.deco, git.Decorations(r, stats[i].Status))
+		}
+	}
+
+	msg.took = time.Since(start)
+
+	return msg
+}
+
+// gitAhead starts the first refresh for dir while the daemon still lists the
+// workspaces, and returns the directory as git names it; "" when dir is not a
+// worktree's own, as no workspace is it then.
+func gitAhead(dir string) (chan gitMsg, string) {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil || dir == "" {
+		return nil, ""
+	}
+
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
+		return nil, ""
+	}
+
+	ahead := make(chan gitMsg, 1)
+	go func() { ahead <- readGit(dir, nil) }()
+
+	return ahead, dir
 }
 
 // reposEvery is how long refreshes keep the repositories Discover found: it
@@ -749,7 +798,7 @@ func (m *Model) onGitSeen(msg gitMsg) bool {
 		m.gitRepos, m.gitReposWs, m.gitReposAt = msg.repos, msg.ws, time.Now()
 	}
 
-	same := reflect.DeepEqual(msg.status, m.gitLast) && maps.Equal(msg.index, m.gitIndex)
+	same := m.gitLast != nil && maps.EqualFunc(msg.status, m.gitLast, git.Status.Equal) && maps.Equal(msg.index, m.gitIndex)
 	if same {
 		m.gitIdle++
 	} else {
