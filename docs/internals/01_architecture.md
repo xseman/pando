@@ -201,9 +201,15 @@ Each session is a process on a `term` and a `cvt.Emulator`, one mutex each. The
 - **ultraviolet** comes from a fork (`replace` in `go.mod`, upstream PR open)
   that moves whole lines on a full-width scroll: output costs a sixth of the
   CPU.
+- **cvt** is a fork too: it builds the text of a line as the line is written and
+  keeps it until the line changes (`RenderLine`, `SetRenderedSink`), so
+  `session.screen` and the scrollback render nothing twice.
 - **bubbletea, chroma and regexp2** are forks for the TUI's side: a frame is
   compared with the last one by the text of its rows, and an edit is colored
   from the middle of its file (04_preview.md, Text model).
+- **A screen's reply** is written and read by `proto/wire.go`, to the bytes
+  `encoding/json` gives. What it does not know it leaves to `encoding/json`, so
+  old and new daemons and clients mix.
 
 ## Status
 
