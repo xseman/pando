@@ -712,7 +712,7 @@ func TestTerminalFrame(t *testing.T) {
 // TestSessionTabInFront: sessions share the tab row, their names cut alike,
 // but the one in front, whose tab is its panel's only title, keeps its own.
 func TestSessionTabInFront(t *testing.T) {
-	m := testModelSized(t, 140, 30)
+	m := testModelSized(t, 160, 30)
 	m.sessions = nil
 
 	for i := range 6 {

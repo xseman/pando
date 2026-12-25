@@ -52,7 +52,7 @@ func (s *tabScroll) lay(tabs []frameTab, w int) []frameTab {
 
 	x, room := arrowW+tabGap, w-2*(arrowW+tabGap)
 
-	arrows := room >= minSessTab
+	arrows := room >= minTabName+6 // an icon, the ✕ and the blanks around them
 	if !arrows {
 		x, room = 0, w
 	}

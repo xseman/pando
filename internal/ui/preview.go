@@ -855,9 +855,9 @@ func (m *Model) tabDirty(i int) bool {
 	return m.editors[i].dirty()
 }
 
-// minSessTab is the width, its gap included, a session's tab in the editor
-// strip is cut down to before the strip scrolls.
-const minSessTab = 12
+// minTabName is what a tab's name is cut down to, its … included, before the
+// strip scrolls: less tells nothing of it.
+const minTabName = 10
 
 // editorTabs lays the active group's tabs out: the open files, then the
 // sessions opened over the editor area, a session moved among the files where
@@ -934,8 +934,6 @@ func (m *Model) layTabs() []frameTab {
 	slices.Sort(sess)
 
 	if room, cut := sessRoom(sess, keep); cut {
-		room = min(max(room, minSessTab), w)
-
 		for k := range tabs {
 			if t := &tabs[k]; t.i < 0 && !t.active {
 				tabs[k] = m.sessTab(*m.session(t.id), false, room-tabGap)
@@ -987,7 +985,7 @@ func (m *Model) sessTab(s proto.Session, active bool, w int) frameTab {
 	full := fullName(s)
 
 	name := ansi.Truncate(full, 32, "…")
-	if room := max(w-t.width(), 1); ansi.StringWidth(name) > room { // every tab, the active one above all, can show
+	if room := max(w-t.width(), minTabName); ansi.StringWidth(name) > room {
 		name = ansi.Truncate(name, room, "…")
 	}
 

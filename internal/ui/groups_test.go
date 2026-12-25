@@ -801,6 +801,10 @@ func TestSessionTabBesideFile(t *testing.T) {
 					t.Fatalf("%q ends past the tabs' %d: %d+%d", x.name, tt.room, x.x, x.w)
 				}
 
+				if x.id == "long" && strWidth(x.name) < minTabName {
+					t.Fatalf("too little of the name to tell it by: %q", x.name)
+				}
+
 				if x.id == "short" && !strings.Contains(x.name, "ab") {
 					t.Fatalf("a short name is not cut: %q", x.name)
 				}
