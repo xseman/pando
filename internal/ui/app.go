@@ -1603,7 +1603,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.base = nil
 	}
 
-	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.placeImages(), m.spinLater(), m.motionFrame(msg))
+	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.placeImages(), m.spinLater(), m.measure(), m.motionFrame(msg))
 }
 
 // forBox reports a message only the modal's box draws: a key, the pointer
@@ -1836,6 +1836,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		m.hosts, m.profileOn = msg, nil
 
+		return m, nil
+
+	case loadMsg:
+		m.mp.onLoad(msg)
+		return m, nil
+
+	case measureMsg: // Update's measure sends the next
+		m.mp.measuring = false
 		return m, nil
 
 	case foundMsg:

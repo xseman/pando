@@ -17,8 +17,19 @@ reached.
 
 ## The Machines page
 
-The Machines tab shows each machine with its system, pando version, projects
-and sessions, and why one is out of reach.
+The Machines tab is a table of your machines, this one first:
+
+- **How busy each is:** its processor, memory and disk, measured every 5 seconds
+  while the page is on screen. A meter turns yellow from 75% and red from 90%. A
+  machine whose pando is older than this page says so instead: update it, or on
+  this machine run `pando stop`.
+- **Its sessions:** how many wait for you (`×`), work (`⠴`), idle (`○`) and sleep
+  (`◌`). One out of reach says why.
+
+Under the table are the projects of the machine selected, those with a session
+awake first; _N more projects_ opens the rest. `⏎` on a machine goes to its
+projects, `⏎` on a project opens it and `n` starts a session in it. `←` and `→`
+go from machine to machine; `m` or a right click opens a machine's menu.
 
 - **Add** (`a`) lists the machines Tailscale and `~/.ssh/config` know, or takes
   `user@host`. Where pando is missing, _Install and Add_ copies this one to
@@ -27,7 +38,7 @@ and sessions, and why one is out of reach.
 - **Update** (`u`): the pando there becomes this one, or on another system the
   newest release. It restarts, its sessions with it. One too old to follow
   needs this first.
-- **From a shell:** `pando host ls`, `find`, `add`, `rm`, `reconnect` and
+- **From a shell:** `pando host ls`, `find`, `load`, `add`, `rm`, `reconnect` and
   `update`. In a terminal, `add` and `update` with no name ask which.
 
 ## Start a session on another machine
@@ -37,7 +48,7 @@ same worktree there, else in the project's checkout there: one with the same
 `origin`, wherever it is, or one made at the same place under the home
 directory from this one's history. pando finds or makes such a checkout only
 between this machine and a host. One it does not find you add with _Add
-Project…_ on the host's Machines page.
+Project…_ in the host's menu on the Machines page.
 
 ## Files on a host
 
