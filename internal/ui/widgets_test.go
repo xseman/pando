@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"image/color"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -80,6 +81,61 @@ func TestModalSuggestionColor(t *testing.T) {
 
 	if v := in.View(); !strings.Contains(v, fgParams(pal.descFg)) {
 		t.Fatalf("suggestion not in the description color: %q", v)
+	}
+}
+
+// TestModalSuggestionMoves steps through a prompt's completions: the box
+// shows each, though neither its text nor its caret moves.
+func TestModalSuggestionMoves(t *testing.T) {
+	m := testModel(t)
+	m.modal = newPrompt("Folder", "", func(*Model, string) tea.Cmd { return nil })
+	m.modal.input.ShowSuggestions = true
+	m.modal.complete = func(string) []string { return []string{"alpha", "alpine"} }
+
+	press(m, "a", "l", "p")
+
+	for _, want := range []string{"alpha", "alpine", "alpha"} {
+		if v := ansi.Strip(m.View().Content); !strings.Contains(v, want) {
+			t.Fatalf("the box does not complete to %s:\n%s", want, v)
+		}
+
+		press(m, "down")
+	}
+}
+
+// TestPlainCaret holds plainCaret to drawnCaret, cell by cell.
+func TestPlainCaret(t *testing.T) {
+	cells := func(line string) string {
+		buf := uv.NewScreenBuffer(ansi.StringWidth(line), 1)
+		uv.NewStyledString(line).Draw(buf, buf.Bounds())
+
+		return buf.Render()
+	}
+
+	for _, value := range []string{"", "a", "docs/notes.md", "日本 čaj 👍🏽 x", strings.Repeat("0123456789", 5)} {
+		for _, suggestion := range []string{"", value + "more"} {
+			for at := range len([]rune(value)) + 1 {
+				in := modalInput("› ")
+				in.ShowSuggestions = true
+				in.SetWidth(20)
+				in.SetValue(value)
+				in.SetSuggestions([]string{suggestion})
+				in.SetCursor(at)
+
+				got, ok := plainCaret(in.Model.View())
+				if !ok && at == len([]rune(value)) { // at the box's end no cell follows it
+					continue
+				}
+
+				lines := [][]string{{got}, {drawnCaret(in.Model.View())}}
+				x, _, _ := takeCaret(lines[0], nil)
+				wantX, _, _ := takeCaret(lines[1], nil)
+
+				if got, want := cells(lines[0][0]), cells(lines[1][0]); x != wantX || got != want {
+					t.Fatalf("%q at %d: caret at cell %d of %q, want %d of %q", value, at, x, got, wantX, want)
+				}
+			}
+		}
 	}
 }
 
@@ -300,10 +356,12 @@ func TestCenteredModalDims(t *testing.T) {
 	}
 }
 
-// FuzzFuzzyFrom holds fuzzyFrom, which lowers an ASCII path a byte at a time,
-// to the score and start of the plain form that lowers both strings first.
+// FuzzFuzzyFrom holds fuzzyFrom, which takes every start of a match in one
+// pass and lowers nothing it can fold, to the score and start of the plain
+// form that lowers both strings and matches from each start anew, and
+// fuzzyHits to the bytes that takes.
 func FuzzFuzzyFrom(f *testing.F) {
-	for _, c := range [][2]string{{"wid", "packages/Pkg001/Widget0001.tsx"}, {"RM", "README.md"}, {"ı", "İstanbul.go"}, {"é", "café/É.txt"}, {"", "x"}} {
+	for _, c := range [][2]string{{"wid", "packages/Pkg001/Widget0001.tsx"}, {"RM", "README.md"}, {"ı", "İstanbul.go"}, {"é", "café/É.txt"}, {"", "x"}, {"s/s.w", "src/super_sub/s.w"}, {"--", "a-b--c"}, {"eee", "e.e_eéEe e"}, {"k", "\u212a.go"}, {"a", "\xffa"}} {
 		f.Add(c[0], c[1])
 	}
 
@@ -312,7 +370,108 @@ func FuzzFuzzyFrom(f *testing.F) {
 		if wb, wf := fuzzyLowered(pattern, s); best != wb || from != wf {
 			t.Fatalf("fuzzyFrom(%q, %q) = %d, %d; lowered first %d, %d", pattern, s, best, from, wb, wf)
 		}
+
+		if got, want := fuzzyHits(pattern, s), hitsLowered(pattern, s); !slices.Equal(got, want) {
+			t.Fatalf("fuzzyHits(%q, %q) = %v, want %v", pattern, s, got, want)
+		}
 	})
+}
+
+// hitsLowered is fuzzyHits in its plain form.
+func hitsLowered(pattern, s string) []int {
+	_, at := fuzzyLowered(pattern, s)
+	if at < 0 || len(strings.ToLower(s)) != len(s) {
+		return nil
+	}
+
+	var out []int
+
+	p, ls := fuzzyPattern(pattern), strings.ToLower(s)
+	for i, pi := at, 0; i < len(ls) && pi < len(p); i++ {
+		if ls[i] == p[pi] {
+			if s[i] >= utf8.RuneSelf {
+				return nil
+			}
+
+			out, pi = append(out, i), skipFuzzySeps(p, pi+1)
+		}
+	}
+
+	return out
+}
+
+// FuzzPathList types a query a letter at a time, takes letters back and types
+// others over files, and holds what each step finds, narrowed from the last
+// or kept from before, to every file matched anew and sorted.
+func FuzzPathList(f *testing.F) {
+	f.Add("a/Bc.go\nab_c.go\nčau/Č.go\nx\n\u212a.md", "a.b<<bc<<<<č<k", 2)
+	f.Add("widget.tsx\nsub/Widget_1.tsx", "--w-i<<<wi", 1)
+	f.Add("abxa ab", "abx", 1)                           // starts that end apart, and one that ends where the last did
+	f.Add(strings.Repeat("d", 1500)+"/widget", "wid", 1) // no match for one letter, one for two
+
+	f.Fuzz(func(t *testing.T, files, typed string, n int) {
+		l := &pathList{paths: strings.Split(files, "\n")}
+		q := []rune{}
+
+		for _, r := range typed {
+			if r != '<' {
+				q = append(q, r)
+			} else if len(q) > 0 {
+				q = q[:len(q)-1]
+			}
+
+			if len(q) == 0 {
+				continue
+			}
+
+			var want []fuzzyHit
+
+			for i, p := range l.paths {
+				if score, _ := fuzzyLowered(string(q), p); score >= 0 {
+					want = append(want, hitOf(score, i, 0))
+				}
+			}
+
+			slices.Sort(want)
+
+			got := l.match(string(q))
+			for _, n := range []int{max(n%8, 1), len(want)} {
+				first := slices.Clone(got.first(n))
+				for k, h := range first {
+					first[k] = hitOf(h.score(), h.row(), 0) // where it ends is told by what the next letter finds
+				}
+
+				if len(got.hits) != len(want) || !slices.Equal(first, want[:min(n, len(want))]) {
+					t.Fatalf("%q in %q: the first %d are %v, want %v", string(q), l.paths, n, first, want)
+				}
+			}
+		}
+	})
+}
+
+// TestSortFirst holds sortFirst to a sort of the whole.
+func TestSortFirst(t *testing.T) {
+	for seed := range uint64(200) {
+		r := rand.New(rand.NewPCG(seed, 0)) //nolint:gosec // a test's order
+
+		hits := make([]fuzzyHit, 1+r.IntN(3000))
+		for i := range hits {
+			hits[i] = hitOf(r.IntN(1+int(seed)*10), i, 0)
+		}
+
+		want, n := slices.Sorted(slices.Values(hits)), 1+r.IntN(len(hits))
+		sortFirst(hits, n)
+
+		if !slices.Equal(hits[:n], want[:n]) {
+			t.Fatalf("seed %d: the first %d of %d are out of order", seed, n, len(hits))
+		}
+
+		slices.Sort(hits)
+
+		if !slices.Equal(hits, want) {
+			t.Fatalf("seed %d: the rest is not what it was", seed)
+		}
+	}
 }
 
 // fuzzyLowered is fuzzyFrom as it was: both strings lowered, then matched.
@@ -571,8 +730,11 @@ func TestItemRowParts(t *testing.T) {
 			for _, it := range items {
 				for _, sel := range []bool{false, true} {
 					for _, rw := range []int{80, 24, 9, 3} {
-						if got, want := md.itemRow(&it, sel, rw), md.itemRowSegs(&it, sel, rw); got != want {
+						k := boxRowKey{sel: sel, runs: it.run != nil, w: rw}
+						if got, want := string(md.itemRow(nil, &it, &k)), md.itemRowSegs(&it, sel, rw); got != want {
 							t.Fatalf("%s icons, %q, sel %v, %d cells, %q:\n got %q\nwant %q", icons, q, sel, rw, it.label, got, want)
+						} else if wcSafe(got) != got { // boxRow counts on it
+							t.Fatalf("%s icons: %q is not one cell a character to wcwidth", icons, got)
 						}
 					}
 				}
@@ -622,8 +784,8 @@ func TestPromptEditsAsAFile(t *testing.T) {
 
 	checkWidths(t, m)
 
-	if want := plain.Background(pal.textSelBg).Render("go"); !strings.Contains(md.caret[1], want) {
-		t.Fatalf("the selection is not painted: %q", md.caret[1])
+	if want := plain.Background(pal.textSelBg).Render("go"); !strings.Contains(md.entry.line, want) {
+		t.Fatalf("the selection is not painted: %q", md.entry.line)
 	}
 
 	press(m, "ctrl+c")

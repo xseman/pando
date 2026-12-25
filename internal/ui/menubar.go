@@ -160,7 +160,7 @@ func (md *modal) overUnder(m *Model, msg tea.MouseMsg) tea.Cmd {
 			m.modal = nil
 		}
 
-	case i >= 0 && i != u.l.sel && u.disp[i].run != nil:
+	case i >= 0 && i != u.l.sel && u.row(i).run != nil:
 		m.modal = u
 		return u.mouse(m, msg)
 	}

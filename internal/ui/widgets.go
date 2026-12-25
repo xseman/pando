@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
+	"math"
 	"math/bits"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,21 @@ type seg struct {
 	s     string
 	st    style
 	ownBg bool // keep the segment's background under a row highlight (badges)
+}
+
+// segsKey names pieces that are made once and never changed, for what is drawn
+// of them: the same ones, not ones that read the same.
+type segsKey struct {
+	first *seg
+	n     int
+}
+
+func keyOfSegs(segs []seg) segsKey {
+	if len(segs) == 0 {
+		return segsKey{}
+	}
+
+	return segsKey{&segs[0], len(segs)}
 }
 
 func sg(s string, st style) seg    { return seg{s: s, st: st} }
@@ -1372,30 +1388,6 @@ func menuGroups(groups ...[]item) []item {
 	return out
 }
 
-// matchItem scores an item for a picker query: words starting with @ or !
-// must appear verbatim in its search text, the rest match fuzzily.
-func matchItem(q string, it *item) int {
-	if it.search == "" {
-		return fuzzy(q, it.label)
-	}
-
-	lower, rest := strings.ToLower(it.search), []string{}
-
-	for _, w := range strings.Fields(q) {
-		if len(w) > 1 && (w[0] == '@' || w[0] == '!') {
-			if !strings.Contains(lower, strings.ToLower(w)) {
-				return -1
-			}
-
-			continue
-		}
-
-		rest = append(rest, w)
-	}
-
-	return fuzzy(strings.Join(rest, " "), it.search)
-}
-
 // recentGroup is the heading of the files quick open lists first.
 const recentGroup = "Recently opened"
 
@@ -1405,7 +1397,10 @@ type modal struct {
 	title     string
 	items     []item
 	build     func(m *Model) []item // rebuilds items after run when keep is set
-	disp      []item                // rows as shown: filtered, ranked, grouped in tree mode
+	files     *pathList             // a worktree's files, listed before items
+	disp      []item                // rows as shown: filtered, ranked, grouped in tree mode, as far down as they were looked at (row)
+	rest      *matchGroup           // the group disp ends in, with rows not laid out yet
+	detail    int                   // the row under the selected one that shows its detail (focus), 0 for none
 	input     textBox
 	filter    bool
 	lineQuery bool // a trailing ":12:5" is a position, not part of the match
@@ -1433,32 +1428,39 @@ type modal struct {
 	hints  string                 // keys in the bottom edge, the last dropped where they do not fit
 	// caps are the most rows a group shows under a query; the rest wait
 	// behind a "+ N more" row that goes to the tab named like the group.
-	caps    map[string]int
-	dialog  bool   // a question: the title as its message, the items as a row of buttons
-	hover   int    // a dialog's button under the pointer, -1 for none
-	pattern string // the query as the labels show it matched
-	reveal  bool   // the selection scrolls into view at the next draw: refilter knows no height
-	l       list
-	x, y    int     // anchor; x < 0 centers
-	bar     int     // the menu of the row on top it is, counted from 1; 0 for none
-	subs    int     // the first rows that each open a menu beside it
-	under   *modal  // the menu whose row opened this one, still on screen
-	form    formBox // a form the box is instead of a list: the folder picker
-	w       int     // the widest the box has been: it does not narrow while open
-	rows    int     // a picker's list rows: it does not shrink while open either
-	// hits and groups are refilter's, kept for the next key.
-	hits      []match
-	groups    []matchGroup
-	gen       int                     // counts the lists refilter and focus made: what drawn hangs on with the rest of boxKey
-	drawn     drawnBox                // a list box as last drawn
-	rowsDrawn memo[boxRowKey, string] // its item rows, this draw's and the last's: a move redraws two
-	caret     [2]string               // the input line as drawn and with the terminal's caret
-	roles     map[roleKey]*roles      // the escapes its rows' styles are drawn with
-	icons     map[iconKey]part        // and its files' icons
-	// itemsW is the widest of wOf's rows: items, measured once per slice
-	// (a rebuild makes a new one), not on every frame.
-	wOf    []item
-	itemsW int
+	caps      map[string]int
+	dialog    bool   // a question: the title as its message, the items as a row of buttons
+	hover     int    // a dialog's button under the pointer, -1 for none
+	pattern   string // the query as the labels show it matched
+	reveal    bool   // the selection scrolls into view at the next draw: refilter knows no height
+	l         list
+	x, y      int                // anchor; x < 0 centers
+	bar       int                // the menu of the row on top it is, counted from 1; 0 for none
+	subs      int                // the first rows that each open a menu beside it
+	under     *modal             // the menu whose row opened this one, still on screen
+	form      formBox            // a form the box is instead of a list: the folder picker
+	w         int                // the widest the box has been: it does not narrow while open
+	rows      int                // a picker's list rows: it does not shrink while open either
+	groups    []matchGroup       // what disp lists, as refilter made them
+	gen       int                // counts the lists refilter and focus made: what drawn hangs on with the rest of boxKey
+	drawn     drawnBox           // a list box as last drawn
+	edges     boxEdges           // its rows that stay whatever it lists
+	entry     boxEntry           // its input's row
+	rowsDrawn boxRows            // its item rows: a move redraws two
+	body      dialogText         // a dialog, wrapped
+	rowBuf    []byte             // room to put one together
+	parts     []part             // and for its pieces
+	roles     map[roleKey]*roles // the escapes its rows' styles are drawn with
+	icons     map[iconKey]part   // and its files' icons
+	measured  boxMeasure
+}
+
+// boxMeasure is what a box takes from its items, looked at once per slice (a
+// rebuild makes a new one), not on every frame.
+type boxMeasure struct {
+	of   []item
+	w    int  // the widest row
+	runs bool // one of them does something
 }
 
 // formBox is a form a modal holds instead of a list, drawing itself and
@@ -1499,6 +1501,15 @@ const caretMark = "\x1b_pando:caret\x1b\\"
 // keep drawing the caret because bubbles' own real cursor counts runes from
 // the start of the value, not cells from where the box has scrolled to.
 func realCaret(line string) string {
+	if out, ok := plainCaret(line); ok {
+		return out
+	}
+
+	return drawnCaret(line)
+}
+
+// drawnCaret is realCaret for any line: the caret looked for in its cells.
+func drawnCaret(line string) string {
 	w := ansi.StringWidth(line)
 	buf := uv.NewScreenBuffer(w, 1)
 	buf.Method = ansi.GraphemeWidth // as ansi.StringWidth counts
@@ -1522,6 +1533,41 @@ func realCaret(line string) string {
 	}
 
 	return line
+}
+
+// plainCaret is realCaret for a line as bubbles draws it, every piece styled
+// apart and reset behind it: found in the escapes, no cell drawn. false for
+// any other.
+func plainCaret(line string) (string, bool) {
+	const reset = "\x1b[m"
+
+	before, rest, ok := strings.Cut(line, "\x1b[7")
+	if i := strings.LastIndexByte(before, ansi.ESC); !ok || i >= 0 && !strings.HasPrefix(before[i:], reset) {
+		return "", false
+	}
+
+	_, rest, ok = strings.Cut(rest, "m")
+	if !ok {
+		return "", false
+	}
+
+	char, after, ok := strings.Cut(rest, reset)
+	if !ok || strings.IndexByte(char, ansi.ESC) >= 0 {
+		return "", false
+	}
+
+	next := after // the neighbour's style stands before it
+	for strings.HasPrefix(next, "\x1b[") {
+		if _, next, ok = strings.Cut(next, "m"); !ok {
+			return "", false
+		}
+	}
+
+	if next == "" || next[0] < ' ' {
+		return "", false
+	}
+
+	return before + caretMark + reset + after[:len(after)-len(next)] + char + reset + after, true
 }
 
 // takeCaret takes every caretMark out of lines and reports the cell the
@@ -1953,10 +1999,16 @@ func (md *modal) buttonRow(iw int) (order []int, labels []string, xs []int) {
 // dialogBody is the dialog's message and every item's hint, wrapped to the
 // box's inner width iw; hintH is the tallest hint, so the box keeps its
 // height while the focus moves.
-func (md *modal) dialogBody(iw int) (msg []string, hints [][]string, hintH int) {
+func (md *modal) dialogBody(iw int) *dialogText {
+	d := &md.body
+	if d.iw == iw && d.title == md.title && d.msg != nil {
+		return d
+	}
+
+	*d = dialogText{iw: iw, title: md.title}
 	wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, max(iw-2, 1), ""), "\n") }
 
-	msg = wrap(md.title)
+	d.msg = wrap(md.title)
 
 	for _, it := range md.items {
 		var h []string
@@ -1964,11 +2016,21 @@ func (md *modal) dialogBody(iw int) (msg []string, hints [][]string, hintH int) 
 			h = wrap(it.hint)
 		}
 
-		hints = append(hints, h)
-		hintH = max(hintH, len(h))
+		d.hints = append(d.hints, h)
+		d.hintH = max(d.hintH, len(h))
 	}
 
-	return msg, hints, hintH
+	return d
+}
+
+// dialogText is a dialog's title and its buttons' hints wrapped for iw cells,
+// the tallest hint hintH rows; its buttons are the ones it opened with.
+type dialogText struct {
+	iw    int
+	title string
+	msg   []string
+	hints [][]string
+	hintH int
 }
 
 func newPicker(title string, items []item) *modal {
@@ -1999,6 +2061,7 @@ func modalInput(prompt string) textBox {
 	return in
 }
 
+// refilter lists what the query as typed finds.
 func (md *modal) refilter() {
 	q := ""
 	if md.filter {
@@ -2021,74 +2084,28 @@ func (md *modal) refilter() {
 		return len(w) > 1 && (w[0] == '@' || w[0] == '!')
 	}), " ")
 
-	// The hits and the groups they fall in are kept for the next key: quick
-	// open matches every file of a worktree on each.
-	hits, groups := md.hits[:0], md.groups[:0]
-	gi := -1 // the group of the last hit: items come a group at a time
-
-	for i := range md.items {
-		it := &md.items[i]
-		if it.always {
-			continue
-		}
-
-		sc := 0
-		if q != "" {
-			if sc = matchItem(q, it); sc < 0 {
-				continue
-			}
-		}
-
-		if gi < 0 || groups[gi].name != it.group {
-			gi = slices.IndexFunc(groups, func(g matchGroup) bool { return g.name == it.group })
-			if gi < 0 {
-				gi = len(groups)
-				groups = append(groups, matchGroup{name: it.group, best: -1, cap: md.caps[it.group]})
-			}
-		}
-
-		g := &groups[gi]
-
-		g.count++
-		if sc > g.best {
-			g.best, g.bestAt = sc, i
-		}
-
-		hits = append(hits, match{i: i, score: sc, g: gi})
-	}
-
-	md.hits, md.groups = hits, groups
-
-	byScore := func(a, b match) int { // the best first, a tie as the items list them
-		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.i, b.i))
-	}
+	whole := md.match(q, grouped)
+	groups := md.groups
 
 	switch {
-	case q != "" && md.prefix != "":
-		slices.SortFunc(hits, byScore)
+	case md.prefix != "":
+		slices.SortFunc(groups, func(a, b matchGroup) int { return strings.Compare(a.name, b.name) })
 	case q != "":
 		// A query ranks within each group and orders the groups by their best
 		// match; where groups are capped, by how well it holds the query's
 		// words, as the ranked always rows are.
-		order := make([]int, len(groups))
-		for k := range order {
-			order[k] = k
+		for k := range groups {
+			g := &groups[k]
+			best := g.list.first(1)[0]
+			g.best, g.bestAt = best.score(), g.listed(best.row())
 
 			if md.caps != nil {
-				it := &md.items[groups[k].bestAt]
-				groups[k].best = wordsScore(md.pattern, cmp.Or(it.search, it.label))
+				it := md.itemAt(g, best.row())
+				g.best = wordsScore(md.pattern, cmp.Or(it.search, it.label))
 			}
 		}
 
-		slices.SortFunc(order, func(a, b int) int {
-			return cmp.Or(cmp.Compare(groups[b].best, groups[a].best), cmp.Compare(groups[a].bestAt, groups[b].bestAt))
-		})
-
-		for r, k := range order {
-			groups[k].rank = r
-		}
-
-		slices.SortFunc(hits, func(a, b match) int { return cmp.Or(cmp.Compare(groups[a.g].rank, groups[b.g].rank), byScore(a, b)) })
+		slices.SortFunc(groups, func(a, b matchGroup) int { return cmp.Or(cmp.Compare(b.best, a.best), cmp.Compare(a.bestAt, b.bestAt)) })
 	}
 
 	// Where groups are capped, the always rows filed under a group (All's
@@ -2123,85 +2140,54 @@ func (md *modal) refilter() {
 	}
 
 	// A query's matches come first: what ⏎ runs is the best of them.
-	last, lifted := q != "" && len(hits) > 0, false
+	last, lifted := q != "" && len(groups) > 0, false
 
-	rows := len(always) + len(ranked) + 2*len(groups) + 3 // what the list takes: the rows shown of each group, its heading and gap
-	for _, g := range groups {
-		rows += ifElse(q != "" && g.cap > 0, min(g.count, g.cap+1), g.count)
-	}
-
-	md.disp = slices.Grow(md.disp[:0], rows)
+	md.disp, md.detail, md.rest = md.disp[:0], 0, nil
 
 	if !last {
 		put(ranked)
 		put(always)
 	}
 
-	switch {
-	case md.prefix != "":
-		if grouped {
-			slices.SortStableFunc(hits, func(a, b match) int { return strings.Compare(md.items[a.i].group, md.items[b.i].group) })
-		}
+	for k := range groups {
+		g, shown := &groups[k], groups[k].len()
 
-		for i, h := range hits {
-			it := md.items[h.i]
-			switch {
-			case grouped && (i == 0 || md.items[hits[i-1].i].group != it.group):
-				md.disp = append(md.disp, heading(fmt.Sprintf("%s (%d)", it.group, groups[h.g].count)))
-			case !grouped && i == 0:
-				md.disp = append(md.disp, heading(fmt.Sprintf("symbols (%d)", len(hits))))
+		switch {
+		case md.prefix != "":
+			md.disp = append(md.disp, heading(fmt.Sprintf("%s (%d)", ifElse(grouped, g.name, "symbols"), shown)))
+		case k > 0 && groups[k-1].name == g.name: // listed on, always rows between them
+		default:
+			if len(ranked) > 0 && lift > g.best {
+				lifted = len(md.disp) == 0
+
+				put(ranked)
+				ranked = nil
 			}
 
-			md.disp = append(md.disp, it)
-		}
-
-	default:
-		group, shown := -1, 0
-
-		for _, h := range hits {
-			g := &groups[h.g]
-			if h.g != group {
-				if len(ranked) > 0 && lift > g.best {
-					lifted = len(md.disp) == 0
-
-					put(ranked)
-					ranked = nil
+			if g.name != "" {
+				if len(md.disp) > 0 {
+					md.disp = append(md.disp, item{}) // breathing room between groups
 				}
 
-				shown, group = 0, h.g
-
-				if g.name != "" {
-					if len(md.disp) > 0 {
-						md.disp = append(md.disp, item{}) // breathing room between groups
-					}
-
-					md.disp = append(md.disp, item{label: g.name, sep: true})
-				}
-			}
-
-			if q != "" && g.cap > 0 && shown >= g.cap {
-				if shown == g.cap {
-					md.disp = append(md.disp, md.more(g.name, g.count-g.cap))
-				}
-
-				shown++
-
-				continue
-			}
-
-			shown++
-
-			it := md.items[h.i]
-			if n := len(md.disp); n > 0 && (it.more != nil || md.disp[n-1].part) {
-				md.disp = append(md.disp, item{sep: true})
-			}
-
-			md.disp = append(md.disp, it)
-			for _, r := range it.more {
-				r.part = true
-				md.disp = append(md.disp, r)
+				md.disp = append(md.disp, item{label: g.name, sep: true})
 			}
 		}
+
+		if q != "" && g.cap > 0 && shown > g.cap {
+			md.put(g, g.cap)
+			md.disp = append(md.disp, md.more(g.name, shown-g.cap))
+
+			continue
+		}
+
+		if k == len(groups)-1 && !whole && (!last || len(ranked)+len(always) == 0) { // the list ends in it
+			md.rest = g
+			md.lay(len(md.disp) + firstRows)
+
+			break
+		}
+
+		md.put(g, shown)
 	}
 
 	if last {
@@ -2222,20 +2208,216 @@ func (md *modal) refilter() {
 		md.l.sel = 0 // informational menus still scroll from the top
 	}
 
-	if i := slices.IndexFunc(md.disp, func(it item) bool { return it.lead }); i >= 0 && (!last || lifted) { // a match ranked above it stays the one ⏎ runs
-		md.focus(i)
-		md.reveal = true
+	if last && !lifted { // a match ranked above it stays the one ⏎ runs
+		return
+	}
+
+	for i := range md.disp {
+		if md.disp[i].lead {
+			md.focus(i)
+			md.reveal = true
+
+			return
+		}
 	}
 }
 
-// match is an item a query matched: its index, its score, its matchGroup.
-type match struct{ i, score, g int }
+// firstRows is how many rows of the group a list ends in are laid out at
+// first; the rest are as they come into view.
+const firstRows = 64
 
-// matchGroup is a group the matches fall in: how many, the best score and the
-// first item with it, where the group goes, and its cap under a query.
+// matchGroup is the rows of a list under one heading: files or items, the
+// ones a query matched or, with none, n of them from from on.
 type matchGroup struct {
-	name                           string
-	count, best, bestAt, rank, cap int
+	name         string
+	files        bool
+	from, n      int
+	list         *hitList // nil for the rows as listed
+	laid         int      // how many of them are in disp
+	best, bestAt int      // under a query, its best score and the place in the list of the first row with it
+	cap          int      // the most rows it shows under a query, 0 for all
+}
+
+func (g *matchGroup) len() int {
+	if g.list != nil {
+		return len(g.list.hits)
+	}
+
+	return g.n
+}
+
+// listed is the place of the group's item i in the whole list: files stand
+// before the items.
+func (g *matchGroup) listed(i int) int { return i + ifElse(g.files, 0, math.MaxInt32) }
+
+// itemAt is item i of g's kind.
+func (md *modal) itemAt(g *matchGroup, i int) item {
+	if g.files {
+		return md.files.item(i)
+	}
+
+	return md.items[i]
+}
+
+// match files what q finds under groups. whole reports a list to lay out to
+// its end at once: one that opens on a row of its own, or whose rows draw
+// others under them.
+func (md *modal) match(q string, grouped bool) (whole bool) {
+	md.groups = md.groups[:0]
+
+	if md.files != nil {
+		md.matchFiles(q)
+	}
+
+	stretch := q == "" && md.prefix == "" // the items as listed, a group for each run of them
+	query := newItemQuery(q)
+	files, at := len(md.groups), -1
+
+	for i := range md.items {
+		it := &md.items[i]
+		if it.always {
+			continue
+		}
+
+		whole = whole || it.lead || it.more != nil
+
+		if stretch {
+			if g := len(md.groups) - 1; g < files || md.groups[g].name != it.group || md.groups[g].from+md.groups[g].n != i {
+				md.groups = append(md.groups, matchGroup{name: it.group, from: i})
+			}
+
+			md.groups[len(md.groups)-1].n++
+
+			continue
+		}
+
+		score := 0
+		if q != "" {
+			if score = query.score(it); score < 0 {
+				continue
+			}
+		}
+
+		name := it.group
+		if md.prefix != "" && !grouped {
+			name = "" // symbols in one list
+		}
+
+		if at < 0 || md.groups[at].name != name {
+			at = slices.IndexFunc(md.groups, func(g matchGroup) bool { return !g.files && g.name == name })
+			if at < 0 {
+				at = len(md.groups)
+				md.groups = append(md.groups, matchGroup{name: name, list: &hitList{}, cap: md.caps[name]})
+			}
+		}
+
+		md.groups[at].list.hits = append(md.groups[at].list.hits, hitOf(score, i, 0))
+	}
+
+	return whole
+}
+
+// matchFiles files the worktree's files q finds under groups.
+func (md *modal) matchFiles(q string) {
+	l := md.files
+	apart := l.recent > 0 && l.groups[0] != l.groups[1] // the recent ones have a heading of their own
+
+	add := func(g matchGroup) {
+		if g.len() > 0 {
+			g.files, g.cap = true, md.caps[g.name]
+			md.groups = append(md.groups, g)
+		}
+	}
+
+	if q == "" {
+		if apart {
+			add(matchGroup{name: l.groups[0], n: l.recent})
+			add(matchGroup{name: l.groups[1], from: l.recent, n: len(l.paths) - l.recent})
+		} else {
+			add(matchGroup{name: l.groups[1], n: len(l.paths)})
+		}
+
+		return
+	}
+
+	found := l.match(q)
+
+	if apart {
+		var recent, rest hitList
+
+		for _, h := range found.hits {
+			if h.row() < l.recent {
+				recent.hits = append(recent.hits, h)
+			} else {
+				rest.hits = append(rest.hits, h)
+			}
+		}
+
+		add(matchGroup{name: l.groups[0], list: &recent})
+		add(matchGroup{name: l.groups[1], list: &rest})
+	} else {
+		add(matchGroup{name: l.groups[1], list: found})
+	}
+}
+
+// put lays n more of g's rows out.
+func (md *modal) put(g *matchGroup, n int) {
+	var hits []fuzzyHit
+	if g.list != nil {
+		hits = g.list.first(g.laid + n)[g.laid:]
+	}
+
+	md.disp = slices.Grow(md.disp, n)
+
+	for k := range n {
+		i := g.from + g.laid
+		if hits != nil {
+			i = hits[k].row()
+		}
+
+		g.laid++
+
+		it := md.itemAt(g, i)
+		if n := len(md.disp); n > 0 && (it.more != nil || md.disp[n-1].part) {
+			md.disp = append(md.disp, item{sep: true})
+		}
+
+		md.disp = append(md.disp, it)
+		for _, r := range it.more {
+			r.part = true
+			md.disp = append(md.disp, r)
+		}
+	}
+}
+
+// lay lays the list out to n rows at least, or to its end.
+func (md *modal) lay(n int) {
+	g := md.rest
+	if g == nil || n <= len(md.disp) {
+		return
+	}
+
+	md.put(g, min(n-len(md.disp), g.len()-g.laid))
+
+	if g.laid == g.len() {
+		md.rest = nil
+	}
+}
+
+// size is how many rows the list has, those not laid out yet too.
+func (md *modal) size() int {
+	if md.rest == nil {
+		return len(md.disp)
+	}
+
+	return len(md.disp) + md.rest.len() - md.rest.laid
+}
+
+// row is row i of the list, laid out.
+func (md *modal) row(i int) *item {
+	md.lay(i + 1)
+
+	return &md.disp[i]
 }
 
 // more is a capped group's last row: how many rows it leaves out, and ⏎
@@ -2260,8 +2442,8 @@ func (md *modal) more(group string, n int) item {
 func (md *modal) focus(i int) {
 	md.gen++
 
-	if j := slices.IndexFunc(md.disp, func(it item) bool { return it.cont }); j >= 0 {
-		md.disp = slices.Delete(md.disp, j, j+1)
+	if j := md.detail; j > 0 {
+		md.disp, md.detail = slices.Delete(md.disp, j, j+1), 0
 		if i > j {
 			i--
 		}
@@ -2272,15 +2454,15 @@ func (md *modal) focus(i int) {
 	}
 
 	md.l.sel = i
-	if !md.foot && i >= 0 && i < len(md.disp) && md.disp[i].detail != "" {
-		md.disp = slices.Insert(md.disp, i+1, item{label: md.disp[i].detail, cont: true})
+	if !md.foot && i >= 0 && i < md.size() && md.row(i).detail != "" {
+		md.disp, md.detail = slices.Insert(md.disp, i+1, item{label: md.disp[i].detail, cont: true}), i+1
 	}
 }
 
 // step moves to the next actionable row in direction d, scrolling when none is left.
 func (md *modal) step(d, rows int) {
-	for i := md.l.sel + d; i >= 0 && i < len(md.disp); i += d {
-		if md.disp[i].run == nil {
+	for i := md.l.sel + d; i >= 0 && i < md.size(); i += d {
+		if md.row(i).run == nil {
 			continue
 		}
 
@@ -2288,7 +2470,7 @@ func (md *modal) step(d, rows int) {
 		md.l.snap(rows)
 
 		end := md.l.sel // keep the item's detail or more rows in view
-		for end+1 < len(md.disp) && (md.disp[end+1].cont || md.disp[end+1].part) {
+		for end+1 < md.size() && (md.row(end+1).cont || md.row(end+1).part) {
 			end++
 		}
 
@@ -2297,7 +2479,7 @@ func (md *modal) step(d, rows int) {
 		return
 	}
 
-	md.l.wheel(d, len(md.disp), rows)
+	md.l.wheel(d, md.size(), rows)
 }
 
 // jump moves to the first or last actionable row, or a page of rows up or
@@ -2305,26 +2487,30 @@ func (md *modal) step(d, rows int) {
 // to land on scrolls instead.
 func (md *modal) jump(s string, rows int) {
 	from, top, d := md.l.sel, md.l.top, ifElse(s == "home" || s == "pgup", -1, 1)
-	page := ifElse(s == "pgup" || s == "pgdown", max(rows-1, 1), len(md.disp))
+	page := ifElse(s == "pgup" || s == "pgdown", max(rows-1, 1), md.size())
 
-	target := min(max(from+d*page, 0), len(md.disp)-1) + d
+	target := min(max(from+d*page, 0), md.size()-1) + d
 	md.l.sel = target
 	md.step(-d, rows)
 
 	if md.l.sel == target { // nothing to land on
 		md.l.sel, md.l.top = from, top
-		md.l.wheel(d*page, len(md.disp), rows)
+		md.l.wheel(d*page, md.size(), rows)
 
 		return
 	}
 
 	// On the first or last actionable row the headings and notes past it come into view.
-	runs := func(it item) bool { return it.run != nil }
+	next := md.l.sel + d
+	for next >= 0 && next < md.size() && md.row(next).run == nil {
+		next += d
+	}
+
 	switch i := md.l.sel; {
-	case d < 0 && !slices.ContainsFunc(md.disp[:i], runs):
+	case next < 0:
 		md.l.top = min(md.l.top, max(0, i-rows+1))
-	case d > 0 && !slices.ContainsFunc(md.disp[i+1:], runs):
-		md.l.top = max(md.l.top, min(i, len(md.disp)-rows))
+	case next == md.size():
+		md.l.top = max(md.l.top, min(i, md.size()-rows))
 	}
 }
 
@@ -2352,7 +2538,7 @@ func (md *modal) keysHint() string {
 		return md.hints
 	case md.submit != nil:
 		return "⏎ ok  esc cancel"
-	case slices.ContainsFunc(md.items, func(it item) bool { return it.run != nil }):
+	case md.measure().runs:
 		return "⏎ choose  esc close"
 	}
 
@@ -2384,6 +2570,23 @@ func (md *modal) still() bool {
 	return md.form == nil && md.move == nil && (md.change == nil || md.tabs != nil) && !md.keep
 }
 
+// measure measures the box's items.
+func (md *modal) measure() *boxMeasure {
+	ms := &md.measured
+	if len(ms.of) == len(md.items) && (len(ms.of) == 0 || &ms.of[0] == &md.items[0]) {
+		return ms
+	}
+
+	*ms = boxMeasure{of: md.items}
+	for i := range md.items {
+		it := &md.items[i]
+		ms.w = max(ms.w, strWidth(it.label)+strWidth(it.inline)+strWidth(it.hint)+6+b2i(it.hint != "")) // two blanks before a hint
+		ms.runs = ms.runs || it.run != nil
+	}
+
+	return ms
+}
+
 // rect returns the box position and size, and how many item rows fit.
 func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	x0, x1 := 0, m.w
@@ -2409,8 +2612,8 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 		}
 
 		w = min(max(min(w+4, 64), row+4), x1-x0-2) // a cell's gap each side of the buttons
-		msg, _, hintH := md.dialogBody(w - 2)
-		h = len(msg) + hintH + 4 + b2i(md.x < 0)
+		body := md.dialogBody(w - 2)
+		h = len(body.msg) + body.hintH + 4 + b2i(md.x < 0)
 		// ponytail: taller than the terminal clips the bottom, buttons and all; scroll the message if one ever does.
 		if md.x < 0 {
 			return max(x0+(x1-x0-w)/2, x0), max((m.h-h)/2, 0), w, h, 0
@@ -2424,17 +2627,13 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 		return max(min(md.x, x1-w), x0), max(y, 0), w, h, 0
 	}
 
-	switch {
-	case md.tabs != nil: // one width whatever a tab lists, a line of text included
+	if md.tabs != nil { // one width whatever a tab lists, a line of text included
 		w = min(max(m.w*2/3, 60), 120)
-	case len(md.items) == 0 || len(md.wOf) != len(md.items) || &md.wOf[0] != &md.items[0]:
-		md.wOf, md.itemsW = md.items, 0
-		for _, it := range md.items {
-			md.itemsW = max(md.itemsW, ansi.StringWidth(it.label)+ansi.StringWidth(it.inline)+ansi.StringWidth(it.hint)+6+b2i(it.hint != "")) // two blanks before a hint
-		}
+	} else {
+		w = md.measure().w
 	}
 
-	w = max(w, ansi.StringWidth(md.title)+6, md.itemsW)
+	w = max(w, ansi.StringWidth(md.title)+6)
 
 	if md.hasInput() {
 		w = max(w, 60)
@@ -2452,7 +2651,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	around := md.head() + md.feet()
 	maxRows := max(m.h-around-2, 1)
 
-	rows = min(len(md.disp), maxRows)
+	rows = min(md.size(), maxRows)
 	if md.filter { // at least 8 rows unless it fits, at most half the screen; it does not shrink while typing, so it stays put
 		half := min(max(m.h/2-3, 8), maxRows)
 		md.rows = min(max(md.rows, rows, ifElse(md.fit, 0, 8), ifElse(md.tabs != nil, half, 0)), half)
@@ -2524,10 +2723,9 @@ func (md *modal) label(dst []seg, it *item, st, note style) []seg {
 
 // boxKey is what a list box's rows hang on.
 type boxKey struct {
-	gen, sel, top, pos, x, y, w, rows, tab, look int
-	in, title, note, hints                       string
-	selected                                     bool
-	anchor                                       int
+	gen, sel, top, x, y, w, rows int
+	edges                        edgesKey
+	entry                        entryKey
 }
 
 // drawnBox is a box's rows as drawn, its caret taken out and where it was.
@@ -2542,154 +2740,189 @@ type drawnBox struct {
 // it shows changes, as under a session that streams while quick open waits
 // for a key.
 func (md *modal) box(m *Model) (d *drawnBox, x, y, w int) {
-	keyOf := func() boxKey {
-		x, y, w, _, rows := md.rect(m)
+	d = &md.drawn
 
-		return boxKey{
-			md.gen, md.l.sel, md.l.top, md.input.Position(), x, y, w, rows, md.tab, lookGen,
-			md.input.Value(), md.title, md.note, md.hints, md.input.selected,
-			md.input.anchor,
+	if md.form != nil || md.dialog { // drawn anew
+		lines, x, y := md.lines(m)
+		cx, cy, caret := takeCaret(lines, nil)
+
+		for i, l := range lines {
+			lines[i] = m.safe(l)
 		}
+
+		_, _, w, _, _ = md.rect(m)
+		*d = drawnBox{boxKey{}, lines, cx, cy, caret}
+
+		return d, x, y, w
 	}
 
-	list := md.form == nil && !md.dialog && !md.reveal
-	if list && md.drawn.lines != nil && md.drawn.key == keyOf() {
-		return &md.drawn, md.drawn.key.x, md.drawn.key.y, md.drawn.key.w
-	}
-
-	lines, x, y := md.lines(m)
-	cx, cy, caret := takeCaret(lines, nil)
-
-	for i, l := range lines {
-		lines[i] = m.safe(l)
-	}
-
-	md.drawn = drawnBox{keyOf(), lines, cx, cy, caret}
-	if !list { // a form or a dialog is drawn anew
-		md.drawn.key.gen = -1
-	}
-
-	return &md.drawn, x, y, md.drawn.key.w
-}
-
-// lines are the box's rows at x, y.
-func (md *modal) lines(m *Model) ([]string, int, int) {
-	x, y, w, h, rows := md.rect(m)
-	iw := w - 2
+	x, y, w, _, rows := md.rect(m)
 
 	if md.reveal {
 		md.l.snap(rows)
 		md.reveal = false
 	}
 
-	if md.form != nil {
+	k := boxKey{md.gen, md.l.sel, md.l.top, x, y, w, rows, md.edgesKey(m, w), md.entryKey(m, w)}
+	if d.lines == nil || d.key != k {
+		lines := md.listLines(m, &k)
+		*d = drawnBox{k, lines, md.entry.caret, md.entryRow(), md.hasInput() && md.entry.caret >= 0}
+	}
+
+	return d, x, y, w
+}
+
+// lines are the box's rows at x, y.
+func (md *modal) lines(m *Model) ([]string, int, int) {
+	x, y, w, h, _ := md.rect(m)
+
+	switch {
+	case md.form != nil:
 		return md.form.lines(m, w, h), x, y
+	case md.dialog:
+		return strings.Split(md.dialogView(w-2), "\n"), x, y
 	}
 
-	if md.dialog {
-		return strings.Split(md.dialogView(iw), "\n"), x, y
-	}
+	d, x, y, _ := md.box(m)
 
+	return d.lines, x, y
+}
+
+// listLines are the rows of a list box, none with a character the terminal
+// measures another way (Model.graphemes).
+func (md *modal) listLines(m *Model, k *boxKey) []string {
 	mid := md.x < 0
+	e := md.boxEdges(m, k.edges)
+	lines := append(make([]string, 0, md.head()+k.rows+md.feet()), e.top)
+
+	if mid {
+		lines = append(lines, e.blank)
+	}
+
+	if md.hasInput() {
+		lines = append(lines, md.inputRow(m, k.entry))
+	}
+
+	if mid && md.filter {
+		lines = append(lines, e.rule)
+	}
+
+	lines = md.itemRows(m, lines, k)
+
+	if md.foot {
+		var detail string
+		if md.l.sel >= 0 && md.l.sel < md.size() {
+			detail = md.row(md.l.sel).detail
+		}
+
+		lines = append(lines, e.rule, m.safe(e.side+fit(dim.Render(" "+detail), k.w-2)+e.side))
+	}
+
+	if mid {
+		lines = append(lines, e.blank, e.keys)
+	}
+
+	return append(lines, e.bottom)
+}
+
+// boxEdges are a list box's rows that stay while it is moved in and typed
+// into, and its side.
+type boxEdges struct {
+	key                                  edgesKey
+	top, blank, rule, keys, bottom, side string
+}
+
+// edgesKey is what boxEdges hang on, with the box's tabs, which it opens with.
+type edgesKey struct {
+	w, tab, look       int
+	title, note, hints string
+	wc                 bool // the terminal measures by wcwidth
+}
+
+func (md *modal) edgesKey(m *Model, w int) edgesKey {
+	k := edgesKey{w, md.tab, lookGen, md.title, md.note, "", !m.graphemes}
+	if md.x < 0 {
+		k.hints = md.keysHint()
+	}
+
+	return k
+}
+
+func (md *modal) boxEdges(m *Model, k edgesKey) *boxEdges {
+	e := &md.edges
+	if e.key == k {
+		return e
+	}
+
 	f := frameOf()
 	side := f.st.Render(frameSide)
-	lines := make([]string, 0, h)
 
 	var note seg
 	if md.note != "" {
 		note = sg(" "+md.note+" ", dim)
 	}
 
+	*e = boxEdges{key: k, blank: side + blank(k.w-2) + side, rule: f.rule(k.w), bottom: f.bottom(k.w), side: side}
+
 	if md.tabs != nil {
-		lines = append(lines, f.top(m, w, md.titleTabs(w), note))
+		e.top = m.safe(f.top(m, k.w, md.titleTabs(k.w), note))
 	} else {
-		lines = append(lines, f.titled(m, w, md.title, note))
+		e.top = m.safe(f.titled(m, k.w, md.title, note))
 	}
 
-	if mid {
-		lines = append(lines, side+blank(iw)+side)
+	if md.x < 0 {
+		e.keys = m.safe(side + hintRow(k.hints, k.w-2) + side)
 	}
 
-	if md.hasInput() {
-		md.input.SetWidth(iw - 2 - strWidth(md.input.Prompt)) // a blank before it, its caret after
+	return e
+}
 
-		if v := md.input.View(); md.caret[0] != v { // the caret found once while the line stays
-			md.caret = [2]string{v, realCaret(v)}
-		}
+// boxEntry is a box's input as drawn, without the terminal's caret, and the
+// cell that one stands at, -1 for none.
+type boxEntry struct {
+	key   entryKey
+	line  string
+	caret int
+}
 
-		lines = append(lines, side+" "+fit(md.caret[1], iw-1)+side)
+// entryKey is what boxEntry hangs on.
+type entryKey struct {
+	value, suggestion    string
+	pos, anchor, w, look int
+	selected, wc         bool
+}
+
+func (md *modal) entryKey(m *Model, w int) entryKey {
+	if !md.hasInput() {
+		return entryKey{}
 	}
 
-	if mid && md.filter {
-		lines = append(lines, f.rule(w))
+	in := &md.input
+	k := entryKey{in.Value(), "", in.Position(), in.anchor, w, lookGen, in.selected, !m.graphemes}
+
+	if md.complete != nil {
+		k.suggestion = in.CurrentSuggestion()
 	}
 
-	md.rowsDrawn.frame()
+	return k
+}
 
-	for _, r := range md.l.render(iw, rows, len(md.disp), func(i, rw int) string {
-		it := md.disp[i]
-		if it.cont {
-			var bg ink
-			if i-1 == md.l.sel {
-				bg = pal.selBg
-			}
+// entryRow is the box's row its input is on.
+func (md *modal) entryRow() int { return 1 + b2i(md.x < 0) }
 
-			return row(rw, bg, []seg{sg("   "+it.label, dim)})
-		}
-
-		if it.sep {
-			if it.hint != "" {
-				return row(rw, 0, []seg{sg(" "+it.label, dim)}, sg(it.hint+" ", dim))
-			}
-
-			if it.label != "" {
-				return fit(" "+dim.Render(it.label), rw)
-			}
-
-			if i+1 < len(md.disp) && md.disp[i+1].more != nil || i > 0 && md.disp[i-1].part { // between items with more rows, as Usage rules its accounts apart
-				return " " + fg(pal.whitespace).Render(strings.Repeat("╌", max(rw-2, 0))) + " "
-			}
-
-			return dim.Render(strings.Repeat("─", rw))
-		}
-
-		if it.styled {
-			return fit(" "+it.label, rw)
-		}
-
-		if it.segs != nil {
-			var bg ink
-			if o := md.owner(i); o == md.l.sel && md.disp[o].run != nil {
-				bg = pal.selBg
-			}
-
-			left := append([]seg{sg(" ", plain)}, it.segs...)
-			right := append(append([]seg{sg(" ", plain)}, it.right...), sg(" ", plain))
-
-			return row(rw, bg, left, right...)
-		}
-
-		k := boxRowKey{it.label, it.hint, it.inline, it.file, ifElse(it.words, md.input.Value(), md.pattern), rw, lookGen, i == md.l.sel, it.run != nil, it.always, it.words}
-
-		return md.rowsDrawn.get(k, func() string { return md.itemRow(&it, k.sel, rw) })
-	}) {
-		lines = append(lines, side+r+side)
+// inputRow is the box's input between its sides.
+func (md *modal) inputRow(m *Model, k entryKey) string {
+	in, side := &md.entry, md.edges.side
+	if in.key == k {
+		return in.line
 	}
 
-	if md.foot {
-		var detail string
-		if md.l.sel >= 0 && md.l.sel < len(md.disp) {
-			detail = md.disp[md.l.sel].detail
-		}
+	md.input.SetWidth(k.w - 4 - strWidth(md.input.Prompt)) // a blank before it, its caret after
 
-		lines = append(lines, f.rule(w), side+fit(dim.Render(" "+detail), iw)+side)
-	}
+	line := caretIn(side + " " + fit(realCaret(md.input.View()), k.w-3) + side)
+	*in = boxEntry{k, m.safe(line.out), line.at}
 
-	if mid {
-		lines = append(lines, side+blank(iw)+side, side+hintRow(md.keysHint(), iw)+side)
-	}
-
-	return append(lines, f.bottom(w)), x, y
+	return in.line
 }
 
 // hintRow is a box's last row, its keys.
@@ -2697,38 +2930,203 @@ func hintRow(hints string, w int) string {
 	return row(w, 0, append([]seg{sg(" ", plain)}, keySegs(hints, w-2)...))
 }
 
+// boxRows are a box's item rows as last drawn, from item top on.
+type boxRows struct {
+	top   int
+	rows  []boxRow
+	spare []boxRow // the room of the draw before
+}
+
+type boxRow struct {
+	key boxRowKey
+	s   string
+}
+
 // boxRowKey is what an item's row in a box hangs on.
 type boxRowKey struct {
 	label, hint, inline, file, pattern string
-	rw, look                           int
+	bar                                string // the scrollbar's cell
+	segs, right                        segsKey
+	w, look                            int
 	sel, runs, always, words           bool
+	kind                               rowKind
+	dimTo                              uint8
+	wc                                 bool
 }
 
-// itemRow is an item's row in the box, rw cells wide: its label marked where
-// the query matched it, its hint at the right, lit when sel. Its pieces take
+// rowKind is what a row of a box is.
+type rowKind uint8
+
+const (
+	itemKind   rowKind = iota
+	noKind             // under the last one
+	styledKind         // one whose label carries its styles
+	ownKind            // one of segs
+	detailKind         // the selected item's detail
+	ruleKind           // a rule between groups
+	dashKind           // one between items with more rows, as Usage rules its accounts apart
+	headKind           // a group's heading
+)
+
+// itemRows adds the rows of the items in view to lines. One drawn last time
+// for the same key is that one, wherever it scrolled to.
+func (md *modal) itemRows(m *Model, lines []string, k *boxKey) []string {
+	iw, was := k.w-2, &md.rowsDrawn
+	now := was.spare[:0]
+	rw := iw
+
+	var bar []string
+
+	if md.size() > k.rows && iw > 1 { // the geometry a click on it reads back (listBar)
+		rw--
+		bar = vbar{md.size(), k.rows, k.top}.cells(md.l.bar)
+	}
+
+	for y := range k.rows {
+		i := k.top + y
+		on := boxRowKey{w: rw, look: lookGen, kind: noKind, wc: k.edges.wc}
+
+		if bar != nil {
+			on.bar = bar[y]
+		}
+
+		var it *item
+
+		if i < md.size() {
+			it = md.row(i)
+			md.rowKey(&on, it, i)
+		}
+
+		drawn := boxRow{key: on}
+		if j := i - was.top; j >= 0 && j < len(was.rows) && was.rows[j].key == on {
+			drawn = was.rows[j]
+		} else {
+			drawn.s = md.boxRow(m, it, &on)
+		}
+
+		now, lines = append(now, drawn), append(lines, drawn.s)
+	}
+
+	was.top, was.rows, was.spare = k.top, now, was.rows
+
+	return lines
+}
+
+// boxRow is it, a row of the box, drawn between the box's sides, its bar's
+// cell after it.
+func (md *modal) boxRow(m *Model, it *item, k *boxRowKey) string {
+	side := md.edges.side
+	b := md.rowBuf[:0]
+	b = append(b, side...)
+
+	if k.kind == itemKind {
+		b = md.itemRow(b, it, k)
+	} else {
+		b = append(b, md.listRow(it, k)...)
+	}
+
+	b = append(append(b, k.bar...), side...)
+	md.rowBuf = b
+
+	s := string(b)
+	if k.kind == itemKind && isASCII(k.label) && isASCII(k.hint) && isASCII(k.inline) { // its signs and icons are safe
+		return s
+	}
+
+	return m.safe(s)
+}
+
+// rowKey is k for row i of the box, it.
+func (md *modal) rowKey(k *boxRowKey, it *item, i int) {
+	k.label, k.hint = it.label, it.hint
+
+	switch {
+	case it.cont:
+		k.kind, k.sel = detailKind, i-1 == md.l.sel
+	case it.sep && it.hint == "" && it.label == "":
+		k.kind = ruleKind
+		if i+1 < md.size() && md.row(i+1).more != nil || i > 0 && md.disp[i-1].part {
+			k.kind = dashKind
+		}
+
+	case it.sep:
+		k.kind = headKind
+	case it.styled:
+		k.kind = styledKind
+	case len(it.segs) > 0:
+		k.kind, k.segs, k.right = ownKind, keyOfSegs(it.segs), keyOfSegs(it.right)
+		o := md.owner(i)
+		k.sel = o == md.l.sel && md.disp[o].run != nil
+
+	default:
+		k.kind, k.inline, k.file = itemKind, it.inline, it.file
+		k.pattern = ifElse(it.words, md.input.Value(), md.pattern)
+		k.sel, k.runs, k.always, k.words, k.dimTo = i == md.l.sel, it.run != nil, it.always, it.words, it.dimTo
+	}
+}
+
+// listRow is it drawn, a row of the box that is no plain item (itemRow).
+func (md *modal) listRow(it *item, k *boxRowKey) string {
+	var bg ink
+	if k.sel {
+		bg = pal.selBg
+	}
+
+	switch k.kind {
+	case noKind:
+		return blank(k.w)
+
+	case detailKind:
+		return row(k.w, bg, []seg{sg("   "+it.label, dim)})
+
+	case ruleKind:
+		return dim.Render(strings.Repeat("─", k.w))
+	case dashKind:
+		return " " + fg(pal.whitespace).Render(strings.Repeat("╌", max(k.w-2, 0))) + " "
+
+	case headKind:
+		if it.hint != "" {
+			return row(k.w, 0, []seg{sg(" "+it.label, dim)}, sg(it.hint+" ", dim))
+		}
+
+		return fit(" "+dim.Render(it.label), k.w)
+
+	case styledKind:
+		return fit(" "+it.label, k.w)
+	case itemKind, ownKind:
+	}
+
+	left := append([]seg{sg(" ", plain)}, it.segs...)
+	right := append(append([]seg{sg(" ", plain)}, it.right...), sg(" ", plain))
+
+	return row(k.w, bg, left, right...)
+}
+
+// itemRow adds an item's row in the box to b: its label marked where the
+// query matched it, its hint at the right, lit when selected. Its pieces take
 // their styles' escapes from roleSides, worked out once for the box, not for
 // each piece: a box draws a few dozen rows for each key.
-func (md *modal) itemRow(it *item, sel bool, rw int) string {
-	r := md.roleSides(sel && it.run != nil, it.run != nil)
-	if strings.ContainsAny(it.label+it.hint+it.inline, "\t\n") { // a piece row draws through Render
-		return md.itemRowSegs(it, sel, rw)
+func (md *modal) itemRow(b []byte, it *item, k *boxRowKey) []byte {
+	lit := k.sel && k.runs
+	r := md.roleSides(lit, k.runs)
+
+	if strings.ContainsAny(it.label, "\t\n") || strings.ContainsAny(it.hint, "\t\n") || strings.ContainsAny(it.inline, "\t\n") { // a piece row draws through Render
+		return append(b, md.itemRowSegs(it, k.sel, k.w)...)
 	}
 
-	left := md.labelParts(append(make([]part, 0, 8), part{" ", r.st}), it, r, sel && it.run != nil)
-	if left == nil {
-		return md.itemRowSegs(it, sel, rw)
-	}
-
+	left := md.labelParts(append(md.parts[:0], part{" ", r.st}), it, r)
 	if it.inline != "" {
 		left = append(left, part{" " + it.inline, r.note})
 	}
+
+	md.parts = left
 
 	hint := it.hint + " "
 	if it.hint != "" {
 		hint = " " + hint // a label cut short keeps a cell from it
 	}
 
-	return rowParts(rw, left, r.gap, part{hint, r.note})
+	return rowParts(b, k.w, left, r.gap, part{hint, r.note})
 }
 
 // part is a piece of a row and its style's escapes either side of it.
@@ -2800,9 +3198,8 @@ type roleKey struct {
 	look      int
 }
 
-// labelParts is label in parts: nil where a piece has no plain sides, for
-// itemRowSegs to draw the row instead.
-func (md *modal) labelParts(dst []part, it *item, r *roles, lit bool) []part {
+// labelParts is label in parts.
+func (md *modal) labelParts(dst []part, it *item, r *roles) []part {
 	if it.words { // a line found: its number dim, the query's words lit in the text
 		n := int(it.dimTo)
 		dst = append(dst, part{it.label[:n], r.note})
@@ -2819,34 +3216,28 @@ func (md *modal) labelParts(dst []part, it *item, r *roles, lit bool) []part {
 		return appendHitParts(dst, it.label, hits, r.st, r.hi)
 	}
 
-	icon, ok := md.iconPart(it.file, lit)
-	if !ok {
-		return nil
-	}
+	dst = append(dst, md.iconPart(it.file, r.lit))
 
 	slash := strings.LastIndexByte(it.label, '/')
 	if slash < 0 {
-		return appendHitParts(append(dst, icon), it.label, hits, r.st, r.hi)
+		return appendHitParts(dst, it.label, hits, r.st, r.hi)
 	}
 
-	var inDir, inName []int
+	at, on := slices.BinarySearch(hits, slash)
+	inDir, inName := hits[:at], hits[at+b2i(on):]
 
-	for _, h := range hits {
-		if h < slash {
-			inDir = append(inDir, h)
-		} else if h > slash {
-			inName = append(inName, h-slash-1)
-		}
+	for i := range inName {
+		inName[i] -= slash + 1
 	}
 
-	dst = appendHitParts(append(dst, icon), it.label[slash+1:], inName, r.st, r.hi)
+	dst = appendHitParts(dst, it.label[slash+1:], inName, r.st, r.hi)
 
 	return appendHitParts(append(dst, part{"  ", r.note}), it.label[:slash], inDir, r.note, r.noteHi)
 }
 
 // iconPart is file's icon as a part, its sides worked out once for each kind
 // of file while the palette stays.
-func (md *modal) iconPart(file string, lit bool) (part, bool) {
+func (md *modal) iconPart(file string, lit bool) part {
 	k := iconKey{kindOf(file, false, false), lit, lookGen}
 
 	p, ok := md.icons[k]
@@ -2866,7 +3257,7 @@ func (md *modal) iconPart(file string, lit bool) (part, bool) {
 		md.icons[k] = p
 	}
 
-	return p, true
+	return p
 }
 
 // iconKey is what an icon's part hangs on.
@@ -2912,20 +3303,16 @@ func appendRunParts(out []part, label string, runs [][2]int, st, hi [2]string) [
 	return append(out, part{label[last:], st})
 }
 
-// rowParts is row for parts: the same bytes, the styles' escapes taken as
-// they are.
-func rowParts(w int, left []part, gap [2]string, right part) string {
+// rowParts adds row for parts to b: the same bytes, the styles' escapes taken
+// as they are.
+func rowParts(b []byte, w int, left []part, gap [2]string, right part) []byte {
 	rw := strWidth(right.s)
 	if rw > w {
 		right, rw = part{}, 0
 	}
 
-	var b strings.Builder
-
 	paint := func(x part) {
-		b.WriteString(x.sides[0])
-		b.WriteString(x.s)
-		b.WriteString(x.sides[1])
+		b = append(append(append(b, x.sides[0]...), x.s...), x.sides[1]...)
 	}
 
 	used := 0
@@ -2935,27 +3322,30 @@ func rowParts(w int, left []part, gap [2]string, right part) string {
 			break
 		}
 
-		if sw := strWidth(x.s); sw > rem || sw == rem && slices.ContainsFunc(left[i+1:], func(p part) bool { return strings.TrimSpace(p.s) != "" }) {
+		sw := strWidth(x.s)
+		if sw > rem || sw == rem && slices.ContainsFunc(left[i+1:], func(p part) bool { return strings.TrimSpace(p.s) != "" }) {
 			x.s = ansi.Truncate(x.s, rem-1, "") + "…"
+			sw = strWidth(x.s)
 		}
 
+		used += sw
+
 		paint(x)
-		used += strWidth(x.s)
 	}
 
 	if g := w - rw - used; g > 0 {
-		paint(part{strings.Repeat(" ", g), gap})
+		paint(part{blank(g), gap})
 	}
 
 	if right.s != "" {
 		paint(right)
 	}
 
-	return b.String()
+	return b
 }
 
 // itemRowSegs is itemRow through row, a style looked at for each piece: what
-// draws a row whose style has no plain sides.
+// draws a row with a tab or a line break in it.
 func (md *modal) itemRowSegs(it *item, sel bool, rw int) string {
 	st, note := plain, dim
 	if it.run == nil {
@@ -2986,7 +3376,7 @@ func (md *modal) itemRowSegs(it *item, sel bool, rw int) string {
 // dialogView draws the message, the focused button's hint and the buttons,
 // the focused one in the button color: what ⏎ runs.
 func (md *modal) dialogView(iw int) string {
-	msg, hints, hintH := md.dialogBody(iw)
+	body := md.dialogBody(iw)
 	f := frameOf()
 	side := f.st.Render(frameSide)
 	lines := []string{f.st.Render("╭" + strings.Repeat(frameLine, iw) + "╮")}
@@ -2995,16 +3385,16 @@ func (md *modal) dialogView(iw int) string {
 		lines = append(lines, side+blank(iw)+side)
 	}
 
-	for _, l := range msg {
+	for _, l := range body.msg {
 		lines = append(lines, side+fit(" "+bold.Render(l), iw)+side)
 	}
 
 	var hint []string
-	if md.l.sel >= 0 && md.l.sel < len(hints) {
-		hint = hints[md.l.sel]
+	if md.l.sel >= 0 && md.l.sel < len(body.hints) {
+		hint = body.hints[md.l.sel]
 	}
 
-	for i := range hintH {
+	for i := range body.hintH {
 		l := ""
 		if i < len(hint) {
 			l = dim.Render(hint[i])
@@ -3213,19 +3603,19 @@ func (md *modal) dismiss(m *Model) {
 }
 
 func (md *modal) moved(m *Model) {
-	if md.move != nil && md.l.sel >= 0 && md.l.sel < len(md.disp) && md.disp[md.l.sel].run != nil {
+	if md.move != nil && md.l.sel >= 0 && md.l.sel < md.size() && md.row(md.l.sel).run != nil {
 		md.move(m)
 	}
 }
 
 // rowAt is the item at list row y; a detail row belongs to the item above.
 func (md *modal) rowAt(y, rows int) int {
-	i := md.l.at(y, len(md.disp))
+	i := md.l.at(y, md.size())
 	if i < 0 || y >= rows {
 		return -1
 	}
 
-	if md.disp[i].cont && i > 0 {
+	if md.row(i).cont && i > 0 {
 		i--
 	}
 
@@ -3243,11 +3633,11 @@ func (md *modal) owner(i int) int {
 }
 
 func (md *modal) choose(m *Model, i int) tea.Cmd {
-	if i < 0 || i >= len(md.disp) {
+	if i < 0 || i >= md.size() {
 		return nil
 	}
 
-	it := md.disp[i]
+	it := *md.row(i)
 	if it.run == nil {
 		return nil
 	}
@@ -3335,7 +3725,7 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		}
 
 	case tea.MouseWheelMsg:
-		md.l.wheel(wheelDelta(mo), len(md.disp), rows)
+		md.l.wheel(wheelDelta(mo), md.size(), rows)
 	case tea.MouseClickMsg:
 		if !inside {
 			md.dismiss(m)

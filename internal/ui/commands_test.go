@@ -19,6 +19,8 @@ import (
 
 // labels are the modal's rows, without their colors.
 func labels(m *Model) []string {
+	m.modal.lay(m.modal.size())
+
 	var out []string
 	for _, it := range m.modal.disp {
 		out = append(out, ansi.Strip(it.label))
