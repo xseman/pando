@@ -281,6 +281,8 @@ Nothing is saved; a wider screen undoes it.
 `dropBox` draws where a tab would land. A Sessions project moves only on
 release (`dropOn`): it goes above a project's upper half, below its lower half, and into a gap
 between projects (`projectDrop`). Let go anywhere else, it stays.
+`esc`, or a box that opens, ends a drag (`endDrag`): what it carries stays where
+it was, an edge where it is.
 A file pressed in Files opens in the preview tab, a session of the
 worktree in view in Sessions opens as a click opens it, and held on, its tab
 goes over the editor area as one off its strip (`dragOpenTo`), the tab it

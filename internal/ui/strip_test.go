@@ -714,3 +714,69 @@ func TestPanelOverSession(t *testing.T) {
 		}
 	}
 }
+
+// TestEscapeEndsTabDrag: esc puts a held tab back and does nothing else, and a
+// box that opens over a drag ends it: the button's release goes to the box.
+func TestEscapeEndsTabDrag(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	drainInputs(m)
+
+	m.focus = onMain
+	for _, f := range []string{"README.md", ".env"} {
+		fire(m, m.openFile(filepath.Join(m.ws, f), false))
+	}
+
+	hold := func() {
+		t.Helper()
+
+		m.Update(tea.MouseClickMsg{X: m.stripX() + m.editorTabs()[0].x + 1, Y: m.stripY(), Button: tea.MouseLeft})
+		m.Update(tea.MouseMotionMsg{X: m.mainX() + m.mainW() - 3, Y: m.mainY() + 8, Button: tea.MouseLeft})
+
+		if _, _, _, ok := m.dragGhost(); !ok || m.drag.drop == nil {
+			t.Fatalf("the tab is held over the group's side: %+v", m.drag)
+		}
+	}
+	let := func(what string) {
+		t.Helper()
+
+		m.Update(tea.MouseReleaseMsg{X: m.mainX() + m.mainW() - 3, Y: m.mainY() + 8, Button: tea.MouseLeft})
+		m.modal = nil
+		m.Update(tea.MouseMotionMsg{X: m.mainX() + 5, Y: m.mainY() + 5})
+
+		if m.drag != nil || len(m.editors) != 2 || m.grid.g == nil || m.edIdx != 0 {
+			t.Fatalf("%s: drag %+v, %d files in %d groups, %d in front", what, m.drag, len(m.editors), len(m.grid.leaves()), m.edIdx)
+		}
+	}
+
+	hold()
+	press(m, "esc")
+	let("esc")
+
+	hold()
+	press(m, "ctrl+p")
+
+	if m.modal == nil {
+		t.Fatal("quick open did not open")
+	}
+
+	let("quick open")
+}
+
+// TestBoxKeepsDraggedEdge: a box that opens while an edge drags leaves the
+// edge where it is, and the pointer free of it.
+func TestBoxKeepsDraggedEdge(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	x := m.panels().side.w - 1
+
+	m.Update(tea.MouseClickMsg{X: x, Y: 10, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 5, Y: 10, Button: tea.MouseLeft})
+	press(m, "ctrl+p")
+	m.Update(tea.MouseReleaseMsg{X: x + 5, Y: 10, Button: tea.MouseLeft})
+
+	m.modal = nil
+	m.Update(tea.MouseMotionMsg{X: x + 20, Y: 10})
+
+	if w := m.panels().side.w; m.drag != nil || w != x+6 {
+		t.Fatalf("drag %+v, the panel %d wide, want %d", m.drag, w, x+6)
+	}
+}

@@ -1504,6 +1504,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.update(msg)
 	cmd = tea.Batch(cmd, m.prune())
 
+	if m.modal != nil && m.drag != nil { // the box has the pointer now, the button's release too
+		cmd = tea.Batch(cmd, m.endDrag())
+	}
+
 	if m.focus == onMain { // nothing covers what has the keyboard
 		m.termMax = false
 	}
@@ -2485,6 +2489,12 @@ func (m *Model) unspill(k tea.KeyPressMsg) (tea.KeyPressMsg, bool) {
 }
 
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
+	if d := m.drag; d != nil && k.String() == "esc" {
+		if cmd := m.endDrag(); d.moved { // the key was for the drag, not for what is under it
+			return cmd
+		}
+	}
+
 	if m.modal != nil {
 		// The palette and Quick Open replace any modal; a list keeps ⌃p as ↑.
 		switch s := k.String(); {
@@ -3066,6 +3076,23 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 
 	return m.saveWidth()
+}
+
+// carries reports a drag of a thing to another place, with the button's
+// release what puts it there; the others act as the pointer moves.
+func (d *drag) carries() bool {
+	return slices.Contains([]int{dragStrip, dragOpen, dragTool, dragRow, dragProfile}, d.kind)
+}
+
+// endDrag ends the drag before its button is let go: what it carries stays
+// where it was, an edge or a selection where the pointer brought it.
+func (m *Model) endDrag() tea.Cmd {
+	if m.drag.carries() {
+		m.drag = nil
+		return nil
+	}
+
+	return m.dragMouse(tea.MouseReleaseMsg(m.pointer))
 }
 
 // dragTerm resizes the bottom panel by the border over it, as VS Code's sash does;
