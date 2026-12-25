@@ -2437,6 +2437,12 @@ func TestRealCaret(t *testing.T) {
 	if c := m.View().Cursor; c == nil || c.Shape != tea.CursorBar || c.Blink {
 		t.Fatalf("the app's steady bar: %+v", c)
 	}
+
+	// A screen of the size the session had before the window shrank.
+	m.term.scr.CursorY = m.mainH()
+	if c := m.View().Cursor; c != nil {
+		t.Fatalf("past the main area: %+v", c)
+	}
 }
 
 // TestDefaultCursor: Bubble Tea's plain cursor reaches the terminal as its own
