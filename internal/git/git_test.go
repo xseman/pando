@@ -1569,6 +1569,64 @@ func TestStatusEqual(t *testing.T) {
 	}
 }
 
+// TestDiffIsPlain: a diff tool, or colors, the person's config sets reach no
+// diff pando reads.
+func TestDiffIsPlain(t *testing.T) {
+	root := repo(t)
+	mustWrite(t, filepath.Join(root, "a.txt"), "one\ntwo\n")
+	mustWrite(t, filepath.Join(root, ".gitattributes"), "*.txt diff=tool\n")
+	mustGit(t, root, "add", "-A")
+	mustGit(t, root, "commit", "-qm", "first")
+	mustWrite(t, filepath.Join(root, "a.txt"), "one\nstaged\n")
+	mustGit(t, root, "commit", "-qam", "second")
+	mustWrite(t, filepath.Join(root, "a.txt"), "one\nstaged\nmore\n")
+	mustGit(t, root, "add", "-A")
+	mustWrite(t, filepath.Join(root, "a.txt"), "one\nstaged\nmore\nworking\n")
+	mustWrite(t, filepath.Join(root, "new.txt"), "new\n")
+
+	read := func() []string {
+		var out []string
+
+		for _, e := range []Entry{{Path: "a.txt", Letter: 'M'}, {Path: "a.txt", Letter: 'M', Staged: true}, {Path: "new.txt", Letter: 'U'}} {
+			text, err := Diff(root, e, true)
+			must(t, "diff", err)
+
+			out = append(out, text)
+		}
+
+		st, err := Stat(root)
+		must(t, "stat", err)
+
+		all, err := Uncommitted(root, st, true)
+		must(t, "uncommitted", err)
+
+		commit, err := Show(root, "HEAD", false)
+		must(t, "show", err)
+
+		revs, err := Revisions(root, "a.txt")
+		must(t, "revisions", err)
+
+		for _, r := range revs {
+			text, err := RevisionDiff(root, r, true)
+			must(t, "revision", err)
+
+			out = append(out, text)
+		}
+
+		return append(out, commit, fmt.Sprint(all))
+	}
+
+	want := read()
+
+	for _, kv := range [][2]string{{"color.ui", "always"}, {"color.diff", "always"}, {"diff.external", "false"}, {"diff.tool.command", "false"}} {
+		mustGit(t, root, "config", kv[0], kv[1])
+
+		if got := read(); !slices.Equal(got, want) {
+			t.Errorf("with %s=%s: %q", kv[0], kv[1], got)
+		}
+	}
+}
+
 // TestNamesRemote: only a remote with a URL in the repository's own file
 // spares asking git, from a linked worktree too.
 func TestNamesRemote(t *testing.T) {

@@ -154,6 +154,10 @@ func run(dir string, stdin io.Reader, env []string, args ...string) (string, err
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
+	if len(args) > 0 && (args[0] == "diff" || args[0] == "show") { // read here, not looked at: whatever a person's config draws them with
+		args = slices.Insert(slices.Clone(args), 1, "--no-color", "--no-ext-diff")
+	}
+
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	// LANGUAGE=en: git's messages stay English in any locale, for the few
 	// that are matched and read, as VS Code's are.
