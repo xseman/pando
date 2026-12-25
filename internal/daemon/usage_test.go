@@ -466,14 +466,7 @@ func TestProfileSession(t *testing.T) {
 	d.state.Settings.Profiles = map[string]map[string][]string{"myagent": {"work": {"CLAUDE_CONFIG_DIR=" + work, "MODEL=haiku"}}}
 	d.mu.Unlock()
 
-	screen := func(id string) string {
-		t.Helper()
-
-		var scr proto.Screen
-		call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 100, Rows: 8}, &scr)
-
-		return strings.Join(scr.Lines, "\n")
-	}
+	screen := func(id string) string { return screenOf(t, id, 100) }
 
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{agent}, "env": []string{"X=1", "MODEL=haiku", "CLAUDE_CONFIG_DIR=" + work}}, &s)

@@ -131,6 +131,14 @@ func mustGit(t *testing.T, root string, args ...string) {
 	}
 }
 
+// mustInit makes root a repository whose commits are Ann's.
+func mustInit(t *testing.T, root string) {
+	t.Helper()
+	mustGit(t, root, "init", "-q", "-b", "main")
+	mustGit(t, root, "config", "user.email", "t@t")
+	mustGit(t, root, "config", "user.name", "Ann")
+}
+
 // mustRead reads a file back, or fails the test; tests assert on the content.
 func mustRead(t *testing.T, path string) string {
 	t.Helper()
@@ -851,10 +859,9 @@ func TestCommitMessageLines(t *testing.T) {
 // draft, and in between the arrows move the caret.
 func TestCommitMessageHistory(t *testing.T) {
 	m := gitModel(t)
+	mustInit(t, m.ws)
+
 	for _, a := range [][]string{
-		{"init", "-q", "-b", "main"},
-		{"config", "user.email", "t@t"},
-		{"config", "user.name", "t"},
 		{"commit", "-q", "--allow-empty", "-m", "one"},
 		{"commit", "-q", "--allow-empty", "-m", "two\n\nbody"},
 		{"commit", "-q", "--allow-empty", "-m", "one"}, // a repeat is walked once
@@ -1767,9 +1774,7 @@ func TestChangesDiscardAndStage(t *testing.T) {
 // tracked file under it.
 func TestDiscardFolder(t *testing.T) {
 	m := gitModel(t)
-	for _, a := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}} {
-		mustGit(t, m.ws, a...)
-	}
+	mustInit(t, m.ws)
 
 	mustWrite(t, filepath.Join(m.ws, "a", "b.go"), "package a\n")
 	mustGit(t, m.ws, "add", "-A")

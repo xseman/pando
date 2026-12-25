@@ -893,14 +893,7 @@ func TestResumeAgentAfterRestart(t *testing.T) {
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}}, &s)
 
-	screen := func(id string) string {
-		t.Helper()
-
-		var scr proto.Screen
-		call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 40, Rows: 8}, &scr)
-
-		return strings.Join(scr.Lines, "\n")
-	}
+	screen := func(id string) string { return screenOf(t, id, 40) }
 
 	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "./myagent\r"}, nil)
 	waitFor(t, "the agent to start", func() bool { return strings.Contains(screen(s.ID), "AGENT UP") })
@@ -949,14 +942,7 @@ func TestResumeAgentWithoutShell(t *testing.T) {
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{agent}}, &s)
 
-	screen := func(id string) string {
-		t.Helper()
-
-		var scr proto.Screen
-		call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 40, Rows: 8}, &scr)
-
-		return strings.Join(scr.Lines, "\n")
-	}
+	screen := func(id string) string { return screenOf(t, id, 40) }
 
 	waitFor(t, "the agent to start", func() bool { return strings.Contains(screen(s.ID), "AGENT UP") })
 
@@ -1081,6 +1067,33 @@ func TestExitedAgentKeepsResume(t *testing.T) {
 	}
 }
 
+// screenOf is session id's screen as text, once it is cols cells wide.
+func screenOf(t *testing.T, id string, cols int) string {
+	t.Helper()
+
+	var scr proto.Screen
+	call(t, "session.screen", proto.ScreenParams{ID: id, Cols: cols, Rows: 8}, &scr)
+
+	return strings.Join(scr.Lines, "\n")
+}
+
+// agentPid is the pid of the test's agent, once it holds s's terminal.
+func agentPid(t *testing.T, s *session) int {
+	t.Helper()
+
+	var pid int
+
+	waitFor(t, "the agent to hold the terminal", func() bool {
+		var prog string
+
+		pid, prog = s.foreground()
+
+		return prog == "myagent"
+	})
+
+	return pid
+}
+
 // remembered is what the ticker does for session s: notice the program and
 // remember how to bring it back. It returns the spec as it is then.
 func remembered(d *Daemon, s *session) proto.SessionSpec {
@@ -1141,14 +1154,7 @@ func TestResumeConversation(t *testing.T) {
 		t.Fatal(cfgErr)
 	}
 
-	screen := func(id string) string {
-		t.Helper()
-
-		var scr proto.Screen
-		call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 60, Rows: 8}, &scr)
-
-		return strings.Join(scr.Lines, "\n")
-	}
+	screen := func(id string) string { return screenOf(t, id, 60) }
 
 	// Two sessions came to have conversation one open, the third has
 	// conversation two; the fourth's has nothing in it yet.
@@ -1168,15 +1174,7 @@ func TestResumeConversation(t *testing.T) {
 
 		sess := d.sessions[s.ID]
 
-		var pid int
-
-		waitFor(t, "the agent to hold the terminal", func() bool {
-			var prog string
-
-			pid, prog = sess.foreground()
-
-			return prog == "myagent"
-		})
+		pid := agentPid(t, sess)
 
 		// The first conversation the user named, the last its agent did:
 		// only the user's names the session, snake_case.
@@ -1901,14 +1899,7 @@ func TestResumeKeepsConfigDir(t *testing.T) {
 		t.Fatal(cfgErr)
 	}
 
-	screen := func(id string) string {
-		t.Helper()
-
-		var scr proto.Screen
-		call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 100, Rows: 8}, &scr)
-
-		return strings.Join(scr.Lines, "\n")
-	}
+	screen := func(id string) string { return screenOf(t, id, 100) }
 
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}}, &s)
@@ -1917,15 +1908,7 @@ func TestResumeKeepsConfigDir(t *testing.T) {
 
 	sess := d.sessions[s.ID]
 
-	var pid int
-
-	waitFor(t, "the agent to hold the terminal", func() bool {
-		var prog string
-
-		pid, prog = sess.foreground()
-
-		return prog == "myagent"
-	})
+	pid := agentPid(t, sess)
 
 	// Claude keeps its sessions and transcripts in the config it ran with.
 	b, err := json.Marshal(claudeProcess{PID: pid, SessionID: "conv-w", ProcStart: startTime(pid)})
@@ -2011,14 +1994,7 @@ func TestNewSessionEnv(t *testing.T) {
 		t.Fatal("an env entry without a key is taken")
 	}
 
-	screen := func(id string) string {
-		t.Helper()
-
-		var scr proto.Screen
-		call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 100, Rows: 8}, &scr)
-
-		return strings.Join(scr.Lines, "\n")
-	}
+	screen := func(id string) string { return screenOf(t, id, 100) }
 
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{agent}, "env": []string{"CLAUDE_CONFIG_DIR=" + custom}}, &s)
@@ -2096,14 +2072,7 @@ func TestResumeBackgroundJob(t *testing.T) {
 		t.Fatal(cfgErr)
 	}
 
-	screen := func(id string) string {
-		t.Helper()
-
-		var scr proto.Screen
-		call(t, "session.screen", proto.ScreenParams{ID: id, Cols: 60, Rows: 8}, &scr)
-
-		return strings.Join(scr.Lines, "\n")
-	}
+	screen := func(id string) string { return screenOf(t, id, 60) }
 
 	// Two background jobs, each its daemon's process with a sessions entry
 	// of kind bg, and each inheriting the pando session it was started from.

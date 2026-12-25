@@ -37,7 +37,7 @@ color is the point.
 
 ## Helpers
 
-- Setup goes through `mustWrite`, `mustRead` and `mustGit`, which fail the test
+- Setup goes through the `must…` helpers (`mustWrite`, `mustGit`), which fail the test
   naming the step. `touch` dates a file an hour ahead, as a foreign edit.
 - In `internal/ui`, `fire` runs a `tea.Cmd` and feeds its message back.
 - In `internal/daemon`, `start` makes scratch dirs and returns a boot func,

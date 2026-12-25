@@ -230,15 +230,7 @@ func TestSleepSurvivesRestart(t *testing.T) {
 
 	sess := d.sessions[s.ID]
 
-	var pid int
-
-	waitFor(t, "the agent to hold the terminal", func() bool {
-		var prog string
-
-		pid, prog = sess.foreground()
-
-		return prog == "myagent"
-	})
+	pid := agentPid(t, sess)
 
 	fakeClaude(t, pid, "conv-one")
 	mustWrite(t, filepath.Join(claudeDir(), "projects", "-ws", "conv-one.jsonl"), "{}\n")
@@ -349,15 +341,7 @@ func TestWakeKeepsName(t *testing.T) {
 
 	sess := d.sessions[s.ID]
 
-	var pid int
-
-	waitFor(t, "the agent to hold the terminal", func() bool {
-		var prog string
-
-		pid, prog = sess.foreground()
-
-		return prog == "myagent"
-	})
+	pid := agentPid(t, sess)
 
 	fakeClaude(t, pid, "conv-one")
 	mustWrite(t, filepath.Join(claudeDir(), "projects", "-ws", "conv-one.jsonl"), "{}\n")
@@ -686,15 +670,7 @@ func TestWokenOutlivesOldReader(t *testing.T) {
 
 	sess := d.sessions[s.ID]
 
-	var pid int
-
-	waitFor(t, "the agent in front", func() bool {
-		var prog string
-
-		pid, prog = sess.foreground()
-
-		return prog == "myagent"
-	})
+	pid := agentPid(t, sess)
 	fakeClaude(t, pid, "conv-one")
 	mustWrite(t, filepath.Join(claudeDir(), "projects", "-ws", "conv-one.jsonl"), "{}\n")
 	waitFor(t, "the conversation", func() bool { return remembered(d, sess).Conversation != nil })

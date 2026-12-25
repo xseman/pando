@@ -140,9 +140,7 @@ func TestFileRevisions(t *testing.T) {
 	m := testModel(t)
 
 	root := m.ws
-	for _, a := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}} {
-		mustGit(t, root, a...)
-	}
+	mustInit(t, root)
 
 	f := filepath.Join(root, "notes.txt")
 	for _, v := range []string{"one", "two"} {

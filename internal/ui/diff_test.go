@@ -372,13 +372,7 @@ func TestDiffFullToggle(t *testing.T) {
 // shows them as the index diff, its tab with it, not an empty page.
 func TestDiffFollowsStaging(t *testing.T) {
 	m := testModel(t)
-	for _, a := range [][]string{
-		{"init", "-q", "-b", "main"},
-		{"config", "user.email", "t@t"},
-		{"config", "user.name", "t"},
-	} {
-		mustGit(t, m.ws, a...)
-	}
+	mustInit(t, m.ws)
 
 	mustWrite(t, filepath.Join(m.ws, "a.go"), "one\n")
 	mustGit(t, m.ws, "add", "a.go")

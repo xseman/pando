@@ -172,19 +172,7 @@ func TestTerminalLinks(t *testing.T) {
 	m.term.scr.Lines[2] = "--- FAIL: x_test.go:1: boom"
 	m.term.scr.Lines[3] = "port:8080 and/or nowhere/gone.go done"
 
-	at := func(text string) (int, int) { // the screen cell where text starts
-		for y, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
-			if i := strings.Index(l, text); i >= 0 {
-				return ansi.StringWidth(l[:i]), y
-			}
-		}
-
-		t.Fatalf("%q is not on screen", text)
-
-		return 0, 0
-	}
-
-	x, y := at("src/deep/x.go")
+	x, y := at(t, m, "src/deep/x.go")
 	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y})
 	elapse(m, time.Second)
 
@@ -203,7 +191,7 @@ func TestTerminalLinks(t *testing.T) {
 		text   string
 		search bool
 	}{{"port:8080", false}, {"and/or", false}, {"nowhere/gone.go", true}} {
-		gx, gy := at(c.text)
+		gx, gy := at(t, m, c.text)
 		if h := m.term.linkAt(m, "s1", gx-m.mainX(), gy-(y-1)); (h != nil) != c.search || h != nil && !h.search {
 			t.Fatalf("%q: link %+v; want a search %v (a file's path, not a word)", c.text, h, c.search)
 		}
@@ -217,7 +205,7 @@ func TestTerminalLinks(t *testing.T) {
 
 	m.Update(focusSessionMsg("s1"))
 
-	x, y = at("x_test.go")
+	x, y = at(t, m, "x_test.go")
 	_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
 
 	if cmd == nil {
@@ -236,7 +224,7 @@ func TestTerminalLinks(t *testing.T) {
 	m.Update(focusSessionMsg("s1"))
 	m.term.scr.Lines[6] = "modified: ../../deep/x_test.go"
 
-	x, y = at("../../deep/x_test.go")
+	x, y = at(t, m, "../../deep/x_test.go")
 	if _, cmd = m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl}); cmd == nil {
 		t.Fatal("a path with a directory is looked for")
 	}
@@ -258,7 +246,7 @@ func TestTerminalLinks(t *testing.T) {
 		m.term.scr.Lines[4+i] = long[i*24 : min((i+1)*24, len(long))]
 	}
 
-	x, y = at(m.term.scr.Lines[5])
+	x, y = at(t, m, m.term.scr.Lines[5])
 	m.Update(tea.MouseMotionMsg{X: x + 2, Y: y})
 
 	if out := m.View().Content; strings.Count(out, "\x1b[0;4m") < 3 || !strings.Contains(out, "\x1b[0;4m"+m.term.scr.Lines[5]) {

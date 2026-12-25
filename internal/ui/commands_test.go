@@ -52,10 +52,9 @@ func TestBranchPicker(t *testing.T) {
 	m := testModelSized(t, 120, 40)
 
 	root := m.ws
+	mustInit(t, root)
+
 	for _, a := range [][]string{
-		{"init", "-q", "-b", "main"},
-		{"config", "user.email", "t@t"},
-		{"config", "user.name", "Ann"},
 		{"add", "-A"},
 		{"commit", "-qm", "init"},
 		{"branch", "feat"},
@@ -189,10 +188,9 @@ func TestMergeBranch(t *testing.T) {
 	m := testModel(t)
 
 	root := m.ws
+	mustInit(t, root)
+
 	for _, a := range [][]string{
-		{"init", "-q", "-b", "main"},
-		{"config", "user.email", "t@t"},
-		{"config", "user.name", "Ann"},
 		{"add", "-A"},
 		{"commit", "-qm", "init"},
 		{"update-ref", "refs/remotes/origin/main", "HEAD"}, // behind main: listed but for being its upstream
@@ -260,10 +258,9 @@ func TestRenameDeleteBranch(t *testing.T) {
 	m := testModel(t)
 
 	root := m.ws
+	mustInit(t, root)
+
 	for _, a := range [][]string{
-		{"init", "-q", "-b", "main"},
-		{"config", "user.email", "t@t"},
-		{"config", "user.name", "Ann"},
 		{"add", "-A"},
 		{"commit", "-qm", "init"},
 		{"branch", "feat"},

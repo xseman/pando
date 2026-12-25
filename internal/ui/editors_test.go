@@ -570,9 +570,7 @@ func TestRevisionBackKeepsEdits(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	drainInputs(m)
 
-	for _, a := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}} {
-		mustGit(t, m.ws, a...)
-	}
+	mustInit(t, m.ws)
 
 	f := filepath.Join(m.ws, "a.go")
 	mustWrite(t, f, "package a\n")

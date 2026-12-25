@@ -80,7 +80,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	}
 
 	m.modal = nil
-	x, y := screenAt(t, m, "⌂ dev")
+	x, y := at(t, m, "⌂ dev")
 	click(m, x+2, y, tea.MouseLeft)
 
 	if m.ws != other || m.ag.collapsed[other] {
@@ -843,7 +843,7 @@ func TestSessionsFilter(t *testing.T) {
 	click(m, 2, frameTop, tea.MouseLeft) // back on Sessions from the session opened
 	search("ssd")
 
-	x, y := screenAt(t, m, "orches")
+	x, y := at(t, m, "orches")
 	click(m, x, y, tea.MouseLeft)
 
 	if r := m.ag.selected(m); m.filters[viewAgents].on || m.sess != "map" || r == nil || r.s.ID != "map" {
@@ -854,7 +854,7 @@ func TestSessionsFilter(t *testing.T) {
 		click(m, 2, frameTop, tea.MouseLeft)
 		search(c.q)
 
-		x, y := screenAt(t, m, "│  "+c.project) // the heading, past its fold cell
+		x, y := at(t, m, "│  "+c.project) // the heading, past its fold cell
 		click(m, x+3, y, tea.MouseLeft)
 
 		if m.filters[viewAgents].on || filepath.Base(m.projectOf(m.ws)) != c.project {

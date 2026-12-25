@@ -35,21 +35,6 @@ func deliver(m *Model, cmd tea.Cmd) {
 	}
 }
 
-// screenAt is where text first shows on screen.
-func screenAt(t *testing.T, m *Model, text string) (x, y int) {
-	t.Helper()
-
-	for y, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
-		if i := strings.Index(l, text); i >= 0 {
-			return ansi.StringWidth(l[:i]), y
-		}
-	}
-
-	t.Fatalf("%q is not on screen", text)
-
-	return 0, 0
-}
-
 // TestDefinitionUnsaved goes to a definition in a file whose lines moved since
 // it was saved: the columns asked for and landed on are the editor's, not
 // those of the line the disk has there.
@@ -104,7 +89,7 @@ func TestShowHover(t *testing.T) {
 // problem under it; moving along the word keeps it, off it puts it away.
 func TestHoverPointer(t *testing.T) {
 	m, _ := serverModel(t, "a.go", "package a\n\nfunc B() { A(1, 2) }\n")
-	x, y := screenAt(t, m, "A(1")
+	x, y := at(t, m, "A(1")
 
 	_, cmd := m.Update(tea.MouseMotionMsg{X: x, Y: y})
 	if cmd == nil {
