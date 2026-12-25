@@ -258,6 +258,9 @@ one under another.
 - **Reload:** when git's state or a changed file's time or size moved, one load
   at a time. A patch that did not change keeps its rendered rows (`diffBlock`),
   so an agent's write renders one file.
+- **Rows shown:** each file's are cut out once, where it is rendered
+  (`diffCut`), and `compact` joins the cuts: a load or a fold copies rows. Only
+  a file with a gap unfolded is cut again.
 - **After a reload** the cursor, the selection and the folds are found again by
   file and line, also in a file staged meanwhile (`spotted`, `moveFolds`).
 
