@@ -137,7 +137,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 
 	c, err := loadConfig(d.cfgPath)
 
-	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv
+	d.state.Settings, d.state.Commands = c.Settings, c.Commands
 
 	if d.state.Width == 0 && d.state.TermH == 0 {
 		d.state.Width, d.state.TermH = oldLayout(d.cfgPath)
@@ -969,27 +969,7 @@ func (d *Daemon) specs() []proto.SessionSpec {
 func (d *Daemon) save() error {
 	d.state.Sessions = d.specs()
 
-	b, err := json.MarshalIndent(struct {
-		Projects  []string                  `json:"projects"`
-		Drafts    map[string]string         `json:"drafts"`
-		Editors   map[string]proto.Editors  `json:"editors"`
-		Terminals map[string]proto.Terminal `json:"terminals"`
-		Width     int                       `json:"panel_width,omitempty"`
-		WidthR    int                       `json:"panel_width_right,omitempty"`
-		Left      []string                  `json:"panel_left,omitempty"`
-		Right     []string                  `json:"panel_right,omitempty"`
-		Hidden    bool                      `json:"panel_hidden,omitempty"`
-		TermH     int                       `json:"terminal_height,omitempty"`
-		Sessions  []proto.SessionSpec       `json:"sessions"`
-		Worktrees map[string][]string       `json:"worktrees,omitempty"`
-		Last      string                    `json:"last_workspace,omitempty"`
-		Folded    []string                  `json:"spaces_folded,omitempty"`
-		Pinned    []string                  `json:"spaces_pinned,omitempty"`
-		Seen      map[string][][]string     `json:"seen_env,omitempty"`
-		Active    map[string][]string       `json:"active_profile,omitempty"`
-		Order     map[string][][]string     `json:"profile_order,omitempty"`
-		Agents    []string                  `json:"agent_order,omitempty"`
-	}{d.state.Projects, d.state.Drafts, d.state.Editors, d.state.Terminals, d.state.Width, d.state.WidthR, d.state.Left, d.state.Right, d.state.Hidden, d.state.TermH, d.state.Sessions, d.state.Worktrees, d.state.LastWorkspace, d.state.Folded, d.state.Pinned, d.state.Seen, d.state.Active, d.state.Order, d.state.AgentOrder}, "", "  ")
+	b, err := json.MarshalIndent(d.state.Saved, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -1007,7 +987,7 @@ func (d *Daemon) saveConfig() error {
 		return fmt.Errorf("not saved: %w", err)
 	}
 
-	c := config{d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv}
+	c := config{d.state.Settings, d.state.Commands}
 	if err := writeFile(d.cfgPath, c.encode()); err != nil {
 		return err
 	}
@@ -1036,7 +1016,7 @@ func (d *Daemon) reloadConfig() {
 		return
 	}
 
-	d.state.Settings, d.state.Agents, d.state.Resume, d.state.ResumeID, d.state.ResumeJob, d.state.StopJob, d.state.ResumeEnv = c.Settings, c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv
+	d.state.Settings, d.state.Commands = c.Settings, c.Commands
 	d.mu.Unlock()
 	d.broadcast(proto.Event{Kind: "state"})
 }
@@ -1080,12 +1060,30 @@ func writeFile(path string, b []byte) error {
 	return os.Rename(tmp, path)
 }
 
+// put sets *dst to *v, where a request names it.
+func put[T any](dst, v *T) {
+	if v != nil {
+		*dst = *v
+	}
+}
+
+// patch puts vals into m, taking out the ones that are gone.
+func patch[V any](m, vals map[string]V, gone func(V) bool) {
+	for k, v := range vals {
+		if gone(v) {
+			delete(m, k)
+		} else {
+			m[k] = v
+		}
+	}
+}
+
 func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	var p struct {
 		Settings   json.RawMessage            `json:"settings"`
 		Agents     map[string][]string        `json:"agents"`
 		Drafts     map[string]string          `json:"drafts"`
-		Editors    map[string]*proto.Editors  `json:"editors"`   // null or no tabs forgets the workspace
+		Editors    map[string]proto.Editors   `json:"editors"`   // null or no tabs forgets the workspace
 		Terminals  map[string]*proto.Terminal `json:"terminals"` // null forgets the workspace
 		Width      *int                       `json:"panel_width"`
 		WidthR     *int                       `json:"panel_width_right"`
@@ -1138,29 +1136,9 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		d.state.Agents = map[string][]string{}
 	}
 
-	for k, v := range p.Agents {
-		if len(v) == 0 {
-			delete(d.state.Agents, k)
-		} else {
-			d.state.Agents[k] = v
-		}
-	}
-
-	for k, v := range p.Drafts {
-		if v == "" {
-			delete(d.state.Drafts, k)
-		} else {
-			d.state.Drafts[k] = v
-		}
-	}
-
-	for k, v := range p.Editors {
-		if v == nil || v.Empty() {
-			delete(d.state.Editors, k)
-		} else {
-			d.state.Editors[k] = *v
-		}
-	}
+	patch(d.state.Agents, p.Agents, func(argv []string) bool { return len(argv) == 0 })
+	patch(d.state.Drafts, p.Drafts, func(text string) bool { return text == "" })
+	patch(d.state.Editors, p.Editors, proto.Editors.Empty)
 
 	for k, v := range p.Terminals {
 		if v == nil {
@@ -1174,45 +1152,16 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		err = d.saveConfig()
 	}
 
-	if p.Width != nil {
-		d.state.Width = *p.Width
-	}
-
-	if p.WidthR != nil {
-		d.state.WidthR = *p.WidthR
-	}
-
-	if p.Hidden != nil {
-		d.state.Hidden = *p.Hidden
-	}
-
-	if p.Left != nil {
-		d.state.Left = *p.Left
-	}
-
-	if p.Right != nil {
-		d.state.Right = *p.Right
-	}
-
-	if p.TermH != nil {
-		d.state.TermH = *p.TermH
-	}
-
-	if p.Last != nil {
-		d.state.LastWorkspace = *p.Last
-	}
-
-	if p.Folded != nil {
-		d.state.Folded = *p.Folded
-	}
-
-	if p.Pinned != nil {
-		d.state.Pinned = *p.Pinned
-	}
-
-	if p.AgentOrder != nil {
-		d.state.AgentOrder = *p.AgentOrder
-	}
+	put(&d.state.Width, p.Width)
+	put(&d.state.WidthR, p.WidthR)
+	put(&d.state.Hidden, p.Hidden)
+	put(&d.state.Left, p.Left)
+	put(&d.state.Right, p.Right)
+	put(&d.state.TermH, p.TermH)
+	put(&d.state.LastWorkspace, p.Last)
+	put(&d.state.Folded, p.Folded)
+	put(&d.state.Pinned, p.Pinned)
+	put(&d.state.AgentOrder, p.AgentOrder)
 
 	if p.Order != nil || p.AgentOrder != nil {
 		d.setOrder(p.Order)
@@ -1220,7 +1169,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 
 	var usage []byte
 
-	now, moved := d.state.Settings, false
+	now := d.state.Settings
 	switched := was.Switch != now.Switch || was.SwitchAt != now.SwitchAt
 
 	// The offer follows the profile in use and profile_switch. A profile
@@ -1230,7 +1179,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	case p.Active != nil:
 		d.setActive(p.Active)
 	case switched:
-		moved = d.advise(true)
+		d.advise(true)
 	case was.Usage != now.Usage: // off: nothing to offer; on: the refresh below moves
 		d.advise(false)
 	}
@@ -1239,9 +1188,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		usage, _ = json.Marshal(d.usage) // strings, numbers and times
 	}
 
-	if p.Drafts != nil || p.Editors != nil || p.Terminals != nil || p.Width != nil || p.WidthR != nil || p.Left != nil || p.Right != nil || p.Hidden != nil || p.TermH != nil || p.Last != nil || p.Folded != nil || p.Pinned != nil || p.Active != nil || p.Order != nil || p.AgentOrder != nil || moved {
-		err = errors.Join(err, d.save())
-	}
+	err = errors.Join(err, d.save())
 	d.mu.Unlock()
 	d.broadcast(proto.Event{Kind: "state"})
 

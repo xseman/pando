@@ -18,7 +18,7 @@ func TestShellCandidates(t *testing.T) {
 
 	d := &Daemon{state: proto.State{
 		Settings: proto.Settings{Shell: "fish -l"},
-		Agents:   map[string][]string{"terminal": {"/bin/fish"}, "shell": {"bash"}},
+		Commands: proto.Commands{Agents: map[string][]string{"terminal": {"/bin/fish"}, "shell": {"bash"}}},
 	}}
 
 	got := d.shellCandidates("terminal")

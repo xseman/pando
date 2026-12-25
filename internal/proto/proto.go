@@ -104,16 +104,31 @@ func NewState() State {
 // State is everything a client sees, the reply to state.get: the settings
 // from config.toml plus what state.json remembers.
 type State struct {
-	Settings  Settings            `json:"settings"`
-	Projects  []string            `json:"projects"`
-	Agents    map[string][]string `json:"agents"`
-	Resume    map[string][]string `json:"resume"`     // agent to the command that continues its last conversation
-	ResumeID  map[string][]string `json:"resume_id"`  // agent to the command that continues conversation {id}
-	ResumeJob map[string][]string `json:"resume_job"` // agent to the command that attaches to background job {id}
-	StopJob   map[string][]string `json:"stop_job"`   // agent to the command that stops background job {id}
-	ResumeEnv map[string][]string `json:"resume_env"` // agent to the variables that pick its config, carried into the command that continues it
-	Drafts    map[string]string   `json:"drafts"`
-	Editors   map[string]Editors  `json:"editors"` // per workspace: its editor groups and what each had open
+	Settings Settings `json:"settings"`
+	Commands
+	Saved
+
+	// Instance is the daemon's instance, "" for the default one; state.json
+	// does not keep it.
+	Instance string `json:"instance,omitempty"`
+}
+
+// Commands is how the agents' programs are run, the tables of config.toml that
+// say it.
+type Commands struct {
+	Agents    map[string][]string `json:"agents" toml:"agents"`
+	Resume    map[string][]string `json:"resume" toml:"resume"`         // agent to the command that continues its last conversation
+	ResumeID  map[string][]string `json:"resume_id" toml:"resume_id"`   // agent to the command that continues conversation {id}
+	ResumeJob map[string][]string `json:"resume_job" toml:"resume_job"` // agent to the command that attaches to background job {id}
+	StopJob   map[string][]string `json:"stop_job" toml:"stop_job"`     // agent to the command that stops background job {id}
+	ResumeEnv map[string][]string `json:"resume_env" toml:"resume_env"` // agent to the variables that pick its config, carried into the command that continues it
+}
+
+// Saved is what state.json keeps.
+type Saved struct {
+	Projects []string           `json:"projects"`
+	Drafts   map[string]string  `json:"drafts"`
+	Editors  map[string]Editors `json:"editors"` // per workspace: its editor groups and what each had open
 	// Terminals is per workspace: whether its Terminal panel was open, and
 	// the shell it showed.
 	Terminals map[string]Terminal `json:"terminals"`
@@ -157,9 +172,6 @@ type State struct {
 	// AgentOrder is the agents in the order Usage left them; the ones it does
 	// not name follow A–Z.
 	AgentOrder []string `json:"agent_order,omitempty"`
-	// Instance is the daemon's instance, "" for the default one; state.json
-	// does not keep it.
-	Instance string `json:"instance,omitempty"`
 }
 
 // Editors is a workspace's editor group as state.json keeps it, VS Code's

@@ -785,7 +785,7 @@ func TestSpacesPage(t *testing.T) {
 // one holding the workspace it opens on, and a fold is saved.
 func TestSpacesFoldsRestored(t *testing.T) {
 	root := t.TempDir()
-	st := proto.State{Settings: proto.Settings{Icons: "ascii", Files: true, Changes: true, Machines: true}, Projects: []string{root}, Folded: []string{root}, Agents: map[string][]string{"codex": {"codex"}}}
+	st := proto.State{Settings: proto.Settings{Icons: "ascii", Files: true, Changes: true, Machines: true}, Saved: proto.Saved{Projects: []string{root}, Folded: []string{root}}, Commands: proto.Commands{Agents: map[string][]string{"codex": {"codex"}}}}
 	ss := []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: root, Agent: "codex"}, Status: "idle"}} // with no session it is a row of No Sessions, no fold
 	m := New(st, []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}, ss, root, nil)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
@@ -1681,7 +1681,7 @@ func TestVSCodeKeys(t *testing.T) {
 		t.Fatal("ctrl+b folds the panel away")
 	}
 
-	if next := New(proto.State{Hidden: true}, m.wss, nil, m.ws, nil); !next.hidden {
+	if next := New(proto.State{Saved: proto.Saved{Hidden: true}}, m.wss, nil, m.ws, nil); !next.hidden {
 		t.Fatal("a start after it shows the panel")
 	}
 
@@ -1998,7 +1998,7 @@ func TestLastWorkspace(t *testing.T) {
 	app := filepath.Join(t.TempDir(), "app")
 	wss := []proto.Workspace{{Path: app}}
 
-	st := proto.State{LastWorkspace: app}
+	st := proto.State{Saved: proto.Saved{LastWorkspace: app}}
 	if ws, ok := lastWorkspace("", st, wss); !ok || ws != app {
 		t.Fatalf("no directory: %q %v", ws, ok)
 	}
@@ -2007,7 +2007,7 @@ func TestLastWorkspace(t *testing.T) {
 		t.Fatal("a directory given, that one is added and opens")
 	}
 
-	if _, ok := lastWorkspace("", proto.State{LastWorkspace: "/gone"}, wss); ok {
+	if _, ok := lastWorkspace("", proto.State{Saved: proto.Saved{LastWorkspace: "/gone"}}, wss); ok {
 		t.Fatal("a workspace that is gone")
 	}
 
@@ -2990,7 +2990,7 @@ func TestTerminalPanelAttachesAtStart(t *testing.T) {
 	// A panel saved open showed its tab strip over an empty body until it was
 	// closed and opened again: nothing pointed it at the shell it had.
 	root := t.TempDir()
-	st := proto.State{Settings: proto.Settings{Icons: "ascii", Files: true, Changes: true, Machines: true}, Projects: []string{root}, Terminals: map[string]proto.Terminal{root: {Open: true}}}
+	st := proto.State{Settings: proto.Settings{Icons: "ascii", Files: true, Changes: true, Machines: true}, Saved: proto.Saved{Projects: []string{root}, Terminals: map[string]proto.Terminal{root: {Open: true}}}}
 	wss := []proto.Workspace{{Path: root, Project: root, Branch: "main", Main: true}}
 	m := New(st, wss, []proto.Session{termSession(root, "t1")}, root, nil)
 

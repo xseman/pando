@@ -770,12 +770,15 @@ func TestConfig(t *testing.T) {
 			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, TabSize: 3, Spaces: true, MDWidth: 90,
 			Sounds: true, Sleep: 120,
 			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}}, Hosts: []string{"beast", "me@box.lan"},
-		}, Agents: map[string][]string{"my agent": {"x", "y \"z\""}},
-		Resume:    map[string][]string{"my agent": {"x", "--continue"}},
-		ResumeID:  map[string][]string{"my agent": {"x", "--resume", "{id}"}},
-		ResumeJob: map[string][]string{"my agent": {"x", "attach", "{id}"}},
-		StopJob:   map[string][]string{"my agent": {"x", "stop", "{id}"}},
-		ResumeEnv: map[string][]string{"my agent": {"MY_AGENT_HOME"}},
+		},
+		Commands: proto.Commands{
+			Agents:    map[string][]string{"my agent": {"x", "y \"z\""}},
+			Resume:    map[string][]string{"my agent": {"x", "--continue"}},
+			ResumeID:  map[string][]string{"my agent": {"x", "--resume", "{id}"}},
+			ResumeJob: map[string][]string{"my agent": {"x", "attach", "{id}"}},
+			StopJob:   map[string][]string{"my agent": {"x", "stop", "{id}"}},
+			ResumeEnv: map[string][]string{"my agent": {"MY_AGENT_HOME"}},
+		},
 	}
 	round := filepath.Join(t.TempDir(), "config.toml")
 	mustWrite(t, round, string(c.encode()))

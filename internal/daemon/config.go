@@ -16,21 +16,7 @@ import (
 // state.json keeps what pando remembers: projects, drafts and sessions.
 type config struct {
 	proto.Settings
-	Agents map[string][]string `toml:"agents"`
-	Resume map[string][]string `toml:"resume"`
-	// ResumeID continues the very conversation a session had open, when its
-	// agent says which; {id} in an argument becomes the conversation's id.
-	ResumeID map[string][]string `toml:"resume_id"`
-	// ResumeJob attaches to the background job a session was attached to,
-	// while it still runs; {id} becomes the job's id.
-	ResumeJob map[string][]string `toml:"resume_job"`
-	// StopJob stops the background job a session is attached to when the
-	// session is killed or put to sleep; {id} becomes the job's id.
-	StopJob map[string][]string `toml:"stop_job"`
-	// ResumeEnv names, per program, the variables that pick where it keeps
-	// its config and conversations: they go before the command that
-	// continues it, so it looks where it was started to.
-	ResumeEnv map[string][]string `toml:"resume_env"`
+	proto.Commands
 }
 
 func defaultConfig() config {
@@ -42,20 +28,22 @@ func defaultConfig() config {
 			Sounds: true, Updates: true, ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95, Files: true, Changes: true, Machines: true, Menu: "button",
 		},
-		Agents: map[string][]string{
-			"claude": {"claude"}, "codex": {"codex"}, "gemini": {"gemini"}, "agy": {"agy"}, "grok": {"grok"},
-			"opencode": {"opencode"}, "shell": {shell}, "terminal": {shell},
-		},
-		Resume: map[string][]string{
-			"claude": {"claude", "--continue"}, "codex": {"codex", "resume", "--last"},
-			"opencode": {"opencode", "--continue"}, "grok": {"grok", "--continue"}, "agy": {"agy", "--continue"},
-		},
-		ResumeID:  map[string][]string{"claude": {"claude", "--resume", "{id}"}},
-		ResumeJob: map[string][]string{"claude": {"claude", "attach", "{id}"}},
-		StopJob:   map[string][]string{"claude": {"claude", "stop", "{id}"}},
-		ResumeEnv: map[string][]string{
-			"claude": {"CLAUDE_CONFIG_DIR"}, "codex": {"CODEX_HOME"}, "grok": {"GROK_HOME"},
-			"opencode": {"OPENCODE_CONFIG_DIR", "OPENCODE_DATA_DIR"},
+		Commands: proto.Commands{
+			Agents: map[string][]string{
+				"claude": {"claude"}, "codex": {"codex"}, "gemini": {"gemini"}, "agy": {"agy"}, "grok": {"grok"},
+				"opencode": {"opencode"}, "shell": {shell}, "terminal": {shell},
+			},
+			Resume: map[string][]string{
+				"claude": {"claude", "--continue"}, "codex": {"codex", "resume", "--last"},
+				"opencode": {"opencode", "--continue"}, "grok": {"grok", "--continue"}, "agy": {"agy", "--continue"},
+			},
+			ResumeID:  map[string][]string{"claude": {"claude", "--resume", "{id}"}},
+			ResumeJob: map[string][]string{"claude": {"claude", "attach", "{id}"}},
+			StopJob:   map[string][]string{"claude": {"claude", "stop", "{id}"}},
+			ResumeEnv: map[string][]string{
+				"claude": {"CLAUDE_CONFIG_DIR"}, "codex": {"CODEX_HOME"}, "grok": {"GROK_HOME"},
+				"opencode": {"OPENCODE_CONFIG_DIR", "OPENCODE_DATA_DIR"},
+			},
 		},
 	}
 }
@@ -113,12 +101,21 @@ func firstIcons() string {
 	return "ascii"
 }
 
+// tableOr is t, or def where the file has no such table.
+func tableOr(t, def map[string][]string) map[string][]string {
+	if t == nil {
+		return def
+	}
+
+	return t
+}
+
 // loadConfig reads path over the defaults. An [agents] table replaces the
 // default presets, so a preset can be removed by leaving it out.
 func loadConfig(path string) (config, error) {
 	c := defaultConfig()
-	agents, resume, resumeID, resumeJob, stopJob, resumeEnv := c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv
-	c.Agents, c.Resume, c.ResumeID, c.ResumeJob, c.StopJob, c.ResumeEnv = nil, nil, nil, nil, nil, nil
+	def := c.Commands
+	c.Commands = proto.Commands{} // a table in the file replaces the default's
 
 	md, err := toml.DecodeFile(path, &c)
 	if err != nil {
@@ -135,29 +132,12 @@ func loadConfig(path string) (config, error) {
 		c.Icons = firstIcons()
 	}
 
-	if c.Agents == nil {
-		c.Agents = agents
-	}
-
-	if c.Resume == nil {
-		c.Resume = resume
-	}
-
-	if c.ResumeID == nil {
-		c.ResumeID = resumeID
-	}
-
-	if c.ResumeJob == nil {
-		c.ResumeJob = resumeJob
-	}
-
-	if c.StopJob == nil {
-		c.StopJob = stopJob
-	}
-
-	if c.ResumeEnv == nil {
-		c.ResumeEnv = resumeEnv
-	}
+	c.Agents = tableOr(c.Agents, def.Agents)
+	c.Resume = tableOr(c.Resume, def.Resume)
+	c.ResumeID = tableOr(c.ResumeID, def.ResumeID)
+	c.ResumeJob = tableOr(c.ResumeJob, def.ResumeJob)
+	c.StopJob = tableOr(c.StopJob, def.StopJob)
+	c.ResumeEnv = tableOr(c.ResumeEnv, def.ResumeEnv)
 
 	if c.Icons == "" {
 		c.Icons = "ascii"
