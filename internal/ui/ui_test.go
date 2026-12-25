@@ -2268,6 +2268,21 @@ func TestCommitMessageStays(t *testing.T) {
 		t.Fatalf("the committed message stays: %q", got)
 	}
 
+	press(m, "c", "a", "enter", "c", "backspace", "b")
+	pressFire(m, "enter") // a second commit while the first runs
+
+	if !strings.Contains(m.msg, "still committing") {
+		t.Fatalf("a commit over a running one says %q", m.msg)
+	}
+
+	done()
+
+	if got := m.scm.input.Value(); got != "b" {
+		t.Fatalf("a message no commit took, left %q", got)
+	}
+
+	press(m, "enter")
+	done()
 	press(m, "c", "n", "e", "x", "t")
 	m.switchWorkspace(other)
 	show("")

@@ -970,6 +970,8 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 
 	st := s.status[root]
 	switch {
+	case s.busy != "": // sent is the running commit's, and the box keeps this one
+		return flash("still "+s.busy+": commit again once it is done", true)
 	case len(st.Conflicts) > 0:
 		return flash("resolve the merge conflicts first", true)
 	case amend && st.Op != "":
