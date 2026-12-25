@@ -692,7 +692,9 @@ func (p *preview) history(m *Model, back bool) tea.Cmd {
 		return flash(map[bool]string{true: "nothing to undo", false: "nothing to redo"}[back], false)
 	}
 
-	p.refreshAll()
+	taken := map[bool][]edit{true: p.buf.redos, false: p.buf.undos}[back]
+	e := taken[len(taken)-1] // what takes the step back
+	p.refresh(e.a.line, e.a.line+strings.Count(e.text, "\n")+1, e.z.line+1)
 	p.anchor = nil
 	p.setCursor(m, p.dispPos(at))
 

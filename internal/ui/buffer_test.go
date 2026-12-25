@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1098,6 +1099,42 @@ func TestEditPastTheLimit(t *testing.T) {
 
 	if m.pv.editable() {
 		t.Fatal("a tab read as read-only comes back editable")
+	}
+}
+
+// TestHistoryRefreshesItsLines: an undo or a redo draws again only the lines
+// it changes, and leaves what the whole text does.
+func TestHistoryRefreshesItsLines(t *testing.T) {
+	m, _ := editorModel(t, "a.go", "package a\n\n/* one\ntwo */\nfunc A() {\n\tb(`x\ny`)\n}\n")
+	p := &m.pv
+	rnd := rand.New(rand.NewSource(1)) //nolint:gosec // the same edits each time
+	texts := []string{"", "\n", "x", "/*", "*/\n", "`", "\tif y {\n\t\tz()\n\t}\n"}
+	at := func() pos {
+		l := rnd.Intn(len(p.buf.lines))
+		return pos{l, rnd.Intn(len(p.buf.line(l)) + 1)}
+	}
+
+	for i := range 300 {
+		switch rnd.Intn(4) {
+		case 0:
+			p.history(m, true)
+		case 1:
+			p.history(m, false)
+		default:
+			p.editRaw(m, at(), at(), texts[rnd.Intn(len(texts))])
+		}
+
+		text := expandTabs(p.buf.text())
+		whole := highlightFile(p.path, strings.Split(text, "\n"), text, lookDark)
+
+		var plain []string
+		for _, l := range p.plain {
+			plain = append(plain, string(l))
+		}
+
+		if !slices.Equal(plain, whole.lines) || !slices.Equal(p.lines, whole.styled) {
+			t.Fatalf("step %d: the view has\n%q\nwant\n%q", i, p.lines, whole.styled)
+		}
 	}
 }
 
