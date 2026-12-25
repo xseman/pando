@@ -1613,3 +1613,47 @@ func FuzzSplitPatches(f *testing.F) {
 		}
 	})
 }
+
+func TestOrigin(t *testing.T) {
+	dir := repo(t)
+	if got := Origin(dir); got != "" {
+		t.Fatalf("a repository with no origin has %q", got)
+	}
+
+	mustGit(t, dir, "remote", "add", "origin", "https://me:token@example.com/a/b.git")
+
+	if got := Origin(dir); got != "example.com/a/b" {
+		t.Fatalf("origin %q", got)
+	}
+
+	for _, remote := range []string{"", "/srv/b.git", "../b", "./a:b", "file:///srv/b.git", `C:\src\b`, "C:/src/b", "https://example.com", "host:", "://"} {
+		if got := repository(remote); got != "" {
+			t.Errorf("%q names the repository %q, want none", remote, got)
+		}
+	}
+}
+
+// FuzzRepository: every way to write one repository's url reads the same,
+// without the user and the token in it.
+func FuzzRepository(f *testing.F) {
+	f.Add("example.com", "a/b")
+	f.Add("git", "group/sub/repo.git.x")
+	f.Add("h.io", "~me/x@y")
+
+	host, path := regexp.MustCompile(`^[a-z0-9][a-z0-9.-]+$`), regexp.MustCompile(`^[\w~][\w~.@/-]*\w$`)
+
+	f.Fuzz(func(t *testing.T, h, p string) {
+		if !host.MatchString(h) || !path.MatchString(p) || strings.HasSuffix(p, ".git") { // its .git goes too
+			t.Skip()
+		}
+
+		for _, remote := range []string{
+			"git@" + h + ":" + p + ".git", h + ":" + p, h + ":/" + p + "/", "ssh://git@" + h + ":2222/" + p + ".git",
+			"https://" + h + "/" + p, "https://me:token@" + h + "/" + p + ".git",
+		} {
+			if got := repository(remote); got != h+"/"+p {
+				t.Errorf("%q names %q, want %q", remote, got, h+"/"+p)
+			}
+		}
+	})
+}

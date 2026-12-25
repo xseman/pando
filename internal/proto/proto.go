@@ -282,6 +282,9 @@ type Workspace struct {
 	// Parent is the linked worktree of the same project its branch was made
 	// from (git.Forks), "" for one made from the main branch.
 	Parent string `json:"parent,omitempty"`
+	// Origin is the repository its project's origin names (git.Origin): the
+	// same on every machine that has a clone of it, "" for none.
+	Origin string `json:"origin,omitempty"`
 }
 
 // Session is a live session: its spec plus what the daemon sees of the

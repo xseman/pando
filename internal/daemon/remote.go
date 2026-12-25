@@ -449,7 +449,8 @@ func (d *Daemon) remoteSessions() []proto.Session {
 
 // remoteWorkspaces are the worktrees of every host reached, as listed here:
 // under the host's own projects, even one at the same place as one of this
-// machine's. The two are tied only when a session moves or is copied.
+// machine's: Sessions lists the two together (Model.leads), and a session
+// moves or is copied between them.
 func (d *Daemon) remoteWorkspaces() []proto.Workspace {
 	d.hostsMu.Lock()
 	defer d.hostsMu.Unlock()
@@ -458,7 +459,7 @@ func (d *Daemon) remoteWorkspaces() []proto.Workspace {
 
 	for _, name := range d.hostOrder {
 		for _, w := range d.hosts[name].wss {
-			w := proto.Workspace{Path: proto.OnHost(name, w.Path), Project: proto.OnHost(name, w.Project), Branch: w.Branch, Main: w.Main, Parent: w.Parent}
+			w := proto.Workspace{Path: proto.OnHost(name, w.Path), Project: proto.OnHost(name, w.Project), Branch: w.Branch, Main: w.Main, Parent: w.Parent, Origin: w.Origin}
 			if w.Parent != "" {
 				w.Parent = proto.OnHost(name, w.Parent)
 			}

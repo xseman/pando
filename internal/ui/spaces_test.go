@@ -678,7 +678,8 @@ func TestSessionsLastMoreGone(t *testing.T) {
 // machine, which no list here has.
 func TestPinKeepsHostPins(t *testing.T) {
 	m := machinesModel(t)
-	there := m.wss[len(m.wss)-1].Path
+	there := "box:/srv/tool"
+	m.wss = append(m.wss, proto.Workspace{Path: there, Project: there, Main: true})
 	m.togglePin(there)
 	m.togglePin(m.ws)
 

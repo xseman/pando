@@ -529,3 +529,21 @@ func TestHostFiles(t *testing.T) {
 		t.Fatalf("fs.write to %s went through", gone)
 	}
 }
+
+// TestWorkspaceOrigin: each worktree carries its project's origin, one
+// followed on a host too, a project with none or no repository nothing.
+func TestWorkspaceOrigin(t *testing.T) {
+	cloned, plain := t.TempDir(), t.TempDir()
+	mustGit(t, cloned, "init", "-q")
+	mustGit(t, cloned, "remote", "add", "origin", "git@example.com:q/q.git")
+
+	wss := workspaces([]string{plain, cloned}, nil)
+	if len(wss) != 2 || wss[0].Origin != "" || wss[1].Origin != "example.com/q/q" {
+		t.Fatalf("workspaces %+v", wss)
+	}
+
+	d := &Daemon{hostOrder: []string{"box"}, hosts: map[string]*remote{"box": {name: "box", wss: wss}}}
+	if there := d.remoteWorkspaces(); len(there) != 2 || there[1].Origin != "example.com/q/q" {
+		t.Fatalf("box's workspaces %+v", there)
+	}
+}

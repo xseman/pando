@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"math/rand/v2"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1241,8 +1242,8 @@ func Remotes(root string) ([]Remote, error) {
 
 	for _, l := range strings.Split(out, "\n") {
 		name, rest, ok := strings.Cut(l, "\t")
-		if url, kind, _ := strings.Cut(rest, " "); ok && kind == "(push)" {
-			rs = append(rs, Remote{name, url})
+		if at, kind, _ := strings.Cut(rest, " "); ok && kind == "(push)" {
+			rs = append(rs, Remote{name, at})
 		}
 	}
 
@@ -1612,6 +1613,46 @@ func Worktrees(root string) ([]Worktree, error) {
 	}
 
 	return wts, nil
+}
+
+// Origin is the repository root's origin names, as host/path; "" for none.
+func Origin(root string) string {
+	out, err := Run(root, "remote", "get-url", "origin")
+	if err != nil {
+		return ""
+	}
+
+	return repository(strings.TrimSpace(out))
+}
+
+// repository is remote url as host/path, without its scheme, user, port and
+// .git: a clone over ssh and one over https read the same, and no token in
+// the url gets out. "" for a path on this machine, which names another
+// repository on the next one.
+func repository(remote string) string {
+	host, path, scp := strings.Cut(remote, ":")
+
+	switch {
+	case strings.Contains(remote, "://"):
+		u, err := url.Parse(remote)
+		if err != nil {
+			return ""
+		}
+
+		host, path = u.Hostname(), u.Path
+
+	case !scp || len(host) < 2 || strings.ContainsAny(host, `/\`): // no host:path, or C:\path
+		return ""
+	}
+
+	host = host[strings.LastIndex(host, "@")+1:]
+	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+
+	if host == "" || path == "" {
+		return ""
+	}
+
+	return host + "/" + path
 }
 
 // branchStart is where a branch started, from the oldest entry of its reflog.
