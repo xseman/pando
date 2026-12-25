@@ -650,6 +650,25 @@ func TestHostAccounts(t *testing.T) {
 	})
 }
 
+// TestHostLoad: host.load measures this machine, and asks a host's daemon for
+// its own.
+func TestHostLoad(t *testing.T) {
+	twoMachines(t)
+
+	for _, name := range []string{"", "box"} {
+		var l proto.Load
+		call(t, "host.load", map[string]string{"name": name}, &l)
+
+		if l.CPU < 0 || l.CPU > 100 || l.MemUsed == 0 || l.MemUsed > l.MemTotal || l.DiskTotal == 0 || l.DiskFree > l.DiskTotal {
+			t.Fatalf("host %q is loaded %+v", name, l)
+		}
+	}
+
+	if err := proto.Call("host.load", map[string]string{"name": "nowhere"}, nil); err == nil {
+		t.Fatal("a machine that is no host was measured")
+	}
+}
+
 func TestMapHome(t *testing.T) {
 	for _, c := range []struct{ p, from, to, want string }{
 		{"/home/a/src/p", "/home/a", "/Users/b", "/Users/b/src/p"},

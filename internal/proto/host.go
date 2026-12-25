@@ -58,6 +58,15 @@ type Host struct {
 	Accounts []Account `json:"accounts,omitempty"`
 }
 
+// Load is how busy a machine is, as host.load measured it just now.
+type Load struct {
+	CPU       float64 `json:"cpu"`      // percent of all its cores
+	MemUsed   uint64  `json:"mem_used"` // bytes no program could get
+	MemTotal  uint64  `json:"mem_total"`
+	DiskFree  uint64  `json:"disk_free"` // of the disk its home directory is on
+	DiskTotal uint64  `json:"disk_total"`
+}
+
 // HostAddParams is host.add: Name joins hosts once ssh reaches it without
 // asking and pando is there. Install puts pando in its ~/.local/bin first
 // when none is: this one copied there if both run the same system, else

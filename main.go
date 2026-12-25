@@ -63,6 +63,7 @@ const usage = `pando — terminal sidebar with agent sessions
   pando host ls                 the machines in hosts: reached or why not
   pando host find               machines Tailscale and ~/.ssh/config know, not in hosts yet,
                                 with their system and pando
+  pando host load [NAME]        how busy NAME is, or this machine: processor, memory, disk
   pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install puts
                                 this pando in its ~/.local/bin when it has none: copied
                                 on the same system, else this release by install.sh
@@ -91,8 +92,8 @@ workspace.move focus session.new session.get session.list session.kill
 session.rename session.flag session.move session.sleep session.wake session.profile
 session.host session.input session.screen session.read session.wait usage.get
 usage.refresh update.status update.check update.install host.list host.find
-host.add host.remove host.reconnect host.update project.host fs.list fs.read
-fs.write fs.change subscribe shutdown
+host.load host.add host.remove host.reconnect host.update project.host fs.list
+fs.read fs.write fs.change subscribe shutdown
 
 The API covers sessions, workspaces, projects and settings — everything a
 script needs to drive pando. Files, Changes, Search and the editor
@@ -413,6 +414,8 @@ func host(rest []string) error {
 		return printJSON("host.list", nil)
 	case "find":
 		return printJSON("host.find", nil)
+	case "load":
+		return printJSON("host.load", map[string]string{"name": name})
 	case "add":
 		if name == "--install" {
 			name = arg(rest, 2, "")
@@ -439,7 +442,7 @@ func host(rest []string) error {
 		}
 	}
 
-	return errors.New("host ls | find | add NAME [--install] | rm NAME | reconnect NAME | update NAME")
+	return errors.New("host ls | find | load [NAME] | add NAME [--install] | rm NAME | reconnect NAME | update NAME")
 }
 
 // terminal is whether stdin and stdout are both a terminal, where a picker

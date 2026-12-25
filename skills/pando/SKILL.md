@@ -376,6 +376,7 @@ session as it was.
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pando host ls`          | says which hosts are reached                                                                                                                                      |
 | `pando host find`        | lists machines from Tailscale and `~/.ssh/config` that are no hosts yet, with their pando's `version`: `none` without one, left out when ssh did not answer at once |
+| `pando host load [NAME]` | says how busy the host is, or this machine: `cpu` in percent, memory and disk in bytes; to pick where a session has room                                            |
 | `pando host add NAME`    | makes one a host; `--install` puts this pando there when it has none (this release, on another system)                                                            |
 | `pando host update NAME` | brings its pando up to this one and restarts it, its sessions with it                                                                                             |
 

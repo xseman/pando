@@ -18,6 +18,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/cpu"
+	"github.com/shirou/gopsutil/v4/disk"
+	"github.com/shirou/gopsutil/v4/mem"
+
 	"github.com/xseman/pando/internal/proto"
 	"github.com/xseman/pando/internal/update"
 )
@@ -238,6 +242,67 @@ func (d *Daemon) hostReconnect(name string) error {
 	}
 
 	return nil
+}
+
+// loadSample is how long host.load watches the processor: its share is what
+// ran between two readings of its counters.
+const loadSample = 500 * time.Millisecond
+
+// hostLoad is host.load: how busy host name is, as its own daemon says, or
+// with no name this machine.
+func (d *Daemon) hostLoad(name string) (proto.Load, error) {
+	if name == "" {
+		return measureLoad()
+	}
+
+	d.hostsMu.Lock()
+	r := d.hosts[name]
+	d.hostsMu.Unlock()
+
+	if r == nil {
+		return proto.Load{}, fmt.Errorf("%s is not one of hosts", name)
+	}
+
+	var l proto.Load
+
+	err := proto.CallAt(r.sock, "host.load", map[string]string{"name": ""}, &l)
+
+	return l, err
+}
+
+// measureLoad reads this machine's processor, memory and disk.
+func measureLoad() (proto.Load, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	busy, err := cpu.Percent(loadSample, false)
+	if err == nil && len(busy) == 0 { // a panic here would take every session with the daemon
+		err = errors.New("the processor's counters cannot be read")
+	}
+
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	memory, err := mem.VirtualMemory()
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	volume, err := disk.Usage(home)
+	if err != nil {
+		return proto.Load{}, err
+	}
+
+	return proto.Load{
+		CPU:       busy[0],
+		MemUsed:   memory.Total - memory.Available,
+		MemTotal:  memory.Total,
+		DiskFree:  volume.Free,
+		DiskTotal: volume.Total,
+	}, nil
 }
 
 // hostFind is host.find: the machines Tailscale and ~/.ssh/config know that

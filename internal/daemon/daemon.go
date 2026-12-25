@@ -700,6 +700,8 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		return d.hostFind(), nil
 	case "host.add":
 		return with(raw, func(p proto.HostAddParams) (any, error) { return nil, d.hostAdd(p) })
+	case "host.load":
+		return with(raw, func(p struct{ Name string }) (any, error) { return d.hostLoad(p.Name) })
 	case "host.remove":
 		return with(raw, func(p struct{ Name string }) (any, error) { return nil, d.hostRemove(p.Name) })
 	case "host.reconnect":

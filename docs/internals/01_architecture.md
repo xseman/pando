@@ -450,6 +450,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   too old to follow (`errOlder`).
 - **`host.find`** lists Tailscale's machines and those of `~/.ssh/config` (no
   `Include`), and asks each for its system and pando version within `findWait`.
+- **`host.load`** measures this machine's processor, memory and the disk its
+  home is on (`measureLoad`, gopsutil), or asks a host's daemon to. It answers
+  after `loadSample`, the time between two readings of the processor's counters.
 - **Without a name** `pando host add` and `pando host update` ask in an inline
   list (`ui.PickHosts`); without a terminal they fail with the usage.
 - **`project.host`** takes the project there with the same `origin`, wherever it
