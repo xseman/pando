@@ -98,17 +98,31 @@ the input. Crashers in `testdata/fuzz/` replay in `go test`: commit them.
 
 ## Chaos
 
-`TestChaos` drives the model from a seed with random keys, clicks, drags,
-wheels, resizes and opened files (ttt's chaos monkey): after every event no
-panic, and every row is the window's width. Commands are not run, so it
-reaches no daemon, timer or desktop; `PATH` gets a no-op `xdg-open`.
+`TestChaos` drives the model from a seed, in a real repository with sessions,
+accounts and machines, through keys, clicks, drags, resizes, commands, time
+passing and answers that come late, twice or for what is gone (ttt's chaos
+monkey). After every event no panic, a frame of the window's size, the same
+frame drawn again, and the one `freshFrame` draws with every cache dropped.
+**A cache of the drawing is dropped in `dropCaches`**, or nothing checks it.
+
+Commands named in `chaosRuns` run, in the test's directory; the rest reach for
+a daemon, a program or the desktop, and `answer` makes up what they would say.
+The clock is `synctest`'s.
+
+| Variable            | Says                                    |
+| ------------------- | --------------------------------------- |
+| `PANDO_CHAOS_SEED`  | the first seed                          |
+| `PANDO_CHAOS_SEEDS` | how many from there                     |
+| `PANDO_CHAOS_STEPS` | events a seed                           |
+| `PANDO_CHAOS_ONLY`  | the events to run, by number: a failure |
 
 ```sh
-PANDO_CHAOS_SEED=7 PANDO_CHAOS_STEPS=5000 go test ./internal/ui -run TestChaos
+PANDO_CHAOS_SEEDS=200 PANDO_CHAOS_STEPS=300 go test ./internal/ui -run TestChaos -timeout 1h
 ```
 
-A failure logs its seed and the 30 events before it; fix the bug, then pin it
-with a test of its own, as `TestOverlayBoxWideRunes` does.
+A failure is shrunk to the events it takes and logs the line that brings it
+back; fix the bug, then pin it with a test of its own, as
+`TestOverlayBoxWideRunes` does.
 
 ## Language servers in tests
 
