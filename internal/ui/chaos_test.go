@@ -509,8 +509,7 @@ func (c *chaosRun) check() string {
 	fresh := freshFrame(m)
 
 	if m.baseKey().d != nil { // the frame under a drag stays as the drag found it, the row lit under the mouse with it
-		text := func(s string) string { return strings.ReplaceAll(ansi.Strip(s), "✕", "●") } // an unsaved tab's mark is one or the other
-		v.Content, fresh.Content = text(v.Content), text(fresh.Content)
+		v.Content, fresh.Content = ansi.Strip(v.Content), ansi.Strip(fresh.Content)
 	}
 
 	if d := frameDiff(v, fresh); d != "" {

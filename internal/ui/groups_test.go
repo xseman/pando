@@ -388,6 +388,13 @@ func TestDragBase(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	checkWidths(t, m)
 
+	m.drawnAt = time.Time{}
+	m.Update(tea.MouseMotionMsg{X: a.x + a.w/2, Y: a.y + a.h/2, Button: tea.MouseLeft})
+
+	if d := frameDiff(m.View(), freshFrame(m)); d != "" {
+		t.Fatalf("the tab the pointer left still looks hovered: %s", d)
+	}
+
 	b := m.base
 	for _, msg := range []tea.Msg{tea.MouseMotionMsg{X: a.x + a.w - 2, Y: a.y + a.h/2, Button: tea.MouseLeft}, redrawMsg{}} {
 		m.Update(msg)
