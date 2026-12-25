@@ -384,6 +384,20 @@ func TestFoldFilesClickBelow(t *testing.T) {
 	}
 }
 
+// inTitle is where text stands in the row of the tabs.
+func inTitle(t *testing.T, m *Model, text string) (x, y int) {
+	t.Helper()
+
+	edge := strings.Split(ansi.Strip(m.View().Content), "\n")[m.stripY()]
+
+	i := strings.Index(edge, text)
+	if i < 0 {
+		t.Fatalf("no %q in %q", text, edge)
+	}
+
+	return strWidth(edge[:i]), m.stripY()
+}
+
 // TestFoldAllFiles: Collapse All and Expand All in the menu, and the word
 // beside the tabs, which names the other once every file is folded. A cursor
 // in a file goes to its heading, and } goes over folded files.
@@ -405,20 +419,7 @@ func TestFoldAllFiles(t *testing.T) {
 		t.Fatalf("} from the second file goes to the third, not %d", p.at().line)
 	}
 
-	word := func(text string) (x, y int) {
-		t.Helper()
-
-		edge := strings.Split(ansi.Strip(m.View().Content), "\n")[m.stripY()]
-
-		i := strings.Index(edge, text)
-		if i < 0 {
-			t.Fatalf("no %q in %q", text, edge)
-		}
-
-		return strWidth(edge[:i]), m.stripY()
-	}
-
-	x, y := word("Expand all")
+	x, y := inTitle(t, m, "Expand all")
 	m.Update(tea.MouseMotionMsg{X: x + 2, Y: y})
 	m.View()
 
@@ -432,7 +433,7 @@ func TestFoldAllFiles(t *testing.T) {
 		t.Fatalf("Expand all: %s", got)
 	}
 
-	x, y = word("Collapse all")
+	x, y = inTitle(t, m, "Collapse all")
 	click(m, x-3, y, tea.MouseLeft)
 
 	if got := shutFiles(m); got != "...." {

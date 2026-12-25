@@ -203,3 +203,37 @@ func TestMergeConflictEditor(t *testing.T) {
 		t.Fatal("hint names the conflicts")
 	}
 }
+
+// TestConflictCounter counts the conflicts beside the tabs while there is
+// room, its arrows go to the one before and after, and it goes with the last.
+func TestConflictCounter(t *testing.T) {
+	block := "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feat\n"
+	m, _ := editorModel(t, "a.go", "top\n"+block+"mid\n"+block+"end\n")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+
+	p := &m.pv
+	inTitle(t, m, "1/2  ▲  ▼ ")
+
+	for _, c := range []struct {
+		arrow string
+		line  int
+		count string
+	}{{"▼", 1, "1/2"}, {"▼", 7, "2/2"}, {"▲", 1, "1/2"}} {
+		x, y := inTitle(t, m, c.arrow)
+		click(m, x, y, tea.MouseLeft)
+
+		if p.at().line != c.line {
+			t.Fatalf("%s goes to line %d, want %d", c.arrow, p.at().line, c.line)
+		}
+
+		inTitle(t, m, c.count)
+	}
+
+	fire(m, p.acceptConflict(m, p.conf[0], acceptCurrent))
+	inTitle(t, m, "1/1  ▲  ▼ ")
+	fire(m, p.acceptConflict(m, p.conf[0], acceptCurrent))
+
+	if out := checkWidths(t, m); strings.Contains(out, "▲") {
+		t.Fatalf("none left:\n%s", out)
+	}
+}

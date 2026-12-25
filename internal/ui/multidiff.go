@@ -371,6 +371,8 @@ func (p *preview) titleParts(m *Model) []titlePart {
 		out = append(out, titlePart{s: " " + context + " "})
 	}
 
+	out = append(out, p.conflictTitle()...)
+
 	if p.ready && p.err == "" && len(p.files) > 1 {
 		shut := len(p.shut) < len(p.files)
 		out = append(out, titlePart{ifElse(shut, " Collapse all ", " Expand all "), ifElse(shut, "Collapse every file", "Expand every file") + " (space on a heading: one)", func(m *Model) tea.Cmd {

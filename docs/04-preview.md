@@ -356,7 +356,8 @@ opens read-only: saving it would rewrite the bytes the text does not show.
 `conflict.go` decorates `<<<<<<<` / `|||||||` / `=======` / `>>>>>>>` blocks
 from the text alone, using VS Code's rules (`parseConflicts`, on every
 `rehit`); a marker line is drawn in one color, not lexed. `conflictSuffix` puts Accept Current / Incoming / Both on the header
-line, short labels without the `(Current Change)` note when the full ones do
+line and `conflictTitle` `1/2 ▲ ▼` beside the tabs, its arrows to the
+conflict before and after; short labels without the `(Current Change)` note when the full ones do
 not fit; the menu (`shift+F10`) has them for the conflict under the cursor, and
 Accept All and Next Conflict. An accept builds `resolved` and applies it with
 `setText`, one undo step.

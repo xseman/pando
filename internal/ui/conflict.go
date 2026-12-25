@@ -379,6 +379,26 @@ func (p *preview) conflictItems() []item {
 		item{label: "Previous Conflict", run: func(m *Model) tea.Cmd { return m.pv.gotoConflict(m, -1) }})
 }
 
+// conflictTitle counts the conflicts beside the tabs: the one the cursor is
+// in, or the next, of those left, with a button to the one before and after.
+func (p *preview) conflictTitle() []titlePart {
+	n := len(p.conf)
+	if n == 0 {
+		return nil
+	}
+
+	i, _ := slices.BinarySearchFunc(p.conf, p.at().line, func(c conflict, line int) int { return cmp.Compare(c.end, line) })
+	step := func(d int) func(*Model) tea.Cmd {
+		return func(m *Model) tea.Cmd { return m.pv.gotoConflict(m, d) }
+	}
+
+	return []titlePart{
+		{s: fmt.Sprintf(" %d/%d ", min(i+1, n), n)},
+		{" ▲ ", "Previous Conflict", step(-1)},
+		{" ▼ ", "Next Conflict", step(1)},
+	}
+}
+
 // conflictHint is the status row while the file holds conflicts: its menu
 // accepts a side of the one under the cursor.
 func (p *preview) conflictHint() string {
