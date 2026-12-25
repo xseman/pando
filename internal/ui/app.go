@@ -1702,7 +1702,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			resized = m.fetchScreen()
 		}
 
-		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active), resized)
+		var recolored tea.Cmd
+		if m.st.Settings.Theme != was.Settings.Theme { // set by another TUI, or the CLI
+			m.pv.raw = ""
+			recolored = m.pv.load(m)
+		}
+
+		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active), resized, recolored)
 
 	case updateMsg:
 		return m, m.onUpdate(proto.Update(msg))

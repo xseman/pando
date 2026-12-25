@@ -664,3 +664,23 @@ func TestDiffTitleRoom(t *testing.T) {
 		}
 	}
 }
+
+// A theme set by another TUI or the CLI recolors the open file too.
+func TestThemeFromOutside(t *testing.T) {
+	m := allModel(t)
+
+	var last [2]string
+
+	for i, theme := range []string{"vscode-light", "vscode-dark"} {
+		st := m.st
+		st.Settings.Theme = theme
+		_, cmd := m.Update(stateMsg(st))
+		fire(m, cmd)
+
+		last[i] = m.pv.lines[len(m.pv.lines)-1]
+	}
+
+	if last[0] == last[1] {
+		t.Fatal("the diff kept the colors it had")
+	}
+}
