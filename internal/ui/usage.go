@@ -720,22 +720,23 @@ func limitLabel(l proto.Limit) string {
 // levelStyle colors pct near its end. Each of ticks, a model's own share, is
 // a ┃ colored as that share is.
 func limitMeter(w int, pct float64, ticks []proto.Limit, tone style) []seg {
-	x := min(pct, 100) / 100 * float64(w)
+	x := max(min(pct, 100), 0) / 100 * float64(w)
 	full := int(x)
-	half := x-float64(full) >= 0.5 || pct > 0 && full == 0
+	half := min(b2i(x-float64(full) >= 0.5 || pct > 0 && full == 0), w)
 
-	fill := levelStyle(pct, tone)
+	const cell = len("─") // as long as the other two
+
+	line := strings.Repeat("━", full) + strings.Repeat("╾", half) + strings.Repeat("─", w-full-half)
+	used := cell * (full + half)
+	fill, rest := levelStyle(pct, tone), fg(pal.indentGuide)
+
+	if len(ticks) == 0 {
+		return []seg{sg(line[:used], fill), sg(line[used:], rest)}
+	}
+
 	cells := make([]seg, w)
-
 	for i := range cells {
-		switch {
-		case i < full:
-			cells[i] = sg("━", fill)
-		case i == full && half:
-			cells[i] = sg("╾", fill)
-		default:
-			cells[i] = sg("─", fg(pal.indentGuide))
-		}
+		cells[i] = sg(line[i*cell:][:cell], ifElse(i*cell < used, fill, rest))
 	}
 
 	for _, t := range ticks {

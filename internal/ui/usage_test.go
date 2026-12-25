@@ -456,6 +456,7 @@ func TestLimitMeter(t *testing.T) {
 		{segsText(limitMeter(8, 50, nil, dim)), "━━━━────"},
 		{segsText(limitMeter(8, 60, nil, dim)), "━━━━╾───"},
 		{segsText(limitMeter(8, 100, nil, dim)), "━━━━━━━━"},
+		{segsText(limitMeter(0, 50, nil, dim)), ""},
 	} {
 		if c.got != c.want {
 			t.Errorf("meter %q, want %q", c.got, c.want)
@@ -464,15 +465,15 @@ func TestLimitMeter(t *testing.T) {
 
 	// A tick is a ┃ colored as its own share is, one at 0% none.
 	ticked := limitMeter(8, 25, []proto.Limit{{Percent: 100}, {Percent: 0}, {Percent: 50}}, dim)
-	if segsText(ticked) != "━━──┃──┃" || ticked[7].st.fg != pal.errc || ticked[4].st.fg != plain.fg {
+	if segsText(ticked) != "━━──┃──┃" || ticked[1].st.fg != dim.fg || ticked[2].st.fg != pal.indentGuide || ticked[7].st.fg != pal.errc || ticked[4].st.fg != plain.fg {
 		t.Errorf("ticks %q", segsText(ticked))
 	}
 
 	// The used part takes the warning and the error color near the end; the
 	// rest stays faint.
 	low, high := limitMeter(8, 25, nil, dim), limitMeter(8, 96, nil, dim)
-	if low[0].st.fg != dim.fg || low[7].st.fg != pal.indentGuide || high[0].st.fg != pal.errc {
-		t.Errorf("meter colors %v %v, full %v", low[0].st.fg, low[7].st.fg, high[0].st.fg)
+	if low[0].st.fg != dim.fg || low[1].st.fg != pal.indentGuide || high[0].st.fg != pal.errc {
+		t.Errorf("meter colors %v %v, full %v", low[0].st.fg, low[1].st.fg, high[0].st.fg)
 	}
 }
 
