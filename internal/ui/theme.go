@@ -266,6 +266,11 @@ func keycapHot() lipgloss.Style {
 	return lipgloss.NewStyle().Background(pal.keycapBg).Foreground(pal.keycapFg)
 }
 
+// toggledOn is the look of a button whose switch is on.
+func toggledOn() lipgloss.Style {
+	return lipgloss.NewStyle().Background(pal.accent).Foreground(pal.buttonFg)
+}
+
 // tabGap is the blank cell after every tab in a frame.
 const tabGap = 1
 

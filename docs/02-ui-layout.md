@@ -216,7 +216,9 @@ take a message (`previewMsg`, `onScreen`, drafts).
   the menu of what is in front, as a right click on a file's tab does, which
   first brings the tab to the front. `fileItems` picks it from the palette's
   commands and leaves out one with nothing to do. The buttons keep their cells
-  (`stripRoom`); short of room the text goes first, then tabs.
+  (`stripRoom`), lit in the accent while what they switch is on: a Markdown
+  file's `Preview` (`toggleRendered`), in a group of `minPreviewBtn` up.
+  Short of room the text goes first, then tabs.
 
 ## Terminal panel
 

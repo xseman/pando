@@ -253,7 +253,7 @@ inline                                side by side (diff_view = "split")
 
 ## Markdown
 
-`md` is 0 source, 1 rendered (`ctrl+shift+v`), 2 side by side (`alt+v`).
+`md` is 0 source, 1 rendered (`ctrl+shift+v`, or `Preview` after the tabs), 2 side by side (`alt+v`).
 goldmark parses CommonMark + GFM, `markdown.go` renders in
 glow's layout: `mdMargin` air (dropped under 26 cells), wrapping table cells,
 chroma code blocks on `md_code_bg`, images as `[image: alt]`, HTML as source.

@@ -15,21 +15,34 @@ import (
 type barButton struct {
 	label, tip string
 	x          int
+	on         bool // what it switches is on
 	run        func(m *Model) tea.Cmd
 }
 
 func (b *barButton) width() int { return strWidth(b.label) }
 
-// barButtons are the buttons over the group in Model: the menu of the file, the
-// diff or the page in front. A session has its own on its tab.
+// minPreviewBtn is the narrowest group with the Preview button: in one under it
+// the tabs need the room, and the key and the palette are left.
+const minPreviewBtn = 40
+
+// barButtons are the buttons over the group in Model: a Markdown file's Preview,
+// then the menu of the file, the diff or the page in front. A session has its
+// own on its tab.
 func (m *Model) barButtons() []barButton {
 	if !m.showsPreview() {
 		return nil
 	}
 
-	out := []barButton{{label: " ⋮ ", tip: "More Actions…", run: (*Model).fileMenu}}
+	var out []barButton
 
-	x := tabRoom(m.boxOf(m.cur).w)
+	w := m.boxOf(m.cur).w
+	if m.pv.kind == pvFile && isMarkdown(m.pv.path) && w >= minPreviewBtn {
+		out = append(out, barButton{label: " Preview ", tip: "Toggle Rendered Markdown  ^⇧v", on: m.pv.md == 1, run: (*Model).toggleRendered})
+	}
+
+	out = append(out, barButton{label: " ⋮ ", tip: "More Actions…", run: (*Model).fileMenu})
+
+	x := tabRoom(w)
 	for i := len(out) - 1; i >= 0; i-- {
 		x -= out[i].width()
 		out[i].x = x

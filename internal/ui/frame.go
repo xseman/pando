@@ -376,6 +376,10 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 			}
 		}
 
+		if bt.on { // under the pointer as well: a click shows what it did
+			st = toggledOn()
+		}
+
 		to(on, hair)
 
 		segs, x = append(segs, sg(bt.label, st)), on+bt.width()

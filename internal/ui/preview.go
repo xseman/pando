@@ -4113,7 +4113,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 	})}
 
 	if p.replOn {
-		onStyle := lipgloss.NewStyle().Background(pal.accent).Foreground(pal.buttonFg)
+		onStyle := toggledOn()
 
 		var r strings.Builder
 		r.WriteString(edge.Render("│") + "   " + findInput(m, &p.repl, field))
@@ -4185,7 +4185,7 @@ func findRow(m *Model, field int, acts []rowAction, l findLook) string {
 		status = fg(pal.errc)
 	}
 
-	onStyle := lipgloss.NewStyle().Background(pal.accent).Foreground(pal.buttonFg)
+	onStyle := toggledOn()
 
 	var b strings.Builder
 	b.WriteString(edge.Render("│") + " " + l.lead + findInput(m, l.input, field))

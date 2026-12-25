@@ -532,7 +532,8 @@ does not look: they read _signed out_ there.
   file or its diff; a click on it goes to a line.
 - `ctrl+shift+t` reopens the file closed last where its cursor was, again the
   one closed before it.
-- `ctrl+shift+v` renders Markdown, `alt+v` beside the source.
+- `ctrl+shift+v`, or `Preview` at the end of the tabs, renders Markdown,
+  `alt+v` beside the source.
 - A file opened from Files, Search or Changes takes the preview
   tab, in italics, which the next one replaces; an edit or a double click
   (on the file or the tab) keeps it, as in VS Code.

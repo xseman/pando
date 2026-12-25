@@ -268,3 +268,39 @@ func TestReopenLimit(t *testing.T) {
 		t.Fatalf("%d kept from %q on", len(got), got[0].path)
 	}
 }
+
+// TestPreviewButton: a Markdown file's Preview renders it and lights, a second
+// click is back to the source; no other file has it, nor a narrow group.
+func TestPreviewButton(t *testing.T) {
+	m := groupsModel(t) // .env in front
+	if strings.Contains(topEdge(m), "Preview") {
+		t.Fatalf("not Markdown: %q", topEdge(m))
+	}
+
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+
+	lit := func() bool { return strings.Contains(m.paneLines(m.cur)[tabsAt], bgParams(pal.accent)) }
+	if lit() {
+		t.Fatal("lit over the source")
+	}
+
+	clickButton(t, m, "Preview") // the pointer still on it
+
+	if m.pv.md != 1 || !lit() {
+		t.Fatalf("rendered: md %d, lit %v", m.pv.md, lit())
+	}
+
+	checkWidths(t, m)
+	clickButton(t, m, "Preview")
+
+	if m.pv.md != 0 {
+		t.Fatalf("back to the source: md %d", m.pv.md)
+	}
+
+	m.hidden = true
+	m.Update(tea.WindowSizeMsg{Width: minPreviewBtn - 1, Height: 30})
+
+	if edge := topEdge(m); strings.Contains(edge, "Preview") || !strings.Contains(edge, "README.md") {
+		t.Fatalf("the tab before the button: %q", edge)
+	}
+}
