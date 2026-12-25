@@ -188,7 +188,13 @@ cat >"$p.new" && chmod 755 "$p.new" && mv "$p.new" "$p"`)
 		return err
 	}
 
-	if _, err := stdout(d.link.shell(name, `pando stop`)); err != nil {
+	// The daemon followed, wherever the new pando would look for one: left
+	// running, it would run every session beside the new daemon's.
+	d.hostsMu.Lock()
+	dir := r.dir
+	d.hostsMu.Unlock()
+
+	if _, err := stdout(d.link.shell(name, `[ -z "$1" ] || export PANDO_RUNTIME_DIR="$1"; pando stop`, dir)); err != nil {
 		return fmt.Errorf("stopping pando on %s: %w", name, err)
 	}
 

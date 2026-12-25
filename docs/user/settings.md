@@ -33,7 +33,7 @@ data     $PANDO_DATA_DIR | $XDG_DATA_HOME/pando | ~/.local/share/pando
 ├ drafts/       unsaved editor text
 ├ usage-2.json  the plan limits last asked for
 └ worktrees/<project>/<branch>/   worktrees pando creates
-runtime  $PANDO_RUNTIME_DIR | $XDG_RUNTIME_DIR/pando | /tmp/pando-<uid>
+runtime  $PANDO_RUNTIME_DIR | $XDG_RUNTIME_DIR/pando | /run/user/<uid>/pando | /tmp/pando-<uid>
 ├ pando.sock    the socket every client dials (path ≤ ~104 bytes)
 ├ pando.lock    flock: one daemon per runtime dir
 ├ daemon.log    daemon stderr: config errors, unknown keys

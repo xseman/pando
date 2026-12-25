@@ -230,21 +230,15 @@ echo 'mkdir -p "$PANDO_INSTALL_DIR" && echo "$PANDO_VERSION" >"$PANDO_INSTALL_DI
 }
 
 // TestHostUpdate: a host's pando becomes this one where both run one system,
-// over the one its PATH finds, and stops, so the next connection starts it.
+// over the one its PATH finds, and stops the daemon this one follows, not one
+// of its own environment, so the next connection starts it.
 func TestHostUpdate(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("sh")
 	}
 
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-
-	d := start(t)()
-	t.Cleanup(d.Close)
-
-	d.link = localLink{}
-
-	bin := t.TempDir()
+	_, _, sockB, _ := twoMachines(t)
+	home, bin := os.Getenv("HOME"), t.TempDir()
 
 	for _, prog := range []string{"sh", "uname", "cat", "chmod", "mv"} {
 		p, err := exec.LookPath(prog)
@@ -262,7 +256,7 @@ func TestHostUpdate(t *testing.T) {
 	fresh := filepath.Join(t.TempDir(), "pando")
 
 	for path, which := range map[string]string{installed: "old", fresh: "new"} {
-		mustScript(t, path, "#!/bin/sh\necho "+which+" \"$@\" >>"+log+"\n")
+		mustScript(t, path, "#!/bin/sh\necho "+which+" \"$@\" \"$PANDO_RUNTIME_DIR\" >>"+log+"\n")
 	}
 
 	executable = func() (string, error) { return fresh, nil }
@@ -270,18 +264,17 @@ func TestHostUpdate(t *testing.T) {
 	t.Cleanup(func() { executable = os.Executable })
 	t.Setenv("PATH", bin+":"+filepath.Dir(installed))
 
-	if err := proto.Call("host.update", map[string]string{"name": "box"}, nil); err == nil {
+	if err := proto.Call("host.update", map[string]string{"name": "nowhere"}, nil); err == nil {
 		t.Fatal("a machine not in hosts updated")
 	}
 
-	call(t, "host.add", proto.HostAddParams{Name: "box"}, nil)
 	call(t, "host.update", map[string]string{"name": "box"}, nil)
 
 	if got := mustRead(t, installed); got != mustRead(t, fresh) {
 		t.Fatalf("pando there reads %q", got)
 	}
 
-	if got := mustRead(t, log); got != "new stop\n" {
+	if got := mustRead(t, log); got != "new stop "+filepath.Dir(sockB)+"\n" {
 		t.Fatalf("pando there ran %q", got)
 	}
 }

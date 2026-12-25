@@ -163,7 +163,8 @@ func TestLingerCheck(t *testing.T) {
 	}{
 		{"no", "/run/user/1000", "", false},
 		{"yes", "/run/user/1000", "", true},
-		{"no", "", "", true},
+		{"no", "", "", false}, // an ssh without PAM: the directory is the same
+		{"yes", "", "", true},
 		{"no", "/run/user/1000", "/srv/pando", true},
 	} {
 		mustWrite(t, filepath.Join(bin, "loginctl"), "#!/bin/sh\necho Linger="+c.linger+"\n")

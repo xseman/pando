@@ -30,8 +30,9 @@ Killing a TUI never kills a session.
 ```
 
 - **Runtime dir:** `PANDO_RUNTIME_DIR`, else `$XDG_RUNTIME_DIR/pando`, else
-  `/tmp/pando-<uid>`. It holds the socket, `daemon.log` and `pando.lock`
-  (`flock`, one daemon).
+  `/run/user/<uid>/pando` where logind made that directory (Tailscale's ssh
+  names none), else `/tmp/pando-<uid>`. It holds the socket, `daemon.log` and
+  `pando.lock` (`flock`, one daemon).
 - **Start:** any client starts the daemon (`proto.EnsureDaemon`). A TUI of
   another build (`ping` returns the build id) restarts it, silently when no
   session runs, otherwise after asking (`staleModal`): a restart kills the PTYs.
@@ -424,9 +425,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   made.
 - **ssh:** every other ssh shares the ControlMaster. Commands run under `sh -c`,
   whatever the login shell there, with `~/.local/bin` on `PATH`.
-- **Linger:** a host whose runtime directory logind removes with the last ssh
-  session is refused (`lingerCheck`): a second daemon would run every session
-  twice.
+- **Linger:** a host whose runtime directory logind removes with the last
+  session there is refused (`lingerCheck`): the next connection would start a
+  second daemon.
 - **Config there:** the `ping` names the host's home and its agents' config
   variables (`configEnv`). A move finds the agent's config there by them, else
   under that home.
@@ -446,8 +447,8 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   Another system gets this release by its `install.sh`; from a `dev` build that
   is refused, as no release is that build.
 - **`host.update`** sends this binary when both run the same system, else runs
-  `pando update` there, then restarts its daemon. The UI offers it for a host
-  too old to follow (`errOlder`).
+  `pando update` there, then restarts the daemon it follows. The UI offers it
+  for a host too old to follow (`errOlder`).
 - **`host.find`** lists Tailscale's machines and those of `~/.ssh/config` (no
   `Include`), and asks each for its system and pando version within `findWait`.
 - **`host.load`** measures this machine's processor, memory and the disk its
