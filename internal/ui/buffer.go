@@ -434,8 +434,11 @@ func (p *preview) editRaw(m *Model, a, z pos, text string) tea.Cmd {
 
 // setCursor puts the cursor inside the new text and scrolls to it.
 func (p *preview) setCursor(m *Model, c pos) {
-	p.cur = pos{max(min(c.line, p.lastLine()), 0), max(c.col, 0)}
-	p.cur.col = min(p.cur.col, p.lineLen(p.cur.line))
+	p.cur = pos{max(min(c.line, p.lastLine()), 0), 0}
+	if p.cur.line < len(p.plain) { // after a character typed text became a part of, not before the text
+		p.cur.col = charEnd(p.plain[p.cur.line], c.col)
+	}
+
 	p.follow(m.pvW(), m.pvH())
 }
 
@@ -512,7 +515,7 @@ func (p *preview) editKey(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 		r := p.rawPos(c)
 		switch {
 		case r.col > 0:
-			return p.editRaw(m, pos{r.line, r.col - 1}, r, ""), true
+			return p.editRaw(m, pos{r.line, charStart(p.buf.line(r.line), r.col-1)}, r, ""), true
 		case r.line > 0:
 			return p.editRaw(m, pos{r.line - 1, len(p.buf.line(r.line - 1))}, r, ""), true
 		}
@@ -527,7 +530,7 @@ func (p *preview) editKey(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 		r := p.rawPos(c)
 		switch {
 		case r.col < len(p.buf.line(r.line)):
-			return p.editRaw(m, r, pos{r.line, r.col + 1}, ""), true
+			return p.editRaw(m, r, pos{r.line, charEnd(p.buf.line(r.line), r.col+1)}, ""), true
 		case r.line < len(p.buf.lines)-1:
 			return p.editRaw(m, r, pos{r.line + 1, 0}, ""), true
 		}

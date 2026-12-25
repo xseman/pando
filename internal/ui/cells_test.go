@@ -1,0 +1,190 @@
+package ui
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// loneCells answers for the library that draws the text: every rune it
+// knows is that wide, and joins neither what stands before nor after it.
+func TestLoneCells(t *testing.T) {
+	for r := rune(' '); r <= utf8.MaxRune; r++ {
+		cells := loneCells(r)
+		if cells == 0 {
+			continue
+		}
+
+		if s := string(r); ansi.StringWidth(s) != cells {
+			t.Fatalf("%q %U: %d cells, drawn as %d", s, r, cells, ansi.StringWidth(s))
+		}
+
+		for _, o := range []string{"a", "é", "Ж", "│", "値", "か", "가"} {
+			for _, s := range []string{string(r) + o, o + string(r)} {
+				first, _ := utf8.DecodeRuneInString(s)
+				if c, _ := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth); c != string(first) {
+					t.Fatalf("%q %U is one character with %q", s, r, o)
+				}
+			}
+		}
+	}
+}
+
+// TestControlCharacterTakesNoCell: a terminal draws none, so the text after
+// one stands where the text before it ends.
+func TestControlCharacterTakesNoCell(t *testing.T) {
+	if got := cellsOf([]rune("a\x07\x7fb")); got != 2 {
+		t.Errorf("%d cells, want 2", got)
+	}
+}
+
+// chars are characters of one rune and of several, one cell wide and two.
+var chars = []string{
+	"a", " ", "x", "é", "e\u0301", "値", "⚠️", "✔️", "⚠", "👍🏽", "👨‍👩‍👧", "🇸🇰", "🇨🇿", "1️⃣", "😀", "ก็", "가", "│", "\u200b",
+}
+
+func randomChars(rng *rand.Rand, n int) string {
+	var b strings.Builder
+	for range n {
+		b.WriteString(chars[rng.IntN(len(chars))])
+	}
+
+	return b.String()
+}
+
+// The cursor, a click and the row drawn put every character of a line in the
+// same cell, wrapped and scrolled sideways too.
+func TestCharsStandWhereDrawn(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+
+	for i := range 12 {
+		m, _ := editorModel(t, "a.txt", "first\n"+randomChars(rng, 20+rng.IntN(150))+"\nlast\n")
+		m.st.Settings.Wrap = i%2 == 0
+		m.syncWrap()
+
+		line, w := m.pv.plain[1], m.pvW()
+
+		for col := 0; col < len(line); {
+			n, cells := charAt(line, col)
+			m.pv.cur = pos{1, col}
+			m.pv.follow(w, m.pvH())
+
+			x, y, ok := m.pv.cursor(w, m.pvH())
+			if !ok {
+				t.Fatalf("%q: no cursor at %d", string(line), col)
+			}
+
+			if cells > 0 {
+				if got := m.pv.posAt(w, x, y); got != (pos{1, col}) {
+					t.Fatalf("%q: a click on cell %d,%d where the cursor stands at %d hits %v", string(line), x, y, col, got)
+				}
+
+				row := uv.NewScreenBuffer(w, 1)
+				row.Method = ansi.GraphemeWidth
+				uv.NewStyledString(m.pv.renderRow(m.pv.rows(w)[m.pv.top+y], w)).Draw(row, row.Bounds())
+
+				if got := row.CellAt(x, 0); x+cells <= w && (got == nil || !strings.HasPrefix(got.Content, string(line[col:col+n]))) { // one without cells joins it
+					t.Fatalf("%q: %q stands at cell %d, which shows %v", string(line), string(line[col:col+n]), x, got)
+				}
+			}
+
+			col += n
+		}
+	}
+}
+
+// A character of several runes is one to a click, the arrows, backspace and
+// delete: a letter typed beside an emoji stays beside it.
+func TestEmojiIsOneCharacter(t *testing.T) {
+	for _, emoji := range []string{"⚠️", "👨‍👩‍👧", "👍🏽", "🇸🇰", "1️⃣"} {
+		t.Run(fmt.Sprintf("%+q", emoji), func(t *testing.T) {
+			line := "x " + emoji + " ab"
+			m, _ := editorModel(t, "a.txt", line+"\n")
+			n := len([]rune(emoji))
+
+			click(m, m.mainX()+m.pv.gutter()+ansi.StringWidth("x "+emoji+" "), m.mainY(), tea.MouseLeft)
+			press(m, "X")
+
+			if got, want := string(m.pv.buf.line(0)), "x "+emoji+" Xab"; got != want {
+				t.Fatalf("typed before a: %q, want %q", got, want)
+			}
+
+			press(m, "home", "right", "right", "right")
+
+			if got := m.pv.at().col; got != 2+n {
+				t.Errorf("a step over the emoji ends at %d, want %d", got, 2+n)
+			}
+
+			press(m, "left")
+
+			if got := m.pv.at().col; got != 2 {
+				t.Errorf("a step back over it ends at %d, want 2", got)
+			}
+
+			press(m, "delete")
+
+			if got := string(m.pv.buf.line(0)); got != "x  Xab" {
+				t.Errorf("delete leaves %q", got)
+			}
+
+			press(m, "ctrl+z", "end", "left", "left", "left", "left", "backspace")
+
+			if got := string(m.pv.buf.line(0)); got != "x  Xab" {
+				t.Errorf("backspace leaves %q", got)
+			}
+		})
+	}
+}
+
+// Text typed before a mark the line starts with keeps its order: the first
+// letter takes the mark, the next goes after both.
+func TestTypingBeforeALoneMark(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "\u0301bc\n")
+	typeText(m, "xyz")
+
+	if got := string(m.pv.buf.line(0)); got != "x\u0301yzbc" {
+		t.Errorf("typed %q", got)
+	}
+}
+
+// Every letter of a wrapped line with emoji is on one of its rows, and the
+// selection marks the blanks alone.
+func TestEmojiWraps(t *testing.T) {
+	m, _ := editorModel(t, "a.md", strings.Repeat("⚠️ ok ", 40)+"tail-end\n")
+	m.st.Settings.Wrap = true
+	m.syncWrap()
+
+	want := strings.ReplaceAll(string(m.pv.plain[0]), " ", "")
+
+	for _, sel := range []bool{false, true} {
+		if sel {
+			m.pv.anchor, m.pv.cur = &pos{}, pos{0, len(m.pv.plain[0])}
+		}
+
+		var got strings.Builder
+		for _, vr := range m.pv.rows(m.pvW()) {
+			got.WriteString(ansi.Strip(m.pv.renderRow(vr, m.pvW()))[m.pv.gutter():])
+		}
+
+		if s := strings.NewReplacer(" ", "", "·", "").Replace(got.String()); s != want {
+			t.Errorf("selected %v: the rows show %q", sel, s)
+		}
+	}
+}
+
+// Find selects whole characters, so its match can be replaced.
+func TestFindInsideAnEmoji(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "x ⚠️ y\n")
+	press(m, "ctrl+f")
+	typeText(m, "⚠")
+
+	if a, z, ok := m.pv.selection(); !ok || a != (pos{0, 2}) || z != (pos{0, 4}) {
+		t.Errorf("found %v %v %v", a, z, ok)
+	}
+}

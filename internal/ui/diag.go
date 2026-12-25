@@ -460,10 +460,10 @@ func (m *Model) probsOf(p *preview) map[int][]probSpan {
 				to = p.cellAt(i, raw, d.EndCol)
 			}
 
-			if to <= from { // a point: the word there, else one cell, at the end the last
+			if to <= from { // a point: the word there, else the character, at the end the last
 				to = from + max(wordCells(p.plain[i], from), 1)
 				if from >= w && w > 0 {
-					from, to = cellsOf(p.plain[i][:len(p.plain[i])-1]), w
+					from, to = cellsOf(p.plain[i][:charStart(p.plain[i], len(p.plain[i])-1)]), w
 				}
 			}
 
@@ -522,19 +522,23 @@ func (p *preview) inText(d lsp.Diagnostic) lsp.Diagnostic {
 func (p *preview) cellAt(i int, raw string, u16 int) int {
 	d := displayCol(raw, lsp.RuneCol(raw, u16))
 
-	return cellsOf(p.plain[i][:min(d, len(p.plain[i]))])
+	return cellsOf(p.plain[i][:charStart(p.plain[i], d)])
 }
 
-// wordCells are the cells of the word starting at cell from of line.
+// wordCells are the cells of the word at cell from of line, else of the
+// character.
 func wordCells(line []rune, from int) int {
 	c := colAtCell(line, from)
+	if c == len(line) {
+		return 0
+	}
 
-	e := c
-	for e < len(line) && isWordRune(line[e]) {
+	e := c + 1
+	for e < len(line) && isWordRune(line[c]) && isWordRune(line[e]) {
 		e++
 	}
 
-	return cellsOf(line[c:e])
+	return cellsOf(line[c:charEnd(line, e)])
 }
 
 // squiggle draws a problem's range of styled text with VS Code's wavy
@@ -591,7 +595,7 @@ func paintProbs(body string, spans []probSpan, start int) string {
 // probAt is the problem at column col of row i, the worst there; nil for
 // none.
 func (p *preview) probAt(i, col int) *probSpan {
-	x := cellsOf(p.plain[i][:min(col, len(p.plain[i]))])
+	x := cellsOf(p.plain[i][:charStart(p.plain[i], col)])
 
 	var best *probSpan
 
@@ -778,20 +782,6 @@ func (p *preview) probMarkAt(m *Model, y int) bool {
 	}
 
 	return false
-}
-
-// colAtCell is the column of line at cell x: a wide rune is two cells.
-func colAtCell(line []rune, x int) int {
-	at := 0
-	for i, r := range line {
-		if at >= x {
-			return i
-		}
-
-		at += runeCells(r)
-	}
-
-	return len(line)
 }
 
 // tipAt is a tip for screen cell (x, y), shown while the pointer stays there.

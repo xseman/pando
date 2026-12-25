@@ -1779,8 +1779,15 @@ func (p *preview) lineLen(i int) int {
 	return 0
 }
 
-// at is the cursor with its column clamped to the line.
-func (p *preview) at() pos { return pos{p.cur.line, min(p.cur.col, p.lineLen(p.cur.line))} }
+// at is the cursor with its column clamped to the line, before a character
+// and never inside one.
+func (p *preview) at() pos {
+	if p.cur.line < 0 || p.cur.line >= len(p.plain) {
+		return pos{p.cur.line, 0}
+	}
+
+	return pos{p.cur.line, charStart(p.plain[p.cur.line], p.cur.col)}
+}
 
 // lineNumSt is a file's line number: faint gray, the cursor's line in the
 // active color.
@@ -1916,14 +1923,6 @@ func (k numKey) style() style {
 	return st
 }
 
-func runeCells(r rune) int {
-	if r < utf8.RuneSelf {
-		return 1 // tabs are already spaces
-	}
-
-	return ansi.StringWidth(string(r))
-}
-
 // tokenizable is lines with each one past maxTokenize blanked: such a line
 // stays plain, as VS Code's editor.maxTokenizationLineLength leaves it;
 // chroma takes a second over one of a minified bundle's, and again on each
@@ -1954,30 +1953,6 @@ func cutRow(styled string, line []rune, lo, hi, off int) string {
 	return ansi.TruncateLeft(headCells(styled, off+cellsOf(line[lo:hi])), off, "")
 }
 
-// runesIn is how many of rs's runes start within its first n cells.
-func runesIn(rs []rune, n int) int {
-	c := 0
-
-	for i, r := range rs {
-		if c >= n {
-			return i
-		}
-
-		c += runeCells(r)
-	}
-
-	return len(rs)
-}
-
-func cellsOf(rs []rune) int {
-	n := 0
-	for _, r := range rs {
-		n += runeCells(r)
-	}
-
-	return n
-}
-
 // rows maps lines to screen rows for a main area w cells wide.
 func (p *preview) rows(w int) []vrow {
 	tw := max(w-p.gutter(), 1)
@@ -2003,14 +1978,14 @@ func (p *preview) rows(w int) []vrow {
 		if !p.wrap {
 			p.wide = max(p.wide, cellsOf(l))
 		} else if !p.heading(i) {
-			for j, r := range l {
-				c := runeCells(r)
+			for j := 0; j < len(l); {
+				n, c := charAt(l, j)
 				if cells+c > tw && j > from {
 					p.vis = append(p.vis, vrow{line: i, from: from, to: j})
 					from, cells = j, 0
 				}
 
-				cells += c
+				j, cells = j+n, cells+c
 			}
 		}
 
@@ -2128,13 +2103,13 @@ func (p *preview) posAt(w, x, y int) pos {
 	}
 
 	for col < vr.to {
-		c := runeCells(line[col])
+		n, c := charAt(line, col)
 		if acc+c > cx {
 			break
 		}
 
 		acc += c
-		col++
+		col += n
 	}
 
 	return pos{vr.line, col}
@@ -2393,7 +2368,7 @@ func (p *preview) wordSpans(line []rune, lo, hi int) [][2]int {
 			continue // part of a longer word, not this one
 		}
 
-		a, z := max(i, lo), min(j, hi)
+		a, z := max(charStart(line, i), lo), min(charEnd(line, j), hi)
 		c += cellsOf(line[at:a])
 		w := cellsOf(line[a:z])
 		spans = append(spans, [2]int{c, c + w})
@@ -2638,7 +2613,7 @@ func markBlanks(styled string, line []rune, marks []string, st style) string {
 		run.Reset()
 	}
 
-	for j, r := range line {
+	for j := 0; j < len(line); {
 		if j >= len(marks) || marks[j] == "" { // past the marks: a folded header's ⋯ after the text
 			flush()
 		} else {
@@ -2649,7 +2624,8 @@ func markBlanks(styled string, line []rune, marks []string, st style) string {
 			run.WriteString(marks[j])
 		}
 
-		c += runeCells(r)
+		n, w := charAt(line, j)
+		j, c = j+n, c+w
 	}
 
 	flush()
@@ -2755,7 +2731,7 @@ func (in *rowIn) same(o *rowIn) bool {
 func (in *rowIn) window() (lo, hi, off int) {
 	lo, hi = in.from, in.to
 	if !in.wrap {
-		lo, hi = runesIn(in.full, in.left), runesIn(in.full, in.left+in.tw)
+		lo, hi = colAtCell(in.full, in.left), colAtCell(in.full, in.left+in.tw)
 	}
 
 	return lo, hi, cellsOf(in.full[:lo])
@@ -2834,10 +2810,10 @@ func (in *rowIn) draw() string {
 
 	styled = markBlanks(styled, line, in.marks, fg(pal.whitespace))
 
-	start, end := 0, cellsOf(line)
-	if !in.wrap { // the edge may split a wide rune, which the window leaves out
-		start = max(in.left-off, 0)
-		end = start + in.tw
+	start, end, gap := 0, cellsOf(line), 0
+	if !in.wrap { // the edge may split a wide character, which the window leaves out: gap is its cell
+		start, gap = max(in.left-off, 0), max(off-in.left, 0)
+		end = start + in.tw - gap
 	}
 
 	if in.shut { // a folded block's header ends in ⋯, VS Code's placeholder
@@ -2884,12 +2860,12 @@ func (in *rowIn) draw() string {
 		b.WriteString(ansi.Cut(markBlanks(sel.Render(string(line)), line, in.marks, sel.Foreground(pal.whitespace)), c0, c1))
 		b.WriteString(ansi.Cut(styled, c1, end))
 		// A selected line break shows as one selected cell after the text.
-		if lineCells := cellsOf(line); in.brk && last && lineCells >= start && lineCells-start < in.tw {
+		if lineCells := cellsOf(line); in.brk && last && lineCells >= start && lineCells-start < in.tw-gap {
 			b.WriteString(sel.Render(" "))
 		}
 	}
 
-	body := paintProbs(paintGuides(b.String(), in.lv, in.unit, in.lit, in.bar, off+start, off+end, off+c0, off+c1), in.probs, off+start)
+	body := blank(gap) + paintProbs(paintGuides(b.String(), in.lv, in.unit, in.lit, in.bar, off+start, off+end, off+c0, off+c1), in.probs, off+start)
 	if in.under != 0 {
 		body = underBg(body+blank(max(in.tw-ansi.StringWidth(body), 0)), in.under)
 	} else if in.bg != 0 { // tinted diff rows fill the width, like an editor
@@ -4047,7 +4023,13 @@ func (p *preview) collectHits() {
 			for _, r := range re.FindAllStringIndex(text, -1) {
 				if r[1] > r[0] {
 					a := utf8.RuneCountInString(text[:r[0]])
-					p.hits = append(p.hits, findHit{pos{i, a}, a + utf8.RuneCountInString(text[r[0]:r[1]]), hidden})
+					z := a + utf8.RuneCountInString(text[r[0]:r[1]])
+
+					if !hidden { // whole characters: a base matched without its accent takes it too
+						a, z = charStart(line, a), charEnd(line, z)
+					}
+
+					p.hits = append(p.hits, findHit{pos{i, a}, z, hidden})
 				}
 			}
 		}
@@ -4965,7 +4947,7 @@ func (p *preview) moved(key string, h int) (pos, bool) {
 		return pos{ifElse(p.hiddenBy(down) >= 0, c.line, down), p.cur.col}, true
 	case "left", "h":
 		if c.col > 0 {
-			return pos{c.line, c.col - 1}, true
+			return pos{c.line, charStart(p.plain[c.line], c.col-1)}, true
 		}
 
 		if c.line > 0 {
@@ -4976,7 +4958,7 @@ func (p *preview) moved(key string, h int) (pos, bool) {
 
 	case "right", "l":
 		if c.col < p.lineLen(c.line) {
-			return pos{c.line, c.col + 1}, true
+			return pos{c.line, charEnd(p.plain[c.line], c.col+1)}, true
 		}
 
 		if down > c.line {
@@ -5023,9 +5005,10 @@ func runeClass(r rune) int {
 // click selects it: a word, a run of punctuation or of blanks. At a line's
 // end it is the run before; an empty line has none.
 func (p *preview) wordAt(c pos) (a, b pos) {
-	j, k := wordSpan(p.plain[c.line], c.col)
+	l := p.plain[c.line]
+	j, k := wordSpan(l, c.col)
 
-	return pos{c.line, j}, pos{c.line, k}
+	return pos{c.line, charStart(l, j)}, pos{c.line, charEnd(l, k)}
 }
 
 // wordSpan is wordAt in one line: the run under rune i of l, from j up to k.
@@ -5064,7 +5047,9 @@ func (p *preview) wordLeft(c pos) pos {
 		return c
 	}
 
-	return pos{c.line, wordBefore(p.plain[c.line], c.col)}
+	l := p.plain[c.line]
+
+	return pos{c.line, charStart(l, wordBefore(l, c.col))}
 }
 
 // wordBefore is wordLeft in one line: where the word before rune i of l starts.
@@ -5094,7 +5079,9 @@ func (p *preview) wordRight(c pos) pos {
 		return c
 	}
 
-	return pos{c.line, wordAfter(p.plain[c.line], c.col)}
+	l := p.plain[c.line]
+
+	return pos{c.line, charEnd(l, wordAfter(l, c.col))}
 }
 
 // wordAfter is wordRight in one line: where the word after rune i of l ends.
