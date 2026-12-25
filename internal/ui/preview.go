@@ -5126,7 +5126,12 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	shown := p.hoverShown(m)
 	p.hov = hover{seq: p.hov.seq + 1} // a key puts the hover away, as VS Code's
+
+	if shown && k.String() == "esc" { // and that is all esc does
+		return nil
+	}
 
 	if cmd, ok := p.compKey(m, k); ok {
 		return cmd

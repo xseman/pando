@@ -487,7 +487,8 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
   asks through `lspPool.background`, `ctrl+k` through `get`; `seq` drops a
   stale answer. The box renders the Markdown (`renderMarkdown`, its margins
   cut, cached per width), by the pointer, the problem there on top, or under
-  the cursor. Any key or click puts it away, the pointer leaving the word too.
+  the cursor. Any key or click puts it away, `esc` doing no more than that, the
+  pointer leaving the word too.
 - Parameter hints (`sigHelp`): `(` and `,` ask for `signatureHelp`, every
   edit while they show asks again, an answer of none or a key that is not an
   edit closes them, `esc` too. The active parameter is found in the label by
