@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -31,8 +32,37 @@ func checkbox(section, group, label, key string, get func(m *Model) bool) settin
 
 func onOff(b bool) string { return ifElse(b, "on", "off") }
 
+// settingsMade are settingsTable and settingsSections, made on first use.
+var settingsMade struct {
+	sync.Once
+
+	table    []setting
+	sections []string
+}
+
 // settingsTable is every setting Settings shows, in order.
 func settingsTable() []setting {
+	settingsMade.Do(func() {
+		settingsMade.table = newSettings()
+
+		for _, s := range settingsMade.table {
+			if !slices.Contains(settingsMade.sections, s.section) {
+				settingsMade.sections = append(settingsMade.sections, s.section)
+			}
+		}
+	})
+
+	return settingsMade.table
+}
+
+// settingsSections are the sections in the order the table has them.
+func settingsSections() []string {
+	_ = settingsTable() // makes them
+
+	return settingsMade.sections
+}
+
+func newSettings() []setting {
 	ints := func(ns []int, hint func(int) string) []string {
 		out := make([]string, len(ns))
 		for i, n := range ns {
@@ -196,19 +226,6 @@ func settingsItems(m *Model) []item {
 	return items
 }
 
-// settingsSections are the sections in the order the table has them.
-func settingsSections() []string {
-	var out []string
-
-	for _, s := range settingsTable() {
-		if !slices.Contains(out, s.section) {
-			out = append(out, s.section)
-		}
-	}
-
-	return out
-}
-
 // settingsPage is the Settings page in the main area: its sections as words on
 // top with a search over every setting beside them, then the section's groups,
 // or what the search finds under its sections, each setting with a checkbox or
@@ -220,6 +237,21 @@ type settingsPage struct {
 	sec  int // the section shown
 	drop *settingsDrop
 	q    textBox // the search; focused while it has the keyboard
+
+	listed settingsRows
+	header settingsHeader
+}
+
+// settingsRows are the page's rows, made once while what they show stays.
+type settingsRows struct {
+	key    settingsKey
+	values []string // each setting's, as the table lists them
+	rows   []pgRow
+}
+
+type settingsKey struct {
+	query        string
+	sec, w, look int
 }
 
 // settingsDrop is a dropdown's values open under its control, sel with the
@@ -274,14 +306,41 @@ func (sp *settingsPage) query() string { return strings.TrimSpace(sp.q.Value()) 
 // blank before it. Under a search they are what it finds, each under its
 // section's heading; a section's name finds all of it.
 func (sp *settingsPage) rows(m *Model, w int) []pgRow {
+	was, same := &sp.listed, true
+
+	for i, s := range settingsTable() {
+		v := s.get(m)
+
+		if i == len(was.values) {
+			was.values = append(was.values, "")
+		}
+
+		same = same && was.values[i] == v
+		was.values[i] = v
+	}
+
+	if k := (settingsKey{sp.query(), sp.sec, w, lookGen}); !same || was.key != k || was.rows == nil {
+		was.key, was.rows = k, sp.newRows(m, w)
+	}
+
+	return was.rows
+}
+
+func (sp *settingsPage) newRows(m *Model, w int) []pgRow {
 	var rows []pgRow
 
 	q, section, heading := sp.query(), settingsSections()[sp.sec], ""
 
+	named, whole := "", false // a section and whether the search finds its name
+
 	for _, s := range settingsTable() {
 		over, shown := s.group, s.section == section
 		if q != "" {
-			over, shown = s.section, hits(q, s.label) || hits(q, s.section)
+			if s.section != named {
+				named, whole = s.section, hits(q, s.section)
+			}
+
+			over, shown = s.section, whole || hits(q, s.label)
 		}
 
 		if !shown {
@@ -338,11 +397,36 @@ func (sp *settingsPage) tabs(w int) (tabs []frameTab, find int) {
 	return layTabsOut(tabs, w-find), find
 }
 
-// head is the page's first row: the sections, none in front under a search,
-// and the search at its far end.
-func (sp *settingsPage) head(m *Model, w int) string {
-	tabs, find := sp.tabs(w)
-	on := m.modal == nil && sp.drop == nil && m.mouseY == m.mainY()
+// settingsHeader is the page's sections as drawn last and the line under them.
+type settingsHeader struct {
+	key        headerKey
+	tabs, line string
+	find       int // what they leave the search
+}
+
+type headerKey struct {
+	w, sec, look int
+	over         int // the cell of the row under the mouse, -1 for none
+	found        bool
+}
+
+// head is the page's first row, the sections, none in front under a search,
+// and the search at its far end, and the line under it.
+func (sp *settingsPage) head(m *Model, w int) []string {
+	k := headerKey{w, sp.sec, lookGen, -1, sp.query() != ""}
+	if mx := m.mouseX - m.mainX(); m.modal == nil && sp.drop == nil && m.mouseY == m.mainY() && mx >= 0 && mx < w {
+		k.over = mx
+	}
+
+	if sp.header.key != k {
+		sp.header = sp.newHeader(k)
+	}
+
+	return []string{sp.header.tabs + sp.field(sp.header.find), sp.header.line}
+}
+
+func (sp *settingsPage) newHeader(k headerKey) settingsHeader {
+	tabs, find := sp.tabs(k.w)
 
 	var (
 		segs []seg
@@ -352,13 +436,14 @@ func (sp *settingsPage) head(m *Model, w int) string {
 
 	for i := range tabs {
 		t := &tabs[i]
-		t.active = t.active && sp.query() == ""
-		mx := m.mouseX - m.mainX()
-		segs = append(append(segs, sg(blank(t.x-x), plain)), bar.segs(t, on && mx >= t.x && mx < t.x+t.w, false)...)
+		t.active = t.active && !k.found
+		segs = append(append(segs, sg(blank(t.x-x), plain)), bar.segs(t, k.over >= t.x && k.over < t.x+t.w, false)...)
 		x = t.x + t.w
 	}
 
-	return row(w-find, 0, segs) + sp.field(find)
+	line := fg(pal.panelBorder).Render(strings.Repeat(frameLine, k.w))
+
+	return settingsHeader{k, row(k.w-find, 0, segs), line, find}
 }
 
 // field is the search w cells wide: its caret while it has the keyboard,
@@ -385,8 +470,7 @@ func (sp *settingsPage) body(m *Model, w, h int) []string {
 	sp.above, sp.covered = settingsHead, sp.drop != nil
 	sp.follow = sp.follow || sp.drop != nil // the row of an open dropdown stays in view
 
-	out := []string{sp.head(m, w), fg(pal.panelBorder).Render(strings.Repeat(frameLine, w))}
-	out = append(out, sp.draw(m, rows, w, w, max(h-settingsHead, 0))...)
+	out := append(sp.head(m, w), sp.draw(m, rows, w, w, max(h-settingsHead, 0))...)
 	out = out[:min(len(out), h)]
 
 	if sp.drop != nil {

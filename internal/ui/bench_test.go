@@ -328,19 +328,19 @@ func TestAllocBudgets(t *testing.T) {
 			session.Update(screenMsg{"s1", session.term.scr, nil, 0})
 			_ = session.View()
 		}},
-		{"typing in the palette", 920, func() {
+		{"typing in the palette", 390, func() {
 			pal.Update(keyMsg("g"))
 			_ = pal.View()
 			pal.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = pal.View()
 		}},
-		{"typing in quick open over 20 000 files", 965, func() {
+		{"typing in quick open over 20 000 files", 615, func() {
 			quick.Update(keyMsg("g"))
 			_ = quick.View()
 			quick.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = quick.View()
 		}},
-		{"a session streaming under quick open", 230, func() {
+		{"a session streaming under quick open", 105, func() {
 			scr.Lines = append(scr.Lines[1:], scr.Lines[0])
 
 			streamed.Update(eventMsg{Kind: "screen", ID: "s1"})
