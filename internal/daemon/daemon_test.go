@@ -20,6 +20,7 @@ import (
 
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/xseman/pando/internal/font"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
 )
@@ -719,7 +720,12 @@ func TestEmojiIcons(t *testing.T) {
 	path := filepath.Join(home, "config.toml")
 	mustWrite(t, path, "icons = \"emoji\"\n")
 
-	for conn, want := range map[string]string{"": "nerd", "1 2 3 4": "ascii"} {
+	remote := "ascii"
+	if font.Installed() { // among the system's, which a test cannot move away
+		remote = "nerd"
+	}
+
+	for conn, want := range map[string]string{"": "nerd", "1 2 3 4": remote} {
 		t.Setenv("SSH_CONNECTION", conn)
 
 		if c, err := loadConfig(path); err != nil || c.Icons != want {
