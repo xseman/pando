@@ -375,3 +375,33 @@ func TestHarnessRuns(t *testing.T) {
 		t.Fatalf("harnessRuns = %+v, want %+v", got[0], want)
 	}
 }
+
+// FuzzClaudeResets: a limit resets after the message that says so was printed,
+// within a day of it, or a year where the message names one.
+func FuzzClaudeResets(f *testing.F) {
+	f.Add("You've hit your limit · resets 3pm (Europe/Bratislava)", int64(1735689600))
+	f.Add("resets Nov 18, 7:30am (UTC)", int64(1735689600))
+	f.Add("resets 12am (Nowhere)", int64(1743300000))
+
+	f.Fuzz(func(t *testing.T, msg string, unix int64) {
+		if unix < 0 || unix > 4e9 {
+			return
+		}
+
+		at := time.Unix(unix, 0)
+
+		got := claudeResets(msg, at)
+		if got.IsZero() {
+			return
+		}
+
+		room := 25*time.Hour + time.Minute // the day the clocks go back
+		if m := resetsAt.FindStringSubmatch(msg); m[1] != "" {
+			room = 367 * 24 * time.Hour
+		}
+
+		if got.Before(at) || got.Sub(at) > room {
+			t.Fatalf("%q at %v resets %v", msg, at.UTC(), got)
+		}
+	})
+}

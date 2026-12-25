@@ -44,3 +44,22 @@ func TestQuoteTwice(t *testing.T) {
 		}
 	}
 }
+
+// FuzzSplitHost: what splits into a host and the rest is the two joined, and
+// splits so again.
+func FuzzSplitHost(f *testing.F) {
+	for _, s := range []string{"box:/srv/x", "me@box.lan:7", "C:/x", "fix: the bug", ":x", "a:b:c", "box:"} {
+		f.Add(s)
+	}
+
+	f.Fuzz(func(t *testing.T, s string) {
+		host, rest := SplitHost(s)
+		if got := OnHost(host, rest); got != s {
+			t.Fatalf("%q splits into %q and %q, which are %q", s, host, rest, got)
+		}
+
+		if h, r := SplitHost(OnHost("box", s)); s != "" && s[0] != ' ' && (h != "box" || r != s) {
+			t.Fatalf("%q on box splits into %q and %q", s, h, r)
+		}
+	})
+}

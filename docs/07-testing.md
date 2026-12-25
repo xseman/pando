@@ -72,16 +72,20 @@ color is the point.
 | Package           | Fuzzed                                                                |
 | ----------------- | --------------------------------------------------------------------- |
 | `internal/git`    | `parseStatus`, `pickLines`, `splitPatches`, the merge message,        |
-|                   | `failedHook`                                                          |
-| `internal/lsp`    | `parseSignature`                                                      |
+|                   | `failedHook`; against real git: `ApplyLines`, file names              |
+| `internal/lsp`    | `parseSignature`, `splice`, UTF-16 columns                            |
+| `internal/proto`  | `ParseKey`, `SplitHost`                                               |
 | `internal/daemon` | transcript titles, `parseClaudeUsage`, `parseCodexLimits`,            |
 |                   | `parseAgyQuota`, `parseAgyModels`, `parseCopilotQuota`,               |
-|                   | `kittyFilter`, `snakeName`, `sshHosts`                                |
+|                   | `kittyFilter`, `snakeName`, `sshHosts`, `scanSchedules`,              |
+|                   | `claudeResets`                                                        |
 | `internal/ui`     | `ecGlob`, `detectIndent`, `splitLoc`, terminal links, `binaryCard`,   |
 |                   | `refine`, `foldRanges`, `parseUserDirs`, `renderText`, `strWidth`,    |
 |                   | `wcSafe`, `headCells`, `cutTail`, `dimLine`, `fuzzyFrom`, `wordRuns`, |
 |                   | `editScript`, `toggleComments`, `shellWords`, the Markdown lexer and  |
-|                   | blocks                                                                |
+|                   | blocks, the buffer's edits with undo and redo, `textBox`,             |
+|                   | `parseDiff`, `parseConflicts`, search output, `replaceLine`,          |
+|                   | `overlayBox`, terminal find, columns past tabs                        |
 | `internal/update` | `checksum`                                                            |
 | `main`            | `backgroundID`                                                        |
 

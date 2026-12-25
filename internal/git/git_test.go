@@ -1588,3 +1588,192 @@ func FuzzSplitPatches(f *testing.F) {
 		}
 	})
 }
+
+// FuzzApplyLines changes a file from old to now in a real repository and
+// stages, unstages or reverts the changed lines mask picks. What comes of it is
+// what git makes of a patch of just those lines; all of them give the other
+// side whole.
+func FuzzApplyLines(f *testing.F) {
+	root := f.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.name", "t"}, {"config", "user.email", "t@t"}, {"config", "core.autocrlf", "false"}} {
+		if _, err := Run(root, args...); err != nil {
+			f.Fatal(err)
+		}
+	}
+
+	f.Add("one\ntwo\nthree\n", "one\nTWO\nthree\nfour\n", uint64(1), uint8(0))
+	f.Add("a\nb\nc", "a\nB\nc", uint64(3), uint8(1))
+	f.Add("a\r\nb\r\n", "b\r\n\\ No newline\n", ^uint64(0), uint8(2))
+	f.Add("-- x\n@@ y\n", "++ x\n@@ y\n\n", uint64(5), uint8(1))
+
+	f.Fuzz(func(t *testing.T, old, now string, mask uint64, what uint8) {
+		if old == "" || now == "" || old == now || strings.Contains(old+now, "\x00") || strings.Count(old+now, "\n") > 60 {
+			return
+		}
+
+		path := filepath.Join(root, "f")
+		index := func() string {
+			out, err := Run(root, "cat-file", "blob", ":f")
+			must(t, "read the index", err)
+
+			return out
+		}
+
+		mustWrite(t, path, old)
+		mustGit(t, root, "add", "f")
+
+		op, e, side := LineOp(what%3), Entry{Path: "f", Letter: 'M'}, []string{"diff", fullContext}
+		if op == UnstageLines {
+			mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "x")
+		}
+
+		mustWrite(t, path, now)
+
+		if op == UnstageLines {
+			mustGit(t, root, "add", "f")
+
+			e.Staged, side = true, append(side, "--cached")
+		}
+
+		diff, err := Run(root, side...)
+		must(t, "diff", err)
+
+		if strings.Contains(diff, "\nBinary files ") {
+			return
+		}
+
+		// The patch of the lines picked: a removed one left out is there on
+		// both sides, an added one on neither, and the other way round where
+		// it is undone.
+		var part strings.Builder
+
+		dels, adds := map[int]bool{}, map[int]bool{}
+		oldNo, newNo, n, all, body := 1, 1, 0, true, false
+
+		for line := range strings.Lines(diff) {
+			if !body || line[0] == ' ' || line[0] == '\\' {
+				body = body || strings.HasPrefix(line, "@@")
+				if body && line[0] == ' ' {
+					oldNo, newNo = oldNo+1, newNo+1
+				}
+
+				part.WriteString(line)
+
+				continue
+			}
+
+			picked := mask>>(n%64)&1 == 1
+			all = all && picked
+			n++
+
+			if line[0] == '-' {
+				dels[oldNo] = picked
+				oldNo++
+			} else {
+				adds[newNo] = picked
+				newNo++
+			}
+
+			switch {
+			case picked:
+				part.WriteString(line)
+			case line[0] == '-' == (op == StageLines):
+				part.WriteString(" " + line[1:])
+			}
+		}
+
+		must(t, "apply lines", ApplyLines(root, e, op, dels, adds))
+
+		got := index()
+		if op == RevertLines {
+			got = mustRead(t, path)
+		}
+
+		from, to := old, now
+		if op != StageLines {
+			from, to = now, old
+		}
+
+		want := from
+
+		switch {
+		case all:
+			want = to
+		case !strings.HasSuffix(old, "\n") || !strings.HasSuffix(now, "\n"):
+			return // a line without its newline cannot come before another in a patch
+		case slices.Contains(slices.Collect(maps.Values(dels)), true) || slices.Contains(slices.Collect(maps.Values(adds)), true):
+			mustWrite(t, path, from)
+			mustGit(t, root, "add", "f")
+
+			args := []string{"apply", "--cached", "--recount", "--unidiff-zero"}
+			if op != StageLines {
+				args = append(args, "-R")
+			}
+
+			if _, err := run(root, strings.NewReader(part.String()), nil, append(args, "-")...); err != nil {
+				t.Fatalf("git takes no\n%s: %v", part.String(), err)
+			}
+
+			want = index()
+		}
+
+		if got != want {
+			t.Fatalf("op %d of %b from %q to %q: %q, want %q\n%s", op, mask, old, now, got, want, part.String())
+		}
+	})
+}
+
+// FuzzPaths gives files any name git takes: the status and the patch of a
+// change and of a rename name them as they are.
+func FuzzPaths(f *testing.F) {
+	root := f.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.name", "t"}, {"config", "user.email", "t@t"}} {
+		if _, err := Run(root, args...); err != nil {
+			f.Fatal(err)
+		}
+	}
+
+	f.Add("a b/c.txt", "x b/x b/x")
+	f.Add("q\"\\\t\n", "\xff č")
+	f.Add(" -> ", "?? x")
+
+	f.Fuzz(func(t *testing.T, changed, moved string) {
+		for _, name := range []string{changed, moved} {
+			if !filepath.IsLocal(name) || filepath.Clean(name) != name || len(name) > 100 || name == "." ||
+				strings.Contains(name, "\x00") || strings.Contains(strings.ToLower(name), "git") {
+				return
+			}
+		}
+
+		if changed+"/" == moved[:min(len(changed)+1, len(moved))] || moved+"/" == changed[:min(len(moved)+1, len(changed))] || changed == moved ||
+			changed == "was" || moved == "was" || strings.HasPrefix(changed+"\x00"+moved, "was/") || strings.HasPrefix(moved, "was/") {
+			return
+		}
+
+		mustGit(t, root, "read-tree", "--empty")
+		mustGit(t, root, "clean", "-dfqx")
+		mustWrite(t, filepath.Join(root, changed), "one\n")
+		mustWrite(t, filepath.Join(root, "was"), "some\nlines\nto\nfind\n")
+		mustGit(t, root, "add", "-A")
+		mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "x")
+		mustWrite(t, filepath.Join(root, changed), "two\n")
+		mustMkdir(t, filepath.Dir(filepath.Join(root, moved)))
+		must(t, "rename", os.Rename(filepath.Join(root, "was"), filepath.Join(root, moved)))
+		mustGit(t, root, "add", "--", literal("was"), literal(moved))
+
+		st, err := Stat(root)
+		must(t, "status", err)
+
+		want := Status{Staged: []Entry{{Path: moved, Orig: "was", Letter: 'R', Staged: true}}, Changes: []Entry{{Path: changed, Letter: 'M'}}}
+		if !slices.Equal(st.Staged, want.Staged) || !slices.Equal(st.Changes, want.Changes) {
+			t.Fatalf("status %+v %+v, want %+v", st.Staged, st.Changes, want)
+		}
+
+		ps, err := Uncommitted(root, st, false)
+		must(t, "patches", err)
+
+		if len(ps) != 2 || ps[0].Entry != want.Changes[0] || !strings.Contains(ps[0].Text, "\n+two\n") || ps[1].Entry != want.Staged[0] {
+			t.Fatalf("patches %+v", ps)
+		}
+	})
+}

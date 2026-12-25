@@ -3,6 +3,7 @@ package daemon
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -229,4 +230,43 @@ func TestStartedAt(t *testing.T) {
 	if at.IsZero() || at.After(time.Now()) || time.Since(at) > time.Hour {
 		t.Fatalf("this process started at %v", at)
 	}
+}
+
+// FuzzScanSchedules: a log read as it grows names the jobs it does read whole,
+// whichever harness wrote it.
+func FuzzScanSchedules(f *testing.F) {
+	const (
+		made    = `{"timestamp":"2026-01-02T03:04:05Z","message":{"content":[{"type":"tool_use","id":"c1","name":"CronCreate","input":{"cron":"* * * * *","prompt":"p"}}]}}` + "\n"
+		answer  = `{"message":{"content":[{"type":"tool_result","tool_use_id":"c1"}]},"toolUseResult":{"id":"j1","recurring":true}}` + "\n"
+		removed = `{"message":{"content":[{"type":"tool_use","id":"c2","name":"CronDelete","input":{"id":"j1"}}]}}` + "\n"
+	)
+
+	f.Add([]byte(made+answer+removed), 200)
+	f.Add([]byte(made+answer), 40)
+
+	dir := f.TempDir()
+
+	f.Fuzz(func(t *testing.T, log []byte, cut int) {
+		if cut < 0 || cut > len(log) {
+			return
+		}
+
+		grown, whole := filepath.Join(dir, "grown"), filepath.Join(dir, "whole")
+		mustWrite(t, whole, string(log))
+
+		for name, take := range map[string]func(*schedScan, []byte){"claude": claudeSchedule, "copilot": copilotSchedule, "grok": grokSchedule, "agy": agySchedule} {
+			schedScans.Lock()
+			delete(schedScans.m, grown)
+			delete(schedScans.m, whole)
+			schedScans.Unlock()
+
+			mustWrite(t, grown, string(log[:cut]))
+			scanSchedules(grown, take)
+			mustWrite(t, grown, string(log))
+
+			if got, want := scanSchedules(grown, take), scanSchedules(whole, take); !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s: %+v in two, %+v at once", name, got, want)
+			}
+		}
+	})
 }

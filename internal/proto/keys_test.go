@@ -1,6 +1,7 @@
 package proto
 
 import (
+	"strings"
 	"testing"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -41,4 +42,28 @@ func TestParseKey(t *testing.T) {
 			t.Errorf("ParseKey(%q) = %+v, want an error", bad, k)
 		}
 	}
+}
+
+// FuzzParseKey: a key's name with ctrl before it is that key with ctrl, and
+// only a character alone is typed as text.
+func FuzzParseKey(f *testing.F) {
+	for _, name := range []string{"a", "+", "ctrl++", "shift+TAB", "Alt+č", "f12", "ctrl+", "space", " "} {
+		f.Add(name)
+	}
+
+	f.Fuzz(func(t *testing.T, name string) {
+		k, err := ParseKey(name)
+		if err != nil {
+			return
+		}
+
+		if k.Text != "" && (k.Text != string(k.Code) || k.Mod&^int(uv.ModShift) != 0) {
+			t.Fatalf("%q types %q: %+v", name, k.Text, k)
+		}
+
+		held, err := ParseKey("ctrl+" + strings.TrimSpace(name))
+		if err != nil || held.Code != k.Code || held.Mod != k.Mod|int(uv.ModCtrl) || held.Text != "" {
+			t.Fatalf("ctrl+%q is %+v (%v), alone %+v", name, held, err, k)
+		}
+	})
 }
