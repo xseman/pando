@@ -1254,17 +1254,17 @@ func Remotes(root string) ([]Remote, error) {
 func Diff(root string, e Entry, full bool) (string, error) {
 	switch {
 	case e.Letter == 'U':
-		out, err := Run(root, "diff", "--no-index", "--", "/dev/null", e.Path)
+		out, err := Run(root, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", e.Path)
 		return out, noIndex(err)
 
 	case e.Letter == '!':
 		// The working tree against our side (stage 2): a plain two-way diff
 		// where `git diff` alone would print a combined one.
-		return Run(root, withContext(full, "diff", "--ours", "--", literal(e.Path))...)
+		return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "--ours", "--", literal(e.Path))...)
 	case e.Staged:
-		return Run(root, withContext(full, "diff", "--cached", "--", literal(e.Path))...)
+		return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "--cached", "--", literal(e.Path))...)
 	default:
-		return Run(root, withContext(full, "diff", "--", literal(e.Path))...)
+		return Run(root, withContext(full, "diff", "--no-color", "--no-ext-diff", "--", literal(e.Path))...)
 	}
 }
 

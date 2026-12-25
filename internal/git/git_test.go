@@ -378,6 +378,31 @@ func TestFullDiff(t *testing.T) {
 	}
 }
 
+// TestDiffIgnoresConfig checks a user's git config, colors or a diff program of
+// their own, does not reach the patch pando parses.
+func TestDiffIgnoresConfig(t *testing.T) {
+	root := repo(t)
+	mustWrite(t, filepath.Join(root, "f.txt"), "one\n")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-qm", "one")
+	mustWrite(t, filepath.Join(root, "f.txt"), "two\n")
+	mustWrite(t, filepath.Join(root, "new.txt"), "two\n")
+	mustGit(t, root, "config", "color.ui", "always")
+	mustGit(t, root, "config", "diff.external", "echo external")
+
+	for _, e := range []Entry{{Path: "f.txt", Letter: 'M'}, {Path: "new.txt", Letter: 'U'}} {
+		if d, err := Diff(root, e, false); err != nil || !strings.Contains(d, "\n+two\n") {
+			t.Errorf("%s: %v %q", e.Path, err, d)
+		}
+	}
+
+	mustGit(t, root, "add", "f.txt")
+
+	if d, err := Diff(root, Entry{Path: "f.txt", Letter: 'M', Staged: true}, false); err != nil || !strings.Contains(d, "\n+two\n") {
+		t.Errorf("staged: %v %q", err, d)
+	}
+}
+
 func TestForks(t *testing.T) {
 	root := repo(t)
 	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "init")
