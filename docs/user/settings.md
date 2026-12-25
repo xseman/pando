@@ -28,6 +28,7 @@
 config   $PANDO_CONFIG_DIR | os.UserConfigDir()/pando (~/.config/pando)
 ├ config.toml   what you configure, every instance
 ├ state.json    what pando remembers
+├ state.lock    flock: one daemon per state.json
 └ instances/<name>/state.json   an instance's own
 data     $PANDO_DATA_DIR | $XDG_DATA_HOME/pando | ~/.local/share/pando
 ├ drafts/       unsaved editor text

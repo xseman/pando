@@ -33,6 +33,8 @@ Killing a TUI never kills a session.
   `/run/user/<uid>/pando` where logind made that directory (Tailscale's ssh
   names none), else `/tmp/pando-<uid>`. It holds the socket, `daemon.log` and
   `pando.lock` (`flock`, one daemon).
+- **State lock:** `state.lock` beside `state.json` (`lockState`) refuses a
+  second daemon from another runtime dir.
 - **Start:** any client starts the daemon (`proto.EnsureDaemon`). A TUI of
   another build (`ping` returns the build id) restarts it, silently when no
   session runs, otherwise after asking (`staleModal`): a restart kills the PTYs.

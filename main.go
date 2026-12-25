@@ -864,6 +864,37 @@ func stop() error {
 // lockPath is the file a daemon holds locked while it runs.
 func lockPath() string { return filepath.Join(proto.Dir(), "pando.lock") }
 
+// lockState takes the lock on the state.json in stateDir for the daemon whose
+// runtime directory is dir, until the file it returns is closed. Two daemons
+// with runtime directories of their own would each write its sessions over the
+// other's. The file names dir, for the one refused to say where the other is.
+func lockState(stateDir, dir string) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(stateDir, "state.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+
+	if lockFile(f) != nil {
+		holder, _ := io.ReadAll(f) // Windows does not let a locked file be read
+		_ = f.Close()
+
+		return nil, fmt.Errorf("another pando daemon keeps %s, its PANDO_RUNTIME_DIR is %s",
+			filepath.Join(stateDir, "state.json"), cmp.Or(string(holder), "another"))
+	}
+
+	err = f.Truncate(0)
+	if err == nil {
+		_, err = f.WriteString(dir)
+	}
+
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+
+	return f, nil
+}
+
 func serve() error {
 	dir := proto.Dir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -886,6 +917,13 @@ func serve() error {
 	if err := lockFile(lock); err != nil {
 		return errors.New("another pando daemon is running")
 	}
+
+	state, err := lockState(daemon.StateDir(), dir)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = state.Close() }()
 
 	if len(proto.SocketPath()) > 104 { // sun_path limit (104 on darwin, 108 on linux)
 		return fmt.Errorf("socket path %s is too long, set PANDO_RUNTIME_DIR to a shorter directory", proto.SocketPath())

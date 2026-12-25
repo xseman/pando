@@ -254,6 +254,31 @@ func TestStopThenStart(t *testing.T) {
 	pando("stop")
 }
 
+// TestStateLock: a second daemon on the same state.json, in a runtime directory
+// of its own, is refused with the first one's: each saved its sessions over the
+// other's.
+func TestStateLock(t *testing.T) {
+	state, first := t.TempDir(), t.TempDir()
+
+	lock, err := lockState(state, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := lockState(state, t.TempDir()); err == nil || !strings.HasSuffix(err.Error(), first) {
+		t.Fatalf("a second daemon on one state: %v", err)
+	}
+
+	_ = lock.Close()
+
+	again, err := lockState(state, first)
+	if err != nil {
+		t.Fatalf("after the first let go: %v", err)
+	}
+
+	_ = again.Close()
+}
+
 func TestInstance(t *testing.T) {
 	for _, tc := range []struct {
 		args, rest []string
