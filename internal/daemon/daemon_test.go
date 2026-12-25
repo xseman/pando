@@ -2389,6 +2389,36 @@ func TestXtermKey(t *testing.T) {
 	}
 }
 
+// TestRefusedSettings: a settings patch refused for its last key changes none
+// of the settings before it, the profiles and hosts included.
+func TestRefusedSettings(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	set := func(settings string) error {
+		return proto.Call("state.set", map[string]any{"settings": json.RawMessage(settings)}, nil)
+	}
+
+	if err := set(`{"profiles":{"claude":{"work":["A=1"]}},"hosts":["box"]}`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := set(`{"profiles":{"claude":{"other":["A=2"]}},"hosts":["else"],"width":3}`); err == nil {
+		t.Fatal("an unknown setting was taken")
+	}
+
+	var st proto.State
+	call(t, "state.get", nil, &st)
+
+	if got := st.Settings.Profiles["claude"]; len(got) != 1 || !slices.Equal(got["work"], []string{"A=1"}) {
+		t.Errorf("profiles after a refused patch: %v", got)
+	}
+
+	if got := st.Settings.Hosts; !slices.Equal(got, []string{"box"}) {
+		t.Errorf("hosts after a refused patch: %v", got)
+	}
+}
+
 // testSession is a session with no process: an emulator cols x rows and
 // the scrollback it keeps, as spawn sets it up.
 func testSession(cols, rows int) *session {
