@@ -1,7 +1,7 @@
 # Architecture
 
 How the daemon, its sessions and its clients fit together. The TUI is in
-[02-ui-layout.md](02-ui-layout.md).
+[02_ui-layout.md](02_ui-layout.md).
 
 - [Processes](#processes) · [Protocol](#protocol) · [Sessions](#sessions) ·
   [Status](#status) · [Resume after a restart](#resume-after-a-restart) ·
@@ -50,7 +50,7 @@ Killing a TUI never kills a session.
 ## Protocol
 
 One request per connection, one response line back. `subscribe` keeps the
-connection open and streams events instead. [SKILL.md](../skills/pando/SKILL.md)
+connection open and streams events instead. [SKILL.md](../../skills/pando/SKILL.md)
 is the contract an agent reads before driving the API.
 
 ```text

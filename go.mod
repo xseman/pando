@@ -37,6 +37,6 @@ require (
 )
 
 // ultraviolet: a fork until upstream takes it, it moves whole lines on a
-// scroll (docs/01-architecture.md). Pinned to the version required above, so a
+// scroll (docs/internals/01_architecture.md). Pinned to the version required above, so a
 // go.work using local clones still wins.
 replace github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1 => github.com/xseman/ultraviolet v0.0.0-20261219135433-164e82d81edf

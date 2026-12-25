@@ -134,7 +134,7 @@ uncommitted changes as the first row. `RevisionDiff` is one revision's patch.
 
 The views fetch diffs with full context and fold them themselves. One too long,
 or a merge's combined diff, is fetched again with git's three lines
-([04-preview.md](04-preview.md#diffs-and-revisions)).
+([04_preview.md](04_preview.md#diffs-and-revisions)).
 
 An editor's gutter compares the file with its staged text, and with its
 committed text too when it has staged changes (`FileAt`). An untracked file or

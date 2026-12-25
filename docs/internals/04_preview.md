@@ -1,8 +1,8 @@
 # Preview and editor
 
 How the main area shows files, diffs and commits, and how a file becomes an
-editor. Keys: [09-keys.md](09-keys.md); settings and editor/draft storage:
-[06-config.md](06-config.md).
+editor. Keys: [keybindings.md](../user/keybindings.md); editor and draft
+storage: [06_config-and-state.md](06_config-and-state.md).
 
 - [Kinds and loading](#kinds-and-loading)
 - [Text model](#text-model)
@@ -213,7 +213,7 @@ inline                                side by side (diff_view = "split")
   selection over two files and a renamed file are refused (`pickLines`).
 - Revert asks first, and reverts what the question was about even when the diff
   reloads meanwhile (`confirmRevert`).
-- `git.ApplyLines` does the work ([05-git.md](05-git.md)).
+- `git.ApplyLines` does the work ([05_git.md](05_git.md)).
 
 ### File history
 

@@ -1,8 +1,8 @@
 # Views
 
 What each view shows and does, and where its code lives. Screen geometry and
-dragging are in [02-ui-layout.md](02-ui-layout.md), every key in
-[09-keys.md](09-keys.md).
+dragging are in [02_ui-layout.md](02_ui-layout.md), every key in
+[keybindings.md](../user/keybindings.md).
 
 Contents: [Shape](#shape) · [Files](#files) · [Changes](#changes) ·
 [Sessions](#sessions) · [Terminal](#terminal) · [Search](#search) ·
@@ -117,7 +117,7 @@ and removes what it began there.
 - **Row buttons** (`endSegs`) take the place of the letter or count under the
   mouse. On a folder or a group they take all of it (`stageRow`).
 - **`v`** shows every uncommitted change of the repository in one tab
-  ([04-preview.md](04-preview.md#several-files)).
+  ([04_preview.md](04_preview.md#several-files)).
 - **Several repositories** each have a heading over their groups.
 - **Discard** (`d`) puts tracked files back to the index (`confirmDiscard`) and
   deletes untracked ones (`confirmDeleteUntracked`), after a question for each
@@ -242,9 +242,9 @@ separators (`matching`, `hits`).
 ### Status
 
 The daemon decides each status
-([01-architecture.md](01-architecture.md#status)). Sessions draws one glyph per
+([01_architecture.md](01_architecture.md#status)). Sessions draws one glyph per
 state (`sessionGlyph`, `sessionState`); the table is in
-[usage.md](usage.md#sessions). Some states stand on more than the status:
+[sessions.md](../user/sessions.md). Some states stand on more than the status:
 
 | State    | Is                                 | Notes                                    |
 | -------- | ---------------------------------- | ---------------------------------------- |
@@ -336,7 +336,7 @@ asks for:
 ## Terminal
 
 The panel's tabs and size are in
-[02-ui-layout.md](02-ui-layout.md#terminal-panel).
+[02_ui-layout.md](02_ui-layout.md#terminal-panel).
 
 - **Its shells** are the worktree's `terminal` agent sessions (`termOwned`),
   hidden from Sessions, whichever session is shown. One a script gave a `parent`
@@ -437,7 +437,7 @@ chevrons, captions or subagents.
 - **A project's worktrees with no session** fold into one row while browsing,
   which `⏎` unfolds for this quick open. A query lists them as found.
 - **A query** finds as the tree's filter does. `!agent` narrows the sessions,
-  `@` a state of [usage.md](usage.md#sessions)'s table (`@limit`, `@shell`).
+  `@` a state of [sessions.md](../user/sessions.md)'s table (`@limit`, `@shell`).
 
 ### Text tab
 
@@ -452,7 +452,7 @@ chevrons, captions or subagents.
 
 `usage.go`. A [page](#pages) (`pvUsage`) with the agents' plan limits as the
 daemon measured them (`proto.Usage`,
-[01-architecture.md](01-architecture.md#usage)). Its tab, the palette and the
+[01_architecture.md](01_architecture.md#usage)). Its tab, the palette and the
 status row lead to it while `usage` is on and an account known (`hasUsage`).
 
 The page asks no service itself. `Model.usage` is read once (`loadUsage`), then
@@ -536,7 +536,7 @@ and no tab in the side panels. One opened anew starts at its first section.
 ## Modules
 
 `modules.go`. Files, Changes, Usage and Machines switch off in Settings
-([06-config.md](06-config.md#settings)); Sessions does not. What lists a tab, a
+([settings.md](../user/settings.md#every-setting)); Sessions does not. What lists a tab, a
 key or a command asks `viewOn` or `pageOn`. `leaveModules` takes one switched
 off while on screen away.
 
@@ -556,6 +556,6 @@ first.
 
 `commandID` turns a label into its `[keys]` id: "Git: Checkout to…" is
 `git.checkoutTo`. Renaming a label changes the id and silently breaks user
-bindings ([06-config.md](06-config.md#keys)), so add the old one to
+bindings ([settings.md](../user/settings.md#keys)), so add the old one to
 `renamedCommands`. `runCommand` maps the views' old names (`explorer.`,
 `agents.`).

@@ -1,9 +1,26 @@
-# Configuration and state
+# Settings
 
-[Files](#files) · [Changes](#changes) · [Settings](#settings) ·
+[Files](#files) · [Changing them](#changing-them) · [Every setting](#every-setting) ·
 [Tables](#tables) · [Shell](#shell) · [Keys](#keys) ·
-[Language servers](#language-servers-and-formatters) · [Indentation](#indentation) · [Colors](#colors) ·
-[state.json](#statejson) · [Drafts](#drafts)
+[Language servers](#language-servers-and-formatters) · [Indentation](#indentation) ·
+[Colors](#colors)
+
+- **Settings** live in `config.toml`. `ctrl+,` opens them in a tab with a
+  search (`/`), and `pando set KEY VALUE` changes one from a shell. A change
+  applies at once in every attached TUI.
+- **Keys** remap in the [`[keys]` table](#keys), by command id; every default
+  key is in [keybindings.md](keybindings.md).
+- **Modules**, a section of Settings, switches Files, Changes, Usage or Machines
+  off: its tab or page, its keys and its commands.
+- **Cursor:** its shape and blink are your terminal's, so set them there.
+- **Updates:** the daemon checks GitHub once a day (`update_check`). A newer
+  version shows in the bottom row; a click or `pando update` installs it,
+  verified, for the next start.
+- **Icons:** where no Nerd Font is installed, pando adds its own to your fonts,
+  `PandoIcons.ttf` (Linux, macOS). A terminal already open may need a restart
+  to pick it up. Over SSH the font would land on the server, so there a new
+  config starts with `icons = "ascii"`; kitty, WezTerm and Ghostty bring the
+  icons themselves.
 
 ## Files
 
@@ -24,19 +41,10 @@ runtime  $PANDO_RUNTIME_DIR | $XDG_RUNTIME_DIR/pando | /tmp/pando-<uid>
 └ instances/<name>/   the same for an instance, unless PANDO_RUNTIME_DIR is set
 ```
 
-An instance (`pando --instance NAME`, `PANDO_INSTANCE`) is a daemon with its own
-socket and `state.json`. `--instance` drops an inherited `PANDO_RUNTIME_DIR`;
-`default` names the default instance.
+On macOS the config lives in `~/Library/Application Support/pando`.
+Instances: [Command line](cli.md#instances).
 
-## Changes
-
-```text
-TUI setting ─┐
-pando set ───┴ state.set ─▶ daemon ─ saveConfig ─▶ config.toml
-                              ▲  │
-config.toml edited ───────────┘  └─ "state" event ─▶ every TUI
-  (mtime polled every 0.5 s, reloadConfig)
-```
+## Changing them
 
 - **`pando set KEY VALUE`** takes JSON, else a string. An unknown key fails.
 - **Your comments are lost:** `encode` rewrites the file with its own. The
@@ -46,7 +54,7 @@ config.toml edited ───────────┘  └─ "state" event �
 - **A file that does not parse** is kept, and saving is refused until it is
   fixed. The last good values apply, at startup the defaults.
 
-## Settings
+## Every setting
 
 | Key                 | Default  | Meaning                                                                                                  |
 | ------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
@@ -77,11 +85,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `lsp_diagnostics`   | `true`   | language servers start as files open and report problems                                                 |
 
 A module switched off takes its keys, commands and hints with it, and the work
-only it needs: [03-views.md](03-views.md#modules).
-
-To add a setting: a tagged `proto.Settings` field, its default in
-`defaultConfig`, a `kv` line in `encode` (without it the setting is never saved)
-and, if Settings shows it, a row in `settingsTable`.
+only it needs: [03_views.md](../internals/03_views.md#modules).
 
 ## Tables
 
@@ -100,7 +104,7 @@ and, if Settings shows it, a row in `settingsTable`.
 | `[resume_env]` | to the variables naming its config: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …                       |
 
 The last six replace the built-ins (an `[agents]` without `codex` drops it); the
-rest add to them. Resume: [01-architecture.md](01-architecture.md).
+rest add to them. Resume: [01_architecture.md](../internals/01_architecture.md).
 
 ## Shell
 
@@ -126,7 +130,7 @@ One that fails within two seconds hands over to the next in the same session
   lists them, except the contextual `view.closeOtherEditors`,
   `view.killTerminal`, `view.nextTerminal` and `view.previousTerminal`.
 - **Reach:** a binding beats pando's own. In a text box and a terminal only
-  [pando's own chords](09-keys.md#focus) rebind.
+  [pando's own chords](keybindings.md#focus) rebind.
 - **An editable file** obeys bindings too: a bound or unbound printable key can
   no longer be typed there.
 
@@ -141,7 +145,7 @@ ts     = ["prettier", "--stdin-filepath", "$FILE"]
 ```
 
 The extension beats the language id. A formatter reads stdin and writes stdout;
-`$FILE` is the path. More: [04-preview.md](04-preview.md).
+`$FILE` is the path. More: [04_preview.md](../internals/04_preview.md).
 
 ## Indentation
 
@@ -194,38 +198,3 @@ the background, which is the terminal's own, or for the colors of code.
 - **`vscode-dark`** is VS Code's Dark 2026.
 - **`vscode-light`** is Simple Light (github.com/xseman/simple-light) with ttt's
   git colors and pando's own diffs, cursor line and chrome (`simpleLight`).
-
-## state.json
-
-The daemon writes it (`save`). A TUI sends its per-workspace entries on its
-tick, on leaving the workspace and on quitting. `proto.State` describes the
-fields, `proto.Editors` the editor groups.
-
-| Key                                | Holds                                                                          |
-| ---------------------------------- | ------------------------------------------------------------------------------ |
-| `projects`, `worktrees`            | project paths, per project its worktrees' paths, in Sessions order             |
-| `sessions`                         | session specs a restarted daemon respawns                                      |
-| `drafts`                           | per repository, the commit message; `notes:<worktree>`, the notes on its diffs |
-| `editors`                          | per workspace, the groups and their tabs: files, not diffs                     |
-| `terminals`                        | per workspace, the Terminal panel; no entry: shut                              |
-| `last_workspace`                   | reopened when pando starts outside a repository                                |
-| `spaces_folded`, `spaces_pinned`   | project paths                                                                  |
-| `seen_env`                         | per program, the configs seen or found                                         |
-| `panel_width`, `panel_width_right` | columns, 40 unless dragged                                                     |
-| `panel_left`, `panel_right`        | the tools docked there, in order                                               |
-| `panel_hidden`                     | hidden with `ctrl+b`                                                           |
-| `terminal_height`                  | rows, 12 unless dragged                                                        |
-| `active_profile`                   | per agent, what a session with no `env` starts with                            |
-| `profile_order`, `agent_order`     | Usage's order of accounts and agents                                           |
-
-An empty value (`""`, `null`, `[]`) forgets an entry. `editors` and `terminals`
-also lose a workspace that is not on disk when the daemon starts. `seen_env`
-never forgets: edit it out.
-
-## Drafts
-
-Unsaved editor text, a JSON file each in the data dir:
-`drafts/<hash of the workspace>/<hash of the path>.json` (`draft.go`). It keeps
-the mtime the editor read, so a file changed since asks before it is
-overwritten. A save, or a close that discards, drops it. The API: `draft.set`
-(no broadcast; empty `text` forgets) and `draft.list`.

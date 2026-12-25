@@ -1,7 +1,7 @@
 # Keys
 
 Each command is in the palette (`ctrl+shift+p`) under an id that `[keys]`
-rebinds ([06-config.md](06-config.md#keys)). `?` shows a summary.
+rebinds ([settings.md](settings.md#keys)). `?` shows a summary.
 
 [Focus](#focus) · [Everywhere](#everywhere) · [Lists](#lists) ·
 [Views](#views) · [Terminals](#terminals) · [Files](#in-a-file) ·
@@ -286,7 +286,7 @@ name selected up to its extension.
 
 ## Mouse and clipboard
 
-Dragging, groups and tabs: [02-ui-layout.md](02-ui-layout.md#dragging).
+Dragging, groups and tabs: [02_ui-layout.md](../internals/02_ui-layout.md#dragging).
 
 - **Right click:** a menu; on a panel's tab the moves a drag makes.
 - **A tab:** a middle click or its `✕` closes it. A double click past the tabs
