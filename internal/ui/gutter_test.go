@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -272,6 +274,28 @@ func TestQuickDiffStageKeepsEndings(t *testing.T) {
 	saved := "a\r\nb\nc\nD\n"
 	stage(saved, saved, saved)
 	stage("a\nb\nc\nE\n", saved, "a\r\nb\nc\nE\n")
+}
+
+// TestStagedTextOfSymlink: a symlink's staged text is its target's name, not
+// lines of the file it opens, so it marks no change and stages none.
+func TestStagedTextOfSymlink(t *testing.T) {
+	m, path := editorModel(t, "a.txt", "text\n")
+	link := filepath.Join(filepath.Dir(path), "link")
+	mustGit(t, m.ws, "init", "-q")
+
+	if err := os.Symlink("a.txt", link); err != nil {
+		t.Skip(err)
+	}
+
+	mustGit(t, m.ws, "add", ".")
+
+	if base, _ := stagedText(link); base != nil {
+		t.Fatalf("a link has staged lines %q", base)
+	}
+
+	if err := git.StageChange(link, 0, 1, []string{"a.txt"}, []string{"text\n"}); err == nil {
+		t.Fatal("a line went into a link's target")
+	}
 }
 
 // TestQuickDiffAtEnd: a change that deleted the file's last lines shows in a

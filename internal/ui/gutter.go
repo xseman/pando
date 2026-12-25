@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"slices"
 	"strings"
 
@@ -17,10 +18,15 @@ import (
 
 // stagedText is file path's staged text and, when that differs, its
 // committed text (none for a file new to the index), split as newBuffer
-// splits a file; a file with no staged text has neither.
+// splits a file; a file with no staged text has neither, nor has a symlink,
+// whose staged text is where it points and not what the editor shows.
 func stagedText(path string) (base, head []string) {
 	lines := func(s string) []string {
 		return strings.Split(strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n"), "\n")
+	}
+
+	if st, err := os.Lstat(path); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		return nil, nil
 	}
 
 	staged, err := git.FileAt("", path)
