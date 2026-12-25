@@ -176,7 +176,7 @@ Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 - status: `ok` `warn` `error` `attention`
 - sessions: `blocked_bg` `limit_bg` `done_bg` `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`
 - frames: `panel_border` (a panel's frame), `focus_border` `focus_fg` (the frame of the one with the keyboard, its tab in front filled with it, and that tab's text)
-- chrome: `bar_bg` (the left panel and the bottom row) `bar_active_bg` (the tab in front of a panel without the keyboard) `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track` `overview_ruler_border`
+- chrome: `bar_bg` (the bottom row) `bar_active_bg` (the tab in front of a panel without the keyboard) `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track`
 - Markdown: `md_code` `md_code_bg`
 
 ## state.json

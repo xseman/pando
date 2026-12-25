@@ -286,11 +286,11 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("no default block:\n%s", v)
 	}
 
-	const corner = "┏━ claude profile"
+	const corner = "╭  claude profile"
 
 	top := lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, corner) })]
 	left := cell(top, corner)
-	right := left + cell(ansi.TruncateLeft(top, left, ""), "┓")
+	right := left + cell(ansi.TruncateLeft(top, left, ""), "╮")
 	box := func(l string) string { return ansi.Cut(l, left+1, right) } // the line inside the frame
 
 	h5, d7, gap, work, plan, paused, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), box(lines[at+5]), box(lines[at+6])

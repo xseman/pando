@@ -29,7 +29,7 @@ func TestSettingsBox(t *testing.T) {
 	press(m, "ctrl+,")
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"┏━ Settings ━", "Appearance", "Files", "Git", "Sessions", "Usage", "Theme", "Color theme", "vscode", "esc close"} {
+	for _, want := range []string{"╭  Settings  ─", "Appearance", "Files", "Git", "Sessions", "Usage", "Theme", "Color theme", "vscode", "esc close"} {
 		if settingsBox(m) == nil || !strings.Contains(out, want) {
 			t.Fatalf("no %q in the Settings box:\n%s", want, out)
 		}

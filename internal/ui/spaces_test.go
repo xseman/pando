@@ -854,7 +854,7 @@ func TestSessionsFilter(t *testing.T) {
 		click(m, 2, 2, tea.MouseLeft)
 		search(c.q)
 
-		x, y := screenAt(t, m, "┃ "+c.project) // the heading, past the frame and its fold cell
+		x, y := screenAt(t, m, "│ "+c.project) // the heading, past the frame and its fold cell
 		click(m, x+2, y, tea.MouseLeft)
 
 		if m.filters[viewAgents].on || filepath.Base(m.projectOf(m.ws)) != c.project {

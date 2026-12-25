@@ -32,13 +32,13 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 
 ```text
  side                            main
-╭─ Sessions ─ Files ─ Changes 5 ─╮┏━ ○ scroll_bug ━ app.go ━━━━━━ internal/ui ━┓
-│                                │┃                                            ┃
-│ pando                 ⌂ master │┃ session / editor / diff / page             ┃
-│   ○ scroll_bug              4m │┃                                            ┃
-│   ⎇ feat/tabs                  │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│     ◌ tab_bar              11h │╭─ bash ─ Problems 2 ────────────────────────╮
-│                                │││                                            │
+╭  Sessions   Files   Changes 5  ╮╭  ○ scroll_bug   app.go  ───── internal/ui ─╮
+│                                ││                                            │
+│ pando                 ⌂ master ││ session / editor / diff / page             │
+│   ○ scroll_bug              4m ││                                            │
+│   ⎇ feat/tabs                  │╰────────────────────────────────────────────╯
+│     ◌ tab_bar              11h │╭  bash   Problems 2  ───────────────────────╮
+│                                ││                                            │
 │                                ││ $                                          │
 ╰────────────────────────────────╯╰────────────────────────────────────────────╯
  pando  ⎇ master*                  alt+e files   alt+g changes      × deploy_staging
@@ -52,25 +52,27 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 
 ## Frames
 
-Every panel has a frame of its own (`frame.go`), its tabs set into the top edge.
+Every panel has a frame of its own (`frame.go`), a thin line, its tabs set into
+the top edge. The line is the same for all, its color says where the keyboard is.
 
-| Panel                | Frame                                | Tab in front                        |
-| -------------------- | ------------------------------------ | ----------------------------------- |
-| with the keyboard    | heavy `┏━┓`, `focus_border`          | `focus_fg` on `focus_border`, bold  |
-| any other            | thin `╭─╮`, `panel_border`           | bold on `bar_active_bg`             |
-| box in the middle    | heavy, the frame under it dimmed     | its title or tabs, the same way     |
-| box at what it is for | thin                                | no title                            |
+| Panel                 | Frame                                   | Tab in front                       |
+| --------------------- | --------------------------------------- | ---------------------------------- |
+| with the keyboard     | `focus_border`                          | `focus_fg` on `focus_border`, bold |
+| any other             | `panel_border`                          | bold on `bar_active_bg`            |
+| box in the middle     | `focus_border`, the screen under it dim | its title or tabs, the same way    |
+| box at what it is for | `panel_border`                          | no title                           |
 
 - `frameOf` picks the look, `panelFrame.top` draws the top edge from
-  `frameTab`s: the first tab after two cells (`firstTab`), one cell of the line
-  between two (`tabGap`), and at the right end what the panel says about the
-  tab in front. `around` puts the edges and the blank first row around rows.
+  `frameTab`s: the first tab after two cells (`firstTab`), a blank cell before,
+  between (`tabGap`) and after them, so that no plate touches the line, and at
+  the right end what the panel says about the tab in front. `around` puts the
+  edges and the blank first row around rows.
 - `frameTop` (2) is the rows over what a panel shows, `frameRows` (3) all that a
   frame takes of its height. `box.inside` is what is left.
-- The panel and the status row are on `bar_bg`, everything else on the
-  terminal's own background (`onBg`). The theme `terminal` has no `bar_bg`, and
-  256 colors round it away: there the frames alone set the panel apart. The
-  cool greys of the light theme are picked so that 256 colors keep them grey.
+- Only the status row is on `bar_bg`, everything else on the terminal's own
+  background. The theme `terminal` has no `bar_bg`, and 256 colors round it
+  away. The cool greys of the light theme are picked so that 256 colors keep
+  them grey.
 - `plate` is the accent's pair; a palette without `focus_fg` takes the
   terminal's background for the text.
 
@@ -139,14 +141,14 @@ in their `group` and are swapped in (`within`) to draw, fetch a screen, or
 take a message (`previewMsg`, `onScreen`, drafts).
 
 ```text
-┏━ main.go ━ store.go ━━━━┓╭─ ○ scroll_bug ──────────╮
-┃                         ┃│                         │
-┃ editor                  ┃│ session                 │
-┃                         ┃╰─────────────────────────╯
-┃                         ┃╭─ notes.md ──────────────╮
-┃                         ┃│                         │
-┃                         ┃│ editor                  │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━┛╰─────────────────────────╯
+╭  main.go   store.go  ───╮╭  ○ scroll_bug  ─────────╮
+│                         ││                         │
+│ editor                  ││ session                 │
+│                         │╰─────────────────────────╯
+│                         │╭  notes.md  ─────────────╮
+│                         ││                         │
+│                         ││ editor                  │
+╰─────────────────────────╯╰─────────────────────────╯
 ```
 
 - A file or session lives in one group: opening one another group holds
@@ -174,7 +176,7 @@ take a message (`previewMsg`, `onScreen`, drafts).
 - `ctrl+1`…`ctrl+9` focus group N, `ctrl+]` walks the groups, a click focuses
   the one under it; the wheel scrolls a group without moving the focus. A
   group without the keyboard draws its cursor unlit (`offMain`). Beside other
-  groups, one showing a session that waits or failed is framed heavy in
+  groups, one showing a session that waits or failed is framed in
   `error`, one that finished unseen in `attention` (`alert`, `groupFrame`),
   pulsing until the group is focused; `session_highlight` `steady` keeps it
   still, `off` drops it.
@@ -264,7 +266,7 @@ Every row is segments padded to the exact width (`row` in `widgets.go`);
   `⚠️` → `⚠ `, `👍🏽` → `👍`. Left in, the renderer would place the rest of
   the row a cell off and its next partial redraw would land there.
 - Pure work on a line is kept for the frame and the next (`memo`): fitting
-  rows to a width (`Model.fit`), putting them on a background (`onBg`), cutting
+  rows to a width (`Model.fit`), putting them in their frame (`framed`), cutting
   a row around an overlay (`cutAround`). Files' rows (`exRow`) are drawn from a
   key of what they read, the row the last frame drew for the same key taken
   again.
@@ -321,8 +323,8 @@ Model.mouse
 | the panel's lists         | the same `vbar` cells (`listBar`)                              |
 
 - Colors `scrollbar_slider`, `scrollbar_slider_hover`,
-  `scrollbar_slider_active` over a solid `scrollbar_track` column (a thin
-  `overview_ruler_border` rule where a theme has none, the terminal one);
+  `scrollbar_slider_active` over a solid `scrollbar_track` column, or over
+  nothing where a theme has no track, the light and the terminal one;
   hover state via `overBar` and `barState`. A column's cells are
   backgrounds, not block glyphs, which seam at fractional scaling in VTE; a
   row's (`hcells`) are lower half blocks `▄`, track and slider as
@@ -391,8 +393,9 @@ escapes of the few styles they use, worked out once (`roleSides`,
 `rowParts`), and joined into the frame's rows as the frame is written
 (`joinRows`); under a modal the frame and the box are made `wcSafe` apart.
 A menu at the
-pointer has a thin frame, a box in the middle a heavy one with its title or its
-tabs on a plate in the top edge (`modal.head`). A context menu's
+pointer has the frame of a panel without the keyboard, a box in the middle the
+one of the panel with it, its title or its tabs in the top edge (`modal.head`).
+A context menu's
 groups are `menuGroups`, a rule between them; the editor's go as VS Code's:
 the code (definition, references, symbol, rename, quick fix, hover),
 formatting, undo, the clipboard, Select All, find, then the file's own.
@@ -410,16 +413,16 @@ A hint row too long for its width drops whole hints from its end, the
 closing one kept last (`fitHints`), rather than cut one.
 
 ```text
-┏━ Select a branch or tag to checkout ━━━━━━━━┓
-┃                                             ┃
-┃ Search                                      ┃  input
-┃─────────────────────────────────────────────┃
-┃ + Create new branch…                        ┃  always
-┃                                             ┃
-┃ branches                                    ┃  group heading
-┃ ⎇ feat/one 42 seconds ago                   ┃  selected, inline note
-┃   Ann • 059c60c • first commit              ┃  detail, selected only
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╭  Select a branch or tag to checkout  ───────╮
+│                                             │
+│ Search                                      │  input
+│─────────────────────────────────────────────│
+│ + Create new branch…                        │  always
+│                                             │
+│ branches                                    │  group heading
+│ ⎇ feat/one 42 seconds ago                   │  selected, inline note
+│   Ann • 059c60c • first commit              │  detail, selected only
+╰─────────────────────────────────────────────╯
 ```
 
 | Item field | Meaning                                                  |

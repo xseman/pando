@@ -49,7 +49,7 @@ func TestQuickOpenTabs(t *testing.T) {
 		t.Fatalf("ctrl+p: %+v", m.modal)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "┏━ All ━ Files ━ Sessions ━ Text ━ Actions ━━") {
+	if out := checkWidths(t, m); !strings.Contains(out, "╭  All   Files   Sessions   Text   Actions  ──") {
 		t.Fatalf("tabs in the title row:\n%s", out)
 	}
 
@@ -86,7 +86,7 @@ func TestQuickOpenTabs(t *testing.T) {
 
 	m.Update(tea.WindowSizeMsg{Width: 36, Height: 20})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "┏━ Files ━ Sessions ━ Text ━") {
+	if out := checkWidths(t, m); !strings.Contains(out, "╭  Files   Sessions   Text  ─") {
 		t.Fatalf("a narrow box keeps the tab in front and what fits after it:\n%s", out)
 	}
 }
@@ -191,7 +191,7 @@ func TestQuickOpenText(t *testing.T) {
 
 	press(m, "shift+tab", "shift+tab")
 
-	if out := checkWidths(t, m); !strings.Contains(out, " 3 in 2 files ━┓") {
+	if out := checkWidths(t, m); !strings.Contains(out, " 3 in 2 files ─╮") {
 		t.Fatalf("Text counts at the right of the title:\n%s", out)
 	}
 
@@ -679,7 +679,7 @@ func TestQuickOpenNames(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws, files: []string{"src/deep/x.go"}}, qoAll)
 	press(m, "x")
 
-	if out := checkWidths(t, m); !strings.Contains(out, "x.go  src/deep") || !strings.Contains(out, "┃ ⏎ open   ⇥ tab   alt+⏎ Search") {
+	if out := checkWidths(t, m); !strings.Contains(out, "x.go  src/deep") || !strings.Contains(out, "│ ⏎ open   ⇥ tab   alt+⏎ Search") {
 		t.Fatalf("the name, its folder and the keys:\n%s", out)
 	}
 

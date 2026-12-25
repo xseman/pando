@@ -392,15 +392,15 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 			body = row(rw, nil, []seg{sg("  No settings found", dim)})
 		}
 
-		inner[r] = m.onBg("", nav, "", pal.barBg) + body
+		inner[r] = nav + body
 	}
 
 	if sp.drop != nil {
 		sp.drawDrop(m, inner, iw, at-sp.top+settingsTopH)
 	}
 
-	f := frameOf(true, nil)
-	side := renderText(f.st, f.side)
+	f := frameOf(true)
+	side := renderText(f.st, frameSide)
 	out := []string{f.titled(m, w, "Settings", seg{})}
 
 	for _, l := range inner {
@@ -471,8 +471,8 @@ func (sp *settingsPage) drawDrop(m *Model, inner []string, iw, y int) {
 	}
 
 	d.x = x
-	cur, f := d.s.get(m), frameOf(false, nil)
-	side := renderText(f.st, f.side)
+	cur, f := d.s.get(m), frameOf(false)
+	side := renderText(f.st, frameSide)
 	lines := []string{f.titled(m, dw, "", seg{})}
 
 	for i, v := range d.s.opts {

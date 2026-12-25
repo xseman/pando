@@ -31,7 +31,7 @@ func TestEditorTabsAndHistory(t *testing.T) {
 
 	checkWidths(t, m)
 
-	if edge := topEdge(m); !strings.Contains(edge, " README.md ━ many.go ") {
+	if edge := topEdge(m); !strings.Contains(edge, " README.md   many.go ") {
 		t.Fatalf("tabs %q", edge)
 	}
 
@@ -255,7 +255,7 @@ func TestTabChips(t *testing.T) {
 	}
 
 	edge := func() string { return m.paneLines(m.cur)[0] }
-	f := frameOf(true, nil)
+	f := frameOf(true)
 	tabs := m.editorTabs()
 
 	if got := f.segs(&tabs[1], false, false)[1].st; !got.GetBold() || got.GetBackground() != pal.focusBorder {
@@ -424,7 +424,7 @@ func TestEditorsPersist(t *testing.T) {
 
 	checkWidths(t, m2)
 
-	if edge := topEdge(m2); !strings.Contains(edge, " README.md ━ many.go ") && !strings.Contains(edge, " README.md ─ many.go ") {
+	if edge := topEdge(m2); !strings.Contains(edge, " README.md   many.go ") {
 		t.Fatalf("tabs %q", edge)
 	}
 

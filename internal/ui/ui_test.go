@@ -355,11 +355,11 @@ func TestPanelTabsRootRowAndStatus(t *testing.T) {
 	lines := strings.Split(checkWidths(t, m), "\n")
 	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
 
-	if !strings.HasPrefix(lines[0], "┏━ Sessions ━ Files ━ Changes ━") || !strings.Contains(raw[0], bgParams(pal.focusBorder)) {
+	if !strings.HasPrefix(lines[0], "╭  Sessions   Files   Changes  ╮") || !strings.Contains(raw[0], bgParams(pal.focusBorder)) {
 		t.Fatalf("the views are tabs, the one in front on a plate:\n%s", lines[0])
 	}
 
-	if root := lines[m.bodyTop(viewFiles)-1]; !strings.HasPrefix(root, "┃ "+m.projectName()+" ") {
+	if root := lines[m.bodyTop(viewFiles)-1]; !strings.HasPrefix(root, "│ "+m.projectName()+" ") {
 		t.Fatalf("root row %q lacks %q", root, m.projectName())
 	}
 
@@ -2487,11 +2487,11 @@ func TestEditorMenuGroups(t *testing.T) {
 	}
 
 	m.modal = nil
-	runCommand(t, m, "editor.goToLine") // a centered box has the heavy frame
+	runCommand(t, m, "editor.goToLine")
 
 	checkWidths(t, m)
 
-	if box, _, _ := m.modal.view(m); !strings.HasPrefix(ansi.Strip(box), "┏") {
+	if box, _, _ := m.modal.view(m); !strings.HasPrefix(ansi.Strip(box), "╭") {
 		t.Fatalf("a picker's frame:\n%s", ansi.Strip(box))
 	}
 }

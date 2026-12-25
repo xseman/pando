@@ -559,8 +559,8 @@ func (m *Model) hoverBox(lines []string) (box []string, x, y int) {
 		iw = max(iw, ansi.StringWidth(l)+2)
 	}
 
-	f := frameOf(false, nil)
-	side := renderText(f.st, f.side)
+	f := frameOf(false)
+	side := renderText(f.st, frameSide)
 	box = append(box, f.titled(m, iw+2, "", seg{}))
 
 	for _, l := range lines {
@@ -780,8 +780,8 @@ func (b vbar) topAt(y int) int {
 }
 
 // cells are the bar's column, one cell a row: the slider shaded over the
-// rows in view, the track a solid column (scrollbar_track; a thin border
-// like the overview ruler's without one), and blanks when everything fits.
+// rows in view, the track a solid column (scrollbar_track; blank without one),
+// and blanks when everything fits.
 // A background, not a block glyph: those seam at fractional scaling in VTE.
 func (b vbar) cells(s barState) []string {
 	out := make([]string, max(b.h, 0))
@@ -793,7 +793,7 @@ func (b vbar) cells(s barState) []string {
 		return out
 	}
 
-	slider, track := renderText(lipgloss.NewStyle().Background(s.slider(b)), " "), renderText(fg(pal.rulerBorder), "▏")
+	slider, track := renderText(lipgloss.NewStyle().Background(s.slider(b)), " "), " "
 	if pal.trackBg != nil {
 		track = renderText(lipgloss.NewStyle().Background(pal.trackBg), " ")
 	}
@@ -1004,17 +1004,22 @@ func (b vbar) slotOf(r int) int {
 
 // hcells is the bar laid along a row, b.h cells: a lower half block (▄)
 // a cell, in the slider's color over the columns in view and the track's
-// (scrollbar_track, else the ruler's) elsewhere; blanks when it all fits.
+// (scrollbar_track, blank without one) elsewhere; blanks when it all fits.
 func (b vbar) hcells(s barState) string {
 	if !b.on() {
 		return blank(max(b.h, 0))
 	}
 
-	track := ifElse(pal.trackBg != nil, pal.trackBg, pal.rulerBorder)
-	half := func(c color.Color, n int) string { return renderText(fg(c), strings.Repeat("▄", max(n, 0))) }
+	half := func(c color.Color, n int) string {
+		if c == nil {
+			return blank(max(n, 0))
+		}
+
+		return renderText(fg(c), strings.Repeat("▄", max(n, 0)))
+	}
 	x, sw := b.thumb()
 
-	return half(track, x) + half(s.slider(b), sw) + half(track, b.h-x-sw)
+	return half(pal.trackBg, x) + half(s.slider(b), sw) + half(pal.trackBg, b.h-x-sw)
 }
 
 // withBar fits lines to w-1 columns and puts b's column after them, h rows.
@@ -2516,8 +2521,8 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 	}
 
 	mid := md.x < 0
-	f := frameOf(mid, nil)
-	side := renderText(f.st, f.side)
+	f := frameOf(mid)
+	side := renderText(f.st, frameSide)
 	lines := make([]string, 0, h)
 
 	var note seg
@@ -2918,9 +2923,9 @@ func (md *modal) itemRowSegs(it *item, sel bool, rw int) string {
 // the focused one in the button color: what ⏎ runs.
 func (md *modal) dialogView(iw int) string {
 	msg, hints, hintH := md.dialogBody(iw)
-	f := frameOf(md.x < 0, nil)
-	side := renderText(f.st, f.side)
-	lines := []string{renderText(f.st, f.tl+strings.Repeat(f.line, iw)+f.tr)}
+	f := frameOf(md.x < 0)
+	side := renderText(f.st, frameSide)
+	lines := []string{renderText(f.st, "╭"+strings.Repeat(frameLine, iw)+"╮")}
 
 	if md.x < 0 {
 		lines = append(lines, side+blank(iw)+side)

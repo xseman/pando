@@ -168,9 +168,9 @@ func TestScreenEventFetchesEveryGroup(t *testing.T) {
 	}
 }
 
-// TestGroupFrame: each group is framed, the one with the keyboard heavy in
-// the focus color and the others thin; a click moves the heavy frame, the
-// terminal panel takes it under them, and a group drawn alone keeps it.
+// TestGroupFrame: each group is framed, the one with the keyboard in the focus
+// color; a click moves that color, the terminal panel takes it under them, and
+// a group drawn alone keeps it.
 func TestGroupFrame(t *testing.T) {
 	m := groupsModel(t)
 	press(m, `ctrl+\`) // .env on the right, with the keyboard
@@ -195,10 +195,10 @@ func TestGroupFrame(t *testing.T) {
 		return cell(b.x, b.y) + cell(right, b.y) + cell(b.x, bottom) + cell(right, bottom) + cell(b.x, b.y+5) + cell(right, b.y+5) + cell(b.x+1, bottom)
 	}
 
-	const heavy, thin = "┏┓┗┛┃┃━", "╭╮╰╯││─"
+	const frame = "╭╮╰╯││─"
 
-	if a, b := glyphs(l), glyphs(r); a != thin || b != heavy {
-		t.Fatalf("the focused group alone is framed heavy: left %q, right %q", a, b)
+	if a, b := glyphs(l), glyphs(r); a != frame || b != frame {
+		t.Fatalf("each group is framed: left %q, right %q", a, b)
 	}
 
 	if x := lit(r.y + 5); x != r.x {
@@ -214,19 +214,12 @@ func TestGroupFrame(t *testing.T) {
 		t.Fatal("no panel opened")
 	}
 
-	r = ps[1].boxIn(m.area())
-	if got, term := glyphs(r), ansi.Cut(strings.Split(ansi.Strip(m.View().Content), "\n")[m.areaH()], r.x-r.w, r.x-r.w+1); got != thin || term != "┏" {
-		t.Fatalf("both groups thin over the panel's heavy frame: right %q, the panel's corner %q", got, term)
+	if group, term := lit(l.y+5), lit(m.areaH()); group != -1 || term != l.x {
+		t.Fatalf("the panel's frame alone is lit: a group's from %d, the panel's from %d", group, term)
 	}
 
 	press(m, "ctrl+`")
-
-	r = ps[1].boxIn(m.area())
 	click(m, l.x+5, l.y+5, tea.MouseLeft)
-
-	if a, b := glyphs(l), glyphs(r); a != heavy || b != thin {
-		t.Fatalf("a click moves the heavy frame left: left %q, right %q", a, b)
-	}
 
 	if x := lit(l.y + 5); x != l.x {
 		t.Fatalf("a click frames the left group: focus color from %d, want %d", x, l.x)
@@ -235,7 +228,7 @@ func TestGroupFrame(t *testing.T) {
 	fire(m, m.toggleMaxGroup())
 	checkWidths(t, m)
 
-	if got := glyphs(m.area()); got != heavy {
+	if got := glyphs(m.area()); got != frame || lit(l.y+5) != l.x {
 		t.Fatalf("a group drawn alone is framed over the whole area: %q", got)
 	}
 }
@@ -511,7 +504,7 @@ func TestGroupDividerGone(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: mid.x, Y: 10})
 	m.sashSince = time.Now().Add(-sashDelay)
 
-	lit := fgParams(pal.sashHover) + "m┃┃"
+	lit := fgParams(pal.sashHover) + "m││"
 	if !strings.Contains(m.View().Content, lit) {
 		t.Fatal("the divider the pointer rests on does not light")
 	}
@@ -591,8 +584,9 @@ func TestSessionInGroup(t *testing.T) {
 	}
 }
 
-// TestGroupAlert: a group whose session waits for an answer is framed heavy
-// in the error's color; without the keyboard the frame pulses until the group is focused, then stays steady.
+// TestGroupAlert: a group whose session waits for an answer is framed in the
+// error's color; without the keyboard the frame pulses until the group is
+// focused, then stays steady.
 func TestGroupAlert(t *testing.T) {
 	m := groupsModel(t)
 	m.st.Settings.SessHi = "tint"
@@ -612,7 +606,7 @@ func TestGroupAlert(t *testing.T) {
 
 	m.Update(sessionsMsg(ss))
 
-	edge := "\x1b[" + fgParams(pal.errc) + "m" + heavyEdges.side
+	edge := "\x1b[" + fgParams(pal.errc) + "m" + frameSide
 	framed := func() (left, right bool) {
 		line := strings.Split(m.View().Content, "\n")[5]
 

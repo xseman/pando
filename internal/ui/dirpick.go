@@ -259,8 +259,8 @@ func (f *dirForm) size() (w, h, placed int) { return 72, dirListH + 7, dirListH 
 
 func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.iw = w - 2
-	edge := frameOf(true, nil)
-	side := renderText(edge.st, edge.side)
+	edge := frameOf(true)
+	side := renderText(edge.st, frameSide)
 	empty := side + blank(f.iw) + side
 	out := []string{edge.titled(m, w, f.title, seg{}), empty}
 

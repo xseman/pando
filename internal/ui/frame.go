@@ -10,19 +10,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Every panel has a frame: the tabs of what it holds are set into the top
-// edge, and the panel with the keyboard has it heavy, as a box in the middle
-// of the screen does. A box at the thing it acts on is thin and small.
-
-// edges are a frame's glyphs: the corners, a side, a line.
-type edges struct{ tl, tr, bl, br, side, line string }
-
-var (
-	heavyEdges = edges{"┏", "┓", "┗", "┛", "┃", "━"}
-	thinEdges  = edges{"╭", "╮", "╰", "╯", "│", "─"}
-)
+// Every panel has a frame, a thin line, with the tabs of what it holds set
+// into the top edge. Its color says which panel has the keyboard, and a box in
+// the middle of the screen has that one's.
 
 const (
+	// frameSide and frameLine are a frame's line, down and across.
+	frameSide, frameLine = "│", "─"
 	// frameTop is the rows over what a panel shows: its tabs and a blank one.
 	frameTop = 2
 	// frameRows is what a frame takes of a panel's height, the bottom edge too.
@@ -43,19 +37,13 @@ func (b box) inside(left int) box {
 
 // panelFrame is how a panel's frame draws.
 type panelFrame struct {
-	edges
 	st  lipgloss.Style
-	lit bool        // the panel has the keyboard: the tab in front stands out more
-	bg  color.Color // the panel's, nil for the terminal's own
+	lit bool // the panel has the keyboard: the tab in front stands out more
 }
 
-// frameOf is the frame of a panel on bg, lit while it has the keyboard.
-func frameOf(lit bool, bg color.Color) panelFrame {
-	if lit {
-		return panelFrame{heavyEdges, fg(pal.focusBorder), true, bg}
-	}
-
-	return panelFrame{thinEdges, fg(pal.panelBorder), false, bg}
+// frameOf is the frame of a panel, lit while it has the keyboard.
+func frameOf(lit bool) panelFrame {
+	return panelFrame{fg(ifElse(lit, pal.focusBorder, pal.panelBorder)), lit}
 }
 
 // frameTab is a tab in a frame's top edge, x cells from the first one.
@@ -144,14 +132,15 @@ func (f *panelFrame) segs(t *frameTab, over, onMark bool) []seg {
 	return []seg{sg(" ", st), sg(t.icon, icon), sg(" ", st), sg(t.name, name), sg(t.mark, mark)}
 }
 
-// top is the frame's top edge, w cells wide: its tabs, the one under the
-// mouse raised, and before the far corner right, what the panel has to say
-// about the one in front, cut at its start where the tabs leave it less room.
+// top is the frame's top edge, w cells wide: its tabs, clear of the line on
+// both sides, the one under the mouse raised, and before the far corner right,
+// what the panel has to say about the one in front, cut at its start where the
+// tabs leave it less room.
 func (f *panelFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
-	line := func(n int) seg { return sg(strings.Repeat(f.line, max(n, 0)), f.st) }
+	line := func(n int) seg { return sg(strings.Repeat(frameLine, max(n, 0)), f.st) }
 
 	segs := m.segBuf[:0]
-	segs = append(segs, sg(f.tl, f.st))
+	segs = append(segs, sg("╭", f.st))
 
 	x := 1
 
@@ -163,9 +152,14 @@ func (f *panelFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 			m.tip = t.tip
 		}
 
-		segs = append(segs, line(firstTab+t.x-x))
+		segs = append(segs, sg(blank(firstTab+t.x-x), plain))
 		segs = append(segs, f.segs(t, over, over && t.id == m.overX)...)
 		x = firstTab + t.x + t.w
+	}
+
+	if len(tabs) > 0 {
+		segs = append(segs, sg(" ", plain))
+		x++
 	}
 
 	room := w - firstTab - x - 1
@@ -177,7 +171,7 @@ func (f *panelFrame) top(m *Model, w int, tabs []frameTab, right seg) string {
 		right.s = ""
 	}
 
-	segs = append(segs, line(w-firstTab-strWidth(right.s)-x), right, line(firstTab-1), sg(f.tr, f.st))
+	segs = append(segs, line(w-firstTab-strWidth(right.s)-x), right, line(min(firstTab-1, w-1-x)), sg("╮", f.st))
 	m.segBuf = segs
 
 	return row(w, nil, segs)
@@ -200,17 +194,17 @@ const minRight = 10
 
 // bottom is the frame's bottom edge, w cells wide.
 func (f *panelFrame) bottom(w int) string {
-	return renderText(f.st, f.bl+strings.Repeat(f.line, max(w-2, 0))+f.br)
+	return renderText(f.st, "╰"+strings.Repeat(frameLine, max(w-2, 0))+"╯")
 }
 
 // around puts the frame around rows, what a panel shows, in a box w by h:
 // top over them and a blank row, left blank columns before them.
 func (f *panelFrame) around(m *Model, top string, rows []string, w, h, left int) []string {
-	side := renderText(f.st, f.side)
+	side := renderText(f.st, frameSide)
 	l, in := side+blank(left), max(w-2-left, 1)
 
 	out := make([]string, 0, h)
-	out = append(out, m.onBg("", top, "", f.bg), m.onBg(l, blank(in), side, f.bg))
+	out = append(out, top, m.framed(l, blank(in), side))
 
 	for i := range max(h-frameRows, 0) {
 		s := ""
@@ -218,39 +212,23 @@ func (f *panelFrame) around(m *Model, top string, rows []string, w, h, left int)
 			s = rows[i]
 		}
 
-		out = append(out, m.onBg(l, m.fit(s, in, ""), side, f.bg))
+		out = append(out, m.framed(l, m.fit(s, in, ""), side))
 	}
 
-	return append(out, m.onBg("", f.bottom(w), "", f.bg))[:h]
+	return append(out, f.bottom(w))[:h]
 }
 
-// bgKey is a row as onBg takes it.
-type bgKey struct {
-	l, s, r string
-	bg      color.Color
+// framedKey is a row as framed takes it.
+type framedKey struct{ l, s, r string }
+
+// framed is l, s and r as one row, remembered for the frame and the next: a
+// panel's rows are most of a frame's bytes.
+func (m *Model) framed(l, s, r string) string {
+	return m.framedRows.get(framedKey{l, s, r}, func() string { return l + s + r })
 }
 
-// onBg is l, s and r on bg, under whatever they paint themselves, remembered
-// for the frame and the next: a panel's rows are most of a frame's bytes.
-func (m *Model) onBg(l, s, r string, bg color.Color) string {
-	if bg == nil && l == "" && r == "" {
-		return s
-	}
-
-	return m.onBgs.get(bgKey{l, s, r, bg}, func() string {
-		row := l + s + r
-		if bg == nil {
-			return row
-		}
-
-		on, off, _ := textSides(plain.Background(bg), " ")
-
-		return on + strings.ReplaceAll(row, off, off+on) + off
-	})
-}
-
-// layTabsOut places tabs one after another in w cells, a cell of the frame's
-// line between them: the ones on the left give way until the active one fits,
+// layTabsOut places tabs one after another in w cells, a blank cell between
+// them: the ones on the left give way until the active one fits,
 // the files before the sessions, then any that would run over the end.
 func layTabsOut(tabs []frameTab, w int) []frameTab {
 	total := -tabGap
@@ -316,12 +294,8 @@ func (m *Model) sideTabs() []frameTab {
 				t.name += " " + strconv.Itoa(n)
 			}
 
-			if iconsNerd {
-				t.icon = viewIcon(v).nerd
-			}
-
 			if !names && !t.active {
-				t.icon, t.name = "", viewIcon(v).short()
+				t.name = viewIcon(v).short()
 			}
 
 			out = append(out, t)
@@ -364,14 +338,14 @@ func (m *Model) drawSash(lines []string) {
 	a := m.area()
 
 	across := func(x, y0, y1 int) { // two edges side by side
-		bar := "\x1b[m" + renderText(st, "┃┃")
+		bar := "\x1b[m" + renderText(st, frameSide+frameSide)
 		for y := y0 + 1; y < min(y1-1, len(lines)); y++ {
 			lines[y] = cutHead(lines[y], x-1) + bar + cutTail(lines[y], x+1)
 		}
 	}
 
 	along := func(x, y, w int) {
-		lines[y] = cutHead(lines[y], x+1) + "\x1b[m" + renderText(st, strings.Repeat("━", max(w-2, 0))) + cutTail(lines[y], x+w-1)
+		lines[y] = cutHead(lines[y], x+1) + "\x1b[m" + renderText(st, strings.Repeat(frameLine, max(w-2, 0))) + cutTail(lines[y], x+w-1)
 	}
 
 	switch {

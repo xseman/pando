@@ -901,13 +901,12 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 	return c, m.pulses(*s)
 }
 
-// groupFrame is the frame of the group in Model: heavy with the keyboard,
-// and beside other groups heavy in its alert's color, gone on the pulse's off
-// beat.
+// groupFrame is the frame of the group in Model, beside other groups in its
+// alert's color, gone on the pulse's off beat.
 func (m *Model) groupFrame() panelFrame {
-	f := frameOf(m.focus == onMain, nil)
+	f := frameOf(m.focus == onMain)
 	if c, pulse := m.alert(); c != nil && m.tiled() && (!pulse || m.blinkOn) {
-		f.edges, f.st = heavyEdges, fg(c)
+		f.st = fg(c)
 	}
 
 	return f

@@ -212,9 +212,9 @@ type Model struct {
 
 	// fits and cuts are the rows fitted in this frame and the last, and cut
 	// around an overlay (overlayBox).
-	fits  memo[fitKey, string]
-	onBgs memo[bgKey, string] // the rows in their panels' frames
-	cuts  memo[cutKey, [2]string]
+	fits       memo[fitKey, string]
+	cuts       memo[cutKey, [2]string]
+	framedRows memo[framedKey, string] // the rows in their panels' frames
 	// segBuf holds the pieces of a frame's edge or of the status row while it
 	// is put together: they are drawn anew on every frame.
 	segBuf []seg
@@ -2970,8 +2970,8 @@ func (m *Model) View() tea.View {
 
 	m.tip = "" // the frame notes the button under the mouse again
 	m.fits.frame()
-	m.onBgs.frame()
 	m.cuts.frame()
+	m.framedRows.frame()
 
 	side, c := m.layout()
 	m.frame = &frame{side, c}
@@ -3209,7 +3209,7 @@ func (m *Model) sashStyle(s sash) (lipgloss.Style, bool) {
 
 // sidebar is the panel in its frame, w cells wide: its tabs, then the view.
 func (m *Model) sidebar(w int) []string {
-	v, f := m.side, frameOf(m.focus == onSide, pal.barBg)
+	v, f := m.side, frameOf(m.focus == onSide)
 	in, h := max(w-2, 1), m.bodyH(m.side)
 
 	var rows []string

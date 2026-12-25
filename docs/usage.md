@@ -96,21 +96,22 @@ checkout.
 ## The screen
 
 ```text
-╭─ Sessions ─ Files ─ Changes 5 ─╮┏━ ⠋ cart_badge ━ main.go ━━━━━━━━━━━━━━━━━━━┓
-│                                │┃                                            ┃
-│ app                     ⌂ main │┃                                            ┃
-│   ⠋ cart_badge         running │┃   session, file, diff or page              ┃
-│   ⎇ feat-login                 │┃                                            ┃
-│     × fix_tests          input │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│                                │╭─ bash ─ Problems ──────────────────────────╮
+╭  Sessions   Files   Changes 5  ╮╭  ⠋ cart_badge   main.go  ──────────────────╮
+│                                ││                                            │
+│ app                     ⌂ main ││                                            │
+│   ⠋ cart_badge         running ││   session, file, diff or page              │
+│   ⎇ feat-login                 ││                                            │
+│     × fix_tests          input │╰────────────────────────────────────────────╯
+│                                │╭  bash   Problems  ─────────────────────────╮
 │                                ││ $                                          │
 ╰────────────────────────────────╯╰────────────────────────────────────────────╯
  app  ⎇ main*                      alt+e files   alt+g changes        × fix_tests
 ```
 
-The panel with the keyboard has the heavy frame. The bottom row says where you
-are, the keys that work there, and which session waits for you the longest: a
-click on it, or `alt+a`, goes there.
+The panel with the keyboard has the dark frame and the filled tab, in the dark
+theme both are blue. The bottom row says where you are, the keys that work
+there, and which session waits for you the longest: a click on it, or `alt+a`,
+goes there.
 
 | Key                       | Goes to                                                             |
 | ------------------------- | ------------------------------------------------------------------- |

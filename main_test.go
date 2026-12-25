@@ -176,7 +176,7 @@ func TestE2E(t *testing.T) {
 
 	send("\x1b[48;5u")
 	send("\x10")            // ctrl+p quick open, from the panel
-	wait("Sessions ━ Text") // quick open's tabs
+	wait("Sessions   Text") // quick open's tabs
 	send("a.go\r")
 	wait("package a")
 

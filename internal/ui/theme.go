@@ -40,8 +40,8 @@ type palette struct {
 	ok, warn, errc, attention                                                                                  color.Color
 	blockedBg, limitBg, doneBg                                                                                 color.Color // session_highlight: error, warning and attention over the sidebar
 	blockedSoftBg, limitSoftBg, doneSoftBg                                                                     color.Color // the other shade of their pulse
-	sliderBg, sliderHoverBg, sliderActiveBg, rulerBorder                                                       color.Color // VS Code's scrollbarSlider at rest, hovered and held over the editor, and editorOverviewRuler.border, the same as activityBar.border
-	trackBg                                                                                                    color.Color // the scrollbar's track, a solid column; nil draws a thin rule in rulerBorder
+	sliderBg, sliderHoverBg, sliderActiveBg                                                                    color.Color // VS Code's scrollbarSlider at rest, hovered and held over the editor
+	trackBg                                                                                                    color.Color // the scrollbar's track, a solid column; nil for none
 	panelBorder                                                                                                color.Color // the frame of a panel without the keyboard
 	focusBorder, focusFg                                                                                       color.Color // the frame of the panel with the keyboard, its front tab's plate too, and the text on that
 	sashHover                                                                                                  color.Color // VS Code's sash.hoverBorder: a divider under a resting pointer, a shade off the accent it drags in; also the focused commit message box's frame and a GitHub comment's
@@ -49,7 +49,7 @@ type palette struct {
 	indentGuide                                                                                                color.Color // VS Code's tree.indentGuidesStroke: Files' active indent guide, the one around the selection, and the editor's around the cursor
 	mdCode, mdCodeBg                                                                                           color.Color // code in rendered Markdown: inline code's text, glow's salmon, and the background of it and of code blocks
 	lineNumber, lineNumberActive                                                                               color.Color // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
-	barBg                                                                                                      color.Color // the panel on the left and the status bar, a shade off the page; nil keeps the terminal's
+	barBg                                                                                                      color.Color // the status row, a shade off the page; nil keeps the terminal's
 	barActiveBg                                                                                                color.Color // the front tab's plate in a panel without the keyboard
 	highlightFg                                                                                                color.Color // VS Code's list.highlightForeground: the letters a query matched in a picker, a completion or a hover's label
 	descFg                                                                                                     color.Color // VS Code's descriptionForeground: a picker's dates, details and group labels, where Faint is not drawn by every terminal
@@ -80,7 +80,7 @@ var (
 		ok: hex("#7a7a7a"), warn: hex("#cca700"), errc: hex("#f48771"), attention: hex("#ad80d7"),
 		blockedBg: hex("#4f342e"), limitBg: hex("#4a3f1e"), doneBg: hex("#3d3248"),
 		blockedSoftBg: hex("#35272a"), limitSoftBg: hex("#332b1a"), doneSoftBg: hex("#2b2733"),
-		sliderBg: hex("#57585a"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"), rulerBorder: hex("#2a2b2c"), trackBg: hex("#2a2b2c"),
+		sliderBg: hex("#57585a"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"), trackBg: hex("#2a2b2c"),
 		panelBorder: hex("#6f7072"), focusBorder: hex("#4fb3dc"), focusFg: hex("#0b0c0c"),
 		sashHover: hex("#2c7092"), whitespace: hex("#3e3f40"), indentGuide: hex("#6f7072"), mdCode: hex("#ff7b72"), mdCodeBg: hex("#242526"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#cccccc"), descFg: hex("#9d9d9d"), highlightFg: hex("#6cb8dc"),
@@ -116,8 +116,8 @@ var (
 		ok: hex("#8c8c8c"), warn: hex("#9a5a00"), errc: hex("#c5000b"), attention: hex("#862f95"),
 		blockedBg: hex("#edd4d4"), limitBg: hex("#f0e2c8"), doneBg: hex("#e2d9e8"),
 		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
-		// Zed's slider over no track: a rule down it, its border.
-		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"), rulerBorder: hex("#d8d8d8"),
+		// Zed's slider over no track.
+		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"),
 		panelBorder: hex("#8e8e93"), focusBorder: hex("#1a1a1a"), focusFg: hex("#ffffff"),
 		sashHover: hex("#8a8a8a"), whitespace: hex("#d3d3d3"), indentGuide: hex("#c4c4c9"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"), highlightFg: hex("#0066bf"),
@@ -145,7 +145,7 @@ var (
 		ok: ansi16(2), warn: ansi16(3), errc: ansi16(1), attention: ansi16(5),
 		blockedBg: vscodeDark.blockedBg, limitBg: vscodeDark.limitBg, doneBg: vscodeDark.doneBg,
 		blockedSoftBg: vscodeDark.blockedSoftBg, limitSoftBg: vscodeDark.limitSoftBg, doneSoftBg: vscodeDark.doneSoftBg,
-		sliderBg: ansi16(8), sliderHoverBg: ansi16(7), sliderActiveBg: ansi16(7), rulerBorder: ansi16(8),
+		sliderBg: ansi16(8), sliderHoverBg: ansi16(7), sliderActiveBg: ansi16(7),
 		panelBorder: ansi16(8), focusBorder: ansi16(12), barActiveBg: ansi16(8),
 		sashHover: ansi16(12), whitespace: ansi16(8), indentGuide: ansi16(7), mdCode: ansi16(9), mdCodeBg: ansi16(0),
 		lineNumber: ansi16(8),
@@ -193,7 +193,7 @@ func (p *palette) colorKeys() map[string]*color.Color {
 		"merge_common_head_bg": &p.mergeCommonHeadBg, "merge_common_bg": &p.mergeCommonBg,
 		"ok": &p.ok, "warn": &p.warn, "error": &p.errc, "attention": &p.attention,
 		"blocked_bg": &p.blockedBg, "limit_bg": &p.limitBg, "done_bg": &p.doneBg, "blocked_soft_bg": &p.blockedSoftBg, "limit_soft_bg": &p.limitSoftBg, "done_soft_bg": &p.doneSoftBg,
-		"scrollbar_slider": &p.sliderBg, "scrollbar_slider_hover": &p.sliderHoverBg, "scrollbar_slider_active": &p.sliderActiveBg, "overview_ruler_border": &p.rulerBorder, "scrollbar_track": &p.trackBg,
+		"scrollbar_slider": &p.sliderBg, "scrollbar_slider_hover": &p.sliderHoverBg, "scrollbar_slider_active": &p.sliderActiveBg, "scrollbar_track": &p.trackBg,
 		"panel_border": &p.panelBorder, "focus_border": &p.focusBorder, "focus_fg": &p.focusFg, "sash_hover": &p.sashHover, "whitespace": &p.whitespace, "indent_guide": &p.indentGuide,
 		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg, "bar_bg": &p.barBg, "bar_active_bg": &p.barActiveBg,
 		"line_number": &p.lineNumber, "line_number_active": &p.lineNumberActive, "description": &p.descFg, "list_highlight": &p.highlightFg,
@@ -280,7 +280,7 @@ func keycapHot() lipgloss.Style {
 	return lipgloss.NewStyle().Background(pal.keycapBg).Foreground(pal.keycapFg)
 }
 
-// tabGap is the cell of a frame's line after every tab in it.
+// tabGap is the blank cell after every tab in a frame.
 const tabGap = 1
 
 // badge is a count in a chip of its own color.

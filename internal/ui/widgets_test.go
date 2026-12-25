@@ -141,9 +141,9 @@ func TestDialogButtonsGap(t *testing.T) {
 		}
 
 		// The box's own sides are the ones next to the buttons: the frames
-		// behind it may show heavy sides too.
+		// behind it show theirs too.
 		last := strings.LastIndex(l, "Close") + len("Close")
-		left, right := strings.LastIndex(l[:first], "┃"), last+strings.Index(l[last:], "┃")
+		left, right := strings.LastIndex(l[:first], "│"), last+strings.Index(l[last:], "│")
 		before := ansi.StringWidth(l[:first]) - ansi.StringWidth(l[:left]) - 1
 		after := ansi.StringWidth(l[:right]) - ansi.StringWidth(l[:last])
 

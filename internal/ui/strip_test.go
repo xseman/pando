@@ -317,7 +317,7 @@ func TestCloseHovers(t *testing.T) {
 		}
 	}
 
-	f := frameOf(false, nil)
+	f := frameOf(false)
 	hot, cold := f.segs(&tab, true, true), f.segs(&tab, true, false)
 
 	if got := hot[len(hot)-1].st.GetBackground(); got != keycapHot().GetBackground() || cold[len(cold)-1].st.GetBackground() == got {
@@ -474,13 +474,13 @@ func TestTerminalFrame(t *testing.T) {
 
 	w := m.termBox().w
 	lines := m.termPanelLines(w, m.termRows())
-	tabs := "┏━ bash ━ Problems "
+	tabs := "╭  bash   Problems  "
 
-	if got, want := ansi.Strip(lines[0]), tabs+strings.Repeat("━", w-ansi.StringWidth(tabs)-1)+"┓"; got != want {
+	if got, want := ansi.Strip(lines[0]), tabs+strings.Repeat("─", w-ansi.StringWidth(tabs)-1)+"╮"; got != want {
 		t.Fatalf("the top edge: %q", got)
 	}
 
-	if got, want := ansi.Strip(lines[1]), "┃"+blank(w-2)+"┃"; got != want {
+	if got, want := ansi.Strip(lines[1]), "│"+blank(w-2)+"│"; got != want {
 		t.Fatalf("the blank row under it: %q", got)
 	}
 
