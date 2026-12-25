@@ -260,7 +260,8 @@ Nothing is saved; a wider screen undoes it.
 - **A Sessions project** goes above a project let go on its upper half, below on
   its lower half, or into a gap between two. Let go anywhere else, it stays.
 - **A held tab** rides under the pointer (`dragGhost`), a file or session row
-  as the tab the press opened it in. `dropBox` draws where it would land.
+  as the tab the press opened it in. `dropBox` draws where it would land. On
+  `◀` or `▶` it scrolls its strip (`dragScroll`).
 - **Another worktree's session** has no group to go to: the groups are those of
   the worktree in view.
 

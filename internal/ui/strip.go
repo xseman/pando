@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -275,6 +276,8 @@ func (m *Model) renameTab(from, to string) {
 // stripMove puts tab id where tab to sits now in the model's own order, so a
 // strip follows the pointer; the daemon hears of it in stripSave.
 func (m *Model) stripMove(s int, id, to string) {
+	m.cur.scroll.loose, m.termScroll.loose = false, false // the one moved is in front: into sight
+
 	if s != stripEditor {
 		m.moveSession(id, to)
 		return
@@ -344,7 +347,6 @@ func (m *Model) moveTab(d int) tea.Cmd {
 
 	to := ids[(i+d+len(ids))%len(ids)]
 	m.stripMove(s, id, to)
-	m.cur.scroll.loose, m.termScroll.loose = false, false // the one moved is in front: into sight
 
 	return m.stripSave(s, id, to)
 }
@@ -459,6 +461,11 @@ func (m *Model) dragStripTo(d *drag, x, y int, release bool) tea.Cmd {
 
 	b := m.boxOf(m.cur)
 
+	var cmd tea.Cmd
+	if y == d.y0 && !release {
+		cmd = m.dragScroll(d, x-d.org)
+	}
+
 	switch {
 	case y == d.y0 && (d.strip != stripEditor || x >= b.x && x < b.x+b.w):
 		d.slot = m.stripSlot(d.strip, x-d.org)
@@ -470,7 +477,7 @@ func (m *Model) dragStripTo(d *drag, x, y int, release bool) tea.Cmd {
 	}
 
 	if !release {
-		return nil
+		return cmd
 	}
 
 	m.drag = nil
@@ -497,6 +504,44 @@ func (m *Model) dragStripTo(d *drag, x, y int, release bool) tea.Cmd {
 	m.stripMove(d.strip, d.tab, order[j])
 
 	return m.stripSave(d.strip, d.tab, order[j])
+}
+
+// stripTickMsg scrolls the strip a tab is held over, while it is on an arrow.
+type stripTickMsg struct{ d *drag }
+
+// dragScroll scrolls the strip a tab as the held one d comes over an arrow, at
+// strip column x, and starts the tick that goes on while it is held there.
+func (m *Model) dragScroll(d *drag, x int) tea.Cmd {
+	tabs, s := m.editorTabs, &m.cur.scroll
+	if d.strip == stripTerm {
+		tabs, s = m.termTabs, &m.termScroll
+	}
+
+	t, _ := tabAt(tabs(), x)
+	if d.scrolls || t == nil || t.id != prevTabs && t.id != nextTabs {
+		return nil
+	}
+
+	if d.chip == "" { // while its tab is still in sight to take it from
+		d.chip, d.chipOff = m.ghostChip(d, d.tab)
+	}
+
+	s.by(ifElse(t.id == prevTabs, -1, 1))
+
+	d.scrolls = true
+
+	return tea.Tick(300*time.Millisecond, func(time.Time) tea.Msg { return stripTickMsg{d} })
+}
+
+// stripTick goes on with the drag where the pointer is now.
+func (m *Model) stripTick(msg stripTickMsg) tea.Cmd {
+	if m.drag != msg.d { // let go
+		return nil
+	}
+
+	msg.d.scrolls = false
+
+	return m.dragStripTo(msg.d, m.mouseX, m.mouseY, false)
 }
 
 // stripSlot is where a tab let go at strip column x lands, herdr's

@@ -267,6 +267,77 @@ func TestScrollTabs(t *testing.T) {
 	}
 }
 
+// TestDragScrollsTabs: a tab held on an arrow scrolls the strip, at once and
+// then a tab a tick, up to its end or until it leaves the arrow, and lands
+// where it is let go, out of sight as it was picked up.
+func TestDragScrollsTabs(t *testing.T) {
+	m := testModelSized(t, 100, 24)
+	drainInputs(m)
+
+	m.focus = onMain
+
+	for i := range 9 {
+		name := fmt.Sprintf("file-%d.txt", i)
+		mustWrite(t, filepath.Join(m.ws, name), "x\n")
+		fire(m, m.openFile(filepath.Join(m.ws, name), false))
+	}
+
+	from := func() int {
+		checkWidths(t, m)
+		return m.stripTabs(stripEditor)[0].i
+	}
+	y, left := m.stripY(), m.stripX()+1
+	tabs := m.stripTabs(stripEditor)
+	start := from()
+
+	m.Update(tea.MouseClickMsg{X: m.stripX() + tabs[len(tabs)-1].x + 1, Y: y, Button: tea.MouseLeft})
+
+	_, cmd := m.Update(tea.MouseMotionMsg{X: left, Y: y, Button: tea.MouseLeft})
+	if got := from(); got != start-1 || cmd == nil {
+		t.Fatalf("on ◀ the strip scrolls at once: from %d, want %d", got, start-1)
+	}
+
+	m.Update(tea.MouseMotionMsg{X: left + 1, Y: y, Button: tea.MouseLeft})
+
+	if got := from(); got != start-1 {
+		t.Fatalf("moving on the arrow scrolls no faster: from %d", got)
+	}
+
+	held := m.drag
+	m.Update(stripTickMsg{held})
+
+	if got := from(); got != start-2 {
+		t.Fatalf("a tick scrolls on: from %d, want %d", got, start-2)
+	}
+
+	m.Update(tea.MouseMotionMsg{X: left + 10, Y: y, Button: tea.MouseLeft})
+	m.Update(stripTickMsg{held})
+
+	if got := from(); got != start-2 || held.scrolls {
+		t.Fatalf("off the arrow it stops: from %d", got)
+	}
+
+	m.Update(tea.MouseMotionMsg{X: left, Y: y, Button: tea.MouseLeft})
+
+	for range 9 {
+		m.Update(stripTickMsg{held})
+	}
+
+	if got := from(); got != 0 || held.slot != 0 || held.scrolls || held.chip == "" {
+		t.Fatalf("held on, it stops at the start: from %d, slot %d, chip %q", got, held.slot, held.chip)
+	}
+
+	m.Update(tea.MouseReleaseMsg{X: left, Y: y, Button: tea.MouseLeft})
+
+	if got := from(); got != 0 || m.edIdx != 0 || filepath.Base(m.editors[0].path) != "file-8.txt" {
+		t.Fatalf("let go, it is the first tab: from %d, editor %d in front, %s first", got, m.edIdx, m.editors[0].path)
+	}
+
+	if _, cmd := m.Update(stripTickMsg{held}); cmd != nil || from() != 0 {
+		t.Fatal("a tick after the release does nothing")
+	}
+}
+
 // TestScrollShells: the Terminal's tabs scroll as the editor's do.
 func TestScrollShells(t *testing.T) {
 	m := testModelSized(t, 100, 24)

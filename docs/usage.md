@@ -142,7 +142,8 @@ there closes it and returns.
   `ctrl+\` for a new group on the right.
 - **Move a tab:** drop it on another group's middle or tabs.
 - **More tabs than fit:** the wheel over them, or `◀` `▶` at their ends, scrolls
-  them; the tab in front stays in front.
+  them; the tab in front stays in front. A tab dragged onto an arrow scrolls
+  them too.
 - **A row under all groups:** with two or more side by side, drop the tab at
   the very bottom of the editor area, in the middle.
 - A file from Files, or a session of the worktree in view from Sessions, drags

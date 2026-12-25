@@ -80,6 +80,7 @@ type drag struct {
 	tab     string // dragStrip: the tab being moved, an editor's or a session's id; dragOpen: the file's held from Files, or the session's from Sessions; dragTool: the panel's; dragProfile: the account's key in Usage
 	org     int    // dragStrip: the screen column of the strip's first cell
 	slot    int    // dragStrip: where the tab would land, an index in stripOrder; -1 nowhere
+	scrolls bool   // dragStrip: held on an arrow, the strip scrolls on with the next stripTickMsg
 	x0      int    // dragStrip: where it was picked up; dragRow: the row's column pressed; dragMsgSel: the message text's screen origin, with y0
 	before  string // dragTool: the tab it would go before, "" for the end
 	drop    *dropTarget
@@ -2097,6 +2098,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.setPointer("default")
 	case sashMsg: // the pointer has rested: View lights the sash
 		return m, nil
+	case stripTickMsg:
+		return m, m.stripTick(msg)
 	case tipWakeMsg: // the pointer has rested: View shows the tip under it, or takes it down
 		if msg.due.Equal(m.tipDue) {
 			m.tipDue = time.Time{}
