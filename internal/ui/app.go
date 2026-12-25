@@ -1971,7 +1971,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.eachGroup(func() { // the group showing it, which need not have the keyboard
 			if m.pv.id() == msg.key {
 				m.pv.onLoad(m, msg)
-				image = tea.Batch(image, m.pv.showImage(m))
+				image = tea.Batch(image, m.pv.showImage(m), m.pv.typeAhead(m))
 			}
 		})
 
@@ -2164,25 +2164,10 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		cmd = t.find.input.Update(msg)
 		cmd = tea.Batch(cmd, t.search(m, id, 2))
 
-	case m.focus == onMain && m.showsPreview() && m.pv.find.editing: // left open under a session, it takes nothing
-		in := &m.pv.find.input
-		if m.pv.repl.Focused() {
-			in = &m.pv.repl
-		}
-
-		cmd = in.Update(msg)
-
-		m.pv.refind(m)
-
 	case m.focus == onMain && m.searchesSettings():
 		cmd = m.set.find(msg)
-	case m.focus == onMain && m.showsPreview() && m.pv.editable():
-		a, z, ok := m.pv.selection()
-		if !ok {
-			a, z = m.pv.at(), m.pv.at()
-		}
-
-		cmd = m.pv.edit(m, a, z, msg.Content)
+	case m.focus == onMain && m.showsPreview(): // a find left open under a session takes nothing
+		cmd = m.pv.paste(m, msg)
 
 	case m.focused(viewGit) && m.scm.input.Focused(): // the box keeps its caret while the keyboard is elsewhere
 		m.scm.input, cmd = m.scm.input.Update(msg)

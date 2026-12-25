@@ -1006,3 +1006,38 @@ func TestReloadAfterSave(t *testing.T) {
 		t.Fatalf("shows %q of an empty file", got)
 	}
 }
+
+// TestTypeAhead types while the file is still being read: the text goes in
+// once it is, and in a file that turns out read-only its letters run nothing.
+func TestTypeAhead(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	path, big := filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "big.txt")
+	mustWrite(t, path, "one\n")
+	mustWrite(t, big, strings.Repeat("x\n", maxPreviewLines+1))
+
+	m.focus = onMain
+	cmd := m.openFile(path, false)
+	press(m, "X", "Y", "enter")
+	m.Update(tea.PasteMsg{Content: "Z"})
+	press(m, "ctrl+s")
+	fire(m, cmd)
+
+	if got := mustRead(t, path); got != "XY\nZone\n" {
+		t.Fatalf("saved %q", got)
+	}
+
+	cmd = m.openFile(big, false)
+	press(m, "q", "w")
+	fire(m, cmd)
+
+	if m.pv.path != big || m.st.Settings.Wrap || m.pv.dirty() {
+		t.Fatalf("shows %s, wraps %v", m.pv.path, m.st.Settings.Wrap)
+	}
+
+	m.openFile(path, false)
+	press(m, "esc")
+
+	if m.pv.path == path {
+		t.Fatal("esc waits for a file that does not come")
+	}
+}

@@ -172,6 +172,7 @@ type preview struct {
 	qd         *quickDiff // the quick diff open under a change, nil for none
 	numW       int        // digits of the line-number gutter
 	ready      bool
+	ahead      []tea.Msg // keys and pastes that came while the file loads (typeAhead)
 	read       readStamp // what its last load read, to skip a reload that would read the same
 	wrap       bool
 	top        int    // first visible screen row
@@ -1411,6 +1412,68 @@ func (p *preview) dirty() bool {
 // rendering, a file too big to hold whole or one that could not be read.
 func (p *preview) editable() bool {
 	return p.kind == pvFile && p.ready && p.err == "" && p.buf != nil && !p.trunc && p.md != 1
+}
+
+// loading reports a file not read yet.
+func (p *preview) loading() bool { return p.kind == pvFile && !p.ready && p.err == "" }
+
+// typeAhead puts in what was typed while the file loaded. In one that turns
+// out read-only the text is dropped: its letters are commands there.
+func (p *preview) typeAhead(m *Model) tea.Cmd {
+	msgs, id := p.ahead, p.id()
+	p.ahead = nil
+
+	if p.err != "" {
+		return nil
+	}
+
+	cmds := make([]tea.Cmd, 0, len(msgs))
+
+	for _, msg := range msgs {
+		if p.id() != id { // a key closed it: the rest is not the next tab's
+			break
+		}
+
+		switch msg := msg.(type) {
+		case tea.PasteMsg:
+			cmds = append(cmds, p.paste(m, msg))
+		case tea.KeyPressMsg:
+			if msg.Text == "" || p.editable() || p.find.editing {
+				cmds = append(cmds, p.key(m, msg))
+			}
+		}
+	}
+
+	return tea.Batch(cmds...)
+}
+
+// paste puts a paste into the find box, else over the selection.
+func (p *preview) paste(m *Model, msg tea.PasteMsg) tea.Cmd {
+	switch {
+	case p.loading():
+		p.ahead = append(p.ahead, msg)
+	case p.find.editing:
+		in := &p.find.input
+		if p.repl.Focused() {
+			in = &p.repl
+		}
+
+		cmd := in.Update(msg)
+
+		p.refind(m)
+
+		return cmd
+
+	case p.editable():
+		a, z, ok := p.selection()
+		if !ok {
+			a, z = p.at(), p.at()
+		}
+
+		return p.edit(m, a, z, msg.Content)
+	}
+
+	return nil
 }
 
 // hostFile is a host's file as fetch reads one here, through its pando,
@@ -5058,6 +5121,9 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case p.page():
 		return m.pageOf(p.kind).key(m, k)
+	case p.loading() && (k.String() != "esc" || len(p.ahead) > 0): // esc alone gives up on a slow host's file
+		p.ahead = append(p.ahead, k)
+		return nil
 	}
 
 	p.hov = hover{seq: p.hov.seq + 1} // a key puts the hover away, as VS Code's

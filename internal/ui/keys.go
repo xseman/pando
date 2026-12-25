@@ -145,6 +145,10 @@ var keybindings = []keybinding{
 			return flash("no file open", true)
 		}
 
+		if m.pv.loading() { // after what is typed ahead
+			return m.pv.key(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+		}
+
 		return m.pv.save(m, false)
 	}},
 	{keys: []string{"ctrl+shift+o"}, when: ctxNotTerm, cond: (*Model).showsPreview, run: func(m *Model, _ string) tea.Cmd { return m.gotoSymbol("@") }},
