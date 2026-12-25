@@ -11,6 +11,10 @@ import (
 // moreTab is the id of », the tab of the tools a panel has no room for.
 const moreTab = "more"
 
+// menuTab is the id of ≡, the button before the left panel's tabs that opens
+// the menus.
+const menuTab = "menu"
+
 // noView is the view of a panel that is not there.
 const noView view = -1
 
@@ -124,7 +128,11 @@ func (m *Model) front(v view) {
 // the main area, so its tab never is.
 func (m *Model) tools(front view) []frameTab {
 	ids := m.docked()[m.sideOf(front)]
-	out := make([]frameTab, 0, len(ids)+1)
+	out := make([]frameTab, 0, len(ids)+2)
+
+	if m.st.Settings.Menu == menuButton && m.sideOf(front) == 0 {
+		out = append(out, frameTab{id: menuTab, i: -1, name: "≡", tip: "Menu  F10"})
+	}
 
 	for _, id := range ids {
 		if isPage(id) {
@@ -166,7 +174,7 @@ func (m *Model) layTools(front view) (tabs, rest []frameTab) {
 	total += more.width() + tabGap
 
 	for i := len(tabs) - 1; i >= 0 && total > w; i-- {
-		if t := tabs[i]; !t.active {
+		if t := tabs[i]; !t.active && t.id != menuTab {
 			total -= t.width() + tabGap
 			rest = slices.Insert(rest, 0, t)
 			tabs = slices.Delete(tabs, i, i+1)
@@ -216,6 +224,8 @@ func (m *Model) pressTool(id string, mo tea.Mouse) tea.Cmd {
 	switch {
 	case id == moreTab:
 		return m.moreTools()
+	case id == menuTab:
+		return m.openMenus()
 	case mo.Button == tea.MouseRight:
 		return m.menuOf(m.moveToolItems(id), mo.X, mo.Y)
 	case mo.Button != tea.MouseLeft:
@@ -344,7 +354,7 @@ func (m *Model) toolSlot(front view, x int) (before string, mark int) {
 	tabs, rest := m.layTools(front)
 
 	for _, t := range tabs {
-		if x < t.x+t.w/2 || t.id == moreTab {
+		if t.id != menuTab && x < t.x+t.w/2 || t.id == moreTab {
 			if t.id == moreTab {
 				return rest[0].id, max(t.x-tabGap, 0)
 			}

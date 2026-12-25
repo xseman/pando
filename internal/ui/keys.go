@@ -132,6 +132,7 @@ var keybindings = []keybinding{
 	// Everywhere but a terminal, where these are the shell's or the app's:
 	// ⌃⏎ a newline to an agent, F1 help, ⇧⌃v a paste, ⌃s the terminal's own.
 	{keys: []string{"f1"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoActions) }},
+	{keys: []string{"f10"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.openMenus() }},
 	{keys: []string{"ctrl+shift+v"}, when: ctxNotTerm, run: func(m *Model, _ string) tea.Cmd { return m.toggleRendered() }},
 	{keys: []string{"ctrl+enter"}, when: ctxNotTerm, cond: func(m *Model) bool { return m.viewOn(viewGit) }, run: func(m *Model, _ string) tea.Cmd {
 		return m.scm.commit(m)

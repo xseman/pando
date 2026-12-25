@@ -98,6 +98,7 @@ checkout.
 ## The screen
 
 ```text
+ Session   File   Edit   Go   Git   View
 ╭───────────────────────────────╮╭────────────────╮
 │ Sessions   Files   Changes 5  ││ ⠋ cart_badge ✕ │   main.go
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
@@ -110,6 +111,10 @@ checkout.
 ╰───────────────────────────────┴─────────────────────────────────────────────╯
  app  ⎇ main*                     alt+e files   alt+g changes       × fix_tests
 ```
+
+The menus on top hold what pando can do, with the key of each; `F10` opens them
+outside a terminal, `←` `→` go between them. _Settings → Appearance → Menu_
+puts them behind one button, `≡` before the panel's tabs, or hides them.
 
 The panel with the keyboard has a dark line around its tab, in the dark theme a
 blue one. The bottom row says where you are, the keys that work

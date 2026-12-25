@@ -108,7 +108,8 @@ type frame struct{ side, main, right rect }
 // Model is the whole client: the daemon's state, the panel with the views,
 // and the main area's editors and agent sessions.
 type Model struct {
-	w, h      int // the terminal, in cells
+	w, h      int // the terminal, in cells, less the menu row
+	barH      int // the rows of the menu row over it, 0 where it does not show
 	st        proto.State
 	wss       []proto.Workspace
 	sessions  []proto.Session
@@ -609,12 +610,17 @@ func (m *Model) setSettings(patch map[string]any) tea.Cmd {
 	b, _ := json.Marshal(patch)
 	_ = json.Unmarshal(b, &m.st.Settings) // optimistic: the daemon sends the settings back
 	m.look()
+	m.fitBar()
 	m.syncWrap()
 	m.fixFocus()
 	m.ex.rebuild(m)
 	m.scm.build(m)
 
 	cmds := []tea.Cmd{do("state.set", map[string]any{"settings": patch}), m.leaveModules()}
+
+	if _, ok := patch["menu"]; ok {
+		cmds = append(cmds, m.fetchScreen())
+	}
 
 	if _, ok := patch["color_theme"]; ok {
 		m.pv.raw = "" // re-render the tints in the new palette
@@ -1550,7 +1556,8 @@ func stillEvent(msg tea.Msg) bool {
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
+		m.w, m.h, m.barH = msg.Width, msg.Height, 0
+		m.fitBar()
 		m.fixFocus()
 
 		if md := m.modal; md != nil && md.setTab != nil { // quick open cuts its lines of text to the box anew
@@ -1668,7 +1675,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onDrafts(msg)
 	case stateMsg:
 		still, active := m.ag.anchor(m), m.st.Active
-		was := m.st
+		was, barH := m.st, m.barH
 		m.st, m.profileOn = proto.State(msg), nil
 		// An older daemon leaves the panels out: they hold until this TUI ends.
 		m.st.Width, m.st.WidthR, m.st.TermH = cmp.Or(m.st.Width, was.Width), cmp.Or(m.st.WidthR, was.WidthR), cmp.Or(m.st.TermH, was.TermH)
@@ -1678,12 +1685,18 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		still() // another TUI's pin adds rows above it
 		m.look()
+		m.fitBar()
 		m.syncWrap()
 		m.ex.rebuild(m)
 		m.scm.build(m)
 		m.fixFocus()
 
-		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active))
+		var resized tea.Cmd
+		if m.barH != barH { // the sessions get their row back, or give it
+			resized = m.fetchScreen()
+		}
+
+		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active), resized)
 
 	case updateMsg:
 		return m, m.onUpdate(proto.Update(msg))
@@ -2037,6 +2050,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		return m, m.paste(msg)
 	case tea.MouseMsg:
+		msg = m.underBar(msg)
+
 		cmd := m.mouse(msg)
 		if _, moved := msg.(tea.MouseMotionMsg); !moved { // a click's release, or the wheel, too
 			m.tipOff = time.Now()
@@ -2689,7 +2704,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 
 	// A modal owns the pointer: what lies under it keeps the hover it had,
 	// the row a right click opened a menu on, as VS Code's context menu does.
-	if m.modal != nil {
+	if m.modal != nil && (m.modal.bar == 0 || mo.Y >= 0) {
 		return m.modal.mouse(m, msg)
 	}
 
@@ -2715,7 +2730,11 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	if mo.Y < 0 || mo.Y >= m.panelH() { // the line over the status bar too
+	if mo.Y < 0 {
+		return m.menuMouse(msg)
+	}
+
+	if mo.Y >= m.panelH() { // the line over the status bar too
 		return nil
 	}
 
@@ -3044,6 +3063,7 @@ func (m *Model) View() tea.View {
 	v.AltScreen = true
 
 	v.MouseMode = tea.MouseModeAllMotion // hover rows and header actions
+
 	if m.w == 0 || m.h == 0 {
 		return v
 	}
@@ -3140,6 +3160,11 @@ func (m *Model) View() tea.View {
 		over   *boxOver // the modal's box, joined into the rows at the end
 	)
 
+	if md := m.modal; md != nil && md.under != nil {
+		d, x, y, _ := md.under.box(m)
+		m.overlayBox(lines, d.lines, x, y)
+	}
+
 	if m.modal == nil { // under a modal the frame kept has none
 		cx, cy, caret = takeCaret(lines, func(x, y int) bool { return m.partAt(x, y) == m.focus && (m.focus != onSide || m.frontAt(x) == m.side) })
 	}
@@ -3178,6 +3203,18 @@ func (m *Model) View() tea.View {
 
 	if !m.graphemes && m.modal == nil { // under a modal the frame and the box are safe already
 		lines = m.wcSafeLines(lines)
+	}
+
+	if m.barH > 0 {
+		lines = slices.Insert(lines, 0, m.barRow())
+
+		if over != nil {
+			over.y++
+		}
+
+		if v.Cursor != nil {
+			v.Cursor.Y++
+		}
 	}
 
 	v.SetContent(m.joinRows(lines, over))
@@ -3691,6 +3728,7 @@ func (m *Model) viewItems() []item {
 		{label: "Move View to the Other Side", run: func(m *Model) tea.Cmd {
 			return m.moveTool(viewKeys[m.side], 1-m.sideOf(m.side), "")
 		}},
+		{label: "Open Menu", hint: "F10", run: (*Model).openMenus},
 		{label: "Open Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
 		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
 		{label: "Quit", hint: "q", run: func(m *Model) tea.Cmd { return m.confirmQuit() }},

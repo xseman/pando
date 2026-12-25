@@ -40,7 +40,7 @@ func defaultConfig() config {
 		Settings: proto.Settings{
 			Hidden: true, Icons: "ascii", Theme: "vscode", DiffView: "inline", FmtSave: true, Diags: true, SessHi: "tint",
 			Sounds: true, Updates: true, ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
-			Usage: true, Switch: "notify", SwitchAt: 95, Files: true, Changes: true, Machines: true,
+			Usage: true, Switch: "notify", SwitchAt: 95, Files: true, Changes: true, Machines: true, Menu: "row",
 		},
 		Agents: map[string][]string{
 			"claude": {"claude"}, "codex": {"codex"}, "gemini": {"gemini"}, "agy": {"agy"}, "grok": {"grok"},
@@ -312,6 +312,8 @@ func (c *config) encode() []byte {
 		"commands, and stops the work only it needs.", "files", s.Files)
 	kv("", "changes", s.Changes)
 	kv("", "machines", s.Machines)
+	kv("The menus, F10 outside a terminal: \"row\" over the panels, \"button\" behind one before the\n"+
+		"panel's tabs, or \"off\".", "menu", s.Menu)
 	b.WriteString("\n# Language servers, keyed by file extension or LSP language id; pando starts one\n" +
 		"# on the first F12 in a matching file, e.g. zig = [\"zls\"] or python = [\"pyright-langserver\", \"--stdio\"].\n" +
 		"# go and typescript/javascript work out of the box when their server is installed.\n[lsp]\n")

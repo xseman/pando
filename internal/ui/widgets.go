@@ -1394,6 +1394,9 @@ type modal struct {
 	reveal  bool   // the selection scrolls into view at the next draw: refilter knows no height
 	l       list
 	x, y    int     // anchor; x < 0 centers
+	bar     int     // the menu of the row on top it is, counted from 1; 0 for none
+	subs    int     // the first rows that each open a menu beside it
+	under   *modal  // the menu whose row opened this one, still on screen
 	form    formBox // a form the box is instead of a list: the folder picker
 	mid     bool    // the form in the middle of the screen, the frame under it dimmed and drawn anew for each key
 	w       int     // the widest the box has been: it does not narrow while open
@@ -2394,9 +2397,9 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	case md.x < 0:
 		x, y = x0+(x1-x0-w)/2, max((m.h-h)/2, 0)
 
-	case md.y+h <= m.h:
+	case md.y+h <= m.h || md.bar > 0:
 		y = md.y
-	case !md.hasInput() && md.y-1-h >= 0: // a menu opens above the line it was opened under, as the suggestions do
+	case !md.hasInput() && md.under == nil && md.y-1-h >= 0: // a menu opens above the line it was opened under, as the suggestions do
 		y = md.y - 1 - h
 	default: // a text box stays as near its text as it fits
 		y = m.h - h
@@ -3028,6 +3031,20 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	switch s := k.String(); {
+	case md.bar > 0 && (s == "left" || s == "right"):
+		m.openBar(md.bar - 1 + ifElse(s == "left", -1, 1))
+		return nil
+
+	case md.subs > 0 && s == "right" && md.l.sel < md.subs:
+		return md.choose(m, md.l.sel)
+	case md.under != nil && (s == "left" || s == "esc"):
+		m.modal = md.under
+		return nil
+
+	case (md.bar > 0 || md.subs > 0 || md.under != nil) && s == "f10":
+		m.modal = nil
+		return nil
+
 	case md.tabs != nil && (s == "tab" || s == "shift+tab"):
 		return md.setTab(m, (md.tab+ifElse(s == "tab", 1, len(md.tabs)-1))%len(md.tabs))
 	case md.alt != nil && s == "alt+enter":
@@ -3190,6 +3207,10 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 	x, y, w, h, rows := md.rect(m)
 	inside := mo.X >= x && mo.X < x+w && mo.Y >= y && mo.Y < y+h
 
+	if md.under != nil && !inside {
+		return md.overUnder(m, msg)
+	}
+
 	if hf, ok := md.form.(interface{ hover(r, cx int) }); ok {
 		if _, motion := msg.(tea.MouseMotionMsg); motion {
 			hf.hover(ifElse(inside, mo.Y-y-1, -1), mo.X-x-1)
@@ -3248,6 +3269,10 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		if i := md.rowAt(mo.Y-top, rows); inside && i >= 0 && md.disp[i].run != nil && i != md.l.sel {
 			md.focus(i)
 			md.moved(m)
+
+			if i < md.subs {
+				return md.choose(m, i)
+			}
 		}
 
 	case tea.MouseWheelMsg:

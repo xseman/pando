@@ -185,8 +185,8 @@ func checkWidths(t *testing.T, m *Model) string {
 	content := m.View().Content
 
 	lines := strings.Split(content, "\n")
-	if len(lines) != m.h {
-		t.Fatalf("view has %d lines, want %d", len(lines), m.h)
+	if len(lines) != m.h+m.barH {
+		t.Fatalf("view has %d lines, want %d", len(lines), m.h+m.barH)
 	}
 
 	for i, l := range lines {
@@ -201,7 +201,7 @@ func checkWidths(t *testing.T, m *Model) string {
 var namedKeys = map[string]rune{
 	"enter": tea.KeyEnter, "esc": tea.KeyEscape, "up": tea.KeyUp, "down": tea.KeyDown,
 	"left": tea.KeyLeft, "right": tea.KeyRight, "home": tea.KeyHome, "end": tea.KeyEnd, "tab": tea.KeyTab, "space": tea.KeySpace,
-	"f2": tea.KeyF2, "f3": tea.KeyF3, "f5": tea.KeyF5, "f8": tea.KeyF8, "f12": tea.KeyF12, "pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "delete": tea.KeyDelete,
+	"f2": tea.KeyF2, "f3": tea.KeyF3, "f5": tea.KeyF5, "f8": tea.KeyF8, "f10": tea.KeyF10, "f12": tea.KeyF12, "pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "delete": tea.KeyDelete,
 }
 
 // keyMsg builds a key press from its string form, e.g. "shift+down", "ctrl+]", "x".

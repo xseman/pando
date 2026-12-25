@@ -1,0 +1,320 @@
+package ui
+
+import (
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Where the menus are, the menu setting; else they are off.
+const (
+	menuRow    = "row"
+	menuButton = "button"
+)
+
+// minBarRows is the least height of a terminal that keeps the menu row: in a
+// smaller one the row goes to the panels.
+const minBarRows = 14
+
+// barMenu is a menu of the row on top, what it lists built as it opens. Its
+// commands are the palette's, one list for both.
+type barMenu struct {
+	title string
+	items func(m *Model) []item
+}
+
+// barMenus are the menus of the row on top, a switched off module's left out.
+func (m *Model) barMenus() []barMenu {
+	menus := []barMenu{{"Session", (*Model).barSession}, {"File", (*Model).barFile}, {"Edit", (*Model).barEdit}, {"Go", (*Model).barGo}}
+	if m.viewOn(viewGit) {
+		menus = append(menus, barMenu{"Git", func(m *Model) []item { return m.scm.items() }})
+	}
+
+	return append(menus, barMenu{"View", (*Model).barView})
+}
+
+// fitBar gives the menu row its line of the terminal, or takes it back: the
+// rest of the screen counts its rows from under it, as if the terminal were
+// that much lower.
+func (m *Model) fitBar() {
+	full := m.h + m.barH
+	m.barH = b2i(m.st.Settings.Menu == menuRow && full >= minBarRows)
+	m.h = full - m.barH
+}
+
+// underBar is a mouse message in the rows under the menu row, which is row -1
+// there. What is dragged stays off it.
+func (m *Model) underBar(msg tea.MouseMsg) tea.MouseMsg {
+	if m.barH == 0 {
+		return msg
+	}
+
+	mo := msg.Mouse()
+
+	mo.Y -= m.barH
+	if m.drag != nil {
+		mo.Y = max(mo.Y, 0)
+	}
+
+	switch msg.(type) {
+	case tea.MouseClickMsg:
+		return tea.MouseClickMsg(mo)
+	case tea.MouseReleaseMsg:
+		return tea.MouseReleaseMsg(mo)
+	case tea.MouseWheelMsg:
+		return tea.MouseWheelMsg(mo)
+	}
+
+	return tea.MouseMotionMsg(mo)
+}
+
+// barAt is the menu whose title is at column x of the menu row, -1 for none.
+func (m *Model) barAt(x int) int {
+	at := 1
+
+	for i, b := range m.barMenus() {
+		w := len(b.title) + 2
+		if x >= at && x < at+w {
+			return i
+		}
+
+		at += w + 1
+	}
+
+	return -1
+}
+
+// menuMouse is the mouse on the menu row: a click opens the menu under it or
+// shuts the open one, and with one open the pointer goes from menu to menu.
+func (m *Model) menuMouse(msg tea.MouseMsg) tea.Cmd {
+	i := m.barAt(msg.Mouse().X)
+	open := m.modal != nil
+
+	switch msg.(type) {
+	case tea.MouseMotionMsg:
+		if open && i >= 0 && i != m.modal.bar-1 {
+			m.openBar(i)
+		}
+
+	case tea.MouseClickMsg:
+		if open && (i < 0 || i == m.modal.bar-1) {
+			m.modal = nil
+		} else if i >= 0 {
+			m.stopEditing()
+			m.openBar(i)
+		}
+	}
+
+	return nil
+}
+
+// openMenus opens the menus where they are: the first of the row on top, else
+// the one that lists them all, under ≡ or in the corner with none.
+func (m *Model) openMenus() tea.Cmd {
+	if m.barH > 0 {
+		m.openBar(0)
+		return nil
+	}
+
+	menus := m.barMenus()
+	all := newMenu("", 0, 0)
+
+	items := make([]item, len(menus))
+	for i, b := range menus {
+		items[i] = item{label: b.title, hint: "›", run: func(m *Model) tea.Cmd { all.openBeside(m, i, b.items(m)); return nil }}
+	}
+
+	if m.st.Settings.Menu == menuButton && m.panels().side.w > 0 {
+		all.x, all.y = 1, tabsAt+1
+	}
+
+	all.items = menuGroups(items, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"))
+	all.subs = len(items)
+	all.refilter()
+
+	m.modal = all
+
+	return nil
+}
+
+// openBeside opens the menu of row i to the right of md, its first row level
+// with that one.
+func (md *modal) openBeside(m *Model, i int, items []item) {
+	md.focus(i)
+
+	x, y, w, _, _ := md.rect(m)
+	m.modal = newMenu("", x+w, y+i-md.l.top, items...)
+	m.modal.under = md
+}
+
+// overUnder is the mouse off md, a menu another one opened: over a row of
+// that one it opens the row's instead, a click outside both shuts them.
+func (md *modal) overUnder(m *Model, msg tea.MouseMsg) tea.Cmd {
+	mo, u := msg.Mouse(), md.under
+	x, y, w, h, rows := u.rect(m)
+	_, click := msg.(tea.MouseClickMsg)
+
+	switch i := u.rowAt(mo.Y-y-u.head(), rows); {
+	case mo.X < x || mo.X >= x+w || mo.Y < y || mo.Y >= y+h:
+		if click {
+			m.modal = nil
+		}
+
+	case i >= 0 && i != u.l.sel && u.disp[i].run != nil:
+		m.modal = u
+		return u.mouse(m, msg)
+	}
+
+	return nil
+}
+
+// openBar opens menu i of the row on top under its title.
+func (m *Model) openBar(i int) {
+	menus, x := m.barMenus(), 1
+	i = (i + len(menus)) % len(menus)
+
+	for _, b := range menus[:i] {
+		x += len(b.title) + 3
+	}
+
+	m.modal = newMenu("", x, 0, menus[i].items(m)...)
+	m.modal.bar = i + 1
+}
+
+// barRow draws the menu row, the open menu's title lit.
+func (m *Model) barRow() string {
+	segs := []seg{sg(" ", plain)}
+	over := -1
+
+	if m.modal == nil && m.mouseY < 0 {
+		over = m.barAt(m.mouseX)
+	}
+
+	for i, b := range m.barMenus() {
+		title := " " + b.title + " "
+
+		switch {
+		case m.modal != nil && m.modal.bar == i+1:
+			segs = append(segs, sgOwn(title, bold.Background(pal.selBg)))
+		case m.modal != nil && m.modal.dims():
+			segs = append(segs, sg(title, dim))
+		case i == over:
+			segs = append(segs, sgOwn(title, plain.Background(pal.keycapBg)))
+		default:
+			segs = append(segs, sg(title, plain))
+		}
+
+		segs = append(segs, sg(" ", plain))
+	}
+
+	return row(m.w, nil, segs)
+}
+
+// named are the items named, in that order. One the moment does not offer
+// stays in its place greyed out, so a menu always reads the same.
+func named(from []item, labels ...string) []item {
+	out := make([]item, len(labels))
+	for i, l := range labels {
+		out[i] = item{label: l}
+		if j := slices.IndexFunc(from, func(it item) bool { return it.label == l }); j >= 0 {
+			out[i] = from[j]
+		}
+	}
+
+	return out
+}
+
+// editorItems are the commands of the editor on screen, with those of its tab.
+func (m *Model) editorItems() []item {
+	items := m.viewItems()
+	if m.showsPreview() {
+		items = slices.Concat(items, m.pv.items(m), m.pv.keyItems(m))
+	}
+
+	return items
+}
+
+func (m *Model) barSession() []item {
+	return menuGroups(m.ag.items(m), slices.Concat(m.updateItems(), named(m.viewItems(), "Quit")))
+}
+
+func (m *Model) barFile() []item {
+	all := m.editorItems()
+
+	return menuGroups(
+		named(all, "New Untitled File", "Quick Open…"),
+		named(all, "Save File", "Save As…"),
+		named(all, "Edit in $EDITOR", "Show File History"),
+		named(all, "Close Editor", "Close Other Editors", "Close All Editors"))
+}
+
+func (m *Model) barEdit() []item {
+	all := m.editorItems()
+
+	return menuGroups(
+		named(all, "Undo", "Redo"),
+		named(all, "Cut", "Copy", "Paste", "Select All"),
+		named(all, "Find", "Replace", "Show Search"),
+		named(all, "Toggle Line Comment", "Format Document", "Rename Symbol…", "Quick Fix…"),
+		named(all, "Duplicate Line", "Delete Line", "Move Line Up", "Move Line Down"))
+}
+
+func (m *Model) barGo() []item {
+	all := slices.Concat(m.editorItems(), m.ag.items(m))
+
+	return menuGroups(
+		named(all, "Go to Session…", "Go to Next Waiting"),
+		named(all, "Go Back", "Go Forward", "Next Editor", "Previous Editor"),
+		named(all, "Go to Symbol…", "Go to Definition", "Find References", "Go to Line…"),
+		named(all, "Go to Next Problem", "Go to Previous Problem", "Show Problems"))
+}
+
+// barView is what is on screen, a ✓ before each that shows.
+func (m *Model) barView() []item {
+	var tools []item
+
+	for _, id := range slices.Concat(m.docks()[0], m.docks()[1]) {
+		if !m.toolOn(id) {
+			continue
+		}
+
+		if isPage(id) {
+			open := ifElse(id == pvUsage, (*Model).openUsage, func(m *Model) tea.Cmd { return m.openMachines("") })
+			tools = append(tools, item{label: checked(m.showsPreview() && m.pv.kind == id, ifElse(id == pvUsage, "Usage", "Machines")), run: open})
+
+			continue
+		}
+
+		v := view(slices.Index(viewKeys, id))
+		tools = append(tools, item{
+			label: checked(m.shown(v), viewTitles[v]), hint: showKeys[v],
+			run: func(m *Model) tea.Cmd { return m.showView(v) },
+		})
+	}
+
+	set := func(on bool, label, hint, key string, to any) item {
+		return item{label: checked(on, label), hint: hint, run: func(m *Model) tea.Cmd { return m.setSettings(map[string]any{key: to}) }}
+	}
+	st := &m.st.Settings
+	split := st.DiffView == "split"
+	row, button := st.Menu == menuRow, st.Menu == menuButton
+
+	rest := named(m.viewItems(), "Split Editor Right", "Split Editor Down", "Toggle Maximized Editor Group", "Open Settings", "Keyboard Shortcuts")
+	for i := range rest {
+		rest[i].label = checked(false, rest[i].label)
+	}
+
+	return menuGroups(tools,
+		[]item{
+			{label: checked(!m.hidden, "Side Panels"), hint: "^b", run: (*Model).toggleSidebar},
+			{label: checked(m.termOpen(), "Terminal"), hint: "^`", run: (*Model).toggleTerminal},
+		},
+		rest[:3],
+		[]item{
+			set(st.Wrap, "Word Wrap", "alt+z", "word_wrap", !st.Wrap),
+			set(split, "Diff Side by Side", "", "diff_view", ifElse(split, "inline", "split")),
+			set(row, "Menu Row", "", "menu", ifElse(row, "off", menuRow)),
+			set(button, "Menu Button", "", "menu", ifElse(button, "off", menuButton)),
+		},
+		rest[3:])
+}

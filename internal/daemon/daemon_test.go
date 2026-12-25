@@ -786,7 +786,7 @@ func TestConfig(t *testing.T) {
 
 	// A fresh config directory gets the defaults.
 	fresh, err := New(t.TempDir(), t.TempDir(), t.TempDir())
-	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.Files || !s.Changes || !s.Machines || !s.Sounds || s.TabSize != 4 || s.Theme != "vscode" || s.Icons == "" {
+	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.Files || !s.Changes || !s.Machines || s.Menu != "row" || !s.Sounds || s.TabSize != 4 || s.Theme != "vscode" || s.Icons == "" {
 		t.Fatalf("defaults: %v %+v", err, s)
 	}
 }

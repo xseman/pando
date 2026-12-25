@@ -31,6 +31,7 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 ## Screen
 
 ```text
+ Session   File   Edit   Go   Git   View
 ╭───────────────────────────────╮╭────────────────╮
 │ Sessions   Files   Changes 5  ││ ○ scroll_bug ✕ │   app.go      internal/ui
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
@@ -47,6 +48,13 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 - `panels` places up to three things side by side: the left panel, the main
   area and the right panel, tabs included; `layout` is the first two. The terminal takes its rows (`termRows`) off the main area
   (`areaH`), the status row is the last one.
+- The menu row (`menubar.go`, `menu = "row"`) is over all that: `fitBar` takes its
+  line off `m.h`, so everything else counts from under it. `underBar` moves the
+  mouse up by it, where the row is -1, and `View` puts it on top. Its menus are
+  `pick`ed from the palette's commands by label, one not on offer greyed out in
+  its place; `modal.bar` marks the open one. As a `button` they are behind `≡`
+  (`menuTab`), in one menu whose rows open theirs beside it: `modal.under` is
+  that menu, drawn first.
 - `Model.focus` says where the keyboard is: `onSide`, `onMain` or `onPanel`.
   `ctrl+]` goes left panel → editor groups → terminal → right panel
   (`cycleFocus`).
@@ -297,6 +305,7 @@ row(w, bg, left…, right…)   " ▾ internal/ui                 2 "
 ```text
 Model.mouse
   modal open?       → modal.mouse
+  menu row          → menuMouse     its menus
   status row        → statusMouse
   divider           → grabSash
   the panel         → sideMouse     its tabs
