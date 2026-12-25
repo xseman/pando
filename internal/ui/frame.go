@@ -172,7 +172,8 @@ func (m *Model) wireMain() {
 	g := &m.wires
 
 	g.w, g.h = m.w, m.panelH()+1
-	g.cells = append(g.cells[:0], make([]byte, max(g.w*g.h, 0))...)
+	g.cells = slices.Grow(g.cells[:0], max(g.w*g.h, 0))[:max(g.w*g.h, 0)]
+	clear(g.cells)
 
 	if m.termRows() < m.panelH() {
 		for _, p := range m.shownPanes() {
@@ -203,6 +204,25 @@ func (m *Model) wireSide() {
 			g.panel(box{r.x, 0, r.w, m.panelH()}, false)
 		}
 	}
+}
+
+// hairs are wireGlyphs in the color of the lines between the panels.
+type hairs struct {
+	look int
+	s    [16]string
+}
+
+// hair is the glyph for the ends in e as a panel's side draws it.
+func (m *Model) hair(e byte) string {
+	h := &m.hairs
+	if h.s[0] == "" || h.look != lookGen {
+		h.look = lookGen
+		for i, g := range wireGlyphs {
+			h.s[i] = fg(pal.panelBorder).Render(g)
+		}
+	}
+
+	return h.s[e]
 }
 
 // panelBar is how a panel draws around what it shows.
@@ -240,45 +260,96 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 		m.wireSide()
 	}
 
-	g, hair := &m.wires, fg(pal.panelBorder)
+	g, drawn := &m.wires, m.bars.get(at, func() *barDrawn { return &barDrawn{} })
 	x1 := at.x + at.w - 1
+
+	out := make([]string, 0, max(at.h, frameTop))
+	out = append(out, b.head(m, drawn, at, tabs, right)...)
+
+	edge, pad, room := "", 1+left, max(at.w-2-left, 1) // the panel on its left draws the line between them
+	if at.x == 0 {
+		edge, pad = m.hair(wireN|wireS), left
+	}
+
+	for i := range max(at.h-frameTop, 0) {
+		k := bodyRow{edge: edge, pad: pad, room: room, end: m.hair(g.at(x1, at.y+frameTop+i))}
+		if i < len(body) {
+			k.s = body[i]
+		}
+
+		out = append(out, drawn.body.row(i, k, m.framed))
+	}
+
+	return out[:min(at.h, len(out))]
+}
+
+// barDrawn is a panel as it was drawn last, for the rows of it that stay.
+type barDrawn struct {
+	key     barKey
+	tabs    []frameTab
+	buttons []barButton
+	cells   []byte // the lines in the way of its first rows
+	head    [frameTop]string
+	body    kept[bodyRow]
+}
+
+// barKey is what a panel's first rows hang on beside its tabs, its buttons and
+// the lines in their way.
+type barKey struct {
+	look        int
+	lit         ink
+	boxed       bool
+	right       seg
+	over, overX string // the tab under the mouse, the one whose ✕ is
+	hot         int    // the button under it, -1 for none
+}
+
+// head is the rows over what the panel in at shows.
+func (b *panelBar) head(m *Model, drawn *barDrawn, at box, tabs []frameTab, right seg) []string {
+	g := &m.wires
+	k := barKey{look: lookGen, lit: b.litColor(), boxed: b.boxed, right: right, hot: -1}
 
 	front := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active })
 	if front >= 0 && b.boxed {
 		g.frontBox(at.x+firstTab+tabs[front].x, at.y, tabs[front].w)
 	}
 
-	over := slices.IndexFunc(tabs, func(t frameTab) bool { return t.id == m.overTab })
-	if over >= 0 && over != front && b.boxed && m.modal == nil {
-		g.tabBox(at.x+firstTab+tabs[over].x, at.y, tabs[over].w)
-	}
-
-	out := make([]string, 0, at.h)
-	out = append(out, b.line(m, at, 0, tabs, front), b.tabs(m, at, tabs, right), b.line(m, at, frameTop-1, tabs, front))
-
-	side := hair.Render(frameSide)
-	room := max(at.w-2-left, 1)
-
-	l := blank(1 + left)
-	if at.x == 0 {
-		l = side + blank(left)
-	}
-
-	for i := range max(at.h-frameTop, 0) {
-		s := ""
-		if i < len(body) {
-			s = body[i]
+	if over := slices.IndexFunc(tabs, func(t frameTab) bool { return t.id == m.overTab }); over >= 0 && m.modal == nil {
+		k.over, m.tip = m.overTab, tabs[over].tip
+		if m.overX == m.overTab {
+			k.overX = m.overX
 		}
 
-		end := side
-		if e := g.at(x1, at.y+frameTop+i); e != wireN|wireS {
-			end = hair.Render(wireGlyphs[e])
+		if over != front && b.boxed {
+			g.tabBox(at.x+firstTab+tabs[over].x, at.y, tabs[over].w)
 		}
-
-		out = append(out, m.framed(l, m.fit(s, room, ""), end))
 	}
 
-	return out[:min(at.h, len(out))]
+	for i := range b.buttons {
+		bt := &b.buttons[i]
+		if x := at.x + firstTab + bt.x; m.mouseY == at.y+tabsAt && m.mouseX >= x && m.mouseX < x+bt.width() { // lit under its menu too
+			if k.hot = i; m.modal == nil {
+				m.tip = bt.tip
+			}
+		}
+	}
+
+	cells := m.headBuf[:0]
+	for i := range frameTop * at.w {
+		cells = append(cells, g.at(at.x+i%at.w, at.y+i/at.w))
+	}
+
+	m.headBuf = cells
+
+	if drawn.head[0] != "" && drawn.key == k && slices.Equal(drawn.tabs, tabs) && slices.Equal(drawn.cells, cells) &&
+		slices.EqualFunc(drawn.buttons, b.buttons, func(a, b barButton) bool { return a.label == b.label && a.x == b.x && a.on == b.on }) {
+		return drawn.head[:]
+	}
+
+	drawn.key, drawn.head = k, [frameTop]string{b.line(m, at, 0, tabs, front), b.tabs(m, at, tabs, &k), b.line(m, at, frameTop-1, tabs, front)}
+	drawn.tabs, drawn.buttons, drawn.cells = append(drawn.tabs[:0], tabs...), append(drawn.buttons[:0], b.buttons...), append(drawn.cells[:0], cells...)
+
+	return drawn.head[:]
 }
 
 // litColor is the color of the line around the tab in front, nil for the
@@ -318,10 +389,10 @@ func (b *panelBar) line(m *Model, at box, y int, tabs []frameTab, front int) str
 		hair.Render(m.wires.text(x1, end, at.y+y))
 }
 
-// tabs is the row of the tabs of the panel in at. right is cut at its start
+// tabs is the row of the tabs of the panel in at. k.right is cut at its start
 // where the tabs leave it less room, and left out where they leave next to none.
-func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
-	w, y, hair := at.w, at.y+tabsAt, fg(pal.panelBorder)
+func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, k *barKey) string {
+	w, y, hair, right := at.w, at.y+tabsAt, fg(pal.panelBorder), k.right
 	segs, x := m.segBuf[:0], 0
 
 	// to draws up to column end: the lines in the way, the box's in litColor.
@@ -332,17 +403,12 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 	}
 
 	lit := hair
-	if c := b.litColor(); c != 0 {
-		lit = fg(c)
+	if k.lit != 0 {
+		lit = fg(k.lit)
 	}
 
 	for i := range tabs {
 		t := &tabs[i]
-		over := t.id == m.overTab && m.modal == nil
-
-		if over {
-			m.tip = t.tip
-		}
 
 		on := firstTab + t.x
 		if t.active && b.boxed {
@@ -352,7 +418,7 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 			to(on, hair)
 		}
 
-		segs = append(segs, b.segs(t, over, over && t.id == m.overX)...)
+		segs = append(segs, b.segs(t, t.id == k.over, t.id == k.overX)...)
 		x = on + t.w
 
 		if t.active && b.boxed {
@@ -380,12 +446,8 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 		bt := &b.buttons[i]
 		on, st := firstTab+bt.x, dim
 
-		if m.mouseY == y && m.mouseX >= at.x+on && m.mouseX < at.x+on+bt.width() { // lit under its menu too
+		if i == k.hot {
 			st = keycapHot()
-
-			if m.modal == nil {
-				m.tip = bt.tip
-			}
 		}
 
 		if bt.on { // under the pointer as well: a click shows what it did
@@ -578,13 +640,16 @@ func (f *boxFrame) bottom(w int) string {
 	return f.st.Render("╰" + strings.Repeat(frameLine, max(w-2, 0)) + "╯")
 }
 
-// framedKey is a row as framed takes it.
-type framedKey struct{ l, s, r string }
+// bodyRow is a row of what a panel shows: its left side and pad blanks, s in
+// room cells, its right side.
+type bodyRow struct {
+	edge, s, end string
+	pad, room    int
+}
 
-// framed is l, s and r as one row, remembered for the frame and the next: a
-// panel's rows are most of a frame's bytes.
-func (m *Model) framed(l, s, r string) string {
-	return m.framedRows.get(framedKey{l, s, r}, func() string { return l + s + r })
+// framed is k drawn.
+func (m *Model) framed(k bodyRow) string {
+	return k.edge + blank(k.pad) + m.fit(k.s, k.room, "") + k.end
 }
 
 // layTabsOut places tabs one after another in w cells, a blank cell between

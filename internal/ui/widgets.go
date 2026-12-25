@@ -88,7 +88,7 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 	}
 
 	if gap := w - rw - used; gap > 0 {
-		paint(sg(strings.Repeat(" ", gap), plain))
+		paint(sg(blank(gap), plain))
 	}
 
 	for _, x := range right {
@@ -320,7 +320,16 @@ func strWidth(s string) int {
 	return w
 }
 
-func blank(w int) string { return strings.Repeat(" ", max(w, 0)) }
+// spaces is what blank cuts its answer from: rows are padded everywhere.
+var spaces = strings.Repeat(" ", 512)
+
+func blank(w int) string {
+	if w > len(spaces) {
+		return strings.Repeat(" ", w)
+	}
+
+	return spaces[:max(w, 0)]
+}
 
 // pad fits s into w cells, truncated with … or padded, on the left when right.
 func pad(s string, w int, right bool) string {
@@ -992,6 +1001,32 @@ func (c *memo[K, V]) frame() {
 	clear(c.now)
 }
 
+// kept remembers rows by their place: one made of the pieces it was made of
+// last time is the row made then. Most of a frame is the last one's and equal
+// strings are mostly the same string, so where a memo hashes and reads every
+// one, this only looks.
+type kept[K comparable] struct {
+	in  []K
+	out []string
+}
+
+// row is row i, made of k by f. The rows are asked for from the first.
+func (c *kept[K]) row(i int, k K, f func(K) string) string {
+	if i < len(c.in) && c.in[i] == k {
+		return c.out[i]
+	}
+
+	s := f(k)
+
+	if i < len(c.in) {
+		c.in[i], c.out[i] = k, s
+	} else {
+		c.in, c.out = append(c.in, k), append(c.out, s)
+	}
+
+	return s
+}
+
 // fitKey is what fitWith fits: s to w cells, then tail.
 type fitKey struct {
 	s, tail string
@@ -1403,16 +1438,50 @@ func realCaret(line string) string {
 // first one stood at.
 func takeCaret(lines []string, in func(x, y int) bool) (x, y int, ok bool) {
 	for i, l := range lines {
-		j := strings.Index(l, caretMark)
-		if j < 0 {
-			continue
+		r := caretIn(l)
+		if r.at >= 0 && !ok && (in == nil || in(r.at, i)) {
+			x, y, ok = r.at, i, true
 		}
 
-		if at := ansi.StringWidth(l[:j]); !ok && (in == nil || in(at, i)) {
-			x, y, ok = at, i, true
+		lines[i] = r.out
+	}
+
+	return x, y, ok
+}
+
+// caretRow is a row in and without caretMark, which stood at cell at of it,
+// -1 for none.
+type caretRow struct {
+	in, out string
+	at      int
+}
+
+func caretIn(l string) caretRow {
+	if j := strings.Index(l, caretMark); j >= 0 {
+		return caretRow{l, strings.ReplaceAll(l, caretMark, ""), ansi.StringWidth(l[:j])}
+	}
+
+	return caretRow{l, l, -1}
+}
+
+// takeCaret is takeCaret for the rows of the screen, which reads those alone
+// that the last frame did not have in their place.
+func (m *Model) takeCaret(lines []string, in func(x, y int) bool) (x, y int, ok bool) {
+	for i, l := range lines {
+		if i == len(m.carets) {
+			m.carets = append(m.carets, caretRow{at: -1})
 		}
 
-		lines[i] = strings.ReplaceAll(l, caretMark, "")
+		r := &m.carets[i]
+		if r.in != l {
+			*r = caretIn(l)
+		}
+
+		if r.at >= 0 && !ok && (in == nil || in(r.at, i)) {
+			x, y, ok = r.at, i, true
+		}
+
+		lines[i] = r.out
 	}
 
 	return x, y, ok

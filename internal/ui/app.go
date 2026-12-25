@@ -221,13 +221,19 @@ type Model struct {
 
 	// fits and cuts are the rows fitted in this frame and the last, and cut
 	// around an overlay (overlayBox).
-	fits       memo[fitKey, string]
-	cuts       memo[cutKey, [2]string]
-	framedRows memo[framedKey, string] // the rows in their panels' frames
-	// segBuf holds the pieces of a frame's edge or of the status row while it
-	// is put together: they are drawn anew on every frame.
-	segBuf []seg
-	dims   memo[[3]string, string] // pieces of rows under a centered modal by the terminal's colors, dimmed: this dimmed frame's and the last's (dimmer)
+	fits   memo[fitKey, string]
+	cuts   memo[cutKey, [2]string]
+	bars   memo[box, *barDrawn] // the panels by where they are, as drawn last
+	joined kept[[3]string]      // the frame's rows, each of the left panel's, the main area's and the right one's
+	carets []caretRow           // the last frame's rows, without the caret
+	hairs  hairs
+	status statusDrawn
+	// segBuf and headBuf hold the pieces of a frame's edge or of the status
+	// row, and the lines in the way of a panel's head, while it is put
+	// together.
+	segBuf  []seg
+	headBuf []byte
+	dims    memo[[3]string, string] // pieces of rows under a centered modal by the terminal's colors, dimmed: this dimmed frame's and the last's (dimmer)
 	// halves are dimmed's colors halfway to the background, for the
 	// terminal's colors they were blended with.
 	halves struct {
@@ -3108,7 +3114,7 @@ func (m *Model) View() tea.View {
 	m.tip = "" // the frame notes the button under the mouse again
 	m.fits.frame()
 	m.cuts.frame()
-	m.framedRows.frame()
+	m.bars.frame()
 
 	side, c := m.layout()
 	f := m.panels()
@@ -3124,7 +3130,7 @@ func (m *Model) View() tea.View {
 
 		ls := m.baseFrame(side, c, soften)
 		if m.modal != nil { // the box has the keyboard: the panels' caret goes, once for the frame kept
-			takeCaret(ls, nil)
+			m.takeCaret(ls, nil)
 
 			if !m.graphemes { // made safe here and in the box, not in the rows the box covers for each key
 				m.safes.frame()
@@ -3207,7 +3213,7 @@ func (m *Model) View() tea.View {
 	}
 
 	if m.modal == nil { // under a modal the frame kept has none
-		cx, cy, caret = takeCaret(lines, func(x, y int) bool { return m.partAt(x, y) == m.focus && (m.focus != onSide || m.frontAt(x) == m.side) })
+		cx, cy, caret = m.takeCaret(lines, func(x, y int) bool { return m.partAt(x, y) == m.focus && (m.focus != onSide || m.frontAt(x) == m.side) })
 	}
 
 	switch {
@@ -3511,24 +3517,40 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 		m.wireSide()
 	}
 
+	var left, right []string
+
 	if side.w > 0 {
-		left := m.sidebar(m.frontAt(0), side)
+		left = m.sidebar(m.frontAt(0), side)
 		for i, l := range left {
 			left[i] = soften(l)
 		}
 
 		if c.x == 0 {
 			m.overlayBox(lines, left, 0, 0)
-		} else {
-			for i := range lines {
-				lines[i] = left[i] + lines[i]
-			}
+
+			left = nil
 		}
 	}
 
-	if right := m.panels().right; right.w > 0 {
-		for i, l := range m.sidebar(m.frontAt(right.x), right) {
-			lines[i] += soften(l)
+	if r := m.panels().right; r.w > 0 {
+		right = m.sidebar(m.frontAt(r.x), r)
+		for i, l := range right {
+			right[i] = soften(l)
+		}
+	}
+
+	if left != nil || right != nil {
+		for i, l := range lines {
+			k := [3]string{1: l}
+			if left != nil {
+				k[0] = left[i]
+			}
+
+			if right != nil {
+				k[2] = right[i]
+			}
+
+			lines[i] = m.joined.row(i, k, func(k [3]string) string { return k[0] + k[1] + k[2] })
 		}
 	}
 

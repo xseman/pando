@@ -114,7 +114,18 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	m.segBuf = segs
 
-	return row(w, 0, segs), zones
+	if d := &m.status; d.w != w || !slices.Equal(d.segs, segs) {
+		d.w, d.segs, d.row = w, append(d.segs[:0], segs...), row(w, 0, segs)
+	}
+
+	return m.status.row, zones
+}
+
+// statusDrawn is the status bar as it was drawn last, w cells wide.
+type statusDrawn struct {
+	w    int
+	segs []seg
+	row  string
 }
 
 // statusLeft is where the work is: the instance when it is a named one, the
