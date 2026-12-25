@@ -160,8 +160,8 @@ sel_bg = "8"           # an ANSI color number
 (github.com/xseman/simple-light), its Zed theme's code colors, its VS Code
 theme's for the rest; git states take ttt's default-light colors, diffs and
 the cursor's line pando's own. Its chrome is pando's: ink marks focus, a soft
-blue the selected row, and idle sessions are grey; the left panel and the
-bottom row share a tint just off the page's white, `#f7f9fb`.
+blue the selected row, and idle sessions are grey; the bars of tabs and the
+bottom row share a tint just off the page's white, `#f5f6f8`.
 
 Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 
@@ -175,8 +175,8 @@ Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 - merge: `merge_current_head_bg` `merge_current_bg` `merge_incoming_head_bg` `merge_incoming_bg` `merge_common_head_bg` `merge_common_bg`
 - status: `ok` `warn` `error` `attention`
 - sessions: `blocked_bg` `limit_bg` `done_bg` `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`
-- frames: `panel_border` (a panel's frame), `focus_border` `focus_fg` (the frame of the one with the keyboard, its tab in front filled with it, and that tab's text)
-- chrome: `bar_bg` (the bottom row) `bar_active_bg` (the tab in front of a panel without the keyboard) `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track`
+- lines: `panel_border` (between panels and under their tabs), `focus_border` `focus_fg` (under the tab in front of the panel with the keyboard; the frame of a box that takes the keys, its title filled with it, and that title's text), `box_border` (the frame of a menu or a tip)
+- chrome: `bar_bg` (the bars of tabs and the bottom row) `bar_active_bg` (the title of a box that takes no keys) `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track`
 - Markdown: `md_code` `md_code_bg`
 
 ## state.json

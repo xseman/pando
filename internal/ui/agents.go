@@ -4199,13 +4199,14 @@ func (m *Model) fetchTerm() tea.Cmd {
 	}
 }
 
-// termPanelLines are the bottom panel in its frame, w cells wide and h tall:
+// termPanelLines are the bottom panel, w cells wide and h tall:
 // its tabs, then the body of the one in front.
 func (m *Model) termPanelLines(w, h int) []string {
-	f, in := frameOf(m.focus == onPanel), m.panelInner()
-	top := m.stripMark(f.top(m, w, m.termTabs(), seg{}), stripTerm)
+	b, in := panelBar{lit: m.focus == onPanel, last: true}, m.panelInner()
+	out := b.rows(m, w, h, m.termTabs(), seg{}, in.x-m.termBox().x-1, m.panelBody(in.w, in.h))
+	out[0] = m.stripMark(out[0], stripTerm)
 
-	return f.around(m, top, m.panelBody(in.w, in.h), w, h, in.x-m.termBox().x-1)
+	return out
 }
 
 // termScreen is the shell's screen, padded to h rows.

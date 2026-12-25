@@ -779,10 +779,9 @@ func (b vbar) topAt(y int) int {
 	return (y*(b.n-b.h) + span - 1) / span
 }
 
-// cells are the bar's column, one cell a row: the slider shaded over the
-// rows in view, the track a solid column (scrollbar_track; blank without one),
-// and blanks when everything fits.
-// A background, not a block glyph: those seam at fractional scaling in VTE.
+// cells are the bar's column, one cell a row: the slider in the cell's right
+// half over the rows in view, as thin as hcells', on the track
+// (scrollbar_track, blank without one), and blanks when everything fits.
 func (b vbar) cells(s barState) []string {
 	out := make([]string, max(b.h, 0))
 	if !b.on() {
@@ -793,10 +792,8 @@ func (b vbar) cells(s barState) []string {
 		return out
 	}
 
-	slider, track := renderText(lipgloss.NewStyle().Background(s.slider(b)), " "), " "
-	if pal.trackBg != nil {
-		track = renderText(lipgloss.NewStyle().Background(pal.trackBg), " ")
-	}
+	on := plain.Background(pal.trackBg)
+	slider, track := renderText(on.Foreground(s.slider(b)), "▐"), renderText(on, " ")
 
 	ty, sh := b.thumb()
 	for i := range out {
@@ -836,8 +833,7 @@ func probMarks() markSet {
 // short to show; where marks share a slot the higher rank shows. Off the
 // slider a cell is the block glyph and the two colors, of the track and its
 // marks, that draw its slots best (markCell); on the slider a mark is the
-// cell's right half (▐) in its own color, so the slider sinks into it and
-// still shows on the left, at rest, hovered and dragged.
+// cell's left half in its own color, beside the slider.
 func (b vbar) marked(s barState, kinds []byte, set markSet) []string {
 	out := b.cells(s)
 	if !b.on() || len(kinds) != b.n {
@@ -880,7 +876,7 @@ func (b vbar) marked(s barState, kinds []byte, set markSet) []string {
 				}
 			}
 
-			out[i] = renderText(fg(set.cols[top]).Background(s.slider(b)), "▐")
+			out[i] = renderText(fg(set.cols[top]).Background(s.slider(b)), "▌")
 
 			continue
 		}
@@ -2289,7 +2285,7 @@ func (md *modal) titleTabs(w int) []frameTab {
 		tabs[i] = frameTab{i: i, name: t, mark: " ", active: i == md.tab}
 	}
 
-	return layTabsOut(tabs, tabRoom(w))
+	return layTabsOut(tabs, w-2*boxTab)
 }
 
 // dims reports whether the frame under the box goes dim: a box in the middle
@@ -3264,7 +3260,7 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		}
 
 		if md.tabs != nil && mo.Y == y {
-			if t, _ := tabAt(md.titleTabs(w), mo.X-x-firstTab); t != nil {
+			if t, _ := tabAt(md.titleTabs(w), mo.X-x-boxTab); t != nil {
 				return md.setTab(m, t.i)
 			}
 		}

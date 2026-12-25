@@ -3207,9 +3207,9 @@ func (m *Model) sashStyle(s sash) (lipgloss.Style, bool) {
 	return fg(pal.sashHover), m.modal == nil && s == m.sashAt && time.Since(m.sashSince) >= sashDelay
 }
 
-// sidebar is the panel in its frame, w cells wide: its tabs, then the view.
+// sidebar is the panel, w cells wide: its tabs, then the view.
 func (m *Model) sidebar(w int) []string {
-	v, f := m.side, frameOf(m.focus == onSide)
+	v := m.side
 	in, h := max(w-2, 1), m.bodyH(m.side)
 
 	var rows []string
@@ -3228,7 +3228,9 @@ func (m *Model) sidebar(w int) []string {
 		rows = append(rows, m.ag.lines(m, in, h)...)
 	}
 
-	return f.around(m, f.top(m, w, m.sideTabs(), seg{}), rows, w, m.panelH(), 0)
+	b := panelBar{lit: m.focus == onSide, last: w >= m.w}
+
+	return b.rows(m, w, m.panelH(), m.sideTabs(), seg{}, 0, rows)
 }
 
 // dropBox paints where a dragged tab would land: an empty frame with what
@@ -3434,7 +3436,7 @@ func (m *Model) mainLines(w int) []string {
 	return out
 }
 
-// editorLines is the active group in its frame.
+// editorLines is the active group: its tabs, then what it shows.
 func (m *Model) editorLines() []string {
 	b, in := m.boxOf(m.cur), m.inner()
 
@@ -3459,14 +3461,14 @@ func (m *Model) editorLines() []string {
 		rows = welcome(in.w, in.h)
 	}
 
-	f := m.groupFrame()
-	top := f.top(m, b.w, m.editorTabs(), right)
+	bar := m.groupBar()
+	out := bar.rows(m, b.w, b.h, m.editorTabs(), right, in.x-b.x-1, rows)
 
 	if m.focus != offMain { // a tab drags in its own group
-		top = m.stripMark(top, stripEditor)
+		out[0] = m.stripMark(out[0], stripEditor)
 	}
 
-	return f.around(m, top, rows, b.w, b.h, in.x-b.x-1)
+	return out
 }
 
 // welcomeKeys are what an empty main area offers.

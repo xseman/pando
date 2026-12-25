@@ -258,7 +258,7 @@ dimmed; `bypass` is left out.
   and their Sessions rows in the tint's soft shade, the status on a plate in
   the symbol's color; a row asleep, and a project with nothing awake, is grey;
   the tint pulses until the session is clicked or shown in the focused
-  group (`pulses`); shown in another group it pulses on that group's frame.
+  group (`pulses`); shown in another group it pulses under that group's tab.
   The plate says `input`, `limit 15:00`, `done`, `flag` or `exit N`, bold on the pulse's beat; the
   selection and the row under the pointer keep their own background.
   `"steady"` drops the pulse, `"off"` the tint and the plate.

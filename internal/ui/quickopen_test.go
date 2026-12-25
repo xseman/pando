@@ -78,7 +78,7 @@ func TestQuickOpenTabs(t *testing.T) {
 	}
 
 	x, y, w, _, _ := m.modal.rect(m)
-	click(m, x+firstTab+m.modal.titleTabs(w)[qoFiles].x+1, y, tea.MouseLeft)
+	click(m, x+boxTab+m.modal.titleTabs(w)[qoFiles].x+1, y, tea.MouseLeft)
 
 	if m.modal == nil || m.modal.tab != qoFiles {
 		t.Fatalf("a click on Files: %+v", m.modal)

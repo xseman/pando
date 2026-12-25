@@ -260,7 +260,7 @@ func TestScrollbarChangeMarks(t *testing.T) {
 
 		b, h := m.pv.bar(m), m.pvH()
 		x, y0 := m.mainX()+m.mainW()-1, m.mainY()
-		marked := func(c string) bool { return strings.ContainsAny(ansi.Strip(c), "▁▂▃▄▅▆▇█▔▀▐") }
+		marked := func(c string) bool { return strings.ContainsAny(ansi.Strip(c), "▁▂▃▄▅▆▇█▔▀▐▌") }
 		cell := func(y int) string { // the bar's cell: its glyph and the last SGR before it, not those the cut carries along
 			at := m.mainX() - m.boxOf(m.cur).x + m.mainW() - 1 // within the group's frame
 			c := ansi.Cut(m.editorLines()[m.mainY()+y], at, at+1)
@@ -348,7 +348,7 @@ func TestScrollbarMarksDense(t *testing.T) {
 		kinds, _ := m.pv.barChanges(m)
 
 		for i, c := range b.marked(barState{}, kinds, diffMarks())[ty : ty+sh] {
-			if !strings.Contains(c, bgParams(pal.sliderBg)) {
+			if !strings.Contains(c, fgParams(pal.sliderBg)) && !strings.Contains(c, bgParams(pal.sliderBg)) {
 				t.Fatalf("top %d: slider cell %d hides the slider: %q", top, ty+i, c)
 			}
 		}

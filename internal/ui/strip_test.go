@@ -317,8 +317,8 @@ func TestCloseHovers(t *testing.T) {
 		}
 	}
 
-	f := frameOf(false)
-	hot, cold := f.segs(&tab, true, true), f.segs(&tab, true, false)
+	b := panelBar{}
+	hot, cold := b.segs(&tab, true, true), b.segs(&tab, true, false)
 
 	if got := hot[len(hot)-1].st.GetBackground(); got != keycapHot().GetBackground() || cold[len(cold)-1].st.GetBackground() == got {
 		t.Fatalf("the ✕ under the mouse is not raised: %+v", hot)
@@ -367,7 +367,7 @@ func TestBrowserTabNoGlyph(t *testing.T) {
 }
 
 // TestSessionTabGlyphColor paints a session tab's glyph in its state's color,
-// but not on the accent's plate, where that color would be hard to read.
+// in front with the keyboard, without it and behind.
 func TestSessionTabGlyphColor(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -383,8 +383,8 @@ func TestSessionTabGlyphColor(t *testing.T) {
 
 	m.focus = onMain
 
-	if got := edge(); !strings.Contains(got, bgParams(pal.focusBorder)) || strings.Contains(got, fgParams(c)) {
-		t.Fatalf("in front with the keyboard, the glyph is the plate's: %q", got)
+	if got := edge(); !strings.Contains(got, fgParams(c)) {
+		t.Fatalf("in front with the keyboard, the glyph keeps its color: %q", got)
 	}
 
 	m.focus = onSide
@@ -474,18 +474,18 @@ func TestTerminalFrame(t *testing.T) {
 
 	w := m.termBox().w
 	lines := m.termPanelLines(w, m.termRows())
-	tabs := "╭  bash   Problems  "
+	tabs := "  bash ▏ Problems "
 
-	if got, want := ansi.Strip(lines[0]), tabs+strings.Repeat("─", w-ansi.StringWidth(tabs)-1)+"╮"; got != want {
-		t.Fatalf("the top edge: %q", got)
+	if got, want := ansi.Strip(lines[0]), tabs+blank(w-ansi.StringWidth(tabs)); got != want {
+		t.Fatalf("the bar: %q", got)
 	}
 
-	if got, want := ansi.Strip(lines[1]), "│"+blank(w-2)+"│"; got != want {
-		t.Fatalf("the blank row under it: %q", got)
+	if got, want := ansi.Strip(lines[1]), strings.Repeat("▔", w); got != want {
+		t.Fatalf("the line under it: %q", got)
 	}
 
 	if h := m.panelInner().h; len(lines) != m.termRows() || h != m.termRows()-frameRows {
-		t.Fatalf("the screen is inside the frame: %d of %d rows", h, m.termRows())
+		t.Fatalf("the screen is under the bar: %d of %d rows", h, m.termRows())
 	}
 
 	checkWidths(t, m)

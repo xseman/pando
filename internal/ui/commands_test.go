@@ -1596,8 +1596,8 @@ func TestTerminalPanel(t *testing.T) {
 	out := strings.Split(checkWidths(t, m), "\n")
 	b := m.termBox()
 
-	if top, under := out[b.y], ansi.Cut(out[b.y+1], b.x+1, b.x+b.w-1); !strings.Contains(top, "bash   Problems  ─") || strings.TrimSpace(under) != "" {
-		t.Fatalf("the panel's tabs are set into its frame, a blank row under them: %q %q", top, under)
+	if top, under := out[b.y], ansi.Cut(out[b.y+1], b.x+1, b.x+b.w-1); !strings.Contains(top, " bash ▏ Problems ") || strings.Trim(under, "▔") != "" {
+		t.Fatalf("the panel's tabs are on its bar, a line under them: %q %q", top, under)
 	}
 	// Terminal sessions stay out of the Agents view and the main strip.
 	if len(m.mainSessions()) != 1 || m.mainSessions()[0].ID == "t1" {
@@ -2691,8 +2691,8 @@ func TestWorkspaceBranchRefresh(t *testing.T) {
 }
 
 // TestSideTabsNarrowest keeps every view's tab down to the narrowest panel,
-// whichever is open, the open one in front on the accent's plate; a search is
-// in the Files one.
+// whichever is open, the open one in front on the page; a search is in the
+// Files one. A wide panel has them as wide as each other.
 func TestSideTabsNarrowest(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 
@@ -2718,10 +2718,16 @@ func TestSideTabsNarrowest(t *testing.T) {
 		open := m.sideTabs()[1]
 		top := m.sidebar(rc.w + 2)[0]
 
-		if !open.active || open.name != "Files" || strings.Contains(ansi.Strip(top), "…") ||
-			!strings.Contains(ansi.Cut(top, firstTab+open.x, firstTab+open.x+open.w), bgParams(pal.focusBorder)) {
-			t.Fatalf("width %d: top edge %q", rc.w, top)
+		if !open.active || strings.TrimSpace(open.name) != "Files" || strings.Contains(ansi.Strip(top), "…") ||
+			!strings.Contains(top, "\x1b[1mFiles") {
+			t.Fatalf("width %d: bar %q", rc.w, top)
 		}
+	}
+
+	m.setWidth(60)
+
+	if tabs := m.sideTabs(); tabs[0].w != widestView || tabs[1].w != widestView || tabs[2].w != widestView {
+		t.Fatalf("with room the tabs are as wide as each other: %+v", tabs)
 	}
 }
 
@@ -3246,8 +3252,14 @@ func TestSashHover(t *testing.T) {
 
 	m.sashSince = time.Now().Add(-sashDelay)
 
-	if view := m.View().Content; !strings.Contains(view, hover) || !strings.Contains(view, hover+"m││") {
+	if view := m.View().Content; !strings.Contains(view, hover+"m│") {
 		t.Fatal("a divider the pointer rests on lights")
+	}
+
+	for y, line := range strings.Split(m.View().Content, "\n")[:m.panelH()] {
+		if before, _, ok := strings.Cut(line, hover+"m│"); !ok || ansi.StringWidth(before+"m") != c.x-1 {
+			t.Fatalf("row %d: the lit divider is not in one column: %q", y, line)
+		}
 	}
 
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
@@ -3276,7 +3288,7 @@ func TestSashHover(t *testing.T) {
 	m.sashSince = time.Now().Add(-sashDelay)
 
 	lines := strings.Split(m.View().Content, "\n")
-	if edge, tabs, under := lines[y], lines[y+1], lines[y+2]; !strings.Contains(edge, hover+"m─") || strings.Contains(tabs, hover) || strings.Contains(under, hover) {
+	if edge, tabs, under := lines[y], lines[y+1], lines[y+2]; !strings.Contains(edge, hover+"m▁") || strings.Contains(tabs, hover) || strings.Contains(under, hover) {
 		t.Fatalf("the rested-on edge lights, the panel's tabs stay:\n%q\n%q\n%q", edge, tabs, under)
 	}
 

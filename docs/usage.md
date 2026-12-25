@@ -96,20 +96,20 @@ checkout.
 ## The screen
 
 ```text
-╭  Sessions   Files   Changes 5  ╮╭  ⠋ cart_badge   main.go  ──────────────────╮
-│                                ││                                            │
-│ app                     ⌂ main ││                                            │
-│   ⠋ cart_badge         running ││   session, file, diff or page              │
-│   ⎇ feat-login                 ││                                            │
-│     × fix_tests          input │╰────────────────────────────────────────────╯
-│                                │╭  bash   Problems  ─────────────────────────╮
-│                                ││ $                                          │
-╰────────────────────────────────╯╰────────────────────────────────────────────╯
+  Sessions ▏  Files    Changes 5 │  ⠋ cart_badge ▏ main.go
+           ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  app                            │
+    ⠋ cart_badge         running │   session, file, diff or page
+    ⎇ feat-login                 │
+      × fix_tests          input │▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+                                 │  bash ▏ Problems
+                                 │▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                 │  $
  app  ⎇ main*                      alt+e files   alt+g changes        × fix_tests
 ```
 
-The panel with the keyboard has the dark frame and the filled tab, in the dark
-theme both are blue. The bottom row says where you are, the keys that work
+The panel with the keyboard has a dark line under its tab, in the dark theme a
+blue one. The bottom row says where you are, the keys that work
 there, and which session waits for you the longest: a click on it, or `alt+a`,
 goes there.
 
@@ -139,7 +139,7 @@ goes there.
   moves it into the group left, right, above or below, and maximizes a group.
   `ctrl+1`…`ctrl+9` focus group N. Adding or closing a group shares the room out
   evenly again; a double click on a divider evens the two groups beside it. A
-  group whose session waits for you or failed is framed red, one that finished
+  group whose session waits for you or failed has a red line under its tab, one that finished
   in the attention color, pulsing until you focus it. A group left empty closes;
   one showing nothing closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its
   groups, a restart too.
@@ -513,7 +513,7 @@ does not look: they read _signed out_ there.
 - Indent guides as VS Code draws them: a `│` at each indent level, the block
   around the cursor's lit (`indent_guide`), a file indented by 2 spaces
   getting one every 2 cells.
-- A file's folder stands at the right end of the frame's top edge, its whole path
+- A file's folder stands at the right end of the bar over it, its whole path
   in the tab's tip.
 - `ctrl+shift+v` renders Markdown, `alt+v` beside the source.
 - A file opened from Files, Search or Changes takes the preview

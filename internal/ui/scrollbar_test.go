@@ -56,7 +56,7 @@ func TestVbarGeometry(t *testing.T) {
 // track or a drag of the slider scrolls.
 func TestEditorScrollbar(t *testing.T) {
 	short, _ := editorModel(t, "short.go", "package x\n")
-	if strings.Contains(short.View().Content, bgParams(pal.sliderBg)) {
+	if strings.Contains(short.View().Content, fgParams(pal.sliderBg)) {
 		t.Fatal("a file that fits has no slider")
 	}
 
@@ -68,30 +68,30 @@ func TestEditorScrollbar(t *testing.T) {
 	m, _ := editorModel(t, "long.go", text.String())
 	checkWidths(t, m)
 
-	if !strings.Contains(m.View().Content, bgParams(pal.sliderBg)) {
+	if !strings.Contains(m.View().Content, fgParams(pal.sliderBg)) {
 		t.Fatal("a long file shows the slider")
 	}
 
 	x, y0, h := m.mainX()+m.mainW()-1, m.mainY(), m.pvH()
 
 	// The text stops a column short: the bar owns the last one, the slider at
-	// the top of it and the solid track below.
+	// the top of it and a blank track below.
 	lines, at := m.editorLines(), x-m.boxOf(m.cur).x // within the group's frame
 	cell := func(y int) string { return ansi.Cut(lines[y], at, at+1) }
 
-	if first, last := cell(y0), cell(y0+h-1); !strings.Contains(first, bgParams(pal.sliderBg)) || !strings.Contains(last, bgParams(pal.trackBg)) {
+	if first, last := cell(y0), cell(y0+h-1); !strings.Contains(first, fgParams(pal.sliderBg)) || ansi.Strip(last) != " " {
 		t.Fatalf("body rows end in the bar: first %q, last %q", first, last)
 	}
 	// The pointer on the slider shades it, as VS Code's; on the track it does not.
 	m.Update(tea.MouseMotionMsg{X: x, Y: y0})
 
-	if !strings.Contains(m.View().Content, bgParams(pal.sliderHoverBg)) {
+	if !strings.Contains(m.View().Content, fgParams(pal.sliderHoverBg)) {
 		t.Fatal("the slider under the pointer is drawn hovered")
 	}
 
 	m.Update(tea.MouseMotionMsg{X: x, Y: y0 + h - 1})
 
-	if strings.Contains(m.View().Content, bgParams(pal.sliderHoverBg)) {
+	if strings.Contains(m.View().Content, fgParams(pal.sliderHoverBg)) {
 		t.Fatal("the pointer on the track leaves the slider at rest")
 	}
 
@@ -101,7 +101,7 @@ func TestEditorScrollbar(t *testing.T) {
 		t.Fatalf("a click at the bottom of the track scrolls to the end: top %d, want %d", m.pv.top, want)
 	}
 
-	if !m.barActive("editor") || !strings.Contains(m.View().Content, bgParams(pal.sliderActiveBg)) {
+	if !m.barActive("editor") || !strings.Contains(m.View().Content, fgParams(pal.sliderActiveBg)) {
 		t.Fatal("the held slider is drawn active")
 	}
 
@@ -141,7 +141,7 @@ func TestEditorHScrollbar(t *testing.T) {
 	in := m.mainX() - m.boxOf(m.cur).x // the frame's sides are not the bar's
 	row := ansi.Cut(m.editorLines()[y], in, in+m.mainW())
 
-	if !strings.Contains(row, fgParams(pal.sliderBg)) || !strings.Contains(row, fgParams(pal.trackBg)) || strings.Trim(ansi.Strip(row), " ▄") != "" {
+	if !strings.Contains(row, fgParams(pal.sliderBg)) || strings.Trim(ansi.Strip(row), " ▄") != "" {
 		t.Fatalf("the row under the text is the bar: %q", ansi.Strip(row))
 	}
 
@@ -228,7 +228,7 @@ func TestSessionScrollbar(t *testing.T) {
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: make([]string, h), Scrollback: 200}
 
-	if !strings.Contains(m.View().Content, bgParams(pal.sliderBg)) {
+	if !strings.Contains(m.View().Content, fgParams(pal.sliderBg)) {
 		t.Fatal("a session with scrollback shows the slider")
 	}
 
@@ -327,7 +327,7 @@ func TestSessionAltScreen(t *testing.T) {
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: make([]string, h), AltScreen: true}
 
-	if strings.Contains(m.View().Content, bgParams(pal.sliderBg)) {
+	if strings.Contains(m.View().Content, fgParams(pal.sliderBg)) {
 		t.Fatal("the alternate screen has no scrollback to show a slider for")
 	}
 
@@ -383,14 +383,14 @@ func TestSourceControlScrollbar(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: x, Y: y0})
 	checkWidths(t, m)
 
-	if !strings.Contains(m.View().Content, bgParams(pal.sliderHoverBg)) {
+	if !strings.Contains(m.View().Content, fgParams(pal.sliderHoverBg)) {
 		t.Fatal("the slider under the pointer is drawn hovered")
 	}
 
 	m.Update(tea.MouseMotionMsg{X: x - 3, Y: y0 + 2})
 	checkWidths(t, m)
 
-	if strings.Contains(m.View().Content, bgParams(pal.sliderHoverBg)) {
+	if strings.Contains(m.View().Content, fgParams(pal.sliderHoverBg)) {
 		t.Fatal("off the bar the slider rests")
 	}
 
@@ -407,7 +407,7 @@ func TestSourceControlScrollbar(t *testing.T) {
 
 	checkWidths(t, m)
 
-	if !strings.Contains(m.View().Content, bgParams(pal.sliderActiveBg)) {
+	if !strings.Contains(m.View().Content, fgParams(pal.sliderActiveBg)) {
 		t.Fatal("the held slider does not light")
 	}
 	// Dragged to the top and let go.
@@ -503,7 +503,7 @@ func TestSessionScrollsItself(t *testing.T) {
 	m.term.id = "s1"
 	m.term.scr = proto.Screen{Lines: screen, Scrollback: 200, Pushed: 500, Mouse: true}
 
-	if strings.Contains(m.View().Content, bgParams(pal.sliderBg)) {
+	if strings.Contains(m.View().Content, fgParams(pal.sliderBg)) {
 		t.Fatal("an app that scrolls itself shows pando's bar")
 	}
 

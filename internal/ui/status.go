@@ -319,7 +319,7 @@ func firstHints(hints string, n int) string {
 	return strings.Join(hs[:min(n, len(hs))], "  ")
 }
 
-// keySegs draws hints in w cells, three blanks apart, the keys bold; the ones
+// keySegs draws hints in w cells, three blanks apart, the keys darker; the ones
 // that do not fit are left out whole (fitHints).
 func keySegs(hints string, w int) []seg {
 	hs := strings.Split(fitHints(strings.ReplaceAll(hints, "  ", "   "), w), "   ")
@@ -332,7 +332,7 @@ func keySegs(hints string, w int) []seg {
 		}
 
 		key, does, _ := strings.Cut(h, " ")
-		segs = append(segs, sg(key, bold), sg(" "+does, dim))
+		segs = append(segs, sg(key, plain), sg(" "+does, dim))
 	}
 
 	return segs

@@ -877,8 +877,8 @@ func (m *Model) asDrawn(p *pane, f func()) {
 	m.focus = focus
 }
 
-// alert is the color of the frame the session shown in the group in Model
-// gives it, as session_highlight tints its tab: waiting for an answer or
+// alert is the color the session shown in the group in Model gives the line
+// under its tab, as session_highlight tints its tab: waiting for an answer or
 // ended in the error's, finished unseen in the attention's; it pulses until
 // the group has the keyboard. nil while nothing there needs you.
 func (m *Model) alert() (c color.Color, pulse bool) {
@@ -901,15 +901,17 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 	return c, m.pulses(*s)
 }
 
-// groupFrame is the frame of the group in Model, beside other groups in its
-// alert's color, gone on the pulse's off beat.
-func (m *Model) groupFrame() panelFrame {
-	f := frameOf(m.focus == onMain)
+// groupBar is how the group in Model draws, beside other groups with its
+// alert, gone on the pulse's off beat.
+func (m *Model) groupBar() panelBar {
+	b := m.boxOf(m.cur)
+
+	bar := panelBar{lit: m.focus == onMain, last: b.x+b.w >= m.w, above: b.y+b.h < m.panelH()}
 	if c, pulse := m.alert(); c != nil && m.tiled() && (!pulse || m.blinkOn) {
-		f.st = fg(c)
+		bar.alert = c
 	}
 
-	return f
+	return bar
 }
 
 // gridSpec is the grid under p as state.json keeps it.

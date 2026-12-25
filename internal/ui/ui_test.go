@@ -347,19 +347,18 @@ func TestExplorerAndLayout(t *testing.T) {
 	}
 }
 
-// TestPanelTabsRootRowAndStatus: the panel's views are tabs in its frame's top
-// line, the tree stands under the project's own row, and the status row names
+// TestPanelTabsRootRowAndStatus: the panel's views are tabs on its bar, the tree stands under the project's own row, and the status row names
 // the project.
 func TestPanelTabsRootRowAndStatus(t *testing.T) {
 	m := testModel(t)
 	lines := strings.Split(checkWidths(t, m), "\n")
 	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
 
-	if !strings.HasPrefix(lines[0], "╭  Sessions   Files   Changes  ╮") || !strings.Contains(raw[0], bgParams(pal.focusBorder)) {
-		t.Fatalf("the views are tabs, the one in front on a plate:\n%s", lines[0])
+	if !slices.Equal(strings.Fields(lines[0])[:5], []string{"Sessions", "▕", "Files", "▏", "Changes"}) || !strings.Contains(raw[1], "\x1b["+fgParams(pal.focusBorder)+"m▔") {
+		t.Fatalf("the views are tabs, the one in front over the accent's line:\n%s\n%q", lines[0], raw[1])
 	}
 
-	if root := lines[m.bodyTop(viewFiles)-1]; !strings.HasPrefix(root, "│ "+m.projectName()+" ") {
+	if root := lines[m.bodyTop(viewFiles)-1]; !strings.HasPrefix(root, "  "+m.projectName()+" ") {
 		t.Fatalf("root row %q lacks %q", root, m.projectName())
 	}
 
@@ -397,7 +396,7 @@ func TestViewsModalsAndFocus(t *testing.T) {
 	showView(m, viewAgents)
 
 	out := checkWidths(t, m)
-	if v := m.side; v != viewAgents || !strings.Contains(out, "codex") || !strings.Contains(out, "main") {
+	if v := m.side; v != viewAgents || !strings.Contains(out, "codex") || !strings.Contains(out, m.projectName()) {
 		t.Fatalf("agents view:\n%s", out)
 	}
 
@@ -2039,7 +2038,7 @@ func TestGitSticky(t *testing.T) {
 	}
 	// The scrollbar runs beside the files, not beside the message box.
 	slider := func(y int) bool {
-		return strings.Contains(raw(y), bgParams(pal.sliderBg)) || strings.Contains(raw(y), bgParams(pal.trackBg))
+		return strings.Contains(raw(y), fgParams(pal.sliderBg))
 	}
 	bar := func() {
 		t.Helper()
