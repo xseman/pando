@@ -132,3 +132,23 @@ func TestFetchSizeZero(t *testing.T) {
 		t.Fatalf("read %q, %v", s, err)
 	}
 }
+
+// TestGitAhead: the refresh a start begins early is the first one, and only
+// a worktree's own directory gets one.
+func TestGitAhead(t *testing.T) {
+	root := t.TempDir()
+	mustGit(t, root, "init", "-q", "-b", "early")
+	mustWrite(t, filepath.Join(root, "sub", "a.txt"), "a\n")
+
+	if ahead, ws := gitAhead(filepath.Join(root, "sub")); ahead != nil || ws != "" {
+		t.Fatalf("a folder of the worktree: %q", ws)
+	}
+
+	m := testModel(t)
+	m.gitAhead, m.ws = gitAhead(root)
+
+	msg, _ := m.refreshGit()().(gitMsg)
+	if msg.ws != m.ws || msg.status[msg.ws].Branch != "early" || m.gitAhead != nil {
+		t.Fatalf("first refresh: %+v", msg)
+	}
+}

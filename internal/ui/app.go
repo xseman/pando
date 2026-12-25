@@ -149,8 +149,9 @@ type Model struct {
 	events      <-chan proto.Event
 	inputs      chan proto.InputParams
 	gitBusy     bool
-	frameN      int  // counts Views: what is worked out once per frame (tabsAt)
-	drawing     bool // View is running
+	gitAhead    chan gitMsg // the first refresh, which Run started (gitAhead)
+	frameN      int         // counts Views: what is worked out once per frame (tabsAt)
+	drawing     bool        // View is running
 	tabsAt      tabsMemo
 	flights     int       // takeoff's screens so far
 	kitty       kittyOut  // the images of sessions, in a terminal that draws them
@@ -346,7 +347,11 @@ func Run(dir, open string) error {
 		return err
 	}
 
-	_ = proto.Call("workspace.list", nil, &wss) // an empty list still opens dir
+	ahead, asked := gitAhead(cmp.Or(dir, st.LastWorkspace))
+
+	if dir == "" { // else the list comes once dir is on it
+		_ = proto.Call("workspace.list", nil, &wss) // an empty list opens the directory pando starts in
+	}
 
 	ws, last := lastWorkspace(dir, st, wss)
 	if !last {
@@ -364,6 +369,10 @@ func Run(dir, open string) error {
 
 	m := New(st, wss, ss, ws, events)
 	m.open = open
+
+	if ws == asked {
+		m.gitAhead = ahead
+	}
 
 	if stale {
 		m.modal = staleModal(len(ss))
@@ -687,6 +696,12 @@ func (m *Model) refreshGit() tea.Cmd {
 
 	m.gitBusy = true
 
+	if ahead := m.gitAhead; ahead != nil {
+		m.gitAhead = nil
+
+		return func() tea.Msg { return <-ahead }
+	}
+
 	ws := m.ws
 
 	repos := m.gitRepos // a repository cloned or removed shows within reposEvery
@@ -728,6 +743,25 @@ func readGit(ws string, repos []string) gitMsg {
 	msg.took = time.Since(start)
 
 	return msg
+}
+
+// gitAhead starts the first refresh for dir while the daemon still lists the
+// workspaces, and returns the directory as git names it; "" when dir is not a
+// worktree's own, as no workspace is it then.
+func gitAhead(dir string) (chan gitMsg, string) {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil || dir == "" {
+		return nil, ""
+	}
+
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
+		return nil, ""
+	}
+
+	ahead := make(chan gitMsg, 1)
+	go func() { ahead <- readGit(dir, nil) }()
+
+	return ahead, dir
 }
 
 // reposEvery is how long refreshes keep the repositories Discover found: it

@@ -777,8 +777,8 @@ func EnsureDaemon() error {
 
 	go func() { _ = cmd.Wait() }() // reap it if it exits while we run
 
-	for range 50 {
-		time.Sleep(40 * time.Millisecond)
+	for range 400 { // 2 s, in steps that do not outlast a daemon's start
+		time.Sleep(5 * time.Millisecond)
 
 		if Call("ping", nil, nil) == nil {
 			return nil
