@@ -40,7 +40,7 @@ func TestUntitledTypesAndSaves(t *testing.T) {
 		t.Fatal("a typed-into buffer is dirty")
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "Untitled-1●") || !strings.Contains(out, "hello") {
+	if out := checkWidths(t, m); !strings.Contains(out, "Untitled-1 ●") || !strings.Contains(out, "hello") {
 		t.Fatalf("screen:\n%s", out)
 	}
 
@@ -275,7 +275,7 @@ func TestDraftsSurviveRestart(t *testing.T) {
 		t.Fatalf("restored %q = %q dirty %v", m2.pv.name, m2.pv.text(), m2.pv.dirty())
 	}
 
-	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1●") || !strings.Contains(out, "draft text") {
+	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1 ●") || !strings.Contains(out, "draft text") {
 		t.Fatalf("screen:\n%s", out)
 	}
 }
@@ -509,7 +509,7 @@ func TestUnopenedDraftTabKeepsItsText(t *testing.T) {
 		t.Fatalf("dirtyEditors = %d, want 1", n)
 	}
 
-	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1●") {
+	if out := checkWidths(t, m2); !strings.Contains(out, "Untitled-1 ●") {
 		t.Fatalf("the strip marks it:\n%s", out)
 	}
 	// The tick sends it back unchanged rather than deleting it.

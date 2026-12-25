@@ -31,7 +31,7 @@ func TestEditorTabsAndHistory(t *testing.T) {
 
 	checkWidths(t, m)
 
-	if edge := topEdge(m); !strings.Contains(edge, " README.md ▕ many.go ▏") {
+	if edge := topEdge(m); !strings.Contains(edge, " README.md   │ many.go ✕ │") {
 		t.Fatalf("tabs %q", edge)
 	}
 
@@ -236,15 +236,15 @@ func TestEditorMiddleClickAndSuperArrows(t *testing.T) {
 	}
 
 	tabs := m.editorTabs()
-	click(m, m.mainX()+tabs[0].x+1, 0, tea.MouseMiddle)
+	click(m, m.stripX()+tabs[0].x+1, m.stripY(), tea.MouseMiddle)
 
 	if len(m.editors) != 1 || !strings.HasSuffix(m.editors[0].path, ".env") {
 		t.Fatalf("middle click closes a tab: %d left", len(m.editors))
 	}
 }
 
-// TestTabChips draws the tab in front bold on the page, over the accent's line
-// while its group has the keyboard, and the others dim on the bar. Activating a tab moves none, and
+// TestTabChips draws the tab in front bold in a box open to its file, in the
+// accent while its group has the keyboard, and the others dim. Activating a tab moves none, and
 // a strip too narrow keeps the tab in front.
 func TestTabChips(t *testing.T) {
 	m := testModelSized(t, 100, 24)
@@ -254,26 +254,30 @@ func TestTabChips(t *testing.T) {
 		fire(m, m.openFile(filepath.Join(m.ws, f), false))
 	}
 
-	edge := func() string { return m.paneLines(m.cur)[0] }
-	front := func() string { return "\x1b[" + fgParams(pal.focusBorder) + "m▔" }
-	b := panelBar{lit: true}
+	edge := func() string { return m.paneLines(m.cur)[tabsAt] }
+	front := func() string { return "\x1b[" + fgParams(pal.focusBorder) + "m╭" }
+	b := panelBar{lit: true, boxed: true}
 	tabs := m.editorTabs()
 
-	if got := b.segs(&tabs[1], false, false)[1].st; !got.GetBold() || got.GetBackground() == pal.barBg {
-		t.Fatalf("the tab in front with the keyboard: bold %v on %v", got.GetBold(), got.GetBackground())
+	if got := b.segs(&tabs[1], false, false)[1].st; !got.GetBold() {
+		t.Fatal("the tab in front is not bold")
 	}
 
-	if got := b.segs(&tabs[0], false, false)[1].st; got.GetBold() || got.GetForeground() != dim.GetForeground() || got.GetBackground() != pal.barBg {
-		t.Fatalf("a tab behind is not dim on the bar: %+v", got)
+	if got := b.segs(&tabs[0], false, false)[1].st; got.GetBold() || got.GetForeground() != dim.GetForeground() {
+		t.Fatalf("a tab behind is not dim: %+v", got)
 	}
 
-	if s := edge(); !strings.Contains(s, bgParams(pal.barBg)) || strings.Contains(s, bgParams(pal.hoverBg)) {
-		t.Fatalf("the bar = %q", s)
+	if s := edge(); strings.Contains(s, bgParams(pal.hoverBg)) {
+		t.Fatalf("a tab is raised with no pointer on it: %q", s)
 	}
 
-	under := ansi.Cut(m.paneLines(m.cur)[1], firstTab+tabs[1].x, firstTab+tabs[1].x+tabs[1].w)
-	if !strings.Contains(under, front()) || ansi.Strip(under) != strings.Repeat("▔", tabs[1].w) {
-		t.Fatalf("the line under the tab in front = %q", under)
+	lines := m.paneLines(m.cur)
+	box := func(row int) string {
+		return ansi.Strip(ansi.Cut(lines[row], firstTab+tabs[1].x-1, firstTab+tabs[1].x+tabs[1].w+1))
+	}
+
+	if top, under := "╭"+strings.Repeat("─", tabs[1].w)+"╮", "╯"+blank(tabs[1].w)+"╰"; !strings.Contains(lines[0], front()) || box(0) != top || box(2) != under {
+		t.Fatalf("the box of the tab in front = %q %q", box(0), box(2))
 	}
 
 	if len(tabs) != 2 || tabs[1].x != tabs[0].x+tabs[0].w+tabGap {
@@ -305,9 +309,9 @@ func TestTabChips(t *testing.T) {
 		t.Fatalf("the tint stays once the mouse leaves: %q", s)
 	}
 
-	m.focus = onSide // the group without the keyboard: no line, still bold
+	m.focus = onSide // the group without the keyboard: a grey box, still bold
 
-	if s, line := edge(), m.paneLines(m.cur)[1]; strings.Contains(line, front()) || !strings.Contains(s, "\x1b[1;") {
+	if s, line := edge(), m.paneLines(m.cur)[0]; strings.Contains(line, front()) || !strings.Contains(s, "\x1b[1mREADME.md") {
 		t.Fatalf("an unfocused group's tab in front: %q over %q", s, line)
 	}
 
@@ -430,7 +434,7 @@ func TestEditorsPersist(t *testing.T) {
 
 	checkWidths(t, m2)
 
-	if edge := topEdge(m2); !strings.Contains(edge, " README.md ▕ many.go ▏") {
+	if edge := topEdge(m2); !strings.Contains(edge, " README.md   │ many.go ✕ │") {
 		t.Fatalf("tabs %q", edge)
 	}
 

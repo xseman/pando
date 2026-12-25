@@ -396,7 +396,7 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 	iw = max(min(iw, 60, m.mainW()-2), 20)
 	rows := min(len(items), compRows)
 	hi := lipgloss.NewStyle().Foreground(pal.highlightFg).Bold(true)
-	f := frameOf(false)
+	f := frameOf()
 	side := renderText(f.st, frameSide)
 	box = append(box, f.titled(m, iw+2, "", seg{}))
 

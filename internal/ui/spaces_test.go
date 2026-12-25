@@ -840,7 +840,7 @@ func TestSessionsFilter(t *testing.T) {
 		t.Fatalf("the session opened stays selected, its project on top now: %+v", r)
 	}
 
-	click(m, 2, 2, tea.MouseLeft) // back on Sessions from the session opened
+	click(m, 2, frameTop, tea.MouseLeft) // back on Sessions from the session opened
 	search("ssd")
 
 	x, y := screenAt(t, m, "orches")
@@ -851,10 +851,10 @@ func TestSessionsFilter(t *testing.T) {
 	}
 
 	for _, c := range []struct{ q, project string }{{"ssd", "ssd.stengl.sk"}, {"super", "super.dental"}} { // the project in view, then another
-		click(m, 2, 2, tea.MouseLeft)
+		click(m, 2, frameTop, tea.MouseLeft)
 		search(c.q)
 
-		x, y := screenAt(t, m, "  "+c.project) // the heading, past its fold cell
+		x, y := screenAt(t, m, "│ "+c.project) // the heading, past its fold cell
 		click(m, x+2, y, tea.MouseLeft)
 
 		if m.filters[viewAgents].on || filepath.Base(m.projectOf(m.ws)) != c.project {
@@ -1096,7 +1096,7 @@ func TestSessionsLastClosedStaysOnTop(t *testing.T) {
 func calmModel(t *testing.T) *Model {
 	t.Helper()
 
-	m := testModelSized(t, 100, 19)
+	m := testModelSized(t, 100, 20)
 	m.sessions = nil
 	now := time.Now()
 

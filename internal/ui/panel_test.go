@@ -158,7 +158,7 @@ func TestProblemsTabLists(t *testing.T) {
 // A tab under the mouse, not the one in front, is raised on the hover tint.
 func TestPanelTabHover(t *testing.T) {
 	m := panelModel(t)
-	edge := func() string { return m.termPanelLines(m.termBox().w, m.termRows())[0] }
+	edge := func() string { return m.termPanelLines()[tabsAt] }
 
 	if strings.Contains(edge(), bgParams(pal.hoverBg)) {
 		t.Fatalf("a tab is raised with no pointer on it: %q", edge())

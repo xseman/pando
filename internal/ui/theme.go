@@ -42,16 +42,14 @@ type palette struct {
 	blockedSoftBg, limitSoftBg, doneSoftBg                                                                     color.Color // the other shade of their pulse
 	sliderBg, sliderHoverBg, sliderActiveBg                                                                    color.Color // VS Code's scrollbarSlider at rest, hovered and held over the editor
 	trackBg                                                                                                    color.Color // the scrollbar's track, a solid column; nil for none
-	panelBorder                                                                                                color.Color // the lines between panels
-	boxBorder                                                                                                  color.Color // the frame of a box that takes no keys: a completion list, a tip
-	focusBorder, focusFg                                                                                       color.Color // the line under the front tab of the panel with the keyboard, the frame and the title's plate of a box that takes the keys, and the text on that
+	panelBorder                                                                                                color.Color // the lines around the panels
+	boxBorder                                                                                                  color.Color // the frame of a box over the screen: a dialog, a menu, a tip
+	focusBorder                                                                                                color.Color // the line around the front tab of the panel with the keyboard
 	sashHover                                                                                                  color.Color // VS Code's sash.hoverBorder: a divider under a resting pointer, a shade off the accent it drags in; also the focused commit message box's frame and a GitHub comment's
 	whitespace                                                                                                 color.Color // VS Code's editorWhitespace.foreground: the · and → in a selection; the inactive indent guides of Files and the editor too, tree.inactiveIndentGuidesStroke's shade
 	indentGuide                                                                                                color.Color // VS Code's tree.indentGuidesStroke: Files' active indent guide, the one around the selection, and the editor's around the cursor
 	mdCode, mdCodeBg                                                                                           color.Color // code in rendered Markdown: inline code's text, glow's salmon, and the background of it and of code blocks
 	lineNumber, lineNumberActive                                                                               color.Color // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
-	barBg                                                                                                      color.Color // the bars of tabs and the bottom row, a shade off the page; nil keeps the terminal's
-	barActiveBg                                                                                                color.Color // the title's plate of a box that takes no keys
 	highlightFg                                                                                                color.Color // VS Code's list.highlightForeground: the letters a query matched in a picker, a completion or a hover's label
 	descFg                                                                                                     color.Color // VS Code's descriptionForeground: a picker's dates, details and group labels, where Faint is not drawn by every terminal
 }
@@ -66,7 +64,7 @@ var (
 	vscodeDark = palette{
 		modified: hex("#e5ba7d"), untracked: hex("#73c991"), added: hex("#73c991"), renamed: hex("#73c991"),
 		deleted: hex("#f48771"), conflict: hex("#f48771"), ignored: hex("#666666"), // sleepers and ignored files recede, as Simple Light's
-		selBg: hex("#2c4259"), selUnfocusedBg: hex("#2c2d2e"), hoverBg: hex("#2b2c2d"),
+		selBg: hex("#383a3c"), selUnfocusedBg: hex("#2c2d2e"), hoverBg: hex("#262728"),
 		accent: hex("#3994bc"), headerAccent: hex("#48a0c7"),
 		buttonBg: hex("#297aa0"), buttonFg: hex("#ffffff"), buttonHoverBg: hex("#3a8db5"),
 		mutedButtonBg: hex("#2c2d2e"), mutedButtonFg: hex("#a6a6a6"), // grey: nothing to do, or not the active repository
@@ -82,10 +80,9 @@ var (
 		blockedBg: hex("#4f342e"), limitBg: hex("#4a3f1e"), doneBg: hex("#3d3248"),
 		blockedSoftBg: hex("#35272a"), limitSoftBg: hex("#332b1a"), doneSoftBg: hex("#2b2733"),
 		sliderBg: hex("#57585a"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"),
-		panelBorder: hex("#35373b"), boxBorder: hex("#6f7072"), focusBorder: hex("#4fb3dc"), focusFg: hex("#0b0c0c"),
+		panelBorder: hex("#45474b"), boxBorder: hex("#6f7072"), focusBorder: hex("#4fb3dc"),
 		sashHover: hex("#2c7092"), whitespace: hex("#3e3f40"), indentGuide: hex("#6f7072"), mdCode: hex("#ff7b72"), mdCodeBg: hex("#242526"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#cccccc"), descFg: hex("#9d9d9d"), highlightFg: hex("#6cb8dc"),
-		barBg: hex("#222425"), barActiveBg: hex("#3a3c40"),
 	}
 	// simpleLight is Simple Light (github.com/xseman/simple-light), the
 	// author's VS Code and Zed theme on Light Modern: black text, few
@@ -98,7 +95,7 @@ var (
 		// Git states as ttt's default-light colors them: modified amber, added green, deleted red.
 		modified: hex("#9e6a03"), untracked: hex("#1b7a2a"), added: hex("#1b7a2a"), renamed: hex("#1b7a2a"),
 		deleted: hex("#c72a2a"), conflict: hex("#c586c0"), ignored: hex("#a3a3a3"),
-		selBg: hex("#d3e4f8"), selUnfocusedBg: hex("#e9eef1"), hoverBg: hex("#e9eef1"), selFg: hex("#000000"), // the cool greys 256 colors keep grey: a shade bluer and they turn cyan
+		selBg: hex("#e2e2e2"), selUnfocusedBg: hex("#ececec"), hoverBg: hex("#f2f2f2"), selFg: hex("#000000"),
 		accent: hex("#1a1a1a"), headerAccent: hex("#1a1a1a"),
 		// The solid button with RGB white text; ANSI white is grey on light profiles.
 		buttonBg: hex("#1a1a1a"), buttonFg: hex("#ffffff"), buttonHoverBg: hex("#333333"),
@@ -119,10 +116,9 @@ var (
 		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
 		// Zed's slider over no track.
 		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"),
-		panelBorder: hex("#d8dade"), boxBorder: hex("#8e8e93"), focusBorder: hex("#1a1a1a"), focusFg: hex("#ffffff"),
+		panelBorder: hex("#c4c4c8"), boxBorder: hex("#a8a8ad"), focusBorder: hex("#1a1a1a"),
 		sashHover: hex("#8a8a8a"), whitespace: hex("#d3d3d3"), indentGuide: hex("#c4c4c9"), mdCode: hex("#ab6526"), mdCodeBg: hex("#f8f8f8"),
 		lineNumber: hex("#6e7681"), lineNumberActive: hex("#171184"), descFg: hex("#6e6e6e"), highlightFg: hex("#0066bf"),
-		barBg: hex("#f5f6f8"), barActiveBg: hex("#dfe5ea"),
 	}
 	// terminalPal inherits the terminal profile's ANSI colors. Diff tints stay
 	// RGB: an ANSI background would collide with remapped syntax colors.
@@ -147,7 +143,7 @@ var (
 		blockedBg: vscodeDark.blockedBg, limitBg: vscodeDark.limitBg, doneBg: vscodeDark.doneBg,
 		blockedSoftBg: vscodeDark.blockedSoftBg, limitSoftBg: vscodeDark.limitSoftBg, doneSoftBg: vscodeDark.doneSoftBg,
 		sliderBg: ansi16(8), sliderHoverBg: ansi16(7), sliderActiveBg: ansi16(7),
-		panelBorder: ansi16(8), boxBorder: ansi16(8), focusBorder: ansi16(12), barActiveBg: ansi16(8),
+		panelBorder: ansi16(8), boxBorder: ansi16(8), focusBorder: ansi16(12),
 		sashHover: ansi16(12), whitespace: ansi16(8), indentGuide: ansi16(7), mdCode: ansi16(9), mdCodeBg: ansi16(0),
 		lineNumber: ansi16(8),
 	}
@@ -195,8 +191,8 @@ func (p *palette) colorKeys() map[string]*color.Color {
 		"ok": &p.ok, "warn": &p.warn, "error": &p.errc, "attention": &p.attention,
 		"blocked_bg": &p.blockedBg, "limit_bg": &p.limitBg, "done_bg": &p.doneBg, "blocked_soft_bg": &p.blockedSoftBg, "limit_soft_bg": &p.limitSoftBg, "done_soft_bg": &p.doneSoftBg,
 		"scrollbar_slider": &p.sliderBg, "scrollbar_slider_hover": &p.sliderHoverBg, "scrollbar_slider_active": &p.sliderActiveBg, "scrollbar_track": &p.trackBg,
-		"panel_border": &p.panelBorder, "box_border": &p.boxBorder, "focus_border": &p.focusBorder, "focus_fg": &p.focusFg, "sash_hover": &p.sashHover, "whitespace": &p.whitespace, "indent_guide": &p.indentGuide,
-		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg, "bar_bg": &p.barBg, "bar_active_bg": &p.barActiveBg,
+		"panel_border": &p.panelBorder, "box_border": &p.boxBorder, "focus_border": &p.focusBorder, "sash_hover": &p.sashHover, "whitespace": &p.whitespace, "indent_guide": &p.indentGuide,
+		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg,
 		"line_number": &p.lineNumber, "line_number_active": &p.lineNumberActive, "description": &p.descFg, "list_highlight": &p.highlightFg,
 	}
 }
@@ -263,17 +259,6 @@ func statusColor(letter byte) color.Color {
 	}
 
 	return pal.ignored
-}
-
-// plate is what the accent marks: the tab in front of the panel with the
-// keyboard, the section Settings shows. A palette without a focus_fg has the
-// text in the terminal's own background, which reads on any profile.
-func plate() lipgloss.Style {
-	if pal.focusFg == nil {
-		return bold.Foreground(pal.focusBorder).Reverse(true)
-	}
-
-	return bold.Foreground(pal.focusFg).Background(pal.focusBorder)
 }
 
 // keycapHot is the raised look of a key, or of a button under the mouse.

@@ -294,7 +294,7 @@ func sideTab(m *Model, v view) int {
 
 // topEdge is the top edge of the group with the keyboard: its tabs and what
 // it says at its right end.
-func topEdge(m *Model) string { return ansi.Strip(m.paneLines(m.cur)[0]) }
+func topEdge(m *Model) string { return ansi.Strip(m.paneLines(m.cur)[tabsAt]) }
 
 func click(m *Model, x, y int, b tea.MouseButton) {
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: b})
@@ -347,18 +347,18 @@ func TestExplorerAndLayout(t *testing.T) {
 	}
 }
 
-// TestPanelTabsRootRowAndStatus: the panel's views are tabs on its bar, the tree stands under the project's own row, and the status row names
+// TestPanelTabsRootRowAndStatus: the panel's views are its tabs, the tree stands under the project's own row, and the status row names
 // the project.
 func TestPanelTabsRootRowAndStatus(t *testing.T) {
 	m := testModel(t)
 	lines := strings.Split(checkWidths(t, m), "\n")
 	raw := strings.Split(m.View().Content, "\n") // checkWidths strips the colors
 
-	if !slices.Equal(strings.Fields(lines[0])[:5], []string{"Sessions", "▕", "Files", "▏", "Changes"}) || !strings.Contains(raw[1], "\x1b["+fgParams(pal.focusBorder)+"m▔") {
-		t.Fatalf("the views are tabs, the one in front over the accent's line:\n%s\n%q", lines[0], raw[1])
+	if !strings.HasPrefix(lines[1], "│ Sessions   Files   Changes") || !strings.Contains(raw[2], "\x1b["+fgParams(pal.focusBorder)+"m─") {
+		t.Fatalf("the views are words, the one in front over the accent's line:\n%s\n%q", lines[1], raw[2])
 	}
 
-	if root := lines[m.bodyTop(viewFiles)-1]; !strings.HasPrefix(root, "  "+m.projectName()+" ") {
+	if root := lines[m.bodyTop(viewFiles)-1]; !strings.HasPrefix(root, "│ "+m.projectName()+" ") {
 		t.Fatalf("root row %q lacks %q", root, m.projectName())
 	}
 
@@ -1395,8 +1395,8 @@ func TestThemes(t *testing.T) {
 	m.dark = false
 	m.look()
 
-	if !pal.light || !strings.Contains(m.View().Content, bgParams(simpleLight.barBg)) {
-		t.Fatal("light terminals get Simple Light's status bar")
+	if !pal.light || !strings.Contains(m.View().Content, fgParams(simpleLight.panelBorder)) {
+		t.Fatal("light terminals get Simple Light's lines")
 	}
 
 	m.setSettings(map[string]any{"color_theme": "vscode-dark"})
@@ -1944,7 +1944,7 @@ func TestDiffLineMenu(t *testing.T) {
 	}
 	// A right click inside the selection keeps it and opens the menu, its
 	// groups apart.
-	click(m, m.mainX()+m.pv.gutter()+2, 3, tea.MouseRight)
+	click(m, m.mainX()+m.pv.gutter()+2, m.mainY()+1, tea.MouseRight)
 
 	if m.modal == nil || m.pv.anchor == nil || !slices.Equal(labels(m), []string{
 		"Stage Selected Ranges", "Revert Selected Ranges…", "", "Copy", "", "Select All", "", "Find", "Go to Line…",

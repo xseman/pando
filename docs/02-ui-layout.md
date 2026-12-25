@@ -31,51 +31,52 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 ## Screen
 
 ```text
- side                            main
-  Sessions ▏  Files    Changes 5 │  ○ scroll_bug ▏ app.go         internal/ui
-           ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  pando                          │  session / editor / diff / page
-    ○ scroll_bug              4m │
-    ⎇ feat/tabs                  │▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      ◌ tab_bar              11h │  bash ▏ Problems 2
-                                 │▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-                                 │  $
- pando  ⎇ master*                  alt+e files   alt+g changes      × deploy_staging
+╭───────────────────────────────╮╭────────────────╮
+│ Sessions   Files   Changes 5  ││ ○ scroll_bug ✕ │   app.go      internal/ui
+├───────────────────────────────┼╯                ╰──────────────────────────╮
+│ pando                         │ session / editor / diff / page              │
+│   ○ scroll_bug             4m │                                             │
+│   ⎇ feat/tabs                 ├─────────────────────────────────────────────┤
+│     ◌ tab_bar             11h │ bash ✕   Problems 2                         │
+│                               ├─────────────────────────────────────────────┤
+│                               │ $                                           │
+╰───────────────────────────────┴─────────────────────────────────────────────╯
+ pando  ⎇ master*                 alt+e files   alt+g changes  × deploy_staging
 ```
 
-- `layout` places two things side by side: the panel and the main area, bars
+- `layout` places two things side by side: the panel and the main area, tabs
   included. The terminal takes its rows (`termRows`) off the main area
   (`areaH`), the status row is the last one.
 - `Model.focus` says where the keyboard is: `onSide`, `onMain` or `onPanel`.
   `ctrl+]` goes panel → editor groups → terminal (`cycleFocus`).
 
-## Bars and frames
+## Frames
 
-A panel has its tabs on a bar over it, a box over the screen a frame
-(`frame.go`).
+One thin line runs around the panels and joins where two of them meet; a box
+over the screen has a frame of the same line (`frame.go`).
 
-| Part                  | Look                                     | Tab in front                            |
-| --------------------- | ---------------------------------------- | --------------------------------------- |
-| panel, keyboard in it | bar on `bar_bg`, a line under it         | the page's, bold, over `focus_border`   |
-| any other panel       | the same                                 | the page's, bold and dim, no line under |
-| box in the middle     | `focus_border` frame, the screen dimmed  | `focus_fg` on `focus_border`, bold      |
-| box at what it is for | `box_border` frame                       | no title                                |
+| Part                | Look                                                       | Tab in front                       |
+| ------------------- | ---------------------------------------------------------- | ---------------------------------- |
+| an editor group     | tabs over a line, the one in front in a box open below     | bold, its box in `focus_border`    |
+| panel, terminal     | tabs between two lines                                     | bold, `focus_border` under it      |
+| box over the screen | `box_border` frame, title or tabs in its top edge          | bold                               |
 
-- `panelBar.rows` draws a whole panel: the bar (`top`) with the `frameTab`s and
-  at its right end what the panel says about the tab in front, the line under
-  it (`under`), the body, and a last row, blank or the line over the panel
-  below. The lines are `panel_border`; one down the last column parts a panel
-  from the next, none at the screen's edge.
-- `frameOf` picks a box's frame, `boxFrame.top` sets its tabs or title into the
-  top edge.
-- `frameTop` (2) is the rows over what a panel shows, `frameRows` (3) all that
-  is not its own of its height. `box.inside` is what is left.
-- The bars and the status row are on `bar_bg`, everything else on the
-  terminal's own background. The theme `terminal` has no `bar_bg`, and 256
-  colors may round it away: the lines stay. The cool greys of the light theme
-  are picked so that 256 colors keep them grey.
-- `plate` is the accent's pair; a palette without `focus_fg` takes the
-  terminal's background for the text.
+- `focus_border` shows only in the panel with the keyboard. The tabs behind
+  are grey, so color never says alone which one is in front.
+- The lines are laid before a panel draws: `wires` keeps for each cell which
+  of its four ends a line reaches, so a panel adds its own lines and the glyph
+  (`wireGlyphs`) joins them to whatever is beside. `wireMain` lays the main
+  area, `wireSide` the panel over it, after the main area is drawn, which on a
+  narrow screen it covers.
+- `panelBar.rows` draws a whole panel: its top edge, the `frameTab`s with at
+  the right end what the panel says about the one in front, the line under
+  them, the body. A group at the top of the screen has no line over it but
+  the box of its front tab.
+- `frameOf` is a box's frame, `boxFrame.top` sets its tabs or title into the
+  top edge, `rule` is a line across it.
+- `tabsAt` (1) is the row of the tabs, `frameTop` (3) the rows over what a
+  panel shows. `box.inside` is what is left.
+- Everything is on the terminal's own background.
 
 ## Status row
 
@@ -127,8 +128,8 @@ Files (`viewSearch`) until `esc` gives it back.
   closes into the same place. A click or a key into a session or a shell makes
   the view stay, and the panel stays hidden after `ctrl+b`.
 - `ctrl+b` hides the panel (`m.hidden`).
-- The three tabs are as wide as each other (`evenTabs`) while their names fit.
-- Top to bottom under the bar: the filter and a blank row while `/` is on
+- A tab behind shows its icon alone where the panel is too narrow for the names.
+- Top to bottom under the tabs: the filter and a blank row while `/` is on
   (`field`), in Files the project's own row (`rootRow`), then the list from
   `bodyTop(v)`, `bodyH(v)` rows of it.
 
@@ -136,20 +137,21 @@ Files (`viewSearch`) until `esc` gives it back.
 
 The editor area is a tree of groups (`groups.go`), VS Code's: a `pane` is a
 group or two panes side by side (`row`) or stacked, the first taking `ratio`
-of the room, each under its own bar. A group is its tabs, sessions and files,
+of the room, each under its own tabs. A group is its tabs, sessions and files,
 and the one it shows. The focused group's state lives in `Model`
 (`pv`, `editors`, `edIdx`, `sess`, `term`, the session tabs); the others wait
 in their `group` and are swapped in (`within`) to draw, fetch a screen, or
 take a message (`previewMsg`, `onScreen`, drafts).
 
 ```text
-  main.go ▏ store.go      │  ○ scroll_bug ▏
-          ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  editor                  │  session
-                          │▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-                          │  notes.md ▏
-                          │           ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-                          │  editor
+╭───────────╮             ╷╭────────────────╮
+│ main.go ✕ │   store.go  ││ ○ scroll_bug ✕ │
+│           ╰─────────────┼╯                ╰────────╮
+│ editor                  │ session                  │
+│                         ├┬────────────┬────────────┤
+│                         ││ notes.md ✕ │            │
+│                         ├╯            ╰────────────┤
+│                         │ editor                   │
 ```
 
 - A file or session lives in one group: opening one another group holds
@@ -177,7 +179,7 @@ take a message (`previewMsg`, `onScreen`, drafts).
 - `ctrl+1`…`ctrl+9` focus group N, `ctrl+]` walks the groups, a click focuses
   the one under it; the wheel scrolls a group without moving the focus. A
   group without the keyboard draws its cursor unlit (`offMain`). Beside other
-  groups, one showing a session that waits or failed has the line under its tab
+  groups, one showing a session that waits or failed has the box of its tab
   in `error`, one that finished unseen in `attention` (`alert`, `groupBar`),
   pulsing until the group is focused; `session_highlight` `steady` keeps it
   still, `off` drops it.
@@ -189,13 +191,13 @@ take a message (`previewMsg`, `onScreen`, drafts).
   again.
 - Each worktree keeps its tree, ratios, tabs (sessions' too), the focused
   group and maximize in `state.json` (`editors`, `gridSpec`, `restoreGrid`).
-- A group's bar says at its right end what is in front (`mainRight`): a
+- A group says at the right end of its tabs what is in front (`mainRight`): a
   file's folder, a diff's folder, revision and count of changes, a page's
   summary, a session's state worth a word (exited, scrollback; `sessionHint`).
 
 ## Terminal panel
 
-Under the editor groups, under its own bar: a tab for each shell, then the
+Under the editor groups, under its own tabs: one for each shell, then the
 Problems with their count (`panel.go`, `termTabs`).
 
 | Tab      | Body                                        | Opened by                              |
@@ -286,9 +288,9 @@ Model.mouse
   modal open?       → modal.mouse
   status row        → statusMouse
   divider           → grabSash
-  the panel         → sideMouse     its top edge: the tabs
-  the bottom panel  → termMouse     its top edge: shells, Problems
-  a group           → groupMouse    its top edge: sessions, files
+  the panel         → sideMouse     its tabs
+  the bottom panel  → termMouse     its tabs: shells, Problems
+  a group           → groupMouse    its tabs: sessions, files
 ```
 
 - Hit tests reuse the renderer's geometry (`sideTabs`, `editorTabs`,

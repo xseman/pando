@@ -561,7 +561,7 @@ func TestSessionHighlight(t *testing.T) {
 	}
 
 	if len(tabBgs) != 4 || tabBgs["b"] == nil || tabBgs["d"] == nil || tabBgs["s1"] != nil || tabBgs["r"] != nil ||
-		!strings.Contains(m.paneLines(m.cur)[0], bgParams(tabBgs["b"])) {
+		!strings.Contains(m.paneLines(m.cur)[tabsAt], bgParams(tabBgs["b"])) {
 		t.Fatalf("tab tints = %v", tabBgs)
 	}
 
@@ -1571,7 +1571,7 @@ func TestTerminalPanel(t *testing.T) {
 
 	// Shut by default; ⌃` opens it under the editor and focuses it. Most
 	// terminals send NUL for ⌃`, which arrives as ctrl+space.
-	if m.termRows() != 0 || m.mainH() != m.panelH()-frameRows {
+	if m.termRows() != 0 || m.mainH() != m.panelH()-frameTop {
 		t.Fatal("the terminal starts shut")
 	}
 
@@ -1585,7 +1585,7 @@ func TestTerminalPanel(t *testing.T) {
 	m.focus = 0 // from a sidebar
 	press(m, "ctrl+`")
 
-	if m.termRows() == 0 || m.focus != onPanel || m.mainH() != m.panelH()-m.termRows()-frameRows {
+	if m.termRows() == 0 || m.focus != onPanel || m.mainH() != m.panelH()-m.termRows()-frameTop {
 		t.Fatalf("⌃` opens the panel under the editor: rows=%d focus=%d", m.termRows(), m.focus)
 	}
 
@@ -1596,8 +1596,9 @@ func TestTerminalPanel(t *testing.T) {
 	out := strings.Split(checkWidths(t, m), "\n")
 	b := m.termBox()
 
-	if top, under := out[b.y], ansi.Cut(out[b.y+1], b.x+1, b.x+b.w-1); !strings.Contains(top, " bash ▏ Problems ") || strings.Trim(under, "▔") != "" {
-		t.Fatalf("the panel's tabs are on its bar, a line under them: %q %q", top, under)
+	if top, tabs, under := out[b.y], out[b.y+1], out[b.y+2]; !strings.HasSuffix(top, strings.Repeat("─", b.w-1)+"┤") ||
+		!strings.Contains(tabs, " bash ✕   Problems ") || !strings.HasSuffix(under, strings.Repeat("─", b.w-1)+"┤") {
+		t.Fatalf("the panel's tabs are between two lines: %q %q %q", top, tabs, under)
 	}
 	// Terminal sessions stay out of the Agents view and the main strip.
 	if len(m.mainSessions()) != 1 || m.mainSessions()[0].ID == "t1" {
@@ -1605,7 +1606,7 @@ func TestTerminalPanel(t *testing.T) {
 	}
 
 	// A right click on the tabs offers another shell.
-	m.mouse(tea.MouseClickMsg{X: m.termBox().x + 30, Y: m.termBox().y, Button: tea.MouseRight})
+	m.mouse(tea.MouseClickMsg{X: m.termBox().x + 30, Y: m.termBox().y + tabsAt, Button: tea.MouseRight})
 
 	if m.modal == nil {
 		t.Fatal("a right click on the panel's tabs opens its menu")
@@ -2028,13 +2029,13 @@ func TestTerminalResize(t *testing.T) {
 	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
 	drainInputs(m)
 	press(m, "ctrl+j")
-	rows, y := m.termRows(), m.termBox().y-1
+	rows, y := m.termRows(), m.termBox().y
 	_, c := m.layout()
 	x := c.x + c.w - 8
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x, Y: y - 4, Button: tea.MouseLeft})
 
-	if m.termRows() != rows+4 || m.termBox().y-1 != y-4 {
+	if m.termRows() != rows+4 || m.termBox().y != y-4 {
 		t.Fatalf("dragged up 4: rows %d → %d", rows, m.termRows())
 	}
 
@@ -2292,7 +2293,7 @@ func TestProjectPicker(t *testing.T) {
 	lines := strings.Split(out, "\n")
 	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, dir+"/.") })
 
-	if !strings.Contains(lines[at+1], "│"+strings.Repeat("─", f.iw)+"│") {
+	if !strings.Contains(lines[at+1], "├"+strings.Repeat("─", f.iw)+"┤") {
 		t.Fatalf("a rule under the path:\n%s", out)
 	}
 
@@ -2662,7 +2663,7 @@ func TestSessionNameTips(t *testing.T) {
 		t.Fatalf("no tip on the cut tab:\n%s", out)
 	}
 
-	rest(m.stripX()+tabs[0].x+tabs[0].w-1, m.stripY())
+	rest(m.stripX()+tabs[0].x+tabs[0].w-2, m.stripY())
 
 	if !tip("Close (keeps running)") {
 		t.Fatal("the tab's ✕ says what it does")
@@ -2716,18 +2717,12 @@ func TestSideTabsNarrowest(t *testing.T) {
 
 		rc := m.sideRect()
 		open := m.sideTabs()[1]
-		top := m.sidebar(rc.w + 2)[0]
+		top := m.sidebar(rc.w + 2)[tabsAt]
 
-		if !open.active || strings.TrimSpace(open.name) != "Files" || strings.Contains(ansi.Strip(top), "…") ||
+		if !open.active || open.name != "Files" || strings.Contains(ansi.Strip(top), "…") ||
 			!strings.Contains(top, "\x1b[1mFiles") {
 			t.Fatalf("width %d: bar %q", rc.w, top)
 		}
-	}
-
-	m.setWidth(60)
-
-	if tabs := m.sideTabs(); tabs[0].w != widestView || tabs[1].w != widestView || tabs[2].w != widestView {
-		t.Fatalf("with room the tabs are as wide as each other: %+v", tabs)
 	}
 }
 
@@ -2865,7 +2860,7 @@ func TestSessionOverEditorTabs(t *testing.T) {
 	strip := topEdge(m)
 
 	for _, et := range m.editorTabs() {
-		want := strings.TrimSuffix(et.label(), " ") + et.mark
+		want := et.label() + ifElse(et.active, "✕ ", "  ")
 		if got := ansi.Cut(strip, firstTab+et.x, firstTab+et.x+et.w); got != want {
 			t.Fatalf("tab drawn at %d: %q, want %q", et.x, got, want)
 		}
@@ -2887,7 +2882,7 @@ func TestSessionOverEditorTabs(t *testing.T) {
 		t.Fatalf("shown: tab %+v", st)
 	}
 
-	clickTab(st, st.w-1)
+	clickTab(st, st.w-2)
 
 	if _, ok := tab("s1"); ok || m.sess != "" || !m.showsPreview() || m.session("s1") == nil {
 		t.Fatalf("✕: tab %v, session %q, file shown %v", ok, m.sess, m.showsPreview())
@@ -3257,7 +3252,7 @@ func TestSashHover(t *testing.T) {
 	}
 
 	for y, line := range strings.Split(m.View().Content, "\n")[:m.panelH()] {
-		if before, _, ok := strings.Cut(line, hover+"m│"); !ok || ansi.StringWidth(before+"m") != c.x-1 {
+		if before, _, ok := strings.Cut(line, hover+"m"); !ok || ansi.StringWidth(before+"m") != c.x-1 {
 			t.Fatalf("row %d: the lit divider is not in one column: %q", y, line)
 		}
 	}
@@ -3278,7 +3273,7 @@ func TestSashHover(t *testing.T) {
 	checkWidths(t, m)
 	press(m, "ctrl+j")
 
-	x, y = c.x+c.w/2+20, m.termBox().y-1 // the edge over the panel's tabs
+	x, y = c.x+c.w/2+20, m.termBox().y // the edge over the panel's tabs
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 	if m.sashAt != termSash {
@@ -3288,12 +3283,12 @@ func TestSashHover(t *testing.T) {
 	m.sashSince = time.Now().Add(-sashDelay)
 
 	lines := strings.Split(m.View().Content, "\n")
-	if edge, tabs, under := lines[y], lines[y+1], lines[y+2]; !strings.Contains(edge, hover+"m▁") || strings.Contains(tabs, hover) || strings.Contains(under, hover) {
+	if edge, tabs, under := lines[y], lines[y+1], lines[y+2]; !strings.Contains(edge, hover+"m─") || strings.Contains(tabs, hover) || strings.Contains(under, hover) {
 		t.Fatalf("the rested-on edge lights, the panel's tabs stay:\n%q\n%q\n%q", edge, tabs, under)
 	}
 
-	// The panel's tabs and the blank under them are not the sash.
-	for _, y := range []int{m.termBox().y, m.termBox().y + 1} {
+	// The panel's tabs and the line under them are not the sash.
+	for _, y := range []int{m.termBox().y + 1, m.termBox().y + 2} {
 		m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
 		if m.sashAt == termSash {
@@ -3302,7 +3297,7 @@ func TestSashHover(t *testing.T) {
 	}
 
 	// A key takes the divider from under the resting pointer: nothing lights.
-	for key, at := range map[string][2]int{"ctrl+shift+up": {x, m.termBox().y - 1}, "ctrl+b": {c.x, 5}} {
+	for key, at := range map[string][2]int{"ctrl+shift+up": {x, m.termBox().y}, "ctrl+b": {c.x, 5}} {
 		m.Update(tea.MouseMotionMsg{X: at[0], Y: at[1]})
 		m.sashSince = time.Now().Add(-sashDelay)
 

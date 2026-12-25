@@ -168,8 +168,9 @@ func TestScreenEventFetchesEveryGroup(t *testing.T) {
 	}
 }
 
-// TestGroupFrame: each group has a line under its bar and one between it and
-// the next, the focus color under the front tab of the one with the keyboard; a
+// TestGroupFrame: a line runs around the groups and between them, joined where
+// they meet, the box of the front tab of the one with the keyboard in the focus
+// color; a
 // click moves that color, the terminal panel takes it under them, and a group
 // drawn alone keeps it.
 func TestGroupFrame(t *testing.T) {
@@ -178,26 +179,26 @@ func TestGroupFrame(t *testing.T) {
 
 	ps := m.grid.leaves()
 	l, r := ps[0].boxIn(m.area()), ps[1].boxIn(m.area())
-	lit := func(b box) int { // the first column in the focus color under b's bar, -1 for none
-		line := strings.Split(m.View().Content, "\n")[b.y+1]
+	lit := func(b box) int { // the first column in the focus color over b's tabs, -1 for none
+		line := strings.Split(m.View().Content, "\n")[b.y+ifElse(b == m.termBox(), 2, 0)]
 
-		before, _, ok := strings.Cut(line, "\x1b["+fgParams(pal.focusBorder)+"m▔")
+		before, _, ok := strings.Cut(line, "\x1b["+fgParams(pal.focusBorder)+"m")
 		if x := ansi.StringWidth(before); ok && x >= b.x && x < b.x+b.w {
 			return x
 		}
 
 		return -1
 	}
-	glyphs := func(b box) string { // its last column on the bar, in the middle and at the end, then the line under the bar
+	glyphs := func(b box) string { // its last column over its tabs, under them, in the middle and below it
 		rows := strings.Split(ansi.Strip(m.View().Content), "\n")
 		cell := func(x, y int) string { return ansi.Cut(rows[y], x, x+1) }
-		right, bottom := b.x+b.w-1, b.y+b.h-1
+		right := b.x + b.w - 1
 
-		return cell(right, b.y) + cell(right, b.y+5) + cell(right, bottom) + cell(right-1, b.y+1)
+		return cell(right, b.y) + cell(right, b.y+2) + cell(right, b.y+5) + cell(right, b.y+b.h)
 	}
 
-	if a, b := glyphs(l), glyphs(r); a != "│││▔" || b != "   ▔" {
-		t.Fatalf("a line parts the groups, none at the screen's edge: left %q, right %q", a, b)
+	if a, b := glyphs(l), glyphs(r); a != "╷┼│┴" || b != " ╮│╯" {
+		t.Fatalf("one line around the groups and between them: left %q, right %q", a, b)
 	}
 
 	if a, b := lit(l), lit(r); a != -1 || b != r.x {
@@ -213,11 +214,11 @@ func TestGroupFrame(t *testing.T) {
 		t.Fatal("no panel opened")
 	}
 
-	if a, b, term := lit(l), lit(r), lit(m.termBox()); a != -1 || b != -1 || term != l.x {
+	if a, b, term := lit(l), lit(r), lit(m.termBox()); a != -1 || b != -1 || term != l.x+firstTab {
 		t.Fatalf("the panel's tab alone is lit: the groups' from %d and %d, the panel's from %d", a, b, term)
 	}
 
-	if last := strings.Split(ansi.Strip(m.View().Content), "\n")[m.termBox().y-1]; !strings.Contains(last, "▁▁▁") {
+	if last := strings.Split(ansi.Strip(m.View().Content), "\n")[m.termBox().y]; !strings.Contains(last, "─┴─") {
 		t.Fatalf("a line parts the groups from the panel: %q", last)
 	}
 
@@ -231,7 +232,7 @@ func TestGroupFrame(t *testing.T) {
 	fire(m, m.toggleMaxGroup())
 	checkWidths(t, m)
 
-	if got := glyphs(m.area()); got != "   ▔" || lit(m.area()) != l.x {
+	if got := glyphs(m.area()); got != " ╮│╯" || lit(m.area()) != l.x {
 		t.Fatalf("a group drawn alone takes the whole area: %q", got)
 	}
 }
@@ -609,9 +610,9 @@ func TestGroupAlert(t *testing.T) {
 
 	m.Update(sessionsMsg(ss))
 
-	alerts := func() bool { // the line under the left group's front tab
-		line := strings.Split(m.View().Content, "\n")[l.y+1]
-		before, _, ok := strings.Cut(line, "\x1b["+fgParams(pal.errc)+"m▔")
+	alerts := func() bool { // the box of the left group's front tab
+		line := strings.Split(m.View().Content, "\n")[l.y]
+		before, _, ok := strings.Cut(line, "\x1b["+fgParams(pal.errc)+"m╭")
 
 		return ok && ansi.StringWidth(before) == l.x
 	}

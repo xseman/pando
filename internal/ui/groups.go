@@ -215,7 +215,7 @@ func (m *Model) mainH() int { return m.inner().h }
 
 // stripX and stripY are where the active group's tabs start.
 func (m *Model) stripX() int { return m.boxOf(m.cur).x + firstTab }
-func (m *Model) stripY() int { return m.boxOf(m.cur).y }
+func (m *Model) stripY() int { return m.boxOf(m.cur).y + tabsAt }
 
 // stash keeps the active group's state in its pane.
 func (m *Model) stash() {
@@ -694,6 +694,15 @@ func (m *Model) toggleMaxGroup() tea.Cmd {
 	return tea.Batch(m.fetchScreen(), m.saveEditors())
 }
 
+// shownPanes are the groups on screen.
+func (m *Model) shownPanes() []*pane {
+	if m.tiled() {
+		return m.grid.leaves()
+	}
+
+	return []*pane{m.cur}
+}
+
 // paneAt is the group drawn at cell (x, y), nil off the grid.
 func (m *Model) paneAt(x, y int) *pane {
 	a := m.area()
@@ -707,7 +716,7 @@ func (m *Model) paneAt(x, y int) *pane {
 }
 
 // splitAt is the split whose sash is at cell (x, y), nil for none: the edges
-// that face each other across it, or the bottom edge over the lower group.
+// that face each other across it, or the top edge of the lower group.
 func (m *Model) splitAt(x, y int) *pane {
 	var at func(p *pane, b box) *pane
 
@@ -717,7 +726,7 @@ func (m *Model) splitAt(x, y int) *pane {
 		}
 
 		ba, bb := p.halves(b)
-		if p.row && (x == bb.x-1 || x == bb.x) || !p.row && y == bb.y-1 {
+		if p.row && (x == bb.x-1 || x == bb.x) || !p.row && y == bb.y {
 			return p
 		}
 
@@ -790,7 +799,7 @@ func (m *Model) gridDrop(x, y int, id string) (dst *pane, side int, t dropTarget
 	}
 
 	switch {
-	case y == b.y: // its tabs
+	case y < b.y+frameTop: // its tabs
 	case x < b.x+qw:
 		side, b.w = sideLeft, b.w/2
 	case x >= b.x+b.w-qw:
@@ -904,9 +913,7 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 // groupBar is how the group in Model draws, beside other groups with its
 // alert, gone on the pulse's off beat.
 func (m *Model) groupBar() panelBar {
-	b := m.boxOf(m.cur)
-
-	bar := panelBar{lit: m.focus == onMain, last: b.x+b.w >= m.w, above: b.y+b.h < m.panelH()}
+	bar := panelBar{lit: m.focus == onMain, boxed: true}
 	if c, pulse := m.alert(); c != nil && m.tiled() && (!pulse || m.blinkOn) {
 		bar.alert = c
 	}

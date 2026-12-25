@@ -372,7 +372,7 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 
 			switch {
 			case i == sp.sec && q == "": // a search shows no section
-				st = plate()
+				st = bold.Foreground(pal.selFg).Background(pal.selBg)
 			case r == sp.hr && sp.hx < settingsNavW:
 				st = plain.Background(pal.hoverBg)
 			}
@@ -399,7 +399,7 @@ func (sp *settingsPage) lines(m *Model, w, h int) []string {
 		sp.drawDrop(m, inner, iw, at-sp.top+settingsTopH)
 	}
 
-	f := frameOf(true)
+	f := frameOf()
 	side := renderText(f.st, frameSide)
 	out := []string{f.titled(m, w, "Settings", seg{})}
 
@@ -431,8 +431,14 @@ func (sp *settingsPage) field(w int) string {
 // row draws row r of the section w cells wide, the words of q lit in its
 // label: lit has the keyboard, hot the mouse.
 func (sp *settingsPage) row(m *Model, table []setting, r settingsRow, q string, lit, hot bool, w int) string {
-	if r.i < 0 || w < 2 {
-		return row(w, nil, []seg{sg("  "+r.group, dim)})
+	if r.group == "" && r.i < 0 || w < 2 {
+		return blank(w)
+	}
+
+	if r.i < 0 {
+		head := "  " + r.group + " "
+
+		return row(w, nil, []seg{sg(head, dim), sg(strings.Repeat(frameLine, max(w-strWidth(head)-2, 0)), fg(pal.panelBorder))})
 	}
 
 	var bg color.Color
@@ -471,7 +477,7 @@ func (sp *settingsPage) drawDrop(m *Model, inner []string, iw, y int) {
 	}
 
 	d.x = x
-	cur, f := d.s.get(m), frameOf(false)
+	cur, f := d.s.get(m), frameOf()
 	side := renderText(f.st, frameSide)
 	lines := []string{f.titled(m, dw, "", seg{})}
 

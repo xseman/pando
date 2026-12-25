@@ -46,7 +46,7 @@ func (m *Model) termTabs() []frameTab {
 	}
 
 	if len(tabs) == 0 {
-		tabs = append(tabs, frameTab{id: noShellTab, i: -1, icon: icon, name: "Terminal", mark: " ", active: onTerm})
+		tabs = append(tabs, frameTab{id: noShellTab, i: -1, icon: icon, name: "Terminal", active: onTerm})
 	}
 
 	name := "Problems"
@@ -54,7 +54,7 @@ func (m *Model) termTabs() []frameTab {
 		name += " " + strconv.Itoa(errs+warns)
 	}
 
-	return layTabsOut(append(tabs, frameTab{id: problemsTab, i: -1, name: name, mark: " ", active: !onTerm}), tabRoom(m.area().w))
+	return layTabsOut(append(tabs, frameTab{id: problemsTab, i: -1, name: name, active: !onTerm}), tabRoom(m.area().w))
 }
 
 // showPanel opens the panel on tab with the keyboard in it. Which shell the

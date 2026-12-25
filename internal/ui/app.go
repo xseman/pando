@@ -195,6 +195,7 @@ type Model struct {
 	tipDue    time.Time            // when the tipWakeMsg on its way comes, zero for none
 	tipSeen   time.Time            // when a tip was last drawn: moving on, the next one shows at once
 	tipOff    time.Time            // a key or a click puts the tip away until the pointer moves
+	wires     wires                // the lines between the panels of the frame being drawn
 	frame     *frame               // the layout while View draws, which asks for it row by row; nil otherwise
 	drawn     *tea.View            // the last frame View drew, which a still message gets again
 	drawnAt   time.Time            // when View drew it
@@ -793,8 +794,9 @@ func (m *Model) shown(v view) bool { return m.side == v && m.sideRect().w > 0 }
 
 func (m *Model) focused(v view) bool { return m.focus == onSide && m.shown(v) }
 
-// panelH is the rows over the status bar, the panels' frames included.
-func (m *Model) panelH() int { return max(m.h-1, 1) }
+// panelH is the panels' rows: the line under them all and the status bar are
+// below.
+func (m *Model) panelH() int { return max(m.h-2, 1) }
 
 // termOpen reports the Terminal showing in this workspace: each has its own.
 func (m *Model) termOpen() bool { return m.st.Terminals[m.ws].Open }
@@ -849,7 +851,7 @@ func (m *Model) bodyTop(v view) int {
 }
 
 // bodyH is view v's list height.
-func (m *Model) bodyH(v view) int { return max(m.panelH()-m.bodyTop(v)-1, 1) }
+func (m *Model) bodyH(v view) int { return max(m.panelH()-m.bodyTop(v), 1) }
 
 // query is view v's active Ctrl+F filter text.
 func (m *Model) query(v view) string {
@@ -2649,7 +2651,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	if mo.Y < 0 || mo.Y >= m.h {
+	if mo.Y < 0 || mo.Y >= m.panelH() { // the line over the status bar too
 		return nil
 	}
 
@@ -2698,7 +2700,7 @@ func (m *Model) termMouse(msg tea.MouseMsg, click bool) tea.Cmd {
 		m.scm.input.Blur()
 	}
 
-	if mo.Y == b.y {
+	if mo.Y < b.y+frameTop-1 {
 		x := mo.X - b.x - firstTab
 		m.setOver(m.termTabs(), x)
 
@@ -2739,7 +2741,7 @@ func (m *Model) groupMouse(msg tea.MouseMsg, click bool) tea.Cmd {
 
 		default: // hovering another group lights its tab, not the active one's
 			m.within(p, func() {
-				if mo.Y == m.stripY() {
+				if mo.Y <= m.stripY() {
 					m.setOver(m.editorTabs(), mo.X-m.stripX())
 				}
 			})
@@ -2753,7 +2755,7 @@ func (m *Model) groupMouse(msg tea.MouseMsg, click bool) tea.Cmd {
 		m.scm.input.Blur()
 	}
 
-	if mo.Y == m.stripY() {
+	if mo.Y <= m.stripY() {
 		x := mo.X - m.stripX()
 		m.setOver(m.editorTabs(), x)
 
@@ -2820,7 +2822,7 @@ func (m *Model) sideMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 
 	x, y := mo.X-rc.x, mo.Y
-	if y == 0 {
+	if y <= tabsAt {
 		tabs := m.sideTabs()
 		m.setOver(tabs, x+1-firstTab)
 
@@ -2831,7 +2833,7 @@ func (m *Model) sideMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	if x < 0 || x >= rc.w || y < frameTop || mo.Y >= m.panelH()-1 { // the frame and its air
+	if x < 0 || x >= rc.w || y < frameTop { // the frame and its air
 		return nil
 	}
 
@@ -3135,7 +3137,7 @@ const sashDelay = 300 * time.Millisecond
 type sashMsg struct{}
 
 // sashUnder is the sash at screen cell (x, y): the edges that face each other
-// across two panels side by side, or the bottom edge over a panel's tabs.
+// across two panels side by side, or the top edge over a panel's tabs.
 func (m *Model) sashUnder(x, y int) sash {
 	side, c := m.layout()
 
@@ -3146,7 +3148,7 @@ func (m *Model) sashUnder(x, y int) sash {
 		return sideSash
 	case x < side.w:
 		return sash{}
-	case m.termRows() > 0 && y == m.areaH()-1:
+	case m.termRows() > 0 && y == m.areaH() && y > 0:
 		return termSash
 	}
 
@@ -3234,9 +3236,9 @@ func (m *Model) sidebar(w int) []string {
 		rows = append(rows, m.ag.lines(m, in, h)...)
 	}
 
-	b := panelBar{lit: m.focus == onSide, last: w >= m.w}
+	b := panelBar{lit: m.focus == onSide}
 
-	return b.rows(m, w, m.panelH(), m.sideTabs(), seg{}, 0, rows)
+	return b.rows(m, box{0, 0, w, m.panelH()}, m.sideTabs(), seg{}, 0, rows)
 }
 
 // dropBox paints where a dragged tab would land: an empty frame with what
@@ -3294,7 +3296,7 @@ func (m *Model) wcSafeLines(lines []string) []string {
 // (baseKey).
 type base struct {
 	key   baseKey
-	lines []string // the panels' rows, then the status bar
+	lines []string // the panels' rows, the line under them, the status bar
 	drop  *dropTarget
 	boxed []string // lines with drop's box over them, drawn once for it
 }
@@ -3332,10 +3334,14 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 		soften = func(s string) string { return s }
 	}
 
-	lines := append(make([]string, 0, m.panelH()+1), m.mainLines(c.w)...)
+	m.wireMain()
+
+	lines := append(make([]string, 0, m.panelH()+2), m.mainLines()...)
 	for i, l := range lines { // a panel's piece on its own: what a session under a modal moves, the rest stays
 		lines[i] = soften(l)
 	}
+
+	m.wireSide()
 
 	if side.w > 0 {
 		left := m.sidebar(side.w)
@@ -3356,7 +3362,7 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 
 	status, _ := m.statusLine(m.w)
 
-	return append(lines, soften(status))
+	return append(lines, soften(renderText(fg(pal.panelBorder), m.wires.text(0, m.w, m.panelH()))), soften(status))
 }
 
 // projectPicker is the status bar's project switcher: every project, the one
@@ -3426,17 +3432,17 @@ func (m *Model) pvH() int { return max(m.mainH()-m.hbarH(), 1) }
 // 1 while a line runs past the right edge.
 func (m *Model) hbarH() int { return b2i(m.pv.hbar(m, m.pvW()).on()) }
 
-// mainLines is the main area, w cells wide: the editor groups, then the
+// mainLines is the main area: the editor groups, then the
 // terminal under them.
-func (m *Model) mainLines(w int) []string {
+func (m *Model) mainLines() []string {
 	n := m.termRows()
 	if n == m.panelH() { // maximized
-		return m.termPanelLines(w, n)
+		return m.termPanelLines()
 	}
 
 	out := m.areaLines()
 	if n > 0 {
-		out = append(out, m.termPanelLines(w, n)...)
+		out = append(out, m.termPanelLines()...)
 	}
 
 	return out
@@ -3468,10 +3474,10 @@ func (m *Model) editorLines() []string {
 	}
 
 	bar := m.groupBar()
-	out := bar.rows(m, b.w, b.h, m.editorTabs(), right, in.x-b.x-1, rows)
+	out := bar.rows(m, b, m.editorTabs(), right, in.x-b.x-1, rows)
 
-	if m.focus != offMain { // a tab drags in its own group
-		out[0] = m.stripMark(out[0], stripEditor)
+	if m.focus != offMain && len(out) > tabsAt { // a tab drags in its own group
+		out[tabsAt] = m.stripMark(out[tabsAt], stripEditor)
 	}
 
 	return out

@@ -286,7 +286,7 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("no default block:\n%s", v)
 	}
 
-	const corner = "╭  claude profile"
+	const corner = "╭─ claude profile"
 
 	top := lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, corner) })]
 	left := cell(top, corner)

@@ -198,8 +198,8 @@ func TestSplitDiffSelection(t *testing.T) {
 		t.Fatal("the selected rows are tinted")
 	}
 
-	if !strings.Contains(out[m.panelH()], "m stage") {
-		t.Fatalf("footer = %q", out[m.panelH()-1])
+	if !strings.Contains(out[m.h-1], "m stage") {
+		t.Fatalf("footer = %q", out[m.h-1])
 	}
 
 	if !slices.ContainsFunc(m.pv.items(m), func(it item) bool { return it.label == "Stage Selected Ranges" }) {

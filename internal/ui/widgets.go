@@ -559,7 +559,7 @@ func (m *Model) hoverBox(lines []string) (box []string, x, y int) {
 		iw = max(iw, ansi.StringWidth(l)+2)
 	}
 
-	f := frameOf(false)
+	f := frameOf()
 	side := renderText(f.st, frameSide)
 	box = append(box, f.titled(m, iw+2, "", seg{}))
 
@@ -2282,7 +2282,7 @@ func (md *modal) keysHint() string {
 func (md *modal) titleTabs(w int) []frameTab {
 	tabs := make([]frameTab, len(md.tabs))
 	for i, t := range md.tabs {
-		tabs[i] = frameTab{i: i, name: t, mark: " ", active: i == md.tab}
+		tabs[i] = frameTab{i: i, name: t, active: i == md.tab}
 	}
 
 	return layTabsOut(tabs, w-2*boxTab)
@@ -2517,7 +2517,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 	}
 
 	mid := md.x < 0
-	f := frameOf(mid)
+	f := frameOf()
 	side := renderText(f.st, frameSide)
 	lines := make([]string, 0, h)
 
@@ -2546,9 +2546,8 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 		lines = append(lines, side+" "+fit(md.caret[1], iw-1)+side)
 	}
 
-	rule := renderText(fg(pal.indentGuide), strings.Repeat("─", iw))
 	if mid && md.filter {
-		lines = append(lines, side+rule+side)
+		lines = append(lines, f.rule(w))
 	}
 
 	md.rowsDrawn.frame()
@@ -2609,7 +2608,7 @@ func (md *modal) lines(m *Model) ([]string, int, int) {
 			detail = md.disp[md.l.sel].detail
 		}
 
-		lines = append(lines, side+rule+side, side+fit(dim.Render(" "+detail), iw)+side)
+		lines = append(lines, f.rule(w), side+fit(dim.Render(" "+detail), iw)+side)
 	}
 
 	if mid {
@@ -2919,7 +2918,7 @@ func (md *modal) itemRowSegs(it *item, sel bool, rw int) string {
 // the focused one in the button color: what ⏎ runs.
 func (md *modal) dialogView(iw int) string {
 	msg, hints, hintH := md.dialogBody(iw)
-	f := frameOf(md.x < 0)
+	f := frameOf()
 	side := renderText(f.st, frameSide)
 	lines := []string{renderText(f.st, "╭"+strings.Repeat(frameLine, iw)+"╮")}
 

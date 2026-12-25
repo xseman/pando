@@ -803,7 +803,12 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 	case rowMsg:
 		return s.messageRow(m, r.root, r.line, w)
 	case rowGap:
+		if i > 0 && s.rows[i-1].kind == rowMsg { // a line under the message, as one closes the tabs
+			return renderText(fg(pal.panelBorder), strings.Repeat(frameLine, w))
+		}
+
 		return blank(w)
+
 	case rowNote:
 		return row(w, nil, []seg{sg(" No changes", dim)})
 	}

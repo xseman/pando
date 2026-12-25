@@ -49,7 +49,7 @@ func TestQuickOpenTabs(t *testing.T) {
 		t.Fatalf("ctrl+p: %+v", m.modal)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "╭  All   Files   Sessions   Text   Actions  ──") {
+	if out := checkWidths(t, m); !strings.Contains(out, "╭─ All   Files   Sessions   Text   Actions ──") {
 		t.Fatalf("tabs in the title row:\n%s", out)
 	}
 
@@ -86,7 +86,7 @@ func TestQuickOpenTabs(t *testing.T) {
 
 	m.Update(tea.WindowSizeMsg{Width: 36, Height: 20})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "╭  Files   Sessions   Text  ─") {
+	if out := checkWidths(t, m); !strings.Contains(out, "╭─ Files   Sessions   Text ─") {
 		t.Fatalf("a narrow box keeps the tab in front and what fits after it:\n%s", out)
 	}
 }

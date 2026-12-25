@@ -259,7 +259,7 @@ func (f *dirForm) size() (w, h, placed int) { return 72, dirListH + 7, dirListH 
 
 func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.iw = w - 2
-	edge := frameOf(true)
+	edge := frameOf()
 	side := renderText(edge.st, frameSide)
 	empty := side + blank(f.iw) + side
 	out := []string{edge.titled(m, w, f.title, seg{}), empty}
@@ -267,7 +267,7 @@ func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.in.SetWidth(f.iw - 2)
 	f.in.SetStyles(boxStyles(f.in.Styles()))
 	out = append(out, side+fit(" "+realCaret(f.in.View()), f.iw)+side,
-		side+renderText(fg(pal.indentGuide), strings.Repeat("─", f.iw))+side)
+		edge.rule(w))
 
 	lw := f.iw - dirPlacesW - 2
 	f.top = max(min(f.top, f.sel), f.sel-dirListH+1)

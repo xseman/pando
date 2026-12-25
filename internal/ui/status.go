@@ -113,7 +113,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 
 	m.segBuf = segs
 
-	return row(w, pal.barBg, segs), zones
+	return row(w, nil, segs), zones
 }
 
 // statusLeft is where the work is: the instance when it is a named one, the

@@ -289,8 +289,8 @@ func TestDragSessionTab(t *testing.T) {
 	}
 }
 
-// TestCloseHovers shows a shell's ✕ while the pointer is on its tab, and
-// raises it on the one cell where a click closes it.
+// TestCloseHovers shows the ✕ of the shell in front, and raises it on the one
+// cell where a click closes it.
 func TestCloseHovers(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -300,52 +300,52 @@ func TestCloseHovers(t *testing.T) {
 	m.st.TermH = 8
 	m.setTermOpen(true)
 
-	edge := func() string { return ansi.Strip(m.termPanelLines(m.termBox().w, m.termRows())[0]) }
+	edge := func() string { return ansi.Strip(m.termPanelLines()[tabsAt]) }
 	tab := m.termTabs()[0]
-	x0, y := m.termBox().x+firstTab+tab.x, m.termBox().y
+	x0, y := m.termBox().x+firstTab+tab.x, m.termBox().y+tabsAt
 
-	if tab.id != "p1" || strings.Contains(edge(), "✕") {
-		t.Fatalf("a shell's tab shows no ✕ by itself: %+v, %q", tab, edge())
+	if tab.id != "p1" {
+		t.Fatalf("the shell's tab: %+v", tab)
 	}
 
 	for k := range tab.w + 1 {
 		m.Update(tea.MouseMotionMsg{X: x0 + k, Y: y})
 
-		over, onMark := k < tab.w, k == tab.w-1
-		if got := strings.Contains(edge(), "✕"); got != over || (m.overX == "p1") != onMark {
-			t.Fatalf("column %d of a tab %d wide: ✕ %v, raised %v", k, tab.w, got, m.overX == "p1")
+		onMark := k == tab.w-2
+		if !strings.Contains(edge(), "✕") || (m.overX == "p1") != onMark {
+			t.Fatalf("column %d of a tab %d wide: raised %v in %q", k, tab.w, m.overX == "p1", edge())
 		}
 	}
 
 	b := panelBar{}
 	hot, cold := b.segs(&tab, true, true), b.segs(&tab, true, false)
 
-	if got := hot[len(hot)-1].st.GetBackground(); got != keycapHot().GetBackground() || cold[len(cold)-1].st.GetBackground() == got {
+	if got := hot[len(hot)-2].st.GetBackground(); got != keycapHot().GetBackground() || cold[len(cold)-2].st.GetBackground() == got {
 		t.Fatalf("the ✕ under the mouse is not raised: %+v", hot)
 	}
 
-	click(m, x0+tab.w-1, y, tea.MouseLeft)
+	click(m, x0+tab.w-2, y, tea.MouseLeft)
 
 	if m.modal == nil {
 		t.Fatal("a click on the ✕ asks to kill the shell")
 	}
 }
 
-// TestCloseOnHover: a file's tab shows its ✕ only while the pointer is on it,
-// and a click there closes that tab.
+// TestCloseOnHover: a file's tab behind shows its ✕ only while the pointer is
+// on it, and a click there closes that tab.
 func TestCloseOnHover(t *testing.T) {
 	m := groupsModel(t) // .env in front
 	tab := m.editorTabs()[0]
 
-	if edge := topEdge(m); strings.Contains(edge, "✕") {
-		t.Fatalf("a tab shows its ✕ while the pointer is elsewhere: %q", edge)
+	if edge := topEdge(m); strings.Contains(edge, "README.md ✕") {
+		t.Fatalf("a tab behind shows its ✕ while the pointer is elsewhere: %q", edge)
 	}
 
-	x, y := m.stripX()+tab.x+tab.w-1, m.stripY()
+	x, y := m.stripX()+tab.x+tab.w-2, m.stripY()
 	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 
-	if edge := topEdge(m); !strings.Contains(edge, "README.md✕") || strings.Count(edge, "✕") != 1 || m.overX == "" {
-		t.Fatalf("hovered, README.md alone shows its ✕: %q", edge)
+	if edge := topEdge(m); !strings.Contains(edge, "README.md ✕") || strings.Count(edge, "✕") != 2 || m.overX == "" {
+		t.Fatalf("hovered, README.md shows its ✕ too: %q", edge)
 	}
 
 	click(m, x, y, tea.MouseLeft)
@@ -379,7 +379,7 @@ func TestSessionTabGlyphColor(t *testing.T) {
 		t.Fatalf("glyph %q in %v", g, c)
 	}
 
-	edge := func() string { return m.paneLines(m.cur)[0] }
+	edge := func() string { return m.paneLines(m.cur)[tabsAt] }
 
 	m.focus = onMain
 
@@ -473,19 +473,19 @@ func TestTerminalFrame(t *testing.T) {
 	m.focus = onPanel
 
 	w := m.termBox().w
-	lines := m.termPanelLines(w, m.termRows())
-	tabs := "  bash ▏ Problems "
+	lines := m.termPanelLines()
+	tabs := "  bash ✕   Problems "
 
-	if got, want := ansi.Strip(lines[0]), tabs+blank(w-ansi.StringWidth(tabs)); got != want {
-		t.Fatalf("the bar: %q", got)
+	if got, want := ansi.Strip(lines[1]), tabs+blank(w-ansi.StringWidth(tabs)-1)+"│"; got != want {
+		t.Fatalf("the tabs: %q", got)
 	}
 
-	if got, want := ansi.Strip(lines[1]), strings.Repeat("▔", w); got != want {
+	if got, want := ansi.Strip(lines[2]), strings.Repeat("─", w-1)+"┤"; got != want {
 		t.Fatalf("the line under it: %q", got)
 	}
 
-	if h := m.panelInner().h; len(lines) != m.termRows() || h != m.termRows()-frameRows {
-		t.Fatalf("the screen is under the bar: %d of %d rows", h, m.termRows())
+	if h := m.panelInner().h; len(lines) != m.termRows() || h != m.termRows()-frameTop {
+		t.Fatalf("the screen is under the tabs: %d of %d rows", h, m.termRows())
 	}
 
 	checkWidths(t, m)
@@ -493,7 +493,7 @@ func TestTerminalFrame(t *testing.T) {
 	pick := func(label string) {
 		t.Helper()
 
-		click(m, m.termBox().x+firstTab+1, m.termBox().y, tea.MouseRight)
+		click(m, m.termBox().x+firstTab+1, m.termBox().y+tabsAt, tea.MouseRight)
 
 		if m.modal == nil {
 			t.Fatal("a right click on the tabs opens no menu")
@@ -627,5 +627,31 @@ func TestNewTabMenu(t *testing.T) {
 
 	if m.modal == nil || slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Open Session…" }) {
 		t.Fatalf("a space without sessions offers them: %+v", m.modal)
+	}
+}
+
+// TestPanelOverSession: on a narrow screen the panel's frame covers the main
+// area's, the box of the tab in front under it too.
+func TestPanelOverSession(t *testing.T) {
+	m := testModelSized(t, 70, 20)
+	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
+	m.focus = onMain
+	press(m, "alt+e")
+
+	lines := strings.Split(checkWidths(t, m), "\n")
+	side, c := m.layout()
+
+	if c.x != 0 || side.w == 0 {
+		t.Fatalf("the panel lies over the main area: side %+v, main %+v", side, c)
+	}
+
+	for y, want := range map[int]string{
+		0:            "╭" + strings.Repeat("─", side.w-2) + "╮",
+		frameTop - 1: "├" + strings.Repeat("─", side.w-2) + "┤",
+		m.panelH():   "╰" + strings.Repeat("─", side.w-2) + "┴",
+	} {
+		if got := ansi.Cut(lines[y], 0, side.w); got != want {
+			t.Fatalf("row %d: %q, want %q", y, got, want)
+		}
 	}
 }

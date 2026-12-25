@@ -159,9 +159,9 @@ sel_bg = "8"           # an ANSI color number
 `vscode-dark` is VS Code's Dark 2026; `vscode-light` is Simple Light
 (github.com/xseman/simple-light), its Zed theme's code colors, its VS Code
 theme's for the rest; git states take ttt's default-light colors, diffs and
-the cursor's line pando's own. Its chrome is pando's: ink marks focus, a soft
-blue the selected row, and idle sessions are grey; the bars of tabs and the
-bottom row share a tint just off the page's white, `#f5f6f8`.
+the cursor's line pando's own. Its chrome is pando's: ink marks focus, a light
+grey the selected row, and idle sessions are grey; everything stands on the
+terminal's own background.
 
 Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 
@@ -175,8 +175,8 @@ Overrides survive a theme switch; invalid ones are skipped. Keys (`colorKeys`):
 - merge: `merge_current_head_bg` `merge_current_bg` `merge_incoming_head_bg` `merge_incoming_bg` `merge_common_head_bg` `merge_common_bg`
 - status: `ok` `warn` `error` `attention`
 - sessions: `blocked_bg` `limit_bg` `done_bg` `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`
-- lines: `panel_border` (between panels and under their tabs), `focus_border` `focus_fg` (under the tab in front of the panel with the keyboard; the frame of a box that takes the keys, its title filled with it, and that title's text), `box_border` (the frame of a menu or a tip)
-- chrome: `bar_bg` (the bars of tabs and the bottom row) `bar_active_bg` (the title of a box that takes no keys) `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track`
+- lines: `panel_border` (around the panels), `focus_border` (around the tab in front of the panel with the keyboard), `box_border` (the frame of a dialog, a menu or a tip)
+- chrome: `scrollbar_slider` `scrollbar_slider_hover` `scrollbar_slider_active` `scrollbar_track`
 - Markdown: `md_code` `md_code_bg`
 
 ## state.json
