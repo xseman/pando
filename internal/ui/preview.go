@@ -1302,9 +1302,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 		}
 
 		if cp.kind == pvDiff && raw == noChanges && cp.entry.Letter != 'U' && cp.entry.Letter != '!' {
-			e := cp.entry
-			e.Staged = !e.Staged
-
+			e := otherSide(cp.entry)
 			if out, oerr := git.Diff(cp.root, e, full); oerr == nil && out != "" {
 				raw, msg.flipped = out, true
 			}
@@ -1536,6 +1534,16 @@ func render(kind, path, raw string, dark bool) (styled, plainLines []string, met
 	return styled, plainLines, nil, len(strconv.Itoa(len(plainLines)))
 }
 
+// otherSide is e in the index for one in the working tree, and back: there a
+// rename is over, its path is the file's own.
+func otherSide(e git.Entry) git.Entry {
+	if e.Staged = !e.Staged; !e.Staged {
+		e.Orig = ""
+	}
+
+	return e
+}
+
 func (p *preview) onLoad(m *Model, msg previewMsg) {
 	if msg.key != p.id() {
 		return
@@ -1551,12 +1559,12 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		for _, l := range [][]preview{m.editors, m.nav} {
 			for i := range l {
 				if l[i].id() == p.id() {
-					l[i].entry.Staged = !l[i].entry.Staged
+					l[i].entry = otherSide(l[i].entry)
 				}
 			}
 		}
 
-		p.entry.Staged = !p.entry.Staged
+		p.entry = otherSide(p.entry)
 	}
 
 	if msg.err != nil && p.kind == pvFile && p.dirty() { // the file is gone or cannot be read: the unsaved text is what is left
@@ -4746,14 +4754,15 @@ func (p *preview) changedRows(m *Model) []int {
 }
 
 // lineOps are what the changes on row n can do: nothing in a commit, an
-// untracked or unmerged file, and in Current changes a renamed one, whose
-// lines are of two files.
+// untracked or unmerged file, one that changed its type, a symlink's for a
+// file's, or one renamed in the working tree alone, whose old lines are
+// staged under another path.
 func (p *preview) lineOps(n int) []git.LineOp {
 	e := p.entry
 
 	if p.kind == pvAll {
 		i := p.fileAt(n)
-		if i < 0 || strings.ContainsRune("\x00RC", rune(p.files[i].entry.Letter)) {
+		if i < 0 || p.files[i].entry.Letter == 0 {
 			return nil
 		}
 
@@ -4763,7 +4772,7 @@ func (p *preview) lineOps(n int) []git.LineOp {
 	}
 
 	switch {
-	case p.meta == nil, e.Letter == 'U', e.Letter == '!':
+	case p.meta == nil, e.Letter == 'U', e.Letter == '!', e.Letter == 'T', e.Orig != "" && !e.Staged:
 		return nil
 	case e.Staged:
 		return []git.LineOp{git.UnstageLines}

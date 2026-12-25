@@ -630,6 +630,55 @@ func TestAllChangesLinesRefused(t *testing.T) {
 	refused(git.StageLines, "changed meanwhile")
 }
 
+// TestUnstageLinesOfRename: a renamed file's diff is against the path it had,
+// in a tab of its own and in Current changes, and unstaging a line of it
+// keeps the rest staged. Committed, the tab follows its later changes.
+func TestUnstageLinesOfRename(t *testing.T) {
+	m := commitModel(t)
+	mustWrite(t, filepath.Join(m.ws, "old.txt"), numbered(20))
+	mustGit(t, m.ws, "add", ".")
+	mustGit(t, m.ws, "commit", "-qm", "old")
+	mustGit(t, m.ws, "mv", "old.txt", "new.txt")
+	mustWrite(t, filepath.Join(m.ws, "new.txt"), numbered(20, 2, 10))
+	mustGit(t, m.ws, "add", ".")
+	mustWrite(t, filepath.Join(m.ws, "new.txt"), numbered(20, 2, 10, 18))
+	seeGit(m)
+
+	p := &m.pv
+	unstage := func(line, want string) {
+		t.Helper()
+
+		row := slices.IndexFunc(p.plain, func(l []rune) bool { return string(l) == line })
+		if row < 0 || p.meta[row].kind != 'a' {
+			t.Fatalf("%q is not added on row %d of %d", line, row, len(p.meta))
+		}
+
+		p.setLine(m, row)
+		press(m, "m")
+		fire(m, menuItem(t, m, "Unstage Selected Ranges").run(m))
+		seeGit(m)
+
+		if got := index(t, m, "new.txt"); got != want {
+			t.Fatalf("%q, staged:\n%s", m.msg, got)
+		}
+	}
+
+	fire(m, m.enterPreview(m.openDiff(m.ws, m.scm.status[m.ws].Staged[0], true)))
+	unstage("line 2 changed", numbered(20, 10))
+
+	fire(m, m.openAll(m.ws))
+	p.foldFile(m, p.files[0].row) // its unstaged side
+	unstage("line 10 changed", numbered(20))
+
+	fire(m, m.enterPreview(m.openDiff(m.ws, m.scm.status[m.ws].Staged[0], true)))
+	mustGit(t, m.ws, "commit", "-qm", "rename")
+	seeGit(m)
+
+	if p.entry.Staged || p.entry.Orig != "" || !strings.Contains(p.raw, "+line 18 changed") || strings.Contains(p.raw, "old.txt") {
+		t.Fatalf("the tab after the commit: %+v\n%s", p.entry, p.raw)
+	}
+}
+
 // TestAllChangesOpenFile: O opens the file the cursor is in, on its line.
 func TestAllChangesOpenFile(t *testing.T) {
 	m := allModel(t)

@@ -246,9 +246,11 @@ inline                                side by side (diff_view = "split")
   ending at column 0 drops that line; none means the change under the
   cursor, its deletion with its additions, as VS Code's; side by side, whose
   cursor is a row, the cursor's row), then
-  `git.ApplyLines` ([05-git.md](05-git.md)). In _Current changes_ the file
+  `git.ApplyLines` ([05-git.md](05-git.md)). A renamed file's diff is against
+  the path it had, and its lines unstage as any; a file that became a symlink
+  has no such actions. In _Current changes_ the file
   under the cursor says what its lines can do (`lineOps`); a selection over
-  two files, a renamed file's and an action of the other side are refused
+  two files and an action of the other side are refused
   (`pickLines`), and a revert does what its question was asked about.
 - `H` in a diff or a revision, and _Show File History_ anywhere, lists the
   file's revisions on the one shown (`pickRev`). Each is a `rev` diff, entry 0

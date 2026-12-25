@@ -672,6 +672,33 @@ func TestRevertLinesOfSymlink(t *testing.T) {
 	}
 }
 
+// TestApplyLinesRename unstages a line of a renamed file: it stays renamed,
+// the rest of its lines staged. By its new path alone git has it all added.
+func TestApplyLinesRename(t *testing.T) {
+	root := repo(t)
+	mustWrite(t, filepath.Join(root, "old.txt"), "1\n2\n3\n4\n5\n6\n7\n8\n")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-qm", "old")
+	mustGit(t, root, "mv", "old.txt", "new.txt")
+	mustWrite(t, filepath.Join(root, "new.txt"), "1\nTWO\n3\n4\n5\n6\nSEVEN\n8\n")
+	mustGit(t, root, "add", ".")
+
+	st, err := Stat(root)
+	must(t, "status", err)
+
+	e := st.Staged[0]
+	if out, _ := Diff(root, e, false); !strings.Contains(out, "rename from old.txt") || strings.Count(out, "\n+") != 3 {
+		t.Fatalf("the rename's diff:\n%s", out)
+	}
+
+	seven := map[int]bool{7: true}
+	must(t, "unstage line 7", ApplyLines(root, e, UnstageLines, seven, seven))
+
+	if got, _ := Run(root, "status", "--porcelain"); got != "RM old.txt -> new.txt\n" || stagedAs(t, root, "new.txt") != "100644 1\nTWO\n3\n4\n5\n6\n7\n8\n" {
+		t.Fatalf("status %q, staged %q", got, stagedAs(t, root, "new.txt"))
+	}
+}
+
 func TestRevisions(t *testing.T) {
 	root := repo(t)
 

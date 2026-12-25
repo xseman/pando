@@ -148,6 +148,16 @@ func failedHook(trace []byte) (hook string, code int) {
 // the brackets of app/[id]/page.tsx as a glob, and take app/i/page.tsx too.
 func literal(path string) string { return ":(literal)" + path }
 
+// pathspecs are e's path and, for a rename, the path it had: by its new one
+// alone git takes the file for a new one.
+func pathspecs(e Entry) []string {
+	if e.Orig == "" {
+		return []string{literal(e.Path)}
+	}
+
+	return []string{literal(e.Path), literal(e.Orig)}
+}
+
 // timeout bounds one git invocation.
 const timeout = 60 * time.Second
 
@@ -545,24 +555,14 @@ func Discover(dir string) []string {
 
 // Stage runs `git add -A` on e, and on its rename source when it has one.
 func Stage(root string, e Entry) error {
-	args := []string{"add", "-A", "--", literal(e.Path)}
-	if e.Orig != "" {
-		args = append(args, literal(e.Orig))
-	}
-
-	_, err := Run(root, args...)
-
+	_, err := Run(root, append([]string{"add", "-A", "--"}, pathspecs(e)...)...)
 	return err
 }
 
 // Unstage runs `git reset` on e, or `git rm --cached` while the repository
 // has no commit to reset to.
 func Unstage(root string, e Entry) error {
-	args := []string{"reset", "-q", "--", literal(e.Path)}
-	if e.Orig != "" {
-		args = append(args, literal(e.Orig))
-	}
-
+	args := append([]string{"reset", "-q", "--"}, pathspecs(e)...)
 	if !hasHead(root) {
 		args = []string{"rm", "--cached", "-q", "-r", "--", literal(e.Path)}
 	}
@@ -688,22 +688,20 @@ const (
 	RevertLines                // working tree changes back to the index
 )
 
+// errDiffMoved stops lines picked in a diff that is not of the staged text.
+var errDiffMoved = errors.New("the diff is not of the staged text: stage or discard the whole file")
+
 // ApplyLines stages, unstages or reverts the selected changes of e's diff:
 // deletions by old line number, additions by new line number. Like VS Code
 // it rebuilds the whole target file from a full-context diff instead of
 // editing patches, so there are no hunk offsets to get wrong.
 func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error {
-	args := []string{"diff", "--no-ext-diff", "--no-color", fullContext}
-	if op == UnstageLines {
-		args = append(args, "--cached")
-	}
-
-	diff, err := Run(root, append(args, "--", literal(e.Path))...)
+	patch, err := Diff(root, e, true)
 	if err != nil {
 		return err
 	}
 
-	content, err := pickLines(diff, dels, adds, op == StageLines)
+	content, err := pickLines(patch, dels, adds, op == StageLines)
 	if err != nil {
 		return fmt.Errorf("%s: %w", e.Path, err)
 	}
@@ -723,7 +721,7 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 	}
 	// ponytail: written as git sees it, without smudge filters (CRLF, LFS).
 	path, mode := filepath.Join(root, e.Path), os.FileMode(0o644)
-	link := strings.Contains(diff, "\ndeleted file mode 120000\n")
+	link := strings.Contains(patch, "\ndeleted file mode 120000\n")
 
 	if st, err := os.Lstat(path); err == nil {
 		mode, link = st.Mode().Perm(), st.Mode()&os.ModeSymlink != 0
@@ -1280,23 +1278,29 @@ func Remotes(root string) ([]Remote, error) {
 	return rs, nil
 }
 
-// Diff returns the patch for one entry (untracked files diff against
-// /dev/null); full diffs the whole file.
+// Diff returns the patch for one entry: an untracked file's against
+// /dev/null, a renamed one's against the path it had, one in conflict against
+// our side; full diffs the whole file.
 func Diff(root string, e Entry, full bool) (string, error) {
-	switch {
-	case e.Letter == 'U':
+	if e.Letter == 'U' {
 		out, err := Run(root, "diff", "--no-index", "--", "/dev/null", e.Path)
 		return out, noIndex(err)
-
-	case e.Letter == '!':
-		// The working tree against our side (stage 2): a plain two-way diff
-		// where `git diff` alone would print a combined one.
-		return Run(root, withContext(full, "diff", "--ours", "--", literal(e.Path))...)
-	case e.Staged:
-		return Run(root, withContext(full, "diff", "--cached", "--", literal(e.Path))...)
-	default:
-		return Run(root, withContext(full, "diff", "--", literal(e.Path))...)
 	}
+
+	return diff(root, e.Staged, full, pathspecs(e)...)
+}
+
+// diff is `git diff` of the index, or of the working tree with a conflict
+// against our side (stage 2), where git alone would print a combined diff.
+func diff(root string, staged, full bool, pathspec ...string) (string, error) {
+	side := "--ours"
+	if staged {
+		side = "--cached"
+	}
+
+	args := withContext(full, "diff", side, "--no-color", "--no-ext-diff", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--")
+
+	return Run(root, append(args, pathspec...)...)
 }
 
 // Patch is what one entry of a repository's status changed, as `git diff`
@@ -1360,7 +1364,7 @@ func Uncommitted(root string, st Status, full bool) ([]Patch, error) {
 // EntryPatch is entry e's patch as Uncommitted gives it; an error when it has
 // none, or two as a file that became a symlink does.
 func EntryPatch(root string, e Entry, full bool) (string, error) {
-	ps, err := patches(root, e.Staged, full, literal(e.Path))
+	ps, err := patches(root, e.Staged, full, pathspecs(e)...)
 	if err != nil {
 		return "", err
 	}
@@ -1394,17 +1398,9 @@ func untold(ps map[string][]string, staged bool) []Patch {
 	return out
 }
 
-// patches is one `git diff` of the index, or of the working tree with a
-// conflict against our side, by the files it names.
+// patches is one diff by the files it names.
 func patches(root string, staged, full bool, pathspec ...string) (map[string][]string, error) {
-	side := "--ours"
-	if staged {
-		side = "--cached"
-	}
-
-	args := withContext(full, "diff", side, "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--")
-
-	out, err := Run(root, append(args, pathspec...)...)
+	out, err := diff(root, staged, full, pathspec...)
 	if err != nil {
 		return nil, err
 	}
