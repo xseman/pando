@@ -207,8 +207,12 @@ func headCells(s string, n int) string {
 // cutHead is the head of s at most n cells wide, cut between graphemes, its
 // styles left open; s itself when it fits.
 func cutHead(s string, n int) string {
-	w := 0
+	head, _ := cutHeadAt(s, n)
+	return head
+}
 
+// cutHeadAt is cutHead and the cell that head ends at.
+func cutHeadAt(s string, n int) (head string, w int) {
 	for i, state := 0, ansi.NormalState; i < len(s); {
 		if k, cells := plainRun(s[i:]); k > 0 && state == ansi.NormalState {
 			if w+cells <= n {
@@ -218,7 +222,7 @@ func cutHead(s string, n int) string {
 
 			for j := range s[i : i+k] { // one cell a character: cut at the (n-w)th
 				if w == n {
-					return s[:i+j]
+					return s[:i+j], w
 				}
 
 				w++
@@ -239,13 +243,13 @@ func cutHead(s string, n int) string {
 		}
 
 		if sw > 0 && w+sw > n {
-			return s[:i]
+			return s[:i], w
 		}
 
 		w, i, state = w+sw, i+k, next
 	}
 
-	return s
+	return s, w
 }
 
 // cutTail is ansi.TruncateLeft(s, n, "") byte for byte: s past its first n
@@ -253,8 +257,15 @@ func cutHead(s string, n int) string {
 // plainRun's characters are counted without segmenting them, which
 // TruncateLeft does to each, its loop otherwise.
 func cutTail(s string, n int) string {
+	tail, _ := cutTailAt(s, n)
+	return tail
+}
+
+// cutTailAt is cutTail and the cell that tail starts at: n, or one before it
+// where the cut splits a cluster.
+func cutTailAt(s string, n int) (tail string, at int) {
 	if n <= 0 {
-		return s
+		return s, n
 	}
 
 	var b strings.Builder
@@ -271,7 +282,7 @@ func cutTail(s string, n int) string {
 
 			for j := range s[i : i+k] { // one cell a character: the rest from the (n-w)th
 				if w == n {
-					return b.String() + s[i+j:]
+					return b.String() + s[i+j:], n
 				}
 
 				w++
@@ -290,7 +301,7 @@ func cutTail(s string, n int) string {
 		if state == parser.Utf8State {
 			cluster, cw := ansi.FirstGraphemeCluster(s[i:], ansi.GraphemeWidth)
 			if w += cw; w > n {
-				return b.String() + s[i:]
+				return b.String() + s[i:], w - cw
 			}
 
 			i += len(cluster)
@@ -302,7 +313,7 @@ func cutTail(s string, n int) string {
 		case parser.PrintAction:
 			w++
 			if w > n {
-				return b.String() + s[i:]
+				return b.String() + s[i:], n
 			}
 
 			i++
@@ -319,7 +330,7 @@ func cutTail(s string, n int) string {
 		pstate = state
 	}
 
-	return b.String()
+	return b.String(), n
 }
 
 // strWidth is ansi.StringWidth, which segments every character into its

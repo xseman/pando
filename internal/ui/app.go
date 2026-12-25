@@ -4021,7 +4021,7 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 			continue
 		}
 
-		k := cutKey{l, over.x, over.w, m.w}
+		k := cutKey{l, over.x, over.w}
 		n += len(m.around[0].row(j, k, left)) + len(over.box[j]) + len(m.around[1].row(j, k, right))
 	}
 
@@ -4065,26 +4065,25 @@ func (m *Model) overlayBox(lines, box []string, x, y int) {
 	}
 }
 
-// cutKey is what cutAround cuts: row ln around a box bw cells wide at x, on
-// a screen w cells wide.
+// cutKey is what cutAround cuts: row ln around a box bw cells wide at x.
 type cutKey struct {
-	ln       string
-	x, bw, w int
+	ln    string
+	x, bw int
 }
 
 // cutAround is what of row ln shows either side of a box bw cells wide at
 // x, remembered for the frame and the next: an overlay is mostly drawn over
 // the rows it covered last.
 func (m *Model) cutAround(ln string, x, bw int) [2]string {
-	return m.cuts.get(cutKey{ln, x, bw, m.w}, func() [2]string {
+	return m.cuts.get(cutKey{ln, x, bw}, func() [2]string {
 		// A wide rune the box's edge cuts in half: the head drops it on the
 		// left and the tail keeps it whole on the right, so its cell goes
 		// blank. Each reads the row once, as far as it needs.
-		left := cutHead(ln, x)
-		left += strings.Repeat(" ", max(x-strWidth(left), 0))
+		left, w := cutHeadAt(ln, x)
+		left += blank(x - w)
 
-		right := cutTail(ln, x+bw)
-		if strWidth(right) > m.w-x-bw {
+		right, at := cutTailAt(ln, x+bw)
+		if at < x+bw {
 			right = " " + cutTail(ln, x+bw+1)
 		}
 

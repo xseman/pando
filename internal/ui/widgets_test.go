@@ -301,7 +301,31 @@ func FuzzHeadCells(f *testing.F) {
 		if next, w := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth); !ok || strWidth(got) > n || next != "" && strWidth(got)+w <= n {
 			t.Fatalf("headCells(%q, %d) = %q: %d cells, the next %q", s, n, got, strWidth(got), next)
 		}
+
+		if head, end := cutHeadAt(s, n); end != strWidth(head) {
+			t.Fatalf("cutHeadAt(%q, %d) = %q, %d cells, want %d", s, n, head, end, strWidth(head))
+		}
 	})
+}
+
+// TestCutAround: what is left and right of a box fills the row whatever its
+// edges cut, a wide rune cut in half leaving a blank.
+func TestCutAround(t *testing.T) {
+	const w = 16
+
+	m := testModel(t)
+
+	for _, s := range []string{"plain text", "日本語 wide", "a⚠️b 👍🏽 x\u0301", "┌──┐ ▏box", "日\x1b[1m本\x1b[m\x1b[31m語", ""} {
+		ln := fit(s, w)
+
+		for x := range w {
+			for bw := range w - x + 1 {
+				if c := m.cutAround(ln, x, bw); strWidth(c[0]) != x || strWidth(c[1]) != w-x-bw {
+					t.Errorf("%q around %d cells at %d: %q and %q", ln, bw, x, c[0], c[1])
+				}
+			}
+		}
+	}
 }
 
 // TestCenteredModalDims draws the frame under quick open halfway to the
