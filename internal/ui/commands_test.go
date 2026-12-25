@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"image/color"
 	"maps"
 	"os"
 	"path/filepath"
@@ -547,7 +546,7 @@ func TestSessionHighlight(t *testing.T) {
 		t.Fatal("a done session is tinted in the attention color")
 	}
 
-	if tint, _ := sessionTint(m.sessions[3]); tint != nil {
+	if tint, _ := sessionTint(m.sessions[3]); tint != 0 {
 		t.Fatal("a running session is not waiting for anyone")
 	}
 
@@ -555,12 +554,12 @@ func TestSessionHighlight(t *testing.T) {
 		m.openSessTab(s.ID)
 	}
 
-	tabBgs := map[string]color.Color{}
+	tabBgs := map[string]ink{}
 	for _, tab := range m.editorTabs() {
 		tabBgs[tab.id] = tab.bg
 	}
 
-	if len(tabBgs) != 4 || tabBgs["b"] == nil || tabBgs["d"] == nil || tabBgs["s1"] != nil || tabBgs["r"] != nil ||
+	if len(tabBgs) != 4 || tabBgs["b"] == 0 || tabBgs["d"] == 0 || tabBgs["s1"] != 0 || tabBgs["r"] != 0 ||
 		!strings.Contains(m.paneLines(m.cur)[tabsAt], bgParams(tabBgs["b"])) {
 		t.Fatalf("tab tints = %v", tabBgs)
 	}
@@ -587,7 +586,7 @@ func TestSessionHighlight(t *testing.T) {
 	m.Update(focusSessionMsg("d"))
 	send(m, sessionsMsg(slices.Clone(m.sessions)))
 
-	if m.highlight(m.sessions[2]) != nil || m.pulses(m.sessions[2]) {
+	if m.highlight(m.sessions[2]) != 0 || m.pulses(m.sessions[2]) {
 		t.Fatal("the session on screen is neither tinted nor news")
 	}
 
@@ -3310,7 +3309,7 @@ func TestSashHover(t *testing.T) {
 
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 
-	if st, ok := m.sashStyle(sideSash); !ok || st.GetForeground() != pal.accent || strings.Contains(m.View().Content, hover) {
+	if st, ok := m.sashStyle(sideSash); !ok || st.fg != pal.accent || strings.Contains(m.View().Content, hover) {
 		t.Fatal("dragged, the divider is the accent, not the hover shade")
 	}
 
@@ -3483,7 +3482,7 @@ func TestSpacesSchedules(t *testing.T) {
 		t.Fatalf("the watching session's row: %q", l)
 	}
 
-	if tint, _ := sessionTint(s1); tint != nil || len(m.alarms()) != 0 {
+	if tint, _ := sessionTint(s1); tint != 0 || len(m.alarms()) != 0 {
 		t.Fatal("a watching session asks for nobody")
 	}
 
@@ -3533,7 +3532,7 @@ func TestSpacesFlag(t *testing.T) {
 	}
 
 	m.sess = ""
-	if tint, _ := sessionTint(s1); tint == nil || len(m.alarms()) != 0 {
+	if tint, _ := sessionTint(s1); tint == 0 || len(m.alarms()) != 0 {
 		t.Fatal("a flagged session is tinted, and alt+a passes it by: opening it does not unflag it")
 	}
 

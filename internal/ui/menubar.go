@@ -207,7 +207,7 @@ func (m *Model) barRow() string {
 		segs = append(segs, sg(" ", plain))
 	}
 
-	return row(m.w, nil, segs)
+	return row(m.w, 0, segs)
 }
 
 // named are the items named, in that order. One the moment does not offer

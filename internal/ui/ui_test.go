@@ -193,6 +193,10 @@ func checkWidths(t *testing.T, m *Model) string {
 		if w := ansi.StringWidth(l); w != m.w {
 			t.Fatalf("line %d width %d, want %d: %q", i, w, m.w, ansi.Strip(l))
 		}
+
+		if !m.graphemes && wcSafe(l) != l {
+			t.Fatalf("line %d is not safe for a terminal that measures by wcwidth: %q", i, ansi.Strip(l))
+		}
 	}
 
 	return ansi.Strip(content)
@@ -1463,11 +1467,6 @@ func FuzzWcSafe(f *testing.F) {
 			t.Fatalf("%d lines became %d", len(in), len(out))
 		}
 
-		m := &Model{} // line by line, as View does it, the same frame
-		if got := strings.Join(m.wcSafeLines(in), "\n"); got != strings.Join(out, "\n") {
-			t.Fatalf("line by line %q, the frame at once %q", got, strings.Join(out, "\n"))
-		}
-
 		for i := range in {
 			if w, g, wc := ansi.StringWidth(in[i]), ansi.StringWidth(out[i]), ansi.WcWidth.StringWidth(out[i]); g != w || wc != w {
 				t.Fatalf("%q → %q: width %d, now %d, wcwidth %d", in[i], out[i], w, g, wc)
@@ -2456,6 +2455,31 @@ func TestDefaultCursor(t *testing.T) {
 
 	if got := mustRead(t, f.Name()); got != "\x1b[0 qa\x1b[6 q" {
 		t.Fatalf("wrote %q", got)
+	}
+}
+
+// TestPlainRune: every rune plainRun takes for a cell of its own is one to
+// both measures and breaks from its neighbours, whichever they are.
+func TestPlainRune(t *testing.T) {
+	for r := rune(0x80); r <= utf8.MaxRune; r++ {
+		if !plainRune(r) {
+			continue
+		}
+
+		s := string(r)
+		if w, wc := ansi.StringWidth(s), ansi.WcWidth.StringWidth(s); w != 1 || wc != 1 {
+			t.Fatalf("%U is %d cells, %d to wcwidth", r, w, wc)
+		}
+
+		for _, next := range []string{"a", "é", "각", "ᅡ", "😀", "🇸"} {
+			if c, _ := ansi.FirstGraphemeCluster(s+next, ansi.GraphemeWidth); c != s {
+				t.Fatalf("%U joins %q after it", r, next)
+			}
+
+			if c, _ := ansi.FirstGraphemeCluster(next+s, ansi.GraphemeWidth); c != next {
+				t.Fatalf("%U joins %q before it", r, next)
+			}
+		}
 	}
 }
 

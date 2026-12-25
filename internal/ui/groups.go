@@ -2,7 +2,6 @@ package ui
 
 import (
 	"cmp"
-	"image/color"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -899,10 +898,10 @@ func (m *Model) asDrawn(p *pane, f func()) {
 // under its tab, as session_highlight tints its tab: waiting for an answer or
 // ended in the error's, finished unseen in the attention's; it pulses until
 // the group has the keyboard. nil while nothing there needs you.
-func (m *Model) alert() (c color.Color, pulse bool) {
+func (m *Model) alert() (c ink, pulse bool) {
 	s := m.session(m.sess)
 	if s == nil || !m.showsSession() || m.st.Settings.SessHi == "off" {
-		return nil, false
+		return 0, false
 	}
 
 	switch sessionState(*s) {
@@ -913,7 +912,7 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 	case "done", "flag":
 		c = pal.attention
 	default:
-		return nil, false
+		return 0, false
 	}
 
 	return c, m.pulses(*s)
@@ -923,7 +922,7 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 // alert, gone on the pulse's off beat.
 func (m *Model) groupBar() panelBar {
 	bar := panelBar{lit: m.focus == onMain, boxed: true, buttons: m.barButtons()}
-	if c, pulse := m.alert(); c != nil && m.tiled() && (!pulse || m.blinkOn) {
+	if c, pulse := m.alert(); c != 0 && m.tiled() && (!pulse || m.blinkOn) {
 		bar.alert = c
 	}
 

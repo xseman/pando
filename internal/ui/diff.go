@@ -2,14 +2,12 @@ package ui
 
 import (
 	"fmt"
-	"image/color"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
-	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 )
 
@@ -210,7 +208,7 @@ func tokenLines(lexer chroma.Lexer, lines []string, dark bool) [][]tok {
 }
 
 // paint renders tokens over a row tint, with the word range on a darker tint.
-func paint(toks []tok, bg, wordBg color.Color, word [2]int, hasWord bool) string {
+func paint(toks []tok, bg, wordBg ink, word [2]int, hasWord bool) string {
 	var b strings.Builder
 
 	pos := 0
@@ -255,7 +253,7 @@ func paint(toks []tok, bg, wordBg color.Color, word [2]int, hasWord bool) string
 // tokenKey is what paint styles a token by.
 type tokenKey struct {
 	e  chroma.StyleEntry
-	bg color.Color
+	bg ink
 }
 
 // tokenStyles holds tokenStyle by tokenKey: built and rendered per token, the
@@ -263,16 +261,16 @@ type tokenKey struct {
 var tokenStyles sync.Map
 
 // tokenStyle is a token's colour, weight and slant over bg.
-func tokenStyle(e chroma.StyleEntry, bg color.Color) mdStyle {
+func tokenStyle(e chroma.StyleEntry, bg ink) mdStyle {
 	k := tokenKey{e, bg}
 	if v, ok := tokenStyles.Load(k); ok {
 		ms, _ := v.(mdStyle)
 		return ms
 	}
 
-	st := lipgloss.NewStyle()
+	st := plain
 	if e.Colour.IsSet() {
-		st = st.Foreground(lipgloss.Color(e.Colour.String()))
+		st = st.Foreground(hex(e.Colour.String()))
 	}
 
 	if e.Bold == chroma.Yes {
@@ -283,7 +281,7 @@ func tokenStyle(e chroma.StyleEntry, bg color.Color) mdStyle {
 		st = st.Italic(true)
 	}
 
-	if bg != nil {
+	if bg != 0 {
 		st = st.Background(bg)
 	}
 
@@ -340,7 +338,7 @@ func renderDiff(lines []diffLine, path string, dark bool) (styled, plainLines []
 		for k, i := range newAt {
 			switch lines[i].kind {
 			case 'c':
-				styled[i] = paint(newToks[k], nil, nil, [2]int{}, false)
+				styled[i] = paint(newToks[k], 0, 0, [2]int{}, false)
 			case 'a':
 				r, ok := ranges[i]
 				styled[i] = paint(newToks[k], pal.diffAddBg, pal.diffAddWordBg, r, ok)
@@ -376,9 +374,9 @@ func renderDiff(lines []diffLine, path string, dark bool) (styled, plainLines []
 }
 
 // diffGutter is `old new ±` for row i, painted with the row's tint.
-func diffGutter(m lineMeta, numW int, bg color.Color) string {
+func diffGutter(m lineMeta, numW int, bg ink) string {
 	st := dim
-	if bg != nil {
+	if bg != 0 {
 		st = st.Background(bg)
 	}
 
@@ -405,14 +403,14 @@ func diffGutter(m lineMeta, numW int, bg color.Color) string {
 	}
 
 	ms := fg(mc)
-	if bg != nil {
+	if bg != 0 {
 		ms = ms.Background(bg)
 	}
 
 	return st.Render(num(m.a)+" "+num(m.b)+" ") + ms.Render(mark+" ")
 }
 
-func diffBg(kind byte) color.Color {
+func diffBg(kind byte) ink {
 	switch kind {
 	case 'a':
 		return pal.diffAddBg
@@ -420,7 +418,7 @@ func diffBg(kind byte) color.Color {
 		return pal.diffDelBg
 	}
 
-	return nil
+	return 0
 }
 
 // ctxRows are the unchanged rows a diff shows around each change, git's -U3.

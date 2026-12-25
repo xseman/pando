@@ -513,7 +513,7 @@ func TestCloseHovers(t *testing.T) {
 	b := panelBar{}
 	hot, cold := b.segs(&tab, true, true), b.segs(&tab, true, false)
 
-	if got := hot[len(hot)-2].st.GetBackground(); got != keycapHot().GetBackground() || cold[len(cold)-2].st.GetBackground() == got {
+	if got := hot[len(hot)-2].st.bg; got != keycapHot().bg || cold[len(cold)-2].st.bg == got {
 		t.Fatalf("the ✕ under the mouse is not raised: %+v", hot)
 	}
 
@@ -560,7 +560,7 @@ func TestTabHoverBox(t *testing.T) {
 	click(m, m.stripX()+tabs[1].x+1, m.stripY(), tea.MouseLeft) // README.md, between the session and .env
 
 	tabs = m.editorTabs()
-	if len(tabs) != 3 || !tabs[1].active || tabs[0].bg == nil {
+	if len(tabs) != 3 || !tabs[1].active || tabs[0].bg == 0 {
 		t.Fatalf("the tabs: %+v", tabs)
 	}
 
@@ -627,7 +627,7 @@ func TestSessionTabGlyphColor(t *testing.T) {
 	m.switchSession("s1")
 
 	g, c := m.tabGlyph(*m.session("s1"))
-	if g == "" || c == nil {
+	if g == "" || c == 0 {
 		t.Fatalf("glyph %q in %v", g, c)
 	}
 

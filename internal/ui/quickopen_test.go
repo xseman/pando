@@ -195,7 +195,7 @@ func TestQuickOpenText(t *testing.T) {
 		t.Fatalf("Text counts at the right of the title:\n%s", out)
 	}
 
-	if lit := renderText(plain.Foreground(pal.highlightFg).Bold(true), "needle"); !strings.Contains(m.View().Content, lit) {
+	if lit := plain.Foreground(pal.highlightFg).Bold(true).Render("needle"); !strings.Contains(m.View().Content, lit) {
 		t.Fatal("Text does not light the query in the lines found")
 	}
 
@@ -422,7 +422,7 @@ func TestQuickOpenSessionTree(t *testing.T) {
 	var lit []string
 
 	for _, s := range m.modal.disp[1].segs {
-		if s.st.GetBold() {
+		if s.st.attrs&attrBold != 0 {
 			lit = append(lit, s.s)
 		}
 	}
@@ -514,7 +514,7 @@ func TestQuickOpenSessionsLooseSeparators(t *testing.T) {
 				t.Fatalf("%q in %s: no nike-idp in %q", q, qoTabs[tab], labels(m))
 			}
 
-			if !slices.ContainsFunc(m.modal.disp[i].segs, func(x seg) bool { return x.s == "nike-idp" && x.st.GetBold() }) {
+			if !slices.ContainsFunc(m.modal.disp[i].segs, func(x seg) bool { return x.s == "nike-idp" && x.st.attrs&attrBold != 0 }) {
 				t.Errorf("%q in %s: nike-idp not lit whole: %#v", q, qoTabs[tab], m.modal.disp[i].segs)
 			}
 		}

@@ -5,7 +5,6 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -239,7 +238,7 @@ func (b *textBox) View() string {
 	x1 := min(cx+b.cells(at, z), w)
 
 	text := ansi.Strip(ansi.Cut(plain, x0, x1))
-	painted := lipgloss.NewStyle().Background(pal.textSelBg).Render(text)
+	painted := style{}.Background(pal.textSelBg).Render(text)
 
 	left, right := ansi.Cut(plain, 0, x0)+ansi.ResetStyle, ansi.Cut(plain, x1, w) // the reset ends what the cut carries over
 	if at == a {
@@ -344,9 +343,9 @@ type boxDrag struct {
 // placeholder takes input.placeholderForeground's, as inputStyles gives it.
 func boxStyles(st textinput.Styles) textinput.Styles {
 	st.Blurred.Text = st.Focused.Text
-	st.Focused.Placeholder, st.Blurred.Placeholder = fg(pal.descFg), fg(pal.descFg)
+	st.Focused.Placeholder, st.Blurred.Placeholder = fg(pal.descFg).lip(), fg(pal.descFg).lip()
 	st.Cursor.Color = nil // the text's: ANSI 7 is near white on a light theme
-	st.Focused.Prompt, st.Blurred.Prompt = plain, plain
+	st.Focused.Prompt, st.Blurred.Prompt = plain.lip(), plain.lip()
 
 	return st
 }

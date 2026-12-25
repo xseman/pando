@@ -616,7 +616,7 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 			g, c := m.stateGlyph(s)
 			word := m.sessionWord(s)
 
-			if tint, _ := sessionTint(s); tint != nil {
+			if tint, _ := sessionTint(s); tint != 0 {
 				word.st = fg(c)
 			}
 

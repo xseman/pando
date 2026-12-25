@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"image/color"
 	"io"
 	"maps"
 	"net/url"
@@ -23,7 +22,6 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
@@ -200,23 +198,20 @@ type Model struct {
 	sashAt    sash      // the divider under the mouse, zero for none
 	sashSince time.Time // when the mouse came onto it
 	mouseAt   time.Time
-	tip       string               // the name and key of the button under the mouse in the frame being drawn
-	sessTabs  map[string][]string  // each workspace's sessions opened over the editor area, their tabs in its strip: roots, in the order opened
-	sessAfter map[string][]string  // a session tab moved among the files: the files' ids before it then (sessPos)
-	tipDue    time.Time            // when the tipWakeMsg on its way comes, zero for none
-	tipSeen   time.Time            // when a tip was last drawn: moving on, the next one shows at once
-	tipOff    time.Time            // a key or a click puts the tip away until the pointer moves
-	wires     wires                // the lines between the panels of the frame being drawn
-	frame     *frame               // the layout while View draws, which asks for it row by row; nil otherwise
-	drawn     *tea.View            // the last frame View drew, which a still message gets again
-	drawnAt   time.Time            // when View drew it
-	base      *base                // the frame under a drag's overlays (baseKey)
-	safeIn    []string             // the last frame's lines (wcSafeLines)
-	safes     memo[string, string] // the rows of the frame kept under a modal, made wcSafe
-	safeOut   []string             // and each made wcSafe
-	still     bool                 // the last message changed nothing on screen (stillEvent), or a motion waits for the next frame
-	redrawDue bool                 // a redrawMsg is on its way for the motion View skipped
-	index     struct {             // workspace file list for quick open and the Files filter
+	tip       string              // the name and key of the button under the mouse in the frame being drawn
+	sessTabs  map[string][]string // each workspace's sessions opened over the editor area, their tabs in its strip: roots, in the order opened
+	sessAfter map[string][]string // a session tab moved among the files: the files' ids before it then (sessPos)
+	tipDue    time.Time           // when the tipWakeMsg on its way comes, zero for none
+	tipSeen   time.Time           // when a tip was last drawn: moving on, the next one shows at once
+	tipOff    time.Time           // a key or a click puts the tip away until the pointer moves
+	wires     wires               // the lines between the panels of the frame being drawn
+	frame     *frame              // the layout while View draws, which asks for it row by row; nil otherwise
+	drawn     *tea.View           // the last frame View drew, which a still message gets again
+	drawnAt   time.Time           // when View drew it
+	base      *base               // the frame under a drag's overlays (baseKey)
+	still     bool                // the last message changed nothing on screen (stillEvent), or a motion waits for the next frame
+	redrawDue bool                // a redrawMsg is on its way for the motion View skipped
+	index     struct {            // workspace file list for quick open and the Files filter
 		ws    string
 		files []string
 		at    time.Time
@@ -224,19 +219,26 @@ type Model struct {
 
 	// fits and cuts are the rows fitted in this frame and the last, and cut
 	// around an overlay (overlayBox).
-	fits       memo[fitKey, string]
-	cuts       memo[cutKey, [2]string]
-	framedRows memo[framedKey, string] // the rows in their panels' frames
-	// segBuf holds the pieces of a frame's edge or of the status row while it
-	// is put together: they are drawn anew on every frame.
-	segBuf []seg
-	dims   memo[[3]string, string] // pieces of rows under a centered modal by the terminal's colors, dimmed: this dimmed frame's and the last's (dimmer)
+	fits     memo[fitKey, string]
+	cuts     memo[cutKey, [2]string]
+	bars     memo[box, *barDrawn] // the panels by where they are, as drawn last
+	joined   kept[[3]string]      // the frame's rows, each of the left panel's, the main area's and the right one's
+	carets   []caretRow           // the last frame's rows, without the caret
+	hairs    hairs                // the lines between the panels, and those of the divider under the pointer
+	litHairs hairs
+	status   statusDrawn
+	// segBuf and headBuf hold the pieces of a frame's edge or of the status
+	// row, and the lines in the way of a panel's head, while it is put
+	// together.
+	segBuf  []seg
+	headBuf []byte
+	dims    memo[[3]string, string] // pieces of rows under a centered modal by the terminal's colors, dimmed: this dimmed frame's and the last's (dimmer)
 	// halves are dimmed's colors halfway to the background, for the
 	// terminal's colors they were blended with.
 	halves struct {
 		to   [2]string
 		dark bool
-		of   map[color.Color]string
+		of   map[ink]string
 	}
 
 	ex  explorer
@@ -541,8 +543,8 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func hexColor(c color.Color) string {
-	if c == nil {
+func hexColor(c ink) string {
+	if c == 0 {
 		return ""
 	}
 
@@ -1007,9 +1009,9 @@ func (m *Model) listBar(v view, y int) (listBar, bool) {
 }
 
 // rowColors are a list row's background and default text style.
-func (m *Model) rowColors(v view, selected, hovered bool) (color.Color, lipgloss.Style) {
+func (m *Model) rowColors(v view, selected, hovered bool) (ink, style) {
 	base := plain
-	if pal.selFg != nil {
+	if pal.selFg != 0 {
 		base = fg(pal.selFg)
 	}
 
@@ -1022,7 +1024,7 @@ func (m *Model) rowColors(v view, selected, hovered bool) (color.Color, lipgloss
 		return pal.hoverBg, plain
 	}
 
-	return nil, plain
+	return 0, plain
 }
 
 // fixFocus moves the keyboard off a panel that is no longer on screen.
@@ -1611,12 +1613,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.ModeReportMsg: // what Bubble Tea switches its width method on
 		if msg.Mode == ansi.ModeUnicodeCore && (msg.Value == ansi.ModeSet || msg.Value == ansi.ModeReset || msg.Value == ansi.ModePermanentlySet) {
 			m.graphemes = true
+			m.forgetRows() // they were made for a terminal that does not
 		}
 
 		return m, nil
 
 	case tea.BackgroundColorMsg:
-		m.dark, m.bg = msg.IsDark(), hexColor(msg.Color) // the palette follows it
+		m.dark, m.bg = msg.IsDark(), hexColor(inkOf(msg.Color)) // the palette follows it
 		m.look()
 		m.scm.styleInput(lookDark)
 		m.pv.raw = ""
@@ -1624,7 +1627,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.pv.load(m)
 
 	case tea.ForegroundColorMsg:
-		m.fg = hexColor(msg.Color)
+		m.fg = hexColor(inkOf(msg.Color))
 		return m, nil
 
 	case blinkMsg:
@@ -3119,7 +3122,7 @@ func (m *Model) View() tea.View {
 	m.tip = "" // the frame notes the button under the mouse again
 	m.fits.frame()
 	m.cuts.frame()
-	m.framedRows.frame()
+	m.bars.frame()
 
 	side, c := m.layout()
 	f := m.panels()
@@ -3135,15 +3138,7 @@ func (m *Model) View() tea.View {
 
 		ls := m.baseFrame(side, c, soften)
 		if m.modal != nil { // the box has the keyboard: the panels' caret goes, once for the frame kept
-			takeCaret(ls, nil)
-
-			if !m.graphemes { // made safe here and in the box, not in the rows the box covers for each key
-				m.safes.frame()
-
-				for i, l := range ls {
-					ls[i] = m.safes.get(l, func() string { return wcSafe(l) })
-				}
-			}
+			m.takeCaret(ls, nil)
 		}
 
 		m.base = &base{key: k, lines: ls}
@@ -3218,7 +3213,7 @@ func (m *Model) View() tea.View {
 	}
 
 	if m.modal == nil { // under a modal the frame kept has none
-		cx, cy, caret = takeCaret(lines, func(x, y int) bool { return m.partAt(x, y) == m.focus && (m.focus != onSide || m.frontAt(x) == m.side) })
+		cx, cy, caret = m.takeCaret(lines, func(x, y int) bool { return m.partAt(x, y) == m.focus && (m.focus != onSide || m.frontAt(x) == m.side) })
 	}
 
 	switch {
@@ -3251,10 +3246,6 @@ func (m *Model) View() tea.View {
 		if x, y, ok := m.pv.cursor(m.pvW(), m.pvH()); ok {
 			v.Cursor = tea.NewCursor(m.mainX()+x, m.mainY()+y)
 		}
-	}
-
-	if !m.graphemes && m.modal == nil { // under a modal the frame and the box are safe already
-		lines = m.wcSafeLines(lines)
 	}
 
 	if m.barH > 0 {
@@ -3375,7 +3366,7 @@ func (m *Model) trackSash() tea.Cmd {
 // sashStyle is how sash s draws when it is more than a plain divider: the
 // accent while it is dragged, sash_hover once the pointer has rested on it,
 // VS Code's sash.activeBorder and sash.hoverBorder. ok is false otherwise.
-func (m *Model) sashStyle(s sash) (lipgloss.Style, bool) {
+func (m *Model) sashStyle(s sash) (style, bool) {
 	if d := m.drag; d != nil {
 		return fg(pal.accent), s == sash{d.kind, d.split}
 	}
@@ -3424,18 +3415,18 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 
 	st := fg(pal.accent)
 	label := ansi.Truncate(t.label, max(w-4, 0), "…")
-	badge := renderText(lipgloss.NewStyle().Background(pal.buttonBg).Foreground(pal.buttonFg), " "+label+" ")
+	badge := plain.Background(pal.buttonBg).Foreground(pal.buttonFg).Render(" " + label + " ")
 	pad := (w - 2 - ansi.StringWidth(badge)) / 2
 
-	bar := renderText(st, "│")
+	bar := st.Render("│")
 	box := make([]string, h)
 
 	for i := range box {
 		switch i {
 		case 0:
-			box[i] = renderText(st, "┌"+strings.Repeat("─", w-2)+"┐")
+			box[i] = st.Render("┌" + strings.Repeat("─", w-2) + "┐")
 		case h - 1:
-			box[i] = renderText(st, "└"+strings.Repeat("─", w-2)+"┘")
+			box[i] = st.Render("└" + strings.Repeat("─", w-2) + "┘")
 		case h / 2:
 			box[i] = bar + blank(pad) + badge + blank(w-2-pad-ansi.StringWidth(badge)) + bar
 		default:
@@ -3446,23 +3437,10 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 	m.overlayBox(lines, box, t.rc.x, y0)
 }
 
-// wcSafeLines is wcSafe line by line, a line the last frame had in its row
-// taking the answer it got there: most of a frame's lines are the last one's.
-func (m *Model) wcSafeLines(lines []string) []string {
-	out := make([]string, len(lines))
-
-	for i, l := range lines {
-		if i < len(m.safeIn) && m.safeIn[i] == l {
-			out[i] = m.safeOut[i]
-			continue
-		}
-
-		out[i] = wcSafe(l)
-	}
-
-	m.safeIn, m.safeOut = lines, out
-
-	return out
+// forgetRows drops all the rows kept from the frames drawn before.
+func (m *Model) forgetRows() {
+	m.fits, m.cuts, m.joined, m.carets = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, kept[[3]string]{}, nil
+	m.bars, m.status, m.base = memo[box, *barDrawn]{}, statusDrawn{}, nil
 }
 
 // base is the frame under the overlays, drawn once for a drag or a modal
@@ -3522,24 +3500,40 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 		m.wireSide()
 	}
 
+	var left, right []string
+
 	if side.w > 0 {
-		left := m.sidebar(m.frontAt(0), side)
+		left = m.sidebar(m.frontAt(0), side)
 		for i, l := range left {
 			left[i] = soften(l)
 		}
 
 		if c.x == 0 {
 			m.overlayBox(lines, left, 0, 0)
-		} else {
-			for i := range lines {
-				lines[i] = left[i] + lines[i]
-			}
+
+			left = nil
 		}
 	}
 
-	if right := m.panels().right; right.w > 0 {
-		for i, l := range m.sidebar(m.frontAt(right.x), right) {
-			lines[i] += soften(l)
+	if r := m.panels().right; r.w > 0 {
+		right = m.sidebar(m.frontAt(r.x), r)
+		for i, l := range right {
+			right[i] = soften(l)
+		}
+	}
+
+	if left != nil || right != nil {
+		for i, l := range lines {
+			k := [3]string{1: l}
+			if left != nil {
+				k[0] = left[i]
+			}
+
+			if right != nil {
+				k[2] = right[i]
+			}
+
+			lines[i] = m.joined.row(i, k, func(k [3]string) string { return k[0] + k[1] + k[2] })
 		}
 	}
 
@@ -3547,7 +3541,7 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 
 	status, _ := m.statusLine(m.w)
 
-	return append(lines, soften(renderText(fg(pal.panelBorder), m.wires.text(0, m.w, m.panelH()))), soften(status))
+	return append(lines, soften(m.bottomLine()), soften(status))
 }
 
 // projectPicker is the status bar's project switcher: every project, the one
@@ -3680,7 +3674,7 @@ func welcome(keys [][2]string, w, h int) []string {
 	left := sg(blank((w-blockW)/2), plain)
 
 	for _, k := range keys {
-		out = append(out, row(w, nil, []seg{left, sg(pad(k[0], keyW, false), bold), sg(k[1], dim)}))
+		out = append(out, row(w, 0, []seg{left, sg(pad(k[0], keyW, false), bold), sg(k[1], dim)}))
 	}
 
 	return out
@@ -3709,7 +3703,7 @@ func keyRows(pairs [][2]string) []item {
 	}
 
 	cell := func(p [2]string, dw int) string {
-		return renderText(bold, pad(p[0], kw+2, false)) + renderText(dim, pad(p[1], dw, false))
+		return bold.Render(pad(p[0], kw+2, false)) + dim.Render(pad(p[1], dw, false))
 	}
 
 	var out []item
@@ -3726,7 +3720,7 @@ func keyRows(pairs [][2]string) []item {
 	return out
 }
 
-func heading(s string) item { return item{label: renderText(bold, s), styled: true} }
+func heading(s string) item { return item{label: bold.Render(s), styled: true} }
 
 // viewItems are the commands that belong to no view.
 func (m *Model) viewItems() []item {
@@ -3930,7 +3924,7 @@ func (m *Model) overlayBox(lines, box []string, x, y int) {
 			continue
 		}
 
-		bl = ansi.Truncate(bl, max(m.w-x, 0), "") // a box wider than the room left is cut at the edge
+		bl = m.safe(ansi.Truncate(bl, max(m.w-x, 0), "")) // a box wider than the room left is cut at the edge
 		cut := m.cutAround(lines[y+i], x, strWidth(bl))
 		lines[y+i] = cut[0] + "\x1b[m" + ansi.ResetHyperlink() + bl + "\x1b[m" + cut[1] // a link the box covers stops at it
 	}

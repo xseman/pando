@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/git"
@@ -192,7 +191,7 @@ func (q *quickDiff) row(m *Model, k, w, y int) string {
 	body := ansi.Cut(q.lines[i], 0, w-gw)
 
 	if pad := w - gw - ansi.StringWidth(body); pad > 0 {
-		body += lipgloss.NewStyle().Background(bg).Render(blank(pad))
+		body += plain.Background(bg).Render(blank(pad))
 	}
 
 	return diffGutter(q.meta[i], q.numW, bg) + body

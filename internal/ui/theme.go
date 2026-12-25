@@ -22,40 +22,40 @@ import (
 // Values follow VS Code's 2026 themes; herdr-sidebar's Material set colors the file icons.
 type palette struct {
 	light                                                                        bool
-	modified, untracked, added, renamed, deleted, conflict, ignored              color.Color
-	selBg, selUnfocusedBg, hoverBg                                               color.Color
-	selFg                                                                        color.Color // nil keeps each segment's own color
-	accent, headerAccent                                                         color.Color
-	buttonBg, buttonFg, buttonHoverBg, mutedButtonBg, mutedButtonFg              color.Color
-	inputBorder, inputBg, sectionBg, badgeBg, badgeFg                            color.Color
-	keycapBg, keycapFg                                                           color.Color
-	textSelBg, matchBg, wordHiBg                                                 color.Color
-	matchFg                                                                      color.Color // a search match's text over matchBg; nil keeps the text's own
-	rangeHiBg, findMatchBg, findHitBg                                            color.Color // Go to Line's line; find's other and current matches
-	lineHiBg                                                                     color.Color // the cursor's line in a file, VS Code's editor.lineHighlightBackground; nil for none
-	diffDelBg, diffDelWordBg, diffAddBg, diffAddWordBg, diffDelMark, diffAddMark color.Color
-	diffModMark                                                                  color.Color // a line changed, in the gutter and on the scrollbar: yellow, apart from the added green and the text
+	modified, untracked, added, renamed, deleted, conflict, ignored              ink
+	selBg, selUnfocusedBg, hoverBg                                               ink
+	selFg                                                                        ink // nil keeps each segment's own color
+	accent, headerAccent                                                         ink
+	buttonBg, buttonFg, buttonHoverBg, mutedButtonBg, mutedButtonFg              ink
+	inputBorder, inputBg, sectionBg, badgeBg, badgeFg                            ink
+	keycapBg, keycapFg                                                           ink
+	textSelBg, matchBg, wordHiBg                                                 ink
+	matchFg                                                                      ink // a search match's text over matchBg; nil keeps the text's own
+	rangeHiBg, findMatchBg, findHitBg                                            ink // Go to Line's line; find's other and current matches
+	lineHiBg                                                                     ink // the cursor's line in a file, VS Code's editor.lineHighlightBackground; nil for none
+	diffDelBg, diffDelWordBg, diffAddBg, diffAddWordBg, diffDelMark, diffAddMark ink
+	diffModMark                                                                  ink // a line changed, in the gutter and on the scrollbar: yellow, apart from the added green and the text
 	// merge conflict blocks in an editor: VS Code's merge.*Background over the editor background
-	mergeCurrentHeadBg, mergeCurrentBg, mergeIncomingHeadBg, mergeIncomingBg, mergeCommonHeadBg, mergeCommonBg color.Color
-	ok, warn, errc, attention                                                                                  color.Color
-	blockedBg, limitBg, doneBg                                                                                 color.Color // session_highlight: error, warning and attention over the sidebar
-	blockedSoftBg, limitSoftBg, doneSoftBg                                                                     color.Color // the other shade of their pulse
-	sliderBg, sliderHoverBg, sliderActiveBg                                                                    color.Color // VS Code's scrollbarSlider at rest, hovered and held over the editor
-	trackBg                                                                                                    color.Color // the scrollbar's track, a solid column; nil for none
-	panelBorder                                                                                                color.Color // the lines around the panels
-	boxBorder                                                                                                  color.Color // the frame of a box over the screen: a dialog, a menu, a tip
-	focusBorder                                                                                                color.Color // the line around the front tab of the panel with the keyboard
-	sashHover                                                                                                  color.Color // VS Code's sash.hoverBorder: a divider under a resting pointer, a shade off the accent it drags in; also the focused commit message box's frame and a GitHub comment's
-	whitespace                                                                                                 color.Color // VS Code's editorWhitespace.foreground: the · and → in a selection; the inactive indent guides of Files and the editor too, tree.inactiveIndentGuidesStroke's shade
-	indentGuide                                                                                                color.Color // VS Code's tree.indentGuidesStroke: Files' active indent guide, the one around the selection, and the editor's around the cursor
-	mdCode, mdCodeBg                                                                                           color.Color // code in rendered Markdown: inline code's text, glow's salmon, and the background of it and of code blocks
-	lineNumber, lineNumberActive                                                                               color.Color // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
-	highlightFg                                                                                                color.Color // VS Code's list.highlightForeground: the letters a query matched in a picker, a completion or a hover's label
-	descFg                                                                                                     color.Color // VS Code's descriptionForeground: a picker's dates, details and group labels, where Faint is not drawn by every terminal
+	mergeCurrentHeadBg, mergeCurrentBg, mergeIncomingHeadBg, mergeIncomingBg, mergeCommonHeadBg, mergeCommonBg ink
+	ok, warn, errc, attention                                                                                  ink
+	blockedBg, limitBg, doneBg                                                                                 ink // session_highlight: error, warning and attention over the sidebar
+	blockedSoftBg, limitSoftBg, doneSoftBg                                                                     ink // the other shade of their pulse
+	sliderBg, sliderHoverBg, sliderActiveBg                                                                    ink // VS Code's scrollbarSlider at rest, hovered and held over the editor
+	trackBg                                                                                                    ink // the scrollbar's track, a solid column; nil for none
+	panelBorder                                                                                                ink // the lines around the panels
+	boxBorder                                                                                                  ink // the frame of a box over the screen: a dialog, a menu, a tip
+	focusBorder                                                                                                ink // the line around the front tab of the panel with the keyboard
+	sashHover                                                                                                  ink // VS Code's sash.hoverBorder: a divider under a resting pointer, a shade off the accent it drags in; also the focused commit message box's frame and a GitHub comment's
+	whitespace                                                                                                 ink // VS Code's editorWhitespace.foreground: the · and → in a selection; the inactive indent guides of Files and the editor too, tree.inactiveIndentGuidesStroke's shade
+	indentGuide                                                                                                ink // VS Code's tree.indentGuidesStroke: Files' active indent guide, the one around the selection, and the editor's around the cursor
+	mdCode, mdCodeBg                                                                                           ink // code in rendered Markdown: inline code's text, glow's salmon, and the background of it and of code blocks
+	lineNumber, lineNumberActive                                                                               ink // a file's line numbers and the cursor's, Dark and Light Modern's (subtler than 2026's); nil is the terminal's text color
+	highlightFg                                                                                                ink // VS Code's list.highlightForeground: the letters a query matched in a picker, a completion or a hover's label
+	descFg                                                                                                     ink // VS Code's descriptionForeground: a picker's dates, details and group labels, where Faint is not drawn by every terminal
 }
 
-func hex(s string) color.Color { return lipgloss.Color(s) }
-func ansi16(n int) color.Color { return lipgloss.Color(strconv.Itoa(n)) }
+func hex(s string) ink { return inkOf(lipgloss.Color(s)) }
+func ansi16(n int) ink { return inkIndexed | ink(n) } //nolint:gosec // 0 to 255
 
 var (
 	// vscodeDark is VS Code's Dark 2026: flat neutral greys, a teal accent,
@@ -155,16 +155,16 @@ var (
 	iconsNerd bool   // glyphs from a Nerd Font
 	lookDark  = true // the theme is dark, which VS Code shades a staged change's gutter mark darker on
 
-	plain  = lipgloss.NewStyle()
+	plain  = style{}
 	dim    = fg(pal.descFg) // a color, not SGR faint: not every terminal draws faint
-	bold   = lipgloss.NewStyle().Bold(true)
-	accent = lipgloss.NewStyle().Foreground(pal.headerAccent).Bold(true)
+	bold   = plain.Bold(true)
+	accent = plain.Foreground(pal.headerAccent).Bold(true)
 )
 
 // matchStyle is base marking a search match: on match_bg, in match_fg when
 // a theme gives one.
-func matchStyle(base lipgloss.Style) lipgloss.Style {
-	if base = base.Background(pal.matchBg); pal.matchFg != nil {
+func matchStyle(base style) style {
+	if base = base.Background(pal.matchBg); pal.matchFg != 0 {
 		base = base.Foreground(pal.matchFg)
 	}
 
@@ -172,8 +172,8 @@ func matchStyle(base lipgloss.Style) lipgloss.Style {
 }
 
 // colorKeys maps config.toml [colors] keys to the palette fields they override.
-func (p *palette) colorKeys() map[string]*color.Color {
-	return map[string]*color.Color{
+func (p *palette) colorKeys() map[string]*ink {
+	return map[string]*ink{
 		"modified": &p.modified, "untracked": &p.untracked, "added": &p.added, "renamed": &p.renamed,
 		"deleted": &p.deleted, "conflict": &p.conflict, "ignored": &p.ignored,
 		"sel_bg": &p.selBg, "sel_unfocused_bg": &p.selUnfocusedBg, "hover_bg": &p.hoverBg, "sel_fg": &p.selFg,
@@ -198,16 +198,16 @@ func (p *palette) colorKeys() map[string]*color.Color {
 }
 
 // parseColor reads "#rrggbb" or an ANSI color number 0-255.
-func parseColor(s string) (color.Color, bool) {
+func parseColor(s string) (ink, bool) {
 	if _, err := strconv.ParseUint(strings.TrimPrefix(s, "#"), 16, 32); err == nil && len(s) == 7 && s[0] == '#' {
 		return hex(s), true
 	}
 
 	if n, err := strconv.Atoi(s); err == nil && n >= 0 && n <= 255 {
-		return lipgloss.Color(s), true
+		return ansi16(n), true
 	}
 
-	return nil, false
+	return 0, false
 }
 
 // lookGen counts the looks applied: what was drawn in an older one is
@@ -236,13 +236,13 @@ func applyLook(theme string, dark bool, icons string, colors map[string]string) 
 	}
 
 	iconsNerd = icons == "nerd"
-	accent = lipgloss.NewStyle().Foreground(pal.headerAccent).Bold(true)
+	accent = plain.Foreground(pal.headerAccent).Bold(true)
 	dim = fg(pal.descFg)
 }
 
-func fg(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
+func fg(c ink) style { return plain.Foreground(c) }
 
-func statusColor(letter byte) color.Color {
+func statusColor(letter byte) ink {
 	switch letter {
 	case 'M', '*':
 		return pal.modified
@@ -262,13 +262,13 @@ func statusColor(letter byte) color.Color {
 }
 
 // keycapHot is the raised look of a key, or of a button under the mouse.
-func keycapHot() lipgloss.Style {
-	return lipgloss.NewStyle().Background(pal.keycapBg).Foreground(pal.keycapFg)
+func keycapHot() style {
+	return plain.Background(pal.keycapBg).Foreground(pal.keycapFg)
 }
 
 // toggledOn is the look of a button whose switch is on.
-func toggledOn() lipgloss.Style {
-	return lipgloss.NewStyle().Background(pal.accent).Foreground(pal.buttonFg)
+func toggledOn() style {
+	return plain.Background(pal.accent).Foreground(pal.buttonFg)
 }
 
 // tabGap is the blank cell after every tab in a frame.
@@ -276,7 +276,7 @@ const tabGap = 1
 
 // badge is a count in a chip of its own color.
 func badge(s string) seg {
-	return sgOwn(" "+s+" ", lipgloss.NewStyle().Background(pal.badgeBg).Foreground(pal.badgeFg))
+	return sgOwn(" "+s+" ", plain.Background(pal.badgeBg).Foreground(pal.badgeFg))
 }
 
 // glyph is a Nerd Font icon, named after its VS Code codicon (or its Font
@@ -364,7 +364,7 @@ func Doctor(w io.Writer) {
 
 	for _, k := range slices.Sorted(maps.Keys(keys)) {
 		v := "(terminal default)"
-		if *keys[k] != nil {
+		if *keys[k] != 0 {
 			v = hexColor(*keys[k])
 		}
 
@@ -506,7 +506,7 @@ func iconSeg(name string, dir, open bool) seg {
 }
 
 // tint darkens bright icon colors on a light background so they stay legible.
-func tint(rgb string) color.Color {
+func tint(rgb string) ink {
 	if !pal.light {
 		return hex(rgb)
 	}
@@ -524,5 +524,5 @@ func tint(rgb string) color.Color {
 		r, g, b = r*k, g*k, b*k
 	}
 
-	return color.RGBA{uint8(r), uint8(g), uint8(b), 255}
+	return inkOf(color.RGBA{uint8(r), uint8(g), uint8(b), 255})
 }

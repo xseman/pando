@@ -101,7 +101,7 @@ func TestDiffGuttersTintsAndWordRanges(t *testing.T) {
 		t.Errorf("context rows are not tinted: %q", styled[0])
 	}
 
-	if g := diffGutter(meta[0], numW, nil); !strings.HasPrefix(ansi.Strip(g), " 1  1  ") {
+	if g := diffGutter(meta[0], numW, 0); !strings.HasPrefix(ansi.Strip(g), " 1  1  ") {
 		t.Errorf("context gutter = %q", ansi.Strip(g))
 	}
 

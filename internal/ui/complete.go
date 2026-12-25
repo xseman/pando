@@ -2,14 +2,12 @@ package ui
 
 import (
 	"cmp"
-	"image/color"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/lsp"
 )
@@ -395,16 +393,16 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 
 	iw = max(min(iw, 60, m.mainW()-2), 20)
 	rows := min(len(items), compRows)
-	hi := lipgloss.NewStyle().Foreground(pal.highlightFg).Bold(true)
+	hi := plain.Foreground(pal.highlightFg).Bold(true)
 	f := frameOf()
-	side := renderText(f.st, frameSide)
+	side := f.st.Render(frameSide)
 	box = append(box, f.titled(m, iw+2, "", seg{}))
 
 	for i := p.comp.top; i < p.comp.top+rows && i < len(items); i++ {
 		it := items[i]
 		st, h := plain, hi
 
-		var bg color.Color
+		var bg ink
 
 		ds := dim
 
@@ -412,7 +410,7 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 			bg = pal.selBg
 
 			st, h, ds = st.Background(bg), h.Background(bg), ds.Background(bg)
-			if pal.selFg != nil {
+			if pal.selFg != 0 {
 				st = st.Foreground(pal.selFg)
 			}
 		}

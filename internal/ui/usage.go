@@ -11,7 +11,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -312,7 +311,7 @@ func (m *Model) offerChip(agent string) (proto.Account, bool) {
 
 // levelStyle colors a share used: the error color from 90%, the warning from
 // 75%, else calm.
-func levelStyle(pct float64, calm lipgloss.Style) lipgloss.Style {
+func levelStyle(pct float64, calm style) style {
 	switch {
 	case pct >= 90:
 		return fg(pal.errc)
@@ -688,7 +687,7 @@ func limitLabel(l proto.Limit) string {
 // the rest, any use half a cell at least; the used part in tone, or as
 // levelStyle colors pct near its end. Each of ticks, a model's own share, is
 // a ┃ colored as that share is.
-func limitMeter(w int, pct float64, ticks []proto.Limit, tone lipgloss.Style) []seg {
+func limitMeter(w int, pct float64, ticks []proto.Limit, tone style) []seg {
 	x := min(pct, 100) / 100 * float64(w)
 	full := int(x)
 	half := x-float64(full) >= 0.5 || pct > 0 && full == 0

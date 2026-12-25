@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 func TestColorOverrides(t *testing.T) {
@@ -16,7 +15,7 @@ func TestColorOverrides(t *testing.T) {
 
 	applyLook("vscode", true, "ascii", map[string]string{"accent": "#ff0000", "ok": "2", "badge_bg": "nope", "unknown": "#000000"})
 
-	if pal.accent != hex("#ff0000") || pal.ok != lipgloss.Color("2") || pal.badgeBg != vscodeDark.badgeBg || vscodeDark.accent == hex("#ff0000") {
+	if pal.accent != hex("#ff0000") || pal.ok != ansi16(2) || pal.badgeBg != vscodeDark.badgeBg || vscodeDark.accent == hex("#ff0000") {
 		t.Fatalf("overrides: accent=%v ok=%v badge=%v", pal.accent, pal.ok, pal.badgeBg)
 	}
 

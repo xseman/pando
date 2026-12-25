@@ -13,7 +13,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
@@ -469,7 +468,7 @@ func kittyTransmit(img fileImage, data []byte) string {
 // rows of it: the id's low byte as a 256-color foreground, the row, the
 // column and the id's high byte as diacritics.
 func (img fileImage) cells(w, h int) []string {
-	style := lipgloss.NewStyle().Foreground(ansi.IndexedColor(img.id & 0xff)) //nolint:gosec // 16 to 255
+	style := plain.Foreground(inkOf(ansi.IndexedColor(img.id & 0xff))) //nolint:gosec // 16 to 255
 	high := kitty.Diacritic(img.id >> 24)
 
 	var out []string

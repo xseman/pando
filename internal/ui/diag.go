@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"image/color"
 	"maps"
 	"math"
 	"path/filepath"
@@ -16,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/lsp"
 )
@@ -344,7 +342,7 @@ func (m *Model) problemsOpen() bool { return m.probs != nil || m.ptab == ptProbl
 
 // sevMark is a severity's glyph and color, VS Code's: ✖ error, ⚠ warning,
 // ℹ information and hint.
-func sevMark(sev int) (string, lipgloss.Style) {
+func sevMark(sev int) (string, style) {
 	switch sev {
 	case 1:
 		return "✖", fg(pal.errc)
@@ -355,7 +353,7 @@ func sevMark(sev int) (string, lipgloss.Style) {
 	return "ℹ", dim
 }
 
-func sevColor(sev int) color.Color { return ifElse(sev == 1, pal.errc, pal.warn) }
+func sevColor(sev int) ink { return ifElse(sev == 1, pal.errc, pal.warn) }
 
 // firstLine is a message's first line, its tabs spaces: one row's worth.
 func firstLine(s string) string {
@@ -542,7 +540,7 @@ func wordCells(line []rune, from int) int {
 // squiggle draws a problem's range of styled text with VS Code's wavy
 // underline in its color, the text's own colors kept: the underline goes
 // on again after every SGR inside, which may reset it.
-func squiggle(s string, c color.Color) string {
+func squiggle(s string, c ink) string {
 	r, g, b, _ := c.RGBA()
 	on := fmt.Sprintf("\x1b[4:3m\x1b[58;2;%d;%d;%dm", r>>8, g>>8, b>>8)
 
@@ -722,10 +720,10 @@ type problemsMsg struct {
 
 // probDecoFor is the problem decoration of a path for Files and Changes:
 // its color and, for a file, its count.
-func (m *Model) probDecoFor(path string) (color.Color, string) {
+func (m *Model) probDecoFor(path string) (ink, string) {
 	d, ok := m.probDeco[path]
 	if !ok {
-		return nil, ""
+		return 0, ""
 	}
 
 	return sevColor(d.sev), ifElse(d.n > 0, strconv.Itoa(d.n), "")

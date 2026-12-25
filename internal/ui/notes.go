@@ -199,7 +199,7 @@ func (p *preview) noted() map[int][]string {
 
 // noteLine draws one row of a note, w cells wide.
 func (p *preview) noteLine(text string, w int, hot bool) string {
-	return row(w, ifElse(hot, pal.hoverBg, nil), []seg{sg(blank(p.gutter()), plain), sg("▌ ", fg(pal.accent)), sg(text, plain)})
+	return row(w, ifElse(hot, pal.hoverBg, 0), []seg{sg(blank(p.gutter()), plain), sg("▌ ", fg(pal.accent)), sg(text, plain)})
 }
 
 // noteUnder is the line of the note on row y of the view, -1 for no note.

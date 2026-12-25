@@ -5,7 +5,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/lsp"
 )
@@ -306,7 +305,7 @@ func (p *preview) sigBox(m *Model) (box []string, x, y int, ok bool) {
 
 	w := max(min(100, m.mainW()-4), 10)
 	rs := []rune(s.Label)
-	hi := lipgloss.NewStyle().Foreground(pal.highlightFg).Bold(true)
+	hi := plain.Foreground(pal.highlightFg).Bold(true)
 	lines := []string{ansi.Truncate(plain.Render(string(rs[:s.From]))+hi.Render(string(rs[s.From:s.To]))+plain.Render(string(rs[s.To:])), w, "…")}
 
 	if doc, _, _ := strings.Cut(strings.TrimSpace(s.Doc), "\n"); doc != "" {

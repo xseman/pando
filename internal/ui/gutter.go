@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"image/color"
 	"slices"
 	"strings"
 
@@ -138,15 +137,15 @@ func (m *Model) overMark(x, y int) bool {
 // deleted after it (▴ before the first), on a line's first row; a staged
 // change's the same in VS Code's secondary shade; the change under the
 // pointer wider, ▌, or bold; none, a blank in st, else.
-func (p *preview) changeMark(line int, first bool, st lipgloss.Style, none string) string {
+func (p *preview) changeMark(line int, first bool, st style, none string) string {
 	if line >= len(p.chg) || p.chg[line] == 0 {
 		return none
 	}
 
-	k, shade := p.chg[line], func(c color.Color) color.Color { return c }
+	k, shade := p.chg[line], func(c ink) ink { return c }
 	if k < 'a' { // staged: darker on a dark theme, lighter on a light one
-		k, shade = k-'A'+'a', func(c color.Color) color.Color {
-			return ifElse(lookDark, lipgloss.Darken(c, 0.5), lipgloss.Lighten(c, 0.7))
+		k, shade = k-'A'+'a', func(c ink) ink {
+			return inkOf(ifElse(lookDark, lipgloss.Darken(c, 0.5), lipgloss.Lighten(c, 0.7)))
 		}
 	}
 

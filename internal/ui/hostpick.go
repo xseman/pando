@@ -2,7 +2,6 @@ package ui
 
 import (
 	"cmp"
-	"image/color"
 	"slices"
 	"strings"
 
@@ -122,7 +121,7 @@ func (m *hostPick) View() tea.View {
 			sg(pad(cmp.Or(r.Pando, "–"), pandoW, false)+" ", dim),
 		}
 
-		var bg color.Color
+		var bg ink
 
 		if i == m.sel {
 			bg = pal.selBg

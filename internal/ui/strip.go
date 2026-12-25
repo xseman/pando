@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
@@ -442,12 +441,12 @@ func (m *Model) ghostChip(d *drag, id string) (chip string, off int) {
 // ghostLabel is label as dragGhost carries it: after an accent ▎, in the
 // selection's colors.
 func ghostLabel(label string) string {
-	st := lipgloss.NewStyle().Background(pal.selBg).Bold(true)
-	if pal.selFg != nil {
+	st := plain.Background(pal.selBg).Bold(true)
+	if pal.selFg != 0 {
 		st = st.Foreground(pal.selFg)
 	}
 
-	return renderText(fg(pal.accent).Background(pal.selBg), "▎") + renderText(st, label)
+	return fg(pal.accent).Background(pal.selBg).Render("▎") + st.Render(label)
 }
 
 // dragStripTo follows the held tab with a mark where it would land, herdr's
@@ -579,7 +578,7 @@ func (m *Model) slotX(s, k int) (x int, ok bool) {
 
 // dropMark is edge with the mark of where a held tab would land in column x.
 func dropMark(edge string, x int) string {
-	return cutHead(edge, x) + "\x1b[m" + renderText(fg(pal.accent), "┃") + cutTail(edge, x+1)
+	return cutHead(edge, x) + "\x1b[m" + fg(pal.accent).Render("┃") + cutTail(edge, x+1)
 }
 
 // stripMark draws the drop mark of a tab held over strip s into the top edge

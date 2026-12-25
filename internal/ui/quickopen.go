@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"image/color"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
@@ -1046,7 +1044,7 @@ func withSessions(rows []agRow) []agRow {
 
 // qoStatus is a session's right side in quick open: what it is doing in its
 // glyph's color c, the Sessions panel's word; asleep, since when, dimmed.
-func qoStatus(s proto.Session, c color.Color, now time.Time) seg {
+func qoStatus(s proto.Session, c ink, now time.Time) seg {
 	switch state := sessionState(s); {
 	case state == "asleep":
 		return sg(shortAgo(s.Updated, now), dim)
@@ -1181,12 +1179,12 @@ func mergeRuns(runs [][2]int) [][2]int {
 
 // markRuns is label in st with the byte ranges runs in the accent, bold:
 // VS Code's list.highlightForeground over whole words found.
-func markRuns(label string, runs [][2]int, st lipgloss.Style) []seg {
+func markRuns(label string, runs [][2]int, st style) []seg {
 	return appendRuns(nil, label, runs, st)
 }
 
 // appendRuns is markRuns' segments after out's: a row grows one slice.
-func appendRuns(out []seg, label string, runs [][2]int, st lipgloss.Style) []seg {
+func appendRuns(out []seg, label string, runs [][2]int, st style) []seg {
 	hi := st.Foreground(pal.highlightFg).Bold(true)
 	last := 0
 

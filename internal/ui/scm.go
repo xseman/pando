@@ -15,7 +15,6 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
 )
@@ -775,7 +774,7 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 
 func (s *scmView) lines(m *Model, w, h int) []string {
 	if len(s.repos) == 0 {
-		return []string{row(w, nil, []seg{sg(" No git repository in this workspace", dim)})}
+		return []string{row(w, 0, []seg{sg(" No git repository in this workspace", dim)})}
 	}
 
 	s.acts = nil
@@ -838,13 +837,13 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 		return s.commitRow(m, r.root, w, hovered)
 	case rowGap:
 		if i > 0 && s.rows[i-1].kind == rowCommit { // a line under the message, as one closes the tabs
-			return renderText(fg(pal.panelBorder), strings.Repeat(frameLine, w))
+			return fg(pal.panelBorder).Render(strings.Repeat(frameLine, w))
 		}
 
 		return blank(w)
 
 	case rowNote:
-		return row(w, nil, []seg{sg(" No changes", dim)})
+		return row(w, 0, []seg{sg(" No changes", dim)})
 	}
 
 	bg, base := m.rowColors(viewGit, i == s.sel && !s.input.Focused(), hovered)
@@ -865,7 +864,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 	case rowSection:
 		if r.still() {
-			return row(w, nil, []seg{sg(" "+r.title, dim)}, sg("0 ", dim))
+			return row(w, 0, []seg{sg(" "+r.title, dim)}, sg("0 ", dim))
 		}
 
 		open := !s.closed[sectionKey(r.root, r.title)]
@@ -893,7 +892,7 @@ func (s *scmView) renderRow(m *Model, i, w int, hovered bool) string {
 
 		var right []seg
 
-		if pc, pn := m.probDecoFor(filepath.Join(r.root, r.entry.Path)); pc != nil && pn != "" { // its problems, as Files shows them
+		if pc, pn := m.probDecoFor(filepath.Join(r.root, r.entry.Path)); pc != 0 && pn != "" { // its problems, as Files shows them
 			nameSt = nameSt.Foreground(pc)
 			right = append(right, sg(" "+pn, base.Foreground(pc)))
 		}
@@ -1056,7 +1055,7 @@ func (s *scmView) messageRow(m *Model, root string, line, w int) string {
 
 	st, draft := s.status[root], m.st.Drafts[root]
 
-	switch box := lipgloss.NewStyle().Background(pal.inputBg); {
+	switch box := plain.Background(pal.inputBg); {
 	case root == s.root():
 		s.styleInput(lookDark)
 		s.input.Placeholder = commitPlaceholder(st, field)
@@ -1127,11 +1126,11 @@ func (s *scmView) commitRow(m *Model, root string, w int, hovered bool) string {
 	}
 
 	muted := b.muted || root != s.root()
-	st := lipgloss.NewStyle().Background(pal.buttonBg).Foreground(pal.buttonFg)
+	st := plain.Background(pal.buttonBg).Foreground(pal.buttonFg)
 	hot := st.Background(pal.buttonHoverBg)
 
 	if muted {
-		st = lipgloss.NewStyle().Background(pal.mutedButtonBg).Foreground(pal.mutedButtonFg)
+		st = plain.Background(pal.mutedButtonBg).Foreground(pal.mutedButtonFg)
 		hot = keycapHot()
 	}
 
