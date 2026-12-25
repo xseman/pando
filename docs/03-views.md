@@ -245,6 +245,10 @@ A `Mode` (a permission mode not its profile's) goes before the status,
 dimmed; `bypass` is left out.
 
 - Rows roll up the most demanding glyph of what they hold (`groupGlyph`).
+- A working `⠋` steps a braille frame every `spinStep` (100 ms), in Sessions,
+  on tabs and on Machines, all in step (`stateGlyph`, `spinLater`). A plain
+  shell, whose status is a guess from its output with no agent's screen to
+  read, turns only with a program other than itself in front (`works`).
 - A tab strip draws the glyph on an agent's tab only, one started by hand
   in a Terminal panel tab too (`runsAgent`, its `Program`):
   a shell's screen reads like an agent's, so a server's logs would show as

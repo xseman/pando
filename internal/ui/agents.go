@@ -1019,6 +1019,45 @@ func sessionGlyph(s proto.Session) (string, color.Color) {
 	return "○ ", pal.ok
 }
 
+// spinFrames are a working session's braille spinner: JetBrains Mono has
+// every frame, so no terminal draws it from a fallback font of its own.
+var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// spinStep is how long a working session's ⠋ holds each frame: a turn a
+// second.
+const spinStep = 100 * time.Millisecond
+
+// works reports s running for real: an agent by its screen, a plain shell,
+// which has no screen to read, only while a program other than the shell is
+// in front; a prompt's echo or redraw reads as running for a moment too.
+func works(s proto.Session) bool {
+	g, _ := sessionGlyph(s)
+
+	return g == "⠋ " && (s.Agent != "shell" || s.Program != "" && !slices.Contains(shells, s.Program))
+}
+
+// stateGlyph is session s's symbol as drawn now: ⠋ on the frame every
+// spinner on screen has while s works.
+func (m *Model) stateGlyph(s proto.Session) (string, color.Color) {
+	g, c := sessionGlyph(s)
+	if works(s) {
+		g = spinFrames[m.spun] + " "
+	}
+
+	return g, c
+}
+
+// spinLater sends the next spinMsg while a session works, one at a time.
+func (m *Model) spinLater() tea.Cmd {
+	if m.spinWake || !slices.ContainsFunc(m.sessions, func(s proto.Session) bool { return s.Agent != termAgent && works(s) }) {
+		return nil
+	}
+
+	m.spinWake = true
+
+	return tea.Tick(spinStep, func(time.Time) tea.Msg { return spinMsg{} })
+}
+
 // sessionState names what a session's symbol says: blocked, running,
 // asleep, exited, limit (stopped at a plan limit), watch (idle between the
 // runs of a recurring job), done (finished unseen), flag (flagged by the
@@ -1327,7 +1366,7 @@ func (a *agents) subRow(m *Model, r agRow, w int, base lipgloss.Style, hovered b
 // comes and goes with the pulse; one asleep steps back, dimmed. The selection and the row
 // under the pointer keep their own color.
 func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
-	glyph, c := sessionGlyph(r.s)
+	glyph, c := m.stateGlyph(r.s)
 	tint, soft := sessionTint(r.s)
 	needs := tint != nil && m.st.Settings.SessHi != "off"
 	on := m.sess == r.s.ID
@@ -3536,9 +3575,7 @@ func (m *Model) tabGlyph(s proto.Session) (string, color.Color) {
 		return "", nil
 	}
 
-	g, c := sessionGlyph(s)
-
-	return g, c
+	return m.stateGlyph(s)
 }
 
 // shells are the programs a session waits in; anything else running in one

@@ -136,6 +136,8 @@ type Model struct {
 	seen        map[string]string // session to the state it was last clicked or shown in
 	blinkOn     bool              // a pulsing tint is at its full shade
 	blinking    bool              // its ticker runs
+	spinWake    bool              // a spinMsg is on its way
+	spun        int               // the frame of spinFrames every spinner shows
 	waking      map[string]bool   // sessions a session.wake is on its way for
 	carrying    map[string]string // sessions session.host moves now: the machine each goes to
 	events      <-chan proto.Event
@@ -275,6 +277,7 @@ type (
 	sessionsMsg   []proto.Session
 	tickMsg       struct{}
 	blinkMsg      struct{}
+	spinMsg       struct{} // turns every working session's ⠋
 	flashMsg      struct {
 		text string
 		err  bool
@@ -1417,7 +1420,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.base = nil
 	}
 
-	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.motionFrame(msg))
+	return m, tea.Batch(cmd, m.noteEdits(), m.noteGutter(), m.spinLater(), m.motionFrame(msg))
 }
 
 // noteOpened puts the session on screen first in opened, and Sessions'
@@ -1521,6 +1524,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return m, blinkTick()
 
+	case spinMsg: // Update's spinLater sends the next
+		m.spinWake, m.spun = false, (m.spun+1)%len(spinFrames)
+		return m, nil
+
 	case redrawMsg:
 		m.redrawDue = false
 		return m, nil
@@ -1582,17 +1589,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onDrafts(msg)
 	case stateMsg:
 		still, active := m.ag.anchor(m), m.st.Active
+		w, h := m.st.Width, m.st.TermH
 		m.st, m.profileOn = proto.State(msg), nil
+		// An older daemon leaves the two sizes out: they hold until this TUI ends.
+		m.st.Width, m.st.TermH = cmp.Or(m.st.Width, w), cmp.Or(m.st.TermH, h)
 
 		still() // another TUI's pin adds rows above it
 		m.look()
 		m.syncWrap()
 		m.ex.rebuild(m)
 		m.scm.build(m)
-		w, h := m.st.Width, m.st.TermH
 		m.fixFocus()
-		// An older daemon leaves the two sizes out: they hold until this TUI ends.
-		m.st.Width, m.st.TermH = cmp.Or(m.st.Width, w), cmp.Or(m.st.TermH, h)
 
 		return m, tea.Batch(m.syncTabs(), m.movedProfile(active))
 

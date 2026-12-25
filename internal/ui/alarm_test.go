@@ -3,6 +3,7 @@ package ui
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,5 +72,46 @@ func TestNextAlarmBehindAFile(t *testing.T) {
 
 	if m.sess != "s1" || !m.showsSession() {
 		t.Fatalf("alt+a goes to %q, on screen %v", m.sess, m.showsSession())
+	}
+}
+
+// TestSpinner turns a working session's ⠋ a frame per spinMsg, which go on
+// only while one works: a plain shell does with a program other than itself
+// in front.
+func TestSpinner(t *testing.T) {
+	m := testModel(t)
+	set := func(status, program string) {
+		m.Update(sessionsMsg{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "shell"}, Program: program, Status: status}})
+	}
+
+	set("running", "fish")
+
+	if m.spinWake {
+		t.Fatal("a shell echoing at its prompt does not turn")
+	}
+
+	set("running", "make")
+
+	var got strings.Builder
+
+	for range len(spinFrames) + 1 {
+		if !m.spinWake {
+			t.Fatal("the ticker goes on while it works")
+		}
+
+		g, _ := m.tabGlyph(m.sessions[0])
+		got.WriteString(strings.TrimSpace(g))
+		m.Update(spinMsg{})
+	}
+
+	if got.String() != "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⠋" {
+		t.Fatalf("turns %s", got.String())
+	}
+
+	set("idle", "make")
+	m.Update(spinMsg{})
+
+	if m.spinWake {
+		t.Fatal("the ticker stops with the work")
 	}
 }

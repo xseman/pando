@@ -613,7 +613,7 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 		})
 
 		for _, s := range ss {
-			g, c := sessionGlyph(s)
+			g, c := m.stateGlyph(s)
 			word := m.sessionWord(s)
 
 			if tint, _ := sessionTint(s); tint != nil {
