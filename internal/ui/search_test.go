@@ -2,9 +2,11 @@ package ui
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -414,4 +416,40 @@ func TestSearchTypesInFilesToExclude(t *testing.T) {
 	if m.sr.exclude.Value() != "x" {
 		t.Fatalf("query %q, include %q, exclude %q", m.sr.query.Value(), m.sr.include.Value(), m.sr.exclude.Value())
 	}
+}
+
+// FuzzRgMatch: what parseRgMatch reads itself is what encoding/json reads.
+func FuzzRgMatch(f *testing.F) {
+	f.Add(`{"type":"match","data":{"path":{"text":"./a b.go"},"lines":{"text":"\tsay \"hi\"\r\n"},"line_number":3,"absolute_offset":0,"submatches":[{"match":{"text":"hi"},"start":6,"end":8},{"match":{"text":"\\"},"start":9,"end":900}]}}`)
+	f.Add(`{"type":"match","data":{"path":{"text":"x"},"lines":{"bytes":"/w=="},"line_number":3,"absolute_offset":0,"submatches":[]}}`)
+	f.Add(`{"type":"match","data":{"path":{"text":"x"},"lines":{"text":"\u001b[0m é"},"line_number":10,"absolute_offset":7,"submatches":[]}}`)
+	f.Add(`{"type":"end","data":{"path":{"text":"x"}}}`)
+
+	f.Fuzz(func(t *testing.T, raw string) {
+		p, ln, ok := parseRgMatch([]byte(raw))
+		if !ok {
+			return
+		}
+
+		var ev struct {
+			Type string
+			Data struct {
+				Path, Lines struct{ Text string }
+				LineNumber  int `json:"line_number"`
+				Submatches  []struct{ Start, End int }
+			}
+		}
+		if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+			t.Fatalf("%q read, but %v", raw, err)
+		}
+
+		want := searchLine{line: ev.Data.LineNumber, text: strings.TrimRight(ev.Data.Lines.Text, "\r\n")}
+		for _, m := range ev.Data.Submatches {
+			want.ranges = append(want.ranges, [2]int{min(m.Start, len(want.text)), min(m.End, len(want.text))})
+		}
+
+		if ev.Type != "match" || p != ev.Data.Path.Text || !reflect.DeepEqual(ln, want) {
+			t.Fatalf("%q: %q %+v, want %q %+v", raw, p, ln, ev.Data.Path.Text, want)
+		}
+	})
 }
