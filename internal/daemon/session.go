@@ -732,7 +732,11 @@ func (s *session) screen(p proto.ScreenParams) proto.Screen {
 
 	s.kittyPlaced()
 
-	lines := strings.Split(s.emu.Render(), "\n")
+	lines := make([]string, s.emu.Height())
+	for y := range lines {
+		lines[y] = s.emu.RenderLine(y)
+	}
+
 	// The alternate screen has no scrollback of its own: what the emulator
 	// holds is the shell's from before the app, which it does not show.
 	alt := s.emu.IsAltScreen()
@@ -790,8 +794,8 @@ const scrollMax = 10000
 // alternate screen keeps none, and ED 3 clears back.
 func (s *session) keepBack() {
 	s.emu.SetScrollbackSize(scrollMax)
-	s.emu.Scrollback().SetSink(func(l uv.Line) {
-		s.back = append(s.back, l.Render())
+	s.emu.Scrollback().SetRenderedSink(func(line string) {
+		s.back = append(s.back, line)
 		s.pushed++
 	})
 	noAltScrollback(s.emu)
