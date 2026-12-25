@@ -1621,10 +1621,9 @@ func (r agRow) same(o agRow) bool {
 }
 
 // follow keeps the selection on row r, the one selected before the rows
-// changed: a session that waits or was used moves up the list, and
-// the highlight goes with it rather than onto whatever took its place. A row
-// gone into its project, one asleep under agMore, leaves it on the project,
-// a project gone under a folded agMore on that.
+// changed, rather than on whatever took its place. A row gone into its
+// project, one asleep under agMore, leaves it on the project, a project gone
+// under a folded agMore on that.
 func (a *agents) follow(m *Model, r *agRow) {
 	if r == nil {
 		return

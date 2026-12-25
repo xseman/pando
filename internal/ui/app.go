@@ -765,7 +765,7 @@ func (m *Model) onIndex(msg indexMsg) {
 }
 
 // sideW is the panel's width until it is resized, minSideW its least, where
-// the tabs of all three views still fit; under narrowW columns it has no place
+// two of its tabs and » still fit; under narrowW columns it has no place
 // of its own.
 const (
 	sideW    = 40

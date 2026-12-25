@@ -682,8 +682,8 @@ func excerpt(ln searchLine, room int) string {
 	return t[from:]
 }
 
-// toSearch hands the query to the Search view, which has the regex, the
-// replace, the files to include and every match: alt+⏎ in All and Text.
+// toSearch hands the query to the Search view, which has the regex,
+// the files to include and every match: alt+⏎ in All and Text.
 func (q *quickOpenState) toSearch(m *Model) tea.Cmd {
 	if q.md.tab != qoAll && q.md.tab != qoText {
 		return nil

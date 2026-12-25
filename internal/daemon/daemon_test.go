@@ -267,10 +267,10 @@ func TestDaemon(t *testing.T) {
 	// The Spaces headings folded, a whole list each time.
 	var views proto.State
 
-	call(t, "state.set", map[string]any{"spaces_folded": []string{root, "time:Today"}}, nil)
+	call(t, "state.set", map[string]any{"spaces_folded": []string{root, "/gone"}}, nil)
 	call(t, "state.get", nil, &views)
 
-	if !slices.Equal(views.Folded, []string{root, "time:Today"}) {
+	if !slices.Equal(views.Folded, []string{root, "/gone"}) {
 		t.Fatalf("folded = %v", views.Folded)
 	}
 

@@ -3640,8 +3640,7 @@ func (p *preview) hbar(m *Model, w int) vbar {
 }
 
 // fileDiff reports a diff of one file, which z shows whole; a
-// commit's or a pull request's spans many files, an untracked file's is
-// whole already.
+// commit's spans many files, an untracked file's is whole already.
 func (p *preview) fileDiff() bool {
 	return p.meta != nil && p.entry.Letter != 'U' && (p.kind == pvDiff || p.kind == pvRev)
 }

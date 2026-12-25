@@ -69,7 +69,7 @@ var (
 		buttonBg: hex("#297aa0"), buttonFg: hex("#ffffff"), buttonHoverBg: hex("#3a8db5"),
 		mutedButtonBg: hex("#2c2d2e"), mutedButtonFg: hex("#a6a6a6"), // grey: nothing to do, or not the active repository
 		inputBorder: hex("#55575a"), inputBg: hex("#242526"), sectionBg: hex("#202122"), badgeBg: hex("#3c3d40"), badgeFg: hex("#cccccc"),
-		keycapBg: hex("#313233"), keycapFg: hex("#bfbfbf"), // the selected row a soft blue, as Simple Light's
+		keycapBg: hex("#313233"), keycapFg: hex("#bfbfbf"),
 		textSelBg: hex("#21536a"), matchBg: hex("#1e4352"), wordHiBg: hex("#192d37"),
 		rangeHiBg: hex("#242526"), findMatchBg: hex("#1d3d4b"), findHitBg: hex("#255f77"), lineHiBg: hex("#1f2021"),
 		diffDelBg: hex("#352021"), diffDelWordBg: hex("#5a3232"), diffAddBg: hex("#1b2d1d"), diffAddWordBg: hex("#274129"),
@@ -86,7 +86,7 @@ var (
 	}
 	// simpleLight is Simple Light (github.com/xseman/simple-light), the
 	// author's VS Code and Zed theme on Light Modern: black text, few
-	// colors. Ink marks focus, a soft blue the selected row, and color is
+	// colors. Ink marks focus, a soft grey the selected row, and color is
 	// left to states; idle is grey. Zed's values where its theme names one
 	// (the scrollbar), VS Code's for the rest; diffs and the cursor's line
 	// keep pando's own.

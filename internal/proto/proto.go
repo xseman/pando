@@ -135,9 +135,8 @@ type State struct {
 	// LastWorkspace is the workspace the TUI showed last; pando started
 	// outside a repository opens it again.
 	LastWorkspace string `json:"last_workspace,omitempty"`
-	// Folded is the Sessions headings folded: project paths, and "time:" plus
-	// a time heading, so a restart keeps them shut. Its order is the folded
-	// projects', the one folded last first.
+	// Folded is the projects folded in Sessions, so a restart keeps them shut,
+	// the one folded last first.
 	Folded []string `json:"spaces_folded,omitempty"`
 	// Pinned is the projects Sessions shows under Pinned, in the order they
 	// were pinned.
@@ -361,7 +360,7 @@ type Update struct {
 	Current string `json:"current"` // the version this binary was built from
 	Latest  string `json:"latest,omitempty"`
 	Notes   string `json:"notes,omitempty"`
-	// State is "" (nothing known yet), "checking", "available",
+	// State is "" (nothing known yet), "checking", "current", "available",
 	// "downloading" (Done of Total bytes), "ready" (installed, restart to
 	// run it) or "error".
 	State string `json:"state"`
