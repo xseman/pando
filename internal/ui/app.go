@@ -75,7 +75,7 @@ const (
 type drag struct {
 	kind    int
 	proj    string // dragRow: the project being moved in the Sessions list; dragProfile: the agent whose group moves, "" for one account
-	to      string // dragRow: the one whose place it would take on release, "" none; dragProfile: the one the pointer was over last
+	to      string // dragRow: the one whose place it would take on release, "" none
 	strip   int    // dragStrip: the tab strip, stripEditor and on
 	tab     string // dragStrip: the tab being moved, an editor's or a session's id; dragOpen: the file's held from Files, or the session's from Sessions; dragTool: the panel's; dragProfile: the account's key in Usage
 	org     int    // dragStrip: the screen column of the strip's first cell
@@ -3030,7 +3030,7 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 	case dragOpen:
 		return m.dragOpenTo(d, mo.X, mo.Y, release)
 	case dragProfile:
-		return m.us.dragTo(m, d, mo.Y-m.mainY(), release)
+		return m.us.dragTo(m, d, mo.Y, release)
 	case dragTool:
 		return m.dragToolTo(d, mo.X, mo.Y, release)
 	case dragMsgSel:

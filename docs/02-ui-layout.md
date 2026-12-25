@@ -269,6 +269,7 @@ Nothing is saved; a wider screen undoes it.
 | the same over a group            | split it or move in (`gridDrop`)       |
 | Files row, session over a group  | the same (`dragOpen`)                  |
 | Sessions project row             | a hairline between rows (`dropSlot`)   |
+| Usage profile, a group's heading | the same (`usagePage.dropOn`)          |
 
 `dropBox` draws where a tab would land. A Sessions project moves only on
 release (`dropOn`): it goes above a project's upper half, below its lower half, and into a gap

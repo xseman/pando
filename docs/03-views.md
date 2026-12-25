@@ -532,8 +532,11 @@ meter goes under `usMeterMin`.
 - The order is the daemon's, moved by hand only: a drag (`dragTo`, `dragProfile`)
   or `alt+↑↓` (`shift`) takes a profile over the others of its agent, by the
   heading, an only account's row or `alt+shift+↑↓` (`shiftAgent`) the whole
-  group over the others. It moves at once, and the release sends `state.set`'s
-  `profile_order` and `agent_order` (`saveOrder`).
+  group over the others. A drag shows as one of a Sessions project: nothing
+  moves until the release, what is held fades where it is, its name rides the
+  pointer (`dragGhost`), and the line where it would land turns the accent
+  (`dropOn`, `showDrag`). The release sends `state.set`'s `profile_order` and
+  `agent_order` (`saveOrder`).
 - A model's limit (`Limit.Model`) is a `┃` on its pool's line of the window,
   colored as its own share is, its share in the line's tip (`ticks`); with no
   such line it gets one of its own, named after the model. The picker has one

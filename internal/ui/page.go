@@ -117,6 +117,9 @@ type pgRow struct {
 	hits        []pageHit // x ranges and actions; y is filled when drawn
 	act         func(*Model) tea.Cmd
 	tip         string // what the mouse on it says
+
+	held  bool // a drag carries it: it fades where it is
+	ruled bool // a drag's drop mark is under it
 }
 
 // pageList is a page's rows as drawn last: sel is the selected row's key,
@@ -238,7 +241,13 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 		}
 
 		right := slices.Concat(r.right, []seg{sg(blank(w-cw), plain)})
-		out = append(out, row(w, bg, r.left, right...))
+		line := markedRow(r.ruled, w, bg, r.left, right...)
+
+		if r.held {
+			line = fadedRow(line, w)
+		}
+
+		out = append(out, line)
 
 		if r.key != "" {
 			l.hits = append(l.hits, pageHit{y: y, x0: 0, x1: w, key: r.key})

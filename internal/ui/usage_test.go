@@ -777,11 +777,8 @@ func TestUsageMoves(t *testing.T) {
 		m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: bodyY(t, m, from)})
 
 		y := bodyY(t, m, to)
-		for range 3 { // the pointer moves on over the one it took the place of
-			m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x, Y: y})
-			m.View()
-		}
-
+		m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x, Y: y})
+		checkWidths(t, m)
 		m.Update(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: x, Y: y})
 		checkWidths(t, m)
 
@@ -806,6 +803,11 @@ func TestUsageMoves(t *testing.T) {
 	order("a group by its heading", "claude:default claude:.claude-work codex:default")
 	drag(" 0% ", " 40% ")
 	order("a group by its only account", "codex:default claude:default claude:.claude-work")
+	drag(" 0% ", " 40% ")
+	order("over the next one's upper half it stays", "codex:default claude:default claude:.claude-work")
+	drag(" 0% ", " 30% ")
+	order("over its lower half it goes below", "claude:default claude:.claude-work codex:default")
+	drag(" 0% ", " 40% ")
 
 	if m.us.sel != accountKey(m.usage.Accounts[0]) {
 		t.Fatalf("the one dragged is selected, not %q", m.us.sel)
@@ -816,8 +818,70 @@ func TestUsageMoves(t *testing.T) {
 	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: bodyY(t, m, "◎ ChatGPT")})
 	m.usage.Accounts = m.usage.Accounts[1:]
 	m.View()
-	m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x, Y: bodyY(t, m, " 40% ")})
+	y := bodyY(t, m, " 30% ")
+	m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x, Y: y})
+	checkWidths(t, m)
+	m.Update(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: x, Y: y})
 	order("the held group gone", "claude:default claude:.claude-work")
+}
+
+// TestUsageDragMark holds what a drag in Usage shows, as one in Sessions does:
+// no row moves until the release, what is held fades where it is and its name
+// rides the pointer, and the line where it would land turns the accent.
+func TestUsageDragMark(t *testing.T) {
+	m := usageModel(t)
+	m.openUsage()
+
+	x := m.mainX() + 6
+	before := strings.Split(checkWidths(t, m), "\n")
+	hold := func(from, to string) (lines []string, at int) {
+		t.Helper()
+		m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: bodyY(t, m, from)})
+
+		at = slices.IndexFunc(before, func(l string) bool { return strings.Contains(l, to) })
+		m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x, Y: at})
+		checkWidths(t, m)
+
+		return strings.Split(m.View().Content, "\n"), at
+	}
+	drop := func() { m.Update(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: 0, Y: 0}) } // off the page: nothing moves
+	accent := fgParams(pal.accent) + "m─"
+
+	lines, at := hold(" 40% ", "Team 5x") // the first profile over the second's lower half
+	if !strings.Contains(ansi.Strip(lines[at-4]), "╎   default") || !strings.Contains(ansi.Strip(lines[at-3]), "╎   Max 5x") {
+		t.Fatalf("the held profile fades where it is:\n%s", ansi.Strip(strings.Join(lines, "\n")))
+	}
+
+	if !strings.Contains(ansi.Strip(lines[at+1]), "▎default") || !strings.Contains(lines[at+1], accent) {
+		t.Fatalf("its name rides the pointer, over the mark under the second: %q", lines[at+1])
+	}
+
+	drop()
+
+	lines, at = hold(" 30% ", " 40% ") // the second over the first's upper half
+	if !strings.Contains(lines[at-1], accent) || !strings.Contains(ansi.Strip(lines[at-1]), "✳ Claude") {
+		t.Fatalf("the group's heading is the mark over its first: %q", lines[at-1])
+	}
+
+	drop()
+
+	lines, at = hold("✳ Claude", " 0% ") // a group over the last one's upper half: its own place
+	if strings.Contains(strings.Join(lines[:at+3], ""), accent) || !strings.Contains(ansi.Strip(lines[at+1]), "▎Claude") {
+		t.Fatalf("no mark for the group's own place:\n%s", ansi.Strip(strings.Join(lines, "\n")))
+	}
+
+	drop()
+
+	if got := m.usage.Accounts[0].Name + m.usage.Accounts[1].Name; got != "default.claude-work" || m.drag != nil {
+		t.Fatalf("let go off the page it stays: %q, %+v", got, m.drag)
+	}
+
+	m.usage.Accounts[0].Limits = m.usage.Accounts[0].Limits[:2] // no tick, so no legend under the last block
+
+	before = strings.Split(checkWidths(t, m), "\n")
+	if lines, at = hold("✳ Claude", "    Free"); !strings.Contains(lines[at], ulParams(pal.accent)) {
+		t.Fatalf("past the last, its last row is ruled: %q", lines[at])
+	}
 }
 
 // TestWindowSpan holds the order Usage's windows go in: shortest first, a

@@ -225,7 +225,7 @@ func (m *Model) grabTab(s int, id string, x int) {
 // the pointer, a row lower so the drop mark on the strip stays in sight. A
 // file held from Files, or a session from Sessions, rides as the tab it
 // opens in, its label starting under the pointer, wherever it goes; a
-// project held in Sessions as its name.
+// project held in Sessions, a profile or a group in Usage, as its name.
 func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	d := m.drag
 	if d == nil || !d.moved {
@@ -246,6 +246,11 @@ func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 			if from, _ := m.ag.held(m, rows); from >= 0 {
 				d.chip, d.chipOff = ghostLabel(agLabel(rows[from])), 1
 			}
+		}
+
+	case dragProfile:
+		if d.chip == "" {
+			d.chip, d.chipOff = ghostLabel(m.us.heldName(m, d)), 1
 		}
 
 	default:

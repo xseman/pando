@@ -589,7 +589,7 @@ func (u *usagePage) heading(agent string, cw int) pgRow {
 	left = append(left, sg(strings.Repeat(frameLine, max(cw-segsWidth(left), 0)), fg(pal.panelBorder)))
 
 	return pgRow{left: left, hits: []pageHit{{x1: cw, run: func(m *Model) tea.Cmd {
-		m.drag = &drag{kind: dragProfile, proj: agent}
+		m.drag = &drag{kind: dragProfile, proj: agent, y0: m.mouseY}
 		return nil
 	}}}}
 }
@@ -669,6 +669,10 @@ func tickTip(l usLimit) string {
 
 func (u *usagePage) body(m *Model, w, h int) []string {
 	rows, cw := u.rows(m, w)
+
+	if d := m.drag; d != nil && d.kind == dragProfile && d.moved {
+		u.showDrag(m, d, rows, cw)
+	}
 
 	return u.draw(m, rows, w, cw, h)
 }
@@ -779,7 +783,7 @@ func (u *usagePage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return run(m)
 	case onRow && i >= 0:
 		a := m.usage.Accounts[i]
-		m.drag = &drag{kind: dragProfile, tab: accountKey(a), proj: ifElse(m.alone(a), a.Agent, "")}
+		m.drag = &drag{kind: dragProfile, tab: accountKey(a), proj: ifElse(m.alone(a), a.Agent, ""), y0: m.mouseY}
 	}
 
 	return nil
@@ -790,45 +794,144 @@ func (u *usagePage) selected(m *Model) int {
 	return slices.IndexFunc(m.usage.Accounts, func(a proto.Account) bool { return accountKey(a) == u.sel })
 }
 
-// dragTo moves what drag d holds, an account or a whole group, to the place
-// of the one row y of the body is on, at once; the release keeps the order. The
-// one just passed counts again only after the pointer left it: the two
-// may differ in height.
+// dragTo marks where what drag d holds, an account or a whole group, would
+// land (dropOn), and the release moves it there and keeps the order, as
+// Sessions moves a project (dragRowTo). Let go anywhere else it stays.
 func (u *usagePage) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
-	if release {
-		m.drag = nil
+	d.moved = d.moved || y != d.y0
 
-		return ifElse(d.moved, m.saveOrder(), nil)
-	}
-
-	i := slices.IndexFunc(u.hits, func(h pageHit) bool { return h.y == y-u.above && h.key != "" })
-	if i < 0 {
+	if !release {
 		return nil
 	}
 
-	over := slices.IndexFunc(m.usage.Accounts, func(a proto.Account) bool { return accountKey(a) == u.hits[i].key })
-	if over < 0 {
+	rows, _ := u.rows(m, m.mainW())
+	to, _ := u.dropOn(m, d, rows)
+	m.drag = nil
+
+	switch {
+	case !d.moved || to == "":
 		return nil
+	case d.proj != "":
+		m.placeAgent(d.proj, to)
+	default:
+		m.placeProfile(d.tab, to)
 	}
 
-	a := m.usage.Accounts[over]
-	held, key, move := d.tab, accountKey(a), m.placeProfile
+	return m.saveOrder()
+}
 
-	if d.proj != "" { // a group
-		held, key, move = d.proj, a.Agent, m.placeAgent
-	} else if i := u.selected(m); i < 0 || m.usage.Accounts[i].Agent != a.Agent {
-		return nil
+// usPlace is what a drag can take the place of: an account or a group, by its
+// key or its agent, and its rows.
+type usPlace struct {
+	key         string
+	first, last int
+}
+
+// places are the places among rows for what drag d holds, and which is its
+// own, -1 once a refresh took it away: the accounts of its group, or the
+// groups.
+func (u *usagePage) places(d *drag, rows []pgRow) (ps []usPlace, own int) {
+	group := d.proj != ""
+	held, _, _ := strings.Cut(d.tab, " ") // accountKey starts with the agent
+
+	for i, r := range rows {
+		agent, _, _ := strings.Cut(r.key, " ")
+
+		if r.key == "" || !group && agent != held {
+			continue
+		}
+
+		key := ifElse(group, agent, r.key)
+		if n := len(ps); n > 0 && ps[n-1].key == key {
+			ps[n-1].last = i
+			continue
+		}
+
+		ps = append(ps, usPlace{key: key, first: i - b2i(group), last: i}) // a group's from its heading
 	}
 
-	if key != d.to && key != held {
-		move(held, key)
+	return ps, slices.IndexFunc(ps, func(p usPlace) bool { return p.key == ifElse(group, d.proj, d.tab) })
+}
 
-		d.moved = true
+// dropOn is the account or group whose place what drag d holds would take, and
+// the row that marks it: above the one under the pointer from its upper half,
+// below it from its lower. "" and -1 for its own place, off the page, and for
+// an account outside its group.
+func (u *usagePage) dropOn(m *Model, d *drag, rows []pgRow) (to string, mark int) {
+	ps, own := u.places(d, rows)
+	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()
+
+	if own < 0 || x < 0 || x >= m.mainW() || y < 0 || y >= m.mainH() {
+		return "", -1
 	}
 
-	d.to = key
+	i, end := u.top+y, ps[len(ps)-1].last
+	if d.proj == "" && (i < ps[0].first-1 || i > end+1) {
+		return "", -1
+	}
 
-	return nil
+	gap := 0 // it goes before ps[gap], past the end at len(ps)
+	for _, p := range ps {
+		gap += b2i(2*i > p.first+p.last)
+	}
+
+	if gap < len(ps) {
+		mark = max(ps[gap].first-1, 0)
+	} else {
+		mark = min(end+1, len(rows)-1)
+	}
+
+	switch {
+	case gap < own:
+		return ps[gap].key, mark
+	case gap > own+1:
+		return ps[gap-1].key, mark
+	}
+
+	return "", -1
+}
+
+// showDrag draws drag d over rows w cells wide: what it holds fades where it
+// is, and the line where it would land turns the accent, the blank between two
+// blocks or a heading's own; the last row, with nothing under it, is ruled.
+func (u *usagePage) showDrag(m *Model, d *drag, rows []pgRow, w int) {
+	ps, own := u.places(d, rows)
+	if own < 0 {
+		return
+	}
+
+	for i := ps[own].first; i <= ps[own].last; i++ {
+		rows[i].held = true
+	}
+
+	_, mark := u.dropOn(m, d, rows)
+	if mark < 0 {
+		return
+	}
+
+	switch r := &rows[mark]; {
+	case r.key != "":
+		r.ruled = true
+	case r.left == nil:
+		r.left = []seg{sg(strings.Repeat(frameLine, w), fg(pal.accent))}
+	default:
+		r.left[len(r.left)-1].st = fg(pal.accent)
+	}
+}
+
+// heldName is what drag d holds, as the pointer carries it (dragGhost).
+func (u *usagePage) heldName(m *Model, d *drag) string {
+	if d.proj != "" {
+		return cmp.Or(planNames[d.proj], d.proj)
+	}
+
+	for _, a := range m.usage.Accounts {
+		if accountKey(a) == d.tab {
+			return a.Name
+		}
+	}
+
+	return ""
 }
 
 // placeProfile puts the account keyed from where the one keyed to is, both of
@@ -852,13 +955,8 @@ func (m *Model) placeAgent(from, to string) {
 	})
 }
 
-// moveItem is s with the item at from where the one at to is, as it was
-// without either: a refresh can take away what a drag holds.
+// moveItem is s with the item at from where the one at to is.
 func moveItem[T any](s []T, from, to int) []T {
-	if from < 0 || to < 0 {
-		return s
-	}
-
 	item := s[from]
 
 	return slices.Insert(slices.Delete(slices.Clone(s), from, from+1), to, item)

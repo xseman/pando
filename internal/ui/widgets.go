@@ -136,6 +136,12 @@ func markedRow(rule bool, w int, bg color.Color, left []seg, right ...seg) strin
 	return row(w, bg, left, right...)
 }
 
+// fadedRow is row s, w cells wide, as the place a drag picked it up from:
+// without its colors, its edge dashed.
+func fadedRow(s string, w int) string {
+	return renderText(dim, "╎"+ansi.Cut(ansi.Strip(s), 1, w))
+}
+
 // renderSides are the escapes st.Render puts either side of a line of text
 // with no tab, for st of colors and text attributes only (no width, padding,
 // border, or spaces styled apart): pre+text+suf is that text rendered,

@@ -1267,8 +1267,8 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			return draw(stick, y, rw)
 		case j+1 == slot && rows[j].kind == agGap: // the gap between projects, as a rule in the accent
 			return renderText(fg(pal.accent), strings.Repeat("─", rw))
-		case j >= from && j <= last: // the place it was picked up from, faded with a dashed edge
-			return renderText(dim, "╎"+ansi.Cut(ansi.Strip(draw(j, y, rw)), 1, rw))
+		case j >= from && j <= last:
+			return fadedRow(draw(j, y, rw), rw)
 		}
 
 		return draw(j, y, rw)
