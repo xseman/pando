@@ -3702,8 +3702,8 @@ func (p *preview) title(m *Model) seg {
 }
 
 // view is the editor's rows, w cells wide: h of its text, then the
-// horizontal scrollbar when it has one.
-func (p *preview) view(m *Model, w, h int) []string {
+// horizontal scrollbar when it has one; fitted, each is as wide as that.
+func (p *preview) view(m *Model, w, h int) (body []string, fitted bool) {
 	p.nextFrame()
 	p.syncMarkdown(m)
 	p.syncNotes(m)
@@ -3717,13 +3717,11 @@ func (p *preview) view(m *Model, w, h int) []string {
 	}
 
 	if p.page() {
-		return m.pageOf(p.kind).body(m, w, h)
+		return m.pageOf(p.kind).body(m, w, h), false
 	}
 
-	var body []string
-
 	if p.maximized(m) && p.img.cols > 0 {
-		return p.img.cells(w, h)
+		return p.img.cells(w, h), false
 	}
 
 	if p.err != "" { // a card's first line, the file's name, in the text's color
@@ -3747,11 +3745,11 @@ func (p *preview) view(m *Model, w, h int) []string {
 			body = append(body, "  "+row)
 		}
 
-		return body
+		return body, false
 	}
 
 	if !p.ready {
-		return nil
+		return nil, false
 	}
 
 	tw := w - 1 // the text; the scrollbar has the last column, as VS Code's editor.scrollbar does
@@ -3761,11 +3759,11 @@ func (p *preview) view(m *Model, w, h int) []string {
 	case p.split(m):
 		body = p.splitBody(m, tw, h)
 
-		return m.withCells(body, w, vbar{p.scrollRows(m), h, p.top}.marked(vb, p.marksOf(m).changes, diffMarks()))
+		return m.withCells(body, w, vbar{p.scrollRows(m), h, p.top}.marked(vb, p.marksOf(m).changes, diffMarks())), true
 
 	case p.side(m):
 		body = p.sideBody(tw, h)
-		return m.withBar(body, w, vbar{p.scrollRows(m), h, p.top}, vb)
+		return m.withBar(body, w, vbar{p.scrollRows(m), h, p.top}, vb), true
 	}
 
 	p.hl, p.guide = p.hlWord(), p.indentGuides()
@@ -3844,10 +3842,10 @@ func (p *preview) view(m *Model, w, h int) []string {
 	}
 
 	if hb.on() { // under the text, the gutter and the vertical bar's corner left blank
-		body = append(body, blank(p.gutter())+hb.hcells(m.barState("editor-h"))+" ")
+		body = append(body, m.fit(blank(p.gutter())+hb.hcells(m.barState("editor-h"))+" ", w, "")) // too wide where w is less than the gutter
 	}
 
-	return body
+	return body, true
 }
 
 // hbar is the editor's horizontal scrollbar for a view w cells wide: the

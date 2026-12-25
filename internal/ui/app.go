@@ -3568,7 +3568,7 @@ func (m *Model) sidebar(v view, at rect) []string {
 		rows = append(rows, m.ag.lines(m, in, h)...)
 	}
 
-	b := panelBar{lit: m.focus == onSide && v == m.side}
+	b := panelBar{lit: m.focus == onSide && v == m.side, fitted: true}
 	tabs, _ := m.layTools(v)
 
 	out := b.rows(m, box{at.x, 0, at.w, m.panelH()}, tabs, seg{}, 0, rows)
@@ -3826,10 +3826,12 @@ func (m *Model) editorLines() []string {
 	case m.pv.kind != "":
 		h := m.pvH()
 
-		rows, right = m.pv.view(m, in.w, h), m.pv.title(m)
+		rows, bar.fitted = m.pv.view(m, in.w, h)
 		if m.peekH() > 0 {
-			rows = append(m.withPeek(rows, in.w, h), rows[min(h, len(rows)):]...)
+			rows, bar.fitted = append(m.withPeek(rows, in.w, h), rows[min(h, len(rows)):]...), false
 		}
+
+		right = m.pv.title(m)
 
 	default:
 		rows = welcome(m.keysOn(welcomeKeys), in.w, in.h)

@@ -199,7 +199,7 @@ func TestGapHover(t *testing.T) {
 		m.st.Settings.DiffView = view
 		y := gapRows(m)[0] - m.pv.top
 		lit := func(row int) bool {
-			body := m.pv.view(m, m.pvW(), m.pvH())
+			body, _ := m.pv.view(m, m.pvW(), m.pvH())
 			return strings.Contains(body[row], bgParams(pal.hoverBg))
 		}
 
