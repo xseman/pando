@@ -1540,9 +1540,19 @@ var errStagedMoved = errors.New("the staged text changed: try again")
 // [a0, a1) of file path's staged text, which must still read old, become
 // lines. The text keeps its line endings and final newline.
 func StageChange(path string, a0, a1 int, old, lines []string) error {
-	dir, name := filepath.Dir(path), filepath.Base(path)
+	root, err := Root(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
 
-	text, err := Run(dir, "cat-file", "blob", ":./"+name)
+	prefix, err := Run(filepath.Dir(path), "rev-parse", "--show-prefix")
+	if err != nil {
+		return err
+	}
+
+	name := strings.TrimSuffix(prefix, "\n") + filepath.Base(path) // from the root, which update-index counts from wherever it runs
+
+	text, err := Run(root, "cat-file", "blob", ":0:"+name)
 	if err != nil {
 		return err
 	}
@@ -1563,7 +1573,7 @@ func StageChange(path string, a0, a1 int, old, lines []string) error {
 		out += eol
 	}
 
-	return writeIndex(dir, name, out)
+	return writeIndex(root, name, out)
 }
 
 // Worktree is one checkout of a repository; Branch is "(detached)" when it

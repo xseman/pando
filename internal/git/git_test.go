@@ -1259,6 +1259,45 @@ func TestStageChange(t *testing.T) {
 	}
 }
 
+// TestStageChangeInFolder stages a change of a file in a folder as that file's:
+// it went to the file of the same name at the repository's root.
+func TestStageChangeInFolder(t *testing.T) {
+	root := repo(t)
+	path := filepath.Join(root, "sub", "a.txt")
+	mustWrite(t, path, "one\n")
+	mustWrite(t, filepath.Join(root, "a.txt"), "root\n")
+	mustGit(t, root, "add", ".")
+
+	must(t, "stage", StageChange(path, 0, 1, []string{"one"}, []string{"ONE"}))
+
+	if in, at := stagedAs(t, root, "sub/a.txt"), stagedAs(t, root, "a.txt"); in != "100644 ONE\n" || at != "100644 root\n" {
+		t.Fatalf("staged %q in the folder, %q at the root", in, at)
+	}
+}
+
+// stagedAs is path's mode and text in the index, "" when it is not there.
+func stagedAs(t *testing.T, root, path string) string {
+	t.Helper()
+
+	out, err := Run(root, "ls-files", "-s", "--", literal(path))
+	must(t, "ls-files", err)
+
+	mode, rest, _ := strings.Cut(out, " ")
+	if mode == "" {
+		return ""
+	}
+
+	sha, _, _ := strings.Cut(rest, " ")
+	if mode == "160000" {
+		return mode + " " + sha
+	}
+
+	text, err := Run(root, "cat-file", "blob", sha)
+	must(t, "cat-file", err)
+
+	return mode + " " + text
+}
+
 // A command a hook stops names the hook, its exit status, which git's own is
 // not, and has all it printed; one that fails by itself names none.
 func TestHookError(t *testing.T) {
