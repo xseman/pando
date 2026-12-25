@@ -34,6 +34,8 @@ type pane struct {
 	up    *pane
 	row   bool
 	ratio float64
+
+	scroll tabScroll // of a group's tabs
 }
 
 // box is a place on screen; a panel's has its frame in it.

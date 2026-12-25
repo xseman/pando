@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -17,21 +18,154 @@ const (
 	stripTerm              // the Terminal's shells
 )
 
+// The arrows at the ends of a strip with more tabs than room: their ids, the
+// one of an arrow with nothing more its way, which is blank, and their width.
+const (
+	prevTabs = "prev"
+	nextTabs = "next"
+	idleTabs = "idle"
+	arrowW   = 3
+)
+
+// tabScroll is which tabs a strip with more of them than room shows.
+type tabScroll struct {
+	from  int    // the first one shown
+	front string // the tab in front as last laid out
+	loose bool   // scrolled by hand: the tab in front may be out of sight, until another is
+}
+
+// lay places tabs in w cells as layTabsOut does. More than fit are shown from
+// s.from on, between two arrows where there is room for them, a tab wider than
+// that room cut. The tab in front scrolls into sight, unless s is loose.
+func (s *tabScroll) lay(tabs []frameTab, w int) []frameTab {
+	total := -tabGap
+
+	for i := range tabs {
+		tabs[i].w = tabs[i].width()
+		total += tabs[i].w + tabGap
+	}
+
+	if total <= w {
+		*s = tabScroll{}
+		return layTabsOut(tabs, w)
+	}
+
+	x, room := arrowW+tabGap, w-2*(arrowW+tabGap)
+
+	arrows := room >= minSessTab
+	if !arrows {
+		x, room = 0, w
+	}
+
+	for i := range tabs {
+		if t := &tabs[i]; t.w > room {
+			t.name = ansi.Truncate(t.name, max(strWidth(t.name)-t.w+room, 1), "…")
+			t.w = t.width()
+		}
+	}
+
+	end := func(from int) int { // the tab after the last that fits, the first at from
+		left := room
+
+		for i := from; i < len(tabs); i++ {
+			if left -= tabs[i].w; left < 0 {
+				return i
+			}
+
+			left -= tabGap
+		}
+
+		return len(tabs)
+	}
+
+	last := max(len(tabs)-1, 0) // as far as it scrolls: no room left after the last tab
+	for last > 0 && end(last-1) == len(tabs) {
+		last--
+	}
+
+	s.from = max(min(s.from, last), 0)
+
+	if at := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active }); at >= 0 {
+		if tabs[at].id != s.front || at >= s.from && at < end(s.from) {
+			s.front, s.loose = tabs[at].id, false
+		}
+
+		if !s.loose {
+			s.from = min(s.from, at)
+			for s.from < at && end(s.from) <= at {
+				s.from++
+			}
+		}
+	}
+
+	to := end(s.from)
+	out := make([]frameTab, 0, to-s.from+2)
+
+	arrow := func(id, glyph string, x int, more bool) {
+		if !more {
+			id, glyph = idleTabs, " "
+		}
+
+		if arrows {
+			out = append(out, frameTab{id: id, i: -1, x: x, w: arrowW, name: glyph})
+		}
+	}
+
+	arrow(prevTabs, "◀", 0, s.from > 0)
+
+	for _, t := range tabs[s.from:to] {
+		t.x = x
+		out = append(out, t)
+		x += t.w + tabGap
+	}
+
+	arrow(nextTabs, "▶", w-arrowW, to < len(tabs))
+
+	return out
+}
+
+// by scrolls d tabs on; lay keeps it within the strip.
+func (s *tabScroll) by(d int) { s.from, s.loose = s.from+d, true }
+
+// mouse scrolls the strip that shows tabs with the mouse at its column x: the
+// wheel over it and a click on an arrow, a tab at a time. It reports whether
+// the mouse was the strip's own, not a tab's.
+func (s *tabScroll) mouse(tabs []frameTab, x int, mo tea.Mouse, click bool) bool {
+	switch mo.Button {
+	case tea.MouseWheelUp, tea.MouseWheelLeft:
+		s.by(-1)
+		return true
+
+	case tea.MouseWheelDown, tea.MouseWheelRight:
+		s.by(1)
+		return true
+	}
+
+	t, _ := tabAt(tabs, x)
+	if t == nil || t.id != prevTabs && t.id != nextTabs && t.id != idleTabs {
+		return false
+	}
+
+	if click && mo.Button == tea.MouseLeft && t.id != idleTabs {
+		s.by(ifElse(t.id == prevTabs, -1, 1))
+	}
+
+	return true
+}
+
 // stripTabs are strip s's movable tabs on screen, in strip columns; the
 // geometry the renderer and the click hit tests use.
 func (m *Model) stripTabs(s int) []frameTab {
-	if s == stripEditor {
-		return m.editorTabs()
-	}
+	tabs := slices.Clone(ifElse(s == stripEditor, m.editorTabs, m.termTabs)())
 
-	return slices.DeleteFunc(m.termTabs(), func(t frameTab) bool { return m.session(t.id) == nil })
+	return slices.DeleteFunc(tabs, func(t frameTab) bool { return t.i < 0 && m.session(t.id) == nil })
 }
 
 // setOver notes the one of tabs under column x as hovered, and its ✕ when
 // the pointer is on it.
 func (m *Model) setOver(tabs []frameTab, x int) {
 	t, onMark := tabAt(tabs, x)
-	if t == nil {
+	if t == nil || t.id == idleTabs {
 		return
 	}
 
@@ -210,6 +344,7 @@ func (m *Model) moveTab(d int) tea.Cmd {
 
 	to := ids[(i+d+len(ids))%len(ids)]
 	m.stripMove(s, id, to)
+	m.cur.scroll.loose, m.termScroll.loose = false, false // the one moved is in front: into sight
 
 	return m.stripSave(s, id, to)
 }

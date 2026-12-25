@@ -141,6 +141,8 @@ there closes it and returns.
 - **Split a group:** drag a file's or a session's tab to its edge, or press
   `ctrl+\` for a new group on the right.
 - **Move a tab:** drop it on another group's middle or tabs.
+- **More tabs than fit:** the wheel over them, or `◀` `▶` at their ends, scrolls
+  them; the tab in front stays in front.
 - **A row under all groups:** with two or more side by side, drop the tab at
   the very bottom of the editor area, in the middle.
 - A file from Files, or a session of the worktree in view from Sessions, drags

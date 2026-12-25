@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -173,6 +174,127 @@ func TestDragEditorTab(t *testing.T) {
 
 	if m.drag != nil || m.edIdx != 0 || names() != "README.md a-much-longer-name.txt .env" {
 		t.Fatalf("a click that never moved only activates: drag %+v, %s", m.drag, names())
+	}
+}
+
+// TestScrollTabs: a strip with more tabs than room scrolls by the wheel and by
+// its arrows, the tab in front staying in front, out of sight or not, until a
+// tab is brought to the front. An arrow with nothing more its way is blank and
+// takes its clicks, or a double one there would show the welcome screen.
+func TestScrollTabs(t *testing.T) {
+	m := testModelSized(t, 100, 24)
+	drainInputs(m)
+
+	m.focus = onMain
+
+	for i := range 9 {
+		name := fmt.Sprintf("file-%d.txt", i)
+		mustWrite(t, filepath.Join(m.ws, name), "x\n")
+		fire(m, m.openFile(filepath.Join(m.ws, name), false))
+	}
+
+	shown := func() (first, last int) {
+		checkWidths(t, m)
+
+		tabs := m.stripTabs(stripEditor)
+
+		return tabs[0].i, tabs[len(tabs)-1].i
+	}
+	arrows := func() string {
+		tabs := m.editorTabs()
+		return tabs[0].id + " " + tabs[len(tabs)-1].id
+	}
+	y, left, right := m.stripY(), m.stripX()+1, m.stripX()+m.stripRoom()-2
+
+	first, last := shown()
+	if first == 0 || last != 8 || arrows() != "prev idle" {
+		t.Fatalf("the last file opened is in sight at the end: %d to %d, %s", first, last, arrows())
+	}
+
+	m.Update(tea.MouseWheelMsg{X: left + 10, Y: y, Button: tea.MouseWheelUp})
+
+	if got, _ := shown(); got != first-1 || m.edIdx != 8 {
+		t.Fatalf("the wheel scrolls a tab: from %d, want %d, editor %d in front", got, first-1, m.edIdx)
+	}
+
+	for range 12 { // more than there are: the rest land on the blank arrow
+		click(m, left, y, tea.MouseLeft)
+	}
+
+	if got, end := shown(); got != 0 || end == 8 || arrows() != "idle next" || m.edIdx != 8 || !m.showsPreview() {
+		t.Fatalf("◀ scrolls to the start and no further: %d to %d, %s, editor %d in front", got, end, arrows(), m.edIdx)
+	}
+
+	if edge := ansi.Strip(topEdge(m)); strings.Contains(edge, "◀") || !strings.Contains(edge, "▶") {
+		t.Fatalf("the arrows at the start: %q", edge)
+	}
+
+	click(m, right, y, tea.MouseLeft)
+
+	if got, _ := shown(); got != 1 || m.edIdx != 8 {
+		t.Fatalf("▶ scrolls a tab on: from %d, editor %d in front", got, m.edIdx)
+	}
+
+	tab := m.stripTabs(stripEditor)[0]
+	click(m, m.stripX()+tab.x+1, y, tea.MouseLeft)
+
+	if got, _ := shown(); got != 1 || m.edIdx != 1 {
+		t.Fatalf("a tab clicked shows where it is: from %d, editor %d in front", got, m.edIdx)
+	}
+
+	for range 12 {
+		m.Update(tea.MouseWheelMsg{X: left + 10, Y: y, Button: tea.MouseWheelDown})
+	}
+
+	if got, end := shown(); got != first || end != 8 || arrows() != "prev idle" {
+		t.Fatalf("the wheel stops at the last tab: %d to %d, %s", got, end, arrows())
+	}
+
+	fire(m, m.openFile(filepath.Join(m.ws, "file-1.txt"), false)) // in front already
+
+	if got, _ := shown(); got != 1 {
+		t.Fatalf("opened again, the tab in front comes into sight: from %d", got)
+	}
+
+	for range 12 {
+		m.Update(tea.MouseWheelMsg{X: left + 10, Y: y, Button: tea.MouseWheelDown})
+	}
+
+	press(m, "ctrl+shift+pgup")
+
+	if got, _ := shown(); got != 0 || m.edIdx != 0 {
+		t.Fatalf("moved by a key out of sight, it comes into sight: from %d, editor %d in front", got, m.edIdx)
+	}
+}
+
+// TestScrollShells: the Terminal's tabs scroll as the editor's do.
+func TestScrollShells(t *testing.T) {
+	m := testModelSized(t, 100, 24)
+	drainInputs(m)
+
+	for i := range 12 {
+		s := termSession(m.ws, fmt.Sprintf("p%d", i))
+		s.Program = fmt.Sprintf("shell-%d", i)
+		m.sessions = append(m.sessions, s)
+	}
+
+	m.tv.id = "p0"
+	m.st.TermH = 8
+	m.setTermOpen(true)
+	checkWidths(t, m)
+
+	y := m.termBox().y + tabsAt
+	m.Update(tea.MouseWheelMsg{X: m.termBox().x + 10, Y: y, Button: tea.MouseWheelDown})
+	checkWidths(t, m)
+
+	if got := m.stripTabs(stripTerm)[0].id; got != "p1" || m.tv.id != "p0" {
+		t.Fatalf("the wheel scrolls a shell: from %s, %s in front", got, m.tv.id)
+	}
+
+	click(m, m.termBox().x+firstTab+1, y, tea.MouseLeft)
+
+	if got := m.stripTabs(stripTerm)[0].id; got != "p0" {
+		t.Fatalf("◀ scrolls back: from %s", got)
 	}
 }
 

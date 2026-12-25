@@ -358,6 +358,8 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 
 	m.saveSpot()
 
+	m.cur.scroll.loose = false
+
 	i := slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == p.id() })
 
 	t := slices.IndexFunc(m.editors, func(e preview) bool { return e.transient })
@@ -653,6 +655,8 @@ func (m *Model) showEditor(i int) tea.Cmd {
 		return nil
 	}
 
+	m.cur.scroll.loose = false
+
 	if i == m.edIdx { // in front of the session shown over it, if one is
 		m.preview = true
 		return nil
@@ -852,15 +856,13 @@ func (m *Model) tabDirty(i int) bool {
 }
 
 // minSessTab is the width, its gap included, a session's tab in the editor
-// strip is cut down to so that the files beside it leave it on the strip.
-// ponytail: with less room than this it still drops off the end; reaching it
-// there takes an overflow menu.
+// strip is cut down to before the strip scrolls.
 const minSessTab = 12
 
 // editorTabs lays the active group's tabs out: the open files, then the
 // sessions opened over the editor area, a session moved among the files where
-// it went; long session names are cut to what the files leave, and tabs on
-// the left give way until the active one fits.
+// it went; long session names are cut to what the files leave, and a strip
+// still too narrow scrolls (tabScroll).
 func (m *Model) editorTabs() []frameTab {
 	if !m.drawing { // a click asks after state that changed since the frame
 		return m.layTabs()
@@ -914,32 +916,19 @@ func (m *Model) layTabs() []frameTab {
 		slices.SortStableFunc(tabs, func(a, b frameTab) int { return cmp.Compare(key(a), key(b)) })
 	}
 
-	at := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active })
-
-	// Sessions share what the files leave, or a long name drops off the strip's
-	// end; the one in front keeps its name whole, which is its panel's title.
-	// Files left of an active file stay while that leaves the sessions their
-	// least; below it they give way as ever. A file too wide to fit beside them
-	// is skipped by layTabsOut, so it costs them nothing.
-	keep, left := w+tabGap, 0
+	// Sessions share what the files leave; the one in front keeps its name
+	// whole, which is its panel's title.
+	keep := w + tabGap
 
 	var sess []int
 
-	for k := range tabs {
-		switch n := tabs[k].width() + tabGap; {
-		case sessOn && k == at:
-			keep -= n
-		case tabs[k].i < 0:
+	for i := range tabs {
+		n := tabs[i].width() + tabGap
+		if t := &tabs[i]; t.i < 0 && !t.active {
 			sess = append(sess, n)
-		case k < at:
-			left += n
-		case keep-n >= minSessTab:
+		} else {
 			keep -= n
 		}
-	}
-
-	if !sessOn && len(sess) > 0 && (keep-left)/len(sess) >= minSessTab {
-		keep -= left
 	}
 
 	slices.Sort(sess)
@@ -954,7 +943,7 @@ func (m *Model) layTabs() []frameTab {
 		}
 	}
 
-	return layTabsOut(tabs, w)
+	return m.cur.scroll.lay(tabs, w)
 }
 
 // fileTab is editor i's tab.

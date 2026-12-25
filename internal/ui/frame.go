@@ -590,8 +590,8 @@ func (m *Model) framed(l, s, r string) string {
 }
 
 // layTabsOut places tabs one after another in w cells, a blank cell between
-// them: the ones on the left give way until the active one fits,
-// the files before the sessions, then any that would run over the end.
+// them: the ones on the left give way until the active one fits, then any that
+// would run over the end.
 func layTabsOut(tabs []frameTab, w int) []frameTab {
 	total := -tabGap
 
@@ -602,13 +602,9 @@ func layTabsOut(tabs []frameTab, w int) []frameTab {
 
 	at := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active })
 
-	for _, files := range []bool{true, false} {
-		for i := 0; i < at && total > w; i++ {
-			if t := &tabs[i]; files == (t.i >= 0) {
-				total -= t.w + tabGap
-				t.w = 0
-			}
-		}
+	for i := 0; i < at && total > w; i++ {
+		total -= tabs[i].w + tabGap
+		tabs[i].w = 0
 	}
 
 	out, x := tabs[:0], 0 // in place: each tab moves left, never right

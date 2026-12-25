@@ -54,7 +54,7 @@ func (m *Model) termTabs() []frameTab {
 		name += " " + strconv.Itoa(errs+warns)
 	}
 
-	return layTabsOut(append(tabs, frameTab{id: problemsTab, i: -1, name: name, active: !onTerm}), tabRoom(m.area().w))
+	return m.termScroll.lay(append(tabs, frameTab{id: problemsTab, i: -1, name: name, active: !onTerm}), tabRoom(m.area().w))
 }
 
 // showPanel opens the panel on tab with the keyboard in it. Which shell the

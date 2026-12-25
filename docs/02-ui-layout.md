@@ -209,6 +209,16 @@ A tab dragged over a group's body (`gridDrop`):
   there are none: its menu is a right click on its tab.
 - Short of room the text goes first, then tabs.
 
+### More tabs than room
+
+The names of sessions behind are cut first, to `minSessTab` (12), then the strip
+scrolls (`tabScroll`), the Terminal's too:
+
+- `◀` and `▶` at its ends and the wheel over it scroll a tab at a time. The tab
+  in front stays in front, and comes back into sight once a tab is shown or
+  opened. An arrow with nothing more its way is blank.
+- A strip too narrow for the arrows has the wheel alone.
+
 ## Terminal panel
 
 Under the editor groups, under its own tabs: one for each shell, then the

@@ -724,7 +724,8 @@ func TestSplitRefused(t *testing.T) {
 
 // TestSessionTabBesideFile: a session's tab stays on a top edge its name is too
 // long for: the name is cut, the tip keeps it whole, short names keep their
-// width, and the files give way only when the cut would leave too little.
+// width, and the strip scrolls to the tab in front only when the cut would leave
+// too little.
 func TestSessionTabBesideFile(t *testing.T) {
 	long, wide := strings.Repeat("n", 32), strings.Repeat("w", 40)+".go" // as long as sessionName leaves a name
 
@@ -749,12 +750,12 @@ func TestSessionTabBesideFile(t *testing.T) {
 	}{
 		{name: "beside the file", room: 32, files: []string{"README.md"}, active: "README.md", sess: []string{"long"}, want: []string{"README.md", "long"}},
 		{name: "left of the file", room: 40, files: []string{"README.md", ".env"}, active: ".env", sess: []string{"long"}, first: true, want: []string{"long", "README.md", ".env"}},
-		{name: "files on both sides", room: 34, files: []string{"README.md", ".env", "main.go"}, active: ".env", sess: []string{"long"}, want: []string{".env", "main.go", "long"}},
-		{name: "past a wide file", room: 32, files: []string{".env", wide}, active: ".env", sess: []string{"long"}, want: []string{".env", "long"}},
-		{name: "a file too wide costs nothing", room: 56, files: []string{wide}, active: "long", sess: []string{"long"}, first: true, want: []string{"long"}},
+		{name: "files on both sides", room: 34, files: []string{"README.md", ".env", "main.go"}, active: ".env", sess: []string{"long"}, want: []string{"README.md", ".env"}},
+		{name: "past a wide file", room: 32, files: []string{".env", wide}, active: ".env", sess: []string{"long"}, want: []string{".env"}},
+		{name: "before a wide file", room: 56, files: []string{wide}, active: "long", sess: []string{"long"}, first: true, want: []string{"long"}},
 		{name: "a short name stays", room: 44, files: []string{".env"}, active: ".env", sess: []string{"short", "long"}, want: []string{".env", "short", "long"}},
-		{name: "in front the files give way", room: 62, files: []string{"README.md", ".env", "main.go"}, active: "long", sess: []string{"long"}, want: []string{".env", "main.go", "long"}},
-		{name: "too tight, the files go", room: 30, files: []string{"README.md", ".env", "main.go"}, active: "main.go", sess: []string{"long"}, want: []string{"main.go", "long"}},
+		{name: "in front the strip scrolls to it", room: 62, files: []string{"README.md", ".env", "main.go"}, active: "long", sess: []string{"long"}, want: []string{"main.go", "long"}},
+		{name: "too tight, the front alone", room: 30, files: []string{"README.md", ".env", "main.go"}, active: "main.go", sess: []string{"long"}, want: []string{"main.go"}},
 	}
 
 	for _, tt := range tests {
@@ -785,7 +786,7 @@ func TestSessionTabBesideFile(t *testing.T) {
 				t.Fatalf("the top edge has %d cells for tabs, want %d", got, tt.room)
 			}
 
-			tabs := m.editorTabs()
+			tabs := m.stripTabs(stripEditor)
 
 			var got []string
 

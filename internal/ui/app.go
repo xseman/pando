@@ -247,7 +247,8 @@ type Model struct {
 	lastCommand string   // the command palette entry run last, listed first next time
 	pv          preview
 	ptab        panelTab // the bottom panel's tab: Terminal, Problems
-	probs, refs *peek    // the panel's Problems, and the References inline; nil for none
+	termScroll  tabScroll
+	probs, refs *peek // the panel's Problems, and the References inline; nil for none
 	lsps        lspPool
 	// lsp_diagnostics: the servers' readers leave diagnostics in diagIn;
 	// diags are each file's, probDeco the colors they give Files and
@@ -1454,6 +1455,7 @@ func (m *Model) switchSession(id string) tea.Cmd {
 	}
 
 	m.sess, m.preview, m.termMax = id, false, false
+	m.cur.scroll.loose = false
 	m.openSessTab(id)
 
 	return tea.Batch(switched, m.ensureTerm(), m.fetchScreen(), m.refreshGit(), m.wake(id))
@@ -2820,10 +2822,10 @@ func (m *Model) termMouse(msg tea.MouseMsg, click bool) tea.Cmd {
 	}
 
 	if mo.Y < b.y+frameTop-1 {
-		x := mo.X - b.x - firstTab
-		m.setOver(m.termTabs(), x)
+		x, tabs := mo.X-b.x-firstTab, m.termTabs()
+		m.setOver(tabs, x)
 
-		if !click {
+		if m.termScroll.mouse(tabs, x, mo, click) || !click {
 			return nil
 		}
 
@@ -2875,8 +2877,12 @@ func (m *Model) groupMouse(msg tea.MouseMsg, click bool) tea.Cmd {
 	}
 
 	if mo.Y <= m.stripY() {
-		x := mo.X - m.stripX()
-		m.setOver(m.editorTabs(), x)
+		x, tabs := mo.X-m.stripX(), m.editorTabs()
+		m.setOver(tabs, x)
+
+		if m.cur.scroll.mouse(tabs, x, mo, click) {
+			return focus
+		}
 
 		if click {
 			return tea.Batch(focus, m.stripMouse(x, mo))
