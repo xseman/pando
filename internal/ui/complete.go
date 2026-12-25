@@ -2,10 +2,12 @@ package ui
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -18,10 +20,12 @@ import (
 // a provider's.
 type completion struct {
 	on      bool
-	line    int        // buffer line of the word being typed
-	from    int        // buffer column it starts at
-	trigger string     // "." when a member list was asked for
-	server  []compItem // the server's answer for this word; nil until it comes
+	line    int          // buffer line of the word being typed
+	from    int          // buffer column it starts at
+	trigger string       // "." when a member list was asked for
+	server  []compItem   // the server's answer for this word; nil until it comes
+	words   []typedWords // the file's for the word and what it was before, shortest first (wordsFor)
+	wordsAt wordsPlace
 	items   []compItem // what matches, in the order shown
 	sel     int
 	top     int
@@ -36,6 +40,9 @@ type compItem struct {
 // compRows is how many suggestions show at once.
 const compRows = 8
 
+// compMax is how many it holds.
+const compMax = 100
+
 type compTickMsg struct{ seq int }
 
 type compMsg struct {
@@ -43,7 +50,13 @@ type compMsg struct {
 	items []compItem
 }
 
-func isWordRune(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+func isWordRune(r rune) bool {
+	if r < utf8.RuneSelf {
+		return 'a' <= r|0x20 && r|0x20 <= 'z' || '0' <= r && r <= '9' || r == '_'
+	}
+
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
 
 // typedWord is the part of the identifier left of the cursor, in buffer
 // coordinates.
@@ -178,18 +191,18 @@ func (p *preview) onComp(msg compMsg) {
 func (p *preview) refilter(word string) {
 	src := p.comp.server
 	if len(src) == 0 && p.comp.trigger == "" {
-		src = p.fileWords(word)
+		src = p.wordsFor(word)
 	}
 
 	low := strings.ToLower(word)
 
-	items := make([]compItem, 0, min(len(src), 100))
+	items := make([]compItem, 0, min(len(src), compMax))
 	for _, it := range src {
 		if strings.HasPrefix(strings.ToLower(it.filter), low) {
 			items = append(items, it)
 		}
 
-		if len(items) == 100 {
+		if len(items) == compMax {
 			break
 		}
 	}
@@ -213,55 +226,125 @@ func prefixFold(r, low []rune) bool {
 	return true
 }
 
+// typedWords are the file's words that start with word.
+type typedWords struct {
+	word  string
+	items []compItem
+}
+
+// wordsPlace is the text as wordsFor last saw it: its edits, its lines and the
+// runes beside the word being typed on the word's own.
+type wordsPlace struct {
+	buf                *buffer
+	edits, lines, rest int
+}
+
+// wordsFor is fileWords(word). While nothing but the word itself is typed or
+// taken back, the rest of the file stays as it was: the words are picked from
+// those a shorter word had.
+func (p *preview) wordsFor(word string) []compItem {
+	c := &p.comp
+
+	at := wordsPlace{p.buf, p.buf.edits, len(p.buf.lines), len(p.buf.line(c.line)) - utf8.RuneCountInString(word)}
+	if at != (wordsPlace{p.buf, c.wordsAt.edits + 1, c.wordsAt.lines, c.wordsAt.rest}) {
+		c.words = nil
+	}
+
+	c.wordsAt = at
+	for len(c.words) > 0 && !strings.HasPrefix(word, c.words[len(c.words)-1].word) {
+		c.words = c.words[:len(c.words)-1]
+	}
+
+	var was typedWords
+	if n := len(c.words); n > 0 {
+		was = c.words[n-1]
+	}
+
+	now := typedWords{word: word}
+
+	switch {
+	case was.word == word && word != "":
+		return was.items
+	case was.word != "" && len(was.items) < compMax: // all there are
+		low := []rune(strings.ToLower(word))
+
+		for _, it := range was.items {
+			if it.text != word && prefixFold([]rune(it.text), low) {
+				now.items = append(now.items, it)
+			}
+		}
+
+	default:
+		now.items = p.fileWords(word)
+	}
+
+	c.words = append(c.words, now)
+
+	return now.items
+}
+
 // fileWords are the identifiers of the file starting with word, nearest to the
-// cursor first.
-// ponytail: the whole buffer is scanned per keystroke, ~1 ms at 5 000 lines;
-// cache the word set per buffer change if files get bigger than that.
+// cursor first: a list's worth of them, or all there are.
 func (p *preview) fileWords(word string) []compItem {
 	low := []rune(strings.ToLower(word))
-	dist := map[string]int{}
+	seen := map[string]bool{}
 
-	cur := p.comp.line
-	for i, bl := range p.buf.lines {
-		for a := 0; a < len(bl); {
-			if !isWordRune(bl[a]) {
-				a++
+	var out []compItem
+
+	cur, lines := p.comp.line, p.buf.lines
+	for d := 0; d < max(cur+1, len(lines)-cur) && len(out) < compMax; d++ {
+		n := len(out) // the words d lines away, above and below
+
+		for _, i := range []int{cur - d, cur + d}[:1+b2i(d > 0)] {
+			if i < 0 || i >= len(lines) {
 				continue
 			}
 
-			b := a
-			for b < len(bl) && isWordRune(bl[b]) {
+			skip := -1
+			if i == cur { // the word being typed is not a suggestion
+				skip = p.comp.from
+			}
+
+			for w := range wordsWith(lines[i], low, skip) {
+				if s := string(w); s != word && !seen[s] {
+					seen[s] = true
+					out = append(out, compItem{label: s, text: s, filter: s, col: -1})
+				}
+			}
+		}
+
+		slices.SortFunc(out[n:], func(a, b compItem) int { return strings.Compare(a.label, b.label) })
+	}
+
+	return out
+}
+
+// wordsWith are line's identifiers of two characters or more that start with
+// low, in any case, but for the one at skip.
+func wordsWith(line, low []rune, skip int) iter.Seq[[]rune] {
+	first := rune(-1) // what a letter has to be, its case aside: most of a file starts no word that is asked for
+	if len(low) > 0 {
+		first = low[0] | 0x20
+	}
+
+	return func(yield func([]rune) bool) {
+		for a := 0; a < len(line); a++ {
+			if r := line[a]; first >= 0 && r < utf8.RuneSelf && r|0x20 != first || !isWordRune(r) || a > 0 && isWordRune(line[a-1]) {
+				continue
+			}
+
+			b := a + 1
+			for b < len(line) && isWordRune(line[b]) {
 				b++
 			}
 
-			// The word being typed is not a suggestion; a word that does not
-			// start with it is not made a string, as most of the file's are not.
-			if i == cur && a == p.comp.from || b-a < 2 || unicode.IsDigit(bl[a]) || !prefixFold(bl[a:b], low) {
-				a = b
-				continue
-			}
-
-			if w := string(bl[a:b]); w != word {
-				d := max(i-cur, cur-i)
-				if old, ok := dist[w]; !ok || d < old {
-					dist[w] = d
-				}
+			if a != skip && b-a >= 2 && prefixFold(line[a:b], low) && !unicode.IsDigit(line[a]) && !yield(line[a:b]) {
+				return
 			}
 
 			a = b
 		}
 	}
-
-	out := make([]compItem, 0, len(dist))
-	for w := range dist {
-		out = append(out, compItem{label: w, text: w, filter: w, col: -1})
-	}
-
-	slices.SortFunc(out, func(a, b compItem) int {
-		return cmp.Or(dist[a.label]-dist[b.label], strings.Compare(a.label, b.label))
-	})
-
-	return out
 }
 
 // accept puts the selected suggestion in place of the word typed so far.

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -172,5 +174,31 @@ func TestSuggestBoxFits(t *testing.T) {
 		}
 
 		m.pv.closeComp()
+	}
+}
+
+// TestWordsWhileTyping: the words kept from one key to the next are those the
+// file has, whatever is typed, taken back or changed beside the word.
+func TestWordsWhileTyping(t *testing.T) {
+	m, _ := editorModel(t, "a.go", "value vale Vast\nvalue2 var vax\n\nvast\n")
+	rng := rand.New(rand.NewPCG(1, 2))
+	keys := []string{"v", "a", "l", "u", "A", "backspace", "backspace", "left", "shift+left", "enter", "ctrl+z", "space", "down", "end"}
+
+	m.pv.setCursor(m, pos{2, 0})
+
+	for range 3000 {
+		key := keys[rng.IntN(len(keys))]
+		press(m, key)
+
+		if !m.pv.comp.on || len(m.pv.comp.words) == 0 {
+			continue
+		}
+
+		_, _, word := m.pv.typedWord()
+
+		last := m.pv.comp.words[len(m.pv.comp.words)-1]
+		if last.word == word && !reflect.DeepEqual(last.items, m.pv.fileWords(word)) {
+			t.Fatalf("after %s, %q: %v, want %v", key, word, last.items, m.pv.fileWords(word))
+		}
 	}
 }
