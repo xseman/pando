@@ -1,11 +1,9 @@
 package daemon
 
 import (
-	"bufio"
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -61,7 +59,8 @@ type schedJob struct {
 // schedScan is how far a log was read for recurring jobs, and the ones not
 // cancelled since.
 type schedScan struct {
-	off   int64
+	tail
+
 	jobs  []schedJob
 	wake  schedJob // claude's self-paced loop: its last ScheduleWakeup
 	calls []string // agy: the unanswered calls of its last reply, a schedule's by its job's call, "" for another's
@@ -76,10 +75,7 @@ var schedScans = struct {
 }{m: map[string]*schedScan{}}
 
 // scanSchedules are the jobs the log at path names that were not cancelled:
-// take reads them off each whole line appended since the last scan. A log
-// that shrank is read again from the start.
-// ponytail: a transcript is read whole once, tens of megabytes on the tick
-// that first sees a long conversation.
+// take reads them off each whole line appended since the last scan.
 func scanSchedules(path string, take func(s *schedScan, line []byte)) []schedJob {
 	schedScans.Lock()
 	defer schedScans.Unlock()
@@ -90,25 +86,7 @@ func scanSchedules(path string, take func(s *schedScan, line []byte)) []schedJob
 		schedScans.m[path] = s
 	}
 
-	if st, err := os.Stat(path); err == nil && st.Size() < s.off {
-		*s = schedScan{}
-	}
-
-	if f, err := os.Open(path); err == nil {
-		defer func() { _ = f.Close() }() // read only: nothing to lose
-
-		_, _ = f.Seek(s.off, io.SeekStart) // a failed seek reads lines take has seen: a job twice, until it is cancelled
-
-		for r := bufio.NewReader(f); ; {
-			line, err := r.ReadBytes('\n')
-			if err != nil { // a line still being written: it is read whole next time
-				break
-			}
-
-			s.off += int64(len(line))
-			take(s, line)
-		}
-	}
+	s.read(path, func() { s.jobs, s.wake, s.calls = nil, schedJob{}, nil }, func(line []byte) { take(s, line) })
 
 	jobs := slices.Clone(s.jobs)
 	if s.wake.s.Every != "" {

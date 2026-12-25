@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"bytes"
-	"cmp"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -213,34 +211,33 @@ func TestByIDInBackground(t *testing.T) {
 	}
 }
 
-// A transcript is read a piece at a time as claude appends to it: the titles
-// found in the pieces are those found in the whole, the later ones winning.
+// A transcript is read a piece at a time as claude appends to it, and again from
+// the start once it is rewritten: the titles found are those in the whole, the
+// later ones winning.
 func FuzzTranscriptTitles(f *testing.F) {
 	f.Add([]byte(`{"type":"ai-title","aiTitle":"A"}`+"\n"+`{"type":"custom-title","customTitle":"C"}`+"\n"+`{"type":"ai-title","aiTitle":"B"}`+"\n"), 1)
 	f.Add([]byte(`{"type":"ai-title","aiTitle":"  "}`+"\n{}\n"), 0)
 	f.Add([]byte(`{"type":"custom-title","customTitle":"\u00e1"}`+"\n"), 3)
 
 	f.Fuzz(func(t *testing.T, b []byte, at int) {
-		cuts := bytes.Count(b, []byte{'\n'})
-		if cuts == 0 {
-			return
+		dir := t.TempDir()
+		pieces, whole := titleScan{path: filepath.Join(dir, "pieces")}, titleScan{path: filepath.Join(dir, "whole")}
+
+		cut := (at%(len(b)+1) + len(b) + 1) % (len(b) + 1) // anywhere, inside a line too
+
+		for _, text := range []string{string(b) + string(b), string(b[:cut]), string(b)} { // rewritten shorter, then appended to
+			mustWrite(t, pieces.path, text)
+			pieces.read()
 		}
 
-		// Split after the at'th line break, as a read that stopped there.
-		i, n := 0, (at%cuts+cuts)%cuts
-		for ; n >= 0; n-- {
-			i += bytes.IndexByte(b[i:], '\n') + 1
+		mustWrite(t, whole.path, string(b))
+		whole.read()
+
+		if pieces.custom != whole.custom || pieces.ai != whole.ai || pieces.tail != whole.tail {
+			t.Fatalf("in pieces %+v, whole %+v", pieces, whole)
 		}
 
-		c1, a1 := transcriptTitles(b[:i])
-		c2, a2 := transcriptTitles(b[i:])
-		c, a := transcriptTitles(b)
-
-		if cmp.Or(c2, c1) != c || cmp.Or(a2, a1) != a {
-			t.Fatalf("in pieces %q/%q then %q/%q, whole %q/%q", c1, a1, c2, a2, c, a)
-		}
-
-		if c != strings.TrimSpace(c) || a != strings.TrimSpace(a) {
+		if c, a := whole.custom, whole.ai; c != strings.TrimSpace(c) || a != strings.TrimSpace(a) {
 			t.Fatalf("untrimmed %q %q", c, a)
 		}
 	})

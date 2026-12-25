@@ -582,8 +582,9 @@ var codexThreads = struct {
 // effort only), how far it was read, and whether its turn was going at that
 // point.
 type codexThread struct {
+	tail
+
 	sub     proto.Subagent
-	off     int64
 	running bool
 }
 
@@ -634,40 +635,12 @@ func codexMeta(path string) *codexThread {
 	return t
 }
 
-// read takes in the whole lines appended since the last read, for the
-// turn's last task event and turn_context; a file that shrank is read again
-// from the start.
+// read takes in the last task event and turn_context appended since the last
+// read.
 func (t *codexThread) read(path string) {
-	f, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer func() { _ = f.Close() }() // read only: nothing to lose
-
-	st, err := f.Stat()
-	if err != nil {
-		return
-	}
-
-	if st.Size() < t.off {
-		t.off, t.running = 0, false
-	}
-
-	if st.Size() == t.off {
-		return
-	}
-
-	b := make([]byte, st.Size()-t.off)
-	n, _ := f.ReadAt(b, t.off)
-
-	end := bytes.LastIndexByte(b[:n], '\n')
-	if end < 0 { // a line still being written: it is read whole next time
-		return
-	}
-
-	for line := range bytes.SplitSeq(b[:end], []byte{'\n'}) {
+	t.tail.read(path, func() { t.running = false }, func(line []byte) {
 		if !bytes.Contains(line, []byte(`"type":"event_msg"`)) && !bytes.Contains(line, []byte(`"type":"turn_context"`)) { // the rest hold whole tool output
-			continue
+			return
 		}
 
 		var v struct {
@@ -680,7 +653,7 @@ func (t *codexThread) read(path string) {
 		}
 
 		if json.Unmarshal(line, &v) != nil {
-			continue
+			return
 		}
 
 		switch {
@@ -691,9 +664,7 @@ func (t *codexThread) read(path string) {
 		case v.Payload.Type == "task_complete", v.Payload.Type == "turn_aborted":
 			t.running = false
 		}
-	}
-
-	t.off += int64(end + 1)
+	})
 }
 
 // agySubagents are the subagents of the conversation an agy process has
@@ -830,7 +801,8 @@ func grokSummary(dir string) (model, effort, kind string) {
 // modelScan is how far a log was read for the model and effort its agent
 // runs on, and the last it named.
 type modelScan struct {
-	off           int64
+	tail
+
 	model, effort string
 }
 
@@ -841,8 +813,7 @@ var modelScans = struct {
 }{m: map[string]*modelScan{}}
 
 // scanModel is the model and effort the log at path last named: take reads
-// them off each whole line appended since the last scan. A log that shrank
-// is read again from the start.
+// them off each whole line appended since the last scan.
 func scanModel(path string, take func(s *modelScan, line []byte)) (model, effort string) {
 	modelScans.Lock()
 	defer modelScans.Unlock()
@@ -853,34 +824,7 @@ func scanModel(path string, take func(s *modelScan, line []byte)) (model, effort
 		modelScans.m[path] = s
 	}
 
-	f, err := os.Open(path)
-	if err != nil {
-		return s.model, s.effort
-	}
-	defer func() { _ = f.Close() }() // read only: nothing to lose
-
-	st, err := f.Stat()
-	if err != nil || st.Size() == s.off {
-		return s.model, s.effort
-	}
-
-	if st.Size() < s.off {
-		*s = modelScan{}
-	}
-
-	b := make([]byte, st.Size()-s.off)
-	n, _ := f.ReadAt(b, s.off)
-
-	end := bytes.LastIndexByte(b[:n], '\n')
-	if end < 0 { // a line still being written: it is read whole next time
-		return s.model, s.effort
-	}
-
-	for line := range bytes.SplitSeq(b[:end], []byte{'\n'}) {
-		take(s, line)
-	}
-
-	s.off += int64(end + 1)
+	s.read(path, func() { s.model, s.effort = "", "" }, func(line []byte) { take(s, line) })
 
 	return s.model, s.effort
 }

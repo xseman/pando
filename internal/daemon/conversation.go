@@ -331,9 +331,7 @@ func (claudeSource) share(c proto.Conversation, env []string) error {
 
 // title reads the transcript's titles: the last one set by hand
 // (custom-title), else the last claude generated (ai-title), which is what an
-// interactive claude puts in its terminal title. Only what claude appended
-// since the last read is read: the ticker asks every half second, and a
-// transcript runs to megabytes.
+// interactive claude puts in its terminal title.
 func (claudeSource) title(c proto.Conversation) string {
 	titles.Lock()
 	defer titles.Unlock()
@@ -362,69 +360,40 @@ var titles = struct {
 
 // titleScan is how far a transcript was read and the titles found in it.
 type titleScan struct {
+	tail
+
 	path       string
-	off        int64
 	custom, ai string
 }
 
-// read takes in the whole lines appended since the last read; a file that
-// shrank was rewritten and is read again from the start.
+// read takes in the titles appended since the last read.
 func (t *titleScan) read() {
-	f, err := os.Open(t.path)
-	if err != nil {
-		return
-	}
-	defer func() { _ = f.Close() }() // read only: nothing to lose
-
-	st, err := f.Stat()
-	if err != nil {
-		return
-	}
-
-	if st.Size() < t.off {
-		*t = titleScan{path: t.path}
-	}
-
-	if st.Size() == t.off {
-		return
-	}
-
-	b := make([]byte, st.Size()-t.off)
-	n, _ := f.ReadAt(b, t.off)
-
-	end := bytes.LastIndexByte(b[:n], '\n')
-	if end < 0 { // a line still being written: it is read whole next time
-		return
-	}
-
-	custom, ai := transcriptTitles(b[:end+1])
-	t.custom, t.ai, t.off = cmp.Or(custom, t.custom), cmp.Or(ai, t.ai), t.off+int64(end+1)
+	t.tail.read(t.path, func() { t.custom, t.ai = "", "" }, t.take)
 }
 
-// transcriptTitles are the last custom-title and ai-title in transcript lines.
-// Only lines that start as one are decoded: the others hold whole tool
-// results and run to hundreds of kilobytes.
-func transcriptTitles(b []byte) (custom, ai string) {
-	for line := range bytes.SplitSeq(b, []byte{'\n'}) {
-		var v struct {
-			Custom string `json:"customTitle"`
-			AI     string `json:"aiTitle"`
-		}
-
-		switch {
-		case bytes.HasPrefix(line, []byte(`{"type":"custom-title"`)):
-			if json.Unmarshal(line, &v) == nil && strings.TrimSpace(v.Custom) != "" {
-				custom = strings.TrimSpace(v.Custom)
-			}
-
-		case bytes.HasPrefix(line, []byte(`{"type":"ai-title"`)):
-			if json.Unmarshal(line, &v) == nil && strings.TrimSpace(v.AI) != "" {
-				ai = strings.TrimSpace(v.AI)
-			}
-		}
+// take keeps the title a transcript's line sets. Only one that starts as such a
+// line is decoded: the others hold whole tool results and run to hundreds of
+// kilobytes.
+func (t *titleScan) take(line []byte) {
+	custom := bytes.HasPrefix(line, []byte(`{"type":"custom-title"`))
+	if !custom && !bytes.HasPrefix(line, []byte(`{"type":"ai-title"`)) {
+		return
 	}
 
-	return custom, ai
+	var v struct {
+		Custom string `json:"customTitle"`
+		AI     string `json:"aiTitle"`
+	}
+
+	if json.Unmarshal(line, &v) != nil {
+		return
+	}
+
+	if custom {
+		t.custom = cmp.Or(strings.TrimSpace(v.Custom), t.custom)
+	} else {
+		t.ai = cmp.Or(strings.TrimSpace(v.AI), t.ai)
+	}
 }
 
 // startTime is field 22 of /proc/<pid>/stat, when the process started in
