@@ -234,6 +234,7 @@ type Model struct {
 	joined   kept[[3]string]      // the frame's rows, each of the left panel's, the main area's and the right one's
 	carets   []caretRow           // the last frame's rows, without the caret
 	around   []besideBox          // what shows beside the modal's box, by the box's row
+	content  joinedRows           // the last frame with no modal over it
 	hairs    hairs                // the lines between the panels, and those of the divider under the pointer
 	litHairs hairs
 	status   statusDrawn
@@ -3614,7 +3615,7 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 // forgetRows drops all the rows kept from the frames drawn before.
 func (m *Model) forgetRows() {
 	m.fits, m.cuts, m.joined, m.carets = memo[fitKey, string]{}, memo[cutKey, [2]string]{}, kept[[3]string]{}, nil
-	m.bars, m.status, m.base, m.around = memo[box, *barDrawn]{}, statusDrawn{}, nil, nil
+	m.bars, m.status, m.base, m.around, m.content = memo[box, *barDrawn]{}, statusDrawn{}, nil, nil, joinedRows{}
 	m.term.drawn, m.tv.drawn = nil, nil
 
 	for _, p := range m.grid.leaves() {
@@ -4063,10 +4064,14 @@ type boxOver struct {
 }
 
 // joinRows is the frame's content: its rows, the box's over those it covers,
-// written once into one string.
+// written once into one string; the last frame's again where no row differs.
 func (m *Model) joinRows(lines []string, over *boxOver) string {
 	if over == nil {
-		return strings.Join(lines, "\n")
+		if !slices.Equal(lines, m.content.rows) {
+			m.content = joinedRows{slices.Clone(lines), strings.Join(lines, "\n")}
+		}
+
+		return m.content.s
 	}
 
 	for len(m.around) < len(over.box) {
@@ -4110,6 +4115,12 @@ func (m *Model) joinRows(lines []string, over *boxOver) string {
 	}
 
 	return b.String()
+}
+
+// joinedRows are a frame's rows and their join.
+type joinedRows struct {
+	rows []string
+	s    string
 }
 
 // linkEnd stands before a box: a link it covers stops at it, and so does a

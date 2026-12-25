@@ -52,7 +52,7 @@ func dropCaches(m *Model) []func() {
 		dropped(&m.drawn), dropped(&m.drawnAt), dropped(&m.base), dropped(&m.tabsAt),
 		dropped(&m.owed), dropped(&m.due), dropped(&m.written), dropped(&m.covered),
 		dropped(&m.fits), dropped(&m.cuts), dropped(&m.ex.rows),
-		dropped(&m.bars), dropped(&m.joined), dropped(&m.carets), dropped(&m.around), dropped(&m.status), dropped(&m.hairs),
+		dropped(&m.bars), dropped(&m.joined), dropped(&m.carets), dropped(&m.around), dropped(&m.content), dropped(&m.status), dropped(&m.hairs),
 		dropped(&m.dims), dropped(&m.halves),
 		dropped(&m.segBuf), dropped(&m.wires), dropped(&m.profileOn),
 		dropped(&m.ag.laid), dropped(&m.ag.drawn), dropped(&m.wsAt),
