@@ -124,8 +124,8 @@ func (m *Model) openMenus() tea.Cmd {
 		items[i] = item{label: b.title, hint: "›", run: func(m *Model) tea.Cmd { all.openBeside(m, i, b.items(m)); return nil }}
 	}
 
-	if m.st.Settings.Menu == menuButton && m.panels().side.w > 0 {
-		all.x, all.y = 1, tabsAt+1
+	if f := m.panels(); m.st.Settings.Menu == menuButton && f.side.w+f.right.w > 0 {
+		all.x, all.y = ifElse(f.side.w > 0, f.side, f.right).x+1, tabsAt+1
 	}
 
 	all.items = menuGroups(items, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"), named(m.viewItems(), "Quit"))

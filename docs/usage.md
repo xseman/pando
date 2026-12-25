@@ -116,8 +116,8 @@ checkout.
 
 Tools the panel has no room for are behind `»`; dragged wider, it shows them.
 
-`≡` before the panel's tabs opens the menus: what pando can do, with the key of
-each, and Quit last. `F10` opens them too, outside a terminal. _Settings →
+`≡` before the first panel's tabs opens the menus: what pando can do, with the
+key of each, and Quit last. `F10` opens them too, outside a terminal. _Settings →
 Appearance → Menu_ puts them in a row on top instead, or hides them.
 
 The panel with the keyboard has a dark line around its tab, in the dark theme a

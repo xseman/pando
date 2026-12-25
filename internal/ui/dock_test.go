@@ -236,3 +236,41 @@ func TestVisitAcross(t *testing.T) {
 		t.Fatalf("the pointer on Search at the right lights %q", m.overTab)
 	}
 }
+
+// TestMenuButtonOnFirstPanel: ≡ is before the tabs of the first panel on
+// screen, the right one with every view docked there, and opens under itself.
+func TestMenuButtonOnFirstPanel(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	m.st.Settings.Menu = menuButton
+
+	has := func(v view) bool {
+		return slices.ContainsFunc(m.tools(v), func(t frameTab) bool { return t.id == menuTab })
+	}
+
+	m.moveTool("git", 1, "")
+
+	if !has(viewFiles) || has(viewGit) {
+		t.Fatalf("with both panels ≡ is on the left one: left %v, right %v", has(viewFiles), has(viewGit))
+	}
+
+	for _, id := range viewKeys {
+		m.moveTool(id, 1, "")
+	}
+
+	x := toolX(t, m, m.side, menuTab)
+	if f := m.panels(); f.side.w != 0 || x != f.right.x+firstTab {
+		t.Fatalf("≡ at %d, panels %+v", x, f)
+	}
+
+	click(m, x+1, tabsAt, tea.MouseLeft)
+
+	if m.modal == nil {
+		t.Fatal("≡ opens the menus")
+	}
+
+	if at, y, _, _, _ := m.modal.rect(m); at != x || y != tabsAt+1 {
+		t.Fatalf("the menu is at %d,%d, under ≡ is %d,%d", at, y, x, tabsAt+1)
+	}
+
+	checkWidths(t, m)
+}
