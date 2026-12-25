@@ -1199,10 +1199,10 @@ func Sync(root string) error {
 	return nil
 }
 
-// Publish pushes the current branch to remote and sets it as the upstream,
-// VS Code's Publish Branch.
-func Publish(root, remote string) error {
-	_, err := runHooks(root, "push", "-u", remote, "HEAD")
+// Publish pushes ref, a branch's full name or HEAD, to remote and sets it as
+// the upstream, VS Code's Publish Branch.
+func Publish(root, remote, ref string) error {
+	_, err := runHooks(root, "push", "-u", remote, ref)
 
 	return err
 }

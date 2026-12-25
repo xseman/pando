@@ -107,6 +107,7 @@ type refsMsg struct {
 // remotesMsg answers publish: the remotes to pick from.
 type remotesMsg struct {
 	root    string
+	branch  string // the one shown when it was asked for: an agent may switch meanwhile
 	remotes []git.Remote
 	err     error
 }
@@ -1021,7 +1022,7 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 				return scmMsg{text: text, clear: true, publish: true}
 			}
 
-			if err := git.Publish(root, rs[0].Name); err != nil {
+			if err := git.Publish(root, rs[0].Name, "HEAD"); err != nil {
 				return scmMsg{err: err, clear: true}
 			}
 
@@ -1062,10 +1063,12 @@ func (s *scmView) publish(_ *Model) tea.Cmd {
 		return nil
 	}
 
+	branch := s.status[root].Branch
+
 	return func() tea.Msg {
 		rs, err := git.Remotes(root)
 
-		return remotesMsg{root: root, remotes: rs, err: err}
+		return remotesMsg{root: root, branch: branch, remotes: rs, err: err}
 	}
 }
 
@@ -1078,24 +1081,24 @@ func (s *scmView) onRemotes(m *Model, msg remotesMsg) tea.Cmd {
 		return nil
 
 	case len(msg.remotes) == 1:
-		return s.publishTo(root, msg.remotes[0].Name)
+		return s.publishTo(root, msg.remotes[0].Name, msg.branch)
 	case len(msg.remotes) == 0:
 		return flash("the repository has no remote to push to", true)
 	}
 
 	items := make([]item, len(msg.remotes))
 	for i, r := range msg.remotes {
-		items[i] = item{label: r.Name, hint: r.URL, run: func(_ *Model) tea.Cmd { return s.publishTo(root, r.Name) }}
+		items[i] = item{label: r.Name, hint: r.URL, run: func(_ *Model) tea.Cmd { return s.publishTo(root, r.Name, msg.branch) }}
 	}
 
-	m.modal = newPicker(fmt.Sprintf("Pick a remote to publish the branch %q to", s.status[root].Branch), items)
+	m.modal = newPicker(fmt.Sprintf("Pick a remote to publish the branch %q to", msg.branch), items)
 
 	return nil
 }
 
-func (s *scmView) publishTo(root, remote string) tea.Cmd {
+func (s *scmView) publishTo(root, remote, branch string) tea.Cmd {
 	return s.run(root, "publishing", func(root string) scmMsg {
-		return scmMsg{text: "published to " + remote, err: git.Publish(root, remote)}
+		return scmMsg{text: "published to " + remote, err: git.Publish(root, remote, "refs/heads/"+branch)}
 	})
 }
 

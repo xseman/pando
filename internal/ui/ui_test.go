@@ -1018,7 +1018,7 @@ func TestPublishFlow(t *testing.T) {
 	}
 
 	reset()
-	m.scm.onRemotes(m, remotesMsg{root: root, remotes: []git.Remote{{Name: "origin", URL: "git@x:a.git"}, {Name: "fork", URL: "git@y:b.git"}}})
+	m.scm.onRemotes(m, remotesMsg{root: root, branch: "feat", remotes: []git.Remote{{Name: "origin", URL: "git@x:a.git"}, {Name: "fork", URL: "git@y:b.git"}}})
 
 	if m.modal == nil || !strings.Contains(m.modal.title, `branch "feat"`) || len(m.modal.items) != 2 || m.scm.busy != "" {
 		t.Fatalf("two remotes: modal=%+v", m.modal)
@@ -1042,6 +1042,30 @@ func TestPublishFlow(t *testing.T) {
 	cmd := m.scm.onRemotes(m, remotesMsg{root: root})
 	if msg, _ := cmd().(flashMsg); m.modal != nil || m.scm.busy != "" || !strings.Contains(msg.text, "no remote ") || !msg.err {
 		t.Fatalf("no remotes: modal=%v flash=%+v", m.modal != nil, msg)
+	}
+}
+
+// TestPublishNamedBranch publishes the branch the remote picker names, also
+// when an agent checked out another one while it was open.
+func TestPublishNamedBranch(t *testing.T) {
+	m := commitModel(t)
+	bare := filepath.Join(t.TempDir(), "o.git")
+	mustGit(t, m.ws, "init", "-q", "--bare", bare)
+	mustGit(t, m.ws, "remote", "add", "fork", bare)
+	mustGit(t, m.ws, "remote", "add", "origin", bare)
+
+	fire(m, m.scm.sync(m))
+
+	if m.modal == nil || !strings.Contains(m.modal.title, `branch "main"`) {
+		t.Fatalf("two remotes: modal=%+v", m.modal)
+	}
+
+	mustGit(t, m.ws, "switch", "-q", "-c", "secret")
+	fire(m, m.modal.choose(m, 0))
+
+	out, err := git.Run(bare, "for-each-ref", "--format=%(refname:short)")
+	if err != nil || out != "main\n" {
+		t.Fatalf("the remote has %q, %v; says %q", out, err, m.msg)
 	}
 }
 

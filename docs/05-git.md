@@ -185,6 +185,7 @@ leading dashes go, so "fix the login?" makes `fix-the-login-`.
   (`diff --numstat`, `Show`), committed work only. `mainBranch` is the branch
   a remote's `HEAD` names, else the one the project's own checkout is on.
 - `Sync`: `pull --rebase --autostash`, then `push`.
-- `Publish`: `push -u REMOTE HEAD`. Commit & Push syncs, and publishes
+- `Publish`: `push -u REMOTE refs/heads/BRANCH`, the branch shown when `S` was
+  pressed; right after a commit, `HEAD`. Commit & Push syncs, and publishes
   instead while the branch has no upstream. `Stat` asks for the remotes only
   then (`NoRemote`): without any there is nothing to press.

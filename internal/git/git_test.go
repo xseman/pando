@@ -800,7 +800,7 @@ func TestPublish(t *testing.T) {
 		t.Fatalf("a repository with no remote: %+v", st)
 	}
 
-	if err := Publish(root, "origin"); err == nil {
+	if err := Publish(root, "origin", "HEAD"); err == nil {
 		t.Fatal("publish to a missing remote succeeded")
 	}
 
@@ -814,7 +814,7 @@ func TestPublish(t *testing.T) {
 		t.Fatalf("a repository with a remote: %+v", st)
 	}
 
-	if err := Publish(root, "origin"); err != nil {
+	if err := Publish(root, "origin", "HEAD"); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 
