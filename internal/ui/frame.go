@@ -644,7 +644,7 @@ func (f *boxFrame) titled(m *Model, w int, title string, right seg) string {
 		return f.top(m, w, nil, right)
 	}
 
-	t := frameTab{i: -1, name: ansi.Truncate(title, max(w-2*boxTab-2, 1), "…"), active: true}
+	t := frameTab{i: -1, name: truncate(title, max(w-2*boxTab-2, 1), "…"), active: true}
 	t.w = t.width()
 
 	return f.top(m, w, []frameTab{t}, right)

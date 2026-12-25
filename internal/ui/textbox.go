@@ -211,7 +211,7 @@ func (b *textBox) cells(a, z int) int {
 
 	value := []rune(b.Value())
 
-	return ansi.StringWidth(string(value[a:z]))
+	return strWidth(string(value[a:z]))
 }
 
 // caretCell is the cell of the view the caret stands at. The input does not
@@ -220,10 +220,10 @@ func (b *textBox) cells(a, z int) int {
 func (b *textBox) caretCell() int {
 	row := realCaret(b.Model.View())
 	if mark := strings.Index(row, caretMark); mark >= 0 {
-		return ansi.StringWidth(row[:mark])
+		return strWidth(row[:mark])
 	}
 
-	return ansi.StringWidth(b.Prompt) + b.cells(0, b.Position())
+	return strWidth(b.Prompt) + b.cells(0, b.Position())
 }
 
 // View is the input's own with the selection in the editor's selection
@@ -245,10 +245,10 @@ func (b *textBox) View() string {
 		return view
 	}
 
-	at, cx := b.Position(), ansi.StringWidth(row[:mark])
+	at, cx := b.Position(), strWidth(row[:mark])
 	plain := row[:mark] + row[mark+len(caretMark):]
-	w := ansi.StringWidth(plain)
-	x0 := max(cx-b.cells(a, at), ansi.StringWidth(b.Prompt))
+	w := strWidth(plain)
+	x0 := max(cx-b.cells(a, at), strWidth(b.Prompt))
 	x1 := min(cx+b.cells(at, z), w)
 
 	text := ansi.Strip(ansi.Cut(plain, x0, x1))

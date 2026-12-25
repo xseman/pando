@@ -16,7 +16,6 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
 )
 
@@ -1221,7 +1220,7 @@ func commitPlaceholder(st git.Status, width int) string {
 		text = "Message, ⏎ commits " + strconv.Itoa(len(st.Staged)) + " staged"
 	}
 
-	return ansi.Truncate(text, width, "…")
+	return truncate(text, width, "…")
 }
 
 // moves are what sync would pull and push, a blank before each; "" for
@@ -1271,13 +1270,13 @@ func (s *scmView) messageRow(m *Model, root string, line int, k scmKey) string {
 
 		first, _, more := strings.Cut(k.name, "\n")
 
-		return inBox(box.Render(ansi.Truncate(first+ifElse(more, " …", ""), field, "…")), field)
+		return inBox(box.Render(truncate(first+ifElse(more, " …", ""), field, "…")), field)
 	})
 }
 
 // inBox puts text on the message box's background, field cells wide.
 func inBox(text string, field int) string {
-	return " " + underBg(" "+text+blank(field-ansi.StringWidth(text))+" ", pal.inputBg) + " "
+	return " " + underBg(" "+text+blank(field-strWidth(text))+" ", pal.inputBg) + " "
 }
 
 // drawnMessage is the active message box as drawn last, a row a line.
@@ -1347,7 +1346,7 @@ func (s *scmView) messageRows(hint string, w int) []string {
 	s.box = drawnMessage{k, strings.Split(view, "\n")}
 
 	for i, l := range s.box.rows {
-		s.box.rows[i] = inBox(ansi.Truncate(realCaret(l), field, ""), field)
+		s.box.rows[i] = inBox(truncate(realCaret(l), field, ""), field)
 	}
 
 	return s.box.rows
@@ -1424,12 +1423,12 @@ func (s *scmView) commitRow(m *Model, b commitButton, root string, w int, hovere
 	}
 
 	if !b.menu {
-		return " " + face.Render(center(ansi.Truncate(b.label, n, "…"), n)) + " "
+		return " " + face.Render(center(truncate(b.label, n, "…"), n)) + " "
 	}
 
 	n = max(n-commitMenuW, 0)
 
-	return ansi.Truncate(" "+face.Render(center(ansi.Truncate(b.label, n, "…"), n))+more.Render(" "+icTwistyD.s()+" ")+" ", w, "")
+	return truncate(" "+face.Render(center(truncate(b.label, n, "…"), n))+more.Render(" "+icTwistyD.s()+" ")+" ", w, "")
 }
 
 // collapseAll folds every directory.

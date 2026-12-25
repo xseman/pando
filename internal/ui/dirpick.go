@@ -12,7 +12,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // dirPlace is a folder the picker offers on its left: its label and path.
@@ -365,7 +364,7 @@ func (f *dirForm) buttonSegs() ([]seg, []int) {
 		}
 
 		segs, xs = append(segs, sgOwn(" "+l+" ", st)), append(xs, at)
-		at += ansi.StringWidth(l) + 2
+		at += strWidth(l) + 2
 	}
 
 	return segs, xs
@@ -377,7 +376,7 @@ func (f *dirForm) buttonX() int {
 
 	w := 0
 	for _, s := range segs {
-		w += ansi.StringWidth(s.s)
+		w += strWidth(s.s)
 	}
 
 	return max(f.iw-w-1, 0)
@@ -518,7 +517,7 @@ func (f *dirForm) click(m *Model, r, cx int) tea.Cmd {
 	case r == dirListH+4:
 		segs, xs := f.buttonSegs()
 		for i, x := range xs {
-			if x += f.buttonX(); cx >= x && cx < x+ansi.StringWidth(segs[2*i].s) {
+			if x += f.buttonX(); cx >= x && cx < x+strWidth(segs[2*i].s) {
 				f.at, f.btn = dirButtons, i
 				return f.enterKey(m)
 			}
@@ -567,7 +566,7 @@ func (k dirRow) input() string { return k.side + fit(" "+realCaret(k.dir), k.w) 
 func (k dirRow) draw() string {
 	left, right := blank(dirPlacesW), blank(k.w-dirPlacesW-2)
 	if k.place != "" {
-		left = row(dirPlacesW, k.placeBg, []seg{sg(" "+ansi.Truncate(k.place, dirPlacesW-2, "…"), plain)})
+		left = row(dirPlacesW, k.placeBg, []seg{sg(" "+truncate(k.place, dirPlacesW-2, "…"), plain)})
 	}
 
 	if k.dir != "" {

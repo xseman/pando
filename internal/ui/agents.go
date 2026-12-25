@@ -1730,7 +1730,7 @@ func (a *agents) overButton(m *Model, bs ...rowAction) bool {
 // buttonSeg is button b on row r, x cells in, raised under the pointer, else
 // in st; a click runs it (mouse).
 func (a *agents) buttonSeg(m *Model, r agRow, b rowAction, x int, st style) seg {
-	b.x, b.w = x, ansi.StringWidth(b.label())
+	b.x, b.w = x, strWidth(b.label())
 	a.buttons.row, a.buttons.acts = r, append(a.buttons.acts, b)
 
 	if !a.overButton(m, b) {
@@ -1836,7 +1836,7 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		return k.bg, left, ends(nil)
 	}
 
-	return k.bg, left, ends([]seg{sg(icMainWt.s()+" ", dim)}, sg(ansi.Truncate(k.branch, room, "…")+" ", dim))
+	return k.bg, left, ends([]seg{sg(icMainWt.s()+" ", dim)}, sg(truncate(k.branch, room, "…")+" ", dim))
 }
 
 // subRow is what session r.s runs besides itself: a subagent, or a recurring
@@ -1854,7 +1854,7 @@ func (a *agents) subRow(m *Model, r *agRow, k *agKey) []seg {
 			tip = m.harnessOf(r.s) + "\n" + tip
 		}
 
-		if label := agLabel(*r); r.indent()+2+ansi.StringWidth(label) > k.w {
+		if label := agLabel(*r); r.indent()+2+strWidth(label) > k.w {
 			tip = label + "\n" + tip
 		}
 
@@ -1914,7 +1914,7 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	end := right[1:]
 	used := segsWidth(end)
 	col := max(used, 8)
-	fits := func(label string) bool { return r.indent()+14+ansi.StringWidth(label)+col <= k.w }
+	fits := func(label string) bool { return r.indent()+14+strWidth(label)+col <= k.w }
 
 	hovered := m != nil
 
@@ -1933,7 +1933,7 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		}
 
 		if label := move.label(); fits(label) {
-			right = append([]seg{a.buttonSeg(m, *r, move, k.w-col-ansi.StringWidth(label), dim), sg(blank(col-used), plain)}, end...)
+			right = append([]seg{a.buttonSeg(m, *r, move, k.w-col-strWidth(label), dim), sg(blank(col-used), plain)}, end...)
 		}
 	}
 
@@ -1942,7 +1942,7 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		tip += "\n" + r.s.HitLimit.Message
 	}
 
-	if r.indent()+2+ansi.StringWidth(k.name)+segsWidth(right) > k.w {
+	if r.indent()+2+strWidth(k.name)+segsWidth(right) > k.w {
 		tip = k.name + "\n" + tip
 	}
 
@@ -2530,7 +2530,7 @@ func (m *Model) profileModal(title, agent, dir string, cmd []string, profiles []
 		}
 
 		items[i] = item{label: p.name, detail: runLine(dir, p.env, cmd), lead: slices.Equal(active, p.env), run: run(p)}
-		detailW = max(detailW, ansi.StringWidth(items[i].detail))
+		detailW = max(detailW, strWidth(items[i].detail))
 	}
 
 	// What a row takes besides its meter: the frame and the blanks the picker
@@ -4173,7 +4173,7 @@ func (m *Model) tabGlyph(s proto.Session) (string, ink) {
 var shells = []string{"bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "nu", "elvish", "xonsh"}
 
 // sessionName is what a session's tab says: its fullName, cut to 32 cells.
-func sessionName(s proto.Session) string { return ansi.Truncate(fullName(s), 32, "…") }
+func sessionName(s proto.Session) string { return truncate(fullName(s), 32, "…") }
 
 // fullName is a session's whole name: its own, a browser's page title or
 // "browser", else what runs in it, in the words of its terminal title, else

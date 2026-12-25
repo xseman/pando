@@ -10,7 +10,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/git"
 )
@@ -146,7 +145,7 @@ func (q *quickDiff) actions(m *Model, w int) []rowAction {
 
 	x := w
 	for i := len(acts) - 1; i >= 0; i-- {
-		acts[i].w = ansi.StringWidth(acts[i].label())
+		acts[i].w = strWidth(acts[i].label())
 		x -= acts[i].w
 		acts[i].x = x
 	}

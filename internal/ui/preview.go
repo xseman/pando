@@ -1017,9 +1017,9 @@ func (m *Model) sessTab(s proto.Session, active bool, w int) frameTab {
 
 	full := fullName(s)
 
-	name := ansi.Truncate(full, 32, "…")
-	if room := max(w-t.width(), minTabName); ansi.StringWidth(name) > room {
-		name = ansi.Truncate(name, room, "…")
+	name := truncate(full, 32, "…")
+	if room := max(w-t.width(), minTabName); strWidth(name) > room {
+		name = truncate(name, room, "…")
 	}
 
 	t.name += name
@@ -3600,7 +3600,7 @@ func (p *preview) stageHint() string {
 // rather than cut one: from the end, but the closing one stays last.
 func fitHints(hints string, w int) string {
 	hs := strings.Split(hints, "  ")
-	for len(hs) > 1 && ansi.StringWidth(strings.Join(hs, "  ")) > w {
+	for len(hs) > 1 && strWidth(strings.Join(hs, "  ")) > w {
 		i := len(hs) - 1
 		if strings.HasSuffix(hs[i], " close") && i > 1 {
 			i--
@@ -4580,7 +4580,7 @@ func findLayout(acts []rowAction, bw int) (field int) {
 
 	for i := range acts {
 		if i >= 3 || bw >= findTogglesW {
-			acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+			acts[i].w = 1 + strWidth(acts[i].g.s())
 		}
 
 		used += acts[i].w
@@ -4618,7 +4618,7 @@ func (p *preview) replActs(field, bw int) []rowAction {
 
 	for i := range acts {
 		if i > 0 || bw >= findTogglesW {
-			acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+			acts[i].w = 1 + strWidth(acts[i].g.s())
 		}
 
 		if i == 1 {
@@ -4690,7 +4690,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 			r.WriteString(" " + st.Render(a.g.s()))
 		}
 
-		r.WriteString(blank(bw - 1 - ansi.StringWidth(r.String())))
+		r.WriteString(blank(bw - 1 - strWidth(r.String())))
 		r.WriteString(edge.Render("│"))
 		box = append(box, r.String())
 	}
@@ -4727,11 +4727,11 @@ func findInput(t *textBox, field int) string {
 	t.SetWidth(max(field, 1))
 
 	text := realCaret(t.View())
-	if pad := field - ansi.StringWidth(text); pad > 0 {
+	if pad := field - strWidth(text); pad > 0 {
 		return text + plain.Background(pal.inputBg).Render(blank(pad))
 	}
 
-	return ansi.Truncate(text, field, "")
+	return truncate(text, field, "")
 }
 
 // findRow is a find widget's query row: the box, the toggles lit while on,

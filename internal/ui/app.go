@@ -3588,9 +3588,9 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 	}
 
 	st := fg(pal.accent)
-	label := ansi.Truncate(t.label, max(w-4, 0), "…")
+	label := truncate(t.label, max(w-4, 0), "…")
 	badge := plain.Background(pal.buttonBg).Foreground(pal.buttonFg).Render(" " + label + " ")
-	pad := (w - 2 - ansi.StringWidth(badge)) / 2
+	pad := (w - 2 - strWidth(badge)) / 2
 
 	bar := st.Render("│")
 	box := make([]string, h)
@@ -3602,7 +3602,7 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 		case h - 1:
 			box[i] = st.Render("└" + strings.Repeat("─", w-2) + "┘")
 		case h / 2:
-			box[i] = bar + blank(pad) + badge + blank(w-2-pad-ansi.StringWidth(badge)) + bar
+			box[i] = bar + blank(pad) + badge + blank(w-2-pad-strWidth(badge)) + bar
 		default:
 			box[i] = bar + blank(w-2) + bar
 		}
@@ -3881,9 +3881,9 @@ var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a"
 func keyRows(pairs [][2]string, w int) []item {
 	kw, dw := 5, 10 // the widest key and the widest left-column description
 	for i, p := range pairs {
-		kw = max(kw, ansi.StringWidth(p[0]))
+		kw = max(kw, strWidth(p[0]))
 		if i%2 == 0 {
-			dw = max(dw, ansi.StringWidth(p[1]))
+			dw = max(dw, strWidth(p[1]))
 		}
 	}
 
@@ -3901,7 +3901,7 @@ func keyRows(pairs [][2]string, w int) []item {
 	for i := 0; i < len(pairs); i += cols {
 		label := cell(pairs[i], dw)
 		if cols == 2 && i+1 < len(pairs) {
-			label += "   " + cell(pairs[i+1], ansi.StringWidth(pairs[i+1][1]))
+			label += "   " + cell(pairs[i+1], strWidth(pairs[i+1][1]))
 		}
 
 		out = append(out, item{label: label, styled: true})
@@ -4123,7 +4123,7 @@ func (m *Model) overlayBox(lines, box []string, x, y int) {
 			continue
 		}
 
-		bl = m.safe(ansi.Truncate(bl, max(m.w-x, 0), "")) // a box wider than the room left is cut at the edge
+		bl = m.safe(truncate(bl, max(m.w-x, 0), "")) // a box wider than the room left is cut at the edge
 		cut := m.cutAround(cutKey{lines[y+i], x, strWidth(bl)})
 		lines[y+i] = cut[0] + bl + cut[1]
 	}

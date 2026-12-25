@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -533,10 +532,10 @@ func (mp *machinesPage) rows(m *Model, w int) []pgRow {
 		meta = append(meta, machineState(mc))
 	}
 
-	rows := append(mp.strip(ms, w), pgRow{left: []seg{sg(pgMargin+ansi.Truncate(strings.Join(meta, " · "), max(w-4, 1), "…"), dim)}})
+	rows := append(mp.strip(ms, w), pgRow{left: []seg{sg(pgMargin+truncate(strings.Join(meta, " · "), max(w-4, 1), "…"), dim)}})
 
 	if mc.h.State != "connected" {
-		why := ansi.Truncate(strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · "), max(w-4, 1), "…")
+		why := truncate(strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · "), max(w-4, 1), "…")
 		rows = append(rows, pgRow{left: []seg{sg(pgMargin+why, ifElse(mc.h.State == "unreachable", fg(pal.deleted), dim))}})
 	}
 
@@ -600,7 +599,7 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 		ss := by[path]
 		rows = append(rows, pgRow{
 			key:   "p:" + path,
-			left:  []seg{sg(pgMargin+pad(ansi.Truncate(filepath.Base(rest), 16, "…"), 18, false), bold), sg(ansi.Truncate(short, max(w-2-18-12, 10), "…"), dim)},
+			left:  []seg{sg(pgMargin+pad(truncate(filepath.Base(rest), 16, "…"), 18, false), bold), sg(truncate(short, max(w-2-18-12, 10), "…"), dim)},
 			right: []seg{sg(strconv.Itoa(len(ss))+" ", dim)},
 			act: func(m *Model) tea.Cmd {
 				if path == m.ws { // under the page already
@@ -621,7 +620,7 @@ func (mp *machinesPage) projects(m *Model, mc machine, w int) []pgRow {
 
 			name := sessionName(*s)
 			if room := max(w-24, 10); strWidth(name) > room { // every session's, listed or not: few are cut
-				name = ansi.Truncate(name, room, "…")
+				name = truncate(name, room, "…")
 			}
 
 			rows = append(rows, pgRow{

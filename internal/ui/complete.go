@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/lsp"
 )
 
@@ -466,7 +465,7 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 
 	lw, dw := 0, 0
 	for _, it := range items {
-		lw, dw = max(lw, ansi.StringWidth(it.label)), max(dw, ansi.StringWidth(it.detail))
+		lw, dw = max(lw, strWidth(it.label)), max(dw, strWidth(it.detail))
 	}
 
 	iw := lw + 2
@@ -501,7 +500,7 @@ func (p *preview) compBox(m *Model) (box []string, x, y int, ok bool) {
 		n := min(len([]rune(word)), len([]rune(it.label)))
 		lr := []rune(it.label)
 		left := []seg{sg(" ", st), sg(string(lr[:n]), h), sg(string(lr[n:]), st)}
-		detail := ansi.Truncate(it.detail, max(iw-lw-4, 0), "…")
+		detail := truncate(it.detail, max(iw-lw-4, 0), "…")
 		box = append(box, side+row(iw, bg, left, sg(detail+" ", ds))+side)
 	}
 

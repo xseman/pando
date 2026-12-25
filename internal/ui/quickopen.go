@@ -637,11 +637,11 @@ func (q *quickOpenState) lines(m *Model, n int) []item {
 			}
 
 			hint := fmt.Sprintf("%s:%d", f.path, ln.line)
-			if over := ansi.StringWidth(hint) - (w-2)/2; over > 0 { // a long path keeps its end: the name and the line
+			if over := strWidth(hint) - (w-2)/2; over > 0 { // a long path keeps its end: the name and the line
 				hint = ansi.TruncateLeft(hint, over+1, "…")
 			}
 
-			out = append(out, item{label: excerpt(ln, w-ansi.StringWidth(hint)-5), hint: hint, always: true, run: q.openAt(f.path, ln), words: true})
+			out = append(out, item{label: excerpt(ln, w-strWidth(hint)-5), hint: hint, always: true, run: q.openAt(f.path, ln), words: true})
 		}
 	}
 
@@ -953,7 +953,7 @@ func (m *Model) recentSessions(now time.Time, skip []proto.Session) []item {
 
 	for _, s := range shown {
 		glyph, c := sessionGlyph(s)
-		name := ansi.Truncate(sessionName(s), nameW, "…")
+		name := truncate(sessionName(s), nameW, "…")
 		it := item{always: true, sess: true}
 		it.segs = []seg{sg(glyph, fg(c)), sg(name+strings.Repeat(" ", nameW-strWidth(name)), plain)}
 		it.right = []seg{qoStatus(s, c, now)}

@@ -95,7 +95,7 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 		// the cut shows, whichever segment it falls on.
 		sw := strWidth(x.s)
 		if sw > rem || sw == rem && slices.ContainsFunc(left[i+1:], func(s seg) bool { return strings.TrimSpace(s.s) != "" }) {
-			x.s = ansi.Truncate(x.s, rem-1, "") + "…"
+			x.s = truncate(x.s, rem-1, "") + "…"
 			sw = strWidth(x.s)
 		}
 
@@ -173,7 +173,7 @@ func fitFrom(s string, sw, w int, tail string) string {
 	// Truncate counts some clusters narrower than StringWidth does (1️⃣):
 	// cut a cell shorter until the row fits.
 	for lim := w; sw > w; lim-- {
-		s = ansi.Truncate(s, lim, "")
+		s = truncate(s, lim, "")
 		sw = strWidth(s)
 	}
 
@@ -330,6 +330,16 @@ func strWidth(s string) int {
 	return w
 }
 
+// truncate is ansi.Truncate(s, w, tail), a text that fits measured as strWidth
+// does.
+func truncate(s string, w int, tail string) string {
+	if strWidth(s) <= w {
+		return s
+	}
+
+	return ansi.Truncate(s, w, tail)
+}
+
 // measure is strWidth(s), and whether s is plain: plainRun's text and
 // plainEsc's escapes alone, which wcSafe leaves as they are.
 func measure(s string) (w int, plain bool) {
@@ -382,12 +392,12 @@ func blank(w int) string {
 
 // pad fits s into w cells, truncated with … or padded, on the left when right.
 func pad(s string, w int, right bool) string {
-	s = ansi.Truncate(s, w, "…")
+	s = truncate(s, w, "…")
 	if right {
-		return blank(w-ansi.StringWidth(s)) + s
+		return blank(w-strWidth(s)) + s
 	}
 
-	return s + blank(w-ansi.StringWidth(s))
+	return s + blank(w-strWidth(s))
 }
 
 // wcSafe rewrites each cluster of frame that wcwidth measures other than
@@ -461,7 +471,7 @@ func wcSafe(frame string) string {
 		// A lone regional indicator has no safe rune, and a zero-width one
 		// (U+06DD prepends) would join the next cluster.
 		bw := ansi.WcWidth.StringWidth(base)
-		if bw == 0 || bw > w || bw != ansi.StringWidth(base) {
+		if bw == 0 || bw > w || bw != strWidth(base) {
 			base, bw = "", 0
 		}
 
@@ -579,7 +589,7 @@ func field(in *textBox, w int, lead string, dark bool, right ...seg) string {
 
 	in.SetStyles(inputStyles(dark))
 	in.SetWidth(tw)
-	text := ansi.Truncate(realCaret(in.View()), tw, "")
+	text := truncate(realCaret(in.View()), tw, "")
 
 	left := []seg{sg(blank(1)+lead+blank(fieldText(lead)-2-len([]rune(lead))), dim), sgOwn(underBg(text, pal.inputBg), plain)} // the input leaves its caret cell, and the cells after its resets, bare
 
@@ -591,7 +601,7 @@ func field(in *textBox, w int, lead string, dark bool, right ...seg) string {
 func (m *Model) hoverBox(lines []string) (box []string, x, y int) {
 	iw := 0
 	for _, l := range lines {
-		iw = max(iw, ansi.StringWidth(l)+2)
+		iw = max(iw, strWidth(l)+2)
 	}
 
 	f := frameOf()
@@ -614,9 +624,9 @@ func (m *Model) hoverBox(lines []string) (box []string, x, y int) {
 
 // center places s in the middle of w cells.
 func center(s string, w int) string {
-	sw := ansi.StringWidth(s)
+	sw := strWidth(s)
 	if sw >= w {
-		return ansi.Truncate(s, max(w, 0), "")
+		return truncate(s, max(w, 0), "")
 	}
 
 	l := (w - sw) / 2
@@ -1521,7 +1531,7 @@ func realCaret(line string) string {
 
 // drawnCaret is realCaret for any line: the caret looked for in its cells.
 func drawnCaret(line string) string {
-	w := ansi.StringWidth(line)
+	w := strWidth(line)
 	buf := uv.NewScreenBuffer(w, 1)
 	buf.Method = ansi.GraphemeWidth // as ansi.StringWidth counts
 	uv.NewStyledString(line).Draw(buf, buf.Bounds())
@@ -1605,7 +1615,7 @@ type caretRow struct {
 
 func caretIn(l string) caretRow {
 	if j := strings.Index(l, caretMark); j >= 0 {
-		return caretRow{l, strings.ReplaceAll(l, caretMark, ""), ansi.StringWidth(l[:j])}
+		return caretRow{l, strings.ReplaceAll(l, caretMark, ""), strWidth(l[:j])}
 	}
 
 	return caretRow{l, l, -1}
@@ -1985,7 +1995,7 @@ func (md *modal) buttonRow(iw int) (order []int, labels []string, xs []int) {
 
 	for _, i := range order {
 		labels = append(labels, md.items[i].label)
-		total += ansi.StringWidth(md.items[i].label) + 2
+		total += strWidth(md.items[i].label) + 2
 	}
 	// ponytail: a row too wide cuts every label to an equal share; wrap the row if dialogs grow buttons.
 	if total > iw-1 {
@@ -1993,15 +2003,15 @@ func (md *modal) buttonRow(iw int) (order []int, labels []string, xs []int) {
 		total = 2 * (len(order) - 1)
 
 		for k, l := range labels {
-			labels[k] = ansi.Truncate(l, each, "…")
-			total += ansi.StringWidth(labels[k]) + 2
+			labels[k] = truncate(l, each, "…")
+			total += strWidth(labels[k]) + 2
 		}
 	}
 
 	x := max(iw-1-total, 0)
 	for _, l := range labels {
 		xs = append(xs, x)
-		x += ansi.StringWidth(l) + 4
+		x += strWidth(l) + 4
 	}
 
 	return order, labels, xs
@@ -2607,12 +2617,12 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 		row := 2 * (len(labels) - 1)
 
 		for _, l := range labels {
-			row += ansi.StringWidth(l) + 2
+			row += strWidth(l) + 2
 		}
 
-		w = ansi.StringWidth(md.title)
+		w = strWidth(md.title)
 		for _, it := range md.items {
-			w = max(w, ansi.StringWidth(it.hint))
+			w = max(w, strWidth(it.hint))
 		}
 
 		w = max(min(max(min(w+4, 64), row+4), x1-x0-2), 3) // a cell's gap each side of the buttons
@@ -2637,12 +2647,12 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 		w = md.measure().w
 	}
 
-	w = max(w, ansi.StringWidth(md.title)+6)
+	w = max(w, strWidth(md.title)+6)
 
 	if md.hasInput() {
 		w = max(w, 60)
 		if md.x >= 0 { // a box opened at a place in the text stays out of the way
-			w = max(min(w, 30), ansi.StringWidth(md.input.Value())+8)
+			w = max(min(w, 30), strWidth(md.input.Value())+8)
 		}
 	}
 
@@ -3338,7 +3348,7 @@ func rowParts(b []byte, w int, left []part, gap [2]string, right part) []byte {
 
 		sw := strWidth(x.s)
 		if sw > rem || sw == rem && slices.ContainsFunc(left[i+1:], func(p part) bool { return strings.TrimSpace(p.s) != "" }) {
-			x.s = ansi.Truncate(x.s, rem-1, "") + "…"
+			x.s = truncate(x.s, rem-1, "") + "…"
 			sw = strWidth(x.s)
 		}
 
@@ -3433,7 +3443,7 @@ func (md *modal) dialogView(iw int) string {
 		}
 
 		b.WriteString(strings.Repeat(" ", max(xs[k]-at, 0)) + st.Render(" "+labels[k]+" "))
-		at = xs[k] + ansi.StringWidth(labels[k]) + 2
+		at = xs[k] + strWidth(labels[k]) + 2
 	}
 
 	lines = append(lines, side+blank(iw)+side, side+fit(b.String(), iw)+side, f.bottom(iw+2))
@@ -3703,7 +3713,7 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 
 		order, labels, xs := md.buttonRow(w - 2)
 		for k, i := range order {
-			if bx := x + 1 + xs[k]; mo.Y == y+h-2 && mo.X >= bx && mo.X < bx+ansi.StringWidth(labels[k])+2 {
+			if bx := x + 1 + xs[k]; mo.Y == y+h-2 && mo.X >= bx && mo.X < bx+strWidth(labels[k])+2 {
 				md.hover = i
 			}
 		}

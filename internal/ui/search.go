@@ -938,7 +938,7 @@ func (s *searchView) inputRow(m *Model, in *textBox, w, hover, y int, label stri
 	return s.head.get(k, func() string {
 		left := []seg{
 			sg(strings.TrimSuffix(lead, "❱ "), dim), sg("❱ ", ifElse(k.focused, fg(pal.accent), dim)),
-			sgOwn(ansi.Truncate(realCaret(k.view), tw, ""), plain),
+			sgOwn(truncate(realCaret(k.view), tw, ""), plain),
 		}
 
 		return row(w, 0, left, actSegs(acts, k.over, k.on)...)

@@ -44,7 +44,7 @@ var (
 // and paths in its text that none of them covers.
 func termLinks(line string) []termLink {
 	plain := ansi.Strip(line)
-	w := ansi.StringWidth(plain)
+	w := strWidth(plain)
 
 	out := slices.DeleteFunc(osc8Links(line), func(l termLink) bool { return l.to > w }) // past a broken escape the two count apart
 	for _, l := range textLinks(plain) {
@@ -119,7 +119,7 @@ func textLinks(s string) []termLink {
 			at, width = 0, 0
 		}
 
-		width += ansi.StringWidth(s[at:i])
+		width += strWidth(s[at:i])
 		at = i
 
 		return width
@@ -349,7 +349,7 @@ func (t *term) runOn(y int) (ry, rows int, line string) {
 	// The emulator pads a row it cleared with spaces: one that ends in
 	// them did not run on.
 	full := func(i int) bool {
-		return t.scr.Cols > 0 && strWidth(t.scr.Lines[i]) >= t.scr.Cols && ansi.StringWidth(strings.TrimRight(ansi.Strip(t.scr.Lines[i]), " ")) >= t.scr.Cols
+		return t.scr.Cols > 0 && strWidth(t.scr.Lines[i]) >= t.scr.Cols && strWidth(strings.TrimRight(ansi.Strip(t.scr.Lines[i]), " ")) >= t.scr.Cols
 	}
 
 	ry, last := y, y

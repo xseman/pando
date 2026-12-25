@@ -172,7 +172,7 @@ func (p *preview) hoverBox(m *Model) (box []string, x, y int, ok bool) {
 
 	natural := 0 // as wide as its longest line wants, a code block's padding and the air included
 	for l := range strings.Lines(h.text) {
-		natural = max(natural, ansi.StringWidth(strings.TrimRight(l, "\n"))+2*mdMargin+2)
+		natural = max(natural, strWidth(strings.TrimRight(l, "\n"))+2*mdMargin+2)
 	}
 
 	if w := max(min(80, m.mainW()-4, natural), 20); h.lines == nil || h.linesW != w {
@@ -188,7 +188,7 @@ func (p *preview) hoverBox(m *Model) (box []string, x, y int, ok bool) {
 
 	lines := h.lines
 	if t := p.probTip; h.mouse && t != nil && m.mouseX == t.x && m.mouseY == t.y {
-		lines = append([]string{t.text, dim.Render(strings.Repeat("─", min(h.linesW, ansi.StringWidth(t.text))))}, lines...)
+		lines = append([]string{t.text, dim.Render(strings.Repeat("─", min(h.linesW, strWidth(t.text))))}, lines...)
 	}
 
 	if most := max(m.pvH()/2, 3); len(lines) > most {
@@ -202,7 +202,7 @@ func (p *preview) hoverBox(m *Model) (box []string, x, y int, ok bool) {
 			y = max(y-1-len(box), 0)
 		}
 
-		x = max(min(x, m.w-ansi.StringWidth(box[0])), 0)
+		x = max(min(x, m.w-strWidth(box[0])), 0)
 	}
 
 	return box, x, y, true
@@ -306,15 +306,15 @@ func (p *preview) sigBox(m *Model) (box []string, x, y int, ok bool) {
 	w := max(min(100, m.mainW()-4), 10)
 	rs := []rune(s.Label)
 	hi := plain.Foreground(pal.highlightFg).Bold(true)
-	lines := []string{ansi.Truncate(plain.Render(string(rs[:s.From]))+hi.Render(string(rs[s.From:s.To]))+plain.Render(string(rs[s.To:])), w, "…")}
+	lines := []string{truncate(plain.Render(string(rs[:s.From]))+hi.Render(string(rs[s.From:s.To]))+plain.Render(string(rs[s.To:])), w, "…")}
 
 	if doc, _, _ := strings.Cut(strings.TrimSpace(s.Doc), "\n"); doc != "" {
-		lines = append(lines, dim.Render(ansi.Truncate(doc, w, "…")))
+		lines = append(lines, dim.Render(truncate(doc, w, "…")))
 	}
 
 	box, _, _ = m.hoverBox(lines)
 	x, y = m.lightbulb(0)
-	x = max(min(x, m.w-ansi.StringWidth(box[0])), 0)
+	x = max(min(x, m.w-strWidth(box[0])), 0)
 
 	top := m.mainY()
 	if y-1-len(box) >= top {

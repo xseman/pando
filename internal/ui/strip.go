@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -59,7 +58,7 @@ func (s *tabScroll) lay(tabs []frameTab, w int) []frameTab {
 
 	for i := range tabs {
 		if t := &tabs[i]; t.w > room {
-			t.name = ansi.Truncate(t.name, max(strWidth(t.name)-t.w+room, 1), "…")
+			t.name = truncate(t.name, max(strWidth(t.name)-t.w+room, 1), "…")
 			t.w = t.width()
 		}
 	}

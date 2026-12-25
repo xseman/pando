@@ -16,7 +16,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
 )
@@ -637,12 +636,12 @@ func (m *Model) rootRow(w int) string {
 	name := m.projectName()
 	left := []seg{sg(" "+name, bold)}
 
-	ws, room := m.workspace(m.ws), w-ansi.StringWidth(name)-6 // as headRow's
+	ws, room := m.workspace(m.ws), w-strWidth(name)-6 // as headRow's
 	if ws == nil || ws.Branch == "" || room < 4 {
 		return row(w, 0, left)
 	}
 
-	return row(w, 0, left, sg(wtGlyph(*ws).s()+" "+ansi.Truncate(ws.Branch, room, "…")+" ", dim))
+	return row(w, 0, left, sg(wtGlyph(*ws).s()+" "+truncate(ws.Branch, room, "…")+" ", dim))
 }
 
 // sticky is the folder drawn over the tree's first line once the tree scrolls

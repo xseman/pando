@@ -8,7 +8,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -392,7 +391,7 @@ func (r *mdRenderer) children(n ast.Node, first, rest mdText, tight bool) {
 }
 
 func (r *mdRenderer) block(n ast.Node, first, rest mdText) {
-	width := max(r.w-ansi.StringWidth(rest.p), 1)
+	width := max(r.w-strWidth(rest.p), 1)
 	rule := func() mdText { return mdt(strings.Repeat("─", width), fg(pal.inputBorder)) }
 
 	switch n := n.(type) {
@@ -463,7 +462,7 @@ func (r *mdRenderer) block(n ast.Node, first, rest mdText) {
 				r.line(rest, mdText{})
 			}
 
-			pad := strings.Repeat(" ", ansi.StringWidth(marker))
+			pad := strings.Repeat(" ", strWidth(marker))
 
 			prefix = prefix.add(mdt(marker, fg(pal.headerAccent)))
 			if it.FirstChild() == nil {
@@ -695,7 +694,7 @@ func (r *mdRenderer) code(lines *text.Segments, lang string, first, rest mdText,
 
 		if used := strWidth(l) + 1; used > width {
 			body := paint(toks[i], pal.mdCodeBg, 0, [2]int{}, false)
-			r.cur.put(mdText{ansi.Truncate(body, width-1, ""), ansi.Truncate(l, width-1, "")})
+			r.cur.put(mdText{truncate(body, width-1, ""), truncate(l, width-1, "")})
 		} else {
 			r.cur.put(mdText{p: l})
 			paintTo(&r.cur.s, toks[i], pal.mdCodeBg, 0, [2]int{}, false)
@@ -891,7 +890,7 @@ func (r *mdRenderer) html(src string, first, rest mdText, width int) {
 		for i, l := range c.plain {
 			pad := 0
 			if center() {
-				pad = (width - ansi.StringWidth(l)) / 2
+				pad = (width - strWidth(l)) / 2
 			}
 
 			r.line(first.add(mdText{blank(pad), blank(pad)}), mdText{c.styled[i], l})

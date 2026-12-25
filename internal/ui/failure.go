@@ -92,9 +92,9 @@ func (m *Model) showFailure() tea.Cmd {
 		block = append(block, strings.Split(ansi.Hardwrap(l, w, true), "\n")...)
 	}
 
-	wide := min(ansi.StringWidth(f.what), w) // the block is as wide as the box
+	wide := min(strWidth(f.what), w) // the block is as wide as the box
 	for _, l := range block {
-		wide = max(wide, ansi.StringWidth(l)+4)
+		wide = max(wide, strWidth(l)+4)
 	}
 
 	st := plain.Background(pal.mdCodeBg)

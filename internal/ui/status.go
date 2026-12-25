@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
 )
@@ -199,7 +198,7 @@ func (m *Model) statusLeft() []statusItem {
 	branch := headLabel(st)
 
 	out = append(out, statusItem{
-		segs: []seg{sg(" "+icBranch.s()+" "+ansi.Truncate(branch, 32, "…")+" ", dim)},
+		segs: []seg{sg(" "+icBranch.s()+" "+truncate(branch, 32, "…")+" ", dim)},
 		tip:  "Checkout Branch/Tag…  " + branch,
 		run:  func(m *Model) tea.Cmd { return m.scm.branchPicker(m) },
 	})
@@ -246,7 +245,7 @@ func cutSegs(ss []seg, w int) []seg {
 	for i, s := range ss {
 		sw := strWidth(s.s)
 		if sw > w {
-			ss[i].s = ansi.Truncate(s.s, max(w, 0), "…")
+			ss[i].s = truncate(s.s, max(w, 0), "…")
 			return ss[:i+1]
 		}
 
@@ -333,7 +332,7 @@ func (m *Model) statusRight() []statusItem {
 	if s, more := m.nextUp(); s != nil {
 		glyph, c := sessionGlyph(*s)
 
-		text := " " + glyph + ansi.Truncate(fullName(*s), 24, "…") + " "
+		text := " " + glyph + truncate(fullName(*s), 24, "…") + " "
 		if more > 0 {
 			text += "+" + strconv.Itoa(more) + " "
 		}

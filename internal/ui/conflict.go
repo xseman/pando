@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // Merge conflicts in an editor, VS Code's merge-conflict extension: a file
@@ -196,7 +195,7 @@ func (n confNote) parts() (note string, labels []string) {
 
 func (n confNote) width() int {
 	note, labels := n.parts()
-	return ansi.StringWidth(note + strings.Join(labels, " | "))
+	return strWidth(note + strings.Join(labels, " | "))
 }
 
 func (n confNote) draw() string {
@@ -221,10 +220,10 @@ func (p *preview) conflictActs(line, tw int) (acts []rowAction) {
 	}
 
 	note, labels := n.parts()
-	x := int(p.size(line).cells) + ansi.StringWidth(note)
+	x := int(p.size(line).cells) + strWidth(note)
 
 	for which, label := range labels {
-		w := ansi.StringWidth(label)
+		w := strWidth(label)
 		acts = append(acts, rowAction{
 			g: glyph{"", label, label}, x: x, w: w,
 			run: func(m *Model) tea.Cmd { return m.pv.acceptConflict(m, c, which) },

@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -40,7 +39,7 @@ func (m *Model) termTabs() []frameTab {
 
 	for _, s := range m.termSessions() {
 		tabs = append(tabs, frameTab{
-			id: s.ID, i: -1, icon: icon, name: ansi.Truncate(shellName(s), 16, "…"), mark: tabEnd(s.ID == m.overTab, false),
+			id: s.ID, i: -1, icon: icon, name: truncate(shellName(s), 16, "…"), mark: tabEnd(s.ID == m.overTab, false),
 			active: onTerm && s.ID == m.tv.id, closes: true, tip: ifElse(s.ID == m.overX, "Kill Terminal…", ""),
 		})
 	}
