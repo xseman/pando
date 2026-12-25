@@ -61,12 +61,11 @@ type (
 )
 
 // srRow is a result row: one of a file's matching lines, or with line -1 the
-// file's header, a directory or the blank between two files (both file -1).
+// file's header or a directory (file -1).
 type srRow struct {
 	file, line   int
 	dir, label   string
 	depth, count int
-	gap          bool
 }
 
 // searchView is VS Code's Search: a query with match case, whole word and
@@ -168,21 +167,17 @@ func (s *searchView) clear() {
 	s.l = list{sel: -1}
 }
 
-// headH is the rows above the results: the query, the files to include and
-// exclude when open, and a blank, where an error shows.
-func (s *searchView) headH() int { return 2 + 2*b2i(s.showDetails) }
+// headH is the rows above the results: the query, the rule under it, the files
+// to include and exclude when open, the summary and its rule.
+func (s *searchView) headH() int { return 4 + 2*b2i(s.showDetails) }
 
-// rows lists the result rows: files with their matching lines, a blank
-// between them, or grouped under directories in tree mode.
+// rows lists the result rows: files with their matching lines,
+// or grouped under directories in tree mode.
 func (s *searchView) rows() []srRow {
 	if !s.tree {
 		var out []srRow
 
 		for i := range s.files {
-			if i > 0 {
-				out = append(out, srRow{file: -1, line: -1, gap: true})
-			}
-
 			out = append(out, s.fileRows(i, 0)...)
 		}
 
@@ -647,12 +642,21 @@ const (
 )
 
 func (s *searchView) lines(m *Model, w, h int) []string {
-	out := []string{field(&s.query, w, icFind.s(), lookDark, s.found()...)}
-	if s.showDetails {
-		out = append(out, field(&s.include, w, incLead, lookDark), field(&s.exclude, w, excLead, lookDark))
+	rule := func(w int) seg { return sg(strings.Repeat(frameLine, max(w, 0)), fg(pal.panelBorder)) }
+	out := []string{
+		s.inputRow(m, &s.query, w, ""),
+		row(w, nil, []seg{rule(w - 3)}, sg(ifElse(s.showDetails, " ▾ ", " ◂ "), dim)),
 	}
 
-	out = append(out, row(w, nil, []seg{sg(" "+s.err, fg(pal.errc))}))
+	if s.showDetails {
+		out = append(out, s.inputRow(m, &s.include, w, incLead), s.inputRow(m, &s.exclude, w, excLead))
+	}
+
+	out = append(out, s.summary(m, w), row(w, nil, []seg{rule(w)}))
+
+	if m.hoverRow(viewSearch) == 1 && m.mouseX-m.viewRect(viewSearch).x >= w-3 {
+		m.tip = "Toggle Files to Include  ^i"
+	}
 
 	rows := s.rows()
 	bh := max(h-len(out), 0)
@@ -666,12 +670,100 @@ func (s *searchView) lines(m *Model, w, h int) []string {
 	})...)
 }
 
+// inputLead is what stands before a box's text: its label, then ❱.
+func inputLead(label string) string { return " " + label + ifElse(label == "", "", " ") + "❱ " }
+
+// inputRow is a one-row prompt: ❱ in the accent while it has the keyboard, the
+// text, and after the query its toggles.
+func (s *searchView) inputRow(m *Model, in *textBox, w int, label string) string {
+	lead, tw := inputLead(label), w-strWidth(inputLead(label))-1
+
+	var acts []rowAction
+	if in == &s.query {
+		acts = s.toggles(w)
+		tw = acts[0].x - strWidth(lead) - 1
+	}
+
+	if tw < 1 {
+		return blank(w)
+	}
+
+	in.SetStyles(inputStyles(lookDark))
+	in.SetWidth(tw)
+
+	left := []seg{
+		sg(strings.TrimSuffix(lead, "❱ "), dim), sg("❱ ", ifElse(in.Focused(), fg(pal.accent), dim)),
+		sgOwn(ansi.Truncate(realCaret(in.View()), tw, ""), plain),
+	}
+
+	return row(w, nil, left, s.actSegs(m, acts, 0, []bool{s.caseSens, s.word, s.regex})...)
+}
+
+// toggles are the query's buttons, at its right end: match case, whole word
+// and regex.
+func (s *searchView) toggles(w int) []rowAction {
+	return placeRight(w, []rowAction{
+		{g: icCase, tip: "Match Case  alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
+		{g: icWord, tip: "Match Whole Word  alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
+		{g: icRegex, tip: "Use Regular Expression  alt+r", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+r") }},
+	})
+}
+
+// sumActs are the summary's buttons, none without results: the list as a tree
+// and back, and clear.
+func (s *searchView) sumActs(w int) []rowAction {
+	if len(s.files) == 0 {
+		return nil
+	}
+
+	return placeRight(w, []rowAction{
+		{g: glyph{text: ifElse(s.tree, "list", "tree")}, tip: ifElse(s.tree, "View as List  t", "View as Tree  t"), run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
+		{g: icClose, tip: "Clear Results  x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
+	})
+}
+
+// placeRight puts acts side by side at the right end of a row w cells wide.
+func placeRight(w int, acts []rowAction) []rowAction {
+	for i := len(acts) - 1; i >= 0; i-- {
+		acts[i].w = strWidth(acts[i].label())
+		w -= acts[i].w
+		acts[i].x = w
+	}
+
+	return acts
+}
+
+// actSegs draws acts, buttons of row y: those that are on in the accent, the
+// one under the mouse lit, its tip noted.
+func (s *searchView) actSegs(m *Model, acts []rowAction, y int, on []bool) []seg {
+	over, ok := hit(acts, m.mouseX-m.viewRect(viewSearch).x)
+	ok = ok && m.hoverRow(viewSearch) == y
+	out := make([]seg, len(acts))
+
+	for i, a := range acts {
+		out[i] = sg(a.label(), dim)
+
+		switch hot := ok && a.x == over.x; {
+		case i < len(on) && on[i]:
+			out[i] = sgOwn(a.label(), toggledOn())
+		case hot:
+			out[i] = sgOwn(a.label(), keycapHot())
+		}
+	}
+
+	if ok {
+		m.tip = over.tip
+	}
+
+	return out
+}
+
 // clickBox gives a box the keyboard and the click at cell x of its row.
-func (s *searchView) clickBox(m *Model, in *textBox, lead string, x int) tea.Cmd {
+func (s *searchView) clickBox(m *Model, in *textBox, label string, x int) tea.Cmd {
 	s.blur()
 
 	cmd := in.Focus()
-	m.clickBox(in, x-fieldText(lead))
+	m.clickBox(in, x-strWidth(inputLead(label)))
 
 	return cmd
 }
@@ -686,33 +778,28 @@ func (s *searchView) matches() int {
 	return n
 }
 
-// found is the right end of the query: the toggles that are on, then how many
-// matches there are in how many files.
-func (s *searchView) found() []seg {
-	var out []seg
+// summary says how many matches there are in how many files, or what went
+// wrong, with the results' buttons at its end.
+func (s *searchView) summary(m *Model, w int) string {
+	n := s.matches()
+	text, st := "", dim
 
-	for _, t := range []struct {
-		on bool
-		g  glyph
-	}{{s.caseSens, icCase}, {s.word, icWord}, {s.regex, icRegex}} {
-		if t.on {
-			out = append(out, sg(" "+t.g.s(), fg(pal.accent)))
+	switch {
+	case s.err != "":
+		text, st = s.err, fg(pal.errc)
+	case s.busy && n == 0:
+		text = "Searching…"
+	case s.query.Value() == "":
+	case n == 0:
+		text = "No results"
+	default:
+		text = plural(n, "result") + " in " + plural(len(s.files), "file")
+		if s.truncated {
+			text = strings.Replace(text, " ", "+ ", 1)
 		}
 	}
 
-	n := s.matches()
-
-	switch {
-	case s.busy && n == 0:
-		out = append(out, sg(" …", dim))
-	case s.query.Value() == "" || s.err != "":
-	case n == 0:
-		out = append(out, sg(" no results", dim))
-	default:
-		out = append(out, sg(fmt.Sprintf(" %d%s in %d", n, ifElse(s.truncated, "+", ""), len(s.files)), dim))
-	}
-
-	return out
+	return row(w, nil, []seg{sg(" "+text, st)}, s.actSegs(m, s.sumActs(w), s.headH()-2, nil)...)
 }
 
 func plural(n int, word string) string {
@@ -725,10 +812,6 @@ func plural(n int, word string) string {
 
 // renderRow draws r behind its indent guides.
 func (s *searchView) renderRow(m *Model, r srRow, w int, selected, hovered bool, guides []seg) string {
-	if r.gap {
-		return blank(w)
-	}
-
 	bg, base := m.rowColors(viewSearch, selected, hovered)
 
 	lead := append([]seg{sg(" ", plain)}, guides...)
@@ -747,18 +830,12 @@ func (s *searchView) renderRow(m *Model, r srRow, w int, selected, hovered bool,
 			dir = ""
 		}
 
-		if s.tree {
-			lead = append(lead, sg(chevron(!s.closed[f.path]), dim))
-		} else {
-			lead = []seg{foldSeg(!s.closed[f.path], hovered)}
-		}
-
-		return row(w, bg, append(lead, iconSeg(name, false, false), sg(name, base.Bold(true)), sg(" "+dir, dim)),
+		return row(w, bg, append(lead, sg(chevron(!s.closed[f.path]), dim), iconSeg(name, false, false), sg(name, base.Bold(true)), sg(" "+dir, dim)),
 			sg(" "+strconv.Itoa(f.count)+" ", dim))
 	}
 
 	ln := f.lines[r.line]
-	num := fmt.Sprintf("%*d ", ifElse(s.tree, 4, 7), ln.line) // the line, as the editor counts it
+	num := fmt.Sprintf("%4d ", ln.line) // the line, as the editor counts it
 
 	return row(w, bg, append(append(lead, sg(num, dim)), matchSegs(ln, w-1-2*r.depth-len(num), base, ifElse(bg == nil, dim, base))...))
 }
@@ -867,9 +944,15 @@ func (s *searchView) items(_ *Model) []item {
 		{label: "Rerun Search", hint: "^r", run: func(m *Model) tea.Cmd { return s.restart(m) }},
 		{label: "Clear Results", hint: "x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
 		{label: "Collapse All", hint: "C", run: func(*Model) tea.Cmd { s.collapseAll(); return nil }},
-		{label: "Toggle Results as Tree", hint: "t", run: func(*Model) tea.Cmd { s.tree = !s.tree; s.l = list{sel: -1}; return nil }},
+		{label: "Toggle Results as Tree", hint: "t", run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
 		{label: "Toggle Files to Include", hint: "^i", run: func(*Model) tea.Cmd { s.showDetails = !s.showDetails; return nil }},
 	}
+}
+
+// toggleTree turns the results into a tree of folders, or back into a list.
+func (s *searchView) toggleTree() {
+	s.tree = !s.tree
+	s.l = list{sel: -1}
 }
 
 func (s *searchView) collapseAll() {
@@ -932,7 +1015,7 @@ func (s *searchView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		s.blur()
 
 		if rows := s.rows(); len(rows) > 1 && s.l.sel < 0 {
-			s.l.sel = b2i(!rows[1].gap) // the first match, or its file's name when that is folded
+			s.l.sel = b2i(rows[1].line >= 0) // the first match, or its file's name when that is folded
 		}
 
 		return nil
@@ -980,13 +1063,7 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		r = &rows[s.l.sel]
 	}
 
-	move := func(d int) {
-		s.l.move(d, n, h)
-
-		if s.l.sel >= 0 && rows[s.l.sel].gap { // off the blank between two files
-			s.l.move(ifElse(d < 0, -1, 1), n, h)
-		}
-	}
+	move := func(d int) { s.l.move(d, n, h) }
 
 	switch k.String() {
 	case "up", "k":
@@ -1039,8 +1116,7 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+i":
 		s.showDetails = !s.showDetails
 	case "t":
-		s.tree = !s.tree
-		s.l = list{sel: -1}
+		s.toggleTree()
 
 	case "alt+c", "alt+w", "alt+r":
 		return s.toggle(m, k.String())
@@ -1072,17 +1148,40 @@ func (s *searchView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return nil
 	}
 
+	w := m.viewRect(viewSearch).w
+
 	switch {
 	case y == 0:
-		return s.clickBox(m, &s.query, icFind.s(), x)
-	case s.showDetails && y == 1:
-		return s.clickBox(m, &s.include, incLead, x)
+		if a, ok := hit(s.toggles(w), x); ok {
+			return a.run(m)
+		}
+
+		return s.clickBox(m, &s.query, "", x)
+
+	case y == 1: // the rule: its end shows the files to include and exclude
+		if x >= w-3 {
+			s.showDetails = !s.showDetails
+		}
+
+		return nil
+
 	case s.showDetails && y == 2:
+		return s.clickBox(m, &s.include, incLead, x)
+	case s.showDetails && y == 3:
 		return s.clickBox(m, &s.exclude, excLead, x)
+	case y == hh-2:
+		if a, ok := hit(s.sumActs(w), x); ok {
+			return a.run(m)
+		}
+
+		return nil
+
+	case y < hh:
+		return nil
 	}
 
 	i := s.l.at(y-hh, len(rows))
-	if i < 0 || rows[i].gap {
+	if i < 0 {
 		return nil
 	}
 

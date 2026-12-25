@@ -78,7 +78,7 @@ func TestSearchView(t *testing.T) {
 	searchNow(m)
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "1 in 1") || !strings.Contains(out, "package x") || !strings.Contains(out, "x.go") {
+	if !strings.Contains(out, "1 result in 1 file") || !strings.Contains(out, "package x") || !strings.Contains(out, "x.go") {
 		t.Fatalf("results:\n%s", out)
 	}
 
@@ -310,8 +310,7 @@ func TestSearchKeepsSelection(t *testing.T) {
 	}
 }
 
-// TestSearchFolds: the selection never stands on the blank between two files,
-// and a folder of the tree folds like a file, with ← → ⏎.
+// TestSearchFolds: a folder of the tree folds like a file, with ← → ⏎.
 func TestSearchFolds(t *testing.T) {
 	m := testModel(t)
 	press(m, "ctrl+shift+f", "x")
@@ -322,7 +321,7 @@ func TestSearchFolds(t *testing.T) {
 	m.Update(found)
 	press(m, "enter", "C", "right", "down", "right")
 
-	if rows := m.sr.rows(); len(rows) != 4 || rows[1].line != 0 || m.sr.l.sel != 0 {
+	if rows := m.sr.rows(); len(rows) != 3 || rows[1].line != 0 || m.sr.l.sel != 0 {
 		t.Fatalf("collapsed, then b.go opened: %+v, on %d", rows, m.sr.l.sel)
 	}
 
@@ -330,7 +329,7 @@ func TestSearchFolds(t *testing.T) {
 	m.Update(found)
 	press(m, "enter", "right") // from the query, b.go still folded
 
-	if rows := m.sr.rows(); len(rows) != 4 || m.sr.l.sel != 0 {
+	if rows := m.sr.rows(); len(rows) != 3 || m.sr.l.sel != 0 {
 		t.Fatalf("from the query to a folded file: %+v, on %d", rows, m.sr.l.sel)
 	}
 
@@ -359,7 +358,7 @@ func TestSearchHeader(t *testing.T) {
 
 	rc, top := m.sideRect(), m.bodyTop(viewSearch)
 
-	if out := checkWidths(t, m); !strings.Contains(out, "pack") || !strings.Contains(out, "1 in 1") || !strings.Contains(out, "   1 package x") {
+	if out := checkWidths(t, m); !strings.Contains(out, "pack") || !strings.Contains(out, "1 result in 1 file") || !strings.Contains(out, "   1 package x") {
 		t.Fatalf("header and match:\n%s", out)
 	}
 
@@ -369,7 +368,7 @@ func TestSearchHeader(t *testing.T) {
 		t.Fatalf("ctrl+i opens include and exclude:\n%s", out)
 	}
 
-	click(m, rc.x+12, top+1, tea.MouseLeft)
+	click(m, rc.x+14, top+2, tea.MouseLeft)
 
 	if !m.sr.include.Focused() {
 		t.Fatal("a click on include gives it the keyboard")
@@ -379,6 +378,29 @@ func TestSearchHeader(t *testing.T) {
 
 	if !m.sr.tree {
 		t.Fatalf("t turns the list into a tree: %+v", m.sr)
+	}
+
+	w := m.viewRect(viewSearch).w
+	x0 := m.viewRect(viewSearch).x
+
+	click(m, x0+w-2, top+1, tea.MouseLeft) // the rule's end
+	click(m, x0+m.sr.toggles(w)[0].x+1, top, tea.MouseLeft)
+
+	if m.sr.showDetails || !m.sr.caseSens {
+		t.Fatalf("clicks on the rule's end and on match case: include %v, case %v", m.sr.showDetails, m.sr.caseSens)
+	}
+
+	searchNow(m)
+	click(m, x0+m.sr.sumActs(w)[0].x+1, top+2, tea.MouseLeft)
+
+	if m.sr.tree {
+		t.Fatal("a click on list leaves the tree")
+	}
+
+	click(m, x0+m.sr.sumActs(w)[1].x+1, top+2, tea.MouseLeft)
+
+	if m.sr.query.Value() != "" || len(m.sr.files) != 0 {
+		t.Fatalf("✕ clears the query and its results: %q, %d", m.sr.query.Value(), len(m.sr.files))
 	}
 }
 

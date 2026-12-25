@@ -403,18 +403,19 @@ hands over the matches so far, sorted, at once and then every
 on its line.
 
 ```text
-  println                37 in 14    the query, its matches and files; … while it runs
-    include e.g. *.ts, src/**        include and exclude, with ctrl+i
-    exclude e.g. **/dist
-
- main.go cmd                     1    a file, its folder, its matches; t groups them by folder
-      12 println("hello world")       the line's number; ⏎ opens with the match selected
-
- app.go internal/ui              3
+❱ println                 Aa ab .*   the query and its switches; what is on is filled
+──────────────────────────────── ▾   the end opens include and exclude, as ctrl+i
+ include ❱ e.g. *.ts, src/**
+ exclude ❱ e.g. **/dist
+ 37 results in 14 files     tree  ✕   what it found or what went wrong; a tree or a list, clear
+───────────────────────────────────
+ ▾ main.go cmd                    1   a file, its folder, its matches
+     12 println("hello world")        the line's number; ⏎ opens with the match selected
+ ▾ app.go internal/ui             3
 ```
 
-`alt+c` `alt+w` `alt+r` match case, whole words, a regexp; what is on shows
-after the query (`found`). `esc` gives the tree its place back.
+`alt+c` `alt+w` `alt+r` or a click on `Aa` `ab` `.*` (`toggles`) match case,
+whole words, a regexp. `esc` gives the tree its place back.
 
 A line too long for its row starts at most `matchLead` (5) cells before its
 first match, which shows whole (`matchSegs`); the text around it is dimmed.
