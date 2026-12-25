@@ -69,15 +69,20 @@ Methods (`Daemon.dispatch`; `subscribe` in `Daemon.handle`):
 - worktrees: `workspace.list` `workspace.new` `workspace.remove` `workspace.move`
 - sessions: `session.new` `session.get` `session.list` `session.kill`
   `session.rename` `session.flag` `session.move` `session.sleep` `session.wake`
-  `session.profile` `session.input` `session.screen` `session.read`
-  `session.wait`
+  `session.profile` `session.host` `session.input` `session.screen`
+  `session.read` `session.wait`
+- hosts: `host.list` `host.find` `host.add` `host.remove` `host.reconnect`
+  `host.update` `project.host`
+- files, for a host's Files and editor: `fs.list` `fs.read` `fs.write`
+  `fs.change`
 - updates: `update.status` `update.check` `update.install`
 - limits: `usage.get` `usage.refresh`
 
 Events are notifications; the client re-reads what changed: `sessions` →
 `session.list`, `screen` (output, at most every 16 ms) → `session.screen`,
 `state` (also `config.toml` edited on disk) → `state.get`, `workspaces` →
-`workspace.list`. `focus`, `update` and `usage` carry their payload.
+`workspace.list`, `hosts` → `host.list`. `focus`, `update` and `usage` carry
+their payload.
 
 - `draft.set` broadcasts nothing: a `state` event per keystroke burst would
   make every client re-read the state.
@@ -165,7 +170,8 @@ driving the API.
   SIGHUP to the shell's and the foreground job's process groups, SIGKILL
   after 2 s. A job left holding the terminal (`cmd & disown`, `setsid`) is
   waited for 2 s more, then left: its output reader ends with it, and
-  `pando stop` lets go of the lock.
+  the daemon lets go of the lock. `pando stop` returns only then, so the next
+  `pando` can start a daemon at once.
 - ctrl+z sent to a session whose own process is in front is followed by a
   SIGCONT 300 ms and 2 s later: its process group is orphaned, so nothing
   stops it, yet an agent that suspends itself (claude) waits for one, with
@@ -197,7 +203,9 @@ clears it. cvt's alternate screen keeps a scrollback of its own that nothing
 shows; `noAltScrollback` drops it by reflection, as cvt has no setter
 (`TestScrollbackMemory` fails if that stops working). `smallParser` cuts
 cvt's 4 MiB OSC/DCS buffer per emulator to 64 KiB the same way
-(`TestParserBuffer`): it counted twice over toward the GC target.
+(`TestParserBuffer`): it counted twice over toward the GC target. `repeatWide`
+sets the character REP repeats when it is outside ASCII, which cvt forgets
+(`TestRepeatWide`); claude draws its rules that way.
 
 ultraviolet comes from a fork (`replace` in `go.mod`, upstream PR open): it
 moves whole lines on a full-width scroll instead of their cells. Output costs a
@@ -206,9 +214,11 @@ sixth of the CPU it did.
 ## Status
 
 `Session.Status` is `blocked`, `running`, `idle`, `asleep` or `exited`; the TUI shows
-`idle` with `hit_limit` as limit, `idle` with `attention` as done, `idle` with `Schedules` as watch, and `running` with `shell` (a shell command
-under the worker, the screen not saying running) as shell, its ⠴ blue. Each
-tick, `session.tick` decides:
+`idle` with `hit_limit` as limit, `idle` with `attention` as done, `idle` with
+`Schedules` as watch, a `flagged` one that is idle or asleep as flag (or done),
+and `running` with `shell` (a shell command under the worker, the screen not
+saying running) as shell, its ⠴ in the accent color. Each tick, `session.tick`
+decides:
 
 ```text
  process gone? ────────────────────────────────yes─▶ exited
@@ -417,7 +427,7 @@ session, put off until `session.wake` (`sleep.go`).
 | an agent with a resume (spec.Resume)                 | yes     | when idle  | the agent, resumed |
 | its shell, at the prompt                             | yes     | no         | a new shell        |
 | something else (a server, an editor)                 | yes     | no         | a new shell        |
-| a known agent with no `[resume]` (gemini, agy, grok) | refused | no         | -                  |
+| a known agent with no `[resume]` (gemini)            | refused | no         | -                  |
 
 - On its own: `sleep_after` minutes since `used`: the last input, a client's
   `session.screen` (a TUI asks for the session it shows every 30 s while

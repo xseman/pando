@@ -30,12 +30,13 @@ libgit2: git is shelled out.
 | Path              | Contents                                                  |
 | ----------------- | --------------------------------------------------------- |
 | `main.go`         | the CLI: every command `pando help` lists                 |
+| `claude.go`       | `pando claude`: claude as a background session            |
 | `internal/proto`  | wire types, client calls, socket paths, daemon autostart  |
 | `internal/daemon` | state, config.toml, sessions, PTY, event fan-out          |
-| `internal/git`    | every `git -C root …` and `gh` call, parsed once          |
+| `internal/git`    | every `git -C root …` call, parsed once                   |
 | `internal/lsp`    | language server client                                    |
 | `internal/update` | release check, verified download, self-update             |
-| `internal/font`   | Nerd Font detection, Symbols Nerd Font Mono install       |
+| `internal/font`   | Nerd Font detection, pando's own icons font               |
 | `internal/ui`     | Bubble Tea model (`app.go`), views, preview/editor, theme |
 | `skills/pando`    | `SKILL.md`, the agent guide `pando skill` prints          |
 
@@ -44,8 +45,8 @@ libgit2: git is shelled out.
 | When working on…                                                    | Read                                     |
 | ------------------------------------------------------------------- | ---------------------------------------- |
 | daemon, socket protocol, sessions, resume                           | `docs/01-architecture.md`                |
-| columns, rows, mouse hit-testing, modals, drag                      | `docs/02-ui-layout.md`                   |
-| Sessions, Files, Changes, Search, quick open, pages, commands       | `docs/03-views.md`                       |
+| panels, editor groups, rows, mouse hit-testing, boxes, drag         | `docs/02-ui-layout.md`                   |
+| Sessions, Files, Changes, Search, quick open, Usage, commands       | `docs/03-views.md`                       |
 | diffs, editor, Markdown, LSP, suggestions, staging lines, revisions | `docs/04-preview.md`                     |
 | anything calling git                                                | `docs/05-git.md`                         |
 | config.toml, state.json, settings, keys, colors                     | `docs/06-config.md`                      |

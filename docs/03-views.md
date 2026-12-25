@@ -6,7 +6,8 @@ geometry is in [02-ui-layout.md](02-ui-layout.md).
 Contents: [Shape](#shape) · [Files](#files) · [Changes](#changes) ·
 [Sessions](#sessions) · [Terminal](#terminal) · [Search](#search) ·
 [Quick open](#quick-open) · [Usage](#usage) · [Pages](#pages) ·
-[Machines](#machines) · [Modules](#modules) · [Commands](#commands)
+[Machines](#machines) · [Settings](#settings) · [Modules](#modules) ·
+[Commands](#commands)
 
 ## Shape
 
@@ -94,24 +95,23 @@ and Show Hidden Files added.
 ## Changes
 
 ```text
-  Message (⏎ commits on "main")     the message box, up to maxMsgLines (10) rows
+  Message, ⏎ commits 1 staged       the message box, up to maxMsgLines (10) rows
             ✓ Commit           ▾    what is next, always there
  ─────────────────────────────
  Staged                         1
     README.md                   M
 
- Changes                        3
-   ▾ internal                       a tree, folders alone in one joined
-   │  ▾ ui
-   │  │   agents.go             M
-   │  │   quiet.go              U   untracked: in the same tree
+ Changes                        2
+   ▾ internal/ui                    a tree, folders alone in one joined
+   │   agents.go                M
+   │   quiet.go                 U   untracked: in the same tree
 ```
 
-| Group   | Notes                                                                                            |
-| ------- | ------------------------------------------------------------------------------------------------ |
-| Merge   | only while conflicts exist; staging marks resolved, asks if markers remain; `UD`/`DU` ask which  |
-| Staged  | `0`, dimmed, while nothing is: it and Changes stand while there is any change, but not under `/` |
-| Changes | staging it leaves merge entries alone; `U` stages the untracked ones only                        |
+| Group     | Notes                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| Conflicts | only while conflicts exist; staging marks resolved, asks if markers remain; `UD`/`DU` ask which  |
+| Staged    | `0`, dimmed, while nothing is: it and Changes stand while there is any change, but not under `/` |
+| Changes   | staging it leaves conflicts alone; `U` stages the untracked ones only                            |
 
 - `⏎` stages or unstages the file, folds a folder or a group; `o` goes into its
   diff, `O` into the file.
@@ -154,7 +154,7 @@ and Show Hidden Files added.
 Sessions belong to worktrees, worktrees to projects. Switching a session
 re-roots Files and Changes to its worktree. The tree lists an
 agent's sessions only (`harness`: started from an `[agents]` preset other
-than `plainTerms` — shell, terminal, browser — or running one in its shell,
+than `plainTerms`: shell, terminal, browser; or running one in its shell,
 `runsAgent`); a plain terminal is its tab alone, and closing that tab ends
 it (`endTerm`). The API still lists every session.
 
@@ -168,17 +168,17 @@ it (`endTerm`). The API still lists every session.
  │  ├─ ◌ slow_search               4d
  │  └─ ⎇ fix/slow-tests                  a worktree made from it (nested)
  │     └─ ○ claude                 2m
- └─ ▸ 2 more worktrees                   the ones nothing runs in, one row (agEmpty)
+ └─ 2 more worktrees                     the ones nothing runs in, one row (agEmpty)
                                          a blank between projects (withGaps)
-▸pando                            ○ 4    folded: the glyph of its most urgent session, how many it hides
-▸dotfiles                         ○ 1
+▸ pando                           ○ 4    folded: the glyph of its most urgent session, how many it hides
+▸ dotfiles                        ○ 1
                                          a run of folded ones is one tight list
- ▸ 12 more projects                      the rest, all asleep or with no session (agMore), folded at each start
+   12 more projects                      the rest, all asleep or with no session (agMore), folded at each start
 ```
 
 - A heading is its project's own checkout: a click or `⏎` opens it, `n` and
   Resume start in it, asking which worktree while the project has others
-  (`asksWorktree`). A click on its first cell, `space` or `←` `→` fold; the
+  (`asksWorktree`). A click on its first two cells, `space` or `←` `→` fold; the
   chevron shows there under the pointer and on a folded one.
 - The tip of a session's row has what the row leaves out: the name it cuts, the
   agent with its profile, the model and the effort (`harnessOf`, `runsOn`:
@@ -207,14 +207,15 @@ it (`endTerm`). The API still lists every session.
 
 - The rest, every session asleep or none at all (`bare`), is a row each under
   _24 more projects_ (`agMore`), which only the user opens and folds. A
-  switch into one with no session lifts it on top for five minutes (`pick`,
-  `pickFor`, `lift`): a session started there keeps it, else it sinks back.
+  switch into one with no session, or its last one closing, lifts it on top
+  for five minutes (`pick`, `pickFor`, `lift`): a session started there keeps
+  it, else it sinks back.
 - One asleep opens in place on its chevron (`openInPlace`, `opened`) and goes
   on top once a session in it wakes, at its place in the order; asleep
   again, it is shut. A switch into one opens it so (`reveal`). The project
   of the session on screen stays on top, asleep or not.
-- A host's projects are among this machine's, on top with a session awake,
-  else under the caption, their heading followed by the host's
+- A host's projects come after this machine's on top, with a session awake,
+  else A–Z with them under the caption, their heading followed by the host's
   name in its color, `offline` after it while it is not reached (`hostTag`,
   `hostColor`), and this machine's by nothing. They do not move by hand. Its
   menu has _Machine Details_.
@@ -230,9 +231,8 @@ it (`endTerm`). The API still lists every session.
   `⏎` opens it, as a click on its name, and clears the filter (`openHit`);
   a session opened from the list, a project or worktree clicked or switched
   to, clears it too (`unfilter`); a fold keeps it.
-- A session's row says its name, then its title where the name does not say
-  it (`titleAfter`). A title starting with the issue key a set name ends in
-  (`DEV-43739 …` for `jira-dev-43739`) takes the name's place (`keyedBy`).
+- A session's row says its `fullName`: the name it has, else a browser's page
+  title, the title its program gives the terminal, the program or the agent.
 - The list is calm. While the pointer is over it or the keyboard in it, no
   project goes on top or sinks (`hold`, `kept`); they do once both left, and
   after a new session, a kill, a pin or a move. A pointer left lying over it
@@ -273,7 +273,7 @@ dimmed; `bypass` is left out.
   and their Sessions rows in the tint's soft shade, the status on a plate in
   the symbol's color; a row asleep, and a project with nothing awake, is grey;
   the tint pulses until the session is clicked or shown in the focused
-  group (`pulses`); shown in another group it pulses under that group's tab.
+  group (`pulses`); shown in another group the box of that group's tab pulses.
   The plate says `input`, `limit 15:00`, `done`, `flag` or `exit N`, bold on the pulse's beat; the
   selection and the row under the pointer keep their own background.
   `"steady"` drops the pulse, `"off"` the tint and the plate.
@@ -296,7 +296,8 @@ dimmed; `bypass` is left out.
 | Action         | Session                | Worktree                                            | Project                         |
 | -------------- | ---------------------- | --------------------------------------------------- | ------------------------------- |
 | click, `⏎`     | open                   | switch                                              | switch to its checkout          |
-| `space`, `←→`  |                        |                                                     | fold                            |
+| `space`        | open                   | switch                                              | fold                            |
+| `←→`           |                        |                                                     | fold                            |
 | `x`            | kill                   | linked: delete folder, keep branch; checkout: close | close (`project.remove`)        |
 | drag, `alt+↑↓` |                        |                                                     | reorder (`project.move`)        |
 | `n`, `+`       | its worktree's harness | the harness (`harnessPicker`)                       | a worktree or a new one         |
@@ -305,7 +306,7 @@ dimmed; `bypass` is left out.
 - The right-click menu groups by action, rules from `menuGroups`: create
   (New Session, Resume Session, New Worktree, Add / Open Project), the row's
   own (Rename, Pin, Move Project), go to, then remove. A session's title
-  menu: Rename and Pin, then Close, Sleep and Kill.
+  menu: Rename and Flag, then Close, Sleep and Kill.
 - `x` kills the sessions in the way first (`killThen`), after asking.
 - _New Worktree…_ (`w`) offers a random branch (`workspace.new`).
 - A worktree with two sessions or more has _Split Sessions_ in its menu
@@ -401,7 +402,7 @@ Workspace search 250 ms after the last key, capped at `maxSearchMatches`.
 Engine: `rg --json --max-columns=1000 --max-columns-preview`, else `git
 grep`, else `grep -rnIZ`. The results show while it runs: `runSearch`
 hands over the matches so far, sorted, at once and then every
-`searchBatch` (150 ms), the latest only (`waitSearch`); the selection stays
+`searchBatch` (100 ms), the latest only (`waitSearch`); the selection stays
 on its line.
 
 ```text
@@ -550,9 +551,10 @@ meter goes under `usMeterMin`.
   too: `━` used, `╾` half a cell, `─` the rest; any use draws half a cell.
   `levelStyle` colors the used part from 75% and 90%, the status row's chip
   too (`usageChip`). Nothing projected: shares and resets as measured.
-- `⏎` is `useProfile`: `state.set`'s `active_profile`, set here at once.
+- `⏎` is `useProfile`: `state.set`'s `active_profile`, set here at once. `a`
+  (`toggleAuto`) turns `profile_switch` to `auto` and back to `notify`.
 - The status row has the limits of the active account of the agent in view,
-  else the first known (`limitsItem`). With an offer (`Usage.Offer`) `use NAME`
+  else the first known (`usageChip`). With an offer (`Usage.Offer`) `use NAME`
   is beside them, and a click takes it, one on the limits opening or closing
   the page (`toggleUsage`); `onUsage` flashes a new offer once, `movedProfile` a profile the daemon
   made active (`profile_switch = "auto"`).
@@ -560,28 +562,29 @@ meter goes under `usMeterMin`.
 ## Pages
 
 `page.go`. A page is a tab in the main area with no file behind it (`page`:
-`body`, `key`, `mouse`, `hints`), its state in the model as there is one of
-each. `openPage` keeps what it opened over (`pageBack`: the group, its tab, the
-session in front, the keyboard's place) and `closePage`, `esc`, goes back to
-it. `pageList` is what the pages share: rows of any height behind one key
-(`pgRow`), a selection by key, which a list that changes under it keeps, the
+`body`, `key`, `mouse`, `title`, `hints`), its state in the model as there is
+one of each. `openPage` keeps what it opened over (`pageBack`: the group, its
+tab, the session in front, the keyboard's place) and `closePage`, `esc`, goes
+back to it. `pageList` is what the pages share: rows of any height behind one
+key (`pgRow`), a selection by key, which a list that changes under it keeps, the
 hover and the clicks; the page's own rows over the list are its `above`.
 
 ## Machines
 
 `machines.go`. A page in the main area (`pvMachines`, `openMachines`,
-[Pages](#pages)), at most `pgMaxW` wide, _This Machine_ first with no host yet
-since it is where one is added.
+[Pages](#pages)), at most `pgMaxW` wide, _This Machine_ first, the only one
+until a host is added.
 
 - The strip on top (`strip`): every machine by name, `×` before one out of
   reach and `…` before one connecting, then `+ add`, on as many rows as they
   take; `←` `→` or a click shows one.
-- The machine shown: its system, pando version and sessions, then its projects, the busiest first (`machineProjects`), each
-  with its sessions under it (`sessionsByProject`; `⏎` switches to one), and
+- The machine shown: its system, pando version, a host's home and its sessions,
+  then its projects, the busiest first (`machineProjects`), each with its
+  sessions under it (`sessionsByProject`; `⏎` switches to one), and
   `+ Add Project…` on a host. One not reached says why over them (`reason`:
-  without the address ssh repeats). `n` starts a session in the project
-  selected, `r` reconnects, `u` updates pando, `del` removes, and `m` or a
-  right click lists those that apply (`moreItems`).
+  without the address ssh repeats). `n` starts a session in the project selected, `r`
+  reconnects, `u` updates pando, `del` removes, and `m` or a right click lists
+  those that apply (`moreItems`).
 - `+ add` or `a` (`addMachine`) is a picker of `host.find`'s machines, each
   with the pando it has (`FoundPando`); what is typed is added as it is. An
   add that meets no pando there (`proto.NoPando`) asks to _Install and Add_
@@ -614,7 +617,7 @@ and Settings, where it was done, stays in front.
 
 | Off      | Stops                                                               | Stays                                                          |
 | -------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Files    | reading the tree                                                    | quick open, links, Search                                       |
+| Files    | reading the tree                                                    | quick open, links, Search                                      |
 | Changes  | polling git, unless Files, a file or a diff shows it (`polledGit`)  | diffs, gutter marks, `H`; a branch in Sessions, 30 s late      |
 | Usage    | asking the services                                                 | profiles                                                       |
 | Machines | looking for machines to add                                         | hosts, their sessions, moving a session between them           |

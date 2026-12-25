@@ -17,11 +17,13 @@ config   $PANDO_CONFIG_DIR | os.UserConfigDir()/pando (~/.config/pando)
 └ instances/<name>/state.json   what instance <name> remembers
 data     $PANDO_DATA_DIR | $XDG_DATA_HOME/pando | ~/.local/share/pando
 ├ drafts/       unsaved editor text
+├ usage-2.json  the plan limits last asked for
 └ worktrees/<project>/<branch>/   worktrees pando creates
 runtime  $PANDO_RUNTIME_DIR | $XDG_RUNTIME_DIR/pando | /tmp/pando-<uid>
 ├ pando.sock    the socket every client dials (path ≤ ~104 bytes)
 ├ pando.lock    flock: one daemon per runtime dir
 ├ daemon.log    daemon stderr: config errors, unknown keys
+├ hosts/        per host: its daemon's forwarded socket and the ssh control socket
 └ instances/<name>/   the same for instance <name>, when PANDO_RUNTIME_DIR is unset
 ```
 
@@ -41,8 +43,8 @@ config.toml edited ───────────┘  └─ "state" event �
 
 - `pando set KEY VALUE` takes VALUE as JSON, else a string; unknown keys fail.
 - `encode` rewrites the file with its own comments; yours are lost. Unknown
-  keys in it are logged, bar those of settings that are gone. The first save
-  over a file that has some keeps it as `config.toml.bak`.
+  keys are logged, bar those in `dropped`. The first save over a file with a
+  `dropped` key copies it to `config.toml.bak`.
 - A file that does not parse is kept; the last good values (at startup the
   defaults) stay and saving is refused until it is fixed.
 - A save keeps the file's mode.

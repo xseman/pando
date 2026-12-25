@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-    <img src="docs/demo/hero.png" alt="pando with Explorer on the left and Sessions on the right, two projects and their claude sessions in it, two working, one waiting for a yes, one done; between them two editor groups side by side, store.go and the claude session that just changed it">
+    <img src="docs/demo/hero.png" alt="pando with Sessions on the left, two projects and their claude sessions in it, two working, one waiting for a yes, one done, and Changes on the right; between them two editor groups side by side, store.go and the claude session that just changed it">
 </p>
 
 ---
@@ -52,7 +52,7 @@ Projects → worktrees → sessions, one agent per branch. Sessions shows each o
 
 </td>
 <td width="50%">
-    <img src="docs/demo/tui.gif" alt="three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×, pulsing), and the finished one's diff is reviewed and committed without leaving pando" width="100%">
+    <img src="docs/demo/tui.gif" alt="three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×), and a note on a line of the finished one's diff goes back to its agent, which acts on it" width="100%">
 </td>
 </tr>
 <tr>
@@ -74,13 +74,13 @@ Projects → worktrees → sessions, one agent per branch. Sessions shows each o
 
 ### Review and commit in place
 
-The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, line-level staging, notes on lines sent to the agent, GitLens-style history, merge conflicts with VS Code's accept actions.
+The changes of the session's worktree, VS Code's way: diffs inline or side by side with word-level highlights, line-level staging, notes on lines sent to the agent, a file's history, merge conflicts with VS Code's accept actions.
 
 [Docs →](docs/usage.md#review-and-commit)
 
 </td>
 <td width="50%">
-    <img src="docs/demo/diff.gif" alt="a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message" width="100%">
+    <img src="docs/demo/diff.gif" alt="a diff inline and side by side, one line reverted, the rest staged and committed, then a conflicting merge resolved and continued with git's message" width="100%">
 </td>
 </tr>
 <tr>

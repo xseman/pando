@@ -45,9 +45,10 @@ pando help
 ```
 
 A command that answers prints JSON, except `pando session read` (the screen
-as text) and `pando project ls` (one path per line); one that only acts
-(`kill`, `sleep`, `rename`, `flag`, `move`, `rm`, `switch`, `send`, `keys`) prints
-nothing and fails with an error. Read ids and state out of those responses;
+as text), `pando project ls` and `pando instance ls` (text lines); one that
+only acts (`kill`, `sleep`, `rename`, `flag`, `unflag`, `move`, `rm`,
+`switch`, `keys`, `send` without `--wait`) prints nothing and fails with an
+error. Read ids and state out of those responses;
 never guess them.
 
 `pando call METHOD '{"json":"params"}'` reaches any API method directly,
@@ -402,12 +403,12 @@ pando session new --agent claude --ws box:/path --name fix_login_redirect   # a 
 
 `pando host find` lists machines from Tailscale and `~/.ssh/config` that are
 not hosts yet, each with its pando's `version` (`none` without one, left out
-when ssh did not answer at once); `pando host add NAME` makes one a host,
-`--install` puts this pando's release there when it has none (with no NAME
-both `add` and `update` ask in a picker, only in a terminal: an agent names
-the host); `pando host update NAME` brings a host's pando
-up to this one and restarts it, its sessions with it. Add, install or update
-only when the user asked for it.
+when ssh did not answer at once); `pando host add NAME` makes one a host, and
+`--install` puts this pando there when it has none (this release, on another
+system). With no NAME both `add` and `update` ask in a picker, only in a
+terminal: an agent names the host. `pando host update NAME` brings a host's
+pando up to this one and restarts it, its sessions with it. Add, install or
+update only when the user asked for it.
 
 Move or copy a session only when the user asked for it: a move ends the
 session here, and another agent than claude starts there afresh. Run

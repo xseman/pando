@@ -32,7 +32,7 @@ go test ./internal/ui -run TestName    # one test
 renders it with cvt and asserts on the screen.
 
 `*_windows_test.go` run only on Windows, in CI's `windows` job:
-`go test -run 'Windows|LockFile' . ./internal/daemon ./internal/git` covers
+`go test -race -run 'Windows|LockFile' . ./internal/daemon ./internal/git` covers
 ConPTY output, exit codes, input, resize, kill, the lock and the daemon over
 its socket. Elsewhere `make lint` only type-checks the Windows build.
 
@@ -69,13 +69,21 @@ color is the point.
 
 ## Fuzzing
 
-Targets: `parseStatus`, `pickLines`, `ConflictText`,
-the merge message, `failedHook` (`internal/git`); `parseSignature`
-(`internal/lsp`); `ecGlob`, `detectIndent`, `splitLoc`, `binaryCard`,
-`refine`, `foldRanges`, `parseUserDirs`, terminal links, `renderText`,
-`strWidth`, `wcSafe`, `headCells`, `cutTail`, the Markdown lexer and layout
-(`internal/ui`); `Columns` JSON/TOML (`internal/proto`); transcript titles,
-`parseClaudeUsage`, `parseCodexLimits` (`internal/daemon`); `checksum` (`internal/update`); `backgroundID` (`main`).
+| Package           | Fuzzed                                                                |
+| ----------------- | --------------------------------------------------------------------- |
+| `internal/git`    | `parseStatus`, `pickLines`, `splitPatches`, the merge message,        |
+|                   | `failedHook`                                                          |
+| `internal/lsp`    | `parseSignature`                                                      |
+| `internal/daemon` | transcript titles, `parseClaudeUsage`, `parseCodexLimits`,            |
+|                   | `parseAgyQuota`, `parseAgyModels`, `parseCopilotQuota`,               |
+|                   | `kittyFilter`, `snakeName`, `sshHosts`                                |
+| `internal/ui`     | `ecGlob`, `detectIndent`, `splitLoc`, terminal links, `binaryCard`,   |
+|                   | `refine`, `foldRanges`, `parseUserDirs`, `renderText`, `strWidth`,    |
+|                   | `wcSafe`, `headCells`, `cutTail`, `dimLine`, `fuzzyFrom`, `wordRuns`, |
+|                   | `editScript`, `toggleComments`, `shellWords`, the Markdown lexer and  |
+|                   | blocks                                                                |
+| `internal/update` | `checksum`                                                            |
+| `main`            | `backgroundID`                                                        |
 
 ```sh
 go test -run xxx -fuzz FuzzParseStatus -fuzztime 30s ./internal/git
@@ -113,23 +121,26 @@ times the message rate (mouse motion with `MouseModeAllMotion`, held to
 keys. Tests set `motionGap` to 0, so every motion draws. The daemon's cost
 is per session: its scrollback, and every byte of output through cvt.
 
-| Benchmark                 | Measures                                                       |
-| ------------------------- | -------------------------------------------------------------- |
-| `BenchmarkViewSession`    | a frame with a busy session over the editor, 220x55            |
-| `BenchmarkViewFile`       | the same with `app.go` open, highlighted                       |
-| `BenchmarkStreaming`      | a busy session's turn: its screen event, then its screen       |
-| `BenchmarkTypeLargeFile`  | a letter typed and deleted in a 4900-line file                 |
-| `BenchmarkTypeMarkdown`   | the same in a Markdown file beside its rendering               |
-| `BenchmarkViewLongLine`   | a minified bundle's long lines, scrolled into                  |
-| `BenchmarkHoverSession`   | the link lookup each mouse motion over a session               |
-| `BenchmarkDragTab`        | a frame of a tab dragged over its group, the drop box          |
-| `BenchmarkDragFile`       | a frame of a file dragged from Files                           |
-| `BenchmarkScreenScrolled` | `session.screen` scrolled into a full scrollback               |
-| `BenchmarkOutput`         | 100 lines of output through cvt into the scrollback            |
-| `BenchmarkQuickOpen*`     | `ctrl+p` over 20 000 files: open, type, browse, Text, the heap |
-| `BenchmarkPaletteType*`   | typing in the commands, back and forth and a name on           |
-| `BenchmarkModalStreaming` | a busy session under quick open, the frame dimmed anew         |
-| `BenchmarkDialogOpen`     | a question opened over the screen                              |
+| Benchmark                  | Measures                                                       |
+| -------------------------- | -------------------------------------------------------------- |
+| `BenchmarkViewSession`     | a frame with a busy session over the editor, 220x55            |
+| `BenchmarkViewFile`        | the same with `app.go` open, highlighted                       |
+| `BenchmarkStreaming`       | a busy session's turn: its screen event, then its screen       |
+| `BenchmarkTypeLargeFile`   | a letter typed and deleted in a 4900-line file                 |
+| `BenchmarkTypeMarkdown`    | the same in a Markdown file beside its rendering               |
+| `BenchmarkViewLongLine`    | a minified bundle's long lines, scrolled into                  |
+| `BenchmarkHoverSession`    | the link lookup each mouse motion over a session               |
+| `BenchmarkHoverMachines`   | a mouse motion down Machines, Sessions beside it               |
+| `BenchmarkViewAllChanges`  | a frame of 400 files' changes                                  |
+| `BenchmarkDragTab`         | a frame of a tab dragged over its group, the drop box          |
+| `BenchmarkDragFile`        | a frame of a file dragged from Files                           |
+| `BenchmarkScreenScrolled`  | `session.screen` scrolled into a full scrollback               |
+| `BenchmarkOutput`          | 100 lines of output through cvt into the scrollback            |
+| `BenchmarkQuickOpen*`      | `ctrl+p` over 20 000 files: open, type, browse, Text, the heap |
+| `BenchmarkPaletteType*`    | typing in the commands, back and forth and a name on           |
+| `BenchmarkFuzzySeparators` | fuzzy match of 20 000 paths, with and without a separator      |
+| `BenchmarkModalStreaming`  | a busy session under quick open, the frame dimmed anew         |
+| `BenchmarkDialogOpen`      | a question opened over the screen                              |
 
 | Command                      | Does                                                           |
 | ---------------------------- | -------------------------------------------------------------- |
@@ -204,7 +215,7 @@ make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
 | --------------- | ----------------------------------------------------------- |
 | `settings.tape` | 101×29 cells, VS Code 2026 Dark, `bg.png` (made by `make`)  |
 | `setup.tape`    | hidden start: clean env, fresh repo, `source cfg.sh`        |
-| `cfg.sh`        | `cfg <width> [preset…] [key=command…]`; `mode=dark`         |
+| `cfg.sh`        | `cfg <panel width> [preset…] [key=command…]`; `mode=dark`   |
 | `usage/`        | made-up plan limits for `usage.tape`: proxy, fake codex     |
 
 Tape rules:
@@ -214,11 +225,16 @@ Tape rules:
   next frame, which already shows the next key, and only a shown one.
 - Agents start from the CLI (`session new`, `session wait --until`), hidden;
   `Hide`/`Show` cuts the awaited turn.
-- vhs cannot send `F12`, `ctrl+.`, `ctrl+s`, `ctrl+\`, `ctrl+space`, `alt+shift`: bind
-  to a ctrl letter (`cfg 26 ctrl+k=editor.saveFile`).
-- Inside a session every key goes to the agent, `[keys]` bindings included.
+- vhs cannot send `F12`, `ctrl+.`, `ctrl+s`, `ctrl+\`, `ctrl+space`, `alt+shift`,
+  `alt+s` (its parser reads the `s` as seconds): bind to a ctrl letter
+  (`cfg 26 ctrl+k=editor.saveFile`).
+- Tapes leave TUIs, daemons and claude jobs behind: stop those whose
+  environment has `PANDO_RUNTIME_DIR=/tmp/pando-state/run`, then delete
+  `/tmp/pando-rec`, which holds a copy of claude's login.
+- Inside a session only pando's own chords work (T in [09-keys.md](09-keys.md),
+  such as `alt+g`); a ctrl letter a tape binds goes to the agent.
 - `cfg … claude-ask` for a permission prompt.
-- Wait on pando's status bar (`/\^.p/`) before a tape's first key, CLI output or
+- Wait on pando's menu button (`/≡/`) before a tape's first key, CLI output or
   claude's answer after it, never the welcome screen or a fixed sleep.
   `Wait+Screen` matches the whole screen: `^` is its start.
 - A session starts 120 cells wide and claude does not rewrap what it wrote:

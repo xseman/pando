@@ -19,7 +19,7 @@ owns. It never blocks: git, files, the daemon and language servers run in
 ```text
 proto.Subscribe ─▶ waitEvent ─▶ eventMsg ─▶ onEvent ─▶ loadState,
                                                        loadSessions, …
-tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
+tick (2 s) ─▶ tickGit, reloadIfLive, saveDrafts, saveEditors, …
              every 15th: loadWorkspaces
 ```
 
@@ -33,7 +33,7 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 ```text
  Session   File   Edit   Go   Git   View
 ╭───────────────────────────────╮╭────────────────╮
-│ Sessions   Files   Changes 5  ││ ○ scroll_bug ✕ │   app.go      internal/ui
+│ Sessions   Files   Changes 5 »││ ○ scroll_bug ✕ │   app.go      internal/ui
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
 │ pando                         │ session / editor / diff / page              │
 │ ├─ ○ scroll_bug            4m │                                             │
@@ -46,15 +46,18 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
 ```
 
 - `panels` places up to three things side by side: the left panel, the main
-  area and the right panel, tabs included; `layout` is the first two. The terminal takes its rows (`termRows`) off the main area
-  (`areaH`), the status row is the last one.
-- The menu row (`menubar.go`, `menu = "row"`) is over all that: `fitBar` takes its
-  line off `m.h`, so everything else counts from under it. `underBar` moves the
-  mouse up by it, where the row is -1, and `View` puts it on top. Its menus are
-  `pick`ed from the palette's commands by label, one not on offer greyed out in
-  its place; `modal.bar` marks the open one. As a `button`, the default, they are
-  behind `≡` (`menuTab`), in one menu whose rows open theirs beside it:
-  `modal.under` is that menu, drawn first.
+  area and the right panel, tabs included; `layout` is the first two. The
+  terminal takes its rows (`termRows`) off the main area (`areaH`), the status
+  row is the last one.
+- The menu row (`menubar.go`, `menu = "row"`, on a terminal of `minBarRows` (14)
+  rows up) is over all that: `fitBar` takes its line off `m.h`, so everything
+  else counts from under it. `underBar` moves the mouse up by it, where the row
+  is -1, and `View` puts it on top. Its menus are `pick`ed from the palette's
+  commands by label, one not on offer greyed out in its place; `modal.bar` marks
+  the open one. As a `button`, the default, they are behind `≡` (`menuTab`), in
+  one menu whose rows open theirs beside it: `modal.under` is that menu, drawn
+  first. `F10` (`openMenus`) opens the row's first menu, else that one, not from
+  a terminal, which gets the key itself.
 - `Model.focus` says where the keyboard is: `onSide`, `onMain` or `onPanel`.
   `ctrl+]` goes left panel → editor groups → terminal → right panel
   (`cycleFocus`).
@@ -106,7 +109,8 @@ over the screen has a frame of the same line (`frame.go`).
 - A note stays 5 s; a click on an error opens the whole of it
   ([Boxes](#boxes)).
 - `hints` is one string per place, "key does" two blanks apart, the ones worth
-  most first; `keySegs` draws the key bold and drops what does not fit.
+  most first; `keySegs` draws the key in ink, the rest dim, and drops what
+  does not fit.
 
 ## Cursor
 
@@ -144,12 +148,12 @@ last ones go first, the one in front never.
   last, `otherView` the one across. `front` changes it, never an assignment.
 - The widths are `panel_width` and `panel_width_right` (40 until dragged, at
   least 26, where two tabs and `»` still fit).
-- `showView` makes a view stay. `alt+e`, `alt+g` and
-  `ctrl+shift+f` only visit one
-  (`visitView`): `visit` keeps the view, the hidden panel and the focus it found, and `back`
-  (`esc`, or the same key again) puts them back. A file opened from a visit
-  closes into the same place. A click or a key into a session or a shell makes
-  the view stay, and the panel stays hidden after `ctrl+b`.
+- `showView` makes a view stay. `alt+e`, `alt+g` and `ctrl+shift+f` only visit
+  one (`visitView`): `visit` keeps the view, the hidden panel and the focus it
+  found, and `back` (`esc`, or `alt+e` `alt+g` again) puts them back. A file
+  opened from a visit closes into the same place. A click or a key into a
+  session or a shell makes the view stay, and the panel stays hidden after
+  `ctrl+b`.
 - `ctrl+b` hides the panels (`m.hidden`), the next start too (`panel_hidden`).
 - Top to bottom under the tabs: the filter and a blank row while `/` is on
   (`field`), in Files the project's own row (`rootRow`), then the list from
@@ -202,7 +206,8 @@ take a message (`previewMsg`, `onScreen`, drafts).
   the one under it; the wheel scrolls a group without moving the focus. A
   group without the keyboard draws its cursor unlit (`offMain`). Beside other
   groups, one showing a session that waits or failed has the box of its tab
-  in `error`, one that finished unseen in `attention` (`alert`, `groupBar`),
+  in `error`, one at a limit in `warn`, one flagged or finished unseen in
+  `attention` (`alert`, `groupBar`),
   pulsing until the group is focused; `session_highlight` `steady` keeps it
   still, `off` drops it.
 - The line between two groups drags (`dragSplit`), each group keeping `minGroupW` × `minGroupH`
@@ -213,9 +218,10 @@ take a message (`previewMsg`, `onScreen`, drafts).
   again.
 - Each worktree keeps its tree, ratios, tabs (sessions' too), the focused
   group and maximize in `state.json` (`editors`, `gridSpec`, `restoreGrid`).
-- A group says at the right end of its tabs what is in front (`mainRight`): a
-  file's folder, a diff's folder, revision and count of changes, a page's
-  summary, a session's state worth a word (exited, scrollback; `sessionHint`).
+- A group says at the right end of its tabs what is in front (`preview.title`):
+  a file's folder, a diff's folder, revision and count of changes, a page's
+  summary, a session's state worth a word (`sessionHint`: exited, asleep,
+  waking, moving, scrollback).
 - After it, over anything but a session, `⋮` (`barButtons`, `filemenu.go`) opens
   the menu of what is in front, as a right click on a file's tab does, which
   first brings the tab to the front. `fileItems` picks it from the palette's
@@ -245,7 +251,8 @@ Problems with their count (`panel.go`, `termTabs`).
   has the keyboard; one never visited has it shut. The last shell gone shuts
   it, not while the Problems show. A shell it starts to have one to show
   (`ensureTerm`) takes no keyboard.
-- The References open inline in the editor instead (`04-preview.md`).
+- The References open inline in the editor instead
+  ([04-preview.md](04-preview.md#language-servers)).
 
 ## Short of room
 
@@ -325,7 +332,7 @@ Model.mouse
   a group           → groupMouse    its tabs: sessions, files
 ```
 
-- Hit tests reuse the renderer's geometry (`sideTabs`, `editorTabs`,
+- Hit tests reuse the renderer's geometry (`layTools`, `editorTabs`,
   `bodyTop`), minus the scrollbar column.
 - All-motion mouse mode: the row under the pointer paints `hoverBg`,
   a tab as in [Frames](#frames).
@@ -378,13 +385,14 @@ Model.mouse
 ## Tabs
 
 The tabs of a panel's bar are `frameTab`s: the panel's views
-(`sideTabs`), a group's sessions and files (`editorTabs`), the shells and
+(`tools`), a group's sessions and files (`editorTabs`), the shells and
 Problems (`termTabs`). `layTabsOut` places them, `tabAt` finds the one a click
 is on; the groups' and the shells' move (`strip.go`).
 
 - A tab is a blank, its icon, its name and a last cell that says `●` for unsaved
-  changes and `✕` under the mouse (`tabEnd`), which closes it, so none changes
-  its width. The middle button closes too, a double click keeps a file's.
+  changes, else `✕` under the mouse and on the tab in front (`tabEnd`), which
+  closes it, so none changes its width. The middle button closes too, a double
+  click keeps a file's.
 - A session's glyph has its state's color, as in Sessions, and its tab
   `session_highlight`'s tint while it waits.
 - Press picks a tab up (`grabTab`, `dragStrip`), an accent `│` marks the slot
@@ -453,6 +461,8 @@ closing one kept last (`fitHints`), rather than cut one.
 │ Search                                      │  input
 │─────────────────────────────────────────────│
 │ + Create new branch…                        │  always
+│ + Create new branch from…                   │  always
+│ ◇ Checkout detached…                        │  always
 │                                             │
 │ branches                                    │  group heading
 │ ⎇ feat/one 42 seconds ago                   │  selected, inline note
@@ -481,7 +491,7 @@ to the caret, through its own `Update` (`editKey`) and `View`. A click goes
 to `Model.clickBox` with the cell of the box's view it landed on, and the
 drag after it selects (`dragBox`). The input does not say how far it has
 scrolled, so the selection's cells and a click's rune (`runeAt`) are
-counted from the caret's cell. The commit message and a comment are
+counted from the caret's cell. The commit message is
 bubbles' `textarea`, which selects by itself.
 
 A picker marks the characters its query matched in each label in the

@@ -9,8 +9,8 @@ fetch and verify it.
 feat:/fix: commits on master
         │ release-please (.github/workflows/release.yml)
         ▼
-release PR ──merge──▶ tag vX.Y.Z, CHANGELOG.md, GitHub release
-                              │ artifacts job, one ubuntu runner
+release PR ──merge──▶ tag vX.Y.Z, CHANGELOG.md, draft GitHub release
+                              │ artifacts job: upload, then publish
                               ▼
           pando-{linux,darwin}-{amd64,arm64}, install.sh,
           CHECKSUMS.txt (sha256sum pando-*)
@@ -23,7 +23,7 @@ release PR ──merge──▶ tag vX.Y.Z, CHANGELOG.md, GitHub release
 
 | File                             | Role                                                             |
 | -------------------------------- | ---------------------------------------------------------------- |
-| `.github/.release-config.json`   | one package at the root, `release-type: go`, changelog sections  |
+| `.github/.release-config.json`   | one package, `release-type: go`, draft releases, the sections    |
 | `.github/.release-manifest.json` | the last released version; release-please writes it              |
 | `.github/workflows/release.yml`  | release-please, then the cross-compiled artifacts                |
 | `install.sh`                     | what `curl … \| sh` runs                                         |

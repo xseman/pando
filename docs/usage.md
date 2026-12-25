@@ -7,6 +7,8 @@ The user guide. Settings: [06-config.md](06-config.md); keys:
 - [The screen](#the-screen)
 - [Sessions](#sessions)
 - [Resume](#resume)
+- [Sleep](#sleep)
+- [Other machines](#other-machines)
 - [Review and commit](#review-and-commit)
 - [Usage](#usage)
 - [Editor](#editor)
@@ -21,28 +23,30 @@ Sessions is a tree: projects you added, their worktrees, and the
 sessions in each worktree.
 
 ```text
-app               ⌂ main    project: pando ~/code/app, or `a` in Sessions
+app            ⌂ develop    project: pando ~/code/app, or `a` in Sessions
 ├─ ○ login_form      12m    session in its own checkout, idle since
 ├─ ⠴ cart_badge  running    session: working
-├─ ⎇ feat-login             linked worktree, `w`
+├─ ⑂ feat-login             linked worktree, `w`
 │  └─ × fix_tests  input    session: waits for you
-└─ ▸ 2 more worktrees       the ones with no session
+└─ 2 more worktrees         the ones with no session
 ```
 
 A click or `⏎` on a project opens its own checkout, on a session the session;
-`←` `→` fold a project. A worktree made from another one hangs under it, after
-its sessions. The session on screen has its name on a plate. The row under the
-pointer has a button at its right: a session's profile moves it to another one,
-a project's pin keeps it on top.
+`←` `→` fold a project. Its row names the branch when that is not `main` or
+`master`. A worktree made from another one hangs under it, after its sessions.
+The session on screen has its name on a plate. The row under the pointer has
+buttons at its right: `+` starts a session in the project or worktree, `↺`
+resumes one, a project's pin keeps it on top, a session's profile moves it to
+another one.
 
-The list does not sort itself. On top are the projects where something is
-awake, the one on screen and the pinned ones, in your order (`alt+↑↓` or a
-drag), and in each the sessions as you made them; `alt+a` goes to the next one
-that waits for you. The rest
-wait at the bottom under `▸ 13 more projects`, A–Z: all
-asleep (`◌` and a count; the chevron opens one in place), or with no session
-(a dimmed name: a click switches to it, `n` starts a session in it).
-While the pointer is over the list or the keyboard in it no project goes on
+A session that starts working or waits for you does not move; `alt+a` goes to
+the next one that waits. On top are the projects where something is awake, the
+one on screen and the pinned ones, in your order (`alt+↑↓` or a drag), and in
+each the sessions as you made them. One you just switched to, or whose last
+session closed, stays there for five minutes. The rest wait at the bottom under
+`13 more projects`, A–Z: all asleep (`◌` and a count; the chevron opens
+one in place), or with no session (a dimmed name: a click switches to it, `n`
+starts a session in it). While the pointer is over the list or the keyboard in it no project goes on
 top or sinks; a pointer left lying there counts for ten seconds.
 Scrolled down, the project of the top row stays on the first line.
 A worktree with two sessions or more has _Split Sessions_ in its menu: they
@@ -97,18 +101,20 @@ checkout.
 ## The screen
 
 ```text
-╭───────────────────────────────╮╭────────────────╮
-│ ≡  Sessions  Files  Changes 5 ││ ⠴ cart_badge ✕ │   main.go
-├───────────────────────────────┼╯                ╰──────────────────────────╮
-│ app                           │                                             │
-│ ├─ ⠴ cart_badge       running │   session, file, diff or page               │
-│ └─ ⎇ feat-login               ├─────────────────────────────────────────────┤
-│    └─ × fix_tests       input │ bash ✕   Problems                           │
-│                               ├─────────────────────────────────────────────┤
-│                               │ $                                           │
-╰───────────────────────────────┴─────────────────────────────────────────────╯
- app  ⎇ main*                     alt+e files   alt+g changes       × fix_tests
+╭──────────────────────────────────╮╭────────────────╮
+│ ≡  Sessions  Files  Changes 5  » ││ ⠴ cart_badge ✕ │   main.go
+├──────────────────────────────────┼╯                ╰──────────────────────────╮
+│ app                              │                                             │
+│ ├─ ⠴ cart_badge          running │   session, file, diff or page               │
+│ └─ ⑂ feat-login                  ├─────────────────────────────────────────────┤
+│    └─ × fix_tests          input │ bash ✕   Problems                           │
+│                                  ├─────────────────────────────────────────────┤
+│                                  │ $                                           │
+╰──────────────────────────────────┴─────────────────────────────────────────────╯
+ app  ⎇ main*                     alt+e files   alt+g changes          × fix_tests
 ```
+
+Tools the panel has no room for are behind `»`; dragged wider, it shows them.
 
 `≡` before the panel's tabs opens the menus: what pando can do, with the key of
 each, and Quit last. `F10` opens them too, outside a terminal. _Settings →
@@ -126,8 +132,8 @@ goes there.
 | `ctrl+p`                  | anything: a file, a command, a session, a line of text              |
 | `ctrl+shift+f`            | a search, `esc` goes back                                           |
 | ``ctrl+` ``               | the bottom panel: shells and Problems; again closes it              |
-| `ctrl+]`                  | the next panel, through each editor group                           |
-| `ctrl+b`                  | hides the left panel, or brings it back                             |
+| `ctrl+]`                  | left panel, editor groups, bottom, right panel                      |
+| `ctrl+b`                  | hides the side panels, or brings them back                          |
 
 - `⏎` on a file goes into it, a tab beside the session; `esc` there closes it and
   is back at the session.
@@ -145,13 +151,14 @@ goes there.
   moves it into the group left, right, above or below, and maximizes a group.
   `ctrl+1`…`ctrl+9` focus group N. Adding or closing a group shares the room out
   evenly again; a double click on a divider evens the two groups beside it. A
-  group whose session waits for you or failed has a red line around its tab, one that finished
-  in the attention color, pulsing until you focus it. A group left empty closes;
+  group whose session waits for you or failed has a red line around its tab, at
+  a plan limit a yellow one, finished or flagged one in the attention color,
+  pulsing until you focus it. A group left empty closes;
   one showing nothing closes with `ctrl+w` or `ctrl+d`. Each worktree keeps its
   groups, a restart too.
-- Drag a tab of the left panel, such as Sessions or Changes, to the right edge
-  and it gets a panel there; drag it back, or among the other tabs for its
-  order. Its right click menu and _Move View to the Other Side_ do the same.
+- Drag a tab of the left panel, such as Sessions or Changes, to the right half
+  and it gets a panel there (Usage and Machines only join one); drag it back,
+  or among the other tabs for its order. Its right click menu and _Move View to the Other Side_ do the same.
 - A divider drags to resize. Under 80 columns the panels give the main area
   their room: `alt+e`, `alt+g` or `ctrl+0` open it over the session.
 - Rest the pointer on a tab, an item of the bottom row or a session whose name is
@@ -172,7 +179,8 @@ goes there.
   open.
 - A session re-roots Files and Changes to its worktree; Files
   selects the file its editor shows, as for any file or change
-  opened, or tab picked, behind the view in front.
+  opened, or tab picked, behind the view in front. Scrolled into a folder,
+  Files and Changes keep it on the first line.
 - An app that draws images by the kitty graphics protocol (terminal-browser,
   `kitten icat`) draws them in a session and in the Terminal panel when pando
   runs in a terminal that does (Ghostty, kitty), also over SSH. Inside tmux
@@ -241,7 +249,7 @@ asleep is grey. A claude session in a permission mode other than the one its
 profile's `settings.json` starts in names it before its status: `edits`,
 `plan`, `auto` or `ask`; `bypass` is not shown.
 
-![three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×, pulsing), and the finished one's diff is reviewed and committed without leaving pando](demo/tui.gif)
+![three claude sessions, each in a worktree of its own, come to life; one finishes (✓), one waits for a yes (×), and a note on a line of the finished one's diff goes back to its agent, which acts on it](demo/tui.gif)
 
 ## Resume
 
@@ -293,7 +301,7 @@ its background job and its `claude attach` together.
   that ran in it does not come back.
 - codex (`resume --last`) and opencode (`--continue`) continue the latest
   conversation in the worktree: two of one in the same worktree can swap.
-  gemini, agy and grok, with nothing in `[resume]`, are not put to sleep.
+  An agent with nothing in `[resume]`, as gemini, is not put to sleep.
 
 ## Other machines
 
@@ -437,7 +445,7 @@ made nothing and keeps your message. `y` copies the output, `esc` closes. An
 error of one line stays in the bottom row; a click on it, or the palette's
 _Show Last Error_, shows the last one again.
 
-![a diff inline and side by side, staging part of it, then a conflicting merge continued with git's message](demo/diff.gif)
+![a diff inline and side by side, one line reverted, the rest staged and committed, then a conflicting merge resolved and continued with git's message](demo/diff.gif)
 
 ## Usage
 

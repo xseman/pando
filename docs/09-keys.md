@@ -35,7 +35,7 @@ switched off, so is its `alt+` key.
 
 | Key                                                    | Action                                                   |
 | ------------------------------------------------------ | -------------------------------------------------------- |
-| `ctrl+]` T                                             | cycle focus: the left panel, each editor group, Terminal |
+| `ctrl+]` T                                             | the next: left panel, groups, bottom panel, right panel  |
 | `ctrl+shift+p` T, `F1`                                 | quick open's Actions; `ctrl+shift+p` over any modal too  |
 | `F10`                                                  | the menus of `≡`; `←` `→` out of one, into one           |
 | `alt+e` `alt+g` T, `ctrl+shift+e` `ctrl+shift+g`       | the files, the changes; again or `esc`: back             |
@@ -44,10 +44,10 @@ switched off, so is its `alt+` key.
 | ``ctrl+shift+` `` T                                    | new shell in the panel                                   |
 | `ctrl+shift+↑` `ctrl+shift+↓` T                        | maximize, restore the panel                              |
 | `ctrl+b` T, `ctrl+,` T                                 | hide the side panels, Settings                           |
-| `ctrl+0` T, `ctrl+1`…`ctrl+9` T                        | focus the left panel, editor group N                     |
+| `ctrl+0` T, `ctrl+1`…`ctrl+9` T                        | focus the side panel, editor group N                     |
 | `ctrl+\`                                               | split: the active tab into a new group on the right      |
 | `alt+t` T                                              | quick open's Sessions (`@idle`, `!claude` narrow)        |
-| `alt+a` T                                              | the next session waiting on you: blocked, failed, done   |
+| `alt+a` T                                              | next waiting on you: blocked, limit, failed, done        |
 | `alt+n` T                                              | new tab: a file, a session of the space, new or resumed  |
 | `alt+s` T                                              | new session in the space in view                         |
 | `ctrl+pgup` `ctrl+pgdn` T, `ctrl+shift+tab` `ctrl+tab` | previous, next editor                                    |
@@ -93,8 +93,8 @@ worktree, `a` add project, `ctrl+n` new file, `q` close pando; in a split
 | Changes  | `⏎` `space` stage, unstage, `o` into the diff, `v` all changes in one tab, `O` open, `d` discard, `a` `u` stage, unstage all, `U` stage untracked, `c` message, `C` commit, `S` sync, publish, `B` branch or tag, `H` commits, `{` `}` repository, `r` refresh                                                                                                                                                                                 |
 | Sessions | `⏎` open, `space` `←` `→` fold, `alt+↑` `alt+↓` move a project, `n` session, `w` worktree, `a` add project, `R` rename, `f` flag, `p` pin a project, `z` sleep, `x` `d` `del` kill, delete, close, `r` refresh                                                                                                                                                                                                     |
 | Search   | `↑` `i` `/` query, `ctrl+i` include and exclude, `⏎` open, `o` `space` show and stay, `alt+c` `alt+w` `alt+r` case, word, regex, `t` tree, `ctrl+r` rerun, `x` clear, `←` `→` fold, `C` collapse                                                                                                                                                                                                                   |
-| Usage    | `⏎` new sessions start with the profile, `alt+↑` `alt+↓` move it, with `shift` its group, `a` switch automatically, `r` `ctrl+r` ask again, `esc` close                                                                                                                                                                                                                                                            |
-| Machines | `←` `→` the other machines, `⏎` a project or session switches there, `n` new session there, `m` its other commands, `r` `ctrl+r` reconnect, `u` update pando, `del` `x` remove, `a` add a machine, `esc` close                                                                                                                                                                                                     |
+| Usage    | `⏎` `space` new sessions start with the profile, `alt+↑` `alt+↓` move it, with `shift` its group, `a` switch automatically, `r` `ctrl+r` ask again, `esc` close                                                                                                                                                                                                                                                    |
+| Machines | `←` `→` the other machines, `⏎` a project or session switches there, `n` new session there, `m` `.` its other commands, `r` `ctrl+r` reconnect, `u` update pando, `del` `x` remove, `a` add a machine, `esc` close                                                                                                                                                                                                 |
 | Settings | `↑` `↓` a setting, `⏎` `space` turn it on or off or open its dropdown (`↑` `↓` `⏎` pick, `esc` back), `←` `→` change its value, `tab` `]`, `shift+tab` `[` the section, `/` search (`↑` `↓` `⏎` what it found, `tab` to the rows, `esc` empty it), `esc` `q` `ctrl+,` close                                                                                                                                        |
 
 Commit message: `⏎` commits, `shift+⏎` `alt+⏎` new line, `esc` `tab` leave,
@@ -165,13 +165,15 @@ or the selection, `C` sends the notes.
 
 Find box: `⏎` `↓` next, `shift+⏎` `↑` previous, `tab` to replace, where `⏎`
 replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
-`alt+r` `alt+p` case, word, regex, preserve case; `esc` closes.
+`alt+r` `alt+p` case, word, regex, preserve case; `ctrl+h` shows and
+hides the replace box; `esc`, or `ctrl+f` in the query, closes.
 
 ## Pickers, menus, questions
 
 - Palette, quick open, menus: `↑` `↓` (`ctrl+p` `ctrl+n`, `tab` `shift+tab`)
   move, `home` `end` first, last row, `pgup` `pgdn` a page, `⏎` runs, `esc` `ctrl+c` close; without a query box `j` `k` move and
-  `q` closes. In a path prompt `tab` or `→` takes the suggestion.
+  `q` closes. In the menus of `≡` `→` opens one, `←` `esc` go back, `F10`
+  closes. In a path prompt `tab` or `→` takes the suggestion.
 - Every one-line text box (a picker's query, a prompt, a list's filter,
   Search, find, a form's) takes a file's keys:
   `shift`+`←` `→` `home` `end` select, `ctrl+←` `ctrl+→` go by the editor's
@@ -182,6 +184,7 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   with the name selected up to its extension.
 - Quick open: `tab` `shift+tab` go to the next, previous tab instead,
   `>` goes to Actions, `alt+⏎` hands the query to Search.
+- The commits (`H`): `⏎` opens one, `alt+⏎` copies its hash.
 - A question: `←` `→` `h` `l` `tab` pick a button, `⏎` `space` run it, `esc`
   `q` cancel.
 - The folder picker: type a path (what follows its last slash filters the
@@ -192,8 +195,8 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
   in `/` pick it; on the button: pick it), `⌫` in the folders up, `esc`
   cancel.
 - The last error: `↑` `↓` `PgUp` `PgDn` scroll, `y` copies it, `esc` `q` close.
-- References (`shift+F12`): `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎` go
-  and close, `o` `space` go and keep the list, `esc` `q` `tab` close.
+- References (`shift+F12`) and Problems (`ctrl+shift+m`): `j` `k` `b` `f`
+  `g` `G` move, `h` `l` fold, `⏎` go and close, `o` `space` go and keep the list, `esc` `q` `tab` close.
 
 ## Mouse and clipboard
 

@@ -9,6 +9,7 @@ storage: [06-config.md](06-config.md).
 - [Editors and editing](#editors-and-editing)
 - [Diffs and revisions](#diffs-and-revisions)
 - [Markdown](#markdown)
+- [Folding](#folding)
 - [Untitled buffers and drafts](#untitled-buffers-and-drafts)
 - [Merge conflicts](#merge-conflicts)
 - [Suggestions and formatting](#suggestions-and-formatting)
@@ -28,22 +29,21 @@ editable, and `editable` also refuses a truncated file and a rendering.
 | `all`      | everything uncommitted (`git.Uncommitted`)     | `v` in Changes, _Open All Changes_ |
 
 `load` runs `fetch` and `render` in a `tea.Cmd` (chroma for files,
-`parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id`
-no longer matches. A file over 1 MiB or 5000 lines loads truncated and
-read-only. Every 2 s tick, `reloadIfLive` reloads a clean `file`, a `diff` or `all`;
-unsaved text wins over the disk. A `diff` left empty while the other side
-(index or working tree) has changes follows them there (`previewMsg.flipped`),
-its tab with it: Stage All keeps the open diff's changes on screen. A file
-with a NUL in its first 8000 bytes
-is a card instead (`binaryCard`, shown as an error is): its name, an image's
-format and size (`image.DecodeConfig`: PNG, JPEG, GIF) or the type
-`http.DetectContentType` sniffs, and its size on disk, over an Open with
-Default App button (`binaryError`; `o` too), as `o` in Files opens it.
-In a terminal that draws kitty images (`kittyOut`) an image file up to
-32 MiB is drawn under the button (`showImage`, `fileImage`): sent once per
-card as PNG (`f=100`, a JPEG or GIF re-encoded), its cells fitted to the
-editor when it loads, placeholders whose id's high byte (a third diacritic)
-keeps it apart from a session's images.
+`parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id` no
+longer matches. A file over 1 MiB or 5000 lines loads truncated and read-only.
+Every 2 s tick, `reloadIfLive` reloads a clean `file`, a `diff` or `all` whose
+file or git state moved (`stamp`); unsaved text wins over the disk. A `diff`
+left empty while the other side (index or working tree) has changes follows them
+there (`previewMsg.flipped`), its tab with it: Stage All keeps the open diff's
+changes on screen. A file with a NUL in its first 8000 bytes is a card instead
+(`binaryCard`, shown as an error is): its name, an image's format and size
+(`image.DecodeConfig`: PNG, JPEG, GIF) or the type `http.DetectContentType`
+sniffs, and its size on disk, over an Open with Default App button
+(`binaryError`; `o` too), as `o` in Files opens it. In a terminal that draws
+kitty images (`kittyOut`) an image file up to 32 MiB is drawn under the button
+(`showImage`, `fileImage`): sent once per card as PNG (`f=100`, a JPEG or GIF
+re-encoded), its cells fitted to the editor when it loads, placeholders whose
+id's high byte (a third diacritic) keeps it apart from a session's images.
 
 A line longer than `maxTokenize` (20 000 bytes, VS Code's
 maxTokenizationLineLength) stays plain (`tokenizable`): chroma takes a
@@ -197,7 +197,7 @@ inline                                side by side (diff_view = "split")
   cursor is on a half (`oldHalf`, the new one first; a click picks it):
   keys move by rows on it (`splitMove`), a drag stays on it, a selection is
   its rows (`splitRange`): both halves stage, its own copies (`halfText`).
-- A file's diff (`fileDiff`: kinds `diff`, `cmp`, `rev`, not untracked) and a
+- A file's diff (`fileDiff`: kinds `diff` and `rev`, not untracked) and a
   commit's are fetched with full context (`--unified=1000000000`, `unfolds`)
   and folded in the view: `all` keeps every row, `shownRows` shows each change
   with `ctxRows` (3) around it and each longer unchanged run as a gap row,
@@ -211,7 +211,7 @@ inline                                side by side (diff_view = "split")
   Toggle Collapse Unchanged Regions flip it for that diff (`refull`) and fold
   every gap again.
 - A diff over `maxPreviewLines` or a merge's combined diff (`foldable`) is
-  `fixed`: fetched with git's three lines as before, its gaps git's own. `y`
+  `fixed`: fetched with git's three lines, its gaps git's own. `y`
   with no selection copies the patch as fetched, full context included.
 - `changes` are the runs of `a` and `d` rows, a deletion and its additions
   one change. `]` `[` (`gotoChange`) and a click on a scrollbar mark
@@ -233,8 +233,8 @@ inline                                side by side (diff_view = "split")
   over addition over both. Off the slider `markCell` picks the block glyph
   (`▁`…`█`, `▔`, `▀`) and the two colors, the track's and the marks', that
   draw the cell's slots best: a mark drawn as track costs most, one missing
-  from the cell more still. On the slider a mark takes the right half (`▐`)
-  in its own color, so the slider sinks into it and still shows on the left.
+  from the cell more still. On the slider a mark takes the left half (`▌`)
+  in its own color, the slider still showing on the right.
   A row in view is marked on the slider, one out of view off it (`slotOf`):
   `thumb` scales apart.
 - A file's diff opens on its first change (`onLoad`, mid view when the
@@ -328,7 +328,8 @@ A deleted line's place ends in `(deleted)`, a commit's in `in <commit>`.
 `md` is 0 source, 1 rendered (`ctrl+shift+v`, or `Preview` after the tabs), 2 side by side (`alt+v`).
 goldmark parses CommonMark + GFM, `markdown.go` renders in
 glow's layout: `mdMargin` air (dropped under 26 cells), wrapping table cells,
-chroma code blocks on `md_code_bg`, images as `[image: alt]`, HTML as source.
+chroma code blocks on `md_code_bg`, images as `[image: alt]`, HTML as
+GitHub shows it, without CSS (`html`).
 `markdown_width` caps the width (`mdWidth`); side by side uses its whole half,
 and both halves scroll by the same rows (`sideBody`), so what the rendering
 drops, a code block's fences, puts it a little ahead of the source. The
@@ -438,8 +439,8 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
   per file `waitDiags` hands to Update (`diag.go`).
 - With `lsp_diagnostics`: `noteEdits` arms a 300 ms sync of the shown
   editor whenever its buffer's `edits` count moves (load, edit, undo, format,
-  reload); each git refresh `syncDiags` syncs the editors' files and Source
-  Control's changed files under the workspace (`diagFiles`, 50) and forgets
+  reload); each git refresh `syncDiags` syncs the editors' files and Changes'
+  changed files under the workspace (`diagFiles`, 50) and forgets
   the rest. Those syncs use `lspPool.background`, which never restarts a
   server that died or would not start (a request does) and fails for a
   workspace switched meanwhile (`reset` sets the pool's root). What a
