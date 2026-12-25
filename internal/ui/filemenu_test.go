@@ -1,0 +1,193 @@
+package ui
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/xseman/pando/internal/git"
+	"github.com/xseman/pando/internal/proto"
+)
+
+// clickButton clicks the button labelled label over the group in Model.
+func clickButton(t *testing.T, m *Model, label string) {
+	t.Helper()
+
+	i := slices.IndexFunc(m.barButtons(), func(b barButton) bool { return strings.TrimSpace(b.label) == label })
+	if i < 0 {
+		t.Fatalf("no button %q", label)
+	}
+
+	x, y := m.stripX()+m.barButtons()[i].x+1, m.stripY()
+
+	if r := []rune(topEdge(m))[x-m.boxOf(m.cur).x]; !strings.HasPrefix(label, string(r)) {
+		t.Fatalf("%q is drawn where a click finds %q", r, label)
+	}
+
+	click(m, x, y, tea.MouseLeft)
+}
+
+// chooseItem runs the item labelled label of the open menu.
+func chooseItem(t *testing.T, m *Model, label string) {
+	t.Helper()
+
+	i := slices.Index(labels(m), label)
+	if i < 0 {
+		t.Fatalf("no item %q in %q", label, labels(m))
+	}
+
+	fire(m, m.modal.choose(m, i))
+}
+
+// TestFileMenu: ⋮ over a file opens what can be done with it, in groups, what
+// has nothing to do left out; a group with a session in front has no ⋮.
+func TestFileMenu(t *testing.T) {
+	m := groupsModel(t)
+	clickButton(t, m, "⋮")
+
+	want := []string{
+		"Close", "Close Others", "Close All", "",
+		"Copy Path", "Copy Relative Path", "Reveal in Files", "",
+		"Split Right", "Split Down", "",
+		"Go to Symbol…", "Go to Line…", "Find", "Replace", "",
+		"Format Document",
+	}
+	if got := labels(m); !slices.Equal(got, want) {
+		t.Fatalf("menu %q, want %q", got, want)
+	}
+
+	checkWidths(t, m)
+	chooseItem(t, m, "Close Others")
+
+	m.st.Settings.Files = false
+
+	clickButton(t, m, "⋮")
+
+	want = []string{"Close", "", "Copy Path", "Copy Relative Path", "", "Go to Symbol…", "Go to Line…", "Find", "Replace", "", "Format Document"}
+	if got := labels(m); !slices.Equal(got, want) {
+		t.Fatalf("one tab, Files switched off: %q, want %q", got, want)
+	}
+
+	m.modal = nil
+	m.switchSession("s1")
+
+	if b := m.barButtons(); b != nil || m.fileItems() != nil || strings.Contains(topEdge(m), "⋮") {
+		t.Fatalf("a session in front has no file menu: %+v", b)
+	}
+}
+
+// TestFileMenuOnTab: a right click on a tab behind brings its file to the
+// front, the menu acting on that one, complete before the file has loaded.
+func TestFileMenuOnTab(t *testing.T) {
+	m := groupsModel(t) // .env in front
+	tab := m.editorTabs()[0]
+
+	click(m, m.stripX()+tab.x+2, m.stripY(), tea.MouseRight)
+
+	if filepath.Base(m.pv.path) != "README.md" || m.pv.ready || !slices.Contains(labels(m), "Replace") {
+		t.Fatalf("shows %q, loaded %v, menu %q", m.pv.path, m.pv.ready, labels(m))
+	}
+
+	chooseItem(t, m, "Close")
+
+	if len(m.editors) != 1 || filepath.Base(m.editors[0].path) != ".env" {
+		t.Fatalf("Close closes the tab clicked: %+v", m.editors)
+	}
+}
+
+// TestFileMenuOfDiff: a diff's paths are its file's, and Reveal in Files
+// selects it there though a filter hid it.
+func TestFileMenuOfDiff(t *testing.T) {
+	m := groupsModel(t)
+	path := filepath.Join("src", "deep", "x.go")
+	fire(m, m.openDiff(m.ws, git.Entry{Path: path, Letter: 'M'}, false))
+
+	if got := m.pv.filePath(); got != filepath.Join(m.ws, path) || m.relative(got) != path {
+		t.Fatalf("path %q, relative %q", got, m.relative(got))
+	}
+
+	m.filters[viewFiles].on = true
+	m.filters[viewFiles].input.SetValue("README")
+	m.refilter(viewFiles)
+
+	clickButton(t, m, "⋮")
+
+	if slices.Contains(labels(m), "Replace") {
+		t.Fatalf("a diff is not edited: %q", labels(m))
+	}
+
+	chooseItem(t, m, "Reveal in Files")
+
+	if n := m.ex.selected(); n == nil || n.path != filepath.Join(m.ws, path) || m.focus != onSide {
+		t.Fatalf("selected %+v, focus %d", n, m.focus)
+	}
+}
+
+// TestFileMenuNarrow: ⋮ keeps its place at the end of the tabs however narrow
+// the group and however many tabs, the text before it giving way.
+func TestFileMenuNarrow(t *testing.T) {
+	m := testModelSized(t, 160, 30)
+	fire(m, m.openFile(filepath.Join(m.ws, "src", "deep", "x.go"), false))
+
+	if edge := topEdge(m); !strings.HasSuffix(strings.TrimRight(edge, "│ "), "src/deep  ⋮") {
+		t.Fatalf("the folder stands before ⋮: %q", edge)
+	}
+
+	for w := 160; w >= 24; w-- {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 30})
+		checkWidths(t, m)
+
+		b := m.boxOf(m.cur)
+		if edge := []rune(topEdge(m)); edge[b.w-3] != '⋮' {
+			t.Fatalf("%d columns: no ⋮ at the end of %q", w, string(edge))
+		}
+	}
+
+	if edge := topEdge(m); strings.Contains(edge, "deep") || !strings.Contains(edge, "x.go") {
+		t.Fatalf("the folder gives way, not the tab: %q", edge)
+	}
+}
+
+// TestFileMenuHover: ⋮ lights under the pointer in a group without the
+// keyboard too, and moves nothing.
+func TestFileMenuHover(t *testing.T) {
+	m := groupsModel(t)
+	press(m, `ctrl+\`)
+
+	left := m.grid.leaves()[0]
+	b := m.boxOf(left)
+	row := func() string { return strings.Split(m.View().Content, "\n")[b.y+tabsAt] }
+	before := row()
+
+	m.Update(tea.MouseMotionMsg{X: b.x + b.w - 3, Y: b.y + tabsAt})
+
+	after := row()
+	if after == before || ansi.Strip(after) != ansi.Strip(before) || !strings.Contains(after, bgParams(pal.keycapBg)) {
+		t.Fatalf("hovered:\n%q\nbefore:\n%q", after, before)
+	}
+
+	click(m, b.x+b.w-3, b.y+tabsAt, tea.MouseLeft)
+
+	if m.cur != left || m.modal == nil {
+		t.Fatal("a click focuses its group and opens the menu")
+	}
+}
+
+// TestSessionTabMenuStays: a right click on a session's tab opens the session's.
+func TestSessionTabMenuStays(t *testing.T) {
+	m := groupsModel(t)
+	m.Update(sessionsMsg{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Agent: "shell"}, Status: "idle"}})
+	m.switchSession("s1")
+
+	tabs := m.editorTabs()
+	tab := tabs[slices.IndexFunc(tabs, func(x frameTab) bool { return x.id == "s1" })]
+	click(m, m.stripX()+tab.x+2, m.stripY(), tea.MouseRight)
+
+	if m.modal == nil || slices.Contains(labels(m), "Copy Path") {
+		t.Fatal("the session's menu, not a file's")
+	}
+}

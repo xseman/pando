@@ -212,6 +212,11 @@ take a message (`previewMsg`, `onScreen`, drafts).
 - A group says at the right end of its tabs what is in front (`mainRight`): a
   file's folder, a diff's folder, revision and count of changes, a page's
   summary, a session's state worth a word (exited, scrollback; `sessionHint`).
+- After it, over anything but a session, `⋮` (`barButtons`, `filemenu.go`) opens
+  the menu of what is in front, as a right click on a file's tab does, which
+  first brings the tab to the front. `fileItems` picks it from the palette's
+  commands and leaves out one with nothing to do. The buttons keep their cells
+  (`stripRoom`); short of room the text goes first, then tabs.
 
 ## Terminal panel
 

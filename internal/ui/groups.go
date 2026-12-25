@@ -913,7 +913,7 @@ func (m *Model) alert() (c color.Color, pulse bool) {
 // groupBar is how the group in Model draws, beside other groups with its
 // alert, gone on the pulse's off beat.
 func (m *Model) groupBar() panelBar {
-	bar := panelBar{lit: m.focus == onMain, boxed: true}
+	bar := panelBar{lit: m.focus == onMain, boxed: true, buttons: m.barButtons()}
 	if c, pulse := m.alert(); c != nil && m.tiled() && (!pulse || m.blinkOn) {
 		bar.alert = c
 	}

@@ -860,7 +860,7 @@ type tabsMemo struct {
 
 // layTabs is editorTabs worked out.
 func (m *Model) layTabs() []frameTab {
-	w, sessOn := tabRoom(m.boxOf(m.cur).w), m.showsSession()
+	w, sessOn := m.stripRoom(), m.showsSession()
 
 	strip := m.stripSessions()
 	tabs := make([]frameTab, 0, len(m.editors)+len(strip))
@@ -1091,7 +1091,8 @@ func tabTip(path string) string {
 }
 
 // stripMouse handles a click on the active group's tabs: the middle button
-// and a tab's ✕ close, the right one opens a session's menu, anything else
+// and a tab's ✕ close, the right one opens the menu of a session or of a file,
+// which it brings to the front, a button right of the tabs runs, anything else
 // activates, and the left button picks the tab up to drag it along the strip
 // or to another group (a double click on a file's pins it).
 func (m *Model) stripMouse(x int, mo tea.Mouse) tea.Cmd {
@@ -1099,7 +1100,14 @@ func (m *Model) stripMouse(x int, mo tea.Mouse) tea.Cmd {
 
 	t, onMark := tabAt(m.editorTabs(), x)
 	if t == nil {
+		buttons := m.barButtons()
+		on := slices.IndexFunc(buttons, func(b barButton) bool { return x >= b.x && x < b.x+b.width() })
+
 		switch {
+		case on >= 0 && button == tea.MouseLeft:
+			return buttons[on].run(m)
+		case on >= 0:
+			return nil
 		case m.showsSession() && button == tea.MouseRight: // past the tabs a session's strip is its title
 			return m.sessionTitleMenu()
 		case button == tea.MouseLeft && m.clicks.double(x, 0):
@@ -1115,7 +1123,7 @@ func (m *Model) stripMouse(x int, mo tea.Mouse) tea.Cmd {
 	case button == tea.MouseRight && sess:
 		return m.sessionMenu(t.id)
 	case button == tea.MouseRight:
-		return nil
+		return tea.Batch(m.showEditor(t.i), m.fileMenu())
 	case closing && sess:
 		return tea.Batch(m.endTerm(t.id), m.closeSessTab(t.id))
 	case closing:
@@ -4255,17 +4263,12 @@ func (p *preview) openHere(m *Model) tea.Cmd {
 		return nil
 	}
 
-	path := p.path
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(p.root, path)
-	}
-
 	line := 0
 	if c := p.at().line; c < len(p.meta) {
 		line = max(p.meta[c].b, p.meta[c].a)
 	}
 
-	return m.openFileAt(path, max(line-1, 0), 0, 0, false)
+	return m.openFileAt(p.filePath(), max(line-1, 0), 0, 0, false)
 }
 
 // items are the preview's commands. Diffs of tracked files stage, unstage

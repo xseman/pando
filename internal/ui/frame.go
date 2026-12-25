@@ -201,6 +201,8 @@ type panelBar struct {
 	lit   bool        // the panel has the keyboard
 	boxed bool        // the tab in front has a box
 	alert color.Color // what its session wants of the user, nil for nothing
+	// buttons stand after what the bar says at its right end.
+	buttons []barButton
 }
 
 // segs draws tab t over a panel: in front bold; the one under the mouse raised,
@@ -305,7 +307,7 @@ func (b *panelBar) line(m *Model, at box, y int, tabs []frameTab, front int) str
 }
 
 // tabs is the row of the tabs of the panel in at. right is cut at its start
-// where the tabs leave it less room.
+// where the tabs leave it less room, and left out where they leave next to none.
 func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 	w, y, hair := at.w, at.y+tabsAt, fg(pal.panelBorder)
 	segs, x := m.segBuf[:0], 0
@@ -346,15 +348,37 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 		}
 	}
 
-	room := w - 2 - x
+	end := w - 1
+	if len(b.buttons) > 0 {
+		end = firstTab + b.buttons[0].x
+	}
+
+	room := end - 1 - x
 	if rw := strWidth(right.s); rw > room {
 		right.s = ansi.TruncateLeft(right.s, rw-room+2, " …")
 	}
 
 	if strings.TrimSpace(right.s) != "" && room >= minRight {
-		to(w-1-strWidth(right.s), hair)
+		to(end-strWidth(right.s), hair)
 
-		segs, x = append(segs, right), w-1
+		segs, x = append(segs, right), end
+	}
+
+	for i := range b.buttons {
+		bt := &b.buttons[i]
+		on, st := firstTab+bt.x, dim
+
+		if m.mouseY == y && m.mouseX >= at.x+on && m.mouseX < at.x+on+bt.width() { // lit under its menu too
+			st = keycapHot()
+
+			if m.modal == nil {
+				m.tip = bt.tip
+			}
+		}
+
+		to(on, hair)
+
+		segs, x = append(segs, sg(bt.label, st)), on+bt.width()
 	}
 
 	to(w, hair)

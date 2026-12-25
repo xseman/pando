@@ -414,6 +414,12 @@ func copyEach(paths []string, f func(string) string) tea.Cmd {
 	return setClipboard(text, done)
 }
 
+// relative is path from the worktree in view, as Copy Relative Path has it.
+func (m *Model) relative(path string) string {
+	rel, _ := filepath.Rel(m.ws, path)
+	return rel
+}
+
 // reveal expands the ancestors of path and selects it.
 func (e *explorer) reveal(m *Model, path string) {
 	if !strings.HasPrefix(path, e.root+string(filepath.Separator)) {
@@ -866,10 +872,7 @@ func (e *explorer) action(key string) func(m *Model) tea.Cmd {
 
 	case "Y":
 		return func(m *Model) tea.Cmd {
-			return copyEach(paths, func(p string) string {
-				rel, _ := filepath.Rel(m.ws, p)
-				return rel
-			})
+			return copyEach(paths, m.relative)
 		}
 
 	case "o":

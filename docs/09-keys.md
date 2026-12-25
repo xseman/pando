@@ -197,7 +197,8 @@ replaces and goes on; `ctrl+shift+1` one, `ctrl+alt+⏎` all; `alt+c` `alt+w`
 
 ## Mouse and clipboard
 
-- Right click: menu. Middle click, or a click on the `✕` a tab ends in under
+- Right click: menu, on a file's tab the one `⋮` at the end of the tabs opens.
+  Middle click, or a click on the `✕` a tab ends in under
   the pointer: close it. Double click on the empty editor area: untitled file;
   past the tabs in the top edge: the empty screen, its keys to a new session or
   file, the tabs staying open.

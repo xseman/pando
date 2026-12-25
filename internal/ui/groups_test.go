@@ -779,9 +779,9 @@ func TestSessionTabBesideFile(t *testing.T) {
 				}
 			}
 
-			m.Update(tea.WindowSizeMsg{Width: tt.room + 2*firstTab, Height: 40})
+			m.Update(tea.WindowSizeMsg{Width: tt.room + 2*firstTab + ifElse(m.showsPreview(), 3, 0), Height: 40})
 
-			if got := tabRoom(m.boxOf(m.cur).w); got != tt.room {
+			if got := m.stripRoom(); got != tt.room {
 				t.Fatalf("the top edge has %d cells for tabs, want %d", got, tt.room)
 			}
 

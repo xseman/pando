@@ -1,0 +1,138 @@
+package ui
+
+import (
+	"path/filepath"
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// barButton is a button at the right end of a group's tabs, x cells from the
+// first tab.
+type barButton struct {
+	label, tip string
+	x          int
+	run        func(m *Model) tea.Cmd
+}
+
+func (b *barButton) width() int { return strWidth(b.label) }
+
+// barButtons are the buttons over the group in Model: the menu of the file, the
+// diff or the page in front. A session has its own on its tab.
+func (m *Model) barButtons() []barButton {
+	if !m.showsPreview() {
+		return nil
+	}
+
+	out := []barButton{{label: " ⋮ ", tip: "More Actions…", run: (*Model).fileMenu}}
+
+	x := tabRoom(m.boxOf(m.cur).w)
+	for i := len(out) - 1; i >= 0; i-- {
+		x -= out[i].width()
+		out[i].x = x
+	}
+
+	return out
+}
+
+// stripRoom is what the tabs of the group in Model have: its width less its
+// buttons'.
+func (m *Model) stripRoom() int {
+	if b := m.barButtons(); len(b) > 0 {
+		return b[0].x
+	}
+
+	return tabRoom(m.boxOf(m.cur).w)
+}
+
+// fileMenu opens fileItems under the pointer: on ⋮, or on a file's tab.
+func (m *Model) fileMenu() tea.Cmd { return m.menuOf(m.fileItems(), m.mouseX, m.mouseY+1) }
+
+// fileItems are what can be done with the file, the diff or the page in front,
+// in groups: the commands the palette has, one with nothing to do left out;
+// nil with a session or nothing in front.
+func (m *Model) fileItems() []item {
+	if !m.showsPreview() {
+		return nil
+	}
+
+	var tabs, paths, split, find, code []item
+
+	view := m.viewItems()
+	tabs = pick(view, "Close Editor", "Close")
+
+	if len(m.editors) > 1 {
+		tabs = append(tabs, pick(view, "Close Other Editors", "Close Others", "Close All Editors", "Close All")...)
+	}
+
+	if path := m.pv.filePath(); path != "" {
+		paths = []item{
+			{label: "Copy Path", run: func(*Model) tea.Cmd { return copyEach([]string{path}, filepath.Clean) }},
+			{label: "Copy Relative Path", run: func(m *Model) tea.Cmd { return copyEach([]string{path}, m.relative) }},
+		}
+
+		if m.viewOn(viewFiles) && within(path, m.ex.root) {
+			paths = append(paths, item{label: "Reveal in Files", run: func(m *Model) tea.Cmd { return m.revealInFiles(path) }})
+		}
+	}
+
+	if len(m.editors)+len(m.stripSessions()) > 1 {
+		split = pick(view, "Split Editor Right", "Split Right", "Split Editor Down", "Split Down")
+	}
+
+	p := m.pv
+	if !p.ready { // a tab just brought to the front: its menu is the one it has once loaded
+		p.ready = true
+		if p.buf == nil {
+			p.buf = &buffer{}
+		}
+	}
+
+	if p.editable() {
+		edit := p.items(m)
+		find = pick(edit, "Go to Symbol…", "", "Go to Line…", "", "Find", "", "Replace", "")
+		code = pick(edit, "Format Document", "", "Rename Symbol…", "", "Quick Fix…", "")
+	}
+
+	return m.pv.own(menuGroups(tabs, paths, split, find, code))
+}
+
+// pick are the items named, in the order of names: pairs of an item's label
+// and the shorter one it goes by here, "" for the same. One items lacks is left
+// out.
+func pick(items []item, names ...string) []item {
+	var out []item
+
+	for i := 0; i < len(names); i += 2 {
+		if k := slices.IndexFunc(items, func(it item) bool { return it.label == names[i] }); k >= 0 {
+			it := items[k]
+			if names[i+1] != "" {
+				it.label = names[i+1]
+			}
+
+			out = append(out, it)
+		}
+	}
+
+	return out
+}
+
+// filePath is the whole path of the file p is or is a diff of, "" for none: a
+// commit, a page, an untitled buffer.
+func (p *preview) filePath() string {
+	if p.path == "" || filepath.IsAbs(p.path) {
+		return p.path
+	}
+
+	return filepath.Join(p.root, p.path)
+}
+
+// revealInFiles selects path in Files, the keyboard there; a filter that would
+// hide it goes.
+func (m *Model) revealInFiles(path string) tea.Cmd {
+	cmd := m.showView(viewFiles)
+	m.clearFilter(viewFiles)
+	m.ex.reveal(m, path)
+
+	return cmd
+}
