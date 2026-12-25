@@ -899,7 +899,7 @@ func (m *Model) machineProjects(mc machine, by map[string][]*proto.Session) []st
 }
 
 // sessionsByProject are the sessions as Sessions lists them, by the project
-// of their worktree: one pass, as Machines redraws on each mouse motion.
+// of their worktree, in one pass.
 func (m *Model) sessionsByProject() map[string][]*proto.Session {
 	project := make(map[string]string, len(m.wss))
 	for _, w := range m.wss {

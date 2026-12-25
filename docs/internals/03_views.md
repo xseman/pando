@@ -540,6 +540,8 @@ Machine_ first, over the projects of the one selected.
   (`unmeasured`).
 - **One behind** (`proto.Host.Behind`) has `↑` after its name, and a row under Add
   Machine updates all of them at once (`updateHosts`).
+- **The rows** are made anew after every message but a motion of the mouse
+  (`laid`): what one shows hangs on the model, never on the pointer or the time.
 - **Adding** (`addMachine`) picks from `host.find`'s machines, or takes what is
   typed as it is. One with no pando (`proto.NoPando`) asks to _Install and Add_
   (`onAdded`).
