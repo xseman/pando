@@ -345,8 +345,8 @@ func namesRemote(root string) bool {
 			remote = strings.HasPrefix(line, `[remote "`)
 		}
 
-		key, url, _ := strings.Cut(line, "=")
-		if remote && strings.TrimSpace(key) == "url" && strings.TrimSpace(url) != "" {
+		key, value, _ := strings.Cut(line, "=")
+		if remote && strings.TrimSpace(key) == "url" && strings.TrimSpace(value) != "" {
 			return true
 		}
 	}
