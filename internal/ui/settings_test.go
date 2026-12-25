@@ -208,66 +208,62 @@ func TestSettingsDropdown(t *testing.T) {
 	m := testModelSized(t, 120, 30)
 	press(m, "ctrl+,", "enter")
 
+	picked := func() string { return m.modal.row(m.modal.l.sel).label }
+
 	sp := shownSettings(m)
-	if sp == nil || sp.drop == nil || sp.drop.s.opts[sp.drop.sel] != "vscode" || !strings.Contains(checkWidths(t, m), "⏎ set   esc back") {
-		t.Fatalf("the theme's dropdown: %+v", sp)
+	if sp == nil || m.modal == nil || picked() != "✓ vscode" {
+		t.Fatalf("the theme's dropdown: %+v", m.modal)
 	}
 
 	lines := bodyRows(t, m)
 	r := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Color theme") })
 
-	if ansi.Cut(lines[r+1], settingsCtlX, settingsCtlX+1) != "╭" || !strings.Contains(lines[r+2], "│ vscode  ") || !strings.Contains(lines[r+2], " ✓ │") {
+	if ansi.Cut(lines[r+1], settingsCtlX, settingsCtlX+1) != "╭" || !strings.Contains(lines[r+2], "│ ✓ vscode ") {
 		t.Fatalf("opened under row %d:\n%s", r, strings.Join(lines, "\n"))
 	}
 
-	for sp.drop.s.opts[sp.drop.sel] != "vscode-light" {
+	for picked() != "  vscode-light" {
 		press(m, "down")
 	}
 
 	press(m, "enter")
 
-	if m.st.Settings.Theme != "vscode-light" || sp.drop != nil || !strings.Contains(checkWidths(t, m), "❯ vscode-light ") {
-		t.Fatalf("theme %q, dropdown %+v", m.st.Settings.Theme, sp.drop)
+	if m.st.Settings.Theme != "vscode-light" || m.modal != nil || !strings.Contains(checkWidths(t, m), "❯ vscode-light ") {
+		t.Fatalf("theme %q, dropdown %+v", m.st.Settings.Theme, m.modal)
 	}
 
 	press(m, "enter", "esc")
 
-	if shownSettings(m) == nil || sp.drop != nil {
+	if shownSettings(m) == nil || m.modal != nil {
 		t.Fatal("esc on a dropdown closes the page")
 	}
 
 	press(m, "enter")
 	clickOn(t, m, "vscode-dark")
 
-	if m.st.Settings.Theme != "vscode-dark" || sp.drop != nil {
+	if m.st.Settings.Theme != "vscode-dark" || m.modal != nil {
 		t.Fatalf("a click on vscode-dark sets %q", m.st.Settings.Theme)
 	}
 
 	press(m, "enter")
 	clickOn(t, m, "Files")
 
-	if sp.drop != nil || sp.sec != 0 || m.st.Settings.Theme != "vscode-dark" {
+	if m.modal != nil || sp.sec != 0 || m.st.Settings.Theme != "vscode-dark" {
 		t.Fatalf("a click off the dropdown: section %d, theme %q", sp.sec, m.st.Settings.Theme)
 	}
 
-	press(m, "enter")
-	x, y := bodyAt(t, m, "vscode-light")
-	m.Update(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown})
-
-	if sp.drop.sel == 1 {
-		t.Fatal("the wheel does not move in the dropdown")
-	}
-
-	press(m, "esc")
 	m.st.Settings.Sleep = sleepAfters[len(sleepAfters)-1]
-	press(m, "tab", "tab", "tab", "down", "down", "enter") // Sleep after
+	press(m, "tab", "tab", "tab", "down", "down") // Sleep after
 
 	for _, size := range [][2]int{{120, 16}, {60, 12}, {40, 10}, {24, 20}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		press(m, "enter")
 
-		if out := strings.Join(bodyRows(t, m), "\n"); !strings.Contains(out, "480 min") || !strings.Contains(out, "✓") || !strings.Contains(out, "╰") {
+		if out := checkWidths(t, m); !strings.Contains(out, "✓ 480 min") {
 			t.Fatalf("at %v the value it has is out of sight:\n%s", size, out)
 		}
+
+		press(m, "esc")
 	}
 }
 
@@ -298,14 +294,6 @@ func TestSettingsHover(t *testing.T) {
 
 	if !strings.Contains(row("Word wrap"), bgParams(pal.hoverBg)) || strings.Contains(row("Tab size"), bgParams(pal.hoverBg)) || !slices.Equal(bodyRows(t, m), before) {
 		t.Fatalf("the row under the mouse, alone:\n%s", strings.Join(bodyRows(t, m), "\n"))
-	}
-
-	press(m, "tab", "enter") // Git, Diff view
-	x, y = bodyAt(t, m, "split")
-	m.Update(tea.MouseMotionMsg{X: x, Y: y})
-
-	if l := row("split"); strings.Count(l, bgParams(pal.hoverBg)) == 0 || strings.Contains(cutHead(l, x-3), bgParams(pal.hoverBg)) {
-		t.Fatalf("the value under the mouse, alone: %q", l)
 	}
 }
 

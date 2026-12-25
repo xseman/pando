@@ -532,8 +532,7 @@ and no tab in the side panels. One opened anew starts at its first section.
 
 - **The search** (`/`) looks through every section, its finds under their
   sections' names.
-- **A dropdown** opens inside the page, over its control where there is no room
-  below (`drawDrop`).
+- **A dropdown** is a menu at its control, on the value it has (`use`).
 - **A change** goes through `setSettings` at once, to every group: `recolor`
   renders a file beside the page in the new theme.
 

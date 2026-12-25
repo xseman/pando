@@ -131,8 +131,7 @@ type pageList struct {
 
 	drawn []pgDrawn // the rows drawn last, by their place in the body
 
-	above   int  // the rows of the body over the list, the page's own
-	covered bool // a box over the page has the mouse: no row lights under it
+	above int // the rows of the body over the list, the page's own
 }
 
 // pgDrawn is a row of a page as it was drawn, with all it was drawn from.
@@ -246,7 +245,7 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()-l.above
 	over := l.top + y
 
-	if m.modal != nil || l.covered || !m.pv.page() || x < 0 || x >= w || y < 0 || y >= h || over >= len(rows) {
+	if m.modal != nil || !m.pv.page() || x < 0 || x >= w || y < 0 || y >= h || over >= len(rows) {
 		over = -1
 	}
 

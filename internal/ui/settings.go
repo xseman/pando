@@ -200,9 +200,8 @@ func settingsItems(m *Model) []item {
 type settingsPage struct {
 	pageList
 
-	sec  int // the section shown
-	drop *settingsDrop
-	q    textBox // the search; focused while it has the keyboard
+	sec int     // the section shown
+	q   textBox // the search; focused while it has the keyboard
 
 	listed settingsRows
 	header settingsHeader
@@ -220,20 +219,11 @@ type settingsKey struct {
 	sec, w, look int
 }
 
-// settingsDrop is a dropdown's values open under its control, sel with the
-// keyboard. The rest is where body last drew it: its frame's corner and width
-// and the values it had room for, n from the one at from.
-type settingsDrop struct {
-	s                setting
-	sel              int
-	x, y, w, from, n int
-}
-
 // Layout of the page, in cells of its body.
 const (
 	settingsHead  = 2  // the sections and the line under them
 	settingsCtlX  = 28 // the controls' column
-	settingsDropW = 24 // a dropdown's control, and its values under it
+	settingsDropW = 24 // a dropdown's control
 	settingsFindW = 24 // the search, less where the sections need the room
 	settingsFind0 = 11 // and at least: "⌕ Search", with every section beside it at 100 columns
 )
@@ -380,7 +370,7 @@ type headerKey struct {
 // and the search at its far end, and the line under it.
 func (sp *settingsPage) head(m *Model, w int) []string {
 	k := headerKey{w, sp.sec, lookGen, -1, sp.query() != ""}
-	if mx := m.mouseX - m.mainX(); m.modal == nil && sp.drop == nil && m.mouseY == m.mainY() && mx >= 0 && mx < w {
+	if mx := m.mouseX - m.mainX(); m.modal == nil && m.mouseY == m.mainY() && mx >= 0 && mx < w {
 		k.over = mx
 	}
 
@@ -433,87 +423,31 @@ const settingsFindText = 3
 
 func (sp *settingsPage) body(m *Model, w, h int) []string {
 	rows := sp.rows(m, w)
-	sp.above, sp.covered = settingsHead, sp.drop != nil
-	sp.follow = sp.follow || sp.drop != nil // the row of an open dropdown stays in view
+	sp.above = settingsHead
 
 	out := append(sp.head(m, w), sp.draw(m, rows, w, w, max(h-settingsHead, 0))...)
-	out = out[:min(len(out), h)]
 
-	if sp.drop != nil {
-		at := slices.IndexFunc(rows, func(r pgRow) bool { return r.key == sp.sel })
-		sp.drawDrop(m, out, w, settingsHead+at-sp.top)
-	}
-
-	return out
-}
-
-// drawDrop lays the open dropdown over lines, the page's body, under its
-// control on row y, or over it where there is no room below. Where neither has
-// room for all its values it shows those around the one with the keyboard.
-func (sp *settingsPage) drawDrop(m *Model, lines []string, w, y int) {
-	d, h := sp.drop, len(lines)
-	d.n = max(min(len(d.s.opts), h-2), 0)
-	d.from = min(max(d.sel-d.n+1, 0), len(d.s.opts)-d.n)
-	d.w = min(settingsDropW, w)
-	d.x = min(settingsCtlX, w-d.w)
-
-	box := d.n + 2
-
-	switch {
-	case y+1+box <= h:
-		d.y = y + 1
-	case y >= box:
-		d.y = y - box
-	default:
-		d.y = max(h-box, 0)
-	}
-
-	cur, f := d.s.get(m), frameOf()
-	side := f.st.Render(frameSide)
-	over := d.valueAt(m.mouseX-m.mainX(), m.mouseY-m.mainY())
-
-	out := []string{f.titled(m, d.w, "", seg{})}
-
-	for i := d.from; i < d.from+d.n; i++ {
-		var bg ink
-
-		switch i {
-		case d.sel:
-			bg = pal.selBg
-		case over:
-			bg = pal.hoverBg
-		}
-
-		v := d.s.opts[i]
-		out = append(out, side+row(d.w-2, bg, []seg{sg(" "+v, plain)}, sg(ifElse(v == cur, "✓ ", "  "), plain))+side)
-	}
-
-	out = append(out, f.bottom(d.w))
-
-	for i, l := range out {
-		if r := d.y + i; r < h {
-			lines[r] = cutHead(lines[r], d.x) + "\x1b[m" + l + "\x1b[m" + cutTail(lines[r], d.x+d.w)
-		}
-	}
-}
-
-// valueAt is the dropdown's value at cell x, y of the body, -1 for none.
-func (d *settingsDrop) valueAt(x, y int) int {
-	if i := y - d.y - 1; x > d.x && x < d.x+d.w-1 && i >= 0 && i < d.n {
-		return d.from + i
-	}
-
-	return -1
+	return out[:min(len(out), h)]
 }
 
 // use is ⏎ or a click on a setting: a checkbox flips, a dropdown opens its
-// values under the control, on the one it has, as VS Code's select.
+// values in a menu at the control, on the one it has, as VS Code's select.
 func (sp *settingsPage) use(m *Model, s setting) tea.Cmd {
 	if s.opts == nil {
 		return s.set(m, s.next(m))
 	}
 
-	sp.drop = &settingsDrop{s: s, sel: max(slices.Index(s.opts, s.get(m)), 0)}
+	cur, items := s.get(m), make([]item, len(s.opts))
+	for i, v := range s.opts {
+		items[i] = item{label: checked(v == cur, v), lead: v == cur, run: func(m *Model) tea.Cmd { return s.set(m, v) }}
+	}
+
+	w := m.mainW()
+	at := slices.IndexFunc(sp.rows(m, w), func(r pgRow) bool { return r.key == s.label })
+	y := max(min(at-sp.top, m.mainH()-settingsHead-1), 0) // where the next draw brings the row into view
+
+	sp.follow = true
+	m.modal = newMenu("", m.mainX()+min(settingsCtlX, max(w-settingsDropW, 0)), m.mainY()+settingsHead+y+1, items...)
 
 	return nil
 }
@@ -521,7 +455,7 @@ func (sp *settingsPage) use(m *Model, s setting) tea.Cmd {
 // section shows section i from its first setting, the search left.
 func (sp *settingsPage) section(i int) {
 	n := len(settingsSections())
-	sp.sec, sp.pageList, sp.drop = (i+n)%n, pageList{follow: true}, nil
+	sp.sec, sp.pageList = (i+n)%n, pageList{follow: true}
 	sp.q.SetValue("")
 	sp.q.Blur()
 }
@@ -544,26 +478,6 @@ func (sp *settingsPage) change(m *Model, d int) tea.Cmd {
 	n := len(s.opts)
 
 	return s.set(m, s.opts[(slices.Index(s.opts, s.get(m))+d+n)%n])
-}
-
-// dropKey is a key while a dropdown is open.
-func (sp *settingsPage) dropKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
-	d := sp.drop
-
-	switch k.String() {
-	case "up", "k":
-		d.sel = max(d.sel-1, 0)
-	case "down", "j":
-		d.sel = min(d.sel+1, len(d.s.opts)-1)
-	case "enter", "space":
-		sp.drop = nil
-		return d.s.set(m, d.s.opts[d.sel])
-
-	case "esc", "q":
-		sp.drop = nil
-	}
-
-	return nil
 }
 
 // findKey is a key while the search has the keyboard: ↑ ↓ ⏎ go to what it
@@ -599,10 +513,6 @@ func (sp *settingsPage) find(msg tea.Msg) tea.Cmd {
 }
 
 func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
-	if sp.drop != nil {
-		return sp.dropKey(m, k)
-	}
-
 	rows := sp.rows(m, m.mainW())
 	sp.hold(rows)
 
@@ -643,29 +553,10 @@ func (sp *settingsPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 }
 
 // mouse is a click on a section, on the search or on a setting, which does its
-// ⏎. While a dropdown is open the wheel moves in it and a click takes a value
-// or closes it.
+// ⏎.
 func (sp *settingsPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	c, click := msg.(tea.MouseClickMsg)
 	click = click && c.Button == tea.MouseLeft
-
-	if d := sp.drop; d != nil {
-		if _, wheel := msg.(tea.MouseWheelMsg); wheel {
-			d.sel = max(min(d.sel+wheelDelta(msg.Mouse()), len(d.s.opts)-1), 0)
-		}
-
-		if !click {
-			return nil
-		}
-
-		sp.drop = nil
-
-		if i := d.valueAt(x, y); i >= 0 {
-			return d.s.set(m, d.s.opts[i])
-		}
-
-		return nil
-	}
 
 	w := m.mainW()
 
@@ -695,13 +586,9 @@ func (sp *settingsPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 func (sp *settingsPage) title(*Model) string { return "" }
 
-// hints are the page's keys: a dropdown's while one is open, the search's
-// while it has the keyboard.
+// hints are the page's keys, the search's while it has the keyboard.
 func (sp *settingsPage) hints() string {
-	switch {
-	case sp.drop != nil:
-		return "↑↓ move  ⏎ set  esc back"
-	case sp.q.Focused():
+	if sp.q.Focused() {
 		return "↑↓ move  ⏎ set  tab settings  esc clear"
 	}
 
