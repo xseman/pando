@@ -429,7 +429,7 @@ func parseStatus(raw string) Status {
 
 		var orig string
 
-		if x == 'R' || x == 'C' {
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' { // y: in the working tree alone, its new path known to the index by git add -N
 			i++
 			if i < len(parts) {
 				orig = parts[i]
@@ -452,7 +452,12 @@ func parseStatus(raw string) Status {
 			}
 
 			if y != ' ' {
-				s.Changes = append(s.Changes, Entry{Path: path, Letter: y})
+				e := Entry{Path: path, Letter: y}
+				if y == 'R' || y == 'C' {
+					e.Orig = orig
+				}
+
+				s.Changes = append(s.Changes, e)
 			}
 		}
 	}

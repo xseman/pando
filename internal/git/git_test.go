@@ -64,6 +64,11 @@ func TestParseStatus(t *testing.T) {
 		t.Errorf("conflicts = %+v", s.Conflicts)
 	}
 
+	want = []Entry{{Path: "new.go", Orig: "src/old.go", Letter: 'R'}, {Path: "z", Letter: 'M'}}
+	if s := parseStatus(" R new.go\x00src/old.go\x00 M z\x00"); len(s.Staged) != 0 || !slices.Equal(s.Changes, want) {
+		t.Errorf("renamed in the working tree alone: %+v", s)
+	}
+
 	if b := parseStatus("## No commits yet on dev\x00").Branch; b != "dev" {
 		t.Errorf("unborn branch = %q", b)
 	}
