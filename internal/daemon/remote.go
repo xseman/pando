@@ -34,6 +34,7 @@ type remote struct {
 	state    string // connecting | connected | unreachable
 	err      string
 	old      bool // unreachable for errOlder
+	updating bool // hostUpdate stops its daemon: the connection ends with it
 	home     string
 	dir      string // the runtime directory of its daemon there
 	system   string // GOOS/GOARCH of its pando
@@ -250,7 +251,10 @@ func (d *Daemon) follow(r *remote) {
 		d.hostsMu.Lock()
 
 		r.state, r.err, r.sessions, r.wss, r.accounts = "unreachable", "", nil, nil, nil
-		if err != nil {
+		switch {
+		case r.updating:
+			r.state, r.updating = "connecting", false
+		case err != nil:
 			r.err = err.Error()
 		}
 
@@ -332,7 +336,7 @@ func (d *Daemon) mirror(r *remote) error {
 	}
 
 	d.hostsMu.Lock()
-	r.state, r.err, r.old = "connected", "", false // an update brought it up to this one
+	r.state, r.err, r.old, r.updating = "connected", "", false, false // an update brought it up to this one
 	d.hostsMu.Unlock()
 	d.broadcast(proto.Event{Kind: "hosts"})
 

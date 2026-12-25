@@ -256,7 +256,7 @@ func TestHostUpdate(t *testing.T) {
 	fresh := filepath.Join(t.TempDir(), "pando")
 
 	for path, which := range map[string]string{installed: "old", fresh: "new"} {
-		mustScript(t, path, "#!/bin/sh\necho "+which+" \"$@\" \"$PANDO_RUNTIME_DIR\" >>"+log+"\n")
+		mustScript(t, path, "#!/bin/sh\necho "+which+" \"$@\" \"$PANDO_RUNTIME_DIR\" >>"+log+"\nexit 255\n") // as ssh does once the daemon it follows stops
 	}
 
 	executable = func() (string, error) { return fresh, nil }

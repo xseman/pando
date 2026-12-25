@@ -192,9 +192,14 @@ cat >"$p.new" && chmod 755 "$p.new" && mv "$p.new" "$p"`)
 	// running, it would run every session beside the new daemon's.
 	d.hostsMu.Lock()
 	dir := r.dir
+	r.updating = true
 	d.hostsMu.Unlock()
 
-	if _, err := stdout(d.link.shell(name, `[ -z "$1" ] || export PANDO_RUNTIME_DIR="$1"; pando stop`, dir)); err != nil {
+	// ssh exits 255 when its connection ends, and the one these commands share
+	// ends with the daemon it follows. A host really out of reach shows so when
+	// it is connected to again.
+	stop := d.link.shell(name, `[ -z "$1" ] || export PANDO_RUNTIME_DIR="$1"; pando stop`, dir)
+	if _, err := stdout(stop); err != nil && stop.ProcessState.ExitCode() != 255 {
 		return fmt.Errorf("stopping pando on %s: %w", name, err)
 	}
 

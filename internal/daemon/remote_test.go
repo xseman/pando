@@ -633,6 +633,58 @@ sending:
 	}
 }
 
+// droppedLink is localLink whose connection a test ends.
+type droppedLink struct {
+	localLink
+	drop chan func()
+}
+
+func (l droppedLink) open(ctx context.Context, host, sock string) (proto.Ping, <-chan struct{}, func(), error) {
+	p, done, closing, err := l.localLink.open(ctx, host, sock)
+	if err == nil {
+		l.drop <- closing
+	}
+
+	return p, done, closing, err
+}
+
+// TestUpdatingHostConnects: a host whose daemon an update stops is connecting,
+// not unreachable: its connection had to end.
+func TestUpdatingHostConnects(t *testing.T) {
+	a, _, sock, homeB := twoMachines(t)
+
+	setHosts := func(hosts ...string) {
+		a.mu.Lock()
+		a.state.Settings.Hosts = hosts
+		a.mu.Unlock()
+		a.syncHosts()
+	}
+
+	setHosts()
+
+	drop := make(chan func(), 10)
+	a.link = droppedLink{localLink{sock: sock, home: homeB}, drop}
+
+	setHosts("box")
+
+	host := func() proto.Host { return a.hostList()[0] }
+
+	for _, updating := range []bool{true, false} {
+		waitFor(t, "box to be reached", func() bool { return host().State == "connected" })
+
+		a.hostsMu.Lock()
+		a.hosts["box"].updating = updating
+		a.hostsMu.Unlock()
+
+		(<-drop)()
+		waitFor(t, "the connection to end", func() bool { return host().State != "connected" })
+
+		if h := host(); (h.State == "connecting") != updating || (h.Error == "") != updating {
+			t.Fatalf("updating %v: box is %s %q", updating, h.State, h.Error)
+		}
+	}
+}
+
 // TestHostAccounts: host.list names the profiles of a host's agents, as its
 // daemon measures them again.
 func TestHostAccounts(t *testing.T) {
