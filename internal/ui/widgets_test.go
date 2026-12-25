@@ -74,6 +74,7 @@ func TestPickerKeepsWidth(t *testing.T) {
 // color, not bubbles' grey, which passes for typed text on a light theme.
 func TestModalSuggestionColor(t *testing.T) {
 	in := modalInput("› ")
+	in.SetWidth(20)
 	in.ShowSuggestions = true
 	in.SetValue("docs/")
 	in.CursorEnd()
