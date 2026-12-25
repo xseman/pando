@@ -23,21 +23,23 @@ func stagedText(path string) (base, head []string) {
 		return strings.Split(strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n"), "\n")
 	}
 
-	staged, err := git.FileAt("", path)
-	if err != nil {
-		return nil, nil
-	}
+	var (
+		texts [2]string
+		errs  [2]error
+	)
 
-	committed, err := git.FileAt("HEAD", path)
+	git.Each(2, func(i int) { texts[i], errs[i] = git.FileAt([]string{"", "HEAD"}[i], path) })
 
 	switch {
-	case err != nil:
-		return lines(staged), []string{}
-	case committed != staged:
-		return lines(staged), lines(committed)
+	case errs[0] != nil:
+		return nil, nil
+	case errs[1] != nil:
+		return lines(texts[0]), []string{}
+	case texts[1] != texts[0]:
+		return lines(texts[0]), lines(texts[1])
 	}
 
-	return lines(staged), nil
+	return lines(texts[0]), nil
 }
 
 // gutterKey is the text a file's marks were worked out for: its buffer, its

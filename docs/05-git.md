@@ -71,19 +71,20 @@ the status and every index (`IndexStamp`) as the last one did doubles the
 wait before the next, up to 16 s (`gitWait`); a key, a click, a paste,
 output of a session in the workspace, or an index that moved (a stat per
 repository each tick: a stage or commit in a shell elsewhere) brings it back
-to every tick (`gitAwake`). `Discover` runs at most every 30 s, and a root's git dir is
-asked once. An open file or diff reads again only when a refresh found a
+to every tick (`gitAwake`). `Discover` runs at most every 30 s. An open file or diff reads again only when a refresh found a
 change (`gitGen`) or its file's time or size moved (`readStamp`):
 
 ```text
  refreshGit (skipped while the last one runs; the tick's tickGit also
-             waits 10x what the last one took)
+             waits 10x what the last one took; a start begins the first
+             one, gitAhead, while the daemon lists the workspaces)
    Discover(workspace) ─▶ repository roots
-   per root, Stat:
+   per root, a few at once (Each), Stat:
      git status --porcelain -z --branch --renames --untracked-files=all
                 --ignored=matching
        └─ parseStatus ─▶ Branch, Upstream, Ahead, Behind, entries, Ignored
-     git rev-parse --git-dir ─▶ operationIn ─▶ Op, MergeMsg
+     git remote -v, only where .git/config names none (namesRemote) ─▶ NoRemote
+     gitDir, read from .git ─▶ operationIn ─▶ Op, MergeMsg
    Decorations: entries + Ignored ─▶ letters in Files
    gitMsg ─▶ Model.Update
 ```
@@ -95,6 +96,9 @@ change (`gitGen`) or its file's time or size moved (`readStamp`):
   VS Code), and a status that takes 0.5 s is read
   every 5 s, not every 2. 50 000 files with a 120 000-file `node_modules`
   took git 0.78 of a core idle, now 0.09.
+- What a refresh costs is that status: pando's own part of it is under a
+  millisecond, and a walk of its own to tell that nothing changed costs as
+  much as git's, a stat per file either way.
 
 - Entries fall into `Staged` (X), `Changes` (Y; `??` as `U`, which the view
   splits off as Untracked) and `Conflicts` (`UU AA DD AU UA DU UD`, letter `!`,
@@ -192,5 +196,5 @@ leading dashes go, so "fix the login?" makes `fix-the-login-`.
 - `Sync`: `pull --rebase --autostash`, then `push`.
 - `Publish`: `push -u REMOTE refs/heads/BRANCH`, the branch shown when `S` was
   pressed; right after a commit, `HEAD`. Commit & Push syncs, and publishes
-  instead while the branch has no upstream. `Stat` asks for the remotes only
-  then (`NoRemote`): without any there is nothing to press.
+  instead while the branch has no upstream. Without any
+  remote (`NoRemote`) there is nothing to press.

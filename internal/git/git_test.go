@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -68,63 +69,63 @@ func TestParseStatus(t *testing.T) {
 }
 
 // repo makes an empty repository with an identity, or fails the test.
-func repo(t *testing.T) string {
-	t.Helper()
+func repo(tb testing.TB) string {
+	tb.Helper()
 
-	dir := t.TempDir()
+	dir := tb.TempDir()
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}} {
-		mustGit(t, dir, args...)
+		mustGit(tb, dir, args...)
 	}
 
 	return dir
 }
 
 // mustMkdir creates a directory tree, or fails the test where it went wrong.
-func mustMkdir(t *testing.T, dir string) {
-	t.Helper()
+func mustMkdir(tb testing.TB, dir string) {
+	tb.Helper()
 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatalf("mkdir %s: %v", dir, err)
+		tb.Fatalf("mkdir %s: %v", dir, err)
 	}
 }
 
 // mustWrite writes a file and the directories above it, or fails the test.
-func mustWrite(t *testing.T, path, content string) {
-	t.Helper()
-	mustMkdir(t, filepath.Dir(path))
+func mustWrite(tb testing.TB, path, content string) {
+	tb.Helper()
+	mustMkdir(tb, filepath.Dir(path))
 
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
+		tb.Fatalf("write %s: %v", path, err)
 	}
 }
 
 // mustRead reads a file back, or fails the test; tests assert on the content.
-func mustRead(t *testing.T, path string) string {
-	t.Helper()
+func mustRead(tb testing.TB, path string) string {
+	tb.Helper()
 
 	b, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+		tb.Fatalf("read %s: %v", path, err)
 	}
 
 	return string(b)
 }
 
 // mustGit runs a git command in root, or fails the test naming the command.
-func mustGit(t *testing.T, root string, args ...string) {
-	t.Helper()
+func mustGit(tb testing.TB, root string, args ...string) {
+	tb.Helper()
 
 	if _, err := Run(root, args...); err != nil {
-		t.Fatalf("git %s: %v", strings.Join(args, " "), err)
+		tb.Fatalf("git %s: %v", strings.Join(args, " "), err)
 	}
 }
 
 // must fails the test naming op when a call it is not testing returns an error.
-func must(t *testing.T, op string, err error) {
-	t.Helper()
+func must(tb testing.TB, op string, err error) {
+	tb.Helper()
 
 	if err != nil {
-		t.Fatalf("%s: %v", op, err)
+		tb.Fatalf("%s: %v", op, err)
 	}
 }
 
@@ -1544,6 +1545,86 @@ func TestUncommittedOddFiles(t *testing.T) {
 
 	if _, err := EntryPatch(root, ps[3].Entry, true); err == nil {
 		t.Fatal("a file and a symlink are two changes")
+	}
+}
+
+// TestStatusEqual: a field Equal forgot would keep a change off the screen.
+func TestStatusEqual(t *testing.T) {
+	full := Status{
+		Branch: "main", Upstream: "origin/main", NoRemote: true, Ahead: 1, Behind: 2, Op: "merge", MergeMsg: "x",
+		Staged: []Entry{{Path: "a"}}, Changes: []Entry{{Path: "b"}}, Conflicts: []Entry{{Path: "c"}}, Ignored: []string{"d"},
+	}
+
+	if same := full; !full.Equal(same) {
+		t.Fatal("not equal to itself")
+	}
+
+	for i := range reflect.TypeFor[Status]().NumField() {
+		other := full
+		reflect.ValueOf(&other).Elem().Field(i).SetZero()
+
+		if full.Equal(other) {
+			t.Errorf("a changed %s reads as the same status", reflect.TypeFor[Status]().Field(i).Name)
+		}
+	}
+}
+
+// TestNamesRemote: only a remote with a URL in the repository's own file
+// spares asking git, from a linked worktree too.
+func TestNamesRemote(t *testing.T) {
+	root := repo(t)
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "first")
+
+	linked := filepath.Join(t.TempDir(), "linked")
+	mustGit(t, root, "worktree", "add", "-q", linked)
+
+	for _, c := range []struct {
+		config string
+		want   bool
+	}{
+		{"[remote \"x\"]\n\tfetch = +refs/heads/*:refs/remotes/x/*\n", false},
+		{"[remote \"x\"]\n\turl =\n", false},
+		{"[url \"a\"]\n\turl = b\n[branch \"main\"]\n\tremote = x\n", false},
+		{"[remote \"x\"]\n\tfetch = a\n\turl = /somewhere\n", true},
+	} {
+		mustWrite(t, filepath.Join(root, ".git", "config"), "[core]\n\tbare = false\n"+c.config)
+
+		if got := [2]bool{namesRemote(root), namesRemote(linked)}; got != [2]bool{c.want, c.want} {
+			t.Errorf("%q: %v, want %v", c.config, got, c.want)
+		}
+
+		if c.want {
+			continue
+		}
+
+		if st, err := Stat(linked); err != nil || !st.NoRemote {
+			t.Errorf("%q: %+v, %v", c.config, st, err)
+		}
+	}
+}
+
+// TestHasHeadPacked: a branch git packed has no file of its own and still
+// has a commit.
+func TestHasHeadPacked(t *testing.T) {
+	root := repo(t)
+	if hasHead(root) {
+		t.Fatal("an unborn branch has no commit")
+	}
+
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "first")
+
+	loose := hasHead(root)
+
+	mustGit(t, root, "pack-refs", "--all", "--prune")
+
+	if !loose || !hasHead(root) {
+		t.Fatal("the branch has a commit, its file or not")
+	}
+
+	mustGit(t, root, "checkout", "-q", "--orphan", "mai")
+
+	if hasHead(root) {
+		t.Fatal("a branch another's name begins with has no commit")
 	}
 }
 
