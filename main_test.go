@@ -215,6 +215,44 @@ func TestE2E(t *testing.T) {
 // TestInstance takes a leading --instance off the arguments into the
 // environment the daemon and its sessions inherit, over the runtime directory
 // a session's commands inherit, and refuses a name that is no path segment.
+// A session that takes seconds to end must not leave the next pando without a
+// daemon: stop waits for it.
+func TestStopThenStart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+
+	run, tmp := t.TempDir(), t.TempDir()
+	repo := filepath.Join(tmp, "repo")
+	mustWrite(t, filepath.Join(repo, "README.md"), "# stop\n")
+	mustGit(t, repo, "init", "-q", "-b", "main")
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pando := func(args ...string) {
+		t.Helper()
+
+		cmd := exec.Command(exe, args...)
+		cmd.Dir, cmd.Env = repo, []string{
+			"PANDO_TEST_MAIN=1", "PANDO_RUNTIME_DIR=" + run, "PANDO_CONFIG_DIR=" + filepath.Join(tmp, "cfg"),
+			"PANDO_DATA_DIR=" + filepath.Join(tmp, "data"), "SHELL=/bin/sh", "HOME=" + tmp, "PATH=" + os.Getenv("PATH"),
+		}
+
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("pando %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+
+	pando("project", "add", repo)
+	pando("session", "new", "--ws", repo, "--", "sh", "-c", "trap '' HUP; while :; do sleep 1; done")
+	pando("stop")
+	pando("project", "ls")
+	pando("stop")
+}
+
 func TestInstance(t *testing.T) {
 	for _, tc := range []struct {
 		args, rest []string

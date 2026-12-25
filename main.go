@@ -188,7 +188,7 @@ func run(args []string) error {
 		return printJSON(rest[0], params)
 
 	case "stop":
-		return proto.Call("shutdown", nil, nil)
+		return stop()
 	case "update":
 		return selfUpdate()
 	case "open":
@@ -669,7 +669,7 @@ func waitFor(id, until, match string, timeout int) (proto.Session, error) {
 
 func session(rest []string) error {
 	fs := flag.NewFlagSet("session", flag.ContinueOnError)
-	agent := fs.String("agent", "", "agent preset (claude, codex, gemini, opencode, shell)")
+	agent := fs.String("agent", "", "agent preset (claude, codex, gemini, agy, grok, opencode, shell)")
 	ws := fs.String("ws", ".", "workspace directory")
 	name := fs.String("name", "", "name the session answers to")
 	parent := fs.String("parent", "", "the session a --agent terminal shell is killed with")
@@ -833,6 +833,34 @@ func session(rest []string) error {
 	return errors.New("session new | ls | get | kill | sleep | wake | switch | rename | flag | unflag | profile | host | move | send | keys | wait | read")
 }
 
+// stop shuts the daemon down and returns once it has let go of its lock, after
+// its sessions: a pando started before that gets no daemon.
+func stop() error {
+	if err := proto.Call("shutdown", nil, nil); err != nil {
+		return err
+	}
+
+	lock, err := os.OpenFile(lockPath(), os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = lock.Close() }()
+
+	for range 300 {
+		if lockFile(lock) == nil {
+			return nil
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	return errors.New("the daemon is still ending its sessions")
+}
+
+// lockPath is the file a daemon holds locked while it runs.
+func lockPath() string { return filepath.Join(proto.Dir(), "pando.lock") }
+
 func serve() error {
 	dir := proto.Dir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -845,7 +873,7 @@ func serve() error {
 		return err
 	}
 
-	lock, err := os.OpenFile(filepath.Join(dir, "pando.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(lockPath(), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
