@@ -51,7 +51,8 @@ func dropCaches(m *Model) []func() {
 	back = append(back, func() { m.noteRaw, m.noteList = noteRaw, noteList })
 
 	for md := m.modal; md != nil; md = md.under {
-		back = append(back, dropped(&md.drawn), dropped(&md.rowsDrawn), dropped(&md.roles), dropped(&md.icons), dropped(&md.wOf), dropped(&md.itemsW))
+		back = append(back, dropped(&md.drawn), dropped(&md.edges), dropped(&md.entry), dropped(&md.rowsDrawn), dropped(&md.body),
+			dropped(&md.roles), dropped(&md.icons), dropped(&md.measured))
 	}
 
 	back = append(back, dropPreview(&m.pv)...)

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -144,7 +145,7 @@ func (md *modal) openBeside(m *Model, i int, items []item) {
 
 	x, y, w, _, _ := md.rect(m)
 	m.modal = newMenu("", x+w, y+i-md.l.top, items...)
-	m.modal.under = md
+	m.modal.under, m.modal.first = md, cmp.Or(md.first, md)
 }
 
 // overUnder is the mouse off md, a menu another one opened: over a row of
@@ -160,7 +161,7 @@ func (md *modal) overUnder(m *Model, msg tea.MouseMsg) tea.Cmd {
 			m.modal = nil
 		}
 
-	case i >= 0 && i != u.l.sel && u.disp[i].run != nil:
+	case i >= 0 && i != u.l.sel && u.row(i).run != nil:
 		m.modal = u
 		return u.mouse(m, msg)
 	}
@@ -177,8 +178,14 @@ func (m *Model) openBar(i int) {
 		x += len(b.title) + 3
 	}
 
-	m.modal = newMenu("", x, 0, menus[i].items(m)...)
-	m.modal.bar = i + 1
+	md := newMenu("", x, 0, menus[i].items(m)...)
+	md.bar = i + 1
+
+	if old := m.modal; old != nil && old.bar > 0 { // on along the row
+		md.first = cmp.Or(old.first, old)
+	}
+
+	m.modal = md
 }
 
 // barRow draws the menu row, the open menu's title lit.

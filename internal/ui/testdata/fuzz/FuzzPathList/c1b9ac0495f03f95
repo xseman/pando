@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\xf10\xa90\xc70\xf700\xa30000000\xd2")
+string("000\x8000")
+int(-138)

@@ -129,8 +129,38 @@ type pageList struct {
 	follow bool      // a key moved sel: the next draw scrolls to it
 	hits   []pageHit // what a click on the body as last drawn does
 
+	drawn []pgDrawn // the rows drawn last, by their place in the body
+
 	above   int  // the rows of the body over the list, the page's own
 	covered bool // a box over the page has the mouse: no row lights under it
+}
+
+// pgDrawn is a row of a page as it was drawn, with all it was drawn from.
+type pgDrawn struct {
+	left, right []seg
+	ruled, held bool
+	w, cw       int
+	bg          ink
+	look        int // lookGen
+	line        string
+}
+
+// of is r, w cells wide on bg, what it says in its first cw; the row d
+// holds when that says the same.
+func (d *pgDrawn) of(r pgRow, w, cw int, bg ink) string {
+	if d.line != "" && d.w == w && d.cw == cw && d.bg == bg && d.look == lookGen && d.ruled == r.ruled && d.held == r.held &&
+		slices.Equal(d.left, r.left) && slices.Equal(d.right, r.right) {
+		return d.line
+	}
+
+	line := markedRow(r.ruled, w, bg, r.left, slices.Concat(r.right, []seg{sg(blank(w-cw), plain)})...)
+	if r.held {
+		line = fadedRow(line, w)
+	}
+
+	*d = pgDrawn{r.left, r.right, r.ruled, r.held, w, cw, bg, lookGen, line}
+
+	return line
 }
 
 // keys are the keys of the rows the keyboard stops at, in order.
@@ -220,6 +250,10 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 		over = -1
 	}
 
+	if len(l.drawn) != h {
+		l.drawn = make([]pgDrawn, max(h, 0))
+	}
+
 	out := make([]string, 0, h)
 	l.hits = l.hits[:0]
 
@@ -239,14 +273,7 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 			m.tip = r.tip
 		}
 
-		right := slices.Concat(r.right, []seg{sg(blank(w-cw), plain)})
-		line := markedRow(r.ruled, w, bg, r.left, right...)
-
-		if r.held {
-			line = fadedRow(line, w)
-		}
-
-		out = append(out, line)
+		out = append(out, l.drawn[y].of(r, w, cw, bg))
 
 		if r.key != "" {
 			l.hits = append(l.hits, pageHit{y: y, x0: 0, x1: w, key: r.key})

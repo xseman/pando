@@ -59,10 +59,9 @@ const (
 type quickOpenState struct {
 	md         *modal
 	ws         string
-	files      []item // the recent ones first
-	listed     bool   // the files were listed for this one, not only kept from the last
-	recent     int
-	grouped    string          // what the files' groups are set for: "all", "browse" or "query"
+	files      *pathList
+	listing    []string        // the files as listed, which files has with the recent ones first
+	listed     bool            // they were listed for this one, not only kept from the last
 	changed    []item          // what git status lists, the recent files left out: All's while browsing
 	waiting    []item          // the sessions waiting on you, All's while browsing
 	opened     []item          // the sessions shown last, those waiting on you aside: All's while browsing
@@ -149,7 +148,6 @@ func (q *quickOpenState) setFiles(m *Model, listed []string) {
 	}
 
 	recent = recent[:min(len(recent), 5)]
-	files := slices.Concat(recent, slices.DeleteFunc(slices.Clone(listed), func(f string) bool { return slices.Contains(recent, f) }))
 
 	// Every file row runs the one func, which opens the row chosen: no
 	// closure and no joined path for each of a worktree's files.
@@ -161,15 +159,15 @@ func (q *quickOpenState) setFiles(m *Model, listed []string) {
 
 		return m.enterPreview(m.openLine(p, line, col))
 	}
-	open := func(f string) item { return item{label: f, file: f, run: openChosen} }
 
-	// All's commands, sessions and lines go after the files in the room
-	// left: the files are not copied for each key.
-	q.recent, q.grouped = len(recent), ""
+	// Listed again as they were, the usual case, they keep what was matched.
+	if l := q.files; l == nil || !slices.Equal(recent, l.paths[:l.recent]) || !slices.Equal(listed, q.listing) {
+		files := listed
+		if len(recent) > 0 {
+			files = slices.Concat(recent, slices.DeleteFunc(slices.Clone(listed), func(f string) bool { return slices.Contains(recent, f) }))
+		}
 
-	q.files = make([]item, len(files), len(files)+len(q.actions)+quickTextAll+2+quickSessionsRoom)
-	for i, f := range files {
-		q.files[i] = open(f)
+		q.files, q.listing = &pathList{paths: files, recent: len(recent), run: openChosen}, listed
 	}
 
 	q.changed = nil
@@ -184,9 +182,7 @@ func (q *quickOpenState) setFiles(m *Model, listed []string) {
 			continue // a deleted file has nothing to open
 		}
 
-		it := open(e.Path)
-		it.hint = string(e.Letter)
-		q.changed = append(q.changed, it)
+		q.changed = append(q.changed, item{label: e.Path, file: e.Path, hint: string(e.Letter), run: openChosen})
 	}
 }
 
@@ -204,7 +200,7 @@ func (q *quickOpenState) onFiles(m *Model, files []string) {
 	q.fill(m)
 	md.refilter()
 
-	if sel >= 0 && sel < len(md.disp) && md.disp[sel].run != nil {
+	if sel >= 0 && sel < md.size() && md.row(sel).run != nil {
 		md.l.sel, md.l.top = sel, top
 	}
 }
@@ -369,7 +365,7 @@ func (q *quickOpenState) onText(m *Model, msg searchMsg) tea.Cmd {
 		q.fill(m)
 		md.refilter()
 
-		if sel >= 0 && sel < len(md.disp) && md.disp[sel].run != nil {
+		if sel >= 0 && sel < md.size() && md.row(sel).run != nil {
 			md.l.sel, md.l.top = sel, top
 		}
 	}
@@ -393,7 +389,7 @@ func (q *quickOpenState) stop() {
 // fill lists the tab's items for the query.
 func (q *quickOpenState) fill(m *Model) {
 	md, browsing := q.md, q.md.input.Value() == ""
-	md.note = ""
+	md.note, md.files = "", nil
 
 	if it, ok := pathItem(md.input.Value()); ok && (md.tab == qoAll || md.tab == qoFiles) {
 		md.items = []item{it}
@@ -407,17 +403,17 @@ func (q *quickOpenState) fill(m *Model) {
 			break
 		}
 
-		q.group("all")
-
 		text := q.textItems(m, quickTextAll)
-		md.items = q.files // the rest goes into the room it was made with
-		md.items = append(md.items, q.actionsFor(md.input.Value())...)
-		md.items = append(md.items, q.allSessions(m)...)
-		md.items = append(md.items, text...)
+		md.files, q.files.groups = q.files, [2]string{"Files", "Files"}
+		md.items = slices.Concat(q.actionsFor(md.input.Value()), q.allSessions(m), text)
 
-	case qoFiles:
-		q.group(ifElse(browsing, "browse", "query"))
-		md.items = q.files
+	case qoFiles: // the recent ones under their own heading while browsing
+		md.files, q.files.groups = q.files, [2]string{}
+		if browsing && q.files.recent > 0 {
+			q.files.groups = [2]string{recentGroup, "Files"}
+		}
+
+		md.items = nil
 
 	case qoSessions:
 		md.items = m.sessionTree(q, q.md.input.Value())
@@ -468,34 +464,13 @@ func (q *quickOpenState) actionsFor(v string) []item {
 	return out
 }
 
-// group files the files for how a tab lists them: "all" under All's one
-// heading, "browse" in Files with the recent ones under their own, "query"
-// in Files under none. They are set in place, once for each change.
-func (q *quickOpenState) group(how string) {
-	if q.grouped == how {
-		return
-	}
-
-	q.grouped = how
-	for i := range q.files {
-		switch {
-		case how == "all":
-			q.files[i].group = "Files"
-		case how == "browse" && q.recent > 0:
-			q.files[i].group = ifElse(i < q.recent, recentGroup, "Files")
-		default:
-			q.files[i].group = ""
-		}
-	}
-}
-
 // browseAll is All with no query: the recent files, what git status lists,
 // the sessions waiting on you, those shown last, and the first
 // quickFilesAll of the other files with a row that goes to Files for the
 // rest.
 func (q *quickOpenState) browseAll() []item {
-	rest := q.files[q.recent:]
-	one := q.recent == 0 && len(q.changed) == 0 && len(q.waiting) == 0 && len(q.opened) == 0 // nothing to set apart: no headings
+	recent, rest := q.files.recent, len(q.files.paths)-q.files.recent
+	one := recent == 0 && len(q.changed) == 0 && len(q.waiting) == 0 && len(q.opened) == 0 // nothing to set apart: no headings
 
 	var out []item
 
@@ -506,14 +481,23 @@ func (q *quickOpenState) browseAll() []item {
 		}
 	}
 
-	add(q.files[:q.recent], recentGroup)
+	files := func(from, n int) []item {
+		out := make([]item, n)
+		for i := range out {
+			out[i] = q.files.item(from + i)
+		}
+
+		return out
+	}
+
+	add(files(0, recent), recentGroup)
 	add(q.changed, "Changed")
 	add(q.waiting, "Waiting on you")
 	add(q.opened, "Recent sessions")
-	add(rest[:min(len(rest), quickFilesAll)], "Files")
+	add(files(recent, min(rest, quickFilesAll)), "Files")
 
-	if len(rest) > quickFilesAll {
-		add([]item{q.md.more("Files", len(rest)-quickFilesAll)}, "Files")
+	if rest > quickFilesAll {
+		add([]item{q.md.more("Files", rest-quickFilesAll)}, "Files")
 	}
 
 	return out
@@ -530,13 +514,17 @@ func (q *quickOpenState) textItems(m *Model, n int) []item {
 			return nil
 		}
 
-		rows := q.lines(m)
-		out := append(note("Text", q.status()), rows[:min(n, len(rows))]...)
+		out := append(note("Text", q.status()), q.lines(m, n)...)
 
-		if len(rows) > n {
-			more := q.md.more("Text", len(rows)-n)
+		found := 0
+		for _, f := range q.text {
+			found += len(f.lines)
+		}
+
+		if found > n {
+			more := q.md.more("Text", found-n)
 			if q.truncated { // more than the search counted
-				more.label = fmt.Sprintf("+ %d+ more", len(rows)-n)
+				more.label = fmt.Sprintf("+ %d+ more", found-n)
 			}
 
 			more.always = true
@@ -594,7 +582,8 @@ func (q *quickOpenState) byFile(m *Model) []item {
 		out = append(out, item{label: f.path, file: f.path, hint: strconv.Itoa(f.count), always: true, run: q.openAt(f.path, f.lines[0])})
 
 		for _, ln := range f.lines {
-			num := fmt.Sprintf("  %*d  ", digits, ln.line)
+			line := strconv.Itoa(ln.line)
+			num := "  " + blank(digits-len(line)) + line + "  "
 			out = append(out, item{label: num + excerpt(ln, w-len(num)-4), always: true, run: q.openAt(f.path, ln), words: true, dimTo: uint8(len(num))}) //nolint:gosec // a line number's digits and four blanks
 		}
 	}
@@ -604,9 +593,8 @@ func (q *quickOpenState) byFile(m *Model) []item {
 
 // openAt opens the file at path with ln's match selected.
 func (q *quickOpenState) openAt(path string, ln searchLine) func(m *Model) tea.Cmd {
-	p := filepath.Join(q.ws, path)
-
 	return func(m *Model) tea.Cmd {
+		p := filepath.Join(q.ws, path)
 		m.ex.reveal(m, p)
 
 		col, n := ln.span()
@@ -637,13 +625,17 @@ func (q *quickOpenState) status() string {
 
 // lines are a row for each line found, its path and number on the right;
 // ⏎ opens it with the match selected.
-func (q *quickOpenState) lines(m *Model) []item {
+func (q *quickOpenState) lines(m *Model, n int) []item {
 	_, _, w, _, _ := q.md.rect(m)
 
 	var out []item
 
 	for _, f := range q.text {
 		for _, ln := range f.lines {
+			if len(out) == n {
+				return out
+			}
+
 			hint := fmt.Sprintf("%s:%d", f.path, ln.line)
 			if over := ansi.StringWidth(hint) - (w-2)/2; over > 0 { // a long path keeps its end: the name and the line
 				hint = ansi.TruncateLeft(hint, over+1, "…")
@@ -665,7 +657,7 @@ func excerpt(ln searchLine, room int) string {
 
 	if len(ln.ranges) > 0 {
 		a, b := ln.ranges[0][0], ln.ranges[0][1]
-		if from = min(from, a); ansi.StringWidth(t[from:b]) > room-1 {
+		if from = min(from, a); strWidth(t[from:b]) > room-1 {
 			// A little before the match, earlier where the line ends before
 			// the room does, later where the room is too short for the match.
 			from = max(min(a-14, len(t)-room+1), min(b-room+2, a), from)

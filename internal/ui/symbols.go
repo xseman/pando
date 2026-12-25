@@ -95,7 +95,7 @@ func (m *Model) openSymbols(msg symbolsMsg) tea.Cmd {
 	md.input.SetValue(query)
 	md.input.CursorEnd()
 	md.refilter()
-	md.move = func(m *Model) { md.disp[md.l.sel].run(m) }
+	md.move = func(m *Model) { md.row(md.l.sel).run(m) }
 	md.cancel = func(m *Model) {
 		if mine(m) {
 			m.pv.comeBack(cur, top, left, anchor)
@@ -208,7 +208,7 @@ func (m *Model) gotoLineQuery(query string) tea.Cmd {
 	md.input.SetValue(query)
 	md.input.CursorEnd()
 	md.refilter()
-	md.move = func(m *Model) { md.disp[md.l.sel].run(m) }
+	md.move = func(m *Model) { md.row(md.l.sel).run(m) }
 	md.cancel = back
 	md.change = func(m *Model, v string) tea.Cmd {
 		if strings.HasPrefix(v, ":") {

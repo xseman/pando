@@ -284,7 +284,7 @@ func TestSettingsHover(t *testing.T) {
 	tabs, _ := m.set.tabs(m.mainW())
 	want := (&panelBar{}).segs(&tabs[2], true, false)
 
-	if head := m.set.head(m, m.mainW()); !strings.Contains(head, want[1].st.Render("Git")) || !strings.Contains(head, dim.Render("Usage")) {
+	if head := m.set.head(m, m.mainW())[0]; !strings.Contains(head, want[1].st.Render("Git")) || !strings.Contains(head, dim.Render("Usage")) {
 		t.Fatalf("the section under the mouse: %q", head)
 	}
 

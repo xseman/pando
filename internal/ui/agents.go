@@ -238,7 +238,14 @@ var accents = strings.NewReplacer("á", "a", "ä", "a", "č", "c", "ď", "d", "�
 	"ó", "o", "ô", "o", "ö", "o", "ŕ", "r", "ř", "r", "š", "s", "ť", "t", "ú", "u", "ů", "u", "ü", "u", "ý", "y", "ž", "z")
 
 // unaccented is s lowercased, its accents dropped, as hits compares it.
-func unaccented(s string) string { return accents.Replace(strings.ToLower(s)) }
+func unaccented(s string) string {
+	s = strings.ToLower(s)
+	if isASCII(s) {
+		return s
+	}
+
+	return accents.Replace(s)
+}
 
 // firstHit selects the first row the filter finds, a session before a
 // heading that holds one: what ⏎ opens (openHit).

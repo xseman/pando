@@ -248,7 +248,7 @@ func TestModalBoxKept(t *testing.T) {
 
 		kept := m.View().Content
 
-		m.modal.drawn, m.modal.rowsDrawn, m.base = drawnBox{}, memo[boxRowKey, string]{}, nil
+		m.modal.drawn, m.modal.edges, m.modal.entry, m.modal.rowsDrawn, m.base = drawnBox{}, boxEdges{}, boxEntry{}, boxRows{}, nil
 		if fresh := m.View().Content; fresh != kept {
 			t.Fatalf("after %s the kept box or frame differs from a fresh one:\n%s\n%s", s.name, ansi.Strip(kept), ansi.Strip(fresh))
 		}
