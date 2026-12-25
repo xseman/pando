@@ -2310,8 +2310,10 @@ func (p *preview) selRanges(sel [2]pos) [][2]pos {
 	c := sel[1]
 
 	var rs [][2]pos
-	if a, b := wordRange(p.plain[c.line], c.col); a < b {
-		rs = append(rs, [2]pos{{c.line, a}, {c.line, b}})
+
+	l := p.plain[c.line]
+	if a, b := wordRange(l, c.col); a < b {
+		rs = append(rs, [2]pos{{c.line, charStart(l, a)}, {c.line, charEnd(l, b)}})
 	}
 
 	rs = append(rs, p.bracketRanges(sel)...)

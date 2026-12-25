@@ -1240,6 +1240,21 @@ func TestPreviewExpandSelection(t *testing.T) {
 	}
 }
 
+// A word that ends in a decomposed letter is taken whole, and the next step
+// goes on from it.
+func TestExpandSelectionAccents(t *testing.T) {
+	m := previewModel(t, "show", "x (foo cafe\u0301 bar) y")
+	m.pv.cur = pos{0, 8}
+
+	for _, want := range []string{"cafe\u0301", "foo cafe\u0301 bar", "(foo cafe\u0301 bar)"} {
+		press(m, "alt+shift+right")
+
+		if got := m.pv.selectedText(); got != want {
+			t.Fatalf("expanded to %q, want %q", got, want)
+		}
+	}
+}
+
 func TestPreviewCursorAndSelection(t *testing.T) {
 	m := previewModel(t, "show", "\x1b[32mhello world\x1b[m", "second line", "third")
 	press(m, "right", "shift+down", "shift+right")
