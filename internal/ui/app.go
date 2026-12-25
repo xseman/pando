@@ -2138,8 +2138,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
+// lineBreaks are the line ends a paste comes with: most terminals send a
+// line feed as \r, the clipboard may hold \r\n.
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+// paste puts a paste where the keyboard is: into a session with the bytes the
+// terminal sent, into pando's own text with its lines ended by \n.
 func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 	var cmd tea.Cmd
+
+	raw := msg.Content
+	msg.Content = lineBreaks.Replace(raw)
 
 	t, id := m.focusedTerm()
 
@@ -2188,11 +2197,11 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 	case m.focus == onMain && m.showsSession():
 		m.term.scroll, m.term.sized = 0, termSize{}
-		cmd = m.pasteTo(m.sess, msg.Content)
+		cmd = m.pasteTo(m.sess, raw)
 
 	case m.termFocused() && m.tv.id != "":
 		m.tv.scroll, m.tv.sized = 0, termSize{}
-		cmd = m.pasteTo(m.tv.id, msg.Content)
+		cmd = m.pasteTo(m.tv.id, raw)
 
 	case m.focus != onMain:
 		v, ok := m.side, m.focus == onSide

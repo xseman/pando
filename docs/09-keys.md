@@ -224,4 +224,5 @@ hides the replace box; `esc`, or `ctrl+f` in the query, closes.
   text; the release copies.
 - Copies go through `wl-copy`, `xclip`, `xsel` or `pbcopy`, plus OSC 52 (ssh;
   VTE ignores it); `ctrl+v` reads back. The terminal's own paste arrives as a
-  bracketed paste.
+  bracketed paste; its line ends, `\r` in most, become `\n` in pando's own
+  text, a session gets the bytes as they came (`lineBreaks`).

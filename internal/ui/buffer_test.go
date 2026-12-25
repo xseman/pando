@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/xseman/pando/internal/proto"
 )
 
 func TestBufferSplice(t *testing.T) {
@@ -861,6 +862,38 @@ func TestLineEndingsNotDoubled(t *testing.T) {
 
 	if got := mustRead(t, path); got != "Xa\r\nb\r\none\r\ntwo\r\n" {
 		t.Fatalf("pasted and saved %q", got)
+	}
+}
+
+// TestPasteLineBreaks pastes lines as a terminal sends them, ended by \r, and
+// as a Windows clipboard holds them: pando's own text gets \n for each, a
+// session the bytes as they came.
+func TestPasteLineBreaks(t *testing.T) {
+	const pasted = "a\rb\r\nc"
+
+	m, path := editorModel(t, "a.txt", "one\n")
+	m.Update(tea.PasteMsg{Content: pasted})
+	press(m, "ctrl+s")
+
+	if got := mustRead(t, path); got != "a\nb\ncone\n" {
+		t.Fatalf("saved %q", got)
+	}
+
+	m = gitModel(t)
+	press(m, "c")
+	m.Update(tea.PasteMsg{Content: pasted})
+
+	if got := m.scm.input.Value(); got != "a\nb\nc" {
+		t.Fatalf("the commit message is %q", got)
+	}
+
+	m.switchSession("s1")
+	m.focus = onMain
+	m.inputs = make(chan proto.InputParams, 8)
+	m.Update(tea.PasteMsg{Content: pasted})
+
+	if in := <-m.inputs; in.Paste != pasted {
+		t.Fatalf("the session got %q", in.Paste)
 	}
 }
 
