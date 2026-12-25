@@ -128,7 +128,7 @@ func (m *Model) openMenus() tea.Cmd {
 		all.x, all.y = 1, tabsAt+1
 	}
 
-	all.items = menuGroups(items, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"))
+	all.items = menuGroups(items, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"), named(m.viewItems(), "Quit"))
 	all.subs = len(items)
 	all.refilter()
 
@@ -234,8 +234,14 @@ func (m *Model) editorItems() []item {
 	return items
 }
 
+// barSession ends with Quit in the row on top; ≡ has it last in its own menu.
 func (m *Model) barSession() []item {
-	return menuGroups(m.ag.items(m), slices.Concat(m.updateItems(), named(m.viewItems(), "Quit")))
+	last := m.updateItems()
+	if m.barH > 0 {
+		last = slices.Concat(last, named(m.viewItems(), "Quit"))
+	}
+
+	return menuGroups(m.ag.items(m), last)
 }
 
 func (m *Model) barFile() []item {
@@ -314,8 +320,8 @@ func (m *Model) barView() []item {
 		[]item{
 			set(st.Wrap, "Word Wrap", "alt+z", "word_wrap", !st.Wrap),
 			set(split, "Diff Side by Side", "", "diff_view", ifElse(split, "inline", "split")),
-			set(row, "Menu Row", "", "menu", ifElse(row, "off", menuRow)),
 			set(button, "Menu Button", "", "menu", ifElse(button, "off", menuButton)),
+			set(row, "Menu Row", "", "menu", ifElse(row, "off", menuRow)),
 		},
 		rest[3:])
 }

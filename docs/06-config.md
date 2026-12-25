@@ -54,7 +54,7 @@ config.toml edited ───────────┘  └─ "state" event �
 | `color_theme`       | `vscode`    | `vscode` (by background), `vscode-dark`, `vscode-light`, `terminal` (ANSI)     |
 | `icons`             | `nerd`      | `nerd`, `ascii` (plain text; the default on Windows and over SSH without them) |
 | `hidden`            | `true`      | Files shows dotfiles                                                           |
-| `menu`              | `row`       | the menus: `row` on top (from 14 rows), `button` `≡` before the tabs, `off`    |
+| `menu`              | `button`    | the menus: `button` `≡` before the tabs, `row` on top (from 14 rows), `off`    |
 | `diff_view`         | `inline`    | `inline`, `split` (from 90 columns)                                            |
 | `shell`             | `""`        | command every terminal opens: [Shell](#shell)                                  |
 | `session_highlight` | `tint`      | waiting, done or failed session: `tint` (pulsing), `steady`, `off`             |

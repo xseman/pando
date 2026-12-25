@@ -55,7 +55,7 @@ func settingsTable() []setting {
 		},
 
 		{
-			section: "Appearance", group: "Layout", label: "Menu", opts: []string{menuRow, menuButton, "off"},
+			section: "Appearance", group: "Layout", label: "Menu", opts: []string{menuButton, menuRow, "off"},
 			get: func(m *Model) string { return cmp.Or(m.st.Settings.Menu, "off") },
 			set: func(m *Model, v string) tea.Cmd { return m.setSettings(map[string]any{"menu": v}) },
 		},

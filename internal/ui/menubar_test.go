@@ -52,10 +52,10 @@ func TestMenuRowTakesALine(t *testing.T) {
 	}
 }
 
-// A state from a daemon of before the setting keeps the row on.
-func TestMenuRowOldDaemon(t *testing.T) {
-	if proto.NewState().Settings.Menu != menuRow {
-		t.Fatal("off by default")
+// A state from a daemon of before the setting has the button.
+func TestMenuOldDaemon(t *testing.T) {
+	if menu := proto.NewState().Settings.Menu; menu != menuButton {
+		t.Fatalf("%q by default", menu)
 	}
 }
 
@@ -103,8 +103,13 @@ func TestMenuButton(t *testing.T) {
 	x, y := at(t, m, "≡")
 	click(m, x, y, tea.MouseLeft)
 
-	if l := labels(m); m.modal.subs != 6 || l[0] != "Session" || !slices.Contains(l, "Open Settings") {
+	l := labels(m)
+	if m.modal.subs != 6 || l[0] != "Session" || !slices.Contains(l, "Open Settings") || l[len(l)-1] != "Quit" {
 		t.Fatalf("a click on ≡: %q", l)
+	}
+
+	if slices.ContainsFunc(m.barSession(), func(it item) bool { return it.label == "Quit" }) {
+		t.Fatal("Quit in Session too")
 	}
 
 	x, y = at(t, m, "Edit  ")

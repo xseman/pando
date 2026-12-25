@@ -90,15 +90,15 @@ type Settings struct {
 	Files    bool `json:"files" toml:"files"`
 	Changes  bool `json:"changes" toml:"changes"`
 	Machines bool `json:"machines" toml:"machines"`
-	// Menu is where the TUI keeps its menus: "row" on its first row | "button",
-	// ≡ before the left panel's tabs | "off".
+	// Menu is where the TUI keeps its menus: "button", ≡ before the left
+	// panel's tabs | "row", on its first row | "off".
 	Menu string `json:"menu" toml:"menu"`
 }
 
 // NewState is the State to decode a state.get into: a daemon from before a
 // module or the menus had a setting leaves it out, and they stay on.
 func NewState() State {
-	return State{Settings: Settings{Files: true, Changes: true, Machines: true, Menu: "row"}}
+	return State{Settings: Settings{Files: true, Changes: true, Machines: true, Menu: "button"}}
 }
 
 // State is everything a client sees, the reply to state.get: the settings

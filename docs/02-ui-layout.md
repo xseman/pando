@@ -52,9 +52,9 @@ tick (2 s) ─▶ refreshGit, reloadIfLive, saveDrafts, saveEditors, …
   line off `m.h`, so everything else counts from under it. `underBar` moves the
   mouse up by it, where the row is -1, and `View` puts it on top. Its menus are
   `pick`ed from the palette's commands by label, one not on offer greyed out in
-  its place; `modal.bar` marks the open one. As a `button` they are behind `≡`
-  (`menuTab`), in one menu whose rows open theirs beside it: `modal.under` is
-  that menu, drawn first.
+  its place; `modal.bar` marks the open one. As a `button`, the default, they are
+  behind `≡` (`menuTab`), in one menu whose rows open theirs beside it:
+  `modal.under` is that menu, drawn first.
 - `Model.focus` says where the keyboard is: `onSide`, `onMain` or `onPanel`.
   `ctrl+]` goes left panel → editor groups → terminal → right panel
   (`cycleFocus`).
