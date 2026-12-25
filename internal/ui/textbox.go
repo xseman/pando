@@ -52,6 +52,20 @@ func (b *textBox) SetValue(s string) {
 	b.Model.SetValue(s)
 }
 
+// SetWidth is the input's own, with the caret in view: the input scrolls to it
+// only as it moves, by the width it had then.
+func (b *textBox) SetWidth(w int) {
+	if w == b.Width() {
+		return
+	}
+
+	at := b.Position()
+
+	b.Model.SetWidth(w)
+	b.CursorEnd()
+	b.SetCursor(at)
+}
+
 // Blur takes the keyboard from the input, and its selection with it.
 func (b *textBox) Blur() {
 	b.selected = false
