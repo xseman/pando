@@ -287,7 +287,7 @@ type (
 	sessionsMsg   []proto.Session
 	tickMsg       struct{}
 	blinkMsg      struct{}
-	spinMsg       struct{} // turns every working session's ⠋
+	spinMsg       struct{} // turns every working session's ⠴
 	flashMsg      struct {
 		text string
 		err  bool
@@ -3277,7 +3277,7 @@ func (m *Model) sashUnder(x, y int) sash {
 	f := m.panels()
 
 	switch c, r := f.main, f.right; {
-	case y < 0, y >= m.panelH():
+	case y < 0, y >= m.panelH(), m.overMark(x, y):
 		return sash{}
 	case c.x > 0 && (x == c.x-1 || x == c.x):
 		return sideSash

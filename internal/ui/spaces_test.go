@@ -54,7 +54,7 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	o := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == other })
 	heading := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[o])
 
-	if !strings.HasPrefix(heading, " "+filepath.Base(other)+" ") || !strings.HasSuffix(heading, " ⌂ dev ") {
+	if !strings.HasPrefix(heading, "  "+filepath.Base(other)+" ") || !strings.HasSuffix(heading, " ⌂ dev ") {
 		t.Fatalf("the heading carries its branch at its right end: %q", heading)
 	}
 
@@ -293,19 +293,19 @@ func TestSpacesFoldedCount(t *testing.T) {
 
 	m.ag.collapsed = map[string]bool{other: true}
 
-	if l := row(); !strings.HasPrefix(l, "▸"+name+" ") || !strings.HasSuffix(l, " ○ 2") {
+	if l := row(); !strings.HasPrefix(l, "▸ "+name+" ") || !strings.HasSuffix(l, " ○ 2") {
 		t.Fatalf("the folded heading counts its sessions: %q", l)
 	}
 
 	m.ag.collapsed[other] = false
 
-	if l := row(); !strings.HasPrefix(l, " "+name+" ") || !strings.HasSuffix(l, " ⌂ dev") {
+	if l := row(); !strings.HasPrefix(l, "  "+name+" ") || !strings.HasSuffix(l, " ⌂ dev") {
 		t.Fatalf("an open heading counts nothing and has no fold: %q", l)
 	}
 
 	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 5, Y: m.bodyTop(viewAgents) + i})
 
-	if l := row(); !strings.HasPrefix(l, "▾"+name+" ") {
+	if l := row(); !strings.HasPrefix(l, "▾ "+name+" ") {
 		t.Fatalf("the pointer on the row shows its fold: %q", l)
 	}
 }
@@ -342,7 +342,7 @@ func TestSpacesIdleAge(t *testing.T) {
 	showView(m, viewAgents)
 
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
-	for i, want := range map[int]string{1: "  input  ", 2: " 3h ", 3: " idle "} {
+	for i, want := range map[int]string{1: " 3h ", 2: "  input  ", 3: " idle "} {
 		if l := ansi.Strip(lines[i]); !strings.HasSuffix(l, want) {
 			t.Fatalf("row %d ends in %q: %q", i, want, l)
 		}
@@ -359,7 +359,7 @@ func TestSpacesNoSessions(t *testing.T) {
 	b1, b2 := addProject(t, m, "main"), addProject(t, m, "main")
 	showView(m, viewAgents)
 
-	if l := strings.TrimSpace(ansi.Strip(strings.Join(m.ag.lines(m, 40, m.bodyH(viewAgents)), "\n"))); !strings.HasSuffix(l, "\n 2 more projects") {
+	if l := strings.TrimSpace(ansi.Strip(strings.Join(m.ag.lines(m, 40, m.bodyH(viewAgents)), "\n"))); !strings.HasSuffix(l, "\n  2 more projects") {
 		t.Fatalf("they start folded:\n%s", l)
 	}
 
@@ -389,7 +389,7 @@ func TestSpacesNoSessions(t *testing.T) {
 	head := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agMore })
 	lines := m.ag.lines(m, 40, m.bodyH(viewAgents))
 
-	if l := strings.TrimRight(ansi.Strip(lines[head]), " "); l != " 2 more projects" {
+	if l := strings.TrimRight(ansi.Strip(lines[head]), " "); l != "  2 more projects" {
 		t.Fatalf("the caption counts its projects: %q", l)
 	}
 
@@ -408,7 +408,7 @@ func TestSpacesNoSessions(t *testing.T) {
 	m.ag.fold(b1, true)
 
 	rows = m.ag.rows(m)
-	if l := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[head+1]); strings.TrimRight(l, " ") != " "+filepath.Base(b1) || rows[head+2].project != b2 {
+	if l := ansi.Strip(m.ag.lines(m, 40, m.bodyH(viewAgents))[head+1]); strings.TrimRight(l, " ") != "  "+filepath.Base(b1) || rows[head+2].project != b2 {
 		t.Fatalf("folded too, a row in the project order, no chevron, no glyph, no branch: %q", l)
 	}
 
@@ -515,10 +515,10 @@ func TestSpacesSticky(t *testing.T) {
 	}
 }
 
-// TestSessionsTailUsedFirst lists the projects not on top under one caption,
-// the ones used last first, newest first, those with no session A–Z after
-// them, the caption counting them all; a switch into one takes it on top.
-func TestSessionsTailUsedFirst(t *testing.T) {
+// TestSessionsTail lists the projects not on top under one caption, A–Z
+// whenever each was used, the caption counting them all; a switch into one
+// takes it on top.
+func TestSessionsTail(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 
 	var ps []string
@@ -529,7 +529,7 @@ func TestSessionsTailUsedFirst(t *testing.T) {
 		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: fmt.Sprint("s", i), Workspace: p, Agent: "claude"}, Status: "asleep", Updated: time.Now().Add(time.Duration(i) * time.Minute)})
 	}
 
-	ps = append(ps, addProject(t, m, "main")) // no session: last
+	ps = append(ps, addProject(t, m, "main")) // no session
 	showView(m, viewAgents)
 	openMore(m)
 
@@ -545,7 +545,7 @@ func TestSessionsTailUsedFirst(t *testing.T) {
 		return slices.Compact(got) // the padding
 	}
 
-	want := []string{"6 more projects", ps[4], ps[3], ps[2], ps[1], ps[0], ps[5]}
+	want := append([]string{"6 more projects"}, ps...)
 	if got := shape(); !slices.Equal(got, want) {
 		t.Fatalf("tail %q want %q", got, want)
 	}
@@ -553,7 +553,7 @@ func TestSessionsTailUsedFirst(t *testing.T) {
 	rows, lines := m.ag.rows(m), m.ag.lines(m, 40, m.bodyH(viewAgents))
 	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agMore })
 
-	if l := strings.TrimRight(ansi.Strip(lines[i]), " "); l != " 6 more projects" {
+	if l := strings.TrimRight(ansi.Strip(lines[i]), " "); l != "  6 more projects" {
 		t.Fatalf("the caption counts its own: %q", l)
 	}
 
@@ -803,7 +803,7 @@ func TestSessionsFilter(t *testing.T) {
 	showView(m, viewAgents)
 	search("ssd")
 
-	if got := found(); !m.filters[viewAgents].on || !slices.Equal(got, []string{"ssd.stengl.sk", "pr", "map"}) {
+	if got := found(); !m.filters[viewAgents].on || !slices.Equal(got, []string{"ssd.stengl.sk", "map", "pr"}) {
 		t.Fatalf("/ then ssd finds its project and all it holds, nothing else: %q", got)
 	}
 
@@ -1183,101 +1183,52 @@ func TestSessionsCalm(t *testing.T) {
 	}
 }
 
-// TestSessionsOrderHeld holds the order while the pointer is over the list or
-// the keyboard in it: a session used stays where it is, a new one comes in,
-// one gone goes; both left, or a pin asked for, it settles.
-func TestSessionsOrderHeld(t *testing.T) {
+// TestSessionsProjectsHeld keeps a project that wakes under the caption while
+// the pointer moves over the list: it goes on top, in the user's order, once
+// the pointer left or lay still.
+func TestSessionsProjectsHeld(t *testing.T) {
 	m := calmModel(t)
-	first := func(n int) string {
-		var ids []string
+	other := addProject(t, m, "main")
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "o1", Workspace: other, Agent: "codex"}, Status: "asleep"})
 
-		for _, r := range m.ag.rows(m) {
-			if r.kind == agSession {
-				ids = append(ids, r.s.ID)
-			}
-		}
-
-		return strings.Join(ids[:n], " ")
+	wake := func(status string) {
+		next := slices.Clone(m.sessions)
+		next[len(next)-1].Status = status
+		m.Update(sessionsMsg(next))
 	}
+	over := tea.MouseMotionMsg{X: m.sideRect().x + 5, Y: m.bodyTop(viewAgents) + 3}
+	away := tea.MouseMotionMsg{X: 60, Y: 5}
 
-	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 5, Y: m.bodyTop(viewAgents) + 3})
-	m.Update(used(m, "s02"))
+	m.Update(over)
+	wake("running")
 
-	if got := first(3); got != "s00 s01 s02" {
-		t.Fatalf("under the pointer a session used moves: %s", got)
-	}
-
-	next := slices.DeleteFunc(used(m, "s02"), func(s proto.Session) bool { return s.ID == "s00" })
-	next = append(next, proto.Session{SessionSpec: proto.SessionSpec{ID: "new", Workspace: m.ws, Agent: "codex"}, Status: "running", Updated: time.Now()})
-	m.Update(next)
-
-	if got := first(3); got != "new s01 s02" {
-		t.Fatalf("a new session comes in, one gone goes, the rest stays: %s", got)
-	}
-
-	m.side, m.focus = viewAgents, onSide
-	m.Update(tea.MouseMotionMsg{X: 60, Y: 5})
-
-	if got := first(3); got != "new s01 s02" {
-		t.Fatalf("the pointer left, the keyboard is still in it: %s", got)
-	}
-
-	m.focus = onMain
-	m.Update(tea.MouseMotionMsg{X: 61, Y: 5})
-
-	if got := first(3); got != "new s02 s01" {
-		t.Fatalf("both left, the order settles: %s", got)
-	}
-
-	m.side, m.focus = viewAgents, onSide
-	m.ag.l.sel = 0
-	m.Update(used(m, "s05"))
-	press(m, "p")
-
-	if got := first(3); got != "s05 new s02" {
-		t.Fatalf("a pin settles the order: %s", got)
-	}
-
-	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.s.ID == "new" })
-	m.Update(used(m, "s09"))
-	press(m, "x", "enter")
-	m.Update(sessionsMsg(slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool { return s.ID == "new" })))
-
-	if got := first(3); got != "s09 s05 s02" {
-		t.Fatalf("a kill settles the order once the session is gone: %s", got)
-	}
-}
-
-// A pointer left lying over the list does not keep what waits from the top.
-func TestSessionsOrderPointerAtRest(t *testing.T) {
-	m := calmModel(t)
-	m.Update(tea.MouseMotionMsg{X: m.sideRect().x + 5, Y: m.bodyTop(viewAgents) + 3})
-
-	waits := slices.Clone(m.sessions)
-	at := slices.IndexFunc(waits, func(s proto.Session) bool { return s.ID == "s05" })
-	waits[at].Status = "blocked"
-	top := func() string {
-		return m.ag.rows(m)[slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession })].s.ID
-	}
-
-	m.Update(sessionsMsg(waits))
-
-	if got := top(); got != "s00" {
-		t.Fatalf("%s goes on top under a pointer that just moved", got)
+	if m.ag.top(m, other) {
+		t.Fatal("it goes on top under a pointer that just moved")
 	}
 
 	m.mouseAt = m.mouseAt.Add(-pointerRest)
-	m.Update(sessionsMsg(waits))
+	wake("running")
 
-	if got := top(); got != "s05" {
-		t.Fatalf("%s is on top, not the session that waits", got)
+	if !m.ag.top(m, other) {
+		t.Fatal("a pointer left lying there keeps it down")
+	}
+
+	wake("asleep")
+	m.Update(over)
+	m.Update(away)
+	m.Update(over)
+	wake("running")
+	m.Update(away)
+
+	if !m.ag.top(m, other) {
+		t.Fatal("the pointer left and it is not on top")
 	}
 }
 
-// TestSessionsWaitingFirst lists what waits for the user first, on every
-// level and in alt+a's order, and puts it back in its own place after. A
-// project whose sessions run, finish and go idle never moves.
-func TestSessionsWaitingFirst(t *testing.T) {
+// TestSessionsNeverSort keeps every project, worktree and session in its place
+// whatever a session does: works, waits, stops at a limit, ends or is used. A
+// new one comes last.
+func TestSessionsNeverSort(t *testing.T) {
 	m := testModelSized(t, 100, 40)
 	m.sessions = nil
 	a := m.ws
@@ -1335,48 +1286,32 @@ func TestSessionsWaitingFirst(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 
-	own := []string{a, b, c, d}
+	own, tree := []string{a, b, c, d}, "a1 a2 a3 old o1 feat f1 sub x1"
+	still := func(what string) {
+		t.Helper()
 
-	for _, to := range []string{"running", "idle", "running"} {
-		status("d1", to)
-		set("d1", func(s *proto.Session) { s.Updated = time.Now() })
-
-		if got := projects(); !slices.Equal(got, own) {
-			t.Fatalf("%s moves a project: %q", to, got)
+		if got := projects(); !slices.Equal(got, own) || inA() != tree {
+			t.Fatalf("%s moves a row: %q, %s", what, got, inA())
 		}
 	}
 
-	set("b1", func(s *proto.Session) { s.Status, s.Flagged = "idle", true })
-	status("c1", "exited")
-	set("d1", func(s *proto.Session) { s.Status, s.HitLimit = "idle", &proto.HitLimit{} })
+	still("nothing")
 
-	if got := projects(); !slices.Equal(got, []string{d, c, b, a}) {
-		t.Fatalf("limit, exited, flag, then the rest: %q", got)
+	for _, id := range []string{"a3", "x1", "d1"} {
+		for _, to := range []string{"running", "blocked", "exited", "idle"} {
+			status(id, to)
+			set(id, func(s *proto.Session) { s.Updated = time.Now() })
+			still(id + " " + to)
+		}
 	}
 
-	if got := inA(); got != "a1 a2 a3 old o1 feat f1 sub x1" {
-		t.Fatalf("worktrees in their order, sessions used last first: %s", got)
-	}
+	set("b1", func(s *proto.Session) { s.Flagged = true })
+	set("d1", func(s *proto.Session) { s.HitLimit = &proto.HitLimit{} })
+	set("a3", func(s *proto.Session) { s.Attention = true })
+	still("a flag, a limit or one done")
 
-	status("a3", "blocked")
+	m.Update(sessionsMsg(append([]proto.Session{{SessionSpec: proto.SessionSpec{ID: "a0", Workspace: a, Agent: "codex", Created: now}, Status: "running"}}, m.sessions...)))
 
-	if got := projects(); got[0] != a || !strings.HasPrefix(inA(), "a3 a1 a2 old") {
-		t.Fatalf("a blocked session goes first with its project: %q, %s", got, inA())
-	}
-
-	status("a3", "idle")
-	status("x1", "blocked")
-
-	if got := inA(); got != "a1 a2 a3 feat f1 sub x1 old o1" {
-		t.Fatalf("a worktree goes first with the one it hangs under: %s", got)
-	}
-
-	status("x1", "idle")
-	set("b1", func(s *proto.Session) { s.Flagged = false })
-	status("c1", "idle")
-	set("d1", func(s *proto.Session) { s.HitLimit = nil })
-
-	if got := projects(); !slices.Equal(got, own) || inA() != "a1 a2 a3 old o1 feat f1 sub x1" {
-		t.Fatalf("answered, each is back in its place: %q, %s", got, inA())
-	}
+	tree = "a1 a2 a3 a0 old o1 feat f1 sub x1"
+	still("a new session")
 }

@@ -156,7 +156,7 @@ it (`endTerm`). The API still lists every session.
 
 ```text
  bakery-web                    ⌂ feat    a project (headRow): bold with a session awake, its checkout's branch unless main or master
- ├─ ⠋ cart_badge              running    a session (sessRow): glyph, name, its state in a word or since when
+ ├─ ⠴ cart_badge              running    a session (sessRow): glyph, name, its state in a word or since when
  │  ├─ ↪ Explore · Trace tabs           a subagent it runs (agSub): ↑↓ walk past it, a click is its session's
  │  └─ ∞ */5 * * * * · Check CI         a recurring job its agent set up (agSub, job)
  ├─ ○ order_history   rocket      13h    the profile it runs in, unless its agent's default or it is asleep (profileOf)
@@ -191,18 +191,15 @@ it (`endTerm`). The API still lists every session.
   level deeper (`nested`). A filter and quick open list it as any other.
 - The worktrees no session runs in are one row under the rest (`agEmpty`,
   `emptyRows`), open while the one in view is among them or a filter is on.
-- The order is one, on every level: what waits for the user first
-  (`waitRank`: blocked, stopped at a limit, ended with an error, done, then
-  flagged), the longest waiting first as `alt+a` walks them, and back in its
-  own place once it does not. A session that runs, finishes in view and goes
-  idle moves no project.
+- Nothing sorts itself: a session that starts, waits, ends or is used moves no
+  row (`TestSessionsNeverSort`). `alt+a` walks what waits.
 
-  | Level     | After the ones that wait                                                    |
-  | --------- | --------------------------------------------------------------------------- |
-  | projects  | awake, on screen or pinned: the user's order (`topProjects`)                |
-  | the rest  | under the caption, used last first, the ones with no session A–Z after them |
-  | worktrees | their own order; one waits with those made from it                          |
-  | sessions  | used last first (`Updated`: input, a question, real work)                   |
+  | Level     | Order                                                        |
+  | --------- | ------------------------------------------------------------ |
+  | projects  | awake, on screen or pinned: the user's order (`topProjects`) |
+  | the rest  | under the caption, A–Z                                       |
+  | worktrees | the order git lists them                                     |
+  | sessions  | when they were made (`sorted`)                               |
 
 - The rest, every session asleep or none at all (`bare`), is a row each under
   _24 more projects_ (`agMore`), which only the user opens and folds. A
@@ -232,9 +229,8 @@ it (`endTerm`). The API still lists every session.
 - A session's row says its name, then its title where the name does not say
   it (`titleAfter`). A title starting with the issue key a set name ends in
   (`DEV-43739 …` for `jira-dev-43739`) takes the name's place (`keyedBy`).
-- The list is calm. While the pointer is over it or the keyboard in it, the
-  ranks its order is made of are kept (`ranks`, `hold`): rows change state,
-  come and go, but none changes places. They settle once both left, and
+- The list is calm. While the pointer is over it or the keyboard in it, no
+  project goes on top or sinks (`hold`, `kept`); they do once both left, and
   after a new session, a kill, a pin or a move. A pointer left lying over it
   counts for `pointerRest`.
 - Rows that come or go above it leave the selected row on its line, or, with
@@ -260,7 +256,7 @@ A `Mode` (a permission mode not its profile's) goes before the status,
 dimmed; `bypass` is left out.
 
 - Rows roll up the most demanding glyph of what they hold (`groupGlyph`).
-- A working `⠋` steps a braille frame every `spinStep` (100 ms), in Sessions,
+- A working `⠴` steps a braille frame every `spinStep` (150 ms), in Sessions,
   on tabs and on Machines, all in step (`stateGlyph`, `spinLater`). A plain
   shell, whose status is a guess from its output with no agent's screen to
   read, turns only with a program other than itself in front (`works`).
@@ -399,7 +395,7 @@ Workspace search 250 ms after the last key, capped at `maxSearchMatches`.
 Engine: `rg --json --max-columns=1000 --max-columns-preview`, else `git
 grep`, else `grep -rnIZ`. The results show while it runs: `runSearch`
 hands over the matches so far, sorted, at once and then every
-`searchBatch` (100 ms), the latest only (`waitSearch`); the selection stays
+`searchBatch` (150 ms), the latest only (`waitSearch`); the selection stays
 on its line.
 
 ```text
@@ -462,7 +458,7 @@ files listed last (`openQuick`) and takes in the new listing once git has it
 - A file shows by its icon and name, its folder dim after it.
 - Sessions is the Sessions tree (`treeRows` with every project open), with
   no chevrons, captions or subagents: the projects with a
-  session awake in their order, the rest used last first, one with no
+  session awake in their order, the rest A–Z, one with no
   session dimmed. A project is a heading with its count of
   sessions at the right, a blank row over it, the projects with no session
   a tight list; its worktrees are indented 2 under it and their sessions 4.

@@ -127,6 +127,12 @@ func (p *preview) laneChange(w, h, x, y int) int {
 	return p.changeAt(rows[p.top+y].line)
 }
 
+// overMark reports a change's mark at cell (x, y): beside the panel's edge it
+// takes the mouse before the edge does.
+func (m *Model) overMark(x, y int) bool {
+	return m.showsPreview() && m.pv.numbered() && x == m.mainX() && m.pv.laneChange(m.pvW(), m.pvH(), 0, y-m.mainY()) >= 0
+}
+
 // changeMark is line's mark in the gutter's first column: a thin bar ▎ on
 // a line added or changed, its color telling which, ▾ where lines were
 // deleted after it (▴ before the first), on a line's first row; a staged

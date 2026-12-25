@@ -372,7 +372,7 @@ func TestTabChips(t *testing.T) {
 		icons = append(icons, m.sessTab(s, false, 100).icon)
 	}
 
-	if !slices.Equal(icons, []string{"⠋", "", "", "⠋", "○"}) {
+	if !slices.Equal(icons, []string{"⠴", "", "", "⠴", "○"}) {
 		t.Fatalf("agents' tabs show their state, shells' none: %q", icons)
 	}
 }

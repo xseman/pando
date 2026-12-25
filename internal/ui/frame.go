@@ -41,6 +41,10 @@ func (b box) inside(left int) box {
 	return box{b.x + 1 + left, b.y + frameTop, max(b.w-2-left, 1), max(b.h-frameTop, 1)}
 }
 
+// main is what an editor group or the terminal panel in box b shows, a blank
+// column after the line on its left, which at the window's edge is its own.
+func (b box) main() box { return b.inside(b2i(b.x == 0)) }
+
 // The ends of a line in a cell of wires.
 const (
 	wireN = 1 << iota
@@ -257,11 +261,9 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 	side := renderText(hair, frameSide)
 	room := max(at.w-2-left, 1)
 
-	air := blank(left)
-	l := " " + air
-
+	l := blank(1 + left)
 	if at.x == 0 {
-		l = side + air
+		l = side + blank(left)
 	}
 
 	for i := range max(at.h-frameTop, 0) {

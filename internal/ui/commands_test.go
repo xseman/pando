@@ -413,8 +413,8 @@ func TestAgentNavigator(t *testing.T) {
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "s2", Workspace: m.ws, Agent: "claude"}, Status: "running", Shell: true, Title: "fix"})
 	press(m, "alt+t") // at once: it lists no files
 
-	head := "⠋ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
-	if got := labels(m); !slices.Equal(got, []string{head, "    ○ codex", "    ⠋ claude"}) {
+	head := "⠴ " + filepath.Base(m.ws) + "  ⌂ main" // its most urgent session's glyph, its only checkout
+	if got := labels(m); !slices.Equal(got, []string{head, "    ○ codex", "    ⠴ claude"}) {
 		t.Fatalf("navigator %q", got)
 	}
 
@@ -426,12 +426,12 @@ func TestAgentNavigator(t *testing.T) {
 
 	press(m, "backspace", "backspace", "backspace", "backspace", "s", "h", "e", "l", "l")
 
-	if got := labels(m); !slices.Equal(got, []string{head, "    ⠋ claude"}) {
+	if got := labels(m); !slices.Equal(got, []string{head, "    ⠴ claude"}) {
 		t.Fatalf("@shell %q", got)
 	}
 
 	if _, c := sessionGlyph(m.sessions[len(m.sessions)-1]); c != pal.accent {
-		t.Fatalf("a shell's ⠋ is %v, want the accent's blue", c)
+		t.Fatalf("a shell's ⠴ is %v, want the accent's blue", c)
 	}
 
 	press(m, "backspace", "backspace", "backspace", "backspace", "backspace", "i", "d", "l", "e")
@@ -454,10 +454,10 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 		return strings.TrimRight(ansi.Strip(m.ag.lines(m, 30, 3)[i]), " ")
 	}
 
-	name := " " + filepath.Base(m.ws) + " "
-	if head, asks, idle := row(0), row(1), row(2); !strings.HasPrefix(head+" ", name) || strings.Contains(head, "main") ||
-		!strings.HasPrefix(asks, " ├─ × claude ") || !strings.HasSuffix(asks, " input") || !strings.HasPrefix(idle, " └─ ○ codex ") {
-		t.Fatalf("the project with its only checkout, its sessions under it: %q %q %q", head, asks, idle)
+	name := "  " + filepath.Base(m.ws) + " "
+	if head, idle, asks := row(0), row(1), row(2); !strings.HasPrefix(head+" ", name) || strings.Contains(head, "main") ||
+		!strings.HasPrefix(idle, " ├─ ○ codex ") || !strings.HasPrefix(asks, " └─ × claude ") || !strings.HasSuffix(asks, " input") {
+		t.Fatalf("the project with its only checkout, its sessions under it: %q %q %q", head, idle, asks)
 	}
 	// Folded, the project carries its most demanding session and their count.
 	m.ag.fold(m.ws, true)
@@ -844,15 +844,12 @@ func TestSpacesDragReorder(t *testing.T) {
 	if r := m.ag.selected(m); r == nil || r.project != first {
 		t.Fatalf("the moved row stays selected: %+v", r)
 	}
-	// Waiting for the user, it lists first and alt+↑↓ leaves it there, saying why.
+	// Waiting for the user, it stays where it was put.
 	m.sessions[0].Agent, m.sessions[0].Status = "codex", "blocked"
 	leaveList(m)
 
-	m.ag.l.sel = at(first)
-	press(m, "alt+down")
-
-	if !slices.Equal(m.st.Projects, []string{other, first}) || at(first) != 0 || !strings.Contains(m.msg, "lists first") {
-		t.Fatalf("alt+down moves a project that waits: %v, row %d, %q", m.st.Projects, at(first), m.msg)
+	if at(first) < at(other) {
+		t.Fatalf("a project that waits jumps to row %d", at(first))
 	}
 	// alt+↑↓ does what the drag does, in the saved project order, folded too.
 	m.sessions[0].Status = "idle"
@@ -3530,7 +3527,7 @@ func TestSpacesFlag(t *testing.T) {
 	s1.Status = "asleep"
 	m.Update(sessionsMsg{s1})
 
-	if sessionState(s1) != "flag" || !m.ranks()[rankKey{agProject, m.projectOf(s1.Workspace)}].awake {
+	if sessionState(s1) != "flag" || !m.awake()[m.projectOf(s1.Workspace)] {
 		t.Fatal("asleep, it is still flagged and keeps its project on top")
 	}
 

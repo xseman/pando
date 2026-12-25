@@ -774,7 +774,7 @@ func (m *Model) sessionTree(qo *quickOpenState, v string) []item {
 
 	narrowed, q := len(states)+len(agents) > 0, strings.Join(words, " ")
 
-	sessions := slices.DeleteFunc(m.sorted(m.mainSessions()), func(s proto.Session) bool {
+	sessions := slices.DeleteFunc(sorted(m.mainSessions()), func(s proto.Session) bool {
 		is := " " + sessionState(s) + ifElse(s.Shell, " shell", "") // "@run" is "@running"
 		for _, w := range states {
 			if !strings.Contains(is, " "+w) {

@@ -1724,11 +1724,14 @@ func lineNumSt(active bool) lipgloss.Style {
 // them, so the numbers do not sit against the sidebar.
 const numPad = 1
 
+// numbered reports p showing a file's text behind its line numbers.
+func (p *preview) numbered() bool { return p.kind == pvFile && p.md != 1 }
+
 // gutter is the width of the line-number column: ` n ┃ ` for files, the
 // change mark in a lane of its own as VS Code's, `old new ± ` for diffs.
 func (p *preview) gutter() int {
 	switch {
-	case p.kind == pvFile && p.md != 1:
+	case p.numbered():
 		return numPad + p.numW + 3
 	case p.meta != nil:
 		return 2*p.numW + 4

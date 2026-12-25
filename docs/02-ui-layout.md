@@ -87,7 +87,8 @@ over the screen has a frame of the same line (`frame.go`).
 - `frameOf` is a box's frame, `boxFrame.top` sets its tabs or title into the
   top edge, `rule` is a line across it.
 - `tabsAt` (1) is the row of the tabs, `frameTop` (3) the rows over what a
-  panel shows. `box.inside` is what is left.
+  panel shows. `box.inside` is what is left, `box.main` what a session or a
+  file gets of it: a blank less on the left beside a panel's edge.
 - Everything is on the terminal's own background.
 
 ## Status row

@@ -387,7 +387,7 @@ func TestExcerpt(t *testing.T) {
 }
 
 // The Sessions tab is the Sessions tree, every project open: those with a
-// session awake on top, then the rest used last first, one with no session last; the
+// session awake on top, then the rest A–Z; the
 // session on screen is selected, an asleep one says since when. A query
 // finds whole words in any case and without accents, shows them, and
 // selects the first session found; a project found brings all it holds, and
@@ -402,20 +402,20 @@ func TestQuickOpenSessionTree(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws}, qoSessions)
 
 	headA, headC := "○ "+filepath.Base(m.ws)+"  ⌂ main", "◌ "+filepath.Base(c)+"  ⌂ main"
-	want := []string{headA, "    ○ codex", "", headC, "    ◌ Zmazané pravidlá", "", "· " + filepath.Base(bare) + "  ⌂ dev"}
+	want := []string{headA, "    ○ codex", "", "· " + filepath.Base(bare) + "  ⌂ dev", "", headC, "    ◌ Zmazané pravidlá"}
 
 	if got := labels(m); !slices.Equal(got, want) || m.modal.disp[m.modal.l.sel].label != "    ○ codex" {
 		t.Fatalf("the tree, the session on screen selected: %q, sel %d", got, m.modal.l.sel)
 	}
 
-	if h := m.modal.disp[4].hint; h != "3h" {
+	if h := m.modal.disp[6].hint; h != "3h" {
 		t.Fatalf("an asleep session says since when: %q", h)
 	}
 
 	checkWidths(t, m)
 	typeText(m, "zmazane PRAV")
 
-	if got := labels(m); !slices.Equal(got, want[3:5]) || m.modal.l.sel != 1 {
+	if got := labels(m); !slices.Equal(got, want[5:]) || m.modal.l.sel != 1 {
 		t.Fatalf("found without accents, its session selected: %q, sel %d", got, m.modal.l.sel)
 	}
 
@@ -435,14 +435,14 @@ func TestQuickOpenSessionTree(t *testing.T) {
 
 	typeText(m, "@asleep")
 
-	if got := labels(m); !slices.Equal(got, want[3:5]) {
+	if got := labels(m); !slices.Equal(got, want[5:]) {
 		t.Fatalf("@asleep: %q", got)
 	}
 
 	press(m, "ctrl+u")
 	typeText(m, filepath.Base(bare)+" dev") // with its branch: the temp dir all projects share may hold the name too
 
-	if got := labels(m); !slices.Equal(got, want[6:]) {
+	if got := labels(m); !slices.Equal(got, want[3:4]) {
 		t.Fatalf("a project with no session found by its name: %q", got)
 	}
 

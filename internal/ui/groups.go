@@ -204,9 +204,16 @@ func (m *Model) boxOf(p *pane) box {
 	return p.boxIn(m.area())
 }
 
-// inner is what the active group shows, inside its frame: a session keeps a
-// blank column before it, as its scrollbar has the one after it.
-func (m *Model) inner() box { return m.boxOf(m.cur).inside(b2i(m.showsSession())) }
+// inner is what the active group shows, inside its frame and a blank column.
+// A file's numbers bring that column (numPad).
+func (m *Model) inner() box {
+	b := m.boxOf(m.cur)
+	if m.showsPreview() && m.pv.numbered() {
+		return b.inside(b2i(b.x == 0) - numPad)
+	}
+
+	return b.main()
+}
 
 func (m *Model) mainX() int { return m.inner().x }
 func (m *Model) mainY() int { return m.inner().y }

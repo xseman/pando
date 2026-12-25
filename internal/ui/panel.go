@@ -112,9 +112,8 @@ func (m *Model) termBox() box {
 	return box{a.x, a.h, a.w, m.termRows()}
 }
 
-// panelInner is what the panel shows, inside its frame: a shell keeps a blank
-// column before it, as a session does.
-func (m *Model) panelInner() box { return m.termBox().inside(b2i(m.ptab == ptTerm)) }
+// panelInner is what the panel shows, inside its frame and a blank column.
+func (m *Model) panelInner() box { return m.termBox().main() }
 
 // panelHover is the panel body's cell under the mouse; ok is false while it
 // is elsewhere, or a modal is over it.

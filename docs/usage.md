@@ -23,7 +23,7 @@ sessions in each worktree.
 ```text
 app               ⌂ main    project: pando ~/code/app, or `a` in Sessions
 ├─ ○ login_form      12m    session in its own checkout, idle since
-├─ ⠋ cart_badge  running    session: working
+├─ ⠴ cart_badge  running    session: working
 ├─ ⎇ feat-login             linked worktree, `w`
 │  └─ × fix_tests  input    session: waits for you
 └─ ▸ 2 more worktrees       the ones with no session
@@ -35,16 +35,15 @@ its sessions. The session on screen has its name on a plate. The row under the
 pointer has a button at its right: a session's profile moves it to another one,
 a project's pin keeps it on top.
 
-What waits for you comes first, a project, a worktree and a session alike:
-blocked, stopped at a limit, ended with an error, done, then flagged. After
-them go the projects where something is awake, the one on screen and the
-pinned ones, in your order (`alt+↑↓` or a drag), and in each the sessions used
-last first. A project that no longer waits goes back to its place. The rest
-wait at the bottom under `▸ 13 more projects`, the one used last first: all
+The list does not sort itself. On top are the projects where something is
+awake, the one on screen and the pinned ones, in your order (`alt+↑↓` or a
+drag), and in each the sessions as you made them; `alt+a` goes to the next one
+that waits for you. The rest
+wait at the bottom under `▸ 13 more projects`, A–Z: all
 asleep (`◌` and a count; the chevron opens one in place), or with no session
 (a dimmed name: a click switches to it, `n` starts a session in it).
-While the pointer is over the list or the keyboard in it nothing changes
-places; a pointer left lying there counts for ten seconds.
+While the pointer is over the list or the keyboard in it no project goes on
+top or sinks; a pointer left lying there counts for ten seconds.
 Scrolled down, the project of the top row stays on the first line.
 A worktree with two sessions or more has _Split Sessions_ in its menu: they
 open side by side, a group each.
@@ -99,10 +98,10 @@ checkout.
 
 ```text
 ╭───────────────────────────────╮╭────────────────╮
-│ ≡  Sessions  Files  Changes 5 ││ ⠋ cart_badge ✕ │   main.go
+│ ≡  Sessions  Files  Changes 5 ││ ⠴ cart_badge ✕ │   main.go
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
 │ app                           │                                             │
-│ ├─ ⠋ cart_badge       running │   session, file, diff or page               │
+│ ├─ ⠴ cart_badge       running │   session, file, diff or page               │
 │ └─ ⎇ feat-login               ├─────────────────────────────────────────────┤
 │    └─ × fix_tests       input │ bash ✕   Problems                           │
 │                               ├─────────────────────────────────────────────┤
@@ -227,8 +226,8 @@ goes there.
 | ---- | --------- | ---------------------------------------------------------- |
 | `×`  | `blocked` | waits for you: a permission or a question                  |
 | `⊘`  | `limit`   | stopped at a plan limit, its plate says when it resets     |
-| `⠋`  | `running` | works                                                      |
-| `⠋`  | `shell`   | at its prompt, a shell command running under it (blue)     |
+| `⠴`  | `running` | works                                                      |
+| `⠴`  | `shell`   | at its prompt, a shell command running under it (blue)     |
 | `✓`  | `done`    | finished, not looked at yet                                |
 | `◆`  | `flag`    | flagged to come back to (`f`), until the flag comes off    |
 | `∞`  | `watch`   | between runs of a recurring job: its turns end unannounced |
