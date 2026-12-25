@@ -137,7 +137,6 @@ type preview struct {
 	blocks []diffBlock
 	busy   bool
 	shut   map[fileKey]bool // those folded under their headings
-	room   int              // for the title beside the tabs, as last drawn
 	// probs are the errors and warnings on each row, set as view draws; disk
 	// is a working-tree diff's file as on disk, which their columns count in.
 	probs map[int][]probSpan
@@ -3614,7 +3613,8 @@ func (p *preview) folds() bool { return p.unfolds() && p.all.meta != nil }
 
 // compact shows the rows of all: a file's diff whole after z, else the
 // changes with the unchanged runs between them folded into gaps, git's own
-// in a fixed one, and a file in shut into its heading. A blank row parts the files of a diff of several.
+// in a fixed one, and a file in shut into its heading. A blank row parts the
+// files of a diff of several.
 func (p *preview) compact() {
 	rows := shownRows(p.all.meta, p.open, p.fixed || p.full && p.fileDiff())
 	n := len(rows) + len(p.files)

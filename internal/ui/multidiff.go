@@ -372,48 +372,63 @@ type titlePart struct {
 	run    func(m *Model) tea.Cmd
 }
 
-// titleParts are the pieces of the title, in order.
+// titleParts are the pieces of the title, in order. Where the tabs leave no
+// room for them all, what it says goes and the buttons stay, or none shows;
+// one with no buttons is cut as it is drawn.
 func (p *preview) titleParts(m *Model) []titlePart {
 	_, context := p.label(m.ws)
 	if p.page() {
 		context = m.pageOf(p.kind).title(m)
 	}
 
-	var out []titlePart
-	if context != "" {
-		out = append(out, titlePart{s: " " + context + " "})
-	}
-
-	out = append(out, p.conflictTitle()...)
+	buttons := p.conflictTitle()
 
 	if p.ready && p.err == "" && len(p.files) > 1 {
 		shut := len(p.shut) < len(p.files)
-		out = append(out, titlePart{ifElse(shut, " Collapse all ", " Expand all "), ifElse(shut, "Collapse every file", "Expand every file") + " (space on a heading: one)", func(m *Model) tea.Cmd {
+		buttons = append(buttons, titlePart{ifElse(shut, " Collapse all ", " Expand all "), ifElse(shut, "Collapse every file", "Expand every file") + " (space on a heading: one)", func(m *Model) tea.Cmd {
 			m.pv.foldAll(m, shut)
 			return nil
 		}})
 	}
 
-	return out
+	says := []titlePart{{s: " " + context + " "}}
+	if context == "" {
+		says = nil
+	}
+
+	if len(buttons) == 0 {
+		return says
+	}
+
+	room := m.stripRoom()
+	if tabs := m.editorTabs(); len(tabs) > 0 {
+		t := tabs[len(tabs)-1]
+		room -= t.x + t.w + 2 // the box of the one in front, and a blank
+	}
+
+	for _, out := range [][]titlePart{append(says, buttons...), buttons} {
+		if titleW(out) <= room {
+			return out
+		}
+	}
+
+	return nil
 }
 
-// titleAt is the button of the title at column x of the tabs' row, counted
-// as stripMouse counts it, the title cut at its start where the last frame
-// had no room for it all.
-func (p *preview) titleAt(m *Model, x int) (titlePart, bool) {
-	parts := p.titleParts(m)
-
-	var w int
+func titleW(parts []titlePart) (w int) {
 	for _, t := range parts {
 		w += strWidth(t.s)
 	}
 
-	end := m.stripRoom() // up to the buttons after the tabs
-	if p.room < minRight || w > p.room && x < end-p.room+2 { // under the ellipsis
-		return titlePart{}, false
-	}
+	return w
+}
 
-	at := end - w
+// titleAt is the button of the title at column x of the tabs' row, counted
+// as stripMouse counts it.
+func (p *preview) titleAt(m *Model, x int) (titlePart, bool) {
+	parts := p.titleParts(m)
+	at := m.stripRoom() - titleW(parts) // it ends at the buttons after the tabs
+
 	for _, t := range parts {
 		if at += strWidth(t.s); x < at {
 			return t, x >= at-strWidth(t.s) && t.run != nil

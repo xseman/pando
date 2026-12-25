@@ -640,3 +640,27 @@ func TestAllChangesOpenFile(t *testing.T) {
 		t.Fatalf("O opens %s %s on row %d", m.pv.kind, m.pv.path, m.pv.at().line)
 	}
 }
+
+// TestDiffTitleRoom: with little room beside the tabs the title's words go
+// and its button stays whole.
+func TestDiffTitleRoom(t *testing.T) {
+	m := allModel(t)
+
+	for w, want := range map[int]string{160: "1 staged · 3 not", 90: " Collapse all "} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+		m.View()
+
+		var got strings.Builder
+		for _, p := range m.pv.titleParts(m) {
+			got.WriteString(p.s)
+		}
+
+		if !strings.Contains(got.String(), want) || w == 90 && got.String() != want {
+			t.Errorf("%d columns: %q, want %q", w, got.String(), want)
+		}
+
+		if !strings.Contains(topEdge(m), got.String()) {
+			t.Errorf("%d columns: %q is cut in %q", w, got.String(), topEdge(m))
+		}
+	}
+}

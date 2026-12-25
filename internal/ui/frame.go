@@ -201,7 +201,6 @@ type panelBar struct {
 	lit   bool        // the panel has the keyboard
 	boxed bool        // the tab in front has a box
 	alert color.Color // what its session wants of the user, nil for nothing
-	room  int         // cells its tabs left for right, as drawn (tabs)
 	// buttons stand after what the bar says at its right end.
 	buttons []barButton
 }
@@ -354,12 +353,12 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, right seg) string {
 		end = firstTab + b.buttons[0].x
 	}
 
-	b.room = end - 1 - x
-	if rw := strWidth(right.s); rw > b.room {
-		right.s = ansi.TruncateLeft(right.s, rw-b.room+2, " …")
+	room := end - 1 - x
+	if rw := strWidth(right.s); rw > room {
+		right.s = ansi.TruncateLeft(right.s, rw-room+2, " …")
 	}
 
-	if strings.TrimSpace(right.s) != "" && b.room >= minRight {
+	if strings.TrimSpace(right.s) != "" && room >= minRight {
 		to(end-strWidth(right.s), hair)
 
 		segs, x = append(segs, right), end
