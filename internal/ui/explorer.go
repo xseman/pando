@@ -442,11 +442,11 @@ func (f *fileFilter) take(files []string) int {
 			return i
 		}
 
-		if !f.hidden && (strings.HasPrefix(p, ".") || strings.Contains(p, "/.")) {
+		if fuzzy(f.q, ifElse(byPath, p, filepath.Base(p))) < 0 {
 			continue
 		}
 
-		if fuzzy(f.q, ifElse(byPath, p, filepath.Base(p))) >= 0 {
+		if f.hidden || !strings.HasPrefix(p, ".") && !strings.Contains(p, "/.") {
 			f.paths = append(f.paths, p)
 		}
 	}
@@ -478,6 +478,8 @@ func (f *fileFilter) lay(root string) {
 	for i, p := range files {
 		paths[i], text = text[:len(root)+len(p)], text[len(root)+len(p):]
 	}
+
+	f.nodes = make([]exNode, 0, len(files)+len(files)/8) // and some directories
 
 	var walk func(t *ptree, depth int)
 
