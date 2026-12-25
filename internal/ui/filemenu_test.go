@@ -250,6 +250,10 @@ func TestReopenClosedFile(t *testing.T) {
 		t.Fatalf("nothing left to reopen: %+v", m.closed[m.ws][m.lastClosed()].path)
 	}
 
+	if _, ok := m.bindingFor(ctxTerminal, "ctrl+shift+t"); ok {
+		t.Fatal("a terminal keeps the key")
+	}
+
 	press(m, "esc") // closes it as well
 
 	if i := m.lastClosed(); i < 0 || filepath.Base(m.closed[m.ws][i].path) != "a.txt" {

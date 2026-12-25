@@ -26,6 +26,7 @@ func TestStatusPosition(t *testing.T) {
 	status := func() string { s, _ := m.statusLine(m.w); return ansi.Strip(s) }
 
 	m.pv.cur = pos{2, tabW + 2}
+
 	if s := status(); !strings.Contains(s, " 3:4 ") {
 		t.Fatalf("a tab is one character: %q", s)
 	}
@@ -38,6 +39,7 @@ func TestStatusPosition(t *testing.T) {
 	}
 
 	m.modal, m.focus = nil, onSide
+
 	if s := status(); strings.Contains(s, "3:4") {
 		t.Fatalf("without the keyboard there: %q", s)
 	}

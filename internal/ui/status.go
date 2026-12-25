@@ -226,9 +226,9 @@ func (m *Model) position() string {
 	return strconv.Itoa(p.lineNo(c.line)) + ":" + strconv.Itoa(col+1)
 }
 
-// statusRight is where the cursor is and what needs a look elsewhere: a drop on its way to a host,
-// no language server for the file, an update, the plan's limits, a profile
-// with room, and the session waiting longest.
+// statusRight is where the cursor is and what needs a look elsewhere: a drop on
+// its way to a host, no language server for the file, an update, the plan's
+// limits, a profile with room, and the session waiting longest.
 func (m *Model) statusRight() []statusItem {
 	var out []statusItem
 
