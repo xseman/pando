@@ -47,6 +47,8 @@ items(m) ──▶ context menu + command palette
   sits a level right of its folder's name.
 - **Below the tree** a right click acts on the root, with Refresh and the
   dotfiles toggle added.
+- **Each tick** asks every open folder for its time and reads again only those it
+  moved for (`explorer.folder`); `r` reads them all.
 
 | Group     | File                                                           | Folder                                  |
 | --------- | -------------------------------------------------------------- | --------------------------------------- |
