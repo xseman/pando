@@ -13,7 +13,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/creack/pty v1.1.24
-	github.com/yuin/goldmark v1.8.2
+	github.com/yuin/goldmark v1.8.8
 	golang.org/x/sys v0.47.0
 	golang.org/x/text v0.40.0
 )
