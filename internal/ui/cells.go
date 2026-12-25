@@ -65,7 +65,7 @@ func charStart(line []rune, i int) int {
 	}
 
 	at := i
-	for at > 0 && (loneCells(line[at-1]) == 0 || loneCells(line[at]) == 0) {
+	for at > 0 && !charBegins(line, at) {
 		at--
 	}
 
@@ -77,6 +77,24 @@ func charStart(line []rune, i int) int {
 
 		at += n
 	}
+}
+
+// charBegins tells that a character starts at rune i of line by it and the
+// rune before alone. Letters that may join are told apart only from where such
+// a one starts, the blank before their word at the latest, not from the start
+// of the line, which a search asks for at every match.
+func charBegins(line []rune, i int) bool {
+	if loneCells(line[i-1]) > 0 {
+		return loneCells(line[i]) > 0
+	}
+
+	if line[i] >= utf8.RuneSelf {
+		return false
+	}
+
+	n, _ := charAt(line[i-1:i+1], 0) // what joins ASCII after it needs nothing before it to
+
+	return n == 1
 }
 
 // charEnd is charStart to the other side: where the character that rune i

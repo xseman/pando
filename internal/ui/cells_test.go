@@ -203,6 +203,35 @@ func TestFindInsideAnEmoji(t *testing.T) {
 	}
 }
 
+// TestCharStart: a character found from the last rune that surely starts one is
+// the one found from the start of the line, whatever joins there.
+func TestCharStart(t *testing.T) {
+	joins := append([]string{"\u0600", "\u0600a", "\u1100", "\u0915\u094d", "\u0915", "\u200d", "©", "\ufe0f", "\u0301", "\U0001f1f8", "م", "\x07", "…"}, chars...)
+	rng := rand.New(rand.NewPCG(3, 4))
+
+	for range 3000 {
+		var b strings.Builder
+		for range rng.IntN(30) {
+			b.WriteString(joins[rng.IntN(len(joins))])
+		}
+
+		line := []rune(b.String())
+
+		for at := 0; at < len(line); {
+			cluster, _ := ansi.FirstGraphemeCluster(string(line[at:]), ansi.GraphemeWidth)
+
+			end := at + utf8.RuneCountInString(cluster)
+			for i := at; i < end; i++ {
+				if got := charStart(line, i); got != at {
+					t.Fatalf("%q: rune %d is in the character at %d, want %d", string(line), i, got, at)
+				}
+			}
+
+			at = end
+		}
+	}
+}
+
 // TestCellMarks: a long line counted from its marks stands as one counted
 // from its start.
 func TestCellMarks(t *testing.T) {
