@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -225,4 +226,65 @@ func FuzzTermFind(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestTermFindKeepsLines searches a text that grows, scrolls, changes in
+// place and is searched for something else, and compares the matches kept
+// from the search before with those a first search finds.
+func TestTermFindKeepsLines(t *testing.T) {
+	words := []string{"step", "Step", "STEP", "steps", " ", "世step", "ſtep", "s\u0301tep", "x.ep", "", "─", "ste", "K"}
+	queries := []string{"step", "S", "tep", "世", "k", ".", "x.ep", "st.p", "s"}
+	rng := rand.New(rand.NewPCG(3, 9))
+
+	text := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			for range rng.IntN(4) {
+				out[i] += words[rng.IntN(len(words))]
+			}
+		}
+
+		return out
+	}
+
+	f := termFind{filter: newFind()}
+	lines, base := text(50), 0
+
+	for range 2000 {
+		switch rng.IntN(5) {
+		case 0:
+			lines = append(slices.Clone(lines), text(rng.IntN(4))...)
+		case 1:
+			n := rng.IntN(5)
+			lines, base = append(slices.Clone(lines[n:]), text(n)...), base+n
+
+		case 2:
+			lines = slices.Clone(lines)
+			lines[rng.IntN(len(lines))] = text(1)[0]
+
+		case 3:
+			f.input.SetValue(queries[rng.IntN(len(queries))])
+			f.caseSens, f.word, f.regex = rng.IntN(3) == 0, rng.IntN(4) == 0, rng.IntN(3) == 0
+
+		case 4:
+			f.hits = nil // the widget closed and opened
+		}
+
+		f.collect("s", base, lines)
+
+		var want []termHit
+
+		re := matcher(searchOpts{query: f.input.Value(), caseSens: f.caseSens, word: f.word, regex: f.regex})
+		for i, line := range lines {
+			for _, r := range re.FindAllStringIndex(line, -1) {
+				if a := ansi.StringWidth(line[:r[0]]); r[1] > r[0] {
+					want = append(want, termHit{base + i, a, a + ansi.StringWidth(line[r[0]:r[1]])})
+				}
+			}
+		}
+
+		if !slices.Equal(f.hits, want) {
+			t.Fatalf("query %q %v %v %v:\ngot  %v\nwant %v", f.input.Value(), f.caseSens, f.word, f.regex, f.hits, want)
+		}
+	}
 }

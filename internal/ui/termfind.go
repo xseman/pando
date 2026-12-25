@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,7 +25,10 @@ type termFind struct {
 	caseSens, word, regex bool
 	id                    string   // the session the matches were collected in
 	lines                 []string // its plain text, as session.read gives it
-	hits                  []termHit
+	base                  int      // the number of its first line
+	opts                  searchOpts
+	re                    *regexp.Regexp // opts compiled, nil for a pattern that does not
+	hits                  []termHit      // ordered by line, then by cell
 	hit                   int
 	seq                   int  // the newest search asked for; older answers are dropped
 	busy                  bool // a search is on its way; a screen update waits for it
@@ -134,58 +140,31 @@ func (m *Model) onTermText(msg termTextMsg) tea.Cmd {
 		prev, had = f.hits[f.hit], true
 	}
 
-	f.id, f.lines, f.hits, f.hit = msg.id, msg.lines, nil, 0
+	f.collect(msg.id, base, msg.lines)
 
-	re := matcher(searchOpts{query: f.input.Value(), caseSens: f.caseSens, word: f.word, regex: f.regex})
-	if re == nil {
-		return nil
-	}
-
-	for i, line := range msg.lines {
-		for _, r := range re.FindAllStringIndex(line, -1) {
-			if r[1] > r[0] {
-				a := ansi.StringWidth(line[:r[0]])
-				f.hits = append(f.hits, termHit{base + i, a, a + ansi.StringWidth(line[r[0]:r[1]])})
-			}
-		}
-	}
-
+	f.hit = 0
 	if len(f.hits) == 0 {
 		return nil
 	}
 
-	less := func(a, b termHit) bool { return a.line < b.line || a.line == b.line && a.from < b.from }
-	last := func(ok func(termHit) bool) int { // the last hit ok takes, -1 for none
-		i := -1
-
-		for k, h := range f.hits {
-			if ok(h) {
-				i = k
-			}
-		}
-
-		return i
-	}
+	order := func(a, b termHit) int { return cmp.Or(a.line-b.line, a.from-b.from) }
+	i, on := slices.BinarySearchFunc(f.hits, prev, order) // the first hit not before prev
 
 	f.hit = len(f.hits) - 1 // nothing selected before: the newest match
 
 	if had {
 		switch msg.move {
 		case 1: // the first after prev, wrapping to the oldest
-			if i := last(func(h termHit) bool { return !less(prev, h) }); i+1 < len(f.hits) {
-				f.hit = i + 1
-			} else {
-				f.hit = 0
-			}
+			f.hit = (i + b2i(on)) % len(f.hits)
 
 		case -1: // the last before prev, wrapping to the newest
-			if i := last(func(h termHit) bool { return less(h, prev) }); i >= 0 {
-				f.hit = i
+			if i > 0 {
+				f.hit = i - 1
 			}
 
 		default: // prev itself, or the last before it
-			if i := last(func(h termHit) bool { return !less(prev, h) }); i >= 0 {
-				f.hit = i
+			if on || i > 0 {
+				f.hit = i - b2i(!on)
 			}
 		}
 	}
@@ -195,6 +174,81 @@ func (m *Model) onTermText(msg termTextMsg) tea.Cmd {
 	}
 
 	return msg.t.reveal(m)
+}
+
+// collect finds the matches in session id's text, whose first line has
+// number base. A line the text had under the same number at the last search
+// keeps its matches: output adds a few lines to thousands, and a pattern
+// costs far more to look for than a line to compare.
+func (f *termFind) collect(id string, base int, lines []string) {
+	was, wasBase, old := f.hits, f.base, f.lines
+
+	opts := searchOpts{query: f.input.Value(), caseSens: f.caseSens, word: f.word, regex: f.regex}
+	if opts != f.opts || id != f.id || f.hits == nil {
+		old = nil
+	}
+
+	if opts != f.opts {
+		f.opts, f.re = opts, matcher(opts)
+	}
+
+	f.id, f.base, f.lines, f.hits = id, base, lines, nil
+	if f.re == nil {
+		return
+	}
+
+	f.hits = make([]termHit, 0, len(was)+8)
+	plain := !opts.regex && !opts.word && !opts.caseSens && asciiCells(opts.query) // the regexp folds case a rune at a time, 50 times slower
+
+	for i, line := range lines {
+		n := base + i
+
+		for len(was) > 0 && was[0].line < n {
+			was = was[1:]
+		}
+
+		if k := n - wasBase; k >= 0 && k < len(old) && old[k] == line {
+			for len(was) > 0 && was[0].line == n {
+				f.hits, was = append(f.hits, was[0]), was[1:]
+			}
+
+			continue
+		}
+
+		if plain && asciiCells(line) {
+			for at := indexFold(line, opts.query, 0); at >= 0; at = indexFold(line, opts.query, at+len(opts.query)) {
+				f.hits = append(f.hits, termHit{n, at, at + len(opts.query)})
+			}
+
+			continue
+		}
+
+		for _, r := range f.re.FindAllStringIndex(line, -1) {
+			if r[1] > r[0] {
+				a := strWidth(line[:r[0]])
+				f.hits = append(f.hits, termHit{n, a, a + strWidth(line[r[0]:r[1]])})
+			}
+		}
+	}
+}
+
+// asciiCells reports s all printable ASCII, a cell a byte.
+func asciiCells(s string) bool {
+	_, cells := plainRun(s)
+
+	return cells == len(s)
+}
+
+// indexFold is where q starts in s at or after from, letters of either case
+// alike, -1 for nowhere; both are ASCII.
+func indexFold(s, q string, from int) int {
+	for i := from; i+len(q) <= len(s); i++ {
+		if s[i]|0x20 == q[0]|0x20 && strings.EqualFold(s[i:i+len(q)], q) {
+			return i
+		}
+	}
+
+	return -1
 }
 
 // findGo steps to the next (d > 0) or the previous match, searching the text
@@ -236,15 +290,14 @@ func (t *term) findSpans(y int) []cellSpan {
 
 	var spans []cellSpan
 
-	for i, h := range f.hits {
-		if h.line == line {
-			bg := pal.findMatchBg
-			if i == f.hit {
-				bg = pal.findHitBg
-			}
-
-			spans = append(spans, cellSpan{h.from, h.to, bg})
+	i, _ := slices.BinarySearchFunc(f.hits, line, func(h termHit, line int) int { return h.line - line })
+	for ; i < len(f.hits) && f.hits[i].line == line; i++ {
+		bg := pal.findMatchBg
+		if i == f.hit {
+			bg = pal.findHitBg
 		}
+
+		spans = append(spans, cellSpan{f.hits[i].from, f.hits[i].to, bg})
 	}
 
 	return spans
