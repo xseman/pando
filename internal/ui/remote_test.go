@@ -992,6 +992,24 @@ func TestMachinesUnderProject(t *testing.T) {
 	checkWidths(t, m)
 }
 
+// TestOtherNotOfAllMachines: the heading of what is outside every project
+// takes neither the pin nor the sessions of a project on one machine.
+func TestOtherNotOfAllMachines(t *testing.T) {
+	m := machinesModel(t)
+	m.st.Projects = append(m.st.Projects, "/src/solo")
+	m.st.Pinned = []string{"/src/solo"}
+	m.sessions = append(m.sessions, waiting(m, "out", "running", 0))
+	m.sessions[len(m.sessions)-1].Workspace = "/gone"
+	m.ag.collapsed = map[string]bool{"": true}
+
+	rows := m.ag.rows(m)
+	i := slices.IndexFunc(rows, func(r agRow) bool { return r.kind == agProject && r.project == "" })
+
+	if r := rows[i]; r.pinned || len(r.ss) != 1 || r.ss[0].ID != "out" {
+		t.Fatalf("other is pinned %v, with %d sessions", r.pinned, len(r.ss))
+	}
+}
+
 // TestCloseRowWithoutSession: a project's row and a worktree's hold no
 // session, and closing one from Sessions asks and goes on.
 func TestCloseRowWithoutSession(t *testing.T) {

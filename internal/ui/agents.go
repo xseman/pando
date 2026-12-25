@@ -1079,7 +1079,7 @@ func (m *Model) leadOf(p string) string { return cmp.Or(m.leads()[p], p) }
 
 // pinned reports the project heading id pinned, by any machine's of it (leads).
 func (m *Model) pinned(id string, lead map[string]string) bool {
-	return slices.ContainsFunc(m.st.Pinned, func(p string) bool { return p == id || lead[p] == id })
+	return slices.ContainsFunc(m.st.Pinned, func(p string) bool { return p == id || id != "" && lead[p] == id })
 }
 
 // togglePin pins project id, or unpins it, dropping what is
