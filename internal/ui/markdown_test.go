@@ -271,6 +271,30 @@ func TestMarkdownCodeBackground(t *testing.T) {
 	}
 }
 
+// A link is underlined in the header accent and struck text struck through,
+// from the first word to the last: the spaces around are not.
+func TestMarkdownLinkGaps(t *testing.T) {
+	link := func(s string) string { return fg(pal.headerAccent).Underline(true).Render(s) }
+
+	for _, c := range []struct {
+		src  string
+		w    int
+		want []string
+	}{
+		{"see [#0](/x) and", 20, []string{"see " + link("#0") + " and"}},
+		{"see [a b](/x) and", 20, []string{"see " + link("a b") + " and"}},
+		{"see [a\nb](/x) and", 20, []string{"see " + link("a b") + " and"}},
+		{"[a](/x) [b](/y)", 20, []string{link("a") + " " + link("b")}},
+		{"see ~~a b~~ and", 20, []string{"see " + plain.Strikethrough(true).Render("a b") + " and"}},
+		{"aaaa bbbb [cccc dddd](/x) e", 10, []string{"aaaa bbbb", link("cccc dddd"), "e"}}, // broken at the spaces around
+	} {
+		styled, _ := renderMarkdown(c.src, c.w, true)
+		if !slices.Equal(styled, c.want) {
+			t.Errorf("%q:\n got %q\nwant %q", c.src, styled, c.want)
+		}
+	}
+}
+
 // FuzzMarkdownBlocks holds the blocks a layout keeps to the layout they
 // stand for: an edited document laid out with the blocks of the one before
 // is the document laid out afresh.

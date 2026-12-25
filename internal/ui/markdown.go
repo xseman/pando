@@ -400,6 +400,7 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 	var cur mdLine
 
 	used, space := 0, false
+	between := mdStyle{} // the space is in the style of the run it comes from
 	prefix := first
 	flush := func() {
 		r.line(prefix, cur.take())
@@ -415,9 +416,9 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 			continue
 		}
 
-		s := expandTabs(t.text)
-		if strings.HasPrefix(s, " ") {
-			space = true
+		s, st := expandTabs(t.text), sgr(t.st)
+		if strings.HasPrefix(s, " ") && !space {
+			space, between = true, st
 		}
 
 		fields := strings.Fields(s)
@@ -428,8 +429,6 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 		if len(fields) > 0 && t.padR {
 			fields[len(fields)-1] += " "
 		}
-
-		st := sgr(t.st)
 
 		for i, word := range fields {
 			ww := strWidth(word)
@@ -443,6 +442,10 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 
 			if sp == 1 {
 				gap := st
+				if i == 0 {
+					gap = between
+				}
+
 				if i == 0 && t.padL { // the space before a chip is not the chip's
 					gap = mdStyle{}
 				}
@@ -470,8 +473,8 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 			space = false
 		}
 
-		if strings.HasSuffix(s, " ") {
-			space = true
+		if strings.HasSuffix(s, " ") && !space {
+			space, between = true, st
 		}
 	}
 
