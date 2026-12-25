@@ -568,7 +568,7 @@ func Stage(root string, e Entry) error {
 func Unstage(root string, e Entry) error {
 	args := append([]string{"reset", "-q", "--"}, pathspecs(e)...)
 	if !hasHead(root) {
-		args = []string{"rm", "--cached", "-q", "-r", "--", literal(e.Path)}
+		args = []string{"rm", "--cached", "-f", "-q", "-r", "--", literal(e.Path)} // -f: a file edited since it was staged too
 	}
 
 	_, err := Run(root, args...)
@@ -602,7 +602,7 @@ func DiscardTracked(root string) error { return restore(root, ".") }
 // has no commit to reset to.
 func UnstageAll(root string) error {
 	if !hasHead(root) {
-		_, err := Run(root, "rm", "--cached", "-q", "-r", ".")
+		_, err := Run(root, "rm", "--cached", "-f", "-q", "-r", ".")
 		return err
 	}
 

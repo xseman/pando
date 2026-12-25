@@ -233,6 +233,27 @@ func TestWorkflow(t *testing.T) {
 	}
 }
 
+// TestUnstageUnborn takes a file edited since it was staged out of the index
+// of a repository with no commit, which git refuses unforced.
+func TestUnstageUnborn(t *testing.T) {
+	root := repo(t)
+	path := filepath.Join(root, "f")
+
+	for _, unstage := range []func() error{
+		func() error { return Unstage(root, Entry{Path: "f", Letter: 'A', Staged: true}) },
+		func() error { return UnstageAll(root) },
+	} {
+		mustWrite(t, path, "1\n")
+		mustGit(t, root, "add", "f")
+		mustWrite(t, path, "2\n")
+		must(t, "unstage", unstage())
+
+		if st, _ := Stat(root); len(st.Staged) != 0 || mustRead(t, path) != "2\n" {
+			t.Fatalf("still staged, or the file changed: %+v", st)
+		}
+	}
+}
+
 func TestSectionOperations(t *testing.T) {
 	root := repo(t)
 	mustWrite(t, filepath.Join(root, "t.txt"), "v1\n")
