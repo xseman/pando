@@ -1385,3 +1385,26 @@ func TestNestedRepositoryStays(t *testing.T) {
 		t.Fatalf("its file now reads %q", got)
 	}
 }
+
+// TestDeleteUntrackedReplaced deletes the untracked files it was asked about
+// and nothing that took their place meanwhile: not a repository made at the
+// path, nor a file behind a link that leaves the root. One gone is no error.
+func TestDeleteUntrackedReplaced(t *testing.T) {
+	root, outside := repo(t), t.TempDir()
+	mustWrite(t, filepath.Join(root, "new", "work.txt"), "not pushed\n")
+	mustGit(t, filepath.Join(root, "new"), "init", "-q")
+	mustWrite(t, filepath.Join(outside, "f.txt"), "keep\n")
+	must(t, "link out of the root", os.Symlink(outside, filepath.Join(root, "dir")))
+
+	for path, kept := range map[string]string{
+		"new":       filepath.Join(root, "new", "work.txt"),
+		"dir/f.txt": filepath.Join(outside, "f.txt"),
+	} {
+		err := DeleteUntracked(root, []string{path})
+		if _, gone := os.Stat(kept); err == nil || gone != nil {
+			t.Fatalf("delete %s: %v, what took its place: %v", path, err, gone)
+		}
+	}
+
+	must(t, "delete a file already gone", DeleteUntracked(root, []string{"gone.txt"}))
+}

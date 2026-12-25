@@ -630,8 +630,16 @@ func Nested(path string) bool { return strings.HasSuffix(path, "/") }
 // DeleteUntracked deletes untracked paths, VS Code's Discard All Untracked
 // Changes: they are in no commit, so nothing brings them back. A path that
 // would leave root is refused, not followed, and so is a repository of its
-// own: its commits may be nowhere else.
+// own: its commits may be nowhere else. A folder that took a file's place
+// since the status was read stays too, as it may be one.
 func DeleteUntracked(root string, paths []string) error {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = dir.Close() }()
+
 	for _, p := range paths {
 		if !filepath.IsLocal(p) {
 			return fmt.Errorf("refusing to delete %q outside the repository", p)
@@ -641,7 +649,7 @@ func DeleteUntracked(root string, paths []string) error {
 			return fmt.Errorf("refusing to delete %s, a repository of its own", p)
 		}
 
-		if err := os.RemoveAll(filepath.Join(root, p)); err != nil {
+		if err := dir.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}

@@ -1808,6 +1808,31 @@ func TestDiscardLeavesRepositories(t *testing.T) {
 	}
 }
 
+// TestDeleteAsksThenReplaced keeps a repository an agent made at the path of
+// the file the open question is about, and says why.
+func TestDeleteAsksThenReplaced(t *testing.T) {
+	m := commitModel(t)
+	stray := filepath.Join(m.ws, "stray")
+	work := filepath.Join(stray, "work.txt")
+
+	mustWrite(t, stray, "x\n")
+	m.Update(gitRefresh(t, m))
+	m.scm.sel = slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.entry.Path == "stray" })
+	press(m, "d")
+
+	if err := os.Remove(stray); err != nil {
+		t.Fatal(err)
+	}
+
+	mustWrite(t, work, "not pushed\n")
+	mustGit(t, stray, "init", "-q")
+	fire(m, m.modal.choose(m, 0))
+
+	if _, err := os.Stat(work); err != nil || !m.msgErr {
+		t.Fatalf("the new repository: %v; says %q", err, m.msg)
+	}
+}
+
 func TestSplitDiff(t *testing.T) {
 	_, _, meta, _ := render(pvDiff, "src/app.ts", sampleDiff, true)
 	if got := splitRows(meta); !slices.Equal(got, []splitRow{{0, 0, false}, {1, 2, false}, {-1, 3, false}, {4, 4, false}}) {

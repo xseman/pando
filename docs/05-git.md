@@ -107,7 +107,8 @@ change (`gitGen`) or its file's time or size moved (`readStamp`):
   with git's `MERGE_MSG` (`--cleanup=strip`) when the box is empty.
 - `Discard`: `checkout -- PATH`, a file or a folder, an untracked one
   removed; `DiscardTracked`: `checkout -- .`; `DeleteUntracked` removes
-  paths, refusing one outside the root and a repository of its own (`Nested`).
+  paths, refusing one outside the root, a repository of its own (`Nested`)
+  and a folder that took a file's place under the question.
 - A path goes to git as `:(literal)PATH` (`literal`): `[id].ts` is a name, not
   a pattern that takes `i.ts` with it.
 - `Sync` pulls with `--rebase --autostash` and pushes, and says so when the
