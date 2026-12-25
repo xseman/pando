@@ -687,6 +687,9 @@ const (
 	RevertLines                // working tree changes back to the index
 )
 
+// errDiffMoved stops lines picked in a diff that is not of the staged text.
+var errDiffMoved = errors.New("the diff is not of the staged text: stage or discard the whole file")
+
 // ApplyLines stages, unstages or reverts the selected changes of e's diff:
 // deletions by old line number, additions by new line number. Like VS Code
 // it rebuilds the whole target file from a full-context diff instead of
@@ -704,9 +707,10 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 		return fmt.Errorf("%s: %w", e.Path, err)
 	}
 
-	all, _ := pickLines(patch, nil, nil, op != StageLines) // it read the patch above
+	staged, _ := pickLines(patch, nil, nil, op != UnstageLines) // it read the patch above
+	all, _ := pickLines(patch, nil, nil, op != StageLines)
 
-	mode, _, err := indexEntry(root, e.Path)
+	mode, sha, err := indexEntry(root, e.Path)
 	if err != nil {
 		return err
 	}
@@ -730,9 +734,19 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 		return fmt.Errorf("%s is a symlink or a submodule: it changes whole", e.Path)
 	}
 
+	var text string
+	if sha != "" {
+		if text, err = Run(root, "cat-file", "blob", sha); err != nil {
+			return err
+		}
+	}
+
+	if text != staged { // as a textconv shows it, say
+		return errDiffMoved
+	}
+
 	if op != RevertLines {
-		sha, err := hashObject(root, content, "-w", noFilters)
-		if err != nil {
+		if sha, err = hashObject(root, content, "-w", noFilters); err != nil {
 			return err
 		}
 
@@ -759,7 +773,11 @@ func pickLines(diff string, dels, adds map[int]bool, fromOld bool) (string, erro
 	oldNo, newNo, hunks := 0, 0, 0
 	kept, noEOL := false, -1
 
-	for _, line := range strings.Split(strings.TrimSuffix(diff, "\n"), "\n") {
+	for i, line := range strings.Split(strings.TrimSuffix(diff, "\n"), "\n") {
+		if i > 0 && strings.HasPrefix(line, "diff --git ") { // a file that became a symlink: two changes, the second of no line maybe
+			return "", errors.New("not one change")
+		}
+
 		if strings.HasPrefix(line, "@@") {
 			f := strings.Fields(line)
 

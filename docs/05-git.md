@@ -137,7 +137,8 @@ staged with `git add` and unstaged with `git reset`; some lines of the last two
 are refused, and so is a revert of them. Reverting lines writes the working
 tree file instead. The
 diff is read again first: one that changed since it was drawn is refused, as
-its line numbers are of another text.
+its line numbers are of another text, and so is one whose old side is not the
+staged text, as a `textconv` shows it.
 
 ## Revisions
 

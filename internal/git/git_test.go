@@ -787,6 +787,37 @@ func TestApplyLinesKeepsMode(t *testing.T) {
 	}
 }
 
+// TestApplyLinesRefused leaves the index and the file alone where a diff's
+// lines are not the staged file's: shown by a textconv, or two changes under
+// one name.
+func TestApplyLinesRefused(t *testing.T) {
+	root := oddRepo(t)
+	path := filepath.Join(root, "run.sh")
+	mustWrite(t, filepath.Join(root, ".gitattributes"), "run.sh diff=up\n")
+	mustGit(t, root, "config", "diff.up.textconv", "tr a-z A-Z <")
+	mustWrite(t, path, "#!/bin/sh\nfalse\n")
+
+	second := map[int]bool{2: true}
+
+	for _, op := range []LineOp{StageLines, RevertLines} {
+		if err := ApplyLines(root, Entry{Path: "run.sh", Letter: 'M'}, op, second, second); err == nil {
+			t.Fatalf("lines a textconv made went to op %d", op)
+		}
+	}
+
+	if got, disk := stagedAs(t, root, "run.sh"), mustRead(t, path); got != "100755 #!/bin/sh\necho\n" || disk != "#!/bin/sh\nfalse\n" {
+		t.Fatalf("staged %q, on disk %q", got, disk)
+	}
+
+	link := filepath.Join(root, "link")
+	must(t, "remove the link", os.Remove(link))
+	mustWrite(t, link, "")
+
+	if err := ApplyLines(root, Entry{Path: "link", Letter: 'T'}, StageLines, map[int]bool{1: true}, nil); err == nil {
+		t.Fatalf("a link that became a file: staged %q", stagedAs(t, root, "link"))
+	}
+}
+
 // TestApplyLinesRename unstages a line of a renamed file: it stays renamed,
 // the rest of its lines staged. By its new path alone git has it all added.
 func TestApplyLinesRename(t *testing.T) {
