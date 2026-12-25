@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -106,7 +107,9 @@ type dirForm struct {
 	in        textBox
 	places    []dirPlace
 	dirs      []string // the folders of the path's directory that match, ".." first
-	at        int      // the part with the keyboard: dirPath, dirPlaces, dirList or dirButtons
+	read      dirRead
+	rows      kept[dirRow] // the path's row and the list's, as last drawn
+	at        int          // the part with the keyboard: dirPath, dirPlaces, dirList or dirButtons
 	place     int
 	ptop      int // the first place shown, the places scrolling as the folders do
 	sel, top  int
@@ -140,31 +143,72 @@ func newDirPicker(m *Model, title, ok, dir string, pick func(m *Model, dir strin
 	return &modal{form: f, x: -1}
 }
 
-// list reads the folders the path names: the directory before its last
-// slash, filtered by what follows it. ponytail: one read per keystroke on
-// the update loop, as completeEntries does; a slow mount would show.
+// dirRead is a directory's folders in the order of their names, case aside.
+type dirRead struct {
+	dir   string
+	mod   time.Time // the directory's when it was read (settled)
+	names []string
+	lower []string // names in lower case
+}
+
+// list is the folders the path names: those of the directory before its last
+// slash, filtered by what follows it. ponytail: the directory is read on the
+// update loop, as completeEntries does; a slow mount would show.
 func (f *dirForm) list() {
 	dir, base := filepath.Split(f.in.Value())
 
 	f.dirs, f.sel, f.top = []string{".."}, 0, 0
+	f.reread(expandHome(cmp.Or(dir, ".")))
 
-	entries, err := os.ReadDir(expandHome(cmp.Or(dir, ".")))
+	hidden, base := strings.HasPrefix(base, "."), strings.ToLower(base)
+
+	for i, name := range f.read.names {
+		if strings.HasPrefix(f.read.lower[i], base) && (hidden || !strings.HasPrefix(name, ".")) {
+			f.dirs = append(f.dirs, name)
+		}
+	}
+}
+
+// reread reads directory dir unless it is as it was read last.
+func (f *dirForm) reread(dir string) {
+	now := time.Now()
+
+	st, err := os.Stat(dir + "/.") // through it: a directory that lets nobody in shows none of its folders
+	if err == nil && f.read.dir == dir && !f.read.mod.IsZero() && f.read.mod.Equal(st.ModTime()) {
+		return
+	}
+
+	f.read = dirRead{dir: dir}
+
 	if err != nil {
 		return
 	}
 
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+
+	f.read.mod = settled(st.ModTime(), now)
+
 	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(name, ".") && !strings.HasPrefix(base, ".") || !strings.HasPrefix(strings.ToLower(name), strings.ToLower(base)) {
-			continue
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 { // what it links to may change on its own
+			f.read.mod = time.Time{}
+			st, err := os.Stat(filepath.Join(dir, e.Name()))
+			isDir = err == nil && st.IsDir()
 		}
 
-		if st, err := os.Stat(filepath.Join(expandHome(dir), name)); err == nil && st.IsDir() { // links to folders too
-			f.dirs = append(f.dirs, name)
+		if isDir {
+			f.read.names = append(f.read.names, e.Name())
 		}
 	}
 
-	slices.SortStableFunc(f.dirs[1:], func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	slices.SortStableFunc(f.read.names, compareFold)
+
+	for _, name := range f.read.names {
+		f.read.lower = append(f.read.lower, strings.ToLower(name))
+	}
 }
 
 // dir is the folder the path names: what is typed, up to its last slash.
@@ -264,10 +308,9 @@ func (f *dirForm) lines(m *Model, w, _ int) []string {
 
 	f.in.SetWidth(f.iw - 2)
 	f.in.SetStyles(boxStyles(f.in.Styles()))
-	out = append(out, side+fit(" "+realCaret(f.in.View()), f.iw)+side,
+	out = append(out, f.rows.row(0, dirRow{dir: f.in.View(), side: side, w: f.iw, gen: lookGen}, dirRow.input),
 		edge.rule(w))
 
-	lw := f.iw - dirPlacesW - 2
 	f.top = max(min(f.top, f.sel), f.sel-dirListH+1)
 	f.ptop = max(min(f.ptop, f.place), f.place-dirListH+1, 0)
 	bar := vbar{len(f.dirs), dirListH, f.top}.cells(barState{})
@@ -284,19 +327,16 @@ func (f *dirForm) lines(m *Model, w, _ int) []string {
 	}
 
 	for r := range dirListH {
-		left := blank(dirPlacesW)
-
+		k := dirRow{side: side, bar: bar[r], w: f.iw, gen: lookGen}
 		if i := f.ptop + r; i < len(f.places) {
-			p := f.places[i]
-			left = row(dirPlacesW, rowBg(f.at == dirPlaces, i == f.place && f.at == dirPlaces), []seg{sg(" "+ansi.Truncate(p.label, dirPlacesW-2, "…"), plain)})
+			k.place, k.placeBg = f.places[i].label, rowBg(f.at == dirPlaces, i == f.place && f.at == dirPlaces)
 		}
 
-		right := blank(lw)
 		if i := f.top + r; i < len(f.dirs) {
-			right = row(lw, rowBg(f.at == dirList, i == f.sel), []seg{sg(" "+f.dirs[i], plain)})
+			k.dir, k.dirBg = f.dirs[i], rowBg(f.at == dirList, i == f.sel)
 		}
 
-		out = append(out, side+fit(left+" "+right+bar[r], f.iw)+side) // a box narrower than the places cuts them
+		out = append(out, f.rows.row(1+r, k, dirRow.draw))
 	}
 
 	segs, _ := f.buttonSegs()
@@ -512,4 +552,27 @@ func (f *dirForm) paste(msg tea.PasteMsg) tea.Cmd {
 	f.list()
 
 	return cmd
+}
+
+// dirRow is what a row of the picker is drawn from: a place and a folder, ""
+// for none, or the path's box, and what is around them.
+type dirRow struct {
+	place, dir, side, bar string
+	placeBg, dirBg        ink
+	w, gen                int // the box's width inside; lookGen
+}
+
+func (k dirRow) input() string { return k.side + fit(" "+realCaret(k.dir), k.w) + k.side }
+
+func (k dirRow) draw() string {
+	left, right := blank(dirPlacesW), blank(k.w-dirPlacesW-2)
+	if k.place != "" {
+		left = row(dirPlacesW, k.placeBg, []seg{sg(" "+ansi.Truncate(k.place, dirPlacesW-2, "…"), plain)})
+	}
+
+	if k.dir != "" {
+		right = row(k.w-dirPlacesW-2, k.dirBg, []seg{sg(" "+k.dir, plain)})
+	}
+
+	return k.side + fit(left+" "+right+k.bar, k.w) + k.side // a box narrower than the places cuts them
 }

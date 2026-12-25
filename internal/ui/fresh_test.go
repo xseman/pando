@@ -67,6 +67,10 @@ func dropCaches(m *Model) []func() {
 	for md := m.modal; md != nil; md = md.under {
 		back = append(back, dropped(&md.drawn), dropped(&md.edges), dropped(&md.entry), dropped(&md.rowsDrawn), dropped(&md.body),
 			dropped(&md.roles), dropped(&md.icons), dropped(&md.measured))
+
+		if f, ok := md.form.(*dirForm); ok {
+			back = append(back, dropped(&f.rows))
+		}
 	}
 
 	back = append(back, dropPreview(&m.pv)...)
