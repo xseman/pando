@@ -52,7 +52,7 @@ open side by side, a group each.
 | -------- | ----------------------------------------------------------------------------- |
 | `a`      | add a project from the folder picker: places, folders, a path                 |
 | `w`      | add a worktree to the selected project                                        |
-| `n`      | start an agent or a terminal in the worktree                                  |
+| `n`      | start an agent or a terminal in the worktree, as `+` under the mouse          |
 | `x`      | kill a session, delete a worktree or close a project                          |
 | `/`      | find a project or session by words, accents and `-_./` optional; `⏎` opens it |
 | `alt+↑↓` | move a project, as dragging its row does                                      |
@@ -262,7 +262,7 @@ aider = ["aider", "--restore-chat-history"]
   included. `pando claude` starts claude as a Claude Code background session,
   which outlives the restart; with `claude_background` (the default) every
   resumed claude comes back that way.
-- By hand: _Resume_ in the menu of a project or worktree in Sessions lists that worktree's claude conversations
+- By hand: `↺` on the project or worktree under the mouse in Sessions, or _Resume_ in its menu, lists that worktree's claude conversations
   (`claude --resume`); an agent without such a list continues its last. Esc
   in the list closes the session.
 

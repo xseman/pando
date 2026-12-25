@@ -1311,12 +1311,12 @@ func TestSpacesResume(t *testing.T) {
 			t.Errorf("row %d (%+v) does not offer Resume Session…", i, r)
 		}
 	}
-	// A folded project names no worktree.
+	// A folded project resumes in its checkout, as it does open.
 	m.ag.fold(m.ws, true)
 	m.ag.l.sel = 0
 
-	if offered() != nil {
-		t.Error("a folded project offers Resume Session…")
+	if offered() == nil {
+		t.Error("a folded project does not offer Resume Session…")
 	}
 }
 

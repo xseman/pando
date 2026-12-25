@@ -275,9 +275,11 @@ dimmed; `bypass` is left out.
   `"steady"` drops the pulse, `"off"` the tint and the plate.
 - The session on screen has its glyph and name on a plate in the accent
   (`button_bg`, `button_fg`), so it stands out next to the status plates.
-- The row under the pointer has one button (`buttonSeg`), nothing else moving:
+- The row under the pointer has buttons (`buttonSeg`), nothing else moving:
   a session's profile, asleep or not, opens _Move to Profile…_ where it can move
-  (`canMove`), its icon alone where the name needs the room; a project's pin
+  (`canMove`), its icon alone where the name needs the room; a project and a
+  worktree start a session, `+` a new one and `↺` one that resumes
+  (`startSegs`), as many as fit after the name; a project's pin
   pins or unpins it. A pinned project at rest shows its pin before a branch
   other than main or master, or a folded one's count.
 - `sounds = true` plays the desktop's sound for sessions out of view
@@ -293,8 +295,8 @@ dimmed; `bypass` is left out.
 | `space`, `←→`  |                        |                                                     | fold                            |
 | `x`            | kill                   | linked: delete folder, keep branch; checkout: close | close (`project.remove`)        |
 | drag, `alt+↑↓` |                        |                                                     | reorder (`project.move`)        |
-| `n`            | its worktree's harness | the harness (`harnessPicker`)                       | a worktree or a new one         |
-| Resume (menu)  | its worktree           | `resumePicker`                                      | its checkout                    |
+| `n`, `+`       | its worktree's harness | the harness (`harnessPicker`)                       | a worktree or a new one         |
+| Resume, `↺`    | its worktree           | `resumePicker`                                      | its checkout                    |
 
 - The right-click menu groups by action, rules from `menuGroups`: create
   (New Session, Resume Session, New Worktree, Add / Open Project), the row's

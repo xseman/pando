@@ -68,9 +68,9 @@ type agents struct {
 		top  int
 		at   time.Time
 	}
-	button struct { // the button on the row under the pointer, as the last frame drew it
-		row agRow
-		rowAction
+	buttons struct { // the buttons on the row under the pointer, as the last frame drew them
+		row  agRow
+		acts []rowAction
 	}
 }
 
@@ -533,6 +533,10 @@ func nestBlocks(rows []agRow, parent map[string]string) []agRow {
 // merged reports an open project heading that holds the project's own
 // checkout, which has no row of its own.
 func (r agRow) merged() bool { return r.kind == agProject && r.ws.Path != "" }
+
+// checkout is the worktree row r resumes in: its own, a project's checkout for
+// a heading, which holds it only open.
+func (r agRow) checkout() string { return cmp.Or(r.ws.Path, r.project) }
 
 // shows reports r the tree's row of worktree path: the worktree's own, or
 // its project's heading that holds it.
@@ -1219,7 +1223,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 
 	hover := m.hoverRow(viewAgents)
 	a.l.bar = m.barState("list:agents")
-	a.button.w = 0
+	a.buttons.acts = a.buttons.acts[:0]
 	rule := false // the row the drop mark underlines
 
 	draw := func(i, y, rw int) string { // row i on line y
@@ -1237,6 +1241,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 			left = []seg{r.lines(), sg(agLabel(r), dim)}
 		case agWorkspace: // its sessions come first
 			left = []seg{r.lines(), sg(icLinkedWt.s()+" "+wsName(r.ws), dim)}
+			if y == hover {
+				right = a.startSegs(m, r, rw, rw-segsWidth(left))
+			}
+
 		case agProject:
 			bg, left, right = a.headRow(m, r, rw, bg, base, y == hover)
 		case agSub:
@@ -1274,9 +1282,9 @@ func (r agRow) indent() int { return 4 + 3*r.depth }
 // lines are the tree's lines before row r's symbol.
 func (r agRow) lines() seg { return sg(" "+r.tree, fg(pal.panelBorder)) }
 
-// overButton reports the pointer on the button of the row under it.
-func (a *agents) overButton(m *Model) bool {
-	_, ok := hit([]rowAction{a.button.rowAction}, m.mouseX-m.viewRect(viewAgents).x)
+// overButton reports the pointer on one of buttons bs of the row under it.
+func (a *agents) overButton(m *Model, bs ...rowAction) bool {
+	_, ok := hit(bs, m.mouseX-m.viewRect(viewAgents).x)
 	return ok
 }
 
@@ -1284,15 +1292,36 @@ func (a *agents) overButton(m *Model) bool {
 // in st; a click runs it (mouse).
 func (a *agents) buttonSeg(m *Model, r agRow, b rowAction, x int, st lipgloss.Style) seg {
 	b.x, b.w = x, ansi.StringWidth(b.label())
-	a.button.row, a.button.rowAction = r, b
+	a.buttons.row, a.buttons.acts = r, append(a.buttons.acts, b)
 
-	if !a.overButton(m) {
+	if !a.overButton(m, b) {
 		return sg(b.label(), st)
 	}
 
 	m.tip = b.tip
 
 	return sgOwn(b.label(), lipgloss.NewStyle().Background(pal.badgeBg).Foreground(pal.badgeFg))
+}
+
+// startSegs are the buttons that start a session in row r's worktree or
+// project, a new one and one that resumes, before column end of it: as many
+// as the cells left of them, room, hold.
+func (a *agents) startSegs(m *Model, r agRow, end, room int) []seg {
+	acts := []rowAction{
+		{g: icAdd, tip: "New Session  n", run: func(m *Model) tea.Cmd { return a.newSession(m, &r) }},
+		{g: icResume, tip: "Resume Session", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }},
+	}
+
+	const each = 3 // a glyph in a space either side
+
+	acts = acts[:min(max(room/each, 0), len(acts))]
+	segs := make([]seg, len(acts))
+
+	for i, b := range acts {
+		segs[i] = a.buttonSeg(m, r, b, end-each*(len(acts)-i), dim)
+	}
+
+	return segs
 }
 
 // moveButton moves session id, in profile now, to another one.
@@ -1304,7 +1333,8 @@ func moveButton(id, profile string) rowAction {
 // machine, and at the right end its own checkout's branch after a home, or a
 // pin once it is pinned; neither on main or master, where most are. One that
 // is folded says how many sessions it hides, with the symbol and the highlight
-// of the most urgent. Under the pointer the pin is a button.
+// of the most urgent. Under the pointer the pin is a button, after those that
+// start a session.
 func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss.Style, hovered bool) (color.Color, []seg, []seg) {
 	sessions := slices.DeleteFunc(m.mainSessions(), func(s proto.Session) bool { return m.projectOf(s.Workspace) != r.project })
 
@@ -1324,7 +1354,8 @@ func (a *agents) headRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 		switch {
 		case hovered && project != "":
 			b := rowAction{g: ifElse(pinned, icPinned, icPin), tip: m.pinLabel(project) + "  p", run: func(m *Model) tea.Cmd { return m.togglePin(project) }}
-			icon = []seg{a.buttonSeg(m, r, b, w-segsWidth(end)-3, ifElse(pinned, base, dim))}
+			x := w - segsWidth(end) - 3
+			icon = append(a.startSegs(m, r, x, x-segsWidth(left)), a.buttonSeg(m, r, b, x, ifElse(pinned, base, dim)))
 
 		case pinned:
 			icon = []seg{sg(icPinned.s()+" ", base)}
@@ -1468,7 +1499,7 @@ func (a *agents) sessRow(m *Model, r agRow, w int, bg color.Color, base lipgloss
 			tip = name + "\n" + tip
 		}
 
-		if tip = strings.Trim(tip, "\n"); tip != "" && !a.overButton(m) {
+		if tip = strings.Trim(tip, "\n"); tip != "" && !a.overButton(m, a.buttons.acts...) {
 			m.tip = tip
 		}
 	}
@@ -2702,9 +2733,8 @@ func (a *agents) items(m *Model) []item {
 		{label: "Go to Next Waiting", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
 	}
 
-	if r != nil && (r.kind == agWorkspace || r.kind == agSession || r.merged()) { // a worktree to resume in
-		ws := r.ws.Path
-		create = slices.Insert(create, 1, item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(ws) }})
+	if r != nil && (r.kind == agWorkspace || r.kind == agSession || r.kind == agProject && r.project != "") { // a worktree to resume in
+		create = slices.Insert(create, 1, item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }})
 	}
 
 	var row, remove []item // what the selected row can do, and its end
@@ -2787,7 +2817,7 @@ func (a *agents) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			return a.menu(m, mo.X, mo.Y)
 		}
 
-		if b, ok := hit([]rowAction{a.button.rowAction}, x); ok && mo.Button == tea.MouseLeft && rows[i].same(a.button.row) {
+		if b, ok := hit(a.buttons.acts, x); ok && mo.Button == tea.MouseLeft && rows[i].same(a.buttons.row) {
 			return b.run(m)
 		}
 

@@ -317,6 +317,7 @@ var (
 	icMainWt     = glyph{"home", "\ueb06", "⌂"}           // a project's own checkout
 	icLinkedWt   = glyph{"source-control", "\uea68", "⑂"} // a linked worktree of it
 	icPin        = glyph{"pin", "\ueb2b", "○"}            // the button that pins a project
+	icResume     = glyph{"history", "\uea82", "↺"}        // the one that resumes an earlier conversation
 	icProfile    = glyph{"account", "\ueb99", "⇆"}        // the one that moves a session to another profile
 	icPinned     = glyph{"pinned", "\ueba0", "⊙"}         // a pinned project's
 	icRemote     = glyph{"remote", "\ueb3a", "@"}         // what runs on a host, before its name, as VS Code's remote indicator
@@ -327,7 +328,7 @@ var (
 		icAdd, icDiscard, icTwistyR, icTwistyD, icClose, icBranch,
 		icFind, icCase, icWord, icRegex,
 		icUp, icDown, icTag, icDetach, icReplace, icPreserve, icReplaceAll,
-		icMainWt, icLinkedWt, icPin, icPinned, icProfile, icRemote, icUsage, icSettings,
+		icMainWt, icLinkedWt, icPin, icPinned, icResume, icProfile, icRemote, icUsage, icSettings,
 	}
 )
 

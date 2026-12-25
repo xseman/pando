@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -562,6 +563,72 @@ func TestRowButtons(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: 3, Y: y(agSession)})
 
 	if l := line(agSession); strings.Contains(l, "work") || !strings.Contains(l, "mine") {
+		t.Fatalf("a narrow row: %q", l)
+	}
+}
+
+// TestStartButtons: under the pointer a project and a worktree start a session,
+// a new one or one that resumes, a project's in its checkout, folded too; a row
+// short of cells keeps its name and drops the buttons.
+func TestStartButtons(t *testing.T) {
+	m := usageModel(t)
+	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}, "codex": {"codex", "resume", "{id}"}}
+	m.side, m.st.Width = viewAgents, 47
+	project := m.st.Projects[0]
+	feat := filepath.Join(t.TempDir(), "feat")
+	m.wss = []proto.Workspace{{Path: project, Project: project, Branch: "main", Main: true}, {Path: feat, Project: project, Branch: "feat"}}
+	m.sessions = []proto.Session{agentIn(project, "a", "idle"), agentIn(feat, "b", "idle")}
+
+	line := func(kind int) (int, string) { // kind's row under the pointer
+		y := m.bodyTop(viewAgents) + slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == kind })
+		m.Update(tea.MouseMotionMsg{X: 3, Y: y})
+		rc := m.sideRect()
+
+		return y, ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y], rc.x, rc.x+rc.w)
+	}
+	pick := func(kind int, button string) string { // the title of what a click on button opens
+		m.modal = nil
+		y, l := line(kind)
+
+		before, _, ok := strings.Cut(l, button)
+		if !ok {
+			t.Fatalf("no %s in %q", button, l)
+		}
+
+		click(m, m.sideRect().x+ansi.StringWidth(before), y, tea.MouseLeft)
+
+		if m.modal == nil {
+			t.Fatalf("%s in %q opened nothing", button, l)
+		}
+
+		return m.modal.title
+	}
+
+	name := filepath.Base(project)
+	want := func(kind int, button, title string) {
+		t.Helper()
+
+		if got := pick(kind, button); got != title {
+			t.Fatalf("%s opened %q, want %q", button, got, title)
+		}
+	}
+
+	want(agProject, "+", "New session in "+name)
+	want(agProject, "↺", "Resume in "+name)
+
+	want(agWorkspace, "+", "New session in feat")
+	want(agWorkspace, "↺", "Resume in feat")
+
+	m.modal = nil
+	m.ag.collapsed = map[string]bool{project: true}
+
+	want(agProject, "↺", "Resume in "+name)
+
+	m.modal, m.ag.collapsed = nil, nil
+	m.st.Width = 24
+	m.wss[1].Branch = "a-branch-with-a-long-name"
+
+	if _, l := line(agWorkspace); strings.Contains(l, "+") || !strings.Contains(l, "a-branch-with") {
 		t.Fatalf("a narrow row: %q", l)
 	}
 }
