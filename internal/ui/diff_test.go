@@ -534,3 +534,48 @@ func TestRevertOfAChangedDiff(t *testing.T) {
 		t.Fatalf("the second change taken back: %q", got)
 	}
 }
+
+// FuzzParseDiff writes lines as a diff of one hunk, a letter of kinds each: c
+// kept, d removed, a added. They come back with their numbers.
+func FuzzParseDiff(f *testing.F) {
+	f.Add("one\n-- two\n\n@@ x\ndiff --git a/x b/x", "cdadc", 7, 9)
+
+	f.Fuzz(func(t *testing.T, text, kinds string, a, b int) {
+		if a < 0 || b < 0 {
+			return
+		}
+
+		lines := strings.Split(text, "\n")
+		raw := fmt.Sprintf("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -%d,1 +%d,1 @@ func\n", a, b)
+
+		var want []diffLine
+
+		for i, l := range lines {
+			if i >= len(kinds) {
+				break
+			}
+
+			switch kinds[i] {
+			case 'd':
+				raw += "-" + l + "\n"
+				want = append(want, diffLine{lineMeta{a: a, kind: 'd'}, l})
+				a++
+
+			case 'a':
+				raw += "+" + l + "\n"
+				want = append(want, diffLine{lineMeta{b: b, kind: 'a'}, l})
+				b++
+
+			default:
+				raw += " " + l + "\n"
+				want = append(want, diffLine{lineMeta{a: a, b: b, kind: 'c'}, l})
+				a++
+				b++
+			}
+		}
+
+		if got := parseDiff(raw, "x"); !slices.Equal(got, want) {
+			t.Fatalf("%q\ngot  %+v\nwant %+v", raw, got, want)
+		}
+	})
+}

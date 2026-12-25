@@ -899,3 +899,88 @@ func TestReloadAfterSave(t *testing.T) {
 		t.Fatalf("shows %q of an empty file", got)
 	}
 }
+
+// FuzzBufferEdits makes edits, four bytes each: where from, how many runes go,
+// what comes, and whether typing went on. The text is what the same edits make
+// of a string, undo goes back through every one to the start, and redo comes
+// back to the end.
+func FuzzBufferEdits(f *testing.F) {
+	f.Add("one\ntwo\n\tthree", []byte{1, 0, 1, 0, 2, 0, 1, 0, 3, 4, 2, 0})
+	f.Add("", []byte{0, 0, 3, 0, 0, 9, 0, 0})
+	f.Add("a\r\nb\r\n", []byte{2, 1, 5, 1, 0, 1, 4, 0})
+
+	inserts := []string{"", "x", "\n", "ab\ncd", "č\t", "\n\n", "e\r\nf"}
+
+	f.Fuzz(func(t *testing.T, text string, ops []byte) {
+		if !utf8.ValidString(text) { // read only
+			return
+		}
+
+		b := newBuffer(text, time.Time{})
+		start := b.text()
+		now := []rune(start)
+
+		at := func(off int) pos {
+			head := string(now[:off])
+			return pos{strings.Count(head, "\n"), len([]rune(head[strings.LastIndexByte(head, '\n')+1:]))}
+		}
+
+		for ; len(ops) >= 4; ops = ops[4:] {
+			from := int(ops[0]) % (len(now) + 1)
+			to := min(from+int(ops[1])%8, len(now))
+			in := inserts[int(ops[2])%len(inserts)]
+
+			b.typing = b.typing && ops[3]%2 == 0
+			end := b.apply(at(from), at(to), in, at(from))
+
+			ins := []rune(strings.ReplaceAll(in, "\r\n", "\n"))
+			now = slices.Concat(now[:from], ins, now[to:])
+
+			if got := b.text(); got != string(now) {
+				t.Fatalf("text %q, want %q", got, string(now))
+			}
+
+			if want := at(from + len(ins)); end != want {
+				t.Fatalf("ends at %v, want %v in %q", end, want, string(now))
+			}
+		}
+
+		for len(b.undos) > 0 {
+			b.undo()
+		}
+
+		if got := b.text(); got != start || b.dirty {
+			t.Fatalf("undone to %q, dirty %v, want %q", got, b.dirty, start)
+		}
+
+		for len(b.redos) > 0 {
+			b.redo()
+		}
+
+		if got := b.text(); got != string(now) {
+			t.Fatalf("redone to %q, want %q", got, string(now))
+		}
+	})
+}
+
+// FuzzColumns: a column of a line's file is the same one after it was a column
+// of the view, whose tabs are spaces.
+func FuzzColumns(f *testing.F) {
+	f.Add("\ta\tč漢", 3)
+
+	f.Fuzz(func(t *testing.T, raw string, col int) {
+		n := len([]rune(raw))
+		if col < 0 || col > n {
+			return
+		}
+
+		at := displayCol(raw, col)
+		if back := docCol(raw, at); back != col {
+			t.Fatalf("%d of %q is %d of the view, which is %d", col, raw, at, back)
+		}
+
+		if want := len([]rune(expandTabs(string([]rune(raw)[:col])))); at != want {
+			t.Fatalf("%d of %q is %d of the view, want %d", col, raw, at, want)
+		}
+	})
+}

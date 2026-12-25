@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -236,4 +237,42 @@ func TestConflictCounter(t *testing.T) {
 	if out := checkWidths(t, m); strings.Contains(out, "▲") {
 		t.Fatalf("none left:\n%s", out)
 	}
+}
+
+// FuzzParseConflicts: the conflicts come in order and apart, each marker where
+// its conflict says.
+func FuzzParseConflicts(f *testing.F) {
+	f.Add("a\n<<<<<<< HEAD\nb\n||||||| base\nc\n=======\nd\n>>>>>>> x\ne\n<<<<<<<\n=======\n>>>>>>>")
+	f.Add("<<<<<<<\n<<<<<<<\n=======\n>>>>>>>\n=======\n>>>>>>>")
+
+	f.Fuzz(func(t *testing.T, text string) {
+		lines := newBuffer(text, time.Time{}).lines
+		after := -1
+
+		for _, c := range parseConflicts(lines) {
+			marks := append(append([]int{c.start}, c.ancestors...), c.split, c.end)
+			if c.start <= after || !slices.IsSorted(marks) || c.end >= len(lines) {
+				t.Fatalf("%+v after line %d of %q", c, after, text)
+			}
+
+			for i, l := range marks {
+				want := "|||||||"
+
+				switch i {
+				case 0:
+					want = "<<<<<<<"
+				case len(marks) - 2:
+					want = "======="
+				case len(marks) - 1:
+					want = ">>>>>>>"
+				}
+
+				if !startsWith(lines[l], want) {
+					t.Fatalf("line %d of %+v is %q", l, c, string(lines[l]))
+				}
+			}
+
+			after = c.end
+		}
+	})
 }
