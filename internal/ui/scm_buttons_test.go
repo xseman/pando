@@ -177,6 +177,48 @@ func TestChangesConflictButtons(t *testing.T) {
 	}
 }
 
+// TestChangesFiltered: under a filter an action on a group or a folder takes
+// the files it shows, and no other.
+func TestChangesFiltered(t *testing.T) {
+	section, folder := scmRow{kind: rowSection, title: secChanges}, scmRow{kind: rowDir, title: secChanges, path: "d"}
+
+	for _, c := range []struct {
+		name, filter string
+		do           func(m *Model) tea.Cmd
+		sides        string
+	}{
+		{"stage a group", "one", func(m *Model) tea.Cmd { return m.scm.stageRow(m, section) }, "d/one.txt up.txt | two.txt d/new.txt"},
+		{"stage a folder", "one", func(m *Model) tea.Cmd { return m.scm.stageRow(m, folder) }, "d/one.txt up.txt | two.txt d/new.txt"},
+		{"a", "two", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("a")) }, "two.txt up.txt | d/one.txt d/new.txt"},
+		{"a, nothing found", "zzz", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("a")) }, "up.txt | d/one.txt two.txt d/new.txt"},
+		{"u, nothing found", "two", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("u")) }, "up.txt | d/one.txt two.txt d/new.txt"},
+		{"u", "up", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("u")) }, " | d/one.txt two.txt up.txt d/new.txt"},
+		{"U", "two", func(m *Model) tea.Cmd { return m.scm.key(m, keyMsg("U")) }, "up.txt | d/one.txt two.txt d/new.txt"},
+		{"discard a group", "two", func(m *Model) tea.Cmd {
+			m.scm.discard(m, section)
+			return menuItem(t, m, "Discard").run(m)
+		}, "up.txt | d/one.txt d/new.txt"},
+		{"discard a folder", "one", func(m *Model) tea.Cmd {
+			m.scm.discard(m, folder)
+			return menuItem(t, m, "Discard").run(m)
+		}, "up.txt | two.txt d/new.txt"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := buttonsModel(t)
+			m.filters[viewGit].on = true
+			m.filters[viewGit].input.SetValue(c.filter)
+			m.scm.build(m)
+
+			section.root, folder.root = m.ws, m.ws
+			fireAll(m, c.do(m))
+
+			if got := gitSides(t, m); got != c.sides {
+				t.Fatalf("staged | changed: %q, want %q", got, c.sides)
+			}
+		})
+	}
+}
+
 // TestChangesCursorAfterStage: ⏎ on one file after another goes down the
 // changes, whose folders go with their last file, then up from the last one;
 // it never lands on a file it just staged.

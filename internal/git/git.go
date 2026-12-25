@@ -147,14 +147,19 @@ func failedHook(trace []byte) (hook string, code int) {
 // the brackets of app/[id]/page.tsx as a glob, and take app/i/page.tsx too.
 func literal(path string) string { return ":(literal)" + path }
 
-// pathspecs are e's path and, for a rename, the path it had: by its new one
-// alone git takes the file for a new one.
-func pathspecs(e Entry) []string {
-	if e.Orig == "" {
-		return []string{literal(e.Path)}
+// pathspecs are the entries' paths and, for a rename, the path it had: by its
+// new one alone git takes the file for a new one.
+func pathspecs(es ...Entry) []string {
+	var out []string
+
+	for _, e := range es {
+		out = append(out, literal(e.Path))
+		if e.Orig != "" {
+			out = append(out, literal(e.Orig))
+		}
 	}
 
-	return []string{literal(e.Path), literal(e.Orig)}
+	return out
 }
 
 // timeout bounds one git invocation.
@@ -557,18 +562,28 @@ func Discover(dir string) []string {
 	return roots
 }
 
-// Stage runs `git add -A` on e, and on its rename source when it has one.
-func Stage(root string, e Entry) error {
-	_, err := Run(root, append([]string{"add", "-A", "--"}, pathspecs(e)...)...)
+// Stage runs `git add -A` on the entries, and on the rename source of one that
+// has it.
+func Stage(root string, es ...Entry) error {
+	if len(es) == 0 { // git would take no path for all of them
+		return nil
+	}
+
+	_, err := Run(root, append([]string{"add", "-A", "--"}, pathspecs(es...)...)...)
+
 	return err
 }
 
-// Unstage runs `git reset` on e, or `git rm --cached` while the repository
-// has no commit to reset to.
-func Unstage(root string, e Entry) error {
-	args := append([]string{"reset", "-q", "--"}, pathspecs(e)...)
+// Unstage runs `git reset` on the entries, or `git rm --cached` while the
+// repository has no commit to reset to.
+func Unstage(root string, es ...Entry) error {
+	if len(es) == 0 {
+		return nil
+	}
+
+	args := append([]string{"reset", "-q", "--"}, pathspecs(es...)...)
 	if !hasHead(root) {
-		args = []string{"rm", "--cached", "-f", "-q", "-r", "--", literal(e.Path)} // -f: a file edited since it was staged too
+		args = append([]string{"rm", "--cached", "-f", "-q", "-r", "--"}, pathspecs(es...)...) // -f: a file edited since it was staged too
 	}
 
 	_, err := Run(root, args...)

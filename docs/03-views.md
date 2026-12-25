@@ -119,7 +119,8 @@ and Show Hidden Files added.
 - The row under the mouse ends in buttons (`endSegs`, `buttons`), where its
   letter or count stands otherwise: `↗` the file, `✕` discard, after its
   question, `+` stage or `−` unstage. On a folder or a group they take all of
-  it (`stageRow`). Each runs what its key or menu runs, and its tip names it.
+  it (`stageRow`), under a filter the files it shows (`inView`), as `a`, `u`,
+  `U` and `d` do. Each runs what its key or menu runs, and its tip names it.
 - `v`, _Open All Changes_, shows every uncommitted change of the repository in
   one tab, _Current changes_ ([04-preview.md](04-preview.md#several-files)).
 - `d` discards after a dialog: tracked files go back to the index
