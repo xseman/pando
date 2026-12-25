@@ -179,7 +179,8 @@ takes `:120`, `:120:5`, `:120,5`.
 - Occurrence highlight: `hlWord` paints the identifier under the cursor
   wherever it shows. An edit sets `typed` and hides it until the cursor
   moves; `standsElsewhere` skips a name used once.
-- Read-only kinds have find but no replace.
+- Read-only kinds have find but no replace. In a narrow editor the widget
+  leaves out the count, then the toggles (`findLayout`).
 
 ## Diffs and revisions
 

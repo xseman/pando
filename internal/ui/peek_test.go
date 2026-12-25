@@ -682,3 +682,36 @@ func TestPeekKeepsCursor(t *testing.T) {
 		t.Fatalf("source pane %q, editor %q", src, ed)
 	}
 }
+
+// TestFindNarrow draws the find widget in every width an editor group takes,
+// its buttons where a click finds them: it used to vanish under 38 columns
+// and keep the keyboard.
+func TestFindNarrow(t *testing.T) {
+	m, _ := editorModel(t, "a.txt", "total\ntotal\n")
+	press(m, "ctrl+h")
+	m.pv.find.input.SetValue("tot")
+
+	for bw := findW; bw >= findMinW; bw-- {
+		field, acts := m.pv.findActs(bw)
+		row := findRow(field, acts, findLook{input: &m.pv.find.input, lead: "  ", status: "1 of 2"})
+
+		if w := ansi.StringWidth(row); w != bw {
+			t.Fatalf("%d wide: the row takes %d: %q", bw, w, ansi.Strip(row))
+		}
+
+		for _, a := range append(acts, m.pv.replActs(field, bw)...) {
+			if a.w > 0 && (a.x < findBoxText+field || a.x+a.w > bw-1) {
+				t.Fatalf("%d wide: %q at %d", bw, a.tip, a.x)
+			}
+		}
+	}
+
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 30})
+
+	x0, bw, ok := m.pv.findRect(m)
+
+	view := strings.Split(checkWidths(t, m), "\n")
+	if row := ansi.Cut(view[m.mainY()+1], m.mainX()+x0, m.mainX()+x0+bw); !ok || bw >= findCountW || !strings.HasPrefix(ansi.Strip(row), "│") {
+		t.Fatalf("%d wide: %q", bw, ansi.Strip(row))
+	}
+}

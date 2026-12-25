@@ -4230,8 +4230,10 @@ func (p *preview) toggleFind(m *Model, key string) {
 	p.refind(m)
 }
 
-// findW is the widest the find widget gets; findStatusW fits "123 of 456".
-const findW, findStatusW = 60, 12
+// findW is the widest the find widget gets, findMinW the least that fits an
+// editor group; findStatusW fits "123 of 456". Under findCountW the widget
+// leaves the count out and under findTogglesW the toggles too, as VS Code's.
+const findW, findCountW, findTogglesW, findMinW, findStatusW = 60, 36, 25, 16, 12
 
 // findRect is where the find widget sits in the editor body: its first column
 // and its width. It covers the body's top findH rows at the right edge, as
@@ -4240,7 +4242,7 @@ func (p *preview) findRect(m *Model) (x0, bw int, ok bool) {
 	w := m.pvW()
 	bw = min(findW, w-2)
 
-	return w - bw - 1, bw, p.find.on && p.ready && bw >= 36 && m.pvH() >= p.findH()
+	return w - bw - 1, bw, p.find.on && p.ready && bw >= findMinW && m.pvH() >= p.findH()
 }
 
 // findH is the widget's height in rows: the frame around the query, plus a
@@ -4277,16 +4279,24 @@ func findLayout(acts []rowAction, bw int) (field int) {
 	used := 0
 
 	for i := range acts {
-		acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		if i >= 3 || bw >= findTogglesW {
+			acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		}
+
 		used += acts[i].w
 	}
+
+	count := 0
+	if bw >= findCountW {
+		count = 2 + findStatusW
+	}
 	// "│ ▸ " query, toggles, "  " status, arrows, " │"
-	field = bw - used - findStatusW - 8
+	field = bw - used - count - 6
 	x := 4 + field
 
 	for i := range acts {
 		if i == 3 {
-			x += 2 + findStatusW
+			x += count
 		}
 
 		acts[i].x = x
@@ -4298,7 +4308,7 @@ func findLayout(acts []rowAction, bw int) (field int) {
 
 // replActs are the replace row's buttons, under the query's toggles:
 // preserve case, then replace and replace all.
-func (p *preview) replActs(field int) []rowAction {
+func (p *preview) replActs(field, bw int) []rowAction {
 	acts := []rowAction{
 		{g: icPreserve, tip: "Preserve Case  alt+p", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+p"); return nil }},
 		{g: icReplace, tip: "Replace  ⏎", run: func(m *Model) tea.Cmd { return m.pv.replaceOne(m) }},
@@ -4307,7 +4317,10 @@ func (p *preview) replActs(field int) []rowAction {
 	x := 4 + field
 
 	for i := range acts {
-		acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		if i > 0 || bw >= findTogglesW {
+			acts[i].w = 1 + ansi.StringWidth(acts[i].g.s())
+		}
+
 		if i == 1 {
 			x += 2
 		}
@@ -4339,7 +4352,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 	}
 
 	if p.replOn {
-		m.noteTip(p.replActs(field), x, y+2)
+		m.noteTip(p.replActs(field, bw), x, y+2)
 	}
 
 	lead := "  "
@@ -4360,7 +4373,11 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 		var r strings.Builder
 		r.WriteString(edge.Render("│") + "   " + findInput(&p.repl, field))
 
-		for i, a := range p.replActs(field) {
+		for i, a := range p.replActs(field, bw) {
+			if a.w == 0 {
+				continue
+			}
+
 			st := dim
 			if i == 0 && p.findPreserve {
 				st = onStyle
@@ -4433,8 +4450,12 @@ func findRow(field int, acts []rowAction, l findLook) string {
 	b.WriteString(edge.Render("│") + " " + l.lead + findInput(l.input, field))
 
 	for i, a := range acts {
-		if i == 3 {
+		if i == 3 && a.x > acts[2].x+acts[2].w { // the count has its room
 			b.WriteString("  " + status.Render(fit(l.status, findStatusW)))
+		}
+
+		if a.w == 0 {
+			continue
 		}
 
 		st := dim
@@ -5408,7 +5429,7 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 			}
 
 		case y == 2 && p.replOn:
-			if a, ok := hit(p.replActs(field), x-x0); ok {
+			if a, ok := hit(p.replActs(field, bw), x-x0); ok {
 				return a.run(m)
 			}
 
