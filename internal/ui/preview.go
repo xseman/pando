@@ -750,6 +750,8 @@ func (m *Model) saveEditor(i int) tea.Cmd {
 	return tea.Batch(m.refreshGit(), flash("saved "+filepath.Base(e.path), false))
 }
 
+// dropEditor takes tab i off the strip: its neighbour comes to the front where
+// it was, and what else is in front, a session too, stays there.
 func (m *Model) dropEditor(i int) tea.Cmd {
 	if i < 0 || i >= len(m.editors) {
 		return m.pv.closeNow(m)
@@ -758,9 +760,15 @@ func (m *Model) dropEditor(i int) tea.Cmd {
 	m.noteClosed(m.editors[i])
 
 	m.editors = slices.Delete(m.editors, i, i+1)
-	if len(m.editors) == 0 {
+
+	switch {
+	case len(m.editors) == 0, i == m.edIdx && m.showsSession():
 		m.edIdx = -1
 		return m.pv.closeNow(m)
+
+	case i != m.edIdx:
+		m.edIdx -= b2i(i < m.edIdx)
+		return nil
 	}
 
 	m.edIdx = min(i, len(m.editors)-1)
