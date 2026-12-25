@@ -590,7 +590,7 @@ func StageFiles(root string, paths []string) error {
 }
 
 // DiscardTracked reverts every unstaged change to tracked files.
-func DiscardTracked(root string) error { _, err := Run(root, "checkout", "--", "."); return err }
+func DiscardTracked(root string) error { return restore(root, ".") }
 
 // UnstageAll runs `git reset`, or `git rm --cached -r` while the repository
 // has no commit to reset to.
@@ -618,7 +618,26 @@ func Discard(root string, e Entry) error {
 		return DeleteUntracked(root, []string{e.Path})
 	}
 
-	_, err := Run(root, "checkout", "--", literal(e.Path))
+	return restore(root, literal(e.Path))
+}
+
+// restore brings the files under pathspec back as the index has them. Where a
+// folder took a file's place, a repository among them, it does nothing: git
+// would delete the folder whole to make room, and what is in it may be
+// nowhere else.
+func restore(root, pathspec string) error {
+	out, err := Run(root, "diff", "--name-only", "-z", "--diff-filter=DT", "--", pathspec)
+	if err != nil {
+		return err
+	}
+
+	for path := range strings.SplitSeq(strings.TrimRight(out, "\x00"), "\x00") {
+		if fi, err := os.Lstat(filepath.Join(root, path)); path != "" && err == nil && fi.IsDir() {
+			return fmt.Errorf("refusing to delete the folder %s to bring the file back", path)
+		}
+	}
+
+	_, err = Run(root, "checkout", "--", pathspec)
 
 	return err
 }

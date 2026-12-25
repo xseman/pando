@@ -106,7 +106,8 @@ change (`gitGen`) or its file's time or size moved (`readStamp`):
 - `Continue` runs `rebase --continue`, or commits a merge or cherry-pick,
   with git's `MERGE_MSG` (`--cleanup=strip`) when the box is empty.
 - `Discard`: `checkout -- PATH`, a file or a folder, an untracked one
-  removed; `DiscardTracked`: `checkout -- .`; `DeleteUntracked` removes
+  removed; `DiscardTracked`: `checkout -- .`; both refuse where a folder took
+  a file's place, as git would delete it whole; `DeleteUntracked` removes
   paths, refusing one outside the root, a repository of its own (`Nested`)
   and a folder that took a file's place under the question.
 - A path goes to git as `:(literal)PATH` (`literal`): `[id].ts` is a name, not

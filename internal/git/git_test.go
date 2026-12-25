@@ -1408,3 +1408,36 @@ func TestDeleteUntrackedReplaced(t *testing.T) {
 
 	must(t, "delete a file already gone", DeleteUntracked(root, []string{"gone.txt"}))
 }
+
+// TestDiscardKeepsFolder: a folder that took a tracked file's place, a
+// repository among them, is not deleted to bring the file back, neither alone
+// nor with every other change.
+func TestDiscardKeepsFolder(t *testing.T) {
+	root := repo(t)
+	mustWrite(t, filepath.Join(root, "conf"), "one\n")
+	mustWrite(t, filepath.Join(root, "tool"), "one\n")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-q", "-m", "files")
+
+	for name, made := range map[string]func(dir string){
+		"conf": func(string) {},
+		"tool": func(dir string) {
+			for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}, {"add", "."}, {"commit", "-q", "-m", "work"}} {
+				mustGit(t, dir, args...)
+			}
+		},
+	} {
+		path := filepath.Join(root, name)
+		must(t, "remove the file", os.Remove(path))
+		mustWrite(t, filepath.Join(path, "new.txt"), "keep\n")
+		made(path)
+
+		one, all := Discard(root, Entry{Path: name, Letter: 'D'}), DiscardTracked(root)
+		if got := mustRead(t, filepath.Join(path, "new.txt")); one == nil || all == nil || got != "keep\n" {
+			t.Fatalf("%s: discarded alone: %v, with the rest: %v, its file reads %q", name, one, all, got)
+		}
+
+		must(t, "make room", os.RemoveAll(path))
+		must(t, "discard with room", Discard(root, Entry{Path: name, Letter: 'D'}))
+	}
+}
