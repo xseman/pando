@@ -354,15 +354,6 @@ func TestProfileRoom(t *testing.T) {
 		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
 	}
 
-	// A host's session runs with its own config there: no profile of this
-	// machine's is its to move to.
-	remote := m.sessions[0]
-	remote.ID = "box:" + remote.ID
-
-	if m.canMove(&remote) {
-		t.Fatal("a host's session moves to a profile of this machine")
-	}
-
 	// A profile is told by all it sets, not by its config alone: one that
 	// sets no config is not the default, and a session in it can go there.
 	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"fast": {"ANTHROPIC_MODEL=x"}}}
@@ -392,6 +383,48 @@ func TestProfileRoom(t *testing.T) {
 	if offered() >= 0 {
 		t.Fatal("an unmovable session's menu offers Move to Profile")
 	}
+}
+
+// TestHostProfiles: a host's session names and moves to the profiles its own
+// machine has, never this one's.
+func TestHostProfiles(t *testing.T) {
+	m := usageModel(t)
+	m.st.Active = map[string][]string{"claude": nil}
+	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}}
+	m.st.ResumeEnv = map[string][]string{"claude": {"CLAUDE_CONFIG_DIR"}}
+
+	rocket := []string{"CLAUDE_CONFIG_DIR=/home/b/.claude-rocket"}
+	s := m.sessions[0]
+	s.ID, s.Workspace, s.Program = "box:s9", "box:/home/b/p", "claude"
+	s.Conversation = &proto.Conversation{Agent: "claude", ID: "c9", Env: rocket}
+	m.sessions = append(m.sessions, s)
+	m.hosts = []proto.Host{{Name: "box", State: "connected"}}
+
+	if m.canMove(&s) {
+		t.Fatal("a host's session moves to a profile of this machine")
+	}
+
+	m.Update(hostsMsg{{Name: "box", State: "connected", Accounts: []proto.Account{
+		{Agent: "claude", Name: "default", Plan: "Max 5x", Limits: []proto.Limit{{Window: "5h", Percent: 61}}},
+		{Agent: "claude", Name: "boost", Env: rocket},
+		{Agent: "codex", Name: "default"},
+	}}})
+
+	if got := m.harnessOf(&s); got != "claude · boost" {
+		t.Fatalf("its tip says %q, not the host's name of its profile", got)
+	}
+
+	m.moveProfile(s.ID)
+
+	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" || m.modal.items[0].lead {
+		t.Fatalf("the picker offers %+v", m.modal)
+	}
+
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Max 5x") || !strings.Contains(v, " 61%") {
+		t.Fatalf("the picker does not show how spent the host's account is:\n%s", v)
+	}
+
+	checkWidths(t, m)
 }
 
 func TestUntil(t *testing.T) {

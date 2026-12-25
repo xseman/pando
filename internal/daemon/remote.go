@@ -39,6 +39,7 @@ type remote struct {
 	env      map[string]string // the agents' config variables its daemon runs with (proto.Ping)
 	sessions []proto.Session
 	wss      []proto.Workspace
+	accounts []proto.Account
 }
 
 // link is how this daemon reaches a host's daemon: sshLink, or a daemon on
@@ -246,7 +247,7 @@ func (d *Daemon) follow(r *remote) {
 
 		d.hostsMu.Lock()
 
-		r.state, r.err, r.sessions, r.wss = "unreachable", "", nil, nil
+		r.state, r.err, r.sessions, r.wss, r.accounts = "unreachable", "", nil, nil, nil
 		if err != nil {
 			r.err = err.Error()
 		}
@@ -324,6 +325,10 @@ func (d *Daemon) mirror(r *remote) error {
 		return err
 	}
 
+	if err := d.rereadAccounts(r); err != nil {
+		return err
+	}
+
 	d.hostsMu.Lock()
 	r.state, r.err, r.old = "connected", "", false // an update brought it up to this one
 	d.hostsMu.Unlock()
@@ -346,6 +351,13 @@ func (d *Daemon) mirror(r *remote) error {
 				if err := d.rereadWorkspaces(r); err != nil {
 					return err
 				}
+
+			case "usage":
+				if err := d.rereadAccounts(r); err != nil {
+					return err
+				}
+
+				d.broadcast(proto.Event{Kind: "hosts"})
 
 			case "screen":
 				if host, _ := proto.SplitHost(ev.ID); host == "" { // its own, not one it follows
@@ -415,6 +427,23 @@ func (d *Daemon) rereadWorkspaces(r *remote) error {
 	return nil
 }
 
+// rereadAccounts asks r's daemon again which profiles its agents have and
+// how spent each is.
+// ponytail: a host whose usage setting was never on lists none, so its
+// sessions offer no move; its state.get would name them.
+func (d *Daemon) rereadAccounts(r *remote) error {
+	var u proto.Usage
+	if err := proto.CallAt(r.sock, "usage.get", nil, &u); err != nil {
+		return err
+	}
+
+	d.hostsMu.Lock()
+	r.accounts = u.Accounts
+	d.hostsMu.Unlock()
+
+	return nil
+}
+
 // hostList is host.list: the machines in hosts, in its order.
 func (d *Daemon) hostList() []proto.Host {
 	d.hostsMu.Lock()
@@ -423,7 +452,7 @@ func (d *Daemon) hostList() []proto.Host {
 	out := make([]proto.Host, 0, len(d.hostOrder))
 	for _, name := range d.hostOrder {
 		if r := d.hosts[name]; r != nil {
-			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version})
+			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Accounts: r.accounts})
 		}
 	}
 

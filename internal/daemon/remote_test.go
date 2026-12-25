@@ -632,6 +632,24 @@ sending:
 	}
 }
 
+// TestHostAccounts: host.list names the profiles of a host's agents, as its
+// daemon measures them again.
+func TestHostAccounts(t *testing.T) {
+	_, b, _, _ := twoMachines(t)
+
+	b.mu.Lock()
+	b.usage.Accounts = []proto.Account{{Agent: "claude", Name: "default"}, {Agent: "claude", Name: "work", Env: []string{"CLAUDE_CONFIG_DIR=/w"}}}
+	b.mu.Unlock()
+	b.broadcast(proto.Event{Kind: "usage"})
+
+	waitFor(t, "box's profiles to be listed here", func() bool {
+		var hs []proto.Host
+		call(t, "host.list", nil, &hs)
+
+		return len(hs) == 1 && len(hs[0].Accounts) == 2 && hs[0].Accounts[1].Name == "work"
+	})
+}
+
 func TestMapHome(t *testing.T) {
 	for _, c := range []struct{ p, from, to, want string }{
 		{"/home/a/src/p", "/home/a", "/Users/b", "/Users/b/src/p"},

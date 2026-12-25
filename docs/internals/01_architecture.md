@@ -430,6 +430,8 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
 - **Config there:** the `ping` names the host's home and its agents' config
   variables (`configEnv`). A move finds the agent's config there by them, else
   under that home.
+- **Profiles there:** `Host.Accounts`, its `usage.get` read again at each of its
+  `usage` events. A session there moves between them (`Model.profiles`).
 - **Worktrees** come under the host's own projects. Each carries its project's
   `origin` (`git.Origin`), by which Sessions puts the machines of one project
   together.

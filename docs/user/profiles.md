@@ -65,6 +65,10 @@ settings, skills and MCP servers it loads from then on.
   earlier thinking: claude says so, and its next answers are slower and use
   more tokens.
 
+A host's session moves to the profiles its own machine has, with their limits as
+that machine last measured them. With the `usage` setting off there from the
+start, pando knows none and the menu does not offer the move.
+
 `pando session profile ID NAME [--send TEXT]` does the same from a script, and
 submits TEXT once the agent is back at its prompt. That is how an agent moves
 itself and goes on with its work.

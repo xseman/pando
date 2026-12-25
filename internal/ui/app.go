@@ -113,7 +113,7 @@ type Model struct {
 	st        proto.State
 	wss       []proto.Workspace
 	sessions  []proto.Session
-	profileOn map[string]string // per session ID, the profile its row and title name (profileOf); nil since state or sessions last came
+	profileOn map[string]string // per session ID, the profile its row and title name (profileOf); nil since state, sessions or hosts last came
 	ws, sess  string
 	focus     int            // onSide, onMain or onPanel
 	side      view           // the view in front of the panel the keyboard is in, or was last
@@ -1834,7 +1834,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
-		m.hosts = msg
+		m.hosts, m.profileOn = msg, nil
 
 		return m, nil
 

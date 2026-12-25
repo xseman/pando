@@ -2226,7 +2226,7 @@ func (m *Model) resumeCmd(agent string) []string {
 // it run in that none of them sets. The session runs cmd, nil for the agent's
 // preset. It reports whether there was a choice.
 func (m *Model) profilePicker(ws, agent string, cmd []string) bool {
-	profiles := m.profiles(agent)
+	profiles := m.profiles("", agent)
 	if len(profiles) == 1 {
 		return false
 	}
@@ -2247,15 +2247,16 @@ func (m *Model) profilePicker(ws, agent string, cmd []string) bool {
 // a profile is a block of rows as Usage's wide layout draws its account
 // (roomRows), a blank between two, the footer what the selected one runs
 // where (runLine), and the one new sessions start with (State.Active) is
-// marked ● and selected.
+// marked ● and selected. A host's is not known here: none is marked there.
 func (m *Model) profileModal(title, agent, dir string, cmd []string, profiles []profile, run func(profile) func(*Model) tea.Cmd) *modal {
 	nameW, labelW, detailW := 0, 0, 0
 	accounts := make([]proto.Account, len(profiles))
+	host, _ := proto.SplitHost(dir)
 	active := m.activeEnv(agent)
 	items := make([]item, len(profiles))
 
 	for i, p := range profiles {
-		accounts[i], _ = m.spends(agent, p.env)
+		accounts[i] = p.account
 		nameW = max(nameW, strWidth(p.name), strWidth(accounts[i].Plan), strWidth(staleWord(accounts[i])))
 
 		for _, win := range roomWindows(accounts[i : i+1]) {
@@ -2263,7 +2264,7 @@ func (m *Model) profileModal(title, agent, dir string, cmd []string, profiles []
 			labelW = max(labelW, strWidth(limitLabel(l)))
 		}
 
-		items[i] = item{label: p.name, detail: runLine(dir, p.env, cmd), lead: slices.Equal(active, p.env), run: run(p)}
+		items[i] = item{label: p.name, detail: runLine(dir, p.env, cmd), lead: host == "" && slices.Equal(active, p.env), run: run(p)}
 		detailW = max(detailW, ansi.StringWidth(items[i].detail))
 	}
 
@@ -2315,17 +2316,23 @@ func runLine(dir string, env, cmd []string) string {
 	return line + dim.Render(strings.Join(cmd, " "))
 }
 
-// profile is one config a session of an agent can run in: what it sets, and
-// what a row says of it.
+// profile is one config a session of an agent can run in: what it sets,
+// what a row says of it and the account it spends.
 type profile struct {
 	name, hint string
 	env        []string
+	account    proto.Account
 }
 
-// profiles are the configs a session of agent can run in: its default, which
-// sets nothing, its [profiles], then each config pando saw it run in that
-// none of them sets.
-func (m *Model) profiles(agent string) []profile {
+// profiles are the configs a session of agent can run in on host, "" for
+// this machine: its default, which sets nothing, its [profiles], then each
+// config pando saw it run in that none of them sets. A host's are the
+// accounts its own daemon lists.
+func (m *Model) profiles(host, agent string) []profile {
+	if host != "" {
+		return m.hostProfiles(host, agent)
+	}
+
 	out := []profile{{name: "default", hint: strings.Join(m.st.Agents[agent], " ")}}
 
 	named := m.st.Settings.Profiles[agent]
@@ -2340,6 +2347,28 @@ func (m *Model) profiles(agent string) []profile {
 			name := proto.ConfigName(agent, dir, profileNames(out))
 
 			out = append(out, profile{name: name, hint: "seen", env: env})
+		}
+	}
+
+	for i := range out {
+		out[i].account, _ = m.spends(agent, out[i].env)
+	}
+
+	return out
+}
+
+// hostProfiles are the configs agent has on host (proto.Host.Accounts).
+func (m *Model) hostProfiles(host, agent string) []profile {
+	i := slices.IndexFunc(m.hosts, func(h proto.Host) bool { return h.Name == host })
+	if i < 0 {
+		return nil
+	}
+
+	var out []profile
+
+	for _, a := range m.hosts[i].Accounts {
+		if a.Agent == agent {
+			out = append(out, profile{name: a.Name, env: a.Env, account: a})
 		}
 	}
 
@@ -2364,13 +2393,9 @@ func (m *Model) canMove(s *proto.Session) bool {
 		return false
 	}
 
-	// A profile names a config on this machine: a host's session runs with
-	// its own there.
-	if host, _ := proto.SplitHost(s.ID); host != "" {
-		return false
-	}
+	host, _ := proto.SplitHost(s.ID)
 
-	return s.Conversation != nil && len(m.st.ResumeID[s.Conversation.Agent]) > 0 && len(m.profiles(s.Conversation.Agent)) > 1
+	return s.Conversation != nil && len(m.st.ResumeID[s.Conversation.Agent]) > 0 && len(m.profiles(host, s.Conversation.Agent)) > 1
 }
 
 // runsWith is the config session s's agent runs in, sorted: what the
@@ -2402,8 +2427,8 @@ func runsWith(s *proto.Session, profiles []profile, keys []string) []string {
 
 // profileOf names the profile session s's agent runs in, none for its
 // default or an agent with no other; a config no profile names goes by its
-// directory, as in Usage. Every frame asks: the answer is kept until state or
-// sessions come again.
+// directory, as in Usage. Every frame asks: the answer is kept until state,
+// sessions or hosts come again.
 func (m *Model) profileOf(s *proto.Session) string {
 	if s == nil || s.Conversation == nil {
 		return ""
@@ -2438,10 +2463,8 @@ func (m *Model) harnessOf(s *proto.Session) string {
 
 // runsIn is profileOf's answer, worked out.
 func (m *Model) runsIn(s *proto.Session) string {
-	profiles := m.profiles(s.Conversation.Agent)
-	if len(profiles) < 2 {
-		return ""
-	}
+	host, _ := proto.SplitHost(s.ID)
+	profiles := m.profiles(host, s.Conversation.Agent)
 
 	now := runsWith(s, profiles, m.st.ResumeEnv[s.Conversation.Agent])
 	if len(now) == 0 {
@@ -2687,7 +2710,8 @@ func (m *Model) onHostCarried(msg hostCarriedMsg) tea.Cmd {
 // it runs in.
 func (m *Model) movesTo(s *proto.Session) []profile {
 	agent := s.Conversation.Agent
-	profiles := m.profiles(agent)
+	host, _ := proto.SplitHost(s.ID)
+	profiles := m.profiles(host, agent)
 	now := runsWith(s, profiles, m.st.ResumeEnv[agent])
 
 	return slices.DeleteFunc(profiles, func(p profile) bool { return slices.Equal(slices.Sorted(slices.Values(p.env)), now) })
