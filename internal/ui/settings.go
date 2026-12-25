@@ -238,7 +238,7 @@ const (
 	settingsCtlX  = 28 // the controls' column
 	settingsDropW = 24 // a dropdown's control, and its values under it
 	settingsFindW = 24 // the search, less where the sections need the room
-	settingsFind0 = 11 // and at least: "⌕ Search /", with every section beside it at 100 columns
+	settingsFind0 = 11 // and at least: "⌕ Search", with every section beside it at 100 columns
 )
 
 // settingsTab is the tab of the Settings page.
@@ -375,7 +375,7 @@ func (sp *settingsPage) field(w int) string {
 		return row(w, pal.inputBg, []seg{icon, sg(v, plain)})
 	}
 
-	return row(w, pal.inputBg, []seg{icon, sg("Search", fg(pal.descFg))}, sg("/", fg(pal.descFg)))
+	return row(w, pal.inputBg, []seg{icon, sg("Search", fg(pal.descFg))}, sg(ifElse(w > settingsFind0, "/ ", ""), fg(pal.descFg)))
 }
 
 // settingsFindText is the cell of the search its text starts at.

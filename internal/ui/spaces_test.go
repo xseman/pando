@@ -854,8 +854,8 @@ func TestSessionsFilter(t *testing.T) {
 		click(m, 2, frameTop, tea.MouseLeft)
 		search(c.q)
 
-		x, y := screenAt(t, m, "│ "+c.project) // the heading, past its fold cell
-		click(m, x+2, y, tea.MouseLeft)
+		x, y := screenAt(t, m, "│  "+c.project) // the heading, past its fold cell
+		click(m, x+3, y, tea.MouseLeft)
 
 		if m.filters[viewAgents].on || filepath.Base(m.projectOf(m.ws)) != c.project {
 			t.Fatalf("a click on project %s found switches to it and clears the filter: on %v, ws %q", c.project, m.filters[viewAgents].on, m.ws)
@@ -1207,6 +1207,7 @@ func TestSessionsProjectsHeld(t *testing.T) {
 	}
 
 	m.mouseAt = m.mouseAt.Add(-pointerRest)
+
 	wake("running")
 
 	if !m.ag.top(m, other) {
@@ -1313,5 +1314,6 @@ func TestSessionsNeverSort(t *testing.T) {
 	m.Update(sessionsMsg(append([]proto.Session{{SessionSpec: proto.SessionSpec{ID: "a0", Workspace: a, Agent: "codex", Created: now}, Status: "running"}}, m.sessions...)))
 
 	tree = "a1 a2 a3 a0 old o1 feat f1 sub x1"
+
 	still("a new session")
 }

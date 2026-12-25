@@ -716,8 +716,10 @@ func (s *searchView) sumActs(w int) []rowAction {
 		return nil
 	}
 
+	other := ifElse(s.tree, "list", "tree")
+
 	return placeRight(w, []rowAction{
-		{g: glyph{text: ifElse(s.tree, "list", "tree")}, tip: ifElse(s.tree, "View as List  t", "View as Tree  t"), run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
+		{g: glyph{nerd: other, text: other}, tip: ifElse(s.tree, "View as List  t", "View as Tree  t"), run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
 		{g: icClose, tip: "Clear Results  x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
 	})
 }

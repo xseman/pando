@@ -67,7 +67,7 @@ func TestSettingsPage(t *testing.T) {
 	}
 
 	lines := bodyRows(t, m)
-	if !strings.HasPrefix(lines[0], " Appearance   Files   Git   Sessions   Usage   Modules  ") || !strings.HasSuffix(lines[0], " /") ||
+	if !strings.HasPrefix(lines[0], " Appearance   Files   Git   Sessions   Usage   Modules  ") || !strings.HasSuffix(lines[0], " / ") ||
 		lines[1] != strings.Repeat(frameLine, m.mainW()) || strings.TrimSpace(lines[2]) != "" || !strings.HasPrefix(lines[3], " Theme ──") {
 		t.Fatalf("the page:\n%s", strings.Join(lines, "\n"))
 	}
