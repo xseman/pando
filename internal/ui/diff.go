@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v3"
 )
 
 // lineMeta describes one preview row of a diff.
@@ -180,15 +180,14 @@ type tok struct {
 func tokenLines(lexer chroma.Lexer, lines []string, n int, dark bool) [][]tok {
 	out := make([][]tok, n)
 	if lexer != nil && n > 0 {
-		it, err := lexer.Tokenise(nil, strings.Join(tokenizable(lines), "\n"))
-		if err == nil {
-			t := tokenSplitter{lines: out, looks: codeLooks[b2i(dark)]()}
+		t := tokenSplitter{lines: out, looks: codeLooks[b2i(dark)]()}
+		ref := newRefiner(lexer, t.add)
 
-			ref := newRefiner(lexer, t.add)
-			for tk := it(); tk != chroma.EOF && t.i < n; tk = it() {
-				ref.add(tk.Type, tk.Value)
-			}
-
+		ok := lex(lexer, strings.Join(tokenizable(lines), "\n"), func(tk chroma.Token) bool {
+			ref.add(tk.Type, tk.Value)
+			return t.i < n
+		})
+		if ok {
 			ref.end()
 		} else {
 			lexer = nil

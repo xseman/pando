@@ -19,8 +19,8 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/proto"
@@ -39,7 +39,7 @@ func matchLexer(name string) chroma.Lexer {
 	}
 
 	l := lexers.Match(name)
-	if l == lexers.Markdown {
+	if l == lexers.Get("markdown") {
 		l = mdLexer
 	}
 
@@ -64,7 +64,7 @@ func langLexer(lang string) chroma.Lexer {
 	}
 
 	l := lexers.Get(lang)
-	if l == lexers.Markdown {
+	if l == lexers.Get("markdown") {
 		l = mdLexer
 	}
 

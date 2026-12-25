@@ -4,9 +4,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
 )
 
 // wholeTokens are the tokens of a whole text the simple way: all of them in
@@ -14,14 +15,14 @@ import (
 func wholeTokens(tb testing.TB, lexer chroma.Lexer, text string) []chroma.Token {
 	tb.Helper()
 
-	it, err := lexer.Tokenise(nil, text)
+	it, err := lexer.Tokenise(text)
 	if err != nil {
 		tb.Fatal(err)
 	}
 
 	var toks []chroma.Token
 
-	for t := it(); t != chroma.EOF; t = it() {
+	for t := range it {
 		switch n := len(toks); {
 		case t.Value == "":
 		case n > 0 && toks[n-1].Type == t.Type:
@@ -114,6 +115,38 @@ func TestHighlight(t *testing.T) {
 		path, text := "sample."+lang, sampleText(t, lang, 90)
 		h := highlightFile(path, strings.Split(text, "\n"), text, true)
 		checkHighlight(t, h, path, "whole")
+	}
+}
+
+// TestHighlightTimeout leaves a text plain when chroma gives up on a regular
+// expression, which it says by a panic, until the text comes whole again.
+func TestHighlightTimeout(t *testing.T) {
+	was := chroma.MatchTimeout
+	chroma.MatchTimeout = time.Millisecond
+
+	t.Cleanup(func() { chroma.MatchTimeout = was })
+
+	lexer := chroma.MustNewLexer(&chroma.Config{Name: "slow"}, func() chroma.Rules {
+		return chroma.Rules{"root": {{Pattern: `(a|b|ab)*c`, Type: chroma.Keyword}, {Pattern: `.|\n`, Type: chroma.Keyword}}}
+	})
+	lines := []string{"x", strings.Repeat("ab", 200)}
+
+	if lex(lexer, strings.Join(lines, "\n"), func(chroma.Token) bool { return true }) {
+		t.Fatal("it did not time out")
+	}
+
+	h := &highlighter{path: "a.go", lexer: lexer, dark: true}
+	h.all(lines)
+	h.edit(1, 2, []string{lines[1] + "ab"})
+
+	if want := []string{"x", strings.Repeat("ab", 201)}; !slices.Equal(h.styled, want) {
+		t.Fatalf("%q, want %q", h.styled, want)
+	}
+
+	h.set([]string{"func"}) // an undo or a save tries again
+
+	if h.styled[0] == "func" {
+		t.Fatal("it stays plain")
 	}
 }
 

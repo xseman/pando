@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"iter"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -21,7 +22,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/lsp"
@@ -116,7 +117,7 @@ func keepRegexpClock(t *testing.T) {
 	t.Helper()
 
 	lexer := chroma.MustNewLexer(&chroma.Config{Name: "clock"}, func() chroma.Rules {
-		long := chroma.EmitterFunc(func(_ []string, st *chroma.LexerState) chroma.Iterator {
+		long := chroma.EmitterFunc(func(_ []string, st *chroma.LexerState) iter.Seq[chroma.Token] {
 			st.Rules["root"][0].Regexp.MatchTimeout = 1000 * time.Hour // the next match's: the clock runs till then
 			return chroma.Literator()
 		})
@@ -124,8 +125,8 @@ func keepRegexpClock(t *testing.T) {
 		return chroma.Rules{"root": {{Pattern: "a", Type: long}}}
 	})
 
-	if _, err := chroma.Tokenise(lexer, nil, "aa"); err != nil {
-		t.Fatalf("regexp clock: %v", err)
+	if !lex(lexer, "aa", func(chroma.Token) bool { return true }) {
+		t.Fatal("regexp clock: the lexer failed")
 	}
 }
 

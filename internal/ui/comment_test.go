@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3/lexers"
 )
 
 func TestCommentOf(t *testing.T) {
@@ -62,12 +62,12 @@ func TestCommentOf(t *testing.T) {
 // and so does a lexer a chroma update brings.
 func TestCommentTokensCoverChroma(t *testing.T) {
 	none := []string{
-		"Bash Session", "BNF", "Brainfuck", "Core", "CSV", "Diff", "Gemfile.lock", "Gemtext", "Hexdump",
+		"Bash Session", "BNF", "Brainfuck", "Core", "CSV", "Diff", "docopt", "Gemfile.lock", "Gemtext", "Hexdump",
 		"HTTP", "Natural", "NDISASM", "Newspeak", "plaintext", "Plutus Core", "SNBT", "Snobol", "Tal",
 		"TypoScriptCssData", "TypoScriptHtmlData", "WebVTT",
 	}
 
-	for _, l := range lexers.GlobalLexerRegistry.Lexers {
+	for _, l := range lexers.All() {
 		name := l.Config().Name
 		if _, ok := commentTokens[name]; ok == slices.Contains(none, name) {
 			t.Errorf("%q: in the table %v, listed as without comments %v", name, ok, !ok)

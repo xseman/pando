@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3/lexers"
 )
 
 // commentSyntax is how a language comments out a line: its line token, or for
@@ -23,24 +23,25 @@ type commentSyntax struct{ line, open, close string }
 // ships the language; .s takes the one comment every GNU as target reads.
 var commentTokens = func() map[string]commentSyntax {
 	groups := map[commentSyntax]string{
-		{line: "//"}: `ActionScript, ActionScript 3, AL, Alloy, ANTLR, ArangoDB AQL, Arduino, Ballerina, Beef,
-			Bicep, C, C#, C++, C3, Cassandra CQL, Ceylon, cfstatement, ChaiScript, Chapel, CUE, D, Dart, Dax,
-			Devicetree, Dylan, FSharp, GAS, Gleam, GLSL, Go, Groovy, Hare, Haxe, HLSL, HolyC, Igor, Io, Java,
+		{line: "//"}: `1C Enterprise, ActionScript, ActionScript 3, AL, Alloy, ANTLR, ArangoDB AQL, Arduino, Ballerina, Beef,
+			Bicep, C, C#, C++, C3, Cassandra CQL, Cedar, Ceylon, cfstatement, ChaiScript, Chapel, CUE, D, Dart, Dax, DBML,
+			Devicetree, Dylan, FSharp, GAS, Gleam, GLSL, Go, Gooo, Groovy, Hare, Haxe, Hemlock, HLSL, HolyC, Igor, Io, Java,
 			JavaScript, JSON, Jsonnet, KDL, Kotlin, Lateralus, lox, Metal, microcad, MLIR, Modelica, MonkeyC,
-			MoonBit, Objective-C, ObjectPascal, Odin, OnesEnterprise, OpenEdge ABL, OpenSCAD, PHP, PHTML, Pony,
-			POVRay, PowerQuery, Promela, Protocol Buffer, PSL, QML, react, ReasonML, Ring, RPGLE, Rust, Sass,
+			MoonBit, Objective-C, ObjectPascal, Odin, OnesEnterprise, OpenEdge ABL, OpenSCAD, PHP, PHTML, Pkl, Pony,
+			POVRay, PowerQuery, Promela, Protocol Buffer, PSL, QML, Quint, react, ReasonML, Ring, RPGLE, Rust, Sass,
 			Scala, Scilab, SCSS, Solidity, SourcePawn, Spade, Stylus, Swift, systemverilog, TableGen, Templ,
-			Thrift, TradingView, TypeScript, TypoScript, Typst, ucode, V, V shell, Vala, verilog,
+			Thrift, Topaz, TradingView, TSRX, TypeScript, TypeSpec, TypoScript, Typst, ucode, V, V shell, Vala, verilog,
 			WebGPU Shading Language, Whiley, YANG, Zed, Zig,
 			go.mod, go.work, Jenkinsfile, .adoc, .cu, .cuh, .fs, .fsx, .less, .m, .mm, .sbt, .v`,
 		{line: "#"}: `AMPL, ApacheConf, Awk, Bash, BQN, Caddyfile, Caddyfile Directives, Cap'n Proto, CFEngine3,
-			CMake, CoffeeScript, Crystal, Cython, Desktop file, Docker, Elixir, Fish, GDScript, GDScript3,
-			Gettext, Gherkin, Gnuplot, GraphQL, HCL, HLB, ISCdhcpd, Janet, Julia, Jungle, Kakoune,
+			CMake, CoffeeScript, Crystal, Cython, Desktop file, Docker, Elixir, Fish, Garden, GDScript, GDScript3,
+			Gettext, Gherkin, Git Config, Gnuplot, GraphQL, HCL, HLB, Hurl, Hyprlang,
+			InfluxDB Line Protocol, ISCdhcpd, Janet, JQ, Julia, Jungle, Kakoune,
 			Lighttpd configuration file, Makefile, MCFunction, Meson, Mojo, Myghty, Nginx configuration file,
-			Nim, Nix, Nu, Org Mode, PacmanConf, Perl, PkgConfig, PowerShell, PromQL, properties,
+			Nim, Nix, Nu, Org Mode, PacmanConf, Perl, PkgConfig, Plan 9 rc, PowerShell, PromQL, properties,
 			Protocol Buffer Text Format, PRQL, Puppet, Python, Python 2, R, Ragel, Raku, Rego, RPMSpec, Ruby,
-			Sed, Sieve, Smali, SPARQL, SquidConf, SYSTEMD, Tcl, Tcsh, Termcap, Terminfo, Terraform, TOML,
-			Turtle, VHS, WDTE, Xorg, YAML, YAML+Jinja,
+			Sed, Sieve, Smali, SPARQL, SquidConf, SSH config, SYSTEMD, Tcl, Tcsh, Termcap, Terminfo, Terraform, TOML,
+			Turtle, Verse, VHS, WDTE, Xorg, YAML, YAML+Jinja,
 			.gitignore, .dockerignore, .npmignore, .prettierignore, .gitattributes, .gitmodules, .npmrc,
 			.bazelrc, .profile, CODEOWNERS, requirements.txt, Brewfile, Podfile, Procfile, crontab, hosts,
 			fstab, sshd_config, ssh_config, COMMIT_EDITMSG, MERGE_MSG, git-rebase-todo, .conf, .dockerfile`,
@@ -49,7 +50,7 @@ var commentTokens = func() map[string]commentSyntax {
 			.cabal, .psql, .purs`,
 		{line: ";;"}: `Clojure, Common Lisp, EmacsLisp, Fennel, Hy, Racket, Scheme, WebAssembly Text Format,
 			.cljc, .cljs`,
-		{line: ";"}: `ABNF, ArmAsm, Arturo, AutoHotkey, AutoIt, BlitzBasic, dns, INI, LLVM, Markless,
+		{line: ";"}: `ABNF, ArmAsm, Arturo, AutoHotkey, AutoIt, BlitzBasic, dns, G-code, INI, Lispex, LLVM, Markless,
 			MorrowindScript, NASM, NSIS, reg, RGBDS Assembly, scdoc, stas, TASM, Z80 Assembly`,
 		{line: "%"}:               `BibTeX, Erlang, LilyPond, Matlab, MiniZinc, Octave, PostScript, Prolog, TeX, Turing, .cls, .sty`,
 		{line: "'"}:               `QBasic, VB.net, .vbs`,
@@ -65,14 +66,17 @@ var commentTokens = func() map[string]commentSyntax {
 		{line: "##"}:              `Cheetah, Genshi Text, Mako`,
 		{line: "//-"}:             `.jade, .pug`,
 		{line: "-#"}:              `.haml`,
-		{line: "/"}:               `.slim`,
+		{line: "/"}:               `Slim, .slim`,
+		{line: `\*`}:              `TLA+`,
 		{open: "/*", close: "*/"}: `CSS, JSONata, Rexx, SAS, .s`,
-		{open: "<!--", close: "-->"}: `Angular2, DTD, ERB, Genshi, Genshi HTML, HTML, markdown, Mason, Svelte,
+		{open: "<!--", close: "-->"}: `Angular2, Astro, DTD, ERB, Genshi, Genshi HTML, HTML, markdown, Mason, Svelte,
 			vue, XML, .astro, .plist, .xaml`,
-		{open: "(*", close: "*)"}:      `Coq, EBNF, Mathematica, Modula-2, OCaml, Standard ML`,
+		{open: "(*", close: "*)"}:      `Coq, EBNF, Isabelle, Mathematica, Modula-2, OCaml, Standard ML`,
 		{open: "{#", close: "#}"}:      `Django/Jinja, Twig, .j2, .jinja, .jinja2, .njk`,
 		{open: "{{!--", close: "--}}"}: `Handlebars`,
 		{open: "{{!", close: "}}"}:     `.mustache`,
+		{open: "{{--", close: "--}}"}:  `Blade`,
+		{open: "{/*", close: "*/}"}:    `MDX`,
 		{open: "{*", close: "*}"}:      `Smarty`,
 		{open: "{{/*", close: "*/}}"}:  `Go HTML Template, Go Template, Go Text Template, .tmpl, .tpl`,
 		{open: `"`, close: `"`}:        `Smalltalk`,

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
 )
 
 // colorOf is the foreground the styled line gives word, "" for none.
@@ -168,7 +168,7 @@ func FuzzMarkdownLexer(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, text string) {
 		text = strings.ReplaceAll(text, "\r", "") // as render gives it
-		if got, want := runs(t, mdLexer, text), runs(t, lexers.Markdown, text); !slices.Equal(got, want) {
+		if got, want := runs(t, mdLexer, text), runs(t, lexers.Get("markdown"), text); !slices.Equal(got, want) {
 			t.Fatalf("%q:\n got %q\nwant %q", text, got, want)
 		}
 	})
@@ -178,14 +178,14 @@ func FuzzMarkdownLexer(f *testing.F) {
 func runs(t *testing.T, lexer chroma.Lexer, text string) []chroma.Token {
 	t.Helper()
 
-	it, err := lexer.Tokenise(nil, text)
+	it, err := lexer.Tokenise(text)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	var out []chroma.Token
 
-	for tok := it(); tok != chroma.EOF; tok = it() {
+	for tok := range it {
 		if n := len(out); n > 0 && out[n-1].Type == tok.Type {
 			out[n-1].Value += tok.Value
 			continue

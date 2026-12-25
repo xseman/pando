@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
 )
 
 // highlighter colors the lines of one text and keeps what it takes to color
@@ -52,13 +52,12 @@ func (h *highlighter) all(lines []string) {
 	out := newStyledLines(h.dark, 2*len(text))
 	ref := newRefiner(h.lexer, out.add)
 
-	it, err := h.lexer.Tokenise(nil, text)
-	if err != nil {
-		return
-	}
-
-	for t := it(); t != chroma.EOF; t = it() {
+	ok := lex(h.lexer, text, func(t chroma.Token) bool {
 		ref.add(t.Type, t.Value)
+		return true
+	})
+	if !ok {
+		return
 	}
 
 	ref.end()
