@@ -699,7 +699,7 @@ var chaosScenes = []chaosScene{
 	{"a diff", "j k ] [ } { s z v w shift+down c C y m O H ctrl+f enter space", (*chaosRun).diff},
 	{"all changes", "j k ] [ } { s z space enter shift+down c C m O ctrl+f G g", (*chaosRun).all},
 	{"a note", "c C enter j k ] m s down up esc", func(c *chaosRun) {
-		(*chaosRun).all(c)
+		c.all()
 		c.press("]", "j", "shift+down", "c")
 		c.update(tea.PasteMsg{Content: "why 漢字 this"})
 		c.press("enter")
