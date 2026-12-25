@@ -3825,6 +3825,7 @@ func (m *Model) editorLines() []string {
 		rows, right, bar.fitted = m.term.view(m, in.w, in.h), m.sessionHint(), true
 
 	case m.pv.kind != "":
+		m.pv.syncMarkdown(m) // the height counts on the widest line
 		h := m.pvH()
 
 		rows, bar.fitted = m.pv.view(m, in.w, h)

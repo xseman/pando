@@ -272,10 +272,11 @@ func TestMarkdownCodeBackground(t *testing.T) {
 	}
 }
 
-// A link is underlined in the header accent and struck text struck through,
-// from the first word to the last: the spaces around are not.
+// A link is underlined in the header accent, struck text struck through and
+// code on its chip, from the first word to the last: the spaces around are not.
 func TestMarkdownLinkGaps(t *testing.T) {
 	link := func(s string) string { return fg(pal.headerAccent).Underline(true).Render(s) }
+	chip := plain.Background(pal.mdCodeBg).Foreground(pal.mdCode)
 
 	for _, c := range []struct {
 		src  string
@@ -287,6 +288,7 @@ func TestMarkdownLinkGaps(t *testing.T) {
 		{"see [a\nb](/x) and", 20, []string{"see " + link("a b") + " and"}},
 		{"[a](/x) [b](/y)", 20, []string{link("a") + " " + link("b")}},
 		{"see ~~a b~~ and", 20, []string{"see " + plain.Strikethrough(true).Render("a b") + " and"}},
+		{"see `$ ` and", 20, []string{"see " + chip.Render(" $ ") + " and"}},
 		{"aaaa bbbb [cccc dddd](/x) e", 10, []string{"aaaa bbbb", link("cccc dddd"), "e"}}, // broken at the spaces around
 	} {
 		styled, _ := renderMarkdown(c.src, c.w, true)
@@ -313,6 +315,10 @@ func FuzzMarkdownBlocks(f *testing.F) {
 	f.Add("- a\n\n- b\n\npara\n", uint(len("- a\n\n- b\n\n")), "  ")
 	f.Add("1. a\n2. b\n\n| h | i |\n|---|---|\n| 1 | 2 |\n", uint(3), "\n\n")
 	f.Add("text\n===\n\n> q\n\n    code\n", uint(5), "-")
+	f.Add("a\n\n[^1]: http://x\n    b\n\nc\n", uint(len("a\n\n[^1]: http://x\n    b\n\nc")), "d") // what a reference leaves of its paragraph
+	f.Add("a\n\n[b]: /x\n2. b\n\nc\n", uint(len("a\n\n[b]: /x\n2. b\n\nc")), "d")
+	f.Add("a\n\n[b]: /x\n    b\n\nc\n", uint(len("a\n\n[b]: /x\n")), "\n")
+	f.Add("> \t", uint(3), "`") // goldmark 1.8.2 panicked
 
 	f.Fuzz(func(t *testing.T, src string, at uint, insert string) {
 		at = min(at, uint(len(src)))
@@ -358,6 +364,109 @@ func TestMarkdownEdit(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestMarkdownNothing: a file without a word renders to no line, one that lost
+// its last while it was rendered too.
+func TestMarkdownNothing(t *testing.T) {
+	for _, text := range []string{"", "\n\n\n", "# T\n\ntext\n"} {
+		m, path := editorModel(t, "a.md", text)
+		m.View()
+		press(m, "ctrl+shift+v")
+		m.View()
+
+		mustWrite(t, path, "")
+		m.Update(m.pv.load(m)())
+		checkWidths(t, m)
+	}
+}
+
+// TestMarkdownMatches: the matches and the conflicts are those of the text on
+// screen, the source or its rendering, also once it was loaded again.
+func TestMarkdownMatches(t *testing.T) {
+	m, path := editorModel(t, "a.md", "# T\n\n\n\n\nword one\n\n\nword two\n")
+	m.pv.setMarkdown(m, 1)
+	press(m, "ctrl+f")
+	typeText(m, "word")
+	press(m, "esc")
+
+	hits := func(want ...pos) {
+		t.Helper()
+
+		var got []pos
+		for _, h := range m.pv.hits {
+			got = append(got, h.at)
+		}
+
+		if !slices.Equal(got, want) {
+			t.Fatalf("matches at %v, want %v", got, want)
+		}
+	}
+	hits(pos{2, 2}, pos{4, 2})
+
+	mustWrite(t, path, "# T\n\n\n\n\n\n\nword one\n\n<<<<<<< a\none\n=======\ntwo\n>>>>>>> b\n")
+	m.Update(m.pv.load(m)())
+	hits(pos{2, 2})
+
+	press(m, "f3", "ctrl+f")
+	checkWidths(t, m)
+	press(m, "esc")
+
+	m.pv.setMarkdown(m, 0)
+	hits(pos{7, 0})
+
+	press(m, "x")
+	hits(pos{7, 0})
+
+	if len(m.pv.conf) != 1 {
+		t.Fatalf("%d conflicts in the source, want 1", len(m.pv.conf))
+	}
+}
+
+// TestMarkdownSideNumbers: blank lines that come or go at the end of the
+// source, beside a longer rendering, take their numbers with them.
+func TestMarkdownSideNumbers(t *testing.T) {
+	short := "# T\n\n" + strings.Repeat("word ", 200) + "\n"
+
+	for _, texts := range [][2]string{{short, short + "\n\n"}, {short + "\n\n", short}} {
+		m, path := editorModel(t, "a.md", texts[0])
+		m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+		m.pv.setMarkdown(m, 2)
+		m.View()
+
+		mustWrite(t, path, texts[1])
+		m.Update(m.pv.load(m)())
+
+		if d := freshDiff(m, m.View()); d != "" {
+			t.Fatal(d)
+		}
+	}
+}
+
+// TestMarkdownLaidOutAnew: the first frame in another width, or with another
+// tab width, is the rendering laid out for it.
+func TestMarkdownLaidOutAnew(t *testing.T) {
+	m, _ := editorModel(t, "a.md", "# T\n\n```\n\t"+strings.Repeat("code ", 24)+"\n```\n\n"+strings.Repeat("word word\n\n", 14))
+	m.pv.setMarkdown(m, 1)
+	m.View()
+
+	for _, w := range []int{100, 170, 139, 96, 180, 90, 200} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 34})
+
+		if first := m.View().Content; first != m.View().Content {
+			t.Fatalf("%d columns: the first frame is not the second", w)
+		}
+	}
+
+	defer func(w int) { tabW = w }(tabW)
+
+	var b mdBlocks
+
+	b.render("\ta", 60, true)
+
+	tabW += 2
+
+	checkMarkdown(t, &b, "\ta")
 }
 
 // HTML shows as GitHub shows it: the tags go, a block tag starts a line,

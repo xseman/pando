@@ -1813,19 +1813,13 @@ func (p *preview) at() pos {
 	return pos{p.cur.line, charStart(p.plain[p.cur.line], p.cur.col)}
 }
 
-// lineNumSt is a file's line number: faint gray, the cursor's line in the
-// active color.
-func lineNumSt(active bool) style {
-	c := pal.lineNumber
-	if active {
-		c = pal.lineNumberActive
-	}
-
-	if c == 0 {
+// lineNumSt is a file's line number: faint gray.
+func lineNumSt() style {
+	if pal.lineNumber == 0 {
 		return plain
 	}
 
-	return fg(c)
+	return fg(pal.lineNumber)
 }
 
 // numPad is the blank before a file's line numbers, VS Code's margin left of
@@ -3471,6 +3465,7 @@ func (p *preview) syncMarkdown(m *Model) {
 
 	p.mdShown, p.vis, p.anchor = w, nil, nil
 	p.cur.line = min(p.cur.line, p.lastLine())
+	p.rehit()
 }
 
 // setMarkdown switches a Markdown file between source (0), rendering (1)
@@ -3478,6 +3473,7 @@ func (p *preview) syncMarkdown(m *Model) {
 func (p *preview) setMarkdown(m *Model, md int) {
 	p.md, p.top, p.left, p.anchor, p.cur, p.vis = md, 0, 0, nil, pos{}, nil
 	p.lines, p.plain, p.mdShown = p.src, p.srcPlain, 0
+	p.rehit() // the matches were the rendering's
 	p.syncMarkdown(m)
 }
 
@@ -3502,8 +3498,9 @@ func splitFlash() tea.Cmd {
 	return flash(fmt.Sprintf("side by side needs a %d column wide main area", splitMinW), false)
 }
 
-// sideKey is what row i of a Markdown file beside its rendering is drawn from,
-// the numbers' width, the source's left edge and the row's width with it.
+// sideKey is what a row of a Markdown file beside its rendering is drawn from:
+// line i of the source, -1 past its end, the numbers' width, the source's left
+// edge and the row's width with it.
 type sideKey struct {
 	src, styled            string
 	i, numW, from, w, look int
@@ -3521,9 +3518,9 @@ func (p *preview) sideBody(w, h int) []string {
 	var body []string
 
 	for i := p.top; i < min(p.top+h, n); i++ {
-		key := sideKey{i: i, numW: p.numW, from: p.left, w: w, look: lookGen}
+		key := sideKey{i: -1, numW: p.numW, from: p.left, w: w, look: lookGen}
 		if i < len(p.src) {
-			key.src = p.src[i]
+			key.i, key.src = i, p.src[i]
 		}
 
 		if i < len(styled) {
@@ -3532,8 +3529,8 @@ func (p *preview) sideBody(w, h int) []string {
 
 		body = append(body, p.sides.get(key, func() string {
 			left, right := "", " "+key.styled
-			if i < len(p.src) {
-				left = lineNumSt(false).Render(blank(numPad)+fmt.Sprintf("%*d ", p.numW, i+1)) + ansi.Cut(key.src, p.left, p.left+lw-gw)
+			if key.i >= 0 {
+				left = lineNumSt().Render(blank(numPad)+fmt.Sprintf("%*d ", p.numW, i+1)) + ansi.Cut(key.src, p.left, p.left+lw-gw)
 			}
 
 			return fit(left, lw) + dim.Render("│") + fit(right, rw)
@@ -3721,7 +3718,6 @@ func (p *preview) title(m *Model) seg {
 // horizontal scrollbar when it has one; fitted, each is as wide as that.
 func (p *preview) view(m *Model, w, h int) (body []string, fitted bool) {
 	p.nextFrame()
-	p.syncMarkdown(m)
 	p.syncNotes(m)
 
 	if key := p.probsKey(m); key != p.probsAt {

@@ -146,6 +146,7 @@ type mdBlocks struct {
 // references the whole document defines.
 type mdKey struct {
 	w    int
+	tab  int
 	dark bool
 	pal  palette
 }
@@ -164,7 +165,7 @@ func (c *mdBlocks) render(src string, w int, dark bool) (styled, plain []string)
 		margin, w = mdText{blank(mdMargin), blank(mdMargin)}, w-mdMargin // the right margin; the prefix takes the left
 	}
 
-	key := mdKey{w: max(w, 10), dark: dark, pal: pal}
+	key := mdKey{w: max(w, 10), tab: tabW, dark: dark, pal: pal}
 	if key != c.key || !c.edit(src, margin) {
 		c.key, c.refs = key, nil
 		c.blocks, c.refs = c.parse(src, 0, margin)
@@ -301,7 +302,14 @@ func (c *mdBlocks) parse(src string, at int, margin mdText) ([]mdBlock, []parser
 
 		pos := b.Pos()
 		if pos >= 0 {
-			pos = at + strings.LastIndexByte(src[:pos], '\n') + 1
+			pos = strings.LastIndexByte(src[:pos], '\n') + 1
+		}
+
+		switch {
+		case pos > 0 && !strings.HasSuffix(src[:pos], "\n\n"): // it may be the rest of a paragraph, below its reference definitions
+			pos = -1
+		case pos >= 0:
+			pos += at
 		}
 
 		blocks = append(blocks, mdBlock{pos, r.styled[from:], r.plain[from:]})
@@ -670,8 +678,8 @@ func (r *mdRenderer) wrap(toks []mdTok, first, rest mdText, width int) {
 			space = false
 		}
 
-		if strings.HasSuffix(s, " ") && !space {
-			space, between = true, st
+		if strings.HasSuffix(s, " ") && !space { // nor is the one after a chip
+			space, between = true, ifElse(t.padR, mdStyle{}, st)
 		}
 	}
 

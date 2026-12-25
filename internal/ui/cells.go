@@ -175,9 +175,7 @@ func sizeOf(line []rune) lineSize {
 
 // size is line i's, from sizes while they hold its text.
 func (p *preview) size(i int) lineSize {
-	if len(p.sizes) != len(p.plain) {
-		p.sizes = slices.Grow(p.sizes[:0], len(p.plain))[:len(p.plain)] // one left from another text is known by its address
-	}
+	p.sizeAll()
 
 	l := p.plain[i]
 	if s := &p.sizes[i]; int(s.n) != len(l) || len(l) > 0 && s.text != &l[0] || !s.known() {
@@ -187,11 +185,21 @@ func (p *preview) size(i int) lineSize {
 	return p.sizes[i]
 }
 
+// sizeAll gives sizes a place for each line. One left there from another text
+// is known by its address.
+func (p *preview) sizeAll() {
+	if len(p.sizes) != len(p.plain) {
+		p.sizes = slices.Grow(p.sizes[:0], len(p.plain))[:len(p.plain)]
+	}
+}
+
 // measured is the size of every line.
 func (p *preview) measured() []lineSize {
 	if sameSlice(p.sizesOf, p.plain) && len(p.sizes) == len(p.plain) {
 		return p.sizes
 	}
+
+	p.sizeAll()
 
 	for i := range p.plain {
 		p.size(i)
