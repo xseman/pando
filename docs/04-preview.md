@@ -32,7 +32,8 @@ editable, and `editable` also refuses a truncated file and a rendering.
 `parseDiff`/`renderDiff` for the rest); `onLoad` drops an answer whose `id` no
 longer matches. Keys and pastes that come while a file loads wait for it
 (`ahead`, `typeAhead`); in a read-only one their text is dropped.
-A file over 1 MiB or 5000 lines loads truncated and read-only.
+A file over 1 MiB or 5000 lines loads truncated and read-only; one edited past
+5000 lines stays whole and editable while its tab is open.
 Every 2 s tick, `reloadIfLive` reloads a clean `file`, a `diff` or `all` whose
 file or git state moved (`stamp`); unsaved text wins over the disk. A `diff`
 left empty while the other side (index or working tree) has changes follows them

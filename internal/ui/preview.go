@@ -371,7 +371,7 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 		}
 
 		if e := m.editors[i]; p.buf == nil { // its text, unsaved edits and all, and its indentation till the load tells it
-			p.buf, p.ind = e.buf, e.ind
+			p.buf, p.ind, p.trunc = e.buf, e.ind, e.trunc
 		}
 
 		m.editors[i], m.edIdx = p.snapshot(), i
@@ -1254,6 +1254,12 @@ func (p *preview) load(m *Model) tea.Cmd {
 		cp.raw = "" // force a render: the draft, not the file, is what shows
 	}
 
+	// The text as this editor saved it: grown past the limit, it stays whole.
+	mine, saved := p.buf != nil && !p.trunc, ""
+	if mine {
+		saved = p.buf.saved
+	}
+
 	if p.kind == pvAll {
 		p.busy = true
 		st := m.gitLast[p.root]
@@ -1312,6 +1318,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 		}
 
 		msg.raw, msg.err = raw, err
+		text := raw // to draw: a long file's is cut
 
 		if cp.kind == pvFile {
 			if st, serr := os.Stat(cp.path); serr == nil && host == "" { // a host's time came with it
@@ -1320,12 +1327,15 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 			msg.base, msg.head = stagedText(cp.path)
 
-			msg.trunc = strings.Contains(raw, "\n[truncated at 1 MiB]") ||
-				strings.Count(strings.TrimSuffix(raw, "\n"), "\n") >= maxPreviewLines || !utf8.ValidString(raw)
+			if !mine || newBuffer(raw, time.Time{}).saved != saved {
+				text = cutLong(raw)
+			}
+
+			msg.trunc = strings.Contains(raw, "\n[truncated at 1 MiB]") || text != raw || !utf8.ValidString(raw)
 		}
 
 		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again
-			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, raw, dark)
+			msg.lines, msg.plain, msg.meta, msg.numW = render(cp.kind, cp.path, text, dark)
 
 			if cp.kind == pvFile {
 				msg.ind = fileIndent(cp.path, raw)
@@ -1558,6 +1568,19 @@ func (p *preview) fetch(full bool) (string, error) {
 	return "", nil
 }
 
+// cutLong is a file's first maxPreviewLines lines, one more saying so when it
+// has others.
+func cutLong(raw string) string {
+	lines := strings.SplitN(raw, "\n", maxPreviewLines+1)
+	if len(lines) <= maxPreviewLines || lines[maxPreviewLines] == "" {
+		return raw
+	}
+
+	lines[maxPreviewLines] = fmt.Sprintf("[truncated at %d lines]", maxPreviewLines)
+
+	return strings.Join(lines, "\n")
+}
+
 // render returns the styled lines, the same lines as plain text, and for
 // diffs the per-row line numbers and change kinds.
 func render(kind, path, raw string, dark bool) (styled, plainLines []string, meta []lineMeta, numW int) {
@@ -1572,10 +1595,6 @@ func render(kind, path, raw string, dark bool) (styled, plainLines []string, met
 	}
 
 	plainLines = strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
-	if len(plainLines) > maxPreviewLines {
-		plainLines = append(plainLines[:maxPreviewLines:maxPreviewLines], fmt.Sprintf("[truncated at %d lines]", maxPreviewLines))
-	}
-
 	styled = slices.Clone(plainLines)
 
 	// An untitled buffer stays plain until it is saved: edits render a line at
@@ -1687,7 +1706,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 	}
 
 	if p.kind == pvFile {
-		p.trunc, p.ind = msg.trunc && !p.dirty(), msg.ind // unsaved text was whole when it was read
+		p.trunc, p.ind = msg.trunc && !p.dirty() && p.draft == "", msg.ind // unsaved text was whole when it was read
 		if opened && len(msg.raw) <= maxPreviewBytes && !utf8.ValidString(msg.raw) {
 			m.flash(filepath.Base(p.path)+" is not UTF-8: read-only", false)
 		}

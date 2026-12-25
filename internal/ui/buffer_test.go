@@ -1042,6 +1042,62 @@ func TestTypeAhead(t *testing.T) {
 	}
 }
 
+// TestEditPastTheLimit grows a file past maxPreviewLines: undo, a save, the
+// reload after it and a tab coming back keep it whole and editable, where the
+// lines over the limit used to give way to "[truncated at 5000 lines]".
+func TestEditPastTheLimit(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	path, other := filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "b.txt")
+	mustWrite(t, path, strings.Repeat("x\n", maxPreviewLines-10))
+	mustWrite(t, other, "other\n")
+
+	m.focus = onMain
+	fire(m, m.openFile(path, false))
+
+	whole := func(step string, lines int) {
+		t.Helper()
+
+		if last := string(m.pv.plain[len(m.pv.plain)-1]); !m.pv.editable() || len(m.pv.plain) != lines || last != "x" {
+			t.Fatalf("%s: %d lines, want %d, the last %q, editable %v", step, len(m.pv.plain), lines, last, m.pv.editable())
+		}
+	}
+
+	m.Update(tea.PasteMsg{Content: strings.Repeat("y\n", 20)})
+	whole("pasted", maxPreviewLines+10)
+	press(m, "z", "ctrl+z")
+	whole("undone", maxPreviewLines+10)
+	press(m, "ctrl+z")
+	whole("undone to the file's own", maxPreviewLines-10)
+	press(m, "ctrl+y")
+	whole("redone", maxPreviewLines+10)
+
+	fire(m, m.openFile(other, false))
+	fire(m, m.openFile(path, false))
+	whole("back unsaved", maxPreviewLines+10)
+
+	press(m, "ctrl+s")
+	fire(m, m.pv.load(m))
+	whole("saved and read again", maxPreviewLines+10)
+
+	fire(m, m.openFile(other, false))
+	fire(m, m.openFile(path, false))
+	whole("back saved", maxPreviewLines+10)
+
+	mustWrite(t, path, strings.Repeat("x\n", maxPreviewLines+30))
+	fire(m, m.pv.load(m))
+
+	if m.pv.editable() || len(m.pv.plain) != maxPreviewLines+1 {
+		t.Fatalf("another's long text: %d lines, editable %v", len(m.pv.plain), m.pv.editable())
+	}
+
+	fire(m, m.openFile(other, false))
+	fire(m, m.openFile(path, false))
+
+	if m.pv.editable() {
+		t.Fatal("a tab read as read-only comes back editable")
+	}
+}
+
 // TestUndoTypedOverSelection: a word typed over a selection goes in one undo,
 // which brings the selected text back.
 func TestUndoTypedOverSelection(t *testing.T) {
