@@ -569,6 +569,10 @@ func (m *Model) drawExRow(k exRow) string {
 		g = guides{act: -1, lit: k.lit}
 	}
 
+	if right != nil { // a cut name stays clear of the letter
+		right = append([]seg{sg(" ", plain)}, right...)
+	}
+
 	left := append(append([]seg{sg(" ", dim)}, g.at(0, n.depth)...), sg(chev, dim), iconSeg(n.name, n.dir, k.open), sg(n.name, name))
 
 	return row(k.rw, bg, left, right...)
