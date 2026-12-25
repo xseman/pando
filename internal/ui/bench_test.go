@@ -328,13 +328,13 @@ func TestAllocBudgets(t *testing.T) {
 		{"View, file", 65, func() { _ = file.View() }},
 		{"View, sessions in profiles", 40, func() { _ = profiles.View() }}, // a profile is worked out once, not per frame
 		{"hover", 17, func() { _ = session.term.linkAt(session, "s1", 70, 25) }},
-		{"typing in a large file", 1130, func() {
+		{"typing in a large file", 345, func() {
 			large.Update(keyMsg("x"))
 			_ = large.View()
 			large.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 			_ = large.View()
 		}},
-		{"typing in a large Markdown file", 515, func() {
+		{"typing in a large Markdown file", 490, func() {
 			md.Update(keyMsg("x"))
 			_ = md.View()
 			md.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})

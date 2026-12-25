@@ -469,7 +469,7 @@ func (p *preview) replain(from, oldTo int, plain [][]rune) {
 }
 
 // refreshAll takes the whole buffer again, after an undo, a draft, another
-// name or look.
+// name or look; only what differs from the last time goes through chroma.
 func (p *preview) refreshAll() {
 	p.raw = p.buf.whole()
 

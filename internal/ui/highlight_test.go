@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"fmt"
+	"math/rand"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -109,12 +112,68 @@ func checkHighlight(t *testing.T, h *highlighter, path, what string) {
 	}
 }
 
-// TestHighlight colors each language's sample as chroma's own formatter does.
-func TestHighlight(t *testing.T) {
+// randomEdit replaces a few lines of h, near place, by some of the text and
+// of editPieces.
+func randomEdit(h *highlighter, rnd *rand.Rand, place int) string {
+	n := len(h.lines)
+	from := min(max(place+rnd.Intn(5)-2, 0), n-1)
+	to := min(from+1, n)
+
+	var lines []string
+
+	switch rnd.Intn(6) {
+	case 0: // lines gone
+		to = min(from+rnd.Intn(4), n)
+		if to-from == n {
+			to--
+		}
+
+	case 1: // lines put in, with none replaced
+		to = from
+
+		for range 1 + rnd.Intn(4) {
+			lines = append(lines, h.lines[rnd.Intn(n)])
+		}
+
+	default: // typing in a line
+		l := []rune(h.lines[from])
+		at := rnd.Intn(len(l) + 1)
+		end := min(at+rnd.Intn(3), len(l))
+		piece := editPieces[rnd.Intn(len(editPieces))]
+		lines = strings.Split(string(l[:at])+piece+string(l[end:]), ifElse(rnd.Intn(8) == 0, " ", "\n"))
+	}
+
+	h.edit(from, to, lines)
+
+	return fmt.Sprintf("[%d, %d) replaced by %q", from, to, lines)
+}
+
+// TestHighlightEdit edits each language's sample at random, several times in
+// one place and then in another: after every edit the lines are those of the
+// whole text highlighted from nothing.
+func TestHighlightEdit(t *testing.T) {
 	for _, lang := range syntaxLangs {
-		path, text := "sample."+lang, sampleText(t, lang, 90)
-		h := highlightFile(path, strings.Split(text, "\n"), text, true)
-		checkHighlight(t, h, path, "whole")
+		t.Run(lang, func(t *testing.T) {
+			path := "sample." + lang
+			text := strings.TrimSuffix(sampleText(t, lang, 90), "\n")
+			rnd := rand.New(rand.NewSource(1)) //nolint:gosec // the same edits each time
+
+			for range ifElse(testing.Short(), 2, 8) {
+				h := highlightFile(path, strings.Split(text, "\n"), text, true)
+				checkHighlight(t, h, path, "whole")
+
+				for range 10 {
+					place := rnd.Intn(len(h.lines))
+
+					for range 4 {
+						checkHighlight(t, h, path, randomEdit(h, rnd, place))
+					}
+				}
+
+				h.set(strings.Split(text, "\n"))
+				checkHighlight(t, h, path, "set back")
+			}
+		})
 	}
 }
 
@@ -150,9 +209,9 @@ func TestHighlightTimeout(t *testing.T) {
 	}
 }
 
-// TestHighlightAgain holds lines that come whole (undo, save) or many at once to
-// a whole highlight, after an edit colored one alone.
-func TestHighlightAgain(t *testing.T) {
+// TestHighlightTemplate holds a language that cannot go on from the middle to a
+// whole highlight where its lines come whole (undo, save) or many at once.
+func TestHighlightTemplate(t *testing.T) {
 	path, text := "a.svelte", "<script>\n/* one\ntwo\n*/\nlet a = 'b'\n"+strings.Repeat("let c = 1\n", 200)+"</script>\n"
 	lines := strings.Split(text, "\n")
 
@@ -166,4 +225,30 @@ func TestHighlightAgain(t *testing.T) {
 
 	h.edit(5, 150, append([]string{"/*"}, lines[10:140]...))
 	checkHighlight(t, h, path, "many lines")
+}
+
+// FuzzHighlightEdit is TestHighlightEdit for any text and language.
+func FuzzHighlightEdit(f *testing.F) {
+	for i, lang := range syntaxLangs {
+		f.Add(sampleText(f, lang, 30), i, int64(i))
+	}
+
+	f.Add("---\ntitle: x\n---\nbody\n---\nmore", 9, int64(1))
+
+	f.Fuzz(func(t *testing.T, text string, lang int, seed int64) {
+		if len(text) > 4000 {
+			return
+		}
+
+		text = strings.ToValidUTF8(strings.ReplaceAll(text, "\r", ""), "?")
+		path := "sample." + syntaxLangs[int(uint(lang)%uint(len(syntaxLangs)))] //nolint:gosec // in bounds
+		rnd := rand.New(rand.NewSource(seed))                                   //nolint:gosec // the same edits each time
+
+		h := highlightFile(filepath.Base(path), strings.Split(text, "\n"), text, true)
+		checkHighlight(t, h, path, "whole")
+
+		for range 6 {
+			checkHighlight(t, h, path, randomEdit(h, rnd, rnd.Intn(len(h.lines))))
+		}
+	})
 }

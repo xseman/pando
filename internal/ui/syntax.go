@@ -286,6 +286,11 @@ func (s *styledLines) shut() {
 	}
 }
 
+// at reports the text so far being just the first n lines, their ends too.
+func (s *styledLines) at(n int) bool {
+	return len(s.ends) == n && (n == 0 && s.b.Len() == 0 || n > 0 && s.ends[n-1] == s.b.Len())
+}
+
 // lines are the lines so far, the one being written too.
 func (s *styledLines) lines() []string {
 	s.shut()
