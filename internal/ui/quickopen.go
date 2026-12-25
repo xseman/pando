@@ -579,12 +579,13 @@ func (q *quickOpenState) byFile(m *Model) []item {
 			continue
 		}
 
-		out = append(out, item{label: f.path, file: f.path, hint: strconv.Itoa(f.count), always: true, run: q.openAt(f.path, f.lines[0])})
+		out = append(out, item{label: f.path, file: f.path, hint: strconv.Itoa(f.count), always: true, run: q.openAt(f.path, &f.lines[0])})
 
-		for _, ln := range f.lines {
-			line := strconv.Itoa(ln.line)
-			num := "  " + blank(digits-len(line)) + line + "  "
-			out = append(out, item{label: num + excerpt(ln, w-len(num)-4), always: true, run: q.openAt(f.path, ln), words: true, dimTo: uint8(len(num))}) //nolint:gosec // a line number's digits and four blanks
+		for i := range f.lines {
+			ln := &f.lines[i]
+			num := strconv.Itoa(ln.line)
+			label := "  " + blank(digits-len(num)) + num + "  " + excerpt(*ln, w-digits-8)
+			out = append(out, item{label: label, always: true, run: q.openAt(f.path, ln), words: true, dimTo: uint8(digits + 4)}) //nolint:gosec // a line number's digits and four blanks
 		}
 	}
 
@@ -592,7 +593,7 @@ func (q *quickOpenState) byFile(m *Model) []item {
 }
 
 // openAt opens the file at path with ln's match selected.
-func (q *quickOpenState) openAt(path string, ln searchLine) func(m *Model) tea.Cmd {
+func (q *quickOpenState) openAt(path string, ln *searchLine) func(m *Model) tea.Cmd {
 	return func(m *Model) tea.Cmd {
 		p := filepath.Join(q.ws, path)
 		m.ex.reveal(m, p)
@@ -631,17 +632,19 @@ func (q *quickOpenState) lines(m *Model, n int) []item {
 	var out []item
 
 	for _, f := range q.text {
-		for _, ln := range f.lines {
+		for i := range f.lines {
 			if len(out) == n {
 				return out
 			}
+
+			ln := &f.lines[i]
 
 			hint := fmt.Sprintf("%s:%d", f.path, ln.line)
 			if over := strWidth(hint) - (w-2)/2; over > 0 { // a long path keeps its end: the name and the line
 				hint = ansi.TruncateLeft(hint, over+1, "…")
 			}
 
-			out = append(out, item{label: excerpt(ln, w-strWidth(hint)-5), hint: hint, always: true, run: q.openAt(f.path, ln), words: true})
+			out = append(out, item{label: excerpt(*ln, w-strWidth(hint)-5), hint: hint, always: true, run: q.openAt(f.path, ln), words: true})
 		}
 	}
 
@@ -652,12 +655,13 @@ func (q *quickOpenState) lines(m *Model, n int) []item {
 // little before the match when the match would end past room, as VS Code's
 // Search shows it, though no later than fills the room.
 func excerpt(ln searchLine, room int) string {
-	t := strings.ReplaceAll(ln.text, "\t", " ") // byte for byte: the ranges hold
-	from := len(t) - len(strings.TrimLeft(t, " "))
+	t := ln.text
+	shown := func(s string) string { return strings.ReplaceAll(s, "\t", " ") } // byte for byte: the ranges hold
+	from := len(t) - len(strings.TrimLeft(t, " \t"))
 
 	if len(ln.ranges) > 0 {
 		a, b := ln.ranges[0][0], ln.ranges[0][1]
-		if from = min(from, a); strWidth(t[from:b]) > room-1 {
+		if from = min(from, a); strWidth(shown(t[from:b])) > room-1 {
 			// A little before the match, earlier where the line ends before
 			// the room does, later where the room is too short for the match.
 			from = max(min(a-14, len(t)-room+1), min(b-room+2, a), from)
@@ -665,11 +669,11 @@ func excerpt(ln searchLine, room int) string {
 				from--
 			}
 
-			return "…" + t[from:]
+			return "…" + shown(t[from:])
 		}
 	}
 
-	return t[from:]
+	return shown(t[from:])
 }
 
 // toSearch hands the query to the Search view, which has the regex,
