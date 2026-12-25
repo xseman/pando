@@ -388,8 +388,9 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
 - Code actions carry the server's own diagnostics under the range (`near`,
   from `seen`), which its quick fixes need. They and rename write to disk:
   `saveForServer` saves first, the `WorkspaceEdit` is applied file by file,
-  then preview and git reload; one for a file that reads other than the server
-  has it changes nothing (`checkEdited`). Git is the undo.
+  then preview and git reload; one that edits, deletes, moves or overwrites a
+  file that reads other than the server has it changes nothing
+  (`checkEdited`). Git is the undo.
 - Go to Symbol flattens the symbol tree; Markdown uses `mdSymbols` (ATX
   headings) without a server.
 - The References (`peek.go`, `m.refs`) open inline, under the cursor's line

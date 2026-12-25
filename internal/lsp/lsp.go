@@ -440,7 +440,23 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
 
 	edited := slices.Collect(maps.Keys(we.Changes))
 	for _, dc := range we.DocumentChanges {
-		edited = append(edited, dc.TextDocument.URI)
+		switch dc.Kind {
+		case "create":
+			if dc.Options.Overwrite {
+				edited = append(edited, dc.URI)
+			}
+
+		case "rename":
+			edited = append(edited, dc.OldURI) // the edits after it land in the file it moved
+			if dc.Options.Overwrite {
+				edited = append(edited, dc.NewURI)
+			}
+
+		case "delete":
+			edited = append(edited, dc.URI)
+		default:
+			edited = append(edited, dc.TextDocument.URI)
+		}
 	}
 
 	if err := c.checkEdited(edited); err != nil {
@@ -469,7 +485,7 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
 		case "create":
 			err = createFile(dc.URI, dc.Options.Overwrite, dc.Options.IgnoreIfExists)
 		case "rename":
-			err = renameFile(dc.OldURI, dc.NewURI)
+			err = renameFile(dc.OldURI, dc.NewURI, dc.Options.Overwrite, dc.Options.IgnoreIfExists)
 		case "delete":
 			err = deleteFile(dc.URI)
 		default:
@@ -514,7 +530,7 @@ func createFile(uri string, overwrite, ignore bool) error {
 	return os.WriteFile(path, nil, 0o644)
 }
 
-func renameFile(from, to string) error {
+func renameFile(from, to string, overwrite, ignore bool) error {
 	src, err := fromURI(from)
 	if err != nil {
 		return err
@@ -523,6 +539,20 @@ func renameFile(from, to string) error {
 	dst, err := fromURI(to)
 	if err != nil {
 		return err
+	}
+
+	was, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+
+	// The same file under another case, on a system that ignores it, is free.
+	if st, err := os.Stat(dst); err == nil && !overwrite && !os.SameFile(was, st) {
+		if ignore {
+			return nil
+		}
+
+		return fmt.Errorf("%s already exists", filepath.Base(dst))
 	}
 
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -542,7 +572,7 @@ func deleteFile(uri string) error {
 }
 
 // applyEdits splices edits into a file.
-// checkEdited refuses edits of a file that reads other than the server's text
+// checkEdited refuses an edit, a delete or an overwrite of a file that reads other than the server's text
 // of it: written by an agent since, or not saved in another tab. They would
 // land on other lines.
 func (c *Client) checkEdited(uris []string) error {

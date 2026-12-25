@@ -377,6 +377,56 @@ func TestStaleWorkspaceEdit(t *testing.T) {
 	}
 }
 
+// TestStaleFileOperation deletes, overwrites and moves no file an agent wrote
+// to since the server read it, and a rename without overwrite replaces none.
+func TestStaleFileOperation(t *testing.T) {
+	dir := t.TempDir()
+	path, other := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
+	c := &Client{docs: map[string]*doc{path: {text: "package a\n"}}}
+	apply := func(src, op string) (got string, err error) {
+		mustWrite(t, path, src)
+		mustWrite(t, other, "package b\n")
+
+		err = c.applyWorkspaceEdit(json.RawMessage(`{"documentChanges":[` + op + `]}`))
+		a, _ := os.ReadFile(path)
+		b, _ := os.ReadFile(other)
+
+		return string(a) + "|" + string(b), err
+	}
+
+	const (
+		agent = "package a // agent\n"
+		both  = "|package b\n"
+	)
+
+	remove := fmt.Sprintf(`{"kind":"delete","uri":%q}`, uri(path))
+	create := fmt.Sprintf(`{"kind":"create","uri":%q,"options":{"overwrite":true}}`, uri(path))
+	onto := fmt.Sprintf(`{"kind":"rename","oldUri":%q,"newUri":%q,"options":{"overwrite":true}}`, uri(other), uri(path))
+	away := fmt.Sprintf(`{"kind":"rename","oldUri":%q,"newUri":%q,"options":{"overwrite":true}}`, uri(path), uri(other))
+	keep := fmt.Sprintf(`{"kind":"rename","oldUri":%q,"newUri":%q}`, uri(other), uri(path))
+	skip := fmt.Sprintf(`{"kind":"rename","oldUri":%q,"newUri":%q,"options":{"ignoreIfExists":true}}`, uri(other), uri(path))
+
+	for _, op := range []string{remove, create, onto, away} {
+		if got, err := apply(agent, op); err == nil || !strings.Contains(err.Error(), "reads differently") || got != agent+both {
+			t.Errorf("%s over a file written since: %v, %q", op, err, got)
+		}
+	}
+
+	for op, want := range map[string]string{remove: both, create: both, onto: "package b\n|", away: "|package a\n"} {
+		if got, err := apply("package a\n", op); err != nil || got != want {
+			t.Errorf("%s over the file it was made for: %v, %q", op, err, got)
+		}
+	}
+
+	if got, err := apply(agent, keep); err == nil || !strings.Contains(err.Error(), "already exists") || got != agent+both {
+		t.Errorf("a rename onto a file: %v, %q", err, got)
+	}
+
+	if got, err := apply(agent, skip); err != nil || got != agent+both {
+		t.Errorf("a rename that skips an existing file: %v, %q", err, got)
+	}
+}
+
 func TestApplyWorkspaceEdit(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.go")
