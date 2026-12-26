@@ -2828,17 +2828,19 @@ func (m *Model) movable(r *agRow) []string {
 
 // moveProfiles asks which profile sessions ids of project continue in, and
 // moves those not in it yet, as moveProfile does one. The title says how many
-// are working: the move stops their turn.
+// are working: the move stops their turn, and leaves alone one that began to
+// work since.
 // ponytail: one agent's profiles for all of them, as the daemon knows only
 // claude's conversations; a second agent there needs a choice of agent here.
 func (m *Model) moveProfiles(project string, ids []string) tea.Cmd {
 	var (
 		agent    string
 		profiles []profile
-		working  int
+		working  []string
 	)
 
-	to := map[string][]string{} // the sessions each profile would get, by its name
+	config := func(p profile) string { return strings.Join(p.env, "\n") } // not its name: one of [profiles] can be named default too
+	to := map[string][]string{}                                           // the sessions each profile would get, by its config
 
 	for _, id := range ids {
 		s := m.session(id)
@@ -2853,35 +2855,43 @@ func (m *Model) moveProfiles(project string, ids []string) tea.Cmd {
 		}
 
 		if s.Status == "running" {
-			working++
+			working = append(working, id)
 		}
 
 		for _, p := range m.movesTo(s) {
-			to[p.name] = append(to[p.name], id)
+			to[config(p)] = append(to[config(p)], id)
 		}
 	}
 
-	profiles = slices.DeleteFunc(profiles, func(p profile) bool { return len(to[p.name]) == 0 })
+	profiles = slices.DeleteFunc(profiles, func(p profile) bool { return len(to[config(p)]) == 0 })
 	if len(profiles) == 0 {
 		return nil
 	}
 
 	title := "Move " + plural(len(ids), "Session") + " to Profile"
-	if working > 0 {
-		title += fmt.Sprintf(" (%d working)", working)
+	if len(working) > 0 {
+		title += fmt.Sprintf(" (%d working)", len(working))
 	}
 
 	m.modal = m.profileModal(title, agent, project, m.resumeCmd(agent), profiles, func(p profile) func(*Model) tea.Cmd {
 		return func(m *Model) tea.Cmd {
-			cmds := []tea.Cmd{flash("moving "+plural(len(to[p.name]), "session")+" to "+p.name+"…", false)}
+			var cmds []tea.Cmd
 
-			for _, id := range to[p.name] {
-				if s := m.session(id); s != nil && canSleep(*s) { // one that ended or fell asleep under the picker stays
-					cmds = append(cmds, do("session.profile", proto.SessionProfileParams{ID: id, Env: p.env}))
+			for _, id := range to[config(p)] {
+				s := m.session(id)
+				if s == nil || !canSleep(*s) || s.Status == "running" && !slices.Contains(working, id) { // one that ended, fell asleep or began to work under the picker stays
+					continue
 				}
+
+				cmds = append(cmds, do("session.profile", proto.SessionProfileParams{ID: id, Env: p.env}))
 			}
 
-			return tea.Batch(cmds...)
+			note := "moving " + plural(len(cmds), "session") + " to " + p.name + "…"
+			if stay := len(to[config(p)]) - len(cmds); stay > 0 {
+				note += fmt.Sprintf(" (%d changed meanwhile and stay)", stay)
+			}
+
+			return tea.Batch(append(cmds, flash(note, false))...)
 		}
 	})
 
@@ -3375,8 +3385,14 @@ func (a *agents) items(m *Model) []item {
 	var row, remove []item // what the selected row can do, and its end
 
 	if r != nil && r.project != "" && r.kind == agProject {
-		p := r.project
-		row = append(row, item{label: pinLabel(m.pinned(p, m.leads())), hint: "p", run: func(m *Model) tea.Cmd { return m.togglePin(p) }})
+		p, pinned := r.project, m.pinned(r.project, m.leads())
+		row = append(row, item{label: pinLabel(pinned), hint: "p", run: func(m *Model) tea.Cmd {
+			if m.pinned(p, m.leads()) != pinned { // done from elsewhere under the menu
+				return nil
+			}
+
+			return m.togglePin(p)
+		}})
 	}
 
 	if r != nil {
@@ -3684,7 +3700,11 @@ func (m *Model) worktreesOf(project string) []string {
 	var out []string
 
 	for _, w := range m.wss {
-		if w.Project == project {
+		switch {
+		case w.Project != project:
+		case w.Main:
+			out = slices.Insert(out, 0, w.Path)
+		default:
 			out = append(out, w.Path)
 		}
 	}
@@ -4986,15 +5006,10 @@ func (m *Model) termScreen(w, h int) []string {
 	return t.rows(m, w, ifElse(t.wide, t.left, 0), n, t.bar(h).cells(m.barState("terminal")))
 }
 
-// focusTerminal opens the terminal when it is shut and puts the keyboard in it.
+// focusTerminal puts the keyboard in the terminal, opened when it is shut and
+// in front of the Problems.
 func (m *Model) focusTerminal() tea.Cmd {
-	if !m.termOpen() {
-		return m.toggleTerminal()
-	}
-
-	m.focus = onPanel
-
-	return m.fetchScreen()
+	return tea.Batch(m.showPanel(ptTerm), m.startTerm())
 }
 
 // cycleTerm shows the next or the previous shell in the terminal.
@@ -5022,14 +5037,19 @@ func (m *Model) openNewTerm() tea.Cmd { return tea.Batch(m.showPanel(ptTerm), m.
 // comes up.
 func (m *Model) toggleTerminal() tea.Cmd {
 	if m.termRows() > 0 {
-		m.termMax = false
-		cmd := m.setTermOpen(false)
-		m.fixFocus()
-
-		return tea.Batch(cmd, m.fetchScreen())
+		return m.closeTerminal()
 	}
 
 	return tea.Batch(m.showPanel(m.ptab), m.startTerm())
+}
+
+// closeTerminal shuts the bottom panel, one without room to show too.
+func (m *Model) closeTerminal() tea.Cmd {
+	m.termMax = false
+	cmd := m.setTermOpen(false)
+	m.fixFocus()
+
+	return tea.Batch(cmd, m.fetchScreen())
 }
 
 // maximizeTerminal is ⌃⇧↑: the bottom panel takes the whole editor area, and

@@ -198,8 +198,8 @@ func (m *Model) panelMenu() tea.Cmd {
 
 	switch m.ptab {
 	case ptTerm:
-		if m.session(m.tv.id) != nil {
-			tab = append(tab, item{label: "Clear", run: func(m *Model) tea.Cmd { return m.clearTerm(m.tv.id) }})
+		if id := m.tv.id; m.session(id) != nil {
+			tab = append(tab, item{label: "Clear", run: func(m *Model) tea.Cmd { return m.clearTerm(id) }})
 		}
 
 	case ptProblems:

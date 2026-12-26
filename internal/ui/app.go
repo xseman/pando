@@ -421,7 +421,8 @@ func Run(dir, open string) error {
 
 // sendInputs sends what is typed to its sessions, in order. A dead session
 // drops its keystrokes; one whose program reads none says so once, not at
-// every key.
+// every key. It is shown without waiting: Update, blocked on a full inputs,
+// takes no message until this has read on.
 func sendInputs(inputs <-chan proto.InputParams, show func(tea.Msg)) {
 	full := false
 
@@ -431,7 +432,7 @@ func sendInputs(inputs <-chan proto.InputParams, show func(tea.Msg)) {
 
 		full = err != nil && strings.Contains(err.Error(), proto.ErrInputFull)
 		if full && !was {
-			show(flashMsg{err.Error(), true})
+			go show(flashMsg{err.Error(), true})
 		}
 	}
 }
@@ -1325,9 +1326,9 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 		return nil
 	}
 
-	end := []item{{label: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.hideSession() }}}
+	end := []item{{label: "Close (keeps running)", run: func(m *Model) tea.Cmd { return m.closeSessTab(id) }}}
 	if !m.harness(s) {
-		end = []item{{label: "Close", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(id), m.hideSession()) }}}
+		end = []item{{label: "Close", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(id), m.closeSessTab(id)) }}}
 	}
 
 	if canSleep(*s) {
@@ -1363,8 +1364,8 @@ func (m *Model) terminalItems() []item {
 
 	items = append(items, item{label: "Focus Terminal", run: func(m *Model) tea.Cmd { return m.focusTerminal() }},
 		item{label: "New Terminal", hint: "^⇧`", run: (*Model).openNewTerm})
-	if m.session(m.tv.id) != nil {
-		items = append(items, item{label: "Kill Terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(m.tv.id) }})
+	if id := m.tv.id; m.session(id) != nil {
+		items = append(items, item{label: "Kill Terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }})
 	}
 
 	if len(m.termSessions()) > 1 {
@@ -1377,7 +1378,7 @@ func (m *Model) terminalItems() []item {
 			return nil
 		}
 
-		return m.toggleTerminal()
+		return m.closeTerminal()
 	}})
 }
 
@@ -1980,7 +1981,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
+		still := m.ag.anchor(m) // a machine's home decides which projects are one
 		m.hosts, m.profileOn = msg, nil
+
+		still()
 
 		return m, nil
 
@@ -2070,7 +2074,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.tv.id = termNext
 				cmd = tea.Batch(cmd, m.fetchTerm())
 			} else if m.termOpen() && m.ptab == ptTerm { // the last shell closed: so does the panel showing it
-				return m, tea.Batch(cmd, m.toggleTerminal())
+				return m, tea.Batch(cmd, m.closeTerminal())
 			}
 		}
 
@@ -2143,6 +2147,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case problemsMsg:
+		if msg.ws != m.ws { // the worktree left meanwhile
+			return m, nil
+		}
+
 		if msg.live {
 			if m.problemsOpen() {
 				if m.probs != nil {
@@ -2231,7 +2239,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case indexMsg:
 		m.onIndex(msg)
 
-		if msg.query != "" {
+		if msg.query != "" && msg.ws == m.ws { // a link of the worktree left meanwhile opens nothing here
 			return m, m.openQuery(msg)
 		}
 
@@ -2239,7 +2247,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case quickFilesMsg:
 		m.onIndex(msg.indexMsg)
-		msg.q.onFiles(m, msg.files)
+
+		if msg.ws == msg.q.ws { // of the worktree its rows open in
+			msg.q.onFiles(m, msg.files)
+		}
 
 		return m, nil
 
@@ -2254,7 +2265,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sessionWorktreeMsg: // switched there first, then the harness of its session
 		return m, tea.Batch(m.onNewWorkspace(proto.Workspace(msg)), m.harnessPicker(msg.Path))
 	case focusSessionMsg:
+		if m.session(string(msg)) == nil { // gone meanwhile: the keyboard stays
+			return m, nil
+		}
+
 		m.focus = onMain
+
 		return m, m.switchSession(string(msg))
 
 	case hostCheckedMsg:
@@ -2327,6 +2343,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.PasteMsg:
 		return m, m.paste(msg)
+	case clipMsg:
+		if msg.to != m.pasteTarget() { // the keyboard went elsewhere while the clipboard was read
+			return m, nil
+		}
+
+		return m, m.paste(tea.PasteMsg{Content: msg.text})
+
 	case tea.MouseMsg:
 		msg = m.underBar(msg)
 
@@ -2403,6 +2426,8 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		md, before := m.modal, m.modal.input.Value()
 		cmd = md.input.Update(msg)
 		cmd = tea.Batch(cmd, md.typed(m, before)) // as typed: quick open searches a pasted query
+
+	case m.modal != nil: // a question or a menu takes none, nor does what is under it
 
 	case t != nil && t.find.editing: // the terminal's find, not its shell, nor a file's find left open
 		cmd = t.find.input.Update(msg)
@@ -2681,7 +2706,8 @@ func (m *Model) onEvent(ev proto.Event) tea.Cmd {
 		}
 
 		if f.Session != "" {
-			cmds = append(cmds, loadSessions(), func() tea.Msg { return focusSessionMsg(f.Session) })
+			// Listed before it is switched to: one just made is in no list yet.
+			cmds = append(cmds, tea.Sequence(loadSessions(), func() tea.Msg { return focusSessionMsg(f.Session) }))
 		}
 
 		if f.Open != "" {
@@ -2743,6 +2769,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		case s == "ctrl+p" && (m.modal.form != nil || m.modal.dialog || m.modal.items == nil):
 			m.modal.dismiss(m)
 			return m.openQuick(qoAll)
+
+		case s == "ctrl+v":
+			return m.pasteClipboard()
 		}
 
 		return m.modal.key(m, k)

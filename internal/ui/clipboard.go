@@ -122,13 +122,37 @@ func setClipboard(text, done string) tea.Cmd {
 	})
 }
 
+// pasteTarget is where the keyboard is, as a paste asked for there finds it
+// again.
+type pasteTarget struct {
+	ws, editor, sess string
+	modal            *modal
+	group            *pane
+	focus            int
+	side             view
+}
+
+func (m *Model) pasteTarget() pasteTarget {
+	return pasteTarget{m.ws, m.pv.id(), m.sess, m.modal, m.cur, m.focus, m.side}
+}
+
+// clipMsg is the clipboard read for a paste into to.
+type clipMsg struct {
+	text string
+	to   pasteTarget
+}
+
 // pasteClipboard pastes the system clipboard where a terminal's own paste
 // would land: ctrl+v in an editor, VS Code's paste, reads it itself.
-func pasteClipboard() tea.Msg {
-	text, err := clipboardText()
-	if err != nil {
-		return flashMsg{"paste: " + err.Error(), true}
-	}
+func (m *Model) pasteClipboard() tea.Cmd {
+	to := m.pasteTarget()
 
-	return tea.PasteMsg{Content: text}
+	return func() tea.Msg {
+		text, err := clipboardText()
+		if err != nil {
+			return flashMsg{"paste: " + err.Error(), true}
+		}
+
+		return clipMsg{text, to}
+	}
 }

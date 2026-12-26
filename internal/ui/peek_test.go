@@ -305,14 +305,14 @@ func TestCodeActions(t *testing.T) {
 	}
 
 	// An empty answer says so rather than opening an empty menu.
-	cmd = m.onActions(actionsMsg{})
+	cmd = m.onActions(actionsMsg{root: m.ws, path: m.pv.path})
 
 	msg, _ = cmd().(flashMsg)
 	if m.modal != nil || !strings.Contains(msg.text, "no code actions") {
 		t.Fatalf("empty actions: modal=%v flash=%q", m.modal, msg.text)
 	}
 	// The menu opens under the cursor line, its actions under their group.
-	m.onActions(actionsMsg{acts: []lsp.Action{
+	m.onActions(actionsMsg{root: m.ws, path: m.pv.path, acts: []lsp.Action{
 		{Title: "Browse documentation", Kind: "source.doc"},
 		{Title: "Extract function", Kind: "refactor.extract.function"},
 	}})

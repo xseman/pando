@@ -1029,3 +1029,25 @@ func TestBoxKeepsDraggedEdge(t *testing.T) {
 		t.Fatalf("drag %+v, the panel %d wide, want %d", m.drag, w, x+6)
 	}
 }
+
+// TestFrameOverTabCloses: the frame over a session's tab picks the tab but
+// closes nothing, which could end a shell.
+func TestFrameOverTabCloses(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	m.Update(sessionsMsg{agentIn(m.ws, "a1", "idle"), agentIn(m.ws, "a2", "idle")})
+	m.Update(focusSessionMsg("a2"))
+	m.Update(focusSessionMsg("a1"))
+
+	x := m.stripX() + m.editorTabs()[1].x + 2
+	click(m, x, m.stripY()-1, tea.MouseMiddle)
+
+	if n := len(m.sessTabs[m.ws]); n != 2 {
+		t.Fatalf("%d tabs left after a click on the frame", n)
+	}
+
+	click(m, x, m.stripY(), tea.MouseMiddle)
+
+	if n := len(m.sessTabs[m.ws]); n != 1 {
+		t.Fatalf("%d tabs left after a click on the tab", n)
+	}
+}

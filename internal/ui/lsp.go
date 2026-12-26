@@ -422,9 +422,12 @@ func (m *Model) lspGo(refs bool) tea.Cmd {
 	}
 }
 
+// actionsMsg are the actions on a file, with the server that offered them.
 type actionsMsg struct {
-	acts []lsp.Action
-	err  error
+	root, path, lang string
+	argv             []string
+	acts             []lsp.Action
+	err              error
 }
 
 type appliedMsg struct {
@@ -462,16 +465,19 @@ func (m *Model) lspActions() tea.Cmd {
 	m.flash("asking "+argv[0]+"…", false)
 
 	return tea.Batch(saved, func() tea.Msg {
+		msg := actionsMsg{root: root, path: path, lang: lang, argv: argv}
+
 		c, err := pool.get(root, path, lang, argv)
 		if err != nil {
-			return actionsMsg{err: err}
+			msg.err = err
+			return msg
 		}
 
 		_ = c.Sync(path, text) // a server gone answers the request with why
 
-		acts, err := c.Actions(path, a.line, c0, b.line, c1)
+		msg.acts, msg.err = c.Actions(path, a.line, c0, b.line, c1)
 
-		return actionsMsg{acts: acts, err: err}
+		return msg
 	})
 }
 
@@ -548,6 +554,8 @@ func (m *Model) onActions(msg actionsMsg) tea.Cmd {
 	m.answered()
 
 	switch {
+	case msg.root != m.ws || msg.path != m.pv.path: // another file is in front: they are none of its
+		return nil
 	case msg.err != nil:
 		return flash(msg.err.Error(), true)
 	case len(msg.acts) == 0:
@@ -556,8 +564,7 @@ func (m *Model) onActions(msg actionsMsg) tea.Cmd {
 	// What fixes the code first, what only browses it last, as VS Code sorts them.
 	slices.SortStableFunc(msg.acts, func(a, b lsp.Action) int { return groupOf(a.Kind) - groupOf(b.Kind) })
 
-	lang, argv := m.lspCommand(m.pv.path)
-	path, root, pool := m.pv.path, m.ws, &m.lsps
+	pool := &m.lsps
 
 	items, group := make([]item, 0, len(msg.acts)+3), -1
 	for _, a := range msg.acts {
@@ -570,7 +577,7 @@ func (m *Model) onActions(msg actionsMsg) tea.Cmd {
 			m.flash("applying "+a.Title+"…", false)
 
 			return func() tea.Msg {
-				c, err := pool.get(root, path, lang, argv)
+				c, err := pool.get(msg.root, msg.path, msg.lang, msg.argv)
 				if err == nil {
 					err = c.Run(a)
 				}

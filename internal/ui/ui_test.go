@@ -155,8 +155,10 @@ func mustRead(t *testing.T, path string) string {
 // daemon, so without a reader a long key sequence would fill m.inputs and
 // block Update.
 func drainInputs(m *Model) {
+	inputs := m.inputs // a test may put a channel of its own in its place
+
 	go func() {
-		for range m.inputs {
+		for range inputs {
 			continue // the keystrokes have nowhere to go in a test
 		}
 	}()

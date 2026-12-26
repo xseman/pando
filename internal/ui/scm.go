@@ -833,7 +833,10 @@ func (s *scmView) onMsg(m *Model, msg tea.Msg) tea.Cmd {
 		}
 
 	case modalMsg:
-		m.modal = msg.menu
+		if m.modal == nil { // one opened meanwhile, and what is typed in it, stays
+			m.modal = msg.menu
+		}
+
 	case stageMsg:
 		return msg.run(m)
 	case scmMsg:

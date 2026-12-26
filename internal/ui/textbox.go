@@ -116,8 +116,8 @@ func (b *textBox) deleteSelection() {
 
 // editKey is a file's keys in the input: shift with a move selects, ctrl goes
 // by the editor's words, ⌃a selects all, ⌃c copies the selection, ⌃x cuts it,
-// ⌃v pastes, and a key typed over a selection replaces it. ok is false for a
-// key the input handles itself.
+// and a key typed over a selection replaces it; ⌃v is Model's (pasteClipboard).
+// ok is false for a key the input handles itself.
 func (b *textBox) editKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	value, at := []rune(b.Value()), b.Position()
 	a, z, selected := b.selection()
@@ -128,9 +128,6 @@ func (b *textBox) editKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		b.CursorEnd()
 
 		return nil, true
-
-	case "ctrl+v": // the input's own would read the clipboard with a tool of its own
-		return pasteClipboard, true
 
 	case "ctrl+c", "ctrl+x":
 		text := b.selectedText()

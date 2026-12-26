@@ -53,7 +53,7 @@ func (p *preview) hoverMove(m *Model, np pos, over bool) tea.Cmd {
 	}
 
 	if h.mouse || over {
-		*h = hover{seq: h.seq + 1}
+		*h = hover{seq: nextAsk()}
 	}
 
 	if !over || !p.hoverable(m) || np.line >= len(p.plain) {
@@ -84,7 +84,7 @@ func (m *Model) showHover() tea.Cmd {
 
 	at := p.at()
 	a, b := wordRange(p.plain[at.line], at.col)
-	p.hov = hover{seq: p.hov.seq + 1, line: at.line, col: at.col, from: a, to: b}
+	p.hov = hover{seq: nextAsk(), line: at.line, col: at.col, from: a, to: b}
 
 	_, argv := m.lspCommand(p.path)
 	m.flash("asking "+argv[0]+"…", false)
@@ -235,7 +235,7 @@ type sigMsg struct {
 	sig *lsp.Signature
 }
 
-func (p *preview) closeSig() { p.sig = sigHelp{seq: p.sig.seq + 1} }
+func (p *preview) closeSig() { p.sig = sigHelp{seq: nextAsk()} }
 
 // sigKey takes esc from the hints, and puts them away for a key that is not
 // an edit; it reports taking the key, for that esc alone.
@@ -267,7 +267,7 @@ func (p *preview) sigAfter(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	r := p.rawPos(p.at())
 	col := lsp.UTF16Col(string(p.buf.line(r.line)), r.col)
 	path, root, pool, text := p.path, m.ws, &m.lsps, p.text()
-	p.sig.seq++
+	p.sig.seq = nextAsk()
 	seq := p.sig.seq
 
 	return func() tea.Msg {

@@ -663,6 +663,20 @@ func TestMoveProjectProfile(t *testing.T) {
 		}
 	}
 
+	// One that began to work under the picker stays, and a profile named as the
+	// default is one of its own.
+	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"default": {"CLAUDE_CONFIG_DIR=/named"}}}
+	m.profileOn = nil
+	_ = m.moveProfiles(project, []string{"a", "b", "d"})
+	picker := m.modal.items
+	m.session("a").Status = "running"
+
+	for i, want := range []int{1 + 1, 1 + 2, 1 + 1} { // the default: d; the one named so: b and d; work: b
+		if msg, ok := picker[i].run(m)().(tea.BatchMsg); !ok || len(msg) != want {
+			t.Fatalf("%s: %d commands, want %d", picker[i].label, len(msg), want)
+		}
+	}
+
 	m.modal = nil
 	m.sessions = m.sessions[2:3]
 	m.ag.laid = nil

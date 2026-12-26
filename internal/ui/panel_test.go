@@ -300,3 +300,45 @@ func TestNewShellTakesNoKeyboard(t *testing.T) {
 		t.Fatalf("New Terminal with the panel shut started %d shells", started)
 	}
 }
+
+// TestCloseShortPanel: with no room over the terminal, the last shell ending
+// shuts the panel, and so does Close Terminal: neither starts a shell.
+func TestCloseShortPanel(t *testing.T) {
+	for _, step := range []func(m *Model){
+		func(m *Model) { m.Update(sessionsMsg(m.sessions[:1])) },
+		func(m *Model) { _ = pickItem(t, m, &modal{items: m.terminalItems()}, "Close Terminal") },
+	} {
+		m := panelModel(t)
+		m.Update(tea.WindowSizeMsg{Width: 120, Height: 9})
+		m.focus = onMain
+
+		if m.termRows() != 0 {
+			t.Fatalf("the panel has %d rows", m.termRows())
+		}
+
+		step(m)
+
+		if m.termOpen() || m.focus != onMain {
+			t.Fatalf("open %v, focus %d", m.termOpen(), m.focus)
+		}
+	}
+}
+
+// TestProblemsAreNoShell: with the Problems in front the shell behind them
+// takes no key, and Focus Terminal brings it back.
+func TestProblemsAreNoShell(t *testing.T) {
+	m := panelModel(t)
+	_ = m.openPeek("Problems", nil)
+
+	press(m, "ctrl+f")
+
+	if m.tv.find.on || m.keyContext() != ctxList {
+		t.Fatalf("the find of a shell not on screen: %v, context %d", m.tv.find.on, m.keyContext())
+	}
+
+	_ = pickItem(t, m, &modal{items: m.terminalItems()}, "Focus Terminal")
+
+	if !m.termFocused() {
+		t.Fatal("the keyboard stays in the Problems")
+	}
+}

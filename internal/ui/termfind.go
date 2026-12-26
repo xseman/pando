@@ -52,7 +52,7 @@ type termTextMsg struct {
 // the keyboard is elsewhere.
 func (m *Model) focusedTerm() (*term, string) {
 	switch {
-	case m.focus == onPanel || m.termFocused():
+	case m.termFocused():
 		return &m.tv.term, m.tv.id
 	case m.focus == onMain && m.showsSession():
 		return &m.term, m.sess

@@ -1356,3 +1356,36 @@ func TestSessionsNeverSort(t *testing.T) {
 
 	still("a new session")
 }
+
+// TestHeadingOpensOwnCheckout: moved below a linked worktree, a project's own
+// checkout is still what a click on its heading opens.
+func TestHeadingOpensOwnCheckout(t *testing.T) {
+	m := testModel(t)
+	root, feat := m.ws, t.TempDir()
+	m.Update(workspacesMsg{{Path: feat, Project: root, Branch: "feat"}, {Path: root, Project: root, Branch: "main", Main: true}})
+	m.switchWorkspace(feat)
+
+	_ = m.ag.click(m, &agRow{kind: agProject, project: root}, 9)
+
+	if m.ws != root {
+		t.Fatalf("opened %s", m.ws)
+	}
+}
+
+// TestHostsKeepSelection: a machine that comes back, or goes, can make one
+// project of two; the selection stays on its row.
+func TestHostsKeepSelection(t *testing.T) {
+	m := machinesModel(t)
+	m.side, m.focus = viewAgents, onSide
+	hosts := m.hosts
+	m.Update(hostsMsg(nil))
+	m.Update(sessionsMsg(append(slices.Clone(m.sessions), agentIn(m.ws, "a1", "idle"))))
+
+	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.s != nil && r.s.ID == "a1" })
+
+	m.Update(hostsMsg(hosts)) // a row for this machine comes in over the session
+
+	if r := m.ag.selected(m); r == nil || r.s == nil || r.s.ID != "a1" {
+		t.Fatalf("selected %+v", r)
+	}
+}

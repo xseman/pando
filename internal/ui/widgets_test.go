@@ -42,7 +42,7 @@ func TestMenuOpensAbove(t *testing.T) {
 	m.pv.setCursor(m, pos{59, 0})
 
 	x, y := m.lightbulb(0)
-	m.onActions(actionsMsg{acts: []lsp.Action{{Title: "Extract function"}, {Title: "Inline variable"}, {Title: "Rename"}, {Title: "Add comment"}}})
+	m.onActions(actionsMsg{root: m.ws, path: m.pv.path, acts: []lsp.Action{{Title: "Extract function"}, {Title: "Inline variable"}, {Title: "Rename"}, {Title: "Add comment"}}})
 
 	_, my, _, h, _ := m.modal.rect(m)
 	if y+h <= m.h {

@@ -261,13 +261,22 @@ func TestFullSessionSaysSoOnce(t *testing.T) {
 
 	close(inputs)
 
-	var shown []tea.Msg
+	shown, stuck := make(chan tea.Msg, 8), make(chan bool) // Update, waiting for room in inputs, takes no message
 
-	sendInputs(inputs, func(msg tea.Msg) { shown = append(shown, msg) })
+	sendInputs(inputs, func(msg tea.Msg) { <-stuck; shown <- msg })
+	close(stuck)
 
 	want := flashMsg{proto.ErrInputFull, true}
-	if len(shown) != 2 || shown[0] != want || shown[1] != want {
-		t.Fatalf("shown %+v", shown)
+	for range 2 {
+		if got := <-shown; got != want {
+			t.Fatalf("shown %+v", got)
+		}
+	}
+
+	time.Sleep(20 * time.Millisecond)
+
+	if len(shown) != 0 {
+		t.Fatalf("said once more: %+v", <-shown)
 	}
 }
 

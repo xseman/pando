@@ -916,12 +916,18 @@ func (m *Model) sessionsByProject() map[string][]*proto.Session {
 
 // moreItems are what the page's menu offers for mc, those that apply now.
 func (m *Model) moreItems(mc machine) []item {
-	host := mc.host
+	host, sel := mc.host, m.mp.sel
 	all := []struct {
 		item
 		on bool
 	}{
-		{item{label: "New Session…", hint: "n", run: func(m *Model) tea.Cmd { return m.newSessionFromPage(host) }}, mc.h.State == "connected"},
+		{item{label: "New Session…", hint: "n", run: func(m *Model) tea.Cmd {
+			if m.mp.sel != sel { // its project left under the menu: not in another
+				return flash("the project selected is gone", true)
+			}
+
+			return m.newSessionFromPage(host)
+		}}, mc.h.State == "connected"},
 		{item{label: "Add Project…", run: func(m *Model) tea.Cmd { return m.addProjectOn(host) }}, host != "" && mc.h.State == "connected"},
 		{item{label: "Update pando", hint: "u", run: func(m *Model) tea.Cmd { return m.updateHosts(host) }}, updatable(mc)},
 		{item{label: "Reconnect", hint: "r", run: func(*Model) tea.Cmd { return reconnectHost(host) }}, host != ""},

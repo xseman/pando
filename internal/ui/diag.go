@@ -704,10 +704,13 @@ func (m *Model) problems(live bool) tea.Cmd {
 		probs[i] = x.d
 	}
 
-	return func() tea.Msg { return problemsMsg{buildPeek("Problems", locs, probs), live} }
+	ws := m.ws
+
+	return func() tea.Msg { return problemsMsg{ws, buildPeek("Problems", locs, probs), live} }
 }
 
 type problemsMsg struct {
+	ws   string
 	pk   *peek
 	live bool
 }

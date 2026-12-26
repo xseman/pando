@@ -12,7 +12,7 @@ import (
 type keyCtx uint8
 
 const (
-	ctxList     keyCtx = 1 << iota // a list in the left panel (sideBarFocus)
+	ctxList     keyCtx = 1 << iota // a list in the left panel (sideBarFocus), or the Problems
 	ctxEditor                      // a diff, a rendering or a read-only file (editorFocus)
 	ctxText                        // an editable file: its keys are text (editorTextFocus)
 	ctxInput                       // a text box: commit message, filter, search, find (inputFocus)
@@ -32,7 +32,7 @@ func (m *Model) keyContext() keyCtx {
 	}
 
 	switch {
-	case m.focus == onPanel || m.termFocused(), m.focus == onMain && m.showsSession():
+	case m.termFocused(), m.focus == onMain && m.showsSession():
 		return ctxTerminal
 	case m.typing():
 		return ctxInput
@@ -179,7 +179,7 @@ var keybindings = []keybinding{
 	// ctrl+v would read the clipboard with a tool of its own and hand the text
 	// back in a message only its Update knows. A shell keeps ctrl+v, claude
 	// its image paste.
-	{keys: []string{"ctrl+v"}, when: ctxText | ctxInput, run: func(*Model, string) tea.Cmd { return pasteClipboard }},
+	{keys: []string{"ctrl+v"}, when: ctxText | ctxInput, run: func(m *Model, _ string) tea.Cmd { return m.pasteClipboard() }},
 	// A group in a split showing nothing closes: VS Code's ctrl+w with no
 	// editor, and a shell's ctrl+d.
 	{keys: []string{"ctrl+w", "ctrl+d"}, when: ctxEditor, cond: (*Model).idleGroup, run: func(m *Model, _ string) tea.Cmd { return m.closeGroup() }},

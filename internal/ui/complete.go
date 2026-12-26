@@ -5,6 +5,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -88,6 +89,13 @@ func (p *preview) inComment() bool {
 	return tok != "" && strings.Contains(string(bl[:min(r.col, len(bl))]), tok)
 }
 
+// asks numbers what is asked of the language servers.
+var asks atomic.Int64
+
+// nextAsk is a number no other request has, in any file: an answer meant for
+// one left meanwhile finds its number nowhere.
+func nextAsk() int { return int(asks.Add(1)) }
+
 func (p *preview) closeComp() { p.comp = completion{seq: p.comp.seq} }
 
 // suggest opens or refreshes the list for the word at the cursor. trigger is
@@ -124,7 +132,7 @@ func (p *preview) suggest(m *Model, trigger string, force bool) tea.Cmd {
 	// ponytail: every keystroke asks again after a short pause, with the whole
 	// file sent along; keep the server's list and filter it locally while
 	// isIncomplete is false if that ever shows up as lag on big files.
-	p.comp.seq++
+	p.comp.seq = nextAsk()
 	seq := p.comp.seq
 
 	return tea.Tick(80*time.Millisecond, func(time.Time) tea.Msg { return compTickMsg{seq} })

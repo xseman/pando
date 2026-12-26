@@ -136,6 +136,17 @@ func (s *searchView) blur() {
 	}
 }
 
+// toggleDetails shows or hides the files to include and exclude; the caret in
+// one that goes moves to the query.
+func (s *searchView) toggleDetails() tea.Cmd {
+	s.showDetails = !s.showDetails
+	if !s.showDetails && (s.include.Focused() || s.exclude.Focused()) {
+		return s.focus()
+	}
+
+	return nil
+}
+
 // focus puts the caret in the query box.
 func (s *searchView) focus() tea.Cmd {
 	s.blur()
@@ -1197,7 +1208,7 @@ func (s *searchView) items(_ *Model) []item {
 		{label: "Clear Results", hint: "x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
 		{label: "Collapse All", hint: "C", run: func(*Model) tea.Cmd { s.collapseAll(); return nil }},
 		{label: "Toggle Results as Tree", hint: "t", run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
-		{label: "Toggle Files to Include", hint: "^i", run: func(*Model) tea.Cmd { s.showDetails = !s.showDetails; return nil }},
+		{label: "Toggle Files to Include", hint: "^i", run: func(*Model) tea.Cmd { return s.toggleDetails() }},
 	}
 }
 
@@ -1284,8 +1295,7 @@ func (s *searchView) inputKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return s.focus()
 
 	case "ctrl+i":
-		s.showDetails = !s.showDetails
-		return nil
+		return s.toggleDetails()
 
 	case "alt+c", "alt+w", "alt+r":
 		return s.toggle(m, k.String())
@@ -1356,7 +1366,7 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "i":
 		return s.focus()
 	case "ctrl+i":
-		s.showDetails = !s.showDetails
+		return s.toggleDetails()
 	case "t":
 		s.toggleTree()
 
@@ -1402,7 +1412,7 @@ func (s *searchView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 
 	case y == 1: // the rule: its end shows the files to include and exclude
 		if x >= w-3 {
-			s.showDetails = !s.showDetails
+			return s.toggleDetails()
 		}
 
 		return nil

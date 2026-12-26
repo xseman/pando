@@ -963,7 +963,7 @@ func (c *chaosRun) answer() tea.Msg {
 	case 26:
 		return wokeMsg{id, fail}
 	case 27:
-		return actionsMsg{[]lsp.Action{{Title: "Extract 漢字", Kind: "refactor.extract"}, {Title: "Fix", Kind: "quickfix"}}, fail}
+		return actionsMsg{root: m.ws, path: m.pv.path, acts: []lsp.Action{{Title: "Extract 漢字", Kind: "refactor.extract"}, {Title: "Fix", Kind: "quickfix"}}, err: fail}
 	case 28:
 		return newWorkspaceMsg(one(r, m.wss...))
 	case 29:

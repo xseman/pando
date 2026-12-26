@@ -559,3 +559,14 @@ func FuzzRgMatch(f *testing.F) {
 		}
 	})
 }
+
+// TestHiddenFilesToInclude: the caret in a box that goes moves to the query.
+func TestHiddenFilesToInclude(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	_ = m.openSearch()
+	press(m, "ctrl+i", "tab", "x", "ctrl+i", "a", "b")
+
+	if q, in := m.sr.query.Value(), m.sr.include.Value(); q != "ab" || in != "x" {
+		t.Fatalf("query %q, files to include %q", q, in)
+	}
+}

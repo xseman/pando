@@ -1152,7 +1152,12 @@ func (m *Model) openSessTab(id string) {
 // running on, and the tab before it shows.
 func (m *Model) closeSessTab(id string) tea.Cmd {
 	if m.sess != id {
+		if m.sessTabs == nil {
+			return nil
+		}
+
 		m.sessTabs[m.ws] = slices.DeleteFunc(slices.Clone(m.sessTabs[m.ws]), func(r string) bool { return r == id })
+
 		return nil
 	}
 
@@ -1233,7 +1238,9 @@ func (m *Model) stripMouse(x int, mo tea.Mouse) tea.Cmd {
 		return nil
 	}
 
-	sess, closing := t.i < 0, onMark || button == tea.MouseMiddle
+	// A click on the frame over a tab picks it too, but closes nothing: that
+	// may end a shell, so it takes the tab itself.
+	sess, closing := t.i < 0, (onMark || button == tea.MouseMiddle) && mo.Y == m.stripY()
 
 	switch {
 	case button == tea.MouseRight && sess:
@@ -5008,7 +5015,7 @@ func (p *preview) items(m *Model) []item {
 
 	clip = append(clip, item{label: "Copy", hint: "^c", run: editorChord('c', tea.ModCtrl)})
 	if edit {
-		clip = append(clip, item{label: "Paste", hint: "^v", run: func(m *Model) tea.Cmd { m.focus = onMain; return pasteClipboard }})
+		clip = append(clip, item{label: "Paste", hint: "^v", run: func(m *Model) tea.Cmd { m.focus = onMain; return m.pasteClipboard() }})
 	}
 
 	find = append(find, item{label: "Find", hint: "^f", run: editorChord('f', tea.ModCtrl)})
@@ -5559,7 +5566,7 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	shown := p.hoverShown(m)
-	p.hov = hover{seq: p.hov.seq + 1} // a key puts the hover away, as VS Code's
+	p.hov = hover{seq: nextAsk()} // a key puts the hover away, as VS Code's
 
 	if shown && k.String() == "esc" { // and that is all esc does
 		return nil
@@ -5819,7 +5826,7 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	if click {
 		p.closeComp()
 		p.closeSig()
-		p.hov = hover{seq: p.hov.seq + 1}
+		p.hov = hover{seq: nextAsk()}
 		p.typed = false // the cursor is being put somewhere on purpose
 	}
 
