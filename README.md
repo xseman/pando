@@ -194,6 +194,7 @@ Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
 | ---------------------------------- | ---------- |
 | `rg`                               | search     |
 | `gopls` or another language server | the editor |
+| `ffmpeg`                           | video      |
 
 ## Quick start
 

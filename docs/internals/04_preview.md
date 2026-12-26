@@ -50,6 +50,14 @@ editable, and not when truncated or shown as a rendering (`editable`).
   app that takes the mouse. The session keeps its size meanwhile, and the image
   gets back the size its commands last gave it (`noteSizes`). A key closes it,
   and all but `esc` go on to the session.
+- **Moving images and video** (`player.go`): the first picture goes as an image
+  does, the next ones as RGBA in temporary files, so a terminal that reads none
+  (SSH) keeps the first. `pictures` decodes a GIF a frame at a time and has
+  `ffmpeg` make those of an APNG or a video (`isVideo`), which waits while its
+  pipe is not read. A `playback` has one `step` or one `playMsg` under way:
+  `onPlay` asks for the next picture only while the editor is on screen, and
+  ends the playback, `ffmpeg` with it, once no editor holds it. The frame is not
+  drawn anew.
 
 ### Drawing rows
 

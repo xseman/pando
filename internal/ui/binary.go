@@ -25,6 +25,10 @@ func binaryCard(path string, head []byte, size int64) []string {
 		kind, why = fmt.Sprintf("%s image %d×%d", strings.ToUpper(format), c.Width, c.Height), "Images are drawn in a terminal with kitty graphics."
 	case strings.Contains(params, "utf-16"): // its byte order mark: text, NULs and all
 		kind, why = "UTF-16 "+strings.ToUpper(params[len(params)-2:])+" text", "Only UTF-8 text is shown and edited."
+	case isVideo(path):
+		kind = strings.ToUpper(filepath.Ext(path)[1:]) + " video"
+		why = "Videos play without sound, through ffmpeg, in a terminal with kitty graphics."
+
 	case t != "application/octet-stream" && !strings.HasPrefix(t, "text/"):
 		kind += " · " + t
 	}

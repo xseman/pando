@@ -371,6 +371,7 @@ type fileImage struct {
 	id         int
 	pixels     image.Point
 	cols, rows int
+	play       *playback // what moves it, nil for a still one
 }
 
 // imageMsg brings the commands that give the terminal image img.
@@ -379,50 +380,99 @@ type imageMsg struct {
 	commands string
 }
 
-// image reads image file path into the commands that draw it as image id in
-// at most w by h cells, nil when the terminal draws no images. A file that is
-// no image, or past maxImageBytes, comes to nothing.
-func (k *kittyOut) image(path string, id, w, h int) tea.Cmd {
-	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || onHost(path) {
+// image reads image or video file path into the commands that draw it, or the
+// first picture of one that moves, as image id in at most w by h cells; area is
+// the cells it can be enlarged to. It is nil when the terminal draws no images
+// or the editor has no room. A file that is no image, or past maxImageBytes,
+// comes to nothing.
+func (k *kittyOut) image(path string, id, w, h int, area box) tea.Cmd {
+	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || area.w <= 0 || area.h <= 0 || onHost(path) {
 		return nil
 	}
 
 	cell := k.cell
+	room := image.Pt(min(area.w*cell[0], maxVideoSide), min(area.h*cell[1], maxVideoSide))
 
 	return func() tea.Msg {
-		if st, err := os.Stat(path); err != nil || st.Size() > maxImageBytes {
-			return nil
+		var (
+			data  []byte
+			first *image.RGBA
+			err   error
+		)
+
+		if !isVideo(path) {
+			if st, err := os.Stat(path); err != nil || st.Size() > maxImageBytes {
+				return nil
+			}
+
+			if data, err = os.ReadFile(path); err != nil {
+				return nil
+			}
 		}
 
-		data, err := os.ReadFile(path)
+		img := fileImage{id: id}
+
+		if moving := pictures(path, data, room); moving != nil {
+			img.play, first = startPlayback(moving)
+		}
+
+		if img.play != nil {
+			img.pixels = first.Rect.Size()
+			data, err = encodePNG((*image.NRGBA)(first)) // its alpha is straight
+		} else {
+			img.pixels, data, err = stillImage(data)
+		}
+
 		if err != nil {
 			return nil
 		}
 
-		config, format, err := image.DecodeConfig(bytes.NewReader(data))
-		if err != nil {
-			return nil
-		}
-
-		if format != "png" { // f=100 is the one compressed format kitty reads
-			decoded, _, err := image.Decode(bytes.NewReader(data))
-			if err != nil {
-				return nil
-			}
-
-			var encoded bytes.Buffer
-			if err := png.Encode(&encoded, decoded); err != nil {
-				return nil
-			}
-
-			data = encoded.Bytes()
-		}
-
-		img := fileImage{id: id, pixels: image.Pt(config.Width, config.Height)}
 		img.cols, img.rows = fitImage(img.pixels, cell, w, h)
 
 		return imageMsg{img: img, commands: kittyTransmit(img, data)}
 	}
+}
+
+// stillImage is an image file's content as PNG, the one compressed format
+// kitty reads (f=100), and its size in pixels. A GIF is its first frame where
+// it lies on the canvas, or alone when the canvas is too large.
+func stillImage(data []byte) (image.Point, []byte, error) {
+	config, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return image.Point{}, nil, err
+	}
+
+	if format == "png" {
+		return image.Pt(config.Width, config.Height), data, nil
+	}
+
+	if format == "gif" && fitsMemory(config) {
+		for first := range gifPictures(data, image.Rect(0, 0, config.Width, config.Height)) {
+			data, err = encodePNG(first)
+
+			return first.Rect.Size(), data, err
+		}
+	}
+
+	decoded, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return image.Point{}, nil, err
+	}
+
+	data, err = encodePNG(decoded)
+
+	return decoded.Bounds().Size(), data, err
+}
+
+// fitsMemory reports an image whose pixels take maxImageBytes at most.
+func fitsMemory(config image.Config) bool { return config.Width*config.Height*4 <= maxImageBytes }
+
+func encodePNG(img image.Image) ([]byte, error) {
+	var encoded bytes.Buffer
+
+	err := png.Encode(&encoded, img)
+
+	return encoded.Bytes(), err
 }
 
 // fitImage is the columns and rows an image of size pixels takes in cells of
@@ -487,17 +537,23 @@ func (img fileImage) cells(w, h int) []string {
 }
 
 // showImage has the terminal draw the image a binary card is about, under
-// its button, once per card. Its id is new each time, so an answer that comes
-// late, or for another group's editor, is told apart.
+// its button, once per card: the card loads anew every tick, and each try at a
+// video is an ffmpeg. Its id is new each time, so an answer that comes late, or
+// for another group's editor, is told apart.
 func (p *preview) showImage(m *Model) tea.Cmd {
-	if !p.bin || p.img.cols > 0 || p.kind != pvFile {
+	if !p.bin || p.img.id != 0 || p.kind != pvFile {
 		return nil
 	}
 
-	m.kitty.files++
-	p.img.id = fileImageHigh<<24 | (16 + m.kitty.files%240)
+	id := fileImageHigh<<24 | (16 + (m.kitty.files+1)%240)
 
-	return m.kitty.image(p.path, p.img.id, m.pvW()-2, max(m.pvH()-p.imageTop(), 1))
+	cmd := m.kitty.image(p.path, id, m.pvW()-2, max(m.pvH()-p.imageTop(), 1), m.area())
+	if cmd != nil {
+		m.kitty.files++
+		p.img.id = id
+	}
+
+	return cmd
 }
 
 // imageTop is the rows view draws over the image: a blank, the card's lines,

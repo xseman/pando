@@ -1768,7 +1768,7 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 		return
 	}
 
-	p.err = ""
+	p.err, p.img = "", fileImage{} // text now, whatever the file was
 	if p.kind == pvFile && (!slices.Equal(p.base, msg.base) || !slices.Equal(p.head, msg.head) || (p.head == nil) != (msg.head == nil)) {
 		p.base, p.head, p.baseGen = msg.base, msg.head, p.baseGen+1
 	}
@@ -3842,7 +3842,7 @@ func (p *preview) view(m *Model, w, h int) (body []string, fitted bool) {
 				st = plain.Background(ifElse(p.binDown, pal.buttonHoverBg, pal.buttonBg)).Foreground(pal.buttonFg).Bold(p.binDown)
 			}
 
-			body = append(body, "", "  "+st.Render(openDefaultLabel)+dim.Render(" o"), "")
+			body = append(body, "", "  "+st.Render(openDefaultLabel)+dim.Render(" o"+p.img.play.hint()), "")
 		}
 
 		for _, row := range p.img.cells(w-2, h-len(body)) { // the image the card is about, none in a terminal that draws none
@@ -5612,6 +5612,10 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 
 	switch {
+	case s == "space" && p.img.play != nil:
+		p.img.play.paused = !p.img.play.paused
+		return nil
+
 	case s == "space" && p.heading(p.at().line): // on any other row a page down
 		p.foldFile(m, p.at().line)
 		return nil

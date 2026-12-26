@@ -1728,12 +1728,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, redraw := msg.(redrawMsg)
 	_, spin := msg.(spinMsg)
 	_, blink := msg.(blinkMsg)
+	_, play := msg.(playMsg)
 
-	if !motion && !redraw && !spin && !blink { // none of these changes what Sessions lists
+	if !motion && !redraw && !spin && !blink && !play { // none of these changes what Sessions lists
 		m.ag.laid = nil
 	}
 
-	if !motion && !redraw && !blink { // nor what Machines says, whose rows have the ⠴ a spin turns
+	if !motion && !redraw && !blink && !play { // nor what Machines says, whose rows have the ⠴ a spin turns
 		m.mp.laid = nil
 	}
 
@@ -2230,11 +2231,22 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		})
 
-		if commands == "" { // its editor left
+		play := msg.img.play
+
+		switch {
+		case commands == "" && play != nil: // its editor left
+			return m, play.end("")
+		case commands == "":
 			return m, nil
+		case play != nil:
+			return m, tea.Batch(tea.Raw(m.kitty.write(commands)), m.onPlay(playMsg{from: play}))
 		}
 
 		return m, tea.Raw(m.kitty.write(commands))
+
+	case playMsg:
+		m.did = frameChange{} // the terminal draws the picture, the cells it fills stay
+		return m, m.onPlay(msg)
 
 	case indexMsg:
 		m.onIndex(msg)

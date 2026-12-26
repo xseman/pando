@@ -230,6 +230,7 @@ Editable files and read-only views (a diff, a revision, a rendering):
 | `]` `[`, `}` `{`                          | in a diff: next, previous change; file                             |
 | `⏎` on `N hidden lines`                   | show them                                                          |
 | `space` on a file's heading               | fold or show it, in a diff of several                              |
+| `space` on a video or a moving image      | pause it, play it on                                               |
 | `c`, `C`                                  | write a note to the agent on the line or selection, send the notes |
 
 ### Find box
