@@ -3,7 +3,6 @@ package ui
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -550,20 +549,7 @@ func TestReopenKeepsUnsaved(t *testing.T) {
 // otherwise, and the terminal draws its images; else in the system's
 // browser.
 func TestLinkInBrowserSession(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "lb") //nolint:usetesting // a unix socket path caps at ~104 bytes
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("PANDO_RUNTIME_DIR", dir)
-
-	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = ln.Close() })
+	ln := listen(t)
 
 	asked := make(chan proto.Request, 1)
 

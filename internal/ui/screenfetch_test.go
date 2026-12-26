@@ -6,8 +6,6 @@ import (
 	"maps"
 	"math/rand/v2"
 	"net"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -149,20 +147,7 @@ func (l *fetchLab) check() (bad []string) {
 func fetchModel(t *testing.T, groups int) *fetchLab {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "fs") //nolint:usetesting // a unix socket path caps at ~104 bytes
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("PANDO_RUNTIME_DIR", dir)
-
-	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = ln.Close() })
+	ln := listen(t)
 
 	m := testModelSized(t, 220, 56)
 	drainInputs(m)

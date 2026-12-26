@@ -195,11 +195,11 @@ func TestShellWord(t *testing.T) {
 	}
 }
 
-// fakeDaemon answers the calls of a test with answer, on a socket of its own.
-func fakeDaemon(t *testing.T, answer func(method, params string) proto.Response) {
+// listen is the socket a client of this test calls the daemon on.
+func listen(t *testing.T) net.Listener {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "fd") //nolint:usetesting // a unix socket path caps at ~104 bytes
+	dir, err := os.MkdirTemp("/tmp", "pd") //nolint:usetesting // a unix socket path caps at ~104 bytes
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,6 +213,15 @@ func fakeDaemon(t *testing.T, answer func(method, params string) proto.Response)
 	}
 
 	t.Cleanup(func() { _ = ln.Close() })
+
+	return ln
+}
+
+// fakeDaemon answers the calls of a test with answer, on a socket of its own.
+func fakeDaemon(t *testing.T, answer func(method, params string) proto.Response) {
+	t.Helper()
+
+	ln := listen(t)
 
 	go func() { // one call at a time: answer needs no lock
 		for {
@@ -314,20 +323,7 @@ func TestCallsRefused(t *testing.T) {
 // is shown and nothing moves; what it costs is asked about; a move that
 // meets nothing goes ahead at once.
 func TestMoveHostAsks(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "mh") //nolint:usetesting // a unix socket path caps at ~104 bytes
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("PANDO_RUNTIME_DIR", dir)
-
-	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = ln.Close() })
+	ln := listen(t)
 
 	var (
 		mu     sync.Mutex
@@ -548,20 +544,7 @@ func TestHostSessionMarked(t *testing.T) {
 // TestHostExplorer: a host's worktree lists in the Explorer, its files open
 // and save, and a new file is made, all through the host's pando.
 func TestHostExplorer(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "hx") //nolint:usetesting // a unix socket path caps at ~104 bytes
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("PANDO_RUNTIME_DIR", dir)
-
-	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = ln.Close() })
+	ln := listen(t)
 
 	answers := map[string]any{
 		"fs.list box:/w":           []proto.DirEntry{{Name: "README.md"}, {Name: "src", Dir: true}, {Name: ".env"}},
@@ -859,20 +842,7 @@ func TestHostEditorRestored(t *testing.T) {
 // TestHostSaveGivesUp: a save to a host that does not answer, its network
 // gone, fails after hostWait rather than holding the UI until ssh notices.
 func TestHostSaveGivesUp(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "hs") //nolint:usetesting // a unix socket path caps at ~104 bytes
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("PANDO_RUNTIME_DIR", dir)
-
-	ln, err := net.Listen("unix", filepath.Join(dir, "pando.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = ln.Close() })
+	ln := listen(t)
 
 	go func() {
 		for {
@@ -886,7 +856,7 @@ func TestHostSaveGivesUp(t *testing.T) {
 	}()
 
 	start := time.Now()
-	err = newBuffer("edit\n", time.Time{}).save("box:/w/README.md", false)
+	err := newBuffer("edit\n", time.Time{}).save("box:/w/README.md", false)
 
 	if err == nil || !strings.Contains(err.Error(), "not answering") || time.Since(start) > 2*hostWait {
 		t.Fatalf("a save to a silent host: %v after %v", err, time.Since(start))
