@@ -19,7 +19,7 @@ Type "pando project add . >/dev/null; clear" Enter
 Type "pando" Enter
 Wait+Screen@30s /≡/
 Sleep 300ms
-# The Usage page asks the daemon for the limits it measured.
+# The Usage panel asks the daemon for the limits it measured.
 Ctrl+p
 Sleep 300ms
 Type ">open usage"
@@ -29,7 +29,7 @@ Sleep 500ms
 Type "r"
 Wait+Screen@10s /use work/
 # The notice saying so goes before the recording starts: the status bar cuts it.
-Wait+Screen@15s /esc close +[^\n]*use work/
+Wait+Screen@15s /alt\+↑↓ move +[^\n]*use work/
 Set TypingSpeed 40ms
 Show
 
