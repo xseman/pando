@@ -29,6 +29,7 @@ fields, `proto.Editors` the editor groups.
 | ---------------------------------- | ------------------------------------------------------------------------------ |
 | `projects`, `worktrees`            | project paths, per project its worktrees' paths, in Sessions order             |
 | `sessions`                         | session specs a restarted daemon respawns                                      |
+| `busy`                             | per session, what its agent is at, for a restart to say what it cut off        |
 | `drafts`                           | per repository, the commit message; `notes:<worktree>`, the notes on its diffs |
 | `editors`                          | per workspace, the groups and their tabs: files and views, not diffs           |
 | `terminals`                        | per workspace, the Terminal panel; no entry: shut                              |

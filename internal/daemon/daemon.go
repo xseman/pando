@@ -174,7 +174,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 
 		_, _, err := d.respawn(spec, resumed, 0, 0)
 		if errors.Is(err, errNotInstalled) { // asleep until it is, its conversation kept
-			spec.Asleep = true
+			spec.Asleep, spec.Interrupted = true, cmp.Or(d.state.Busy[spec.ID], spec.Interrupted)
 			s := dormant(spec, 0, 0)
 			s.notice(err.Error())
 			d.add(s)
@@ -221,11 +221,12 @@ func missing(argv []string) string {
 // continue (resume).
 func (d *Daemon) respawn(spec proto.SessionSpec, by map[string]string, cols, rows int) (s *session, resumed []string, err error) {
 	d.mu.Lock() // what resume and shellCandidates read of d.state
-	argv, leftover, notice := d.resume(spec, by)
+	argv, leftover, notice, cut := d.resume(spec, by)
 	shells := append([][]string{spec.Cmd}, d.shellCandidates(spec.Agent)...)
+	busy := d.state.Busy[spec.ID]
 	d.mu.Unlock()
 
-	resumed = argv
+	spec.Interrupted, resumed = cut, argv
 	start := d.start
 
 	switch {
@@ -270,6 +271,7 @@ func (d *Daemon) respawn(spec proto.SessionSpec, by map[string]string, cols, row
 	s.mu.Lock()
 	s.touched = spec.Active // the use it had, which sleep_after goes on counting from
 	s.active = spec.Active  // and Updated: a restart is no change of its own
+	s.cut[0] = busy         // a job is still at it, and the next restart may be a reboot
 	s.mu.Unlock()
 
 	s.resumeWith(argv, leftover)
@@ -366,21 +368,32 @@ func (d *Daemon) byID(prog, id string) []string {
 // it is: no command, and the lines that say so instead. A background job
 // still running is attached to again; a copy with nothing said in it yet
 // gives way to the conversation it was made of, and any other empty one
-// starts the agent afresh, as its [agents] preset.
-func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []string, leftover int, notice []string) {
+// starts the agent afresh, as its [agents] preset. cut is what Interrupted is
+// from now on: what the agent was at, unless its job is still at it, and
+// nothing where the conversation does not come back.
+func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []string, leftover int, notice []string, cut string) {
 	c := spec.Conversation
-	if c == nil {
-		return spec.Resume, 0, nil
+	cut = cmp.Or(d.state.Busy[spec.ID], spec.Interrupted)
+
+	if c == nil { // the latest one there, which two sessions can share: only one goes on with its turn
+		key := "latest " + spec.Workspace + " " + strings.Join(spec.Resume, " ")
+		if _, twin := by[key]; twin {
+			cut = ""
+		} else if cut != "" {
+			by[key] = spec.ID
+		}
+
+		return spec.Resume, 0, nil, cut
 	}
 
 	key := c.Agent + "/" + c.ID
 	if other, ok := by[key]; ok {
-		return nil, 0, []string{fmt.Sprintf("not resumed, session %s continues this conversation", other)}
+		return nil, 0, []string{fmt.Sprintf("not resumed, session %s continues this conversation", other)}, ""
 	}
 
 	src := conversations[c.Agent]
 	if src == nil {
-		return spec.Resume, 0, nil
+		return spec.Resume, 0, nil, cut
 	}
 
 	argv = spec.Resume
@@ -393,13 +406,13 @@ func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []st
 
 		by[key] = cmp.Or(spec.Name, spec.ID)
 
-		return argv, 0, nil
+		return argv, 0, nil, spec.Interrupted
 
 	case pid > 0 && !d.ours(pid):
 		return nil, 0, []string{
 			fmt.Sprintf("not resumed, process %d has this conversation open", pid),
 			"once it is closed: " + strings.Join(spec.Resume, " "),
-		}
+		}, ""
 
 	case pid > 0:
 		leftover = pid
@@ -417,12 +430,12 @@ func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []st
 	}
 
 	if !src.saved(*c) {
-		argv = withEnv(c.Env, d.state.Agents[c.Agent]) // nothing said yet: start it afresh, in its config
+		argv, cut = withEnv(c.Env, d.state.Agents[c.Agent]), "" // nothing said yet: start it afresh, in its config
 	} else {
 		by[key] = cmp.Or(spec.Name, spec.ID)
 	}
 
-	return withName(argv, c.Agent, spec), leftover, nil
+	return withName(argv, c.Agent, spec), leftover, nil, cut
 }
 
 // ours reports whether process pid is a leftover of this daemon's sessions:
@@ -475,6 +488,10 @@ func (d *Daemon) Serve(ln net.Listener) error {
 				dirty, saw = r || dirty, seen || saw
 				changed = r || changed // a name taken from its conversation, clients show
 				changed = s.setSubagents(pid, prog, cmds, now) || changed
+
+				if s.setCut(now) { // saved as it happens: a crash saves nothing
+					dirty, changed = true, true
+				}
 			}
 
 			if dirty {
@@ -520,8 +537,8 @@ func (d *Daemon) Close() {
 
 	d.cancel()
 	d.mu.Lock()
-	d.closing = true
 	_ = d.save() // the use since the last save (Active): best effort, as the tick's
+	d.closing = true
 
 	ss := make([]*session, 0, len(d.sessions))
 	for _, s := range d.sessions {
@@ -907,6 +924,8 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		return with(raw, func(p struct{ ID string }) (any, error) { return nil, d.sleepSession(p.ID, false) })
 	case "session.wake":
 		return with(raw, func(p struct{ ID string }) (any, error) { return d.wakeSession(p.ID) })
+	case "session.continue":
+		return with(raw, func(p struct{ ID string }) (any, error) { return d.continueSession(p.ID) })
 	case "session.rename":
 		return with(raw, func(p struct{ ID, Name string }) (any, error) { return nil, d.renameSession(p.ID, snakeName(p.Name)) })
 	case "session.flag":
@@ -993,6 +1012,15 @@ func (d *Daemon) specs() []proto.SessionSpec {
 // save writes state.json; it must be called with d.mu held.
 func (d *Daemon) save() error {
 	d.state.Sessions = d.specs()
+
+	if !d.closing { // from then on it stays: an agent Close killed is at nothing
+		d.state.Busy = map[string]string{}
+		for id, s := range d.sessions {
+			if at := s.busy(time.Now()); at != "" {
+				d.state.Busy[id] = at
+			}
+		}
+	}
 
 	b, err := json.MarshalIndent(d.state.Saved, "", "  ")
 	if err != nil {
@@ -1122,6 +1150,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		Active     map[string][]string        `json:"active_profile"` // per agent, none for its default
 		Order      map[string][][]string      `json:"profile_order"`  // per agent its whole order, an empty one forgetting it
 		AgentOrder *[]string                  `json:"agent_order"`    // the whole list, replacing the last
+		Offered    *[]string                  `json:"offered"`        // the whole list, replacing the last
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, err
@@ -1187,6 +1216,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	put(&d.state.Folded, p.Folded)
 	put(&d.state.Pinned, p.Pinned)
 	put(&d.state.AgentOrder, p.AgentOrder)
+	put(&d.state.Offered, p.Offered)
 
 	if p.Order != nil || p.AgentOrder != nil {
 		d.setOrder(p.Order)

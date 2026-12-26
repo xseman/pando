@@ -102,6 +102,7 @@ type session struct {
 	hitLimit      *proto.HitLimit  // the plan limit its agent's last turn stopped at (setSubagents)
 	mode          string           // the permission mode its screen last named (screenMode)
 	usualMode     string           // the one its agent's profile starts in (setSubagents)
+	cut           [2]string        // busy and Interrupted as last saved (setCut); a restart hands on the first
 
 	started  time.Time  // set before the session is registered, read-only after
 	fallback [][]string // the shells left to try if this one fails at once
@@ -996,6 +997,7 @@ func (s *session) input(p proto.InputParams) error {
 
 	if len(p.Keys) > 0 || p.Text != "" || p.Paste != "" { // typing takes an app back to its live view
 		s.held = false
+		s.spec.Interrupted = "" // and is what the turn a restart cut off waited for
 	}
 
 	if m := p.Mouse; m != nil && m.Kind == "wheel" && uv.MouseButton(m.Button) == uv.MouseWheelUp {

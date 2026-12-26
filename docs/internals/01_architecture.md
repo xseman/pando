@@ -372,6 +372,31 @@ Scrollback is lost. A claude resumes by id from its `sessions/<pid>.json`
 - **Last use** carries over (`Active`): status changes within 30 s
   (`startGrace`) of the respawn do not move it.
 
+### Turns a restart cut off
+
+```text
+ every tick (session.setCut): status, shell ─▶ state.json busy {ID: running | blocked | shell}
+        │
+ restart: Daemon.resume
+   ├─ the conversation does not come back ─▶ no Interrupted
+   ├─ its job is still at it              ─▶ Interrupted as it was
+   └─ else                                ─▶ Interrupted = busy
+        │
+ the session's first input, or no agent back after startGrace ─▶ no Interrupted
+```
+
+- **Saved as it happens:** a SIGKILL or a reboot saves nothing. For `startGrace`
+  after a start `busy` stays as it was, since an agent drawing itself looks like
+  work.
+- **A further restart keeps** an `Interrupted` nobody acted on. Any input ends
+  it, so no agent is told twice.
+- **`session.continue`** wakes the session, waits for its agent's prompt
+  (`atPrompt`), before which typed text is lost, and submits `continueText`. The
+  daemon never does it unasked: a turn uses up the plan, and the command it was
+  at may have had its effect.
+- **The TUI asks** (`internal/ui/continue.go`) about a session `CutOff` that is
+  not in `State.Offered`: what any TUI got an answer for since the daemon started.
+
 ### Background jobs of claude
 
 - **`pando claude ARGS`** runs `claude --bg ARGS` and execs `claude attach ID`:

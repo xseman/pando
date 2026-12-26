@@ -1010,6 +1010,7 @@ func TestResumeAgentNotInstalled(t *testing.T) {
 	waitFor(t, "the agent to be recognised", func() bool { return remembered(d, sess).Resume != nil })
 
 	d.Close()
+	busyAt(t, d, "running", s.ID)
 
 	if err := os.Remove(agent); err != nil {
 		t.Fatal(err)
@@ -1021,8 +1022,8 @@ func TestResumeAgentNotInstalled(t *testing.T) {
 	var got proto.Session
 	call(t, "session.get", map[string]string{"id": s.ID}, &got)
 
-	if got.Status != "asleep" || got.Resume == nil {
-		t.Fatalf("an agent not installed: status %q, resume %q; want asleep with its resume", got.Status, got.Resume)
+	if got.Status != "asleep" || got.Resume == nil || got.Interrupted != "running" {
+		t.Fatalf("an agent not installed: status %q, resume %q, %q cut off; want asleep with its resume, running cut off", got.Status, got.Resume, got.Interrupted)
 	}
 
 	if err := proto.Call("session.wake", map[string]string{"id": s.ID}, nil); err == nil || !strings.Contains(err.Error(), "myagent is not installed") {
@@ -1207,6 +1208,7 @@ func TestResumeConversation(t *testing.T) {
 
 	// Stopping takes the agents down with their shells.
 	d.Close()
+	busyAt(t, d, "running", ids...)
 
 	// Meanwhile conversation two is opened outside pando, the first
 	// session's agent outlived its terminal, as after a crash, and so did an
@@ -1251,6 +1253,14 @@ func TestResumeConversation(t *testing.T) {
 
 	if len(ss) != len(convs) {
 		t.Fatalf("sessions after restart: %+v", ss)
+	}
+
+	// Only a conversation that comes back has a turn to go on with: not one
+	// open elsewhere, nor one that starts afresh.
+	for i, want := range []string{"running", "", "", "", "running"} {
+		if got := ss[i].Interrupted; got != want {
+			t.Errorf("session %d says %q was cut off, want %q", i, got, want)
+		}
 	}
 
 	// Its agent is told the name the user gave, not one it made up.
@@ -2151,7 +2161,10 @@ func TestResumeBackgroundJob(t *testing.T) {
 		}
 	}
 
+	cutOffAt(d.sessions[ids["aaaa1111"]], "blocked") // by a restart before this one, and nobody went on with it
+
 	d.Close()
+	busyAt(t, d, "running", ids["aaaa1111"], ids["bbbb2222"])
 
 	// The second job ends while pando is down; the first runs on.
 	_ = jobs["bbbb2222"].Process.Kill()
@@ -2160,6 +2173,18 @@ func TestResumeBackgroundJob(t *testing.T) {
 
 	d = boot()
 	defer d.Close()
+
+	if a, b := interrupted(t, ids["aaaa1111"]), interrupted(t, ids["bbbb2222"]); a != "blocked" || b != "running" {
+		t.Errorf("the running job says %q was cut off, the ended one %q; want blocked, as before, and running", a, b)
+	}
+
+	d.mu.Lock()
+	err := d.save()
+	d.mu.Unlock()
+
+	if at := savedBusy(t, d)[ids["aaaa1111"]]; err != nil || at != "running" {
+		t.Errorf("right after the restart the running job is saved at %q (%v): a reboot now would lose it", at, err)
+	}
 
 	waitFor(t, "the running job to be attached again", func() bool { return strings.Contains(screen(ids["aaaa1111"]), "REATTACHED aaaa1111") })
 	waitFor(t, "the ended job's conversation to be resumed", func() bool { return strings.Contains(screen(ids["bbbb2222"]), "RESUMED conv-bbbb2222") })

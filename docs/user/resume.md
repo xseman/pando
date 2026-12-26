@@ -17,9 +17,30 @@ aider = ["aider", "--restore-chat-history"]
   included.
 - `pando claude` starts claude as a Claude Code background session, which
   outlives the restart. With `claude_background` (the default) every resumed
-  claude comes back that way.
+  claude comes back that way; new ones start so with
+  `claude = ["pando", "claude"]` in `[agents]`.
 - By hand: `↺` on a project or worktree in Sessions, or _Resume_ in its menu,
   lists that worktree's claude conversations; `esc` in the list closes the
   session. An agent without such a list continues its last.
 
 ![pando closed and its daemon stopped; the next pando continues the same claude conversation](../demo/resume.gif)
+
+## Turns a restart cut off
+
+An agent that was working is back at its prompt, waiting. pando asks which of
+them go on:
+
+- **Ticked** are the ones that were in a turn. One that waited for an answer,
+  had only a background command running or is at its plan limit is listed, not
+  ticked.
+- **Continue** tells each, once it is at its prompt, to go on where it stopped
+  and to check first what the interrupted command already did.
+- **Not Now** asks no more until the next restart; _Sessions: Continue
+  Interrupted…_ in the palette opens the list again. What you type into a session
+  takes it off.
+- **Without the TUI,** `pando session continue` tells all that were in a turn,
+  `pando session continue ID…` the ones you name. `interrupted` in
+  `pando session ls` says what each was at.
+
+A claude in the background works through a restart of pando; a reboot cuts it
+off too. What ran in a plain shell, such as a server, does not come back.

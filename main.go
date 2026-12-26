@@ -53,6 +53,8 @@ const usage = `pando — terminal sidebar with agent sessions
   pando session new [--agent NAME] [--ws PATH] [--name NAME] [--parent ID] [--wait] [-- CMD...]
   pando session ls | get ID | kill ID | switch ID | rename ID [NAME...] | move ID OTHER
   pando session sleep ID | wake ID   stop its process to free memory | bring its agent back
+  pando session continue [ID...]     tell agents a pando restart cut off to go on, all that
+                                were in a turn when no ID is given
   pando session flag ID | unflag ID  keep it tinted in Sessions to come back to | stop
   pando session profile ID NAME [--send TEXT]   move its agent to profile NAME, then submit TEXT
   pando session host ID HOST|local [--copy] [--check]
@@ -89,11 +91,11 @@ guide to doing it well. Read it before the first call.
 API methods: ping state.get state.set draft.list draft.set project.add
 project.remove project.move workspace.list workspace.new workspace.remove
 workspace.move focus session.new session.get session.list session.kill
-session.rename session.flag session.move session.sleep session.wake session.profile
-session.host session.input session.screen session.read session.wait usage.get
-usage.refresh update.status update.check update.install host.list host.find
-host.load host.add host.remove host.reconnect host.update project.host fs.list
-fs.read fs.write fs.change subscribe shutdown
+session.rename session.flag session.move session.sleep session.wake
+session.continue session.profile session.host session.input session.screen
+session.read session.wait usage.get usage.refresh update.status update.check
+update.install host.list host.find host.load host.add host.remove host.reconnect
+host.update project.host fs.list fs.read fs.write fs.change subscribe shutdown
 
 The API covers sessions, workspaces, projects and settings — everything a
 script needs to drive pando. Files, Changes, Search and the editor
@@ -710,6 +712,8 @@ func session(rest []string) error {
 		return proto.Call("session.sleep", map[string]string{"id": arg(pos, 0, "")}, nil)
 	case "wake":
 		return printJSON("session.wake", map[string]string{"id": arg(pos, 0, "")})
+	case "continue":
+		return continueSessions(pos)
 	case "profile":
 		if len(pos) != 2 {
 			return errors.New("session profile ID NAME [--send TEXT] (NAME as usage.get lists it, default for the agent's own)")
@@ -817,7 +821,41 @@ func session(rest []string) error {
 		return nil
 	}
 
-	return errors.New("session new | ls | get | kill | sleep | wake | switch | rename | flag | unflag | profile | host | move | send | keys | wait | read")
+	return errors.New("session new | ls | get | kill | sleep | wake | continue | switch | rename | flag | unflag | profile | host | move | send | keys | wait | read")
+}
+
+// continueSessions tells the agents of sessions ids, with none given of each
+// that was in a turn, to go on where a restart cut them off, and prints the
+// sessions told. One that cannot be told does not keep the others from it.
+func continueSessions(ids []string) error {
+	if len(ids) == 0 {
+		var ss []proto.Session
+		if err := proto.Call("session.list", nil, &ss); err != nil {
+			return err
+		}
+
+		for _, s := range ss {
+			if s.CutOff() {
+				ids = append(ids, s.ID)
+			}
+		}
+	}
+
+	told := []proto.Session{} // [], not null
+
+	var errs []error
+
+	for _, id := range ids {
+		var s proto.Session
+		if err := proto.Call("session.continue", map[string]string{"id": id}, &s); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+
+		told = append(told, s)
+	}
+
+	return errors.Join(append(errs, out(told))...)
 }
 
 // stop shuts the daemon down and returns once it has let go of its lock, after

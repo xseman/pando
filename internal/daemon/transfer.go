@@ -558,7 +558,7 @@ func (d *Daemon) moveHost(p proto.SessionHostParams) (proto.Session, error) {
 }
 
 // wakers are the methods that wake a session, or move it again.
-var wakers = map[string]bool{"session.wake": true, "session.host": true, "session.profile": true, "session.input": true}
+var wakers = map[string]bool{"session.wake": true, "session.continue": true, "session.host": true, "session.profile": true, "session.input": true}
 
 // notCarried refuses a client's call that would wake a session session.host
 // moves now, or move it again: woken here as it goes, it would run on both

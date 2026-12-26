@@ -567,6 +567,8 @@ func (m *Model) look() {
 // Init asks for the terminal's colours and starts the clock, the event
 // stream and the first loads.
 func (m *Model) Init() tea.Cmd {
+	m.askContinue()
+
 	// m.pv is the editor New restored for the workspace; its content loads here.
 	cmds := []tea.Cmd{
 		waitEvent(m.events), tick(), tea.RequestBackgroundColor, tea.RequestForegroundColor, m.kitty.ask(),
@@ -1941,6 +1943,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.st.Left, m.st.Right = was.Left, was.Right
 		}
 
+		m.askContinue()
+
 		still() // another TUI's pin adds rows above it
 		m.look()
 		m.fitBar()
@@ -2057,6 +2061,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		m.sessions, m.profileOn = msg, nil
 		m.ag.noteWoken(m, prev)
+		m.askContinue()
 
 		still()
 

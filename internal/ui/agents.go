@@ -3378,6 +3378,10 @@ func (a *agents) items(m *Model) []item {
 		{label: "Go to Next Waiting", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
 	}
 
+	if len(m.interrupted()) > 0 {
+		goTo = append(goTo, item{label: "Continue Interrupted…", run: func(m *Model) tea.Cmd { m.openContinue(time.Time{}); return nil }})
+	}
+
 	if r != nil && (r.kind == agWorkspace || r.kind == agSession || r.heads() && r.project != "") { // a worktree to resume in
 		create = slices.Insert(create, 1, item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }})
 	}

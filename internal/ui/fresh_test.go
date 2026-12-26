@@ -68,8 +68,11 @@ func dropCaches(m *Model) []func() {
 		back = append(back, dropped(&md.drawn), dropped(&md.edges), dropped(&md.entry), dropped(&md.rowsDrawn), dropped(&md.body),
 			dropped(&md.roles), dropped(&md.icons), dropped(&md.measured))
 
-		if f, ok := md.form.(*dirForm); ok {
+		switch f := md.form.(type) {
+		case *dirForm:
 			back = append(back, dropped(&f.rows))
+		case *contForm:
+			back = append(back, dropped(&f.l.barred))
 		}
 	}
 

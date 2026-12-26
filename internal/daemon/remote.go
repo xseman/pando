@@ -565,7 +565,7 @@ func hereSession(host string, s proto.Session) proto.Session {
 // host's daemon answers for: id, to, parent, workspace, path, project.
 var routed = map[string]bool{
 	"session.get": true, "session.kill": true, "session.rename": true, "session.flag": true, "session.move": true, "session.sleep": true,
-	"session.wake": true, "session.profile": true, "session.input": true, "session.screen": true, "session.read": true,
+	"session.wake": true, "session.continue": true, "session.profile": true, "session.input": true, "session.screen": true, "session.read": true,
 	"session.wait": true, "session.new": true,
 	"workspace.new": true, "workspace.remove": true, "workspace.move": true, "project.add": true, "project.remove": true,
 	"fs.list": true, "fs.read": true, "fs.write": true, "fs.change": true,

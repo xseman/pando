@@ -113,6 +113,10 @@ type State struct {
 	// Instance is the daemon's instance, "" for the default one; state.json
 	// does not keep it.
 	Instance string `json:"instance,omitempty"`
+
+	// Offered are the interrupted sessions the user was asked about since the
+	// daemon started, so no TUI asks again; state.json does not keep it.
+	Offered []string `json:"offered,omitempty"`
 }
 
 // Commands is how the agents' programs are run, the tables of config.toml that
@@ -146,6 +150,9 @@ type Saved struct {
 	Hidden   bool          `json:"panel_hidden,omitempty"`
 	TermH    int           `json:"terminal_height,omitempty"`
 	Sessions []SessionSpec `json:"sessions"`
+	// Busy is by session what its agent is at, in Interrupted's words: what
+	// that becomes when the daemon goes and the agent with it.
+	Busy map[string]string `json:"busy,omitempty"`
 	// Worktrees is each project's worktree paths in the order workspace.move
 	// left them; git's order for any it does not name, after these.
 	Worktrees map[string][]string `json:"worktrees,omitempty"`
@@ -271,6 +278,11 @@ type SessionSpec struct {
 	// Flagged is a session the user marked to come back to: Sessions tints
 	// it as one that needs them until the flag is taken off, opened or not.
 	Flagged bool `json:"flagged,omitempty"`
+	// Interrupted is what its agent did when a daemon restart cut it off, and
+	// nobody has gone on with since: "running" a turn, "blocked" on a
+	// question, or "shell", only a background command. Typing into the
+	// session clears it, session.continue or a person.
+	Interrupted string `json:"interrupted,omitempty"`
 	// Title and Program are Session's, as they were when it went to sleep:
 	// nothing runs to say them again after a restart, and they name it.
 	// Session's own fields hide these on the wire.
@@ -340,6 +352,13 @@ type Session struct {
 	// one its profile starts in (claude): bypass, edits, plan, auto or ask;
 	// "" when it is, or unknown.
 	Mode string `json:"mode,omitempty"`
+}
+
+// CutOff reports a turn a restart cut off that its agent can go on with as it
+// is: what Continue offers unasked. A question or a background command is for
+// the user to pick, and at a plan limit the agent would only stop again.
+func (s Session) CutOff() bool {
+	return s.Interrupted == "running" && s.HitLimit == nil && s.Status != "exited"
 }
 
 // HitLimit is a plan limit an agent stopped at: the message it printed and

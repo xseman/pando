@@ -149,6 +149,7 @@ Other fields of a session:
 | `subagents`       | what works inside it now, oldest first: `type`, `description`, `started`; claude, codex and grok also `model`, `effort`                               | claude; codex, agy, grok on Linux               |
 | `schedules`       | recurring jobs it set up and has not cancelled, oldest first: `prompt`, `every` (a cron expression, `5m`, `10 minutes`, `self-paced`)                 | claude; copilot, grok, agy on Linux             |
 | `hit_limit`       | an `idle` session whose last turn stopped at a plan limit: `message` as claude printed it, `resets` when it ends                                      | claude                                          |
+| `interrupted`     | what a pando restart cut its agent off at: `running` (a turn), `blocked`, `shell`; gone with the next input                                           | any with a `[resume]`                           |
 
 - **`subagents`** are part of their session: read, wait on and send to the
   session itself. An agent that one of its shell commands runs (`grok -p …`
@@ -162,6 +163,10 @@ Other fields of a session:
   stops at the same limit. Tell the user, or move it when they asked you to
   (_Profiles and plan limits_). It clears at the reset, with the move or with
   the next turn.
+- **`interrupted`:** the agent is back at its prompt and waits to be told. When
+  the user asks for that, `pando session continue` tells every one that was in a
+  turn and is not at a plan limit, `pando session continue ID…` the ones named.
+  It returns the sessions told, once each has the text.
 
 ## Wait instead of polling
 

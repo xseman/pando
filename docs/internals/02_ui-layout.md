@@ -404,7 +404,8 @@ Short of room:
 ## Boxes
 
 One at a time (`Model.modal`): a menu, a picker (fuzzy), a prompt, a dialog
-(`newDialog`) or a form (`modal.form`: the folder picker).
+(`newDialog`) or a form (`modal.form`: the folder picker, the interrupted
+sessions).
 
 - **In the middle** of the screen, over the frame dimmed halfway to the
   background (`dims`), unless the box previews there, as Go to Line does.
@@ -414,6 +415,8 @@ One at a time (`Model.modal`): a menu, a picker (fuzzy), a prompt, a dialog
 - **Size** (`rect`): a box never narrows while it is open. A picker never gets
   lower either: it has at least 8 rows (fewer with `modal.fit`) and at most half
   the screen, which quick open always takes.
+- **By itself** opens the box of interrupted sessions (`askContinue`). Keys and
+  clicks of its first second were for what it came over, and do nothing.
 - **Drawing:** a list box is drawn once while nothing it shows changes
   (`boxKey`), and joined into the frame as that is written (`joinRows`).
 - **Context menus** have a rule between groups (`menuGroups`). The editor's go

@@ -252,7 +252,8 @@ func TestSpawnTerminalImages(t *testing.T) {
 // daemon restart: a client that drew the images of the one before is sent
 // those of the new one, not only what changed since a number they both reached.
 func TestSpawnGraphicsAnew(t *testing.T) {
-	spec := proto.SessionSpec{ID: "s1", Workspace: t.TempDir(), Cmd: []string{"printf", `\033_Ga=T,U=1,i=7,f=100,c=3,r=2;AAAA\033\\`}}
+	draw := `printf '\033_Ga=T,U=1,i=7,f=100,c=3,r=2;AAAA\033\\'; read end` // it stays: macOS may drop the output of one that exits at once
+	spec := proto.SessionSpec{ID: "s1", Workspace: t.TempDir(), Cmd: []string{"sh", "-c", draw}}
 	asks := proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20}
 
 	for range 2 {
@@ -261,12 +262,15 @@ func TestSpawnGraphicsAnew(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		<-s.done
+		t.Cleanup(s.kill)
 
-		scr := s.screen(asks)
-		if !strings.Contains(scr.Graphics, "a=T") {
-			t.Errorf("a client that has the images up to %d is sent %q", asks.GraphicsFrom, scr.Graphics)
-		}
+		var scr proto.Screen
+
+		waitFor(t, "the image drawn since "+strconv.Itoa(asks.GraphicsFrom), func() bool {
+			scr = s.screen(asks)
+
+			return strings.Contains(scr.Graphics, "a=T")
+		})
 
 		asks.GraphicsFrom = scr.GraphicsNext
 	}

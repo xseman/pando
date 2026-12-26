@@ -887,6 +887,8 @@ func (c *chaosRun) answer() tea.Msg {
 			s.HitLimit = one(r, nil, &proto.HitLimit{Message: "limit", Resets: time.Now().Add(time.Hour)})
 		case 5:
 			s.Env, s.Conversation = one[[]string](r, nil, workEnv), one(r, nil, &proto.Conversation{Agent: "claude", ID: "c1", Env: workEnv})
+		case 6:
+			s.Interrupted = one(r, "", "running", "blocked", "shell")
 		default:
 			s.Status, s.Updated, s.ExitCode, s.Shell = one(r, "blocked", "running", "idle", "asleep", "exited"), time.Now(), r.IntN(3), r.IntN(5) == 0
 		}

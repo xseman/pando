@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"io"
 	"net"
@@ -251,6 +252,69 @@ func TestStopThenStart(t *testing.T) {
 	pando("stop")
 	pando("project", "ls")
 	pando("stop")
+}
+
+// TestContinueSessions: with no ID those that were in a turn are told to go on,
+// not one that waited for an answer nor one at its plan limit. One that cannot
+// be told does not keep the next from it.
+func TestContinueSessions(t *testing.T) {
+	t.Setenv("PANDO_RUNTIME_DIR", t.TempDir())
+
+	ln, err := net.Listen("unix", proto.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = ln.Close() }()
+
+	told := make(chan string, 8)
+
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			var req proto.Request
+
+			_ = json.NewDecoder(c).Decode(&req) // a broken request gets the error below
+			params := string(req.Params)
+
+			switch {
+			case req.Method == "session.list":
+				_, _ = io.WriteString(c, `{"result":[{"id":"a","interrupted":"running"},{"id":"b","interrupted":"blocked"},{"id":"c"},`+
+					`{"id":"d","interrupted":"running","hit_limit":{}},{"id":"e","interrupted":"running"}]}`)
+
+			case strings.Contains(params, `"a"`):
+				_, _ = io.WriteString(c, `{"error":"a is not at its prompt"}`)
+			default:
+				told <- req.Method + params
+
+				_, _ = io.WriteString(c, `{"result":{}}`)
+			}
+
+			_ = c.Close()
+		}
+	}()
+
+	if err := continueSessions(nil); err == nil || err.Error() != "a is not at its prompt" {
+		t.Fatalf("one that cannot be told: %v", err)
+	}
+
+	if err := continueSessions([]string{"b"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{`session.continue{"id":"e"}`, `session.continue{"id":"b"}`} {
+		if got := <-told; got != want {
+			t.Errorf("called %s, want %s", got, want)
+		}
+	}
+
+	if len(told) > 0 {
+		t.Errorf("called %s as well", <-told)
+	}
 }
 
 // TestStateLock: a second daemon on the same state.json, in a runtime directory

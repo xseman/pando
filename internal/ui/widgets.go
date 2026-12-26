@@ -3722,9 +3722,9 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		}
 	}
 
-	if _, click := msg.(tea.MouseClickMsg); md.form != nil && click { // outside closes it, a row takes the keyboard
+	if _, click := msg.(tea.MouseClickMsg); md.form != nil && click { // outside is esc, a row takes the keyboard
 		if r := mo.Y - y - 1; !inside {
-			md.dismiss(m)
+			return md.form.key(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 		} else if r >= 0 {
 			return md.form.click(m, r, mo.X-x-1)
 		}

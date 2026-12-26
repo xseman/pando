@@ -302,6 +302,10 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a switch to a session of box's: %v", err)
 	}
 
+	if err := proto.Call("session.continue", map[string]string{"id": id}, nil); err == nil || !strings.Contains(err.Error(), "nothing to continue") {
+		t.Fatalf("continue a session of box's that no restart cut off: %v", err)
+	}
+
 	if err := proto.Call("session.get", map[string]string{"id": "box:nope"}, nil); err == nil || !strings.Contains(err.Error(), "nope") {
 		t.Fatalf("an unknown session of box's: %v", err)
 	}
@@ -1103,6 +1107,10 @@ func TestMovingRefusesWake(t *testing.T) {
 	for _, id := range []string{here.ID, "mover", "box:" + there.ID} {
 		if err := proto.Call("session.wake", map[string]string{"id": id}, nil); err == nil || !strings.Contains(err.Error(), "moving") {
 			t.Fatalf("wake of %s as it moves: %v", id, err)
+		}
+
+		if err := proto.Call("session.continue", map[string]string{"id": id}, nil); err == nil || !strings.Contains(err.Error(), "moving") {
+			t.Fatalf("continue of %s as it moves: %v", id, err)
 		}
 
 		if err := proto.Call("session.input", proto.InputParams{ID: id, Text: "x", Wake: true}, nil); err == nil || !strings.Contains(err.Error(), "moving") {

@@ -282,6 +282,8 @@ name selected up to its extension.
 
 - **A question:** `←` `→` `h` `l` `tab` pick a button, `⏎` `space` run it, `esc`
   `q` cancel.
+- **Interrupted sessions:** `↑` `↓` `j` `k` move, `space` ticks, `a` ticks all or
+  none, `⏎` continues the ticked, `esc` `q` not now.
 - **The last error:** `↑` `↓` `PgUp` `PgDn` scroll, `y` copies, `esc` `q` close.
 - **References and Problems:** `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎`
   goes and closes, `o` `space` go and keep the list, `esc` `q` `tab` close.
