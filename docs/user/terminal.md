@@ -20,6 +20,12 @@ Apps that draw images by the kitty graphics protocol (terminal-browser,
 (Ghostty, kitty), also over SSH. Inside tmux it also needs
 `set -g allow-passthrough on`.
 
+**The images of an agent** show in its session, and a click on one maximizes it.
+Claude shows them with a mod that does, or with
+`CLAUDE_CODE_IMAGE_THUMBNAILS=1` in its environment. A session already running
+shows them once it is restarted. A terminal that draws no images has `[image]`
+in their place.
+
 A GIF, an animated PNG and a video (`mp4`, `m4v`, `mov`, `webm`, `mkv`, `avi`,
 `ogv`, `mpg`, `mpeg`) play in the editor over and over, without sound, while they
 are on screen; `space` pauses. All but a GIF need `ffmpeg`. Over SSH only the

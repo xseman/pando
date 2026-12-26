@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"regexp"
+	"slices"
 	"testing"
 )
 
@@ -23,6 +25,33 @@ func TestBackgroundID(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestBackgroundFlags has the variable that makes claude draw its images
+// reach the background worker, whose environment is another process's.
+func TestBackgroundFlags(t *testing.T) {
+	const images = "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"
+
+	t.Setenv(images, "1")
+
+	with := []string{"--bg", "--settings", `{"env":{"CLAUDE_CODE_FORCE_TERMINAL_IMAGES":"1"}}`}
+
+	for _, c := range []struct{ args, want []string }{
+		{nil, with},
+		{[]string{"--resume", "id"}, with},
+		{[]string{"--settings", "mine.json"}, []string{"--bg"}},
+		{[]string{"--settings=mine.json"}, []string{"--bg"}},
+	} {
+		if got := backgroundFlags(c.args); !slices.Equal(got, c.want) {
+			t.Errorf("with %q the flags are %q, want %q", c.args, got, c.want)
+		}
+	}
+
+	_ = os.Unsetenv(images) // t.Setenv brings it back
+
+	if got := backgroundFlags(nil); !slices.Equal(got, []string{"--bg"}) {
+		t.Errorf("without the variable the flags are %q", got)
 	}
 }
 

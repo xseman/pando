@@ -3,6 +3,7 @@
 package daemon
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"slices"
@@ -181,5 +182,92 @@ func TestInputRefusedWhenFull(t *testing.T) {
 
 	if n := size(); n != taken+1 {
 		t.Fatalf("the program read %d bytes, %d were taken", n, taken+1)
+	}
+}
+
+// TestKittyFileFIFO has an app name a pipe as its image: reading one nobody
+// writes to would hold the session, and the daemon with it.
+func TestKittyFileFIFO(t *testing.T) {
+	pipe := filepath.Join(t.TempDir(), "picture.png")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	read := make(chan [][]byte, 1)
+
+	go func() {
+		read <- kittyFile(map[string]string{"f": "100"}, [][]byte{[]byte(base64.StdEncoding.EncodeToString([]byte(pipe)))})
+	}()
+
+	select {
+	case got := <-read:
+		if got != nil {
+			t.Errorf("a pipe comes to %q", got)
+		}
+
+	case <-time.After(10 * time.Second):
+		t.Fatal("reading the image waits for a pipe")
+	}
+}
+
+// TestSpawnTerminalImages has every session tell claude to draw its images,
+// unless the user's environment or the session's own says otherwise.
+func TestSpawnTerminalImages(t *testing.T) {
+	const images = "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"
+
+	for _, c := range []struct {
+		name, user string
+		env        []string
+		want       string
+	}{
+		{"nobody", "", nil, "images=1."},
+		{"the user", images + "=0", nil, "images=0."},
+		{"the session", images + "=0", []string{images + "=2"}, "images=2."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(images, "") // brings the test's own back
+			_ = os.Unsetenv(images)
+
+			if _, value, ok := strings.Cut(c.user, "="); ok {
+				t.Setenv(images, value)
+			}
+
+			spec := proto.SessionSpec{ID: "s1", Workspace: t.TempDir(), Cmd: []string{"sh", "-c", "echo images=$" + images + "."}, Env: c.env}
+
+			s, err := spawn(spec, 80, 24, func() {}, func() {})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			<-s.done
+
+			if got := s.text(false, 0); got != c.want {
+				t.Errorf("the session sees %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestSpawnGraphicsAnew has a session start again under its id, as after a
+// daemon restart: a client that drew the images of the one before is sent
+// those of the new one, not only what changed since a number they both reached.
+func TestSpawnGraphicsAnew(t *testing.T) {
+	spec := proto.SessionSpec{ID: "s1", Workspace: t.TempDir(), Cmd: []string{"printf", `\033_Ga=T,U=1,i=7,f=100,c=3,r=2;AAAA\033\\`}}
+	asks := proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20}
+
+	for range 2 {
+		s, err := spawn(spec, 80, 24, func() {}, func() {})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		<-s.done
+
+		scr := s.screen(asks)
+		if !strings.Contains(scr.Graphics, "a=T") {
+			t.Errorf("a client that has the images up to %d is sent %q", asks.GraphicsFrom, scr.Graphics)
+		}
+
+		asks.GraphicsFrom = scr.GraphicsNext
 	}
 }

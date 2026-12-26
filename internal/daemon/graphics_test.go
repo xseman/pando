@@ -2,10 +2,17 @@ package daemon
 
 import (
 	"bytes"
+	"encoding/base64"
+	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -90,24 +97,31 @@ func placeholder(row, col int) string {
 	return string([]rune{kitty.Placeholder, kitty.Diacritic(row), kitty.Diacritic(col)})
 }
 
+// drawn is placeholder with the high byte of the client's first image ids as
+// its third diacritic, as the client gets it.
+func drawn(row, col int) string { return placeholder(row, col) + string(kitty.Diacritic(2)) }
+
+// asks is what a client that draws images asks for.
+var asks = proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20}
+
 func TestKittyImage(t *testing.T) {
 	k := newKittySession(t, true)
-	asks := proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20}
+	asks := asks
 
 	k.write("ab\x1b_Gi=7,a=T,f=32,o=z,s=30,v=40,C=1,q=2,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\cd")
 	scr := k.screen(asks)
 
 	// 30 by 40 pixels on cells of 10 by 20: three columns, two rows, from the
 	// cursor, which C=1 leaves where it was: "cd" lands on the image.
-	if got := scr.Graphics; got != "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,o=z,s=30,v=40,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\" {
+	if got := scr.Graphics; got != "\x1b_Ga=T,U=1,q=2,i=33554448,p=1,c=3,r=2,f=32,o=z,s=30,v=40,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\" {
 		t.Errorf("the image for the client's terminal is %q", got)
 	}
 
-	if got, want := ansi.Strip(scr.Lines[0]), "abcd"+placeholder(0, 2); !strings.HasPrefix(got, want) {
+	if got, want := ansi.Strip(scr.Lines[0]), "abcd"+drawn(0, 2); !strings.HasPrefix(got, want) {
 		t.Errorf("the first row is %q, want it to start with %q", got, want)
 	}
 
-	if got, want := scr.Lines[1], "  \x1b[38;5;16m"+placeholder(1, 0)+placeholder(1, 1)+placeholder(1, 2); !strings.HasPrefix(got, want) {
+	if got, want := scr.Lines[1], "  \x1b[38;5;16m"+drawn(1, 0)+drawn(1, 1)+drawn(1, 2); !strings.HasPrefix(got, want) {
 		t.Errorf("the second row is %q, want it to start with %q", got, want)
 	}
 
@@ -124,13 +138,13 @@ func TestKittyImage(t *testing.T) {
 	// already on screen show it.
 	k.write("\x1b[1;3H\x1b_Gi=7,a=T,f=32,s=30,v=40,C=1,q=2;CCCC\x1b\\")
 
-	if got := k.screen(asks).Graphics; got != "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,s=30,v=40,m=0;CCCC\x1b\\" {
+	if got := k.screen(asks).Graphics; got != "\x1b_Ga=T,U=1,q=2,i=33554448,p=1,c=3,r=2,f=32,s=30,v=40,m=0;CCCC\x1b\\" {
 		t.Errorf("the next frame is %q", got)
 	}
 
 	k.write("\x1b_Ga=d,d=A,q=2\x1b\\")
 
-	if got := k.screen(asks).Graphics; got != "\x1b_Ga=d,d=I,i=16,q=2\x1b\\" {
+	if got := k.screen(asks).Graphics; got != "\x1b_Ga=d,d=I,i=33554448,q=2\x1b\\" {
 		t.Errorf("deleting sends %q", got)
 	}
 
@@ -146,9 +160,9 @@ func TestKittyImageMovesCursor(t *testing.T) {
 	k := newKittySession(t, true)
 
 	k.write("\x1b[5;1H\x1b_Ga=T,f=32,s=20,v=60;AAAA\x1b\\$")
-	lines := k.screen(proto.ScreenParams{}).Lines
+	lines := k.screen(asks).Lines
 
-	for row, want := range []string{placeholder(0, 0) + placeholder(0, 1), placeholder(1, 0) + placeholder(1, 1), placeholder(2, 0) + placeholder(2, 1) + "$"} {
+	for row, want := range []string{drawn(0, 0) + drawn(0, 1), drawn(1, 0) + drawn(1, 1), drawn(2, 0) + drawn(2, 1) + "$"} {
 		if got := strings.TrimRight(ansi.Strip(lines[3+row]), " "); got != want {
 			t.Errorf("row %d is %q, want %q", 3+row, got, want)
 		}
@@ -163,19 +177,274 @@ func TestKittyImagePlaced(t *testing.T) {
 
 	k.write("\x1b_Ga=T,f=32,o=z,s=30,v=40,t=d,i=2006630,U=1,c=3,r=2,q=2;AAAA\x1b\\")
 	k.write("\x1b[38;2;30;158;102m\x1b[1;1H" + placeholder(0, 0) + placeholder(0, 1) + placeholder(0, 2))
-	scr := k.screen(proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20})
+	scr := k.screen(asks)
 
-	if want := "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=32,o=z,s=30,v=40,m=0;AAAA\x1b\\"; scr.Graphics != want {
+	if want := "\x1b_Ga=T,U=1,q=2,i=33554448,p=1,c=3,r=2,f=32,o=z,s=30,v=40,m=0;AAAA\x1b\\"; scr.Graphics != want {
 		t.Errorf("the image for the client's terminal is %q, want %q", scr.Graphics, want)
 	}
 
-	if want := "\x1b[38;5;16m" + placeholder(0, 0) + placeholder(0, 1) + placeholder(0, 2); !strings.HasPrefix(scr.Lines[0], want) {
+	if want := "\x1b[38;5;16m" + drawn(0, 0) + drawn(0, 1) + drawn(0, 2); !strings.HasPrefix(scr.Lines[0], want) {
 		t.Errorf("the app's row is %q, want it to start with %q", scr.Lines[0], want)
 	}
 
 	if strings.ContainsRune(scr.Lines[1], kitty.Placeholder) || scr.CursorX != 3 || scr.CursorY != 0 {
 		t.Errorf("the daemon set cells or moved the cursor: row 2 %q, cursor %d,%d", scr.Lines[1], scr.CursorX, scr.CursorY)
 	}
+}
+
+// claudeImage is what claude writes for an image: the image named by its id
+// and cells, then the cells, the id as their true color. Its id 2006630 is
+// the color 30;158;102.
+func claudeImage(cols, rows int) string {
+	var out strings.Builder
+
+	fmt.Fprintf(&out, "\x1b_Ga=T,U=1,q=2,f=100,i=2006630,c=%d,r=%d,p=1,m=1;AAAA\x1b\\\x1b_Gm=0,q=2;BBBB\x1b\\", cols, rows)
+	fmt.Fprintf(&out, "\x1b_Ga=p,U=1,q=2,i=2006630,c=%d,r=%d,p=1\x1b\\\x1b[38;2;30;158;102m", cols, rows)
+
+	for row := range rows {
+		for col := range cols {
+			out.WriteString(placeholder(row, col))
+		}
+
+		out.WriteString("\r\n")
+	}
+
+	return out.String() + "\x1b[m"
+}
+
+// TestKittyImageOutOfView has an image that names its cells come while no
+// client draws images: the one that opens the session later gets it, also
+// where its rows are in the scrollback by then.
+func TestKittyImageOutOfView(t *testing.T) {
+	k := newKittySession(t, false)
+	k.write(claudeImage(3, 2) + strings.Repeat("\r\n", 5))
+
+	params := asks
+	params.Scroll = 2
+	scr := k.screen(params)
+
+	if want := "\x1b_Ga=T,U=1,q=2,i=33554448,p=1,c=3,r=2,f=100,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\"; scr.Graphics != want {
+		t.Errorf("the image for the client's terminal is %q, want %q", scr.Graphics, want)
+	}
+
+	for row := range 2 {
+		if want := "\x1b[38;5;16m" + drawn(row, 0) + drawn(row, 1) + drawn(row, 2); !strings.HasPrefix(scr.Lines[row], want) {
+			t.Errorf("row %d of the scrollback is %q, want it to start with %q", row, scr.Lines[row], want)
+		}
+	}
+}
+
+// TestKittyID has images past the 240 colors a cell's foreground names keep
+// ids of their own, outside those of the TUI's image files.
+func TestKittyID(t *testing.T) {
+	newKittySession(t, true)
+
+	seen := map[int]bool{}
+
+	for range 126 * 240 {
+		id := kittyID()
+		if low, high := id&0xff, id>>24; seen[id] || low < 16 || high < 2 || high > 127 || id != high<<24|low {
+			t.Fatalf("image %d has the id %#x", len(seen), id)
+		}
+
+		seen[id] = true
+	}
+}
+
+// TestKittyResize has an app give its image another size (a=p): the client
+// that has the image gets the size alone, one that comes later the image at
+// that size.
+func TestKittyResize(t *testing.T) {
+	const resized = "\x1b_Ga=p,U=1,q=2,i=33554448,p=1,c=6,r=4\x1b\\"
+
+	k := newKittySession(t, true)
+	k.write(claudeImage(3, 2))
+
+	has := asks
+	has.GraphicsFrom = k.screen(asks).GraphicsNext
+
+	for _, c := range []struct{ name, command, want string }{
+		{"the same size", "a=p,U=1,q=2,i=2006630,c=3,r=2,p=1", ""},
+		{"an unknown id", "a=p,U=1,q=2,i=5,c=6,r=4,p=1", ""},
+		{"no size", "a=p,U=1,q=2,i=2006630,p=1", ""},
+		{"at the cursor", "a=p,q=2,i=2006630,c=6,r=4,p=1", ""},
+		{"another size", "a=p,U=1,q=2,i=2006630,c=6,r=4,p=1", resized},
+	} {
+		k.write("\x1b_G" + c.command + "\x1b\\")
+
+		if got := k.screen(has).Graphics; got != c.want {
+			t.Errorf("%s: the client is sent %q, want %q", c.name, got, c.want)
+		}
+	}
+
+	const whole = "\x1b_Ga=T,U=1,q=2,i=33554448,p=1,c=6,r=4,f=100,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\"
+
+	if got := k.screen(asks).Graphics; got != whole {
+		t.Errorf("a client that comes later is sent %q, want %q", got, whole)
+	}
+
+	// d=i keeps the image for a later a=p, d=I does not.
+	k.write("\x1b_Ga=d,d=i,i=2006630\x1b\\")
+	has.GraphicsFrom = k.screen(asks).GraphicsNext
+	k.write("\x1b_Ga=p,U=1,q=2,i=2006630,c=6,r=4,p=1\x1b\\")
+
+	if got := k.screen(has).Graphics; got != whole {
+		t.Errorf("an image shown again after d=i is %q, want %q", got, whole)
+	}
+
+	k.write("\x1b_Ga=d,d=I,i=2006630\x1b\\")
+	has.GraphicsFrom = k.screen(asks).GraphicsNext
+	k.write("\x1b_Ga=p,U=1,q=2,i=2006630,c=6,r=4,p=1\x1b\\")
+
+	if got := k.screen(has).Graphics; got != "" {
+		t.Errorf("an image deleted with its data is shown again: %q", got)
+	}
+}
+
+// TestKittyShortCells has an app leave out the row and column a cell takes
+// from the one to its left: the client gets each cell in full, since the
+// id's third diacritic comes after them.
+func TestKittyShortCells(t *testing.T) {
+	const bare = string(kitty.Placeholder)
+
+	k := newKittySession(t, true)
+	k.write(claudeImage(3, 2) + "\x1b[1;1H\x1b[38;2;30;158;102m")
+	k.write(bare + bare + bare + "\r\n" + bare + string(kitty.Diacritic(1)) + bare + bare)
+	lines := k.screen(asks).Lines
+
+	for row := range 2 {
+		if want := drawn(row, 0) + drawn(row, 1) + drawn(row, 2); !strings.HasPrefix(ansi.Strip(lines[row]), want) {
+			t.Errorf("row %d is %q, want it to start with %q", row, lines[row], want)
+		}
+	}
+}
+
+// TestKittyFile has an app name its PNG by path (t=f), as claude does with a
+// large one: it goes to the client inline, and no other file does.
+func TestKittyFile(t *testing.T) {
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 30, 40))); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	name := filepath.Join(dir, "picture.png")
+	mustWrite(t, name, picture.String())
+	mustWrite(t, filepath.Join(dir, "notes.txt"), "not a picture")
+
+	huge := filepath.Join(dir, "huge.png")
+	mustWrite(t, huge, picture.String())
+
+	if err := os.Truncate(huge, kittyFileMax+1); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(dir)
+
+	inline := "\x1b_Ga=T,U=1,q=2,i=33554448,p=1,c=3,r=2,f=100,m=0;" + base64.StdEncoding.EncodeToString(picture.Bytes()) + "\x1b\\"
+
+	for _, c := range []struct{ name, format, path, want string }{
+		{"a PNG", "100", name, inline},
+		{"pixels", "32", name, ""},
+		{"a relative path", "100", "picture.png", ""},
+		{"a directory", "100", dir, ""},
+		{"no file", "100", filepath.Join(dir, "gone.png"), ""},
+		{"no PNG", "100", filepath.Join(dir, "notes.txt"), ""},
+		{"too large", "100", huge, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			k := newKittySession(t, true)
+			k.write("\x1b_Ga=T,U=1,q=2,t=f,i=7,f=" + c.format + ";" + base64.StdEncoding.EncodeToString([]byte(c.path)) + "\x1b\\")
+
+			if got := k.screen(asks).Graphics; got != c.want {
+				t.Errorf("the client is sent %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestKittyBlank has a client that draws no images, and session.read, get
+// blank cells for them, the first row labeled where the label fits.
+func TestKittyBlank(t *testing.T) {
+	k := newKittySession(t, true)
+	k.write(claudeImage(9, 2) + claudeImage(3, 1) + "end")
+	lines := k.screen(proto.ScreenParams{}).Lines
+
+	if got, want := lines[0], "\x1b[39m[image]  "; !strings.Contains(got, want) {
+		t.Errorf("the first row is %q, want %q in it: the cells' color is an id", got, want)
+	}
+
+	for row, want := range []string{"[image]", "", "", "end"} {
+		if got := strings.TrimRight(ansi.Strip(lines[row]), " "); got != want {
+			t.Errorf("row %d is %q, want %q", row, got, want)
+		}
+	}
+
+	if got, want := k.text(false, 0), "[image]"; !strings.HasPrefix(got, want) || strings.ContainsRune(got, kitty.Placeholder) {
+		t.Errorf("the screen reads %q as text, want it to start with %q", got, want)
+	}
+
+	var row strings.Builder
+	for col := range 8 {
+		row.WriteString(placeholder(0, col))
+	}
+
+	if got, want := kittyBlank("a"+row.String()+row.String()+"b", kittyLabel), "a[image] [image] b"; got != want {
+		t.Errorf("two images side by side are %q, want %q", got, want)
+	}
+}
+
+// TestKittyViewKeepsIdle has a client look at an image over claude's idle
+// prompt: the ids its cells get are no text of a turn, so the redraw of the
+// footer after it is no work.
+func TestKittyViewKeepsIdle(t *testing.T) {
+	k := newKittySession(t, true)
+	k.program, k.status = "claude", "idle"
+	at := time.Now()
+
+	draw := func(output string) {
+		at = at.Add(time.Minute)
+		k.lastOutput = at
+		k.write(output)
+
+		k.exited = false
+		k.tick(at)
+		k.exited = true // no process for screen to ask
+	}
+
+	draw(claudeImage(3, 1) + "\r\n────\r\n❯ \r\n────\r\n← 2 agents")
+	k.screen(asks)
+	draw("\r← 1 agent ")
+
+	if k.status != "idle" {
+		t.Errorf("the session is %s after a client looked at its image, want idle", k.status)
+	}
+}
+
+// FuzzKittyBlank: whatever cells an app writes, none is left a placeholder
+// and the text around them stays in its column.
+func FuzzKittyBlank(f *testing.F) {
+	f.Add("a" + placeholder(0, 0) + placeholder(0, 1) + "b")
+	f.Add(strings.Repeat(string(kitty.Placeholder), 9) + placeholder(0, 0) + "\u0305\n" + placeholder(1, 0))
+
+	columns := func(text string) int {
+		n := 0
+
+		for _, r := range text {
+			if !unicode.Is(unicode.Mn, r) {
+				n++
+			}
+		}
+
+		return n
+	}
+
+	f.Fuzz(func(t *testing.T, text string) {
+		got := kittyBlank(text, kittyLabel)
+		if strings.ContainsRune(got, kitty.Placeholder) || columns(got) != columns(text) {
+			t.Fatalf("%q comes to %q", text, got)
+		}
+	})
 }
 
 func TestKittyQuery(t *testing.T) {
@@ -198,7 +467,7 @@ func TestKittyQuery(t *testing.T) {
 	k.write(inline + "\x1b_Gi=7,a=T,f=32,s=30,v=40;AAAA\x1b\\")
 	k.replied(t, "\x1b_Gi=31;ENOTSUP:pando draws inline images, in a terminal that draws them\x1b\\")
 
-	if scr := k.screen(proto.ScreenParams{}); strings.ContainsRune(strings.Join(scr.Lines, ""), kitty.Placeholder) {
+	if scr := k.screen(asks); strings.ContainsRune(strings.Join(scr.Lines, ""), kitty.Placeholder) {
 		t.Error("an image no client draws left placeholders on the screen")
 	}
 }
@@ -217,15 +486,15 @@ func TestKittyImageUnsafe(t *testing.T) {
 	} {
 		k.write(command)
 
-		if scr := k.screen(proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20}); scr.Graphics != "" {
+		if scr := k.screen(asks); scr.Graphics != "" {
 			t.Errorf("%q reaches the client's terminal as %q", command, scr.Graphics)
 		}
 	}
 
 	k.write("\x1b_Ga=T,f=32\x07,o=z\x07,s=30,v=40,q=2;AAAA\x1b\\")
 
-	scr := k.screen(proto.ScreenParams{Graphics: true, CellWidth: 10, CellHeight: 20})
-	if want := "\x1b_Ga=T,U=1,q=2,i=16,c=3,r=2,f=0,s=30,v=40,m=0;AAAA\x1b\\"; scr.Graphics != want {
+	scr := k.screen(asks)
+	if want := "\x1b_Ga=T,U=1,q=2,i=33554448,p=1,c=3,r=2,f=0,s=30,v=40,m=0;AAAA\x1b\\"; scr.Graphics != want {
 		t.Errorf("keys with a control byte reach the client's terminal as %q, want %q", scr.Graphics, want)
 	}
 }

@@ -113,6 +113,7 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 	env := slices.DeleteFunc(proto.WithoutNoColor(os.Environ()), func(kv string) bool { // its terminal is pando's, not the tmux pando may run in
 		return strings.HasPrefix(kv, "TMUX=") || strings.HasPrefix(kv, "TMUX_PANE=")
 	})
+	env = slices.Insert(env, 0, "CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1") // claude asks no terminal whether it draws them; the user's own value, later, wins
 	cmd.Env = append(append(env, spec.Env...),
 		"TERM=xterm-256color", "COLORTERM=truecolor",
 		"PANDO_SESSION="+spec.ID, "PANDO_RUNTIME_DIR="+proto.Dir())
@@ -126,6 +127,7 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 		spec: spec, cmd: cmd, pty: f, done: make(chan struct{}),
 		emu: cvt.NewEmulator(cols, rows), pending: make(chan []byte, feedQueue),
 		cursorVisible: true, mouse: map[int]bool{}, status: "running",
+		gfx: kittyImages{seq: int(time.Now().UnixMicro())}, // past any a client has from the process before under this id
 	}
 	s.keepBack()
 	// Answer OSC 10/11 color queries with the attached terminal's colors so
@@ -481,7 +483,7 @@ func (s *session) tick(now time.Time) bool {
 
 	if s.emu != nil && (s.screenAt != s.lastOutput || s.screenProg != prog) {
 		s.screenAt, s.screenProg = s.lastOutput, prog
-		lines := strings.Split(s.emu.String(), "\n")
+		lines := strings.Split(kittyBlank(s.emu.String(), kittyLabel), "\n") // a client that looks changes the cells of an image (kittyPlaced)
 		s.seen = screenState(prog, s.title, lines)
 
 		if m := screenMode(prog, lines); m != "" || len(agentRules[prog].modes) == 0 {
@@ -730,7 +732,7 @@ func (s *session) screen(p proto.ScreenParams) proto.Screen {
 		}
 	}
 
-	s.kittyPlaced()
+	s.kittyPlaced(s.emu)
 
 	lines := make([]string, s.emu.Height())
 	for y := range lines {
@@ -780,6 +782,10 @@ func (s *session) screen(p proto.ScreenParams) proto.Screen {
 		kittySeen(p.CellWidth, p.CellHeight)
 
 		scr.Graphics, scr.GraphicsNext = s.kittySince(p.GraphicsFrom)
+	} else {
+		for i, line := range lines {
+			lines[i] = kittyBlank(line, "\x1b[39m"+kittyLabel) // the cells' color is the image's id
+		}
 	}
 
 	return scr
@@ -795,7 +801,7 @@ const scrollMax = 10000
 func (s *session) keepBack() {
 	s.emu.SetScrollbackSize(scrollMax)
 	s.emu.Scrollback().SetRenderedSink(func(line string) {
-		s.back = append(s.back, line)
+		s.back = append(s.back, s.kittyPushed(line))
 		s.pushed++
 	})
 	noAltScrollback(s.emu)
@@ -902,7 +908,7 @@ func (s *session) text(scrollback bool, lines int) string {
 
 	b.WriteString(s.emu.String())
 
-	out := strings.TrimRight(kittyBlank(b.String()), "\n ")
+	out := strings.TrimRight(kittyBlank(b.String(), kittyLabel), "\n ")
 	if lines <= 0 {
 		return out
 	}

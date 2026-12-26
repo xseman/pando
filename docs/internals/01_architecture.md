@@ -126,7 +126,19 @@ Start at the comments on top of the two `graphics.go`, in `internal/daemon` and
 - **To the client:** one whose terminal draws kitty images sets `graphics`,
   `cell_width`, `cell_height` and `graphics_from` in `session.screen`. The
   reply's `graphics` is the commands for the images changed since,
-  `graphics_next` the next `graphics_from`.
+  `graphics_next` the next `graphics_from`. Any other client, and
+  `session.read`, gets spaces and `[image]` (`kittyBlank`).
+- **Ids** in the client's terminal are `high<<24 | low`: low (16 to 255) is the
+  cell's 256-color foreground, high (from 2, 1 is the editor's image files) its
+  third diacritic (`kittyID`).
+- **Size:** each command that shows an image names `p=1`, `c` and `r`. An app's
+  new size goes on as an `a=p`, without the image (`kittyResize`).
+- **Out of view:** an image that names its cells is kept for the client that
+  opens the session later. One that does not needs a client's cell size.
+- **Claude** draws images in any terminal with
+  `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1`, which `spawn` sets. A `claude --bg`
+  worker has the environment of Claude Code's service instead, so `pando claude`
+  passes it in `--settings` (`backgroundFlags`).
 - **The app is told** its images are drawn, and its cell size, only while a
   client asked that way within the last minute (`kittyFresh`). The TUI asks
   every 30 s.
@@ -136,8 +148,8 @@ Start at the comments on top of the two `graphics.go`, in `internal/daemon` and
 - **Under tmux** it needs `allow-passthrough on`. Few large passthroughs avoid
   flicker (`passthrough`). With `extended-keys on` tmux types a late answer out
   as keys; `typedAnswer` takes them back.
-- **Missing:** all but inline images shown at once; the ponytail note in the
-  daemon's `graphics.go` has the list.
+- **Missing:** all but images shown at once, inline or a PNG by its path; the
+  ponytail note in the daemon's `graphics.go` has the list.
 
 ## Sessions
 

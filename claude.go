@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
+	"strings"
 )
 
 // claudeBackground is `pando claude ARGS`: claude as a background session,
@@ -20,7 +23,7 @@ func claudeBackground(args []string) error {
 		return err
 	}
 
-	out, err := exec.Command(bin, append([]string{"--bg"}, args...)...).CombinedOutput()
+	out, err := exec.Command(bin, append(backgroundFlags(args), args...)...).CombinedOutput()
 
 	id := backgroundID(out)
 	if id == "" {
@@ -38,6 +41,26 @@ func claudeBackground(args []string) error {
 	}
 
 	return execv(bin, []string{"claude", "attach", id})
+}
+
+// backgroundFlags are the flags that start claude with args in the background.
+// Its worker gets the environment of Claude Code's service, which may run
+// since before this session, so the variable that makes claude draw images
+// goes in as a setting, unless args bring settings of their own.
+func backgroundFlags(args []string) []string {
+	const images = "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"
+
+	flags := []string{"--bg"}
+	value, set := os.LookupEnv(images)
+	own := slices.ContainsFunc(args, func(arg string) bool { return arg == "--settings" || strings.HasPrefix(arg, "--settings=") })
+
+	if !set || own {
+		return flags
+	}
+
+	settings, _ := json.Marshal(map[string]any{"env": map[string]string{images: value}}) // strings always marshal
+
+	return append(flags, "--settings", string(settings))
 }
 
 var (
