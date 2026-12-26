@@ -33,7 +33,8 @@ A tape sources `settings.tape` (the terminal and its palette), then `setup.tape`
   on how long a line took to type. Set the speed again before `Show`.
 - **Waiting:** before the first key wait on pando's menu button (`/≡/`), after
   it on CLI output or claude's answer; never on the welcome screen or a fixed
-  sleep. `Wait+Screen` matches the whole screen: `^` is its start.
+  sleep. In quick open wait for the result's row before `Enter`, which does
+  nothing on an empty list. `Wait+Screen` matches the whole screen: `^` is its start.
 - **Keys** vhs cannot send: `F12`, `ctrl+.`, `ctrl+s`, `ctrl+\`, `ctrl+space`,
   `alt+shift`, `alt+s` (its parser reads the `s` as seconds). Bind the command
   to a ctrl letter (`cfg 26 ctrl+k=editor.saveFile`).

@@ -20,8 +20,10 @@ Sleep 300ms
 Ctrl+p
 Wait+Screen@5s /Text   Actions/
 Type "main.go"
+Wait+Screen@5s /Files +│[^\n]*\n[^\n]*main\.go/
 Enter
-Sleep 500ms
+Wait+Screen@5s /main\.go ✕/
+Sleep 300ms
 Set TypingSpeed 40ms
 Show
 Sleep 800ms

@@ -23,11 +23,13 @@ Sleep 300ms
 Ctrl+p
 Wait+Screen@5s /Text   Actions/
 Type "main.go"
+Wait+Screen@5s /Files +│[^\n]*\n[^\n]*main\.go/
 Enter
-Sleep 300ms
+Wait+Screen@5s /main\.go ✕/
 Ctrl+p
 Wait+Screen@5s /Text   Actions/
 Type "store.go"
+Wait+Screen@5s /Files +│[^\n]*\n[^\n]*store\.go/
 Enter
 Wait+Screen@5s /store\.go ✕/
 Sleep 300ms
