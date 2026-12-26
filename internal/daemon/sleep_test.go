@@ -212,6 +212,51 @@ func TestSleepWakeBackgroundJob(t *testing.T) {
 	}
 }
 
+// TestSleepCopiedJob: claude --bg --resume of a conversation that ran in a
+// job before starts a copy under a new id, whose transcript comes only with
+// its first message. A session that slept, or changed its profile, before one
+// goes on with the conversation the copy was made of, not with an empty one.
+func TestSleepCopiedJob(t *testing.T) {
+	needProc(t)
+
+	boot := start(t)
+
+	d := boot()
+	defer d.Close()
+
+	ws, other := t.TempDir(), t.TempDir()
+	jobAgent(t, d, ws)
+	id, _ := jobSession(t, d, ws, "", "aaaa1111")
+	project := filepath.Join(claudeDir(), "projects", "-ws")
+
+	if err := os.Rename(filepath.Join(project, "conv-aaaa1111.jsonl"), filepath.Join(project, "conv-first.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+
+	mustWrite(t, filepath.Join(claudeDir(), "jobs", "aaaa1111", "state.json"), `{"sessionId":"conv-aaaa1111","copiedFromSessionId":"conv-first"}`)
+
+	call(t, "session.sleep", map[string]any{"id": id}, nil)
+
+	var moved proto.Session
+	call(t, "session.profile", proto.SessionProfileParams{ID: id, Env: []string{"CLAUDE_CONFIG_DIR=" + other}}, &moved)
+
+	if got := moved.Conversation; got == nil || got.ID != "conv-first" || gone(filepath.Join(other, "projects", "-ws", "conv-first.jsonl")) {
+		t.Errorf("moved to another profile with %+v", got)
+	}
+
+	// Back as it slept, for the wake alone.
+	s := d.sessions[id]
+	s.mu.Lock()
+	s.spec.Conversation = &proto.Conversation{Agent: "myagent", ID: "conv-aaaa1111", Job: "aaaa1111"}
+	s.mu.Unlock()
+
+	call(t, "session.wake", map[string]any{"id": id}, nil)
+
+	if scr := readScreen(t, id); !strings.Contains(scr, "MYAGENT resumed conv-first") {
+		t.Fatalf("screen after waking:\n%s", scr)
+	}
+}
+
 // TestSleepSurvivesRestart: a restarted daemon lists an asleep session with
 // nothing running behind it and the use it had, and wakes it as the running
 // daemon would.

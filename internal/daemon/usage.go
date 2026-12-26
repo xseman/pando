@@ -1466,6 +1466,10 @@ func (d *Daemon) profileSession(p proto.SessionProfileParams) (proto.Session, er
 		return info, err
 	}
 
+	if from := conversations[c.Agent].origin(*c); from != "" {
+		c = &proto.Conversation{Agent: c.Agent, ID: from, Env: c.Env}
+	}
+
 	// Before the agent ends: a transcript that cannot be linked leaves it running.
 	if err := conversations[c.Agent].share(*c, env); err != nil {
 		return info, fmt.Errorf("the conversation stays where it is: %w", err)

@@ -387,8 +387,9 @@ var nonWord = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 // copyConversation copies claude conversation c of the session in dir on
 // from to the session in to dir there, into to's default config: what the
-// session there resumes. found is false when c has no transcript yet.
-func copyConversation(from, to side, c proto.Conversation, dir, toDir string) (found bool, err error) {
+// session there resumes. id is the conversation it copied, "" when c has no
+// transcript yet: c, or the one c is a copy of with nothing said in it.
+func copyConversation(from, to side, c proto.Conversation, dir, toDir string) (id string, err error) {
 	fromCfg, toCfg := from.configDir(configMarks["claude"]), to.configDir(configMarks["claude"])
 
 	for _, kv := range c.Env { // its profile's
@@ -402,7 +403,18 @@ func copyConversation(from, to side, c proto.Conversation, dir, toDir string) (f
 	at, _ := from.run(`cd "$1" 2>/dev/null || exit
 if [ -f "$3/$2.jsonl" ]; then echo "$3/$2.jsonl"; else ls -dt -- */"$2.jsonl" 2>/dev/null | head -n 1; fi`, fromCfg+"/projects", c.ID, claudeProject(dir))
 	if at == "" {
-		return false, nil
+		if c.Job == "" {
+			return "", nil
+		}
+
+		state, _ := from.run(`cat "$1"`, fromCfg+"/jobs/"+c.Job+"/state.json")
+		c.ID, c.Job = copiedFrom([]byte(state), c.ID), ""
+
+		if c.ID == "" {
+			return "", nil
+		}
+
+		return copyConversation(from, to, c, dir, toDir)
 	}
 
 	project := path.Dir(at)
@@ -415,7 +427,7 @@ if [ -d "$2" ]; then exec tar -chf - -- "$2.jsonl" "$2"; fi
 exec tar -chf - -- "$2.jsonl"`, fromCfg+"/projects/"+path.Dir(at), c.ID)
 	dst := to.sh(`mkdir -p "$1" && cd "$1" && exec tar -xf -`, toCfg+"/projects/"+project)
 
-	return true, pipe(src, dst)
+	return c.ID, pipe(src, dst)
 }
 
 // pipe runs src into dst.
@@ -992,7 +1004,7 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 	d.mu.Unlock()
 
 	if c := info.Conversation; c != nil && conversations[c.Agent] != nil && (!copied || forkArgs[c.Agent] != nil) {
-		found, err := copyConversation(from, to, *c, dir, toDir)
+		id, err := copyConversation(from, to, *c, dir, toDir)
 		if err != nil {
 			unmark()
 			return proto.Session{}, fmt.Errorf("its conversation: %w", err)
@@ -1000,9 +1012,9 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 
 		d.mu.Lock()
 
-		resume := withID(d.state.ResumeID[c.Agent], c.ID)
+		resume := withID(d.state.ResumeID[c.Agent], id)
 		if to.host == "" {
-			resume = d.byID(c.Agent, c.ID)
+			resume = d.byID(c.Agent, id)
 		}
 		d.mu.Unlock()
 
@@ -1010,7 +1022,7 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 			resume = append(resume, forkArgs[c.Agent]...)
 		}
 
-		if found && len(resume) > 0 {
+		if id != "" && len(resume) > 0 {
 			// The default profile there: the config the transcript went to.
 			params["agent"], params["cmd"], params["env"] = c.Agent, resume, []string{}
 		}

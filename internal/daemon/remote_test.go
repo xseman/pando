@@ -633,6 +633,35 @@ sending:
 	}
 }
 
+// TestCopyConversationOfCopiedJob: a session moved before anything was said
+// in the copy its job runs takes along the conversation the copy was made of.
+func TestCopyConversationOfCopiedJob(t *testing.T) {
+	there := t.TempDir()
+	from := (&Daemon{}).here()
+	from.env = map[string]string{"CLAUDE_CONFIG_DIR": t.TempDir()}
+	to := from
+	to.env = map[string]string{"CLAUDE_CONFIG_DIR": there}
+	work := t.TempDir()
+	mustWrite(t, filepath.Join(work, "projects", "-ws", "conv-first.jsonl"), "hello\n")
+	mustWrite(t, filepath.Join(work, "jobs", "aaaa1111", "state.json"), `{"sessionId":"conv-copy","copiedFromSessionId":"conv-first"}`)
+
+	c := proto.Conversation{Agent: "claude", ID: "conv-copy", Job: "aaaa1111", Env: []string{"CLAUDE_CONFIG_DIR=" + work}}
+
+	id, err := copyConversation(from, to, c, "/ws", "/there")
+	if err != nil || id != "conv-first" {
+		t.Fatalf("copied %q, %v", id, err)
+	}
+
+	if got := mustRead(t, filepath.Join(there, "projects", "-there", "conv-first.jsonl")); got != "hello\n" {
+		t.Fatalf("the conversation there reads %q", got)
+	}
+
+	c.ID = "conv-new"
+	if id, err := copyConversation(from, to, c, "/ws", "/there"); err != nil || id != "" {
+		t.Fatalf("a conversation the job did not copy: %q, %v", id, err)
+	}
+}
+
 // droppedLink is localLink whose connection a test ends.
 type droppedLink struct {
 	localLink

@@ -348,6 +348,7 @@ Scrollback is lost. A claude resumes by id from its `sessions/<pid>.json`
 | open in a process outside pando                     | stays a shell, saying which process and the command for later |
 | open in a leftover of this daemon (a crash)         | stops the leftover, then resumes                              |
 | not open anywhere                                   | resumes                                                       |
+| a job's copy with nothing said in it yet            | resumes the conversation it was copied from (`origin`)        |
 | empty: no transcript yet, `--resume` would fail     | starts the agent afresh, its `[agents]` preset                |
 
 - **A leftover** (`Daemon.ours`) ran under this runtime directory and belongs to

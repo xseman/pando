@@ -33,6 +33,9 @@ type conversationSource interface {
 	holder(c proto.Conversation) (pid int, job string)
 	// saved reports whether conversation c has anything to continue.
 	saved(c proto.Conversation) bool
+	// origin is the conversation c was copied from, while c has nothing of
+	// its own to continue; "" otherwise.
+	origin(c proto.Conversation) string
 	// title is conversation c's title as the agent keeps it, "" when it has
 	// none: what names a session attached to a job that has no name.
 	title(c proto.Conversation) string
@@ -271,6 +274,37 @@ func (claudeSource) saved(c proto.Conversation) bool {
 	m, _ := filepath.Glob(filepath.Join(claudeDirIn(c.Env), "projects", "*", c.ID+".jsonl"))
 
 	return len(m) > 0
+}
+
+// origin asks the background job c ran in: claude --bg --resume of a
+// conversation a job had before starts a copy under a new id, whose
+// transcript is written only with its first message.
+func (s claudeSource) origin(c proto.Conversation) string {
+	if c.Job == "" || s.saved(c) {
+		return ""
+	}
+
+	b, err := os.ReadFile(filepath.Join(claudeDirIn(c.Env), "jobs", c.Job, "state.json"))
+	if err != nil {
+		return ""
+	}
+
+	return copiedFrom(b, c.ID)
+}
+
+// copiedFrom is the conversation that conversation id was copied from, by
+// state, the jobs/<job>/state.json of the job it runs in; "" for no copy.
+func copiedFrom(state []byte, id string) string {
+	var job struct {
+		SessionID  string `json:"sessionId"`
+		CopiedFrom string `json:"copiedFromSessionId"`
+	}
+
+	if json.Unmarshal(state, &job) != nil || job.SessionID != id {
+		return ""
+	}
+
+	return job.CopiedFrom
 }
 
 // share links c's transcript, and the directory of its subagents and tool

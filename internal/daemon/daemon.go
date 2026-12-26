@@ -364,7 +364,8 @@ func (d *Daemon) byID(prog, id string) []string {
 // restart to stop first. A conversation that an earlier session in by
 // already continues, or that a process outside pando has open, stays where
 // it is: no command, and the lines that say so instead. A background job
-// still running is attached to again; a conversation with nothing in it yet
+// still running is attached to again; a copy with nothing said in it yet
+// gives way to the conversation it was made of, and any other empty one
 // starts the agent afresh, as its [agents] preset.
 func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []string, leftover int, notice []string) {
 	c := spec.Conversation
@@ -402,6 +403,13 @@ func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []st
 
 	case pid > 0:
 		leftover = pid
+	}
+
+	if from := src.origin(*c); from != "" {
+		spec.Conversation = &proto.Conversation{Agent: c.Agent, ID: from, Env: c.Env}
+		spec.Resume = withEnv(c.Env, d.byID(c.Agent, from))
+
+		return d.resume(spec, by)
 	}
 
 	if t := d.state.ResumeID[c.Agent]; c.Job != "" && len(t) > 0 { // the job it was attached to ended
