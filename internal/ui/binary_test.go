@@ -111,6 +111,23 @@ func TestBinaryCard(t *testing.T) {
 	t.Fatal("the button opened nothing")
 }
 
+// TestBinaryCardLeavesGit: a card loads anew every tick, so it does not read
+// the file's staged text, which for a video is all of it.
+func TestBinaryCardLeavesGit(t *testing.T) {
+	m := testModel(t)
+	path := filepath.Join(m.ws, "clip.mp4")
+	mustWrite(t, path, "\x00video")
+	mustGit(t, m.ws, "init", "-q")
+	mustGit(t, m.ws, "add", "clip.mp4")
+
+	p := preview{kind: pvFile, path: path}
+
+	msg, ok := p.load(m)().(previewMsg)
+	if !ok || msg.err == nil || msg.base != nil {
+		t.Fatalf("a card comes with staged text %q (%v)", msg.base, msg.err)
+	}
+}
+
 // A byte order mark makes UTF-16 text, not a binary file.
 func TestBinaryCardUTF16(t *testing.T) {
 	for head, want := range map[string]string{"\xff\xfeh\x00i\x00": "UTF-16 LE text", "\xfe\xff\x00h\x00i": "UTF-16 BE text"} {

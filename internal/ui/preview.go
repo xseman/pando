@@ -1421,7 +1421,9 @@ func (p *preview) load(m *Model) tea.Cmd {
 		text := raw // to draw: a long file's is cut
 
 		if cp.kind == pvFile {
-			msg.base, msg.head = stagedText(cp.path)
+			if err == nil { // a card has no lines to mark, and git would read a whole video every tick
+				msg.base, msg.head = stagedText(cp.path)
+			}
 
 			if !mine || newBuffer(raw, time.Time{}).saved != saved {
 				text = cutLong(raw)
