@@ -865,7 +865,10 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		return s.info(), nil
 
 	case "session.kill":
-		p, err := parse[struct{ ID string }](raw)
+		p, err := parse[struct {
+			ID    string
+			Exact bool // ID is an id, never another session's name or its start
+		}](raw)
 		if err != nil {
 			return nil, err
 		}
@@ -873,6 +876,10 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		s, err := d.session(p.ID)
 		if err != nil {
 			return nil, err
+		}
+
+		if p.Exact && s.spec.ID != p.ID {
+			return nil, fmt.Errorf(proto.ErrUnknownSession+" %q", p.ID)
 		}
 
 		// The shells it is the parent of go with it, and so do the jobs they

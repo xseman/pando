@@ -1651,7 +1651,12 @@ func TestKillSessionKillsItsTerminals(t *testing.T) {
 		t.Fatal("an unknown parent is refused")
 	}
 
-	call(t, "session.kill", map[string]string{"id": parent.ID}, nil)
+	// Exact, an id no session has any more ends none that is named so.
+	if err := proto.Call("session.kill", map[string]any{"id": "agent", "exact": true}, nil); err == nil || !strings.HasPrefix(err.Error(), proto.ErrUnknownSession) {
+		t.Fatalf("a name passed for an id: %v", err)
+	}
+
+	call(t, "session.kill", map[string]any{"id": parent.ID, "exact": true}, nil)
 	waitFor(t, "the session's shell to go with it", func() bool {
 		var ss []proto.Session
 		call(t, "session.list", nil, &ss)

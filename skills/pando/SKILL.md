@@ -419,6 +419,9 @@ text.
 - **A kill** also takes the shells started with the session as parent
   (`--agent terminal --parent ID`) and a claude's background job: the
   conversation is kept, the turn it was on is not.
+- **A kill by id alone:** `session kill` takes a name or a prefix too, so an id
+  whose session is gone can hit another one named like it. `pando call
+  session.kill '{"id":"ID","exact":true}'` ends that id or nothing.
 - **Approvals and permission prompts:** do not answer them for the user. Report
   what the screen asks and let them decide.
 - **Only when the user asked:** change a session's profile, change settings

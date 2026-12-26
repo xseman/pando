@@ -3209,7 +3209,7 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 	switch {
 	case r.kind == agSession:
 		title, label = "Kill "+sessionName(*r.s)+" session?", "Kill Session"
-		method, params = "session.kill", map[string]string{"id": r.s.ID}
+		method, params = "session.kill", killParams(r.s.ID)
 
 	case r.kind == agWorkspace && !r.ws.Main:
 		kill = m.sessionsIn(r.ws.Path)
@@ -3324,12 +3324,16 @@ func killedText(n int) string {
 	return fmt.Sprintf(" Its %d sessions are killed.", n)
 }
 
+// killParams kill session id and no other: one gone meanwhile must not end the
+// session its id happens to name.
+func killParams(id string) map[string]any { return map[string]any{"id": id, "exact": true} }
+
 // killThen kills sessions ids, then calls method: the daemon removes no
 // workspace or project that still has a session in it.
 func killThen(ids []string, method string, params any) tea.Cmd {
 	return func() tea.Msg {
 		for _, id := range ids {
-			err := proto.Call("session.kill", map[string]string{"id": id}, nil)
+			err := proto.Call("session.kill", killParams(id), nil)
 			if err != nil && !strings.HasPrefix(err.Error(), proto.ErrUnknownSession) { // one that ended meanwhile is what was asked for
 				return flashMsg{"session.kill: " + err.Error(), true}
 			}
@@ -4255,7 +4259,7 @@ func (m *Model) endTerm(id string) tea.Cmd {
 		return nil
 	}
 
-	return do("session.kill", map[string]string{"id": id})
+	return do("session.kill", killParams(id))
 }
 
 // termSessions are the shells of the Terminal panel: the workspace's, whichever
