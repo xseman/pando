@@ -272,37 +272,27 @@ func (p *preview) conflictClick(m *Model, w, x, y int) (tea.Cmd, bool) {
 func (p *preview) resolved(cs []conflict, which int) []string {
 	var out []string
 
-	next := 0
+	raw, next := p.rawLines(), 0
 	for _, c := range cs {
-		for _, l := range p.buf.lines[next:c.start] {
-			out = append(out, string(l))
-		}
+		out = append(out, raw[next:c.start]...)
 
-		var keep [][]rune
+		var keep []string
 		if which != acceptIncoming {
-			keep = append(keep, p.buf.lines[c.start+1:c.afterCurrent()]...)
+			keep = append(keep, raw[c.start+1:c.afterCurrent()]...)
 		}
 
 		if which != acceptCurrent {
-			keep = append(keep, p.buf.lines[c.split+1:c.end]...)
+			keep = append(keep, raw[c.split+1:c.end]...)
 		}
 
-		if which != acceptBoth && len(keep) == 1 && len(keep[0]) == 0 {
-			keep = nil
-		}
-
-		for _, l := range keep {
-			out = append(out, string(l))
+		if which == acceptBoth || len(keep) != 1 || keep[0] != "" {
+			out = append(out, keep...)
 		}
 
 		next = c.end + 1
 	}
 
-	for _, l := range p.buf.lines[next:] {
-		out = append(out, string(l))
-	}
-
-	return out
+	return append(out, raw[next:]...)
 }
 
 func (p *preview) applyResolved(m *Model, cs []conflict, which int) {
@@ -361,42 +351,20 @@ func (p *preview) gotoConflict(m *Model, d int) tea.Cmd {
 		return flash("No merge conflicts found in this file", true)
 	}
 
-	line := p.cur.line
-	if len(p.conf) == 1 {
-		if p.conf[0].contains(line) {
-			return flash("No other merge conflicts within this file", false)
+	line, starts := p.cur.line, make([]int, len(p.conf))
+	for i, c := range p.conf {
+		if starts[i] = c.start; c.contains(line) {
+			line = c.start
 		}
 	}
 
-	var target *conflict
-
-	if d > 0 {
-		for i := range p.conf {
-			if c := p.conf[i]; c.start > line && !c.contains(line) {
-				target = &c
-				break
-			}
-		}
-	} else {
-		for i := len(p.conf) - 1; i >= 0; i-- {
-			if c := p.conf[i]; c.start < line && !c.contains(line) {
-				target = &c
-				break
-			}
-		}
+	if len(p.conf) == 1 && line == starts[0] {
+		return flash("No other merge conflicts within this file", false)
 	}
 
-	if target == nil { // past the last one: wrap to the far end
-		wrap := 0
-		if d <= 0 {
-			wrap = len(p.conf) - 1
-		}
-
-		target = &p.conf[wrap]
-	}
-
+	to, _ := stepTo(starts, line, d)
 	p.anchor = nil
-	p.setCursor(m, pos{target.start, 0})
+	p.setCursor(m, pos{to, 0})
 
 	return nil
 }
