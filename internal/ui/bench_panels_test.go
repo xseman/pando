@@ -259,7 +259,7 @@ func usageBench(tb testing.TB) *Model {
 		}
 	}
 
-	m.openUsage()
+	m.viewToTab(viewUsage, m.cur, sideInto)
 	_ = m.View()
 
 	return m
@@ -323,7 +323,7 @@ func machinesBench(tb testing.TB) *Model {
 		m.sessions = append(m.sessions, s)
 	}
 
-	_ = m.openMachines("")
+	machinesTab(m, "")
 	_ = m.View()
 
 	return m

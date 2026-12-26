@@ -157,8 +157,8 @@ func TestPageModules(t *testing.T) {
 		kind, key, command string
 		open               func(m *Model)
 	}{
-		{pvUsage, "usage", "view.openUsage", func(m *Model) { m.openUsage() }},
-		{pvMachines, "machines", "view.openMachines", func(m *Model) { m.openMachines("") }},
+		{viewKeys[viewUsage], "usage", "view.openUsage", func(m *Model) { m.viewToTab(viewUsage, m.cur, sideInto) }},
+		{viewKeys[viewMachines], "machines", "view.openMachines", func(m *Model) { machinesTab(m, "") }},
 	} {
 		t.Run(c.key, func(t *testing.T) {
 			m := usageModel(t)
@@ -230,7 +230,7 @@ func TestModulesOldDaemon(t *testing.T) {
 	}
 }
 
-// TestMachineDetailsOff: a host's session stays without the Machines page,
+// TestMachineDetailsOff: a host's session stays without Machines,
 // only the way to the page goes.
 func TestMachineDetailsOff(t *testing.T) {
 	m := machinesModel(t)

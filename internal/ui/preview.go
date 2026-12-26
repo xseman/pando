@@ -284,17 +284,17 @@ func (p *preview) id() string {
 // like any other, but ⌃s asks where to put it.
 func (p *preview) untitled() bool { return p.kind == pvFile && p.path == "" }
 
-// page reports a tab that is a page of pando's own, Usage, Machines or
-// Settings: no file, nothing to read or wrap.
-func (p *preview) page() bool {
-	return p.kind == pvUsage || p.kind == pvMachines || p.kind == pvSettings
-}
+// page reports a tab that is a page of pando's own, Settings or a view of the
+// panel's: no file, nothing to read or wrap.
+func (p *preview) page() bool { return p.kind == pvSettings || viewOf(p.kind) != noView }
 
 // label is the header's name and dimmed context, VS Code style.
 func (p *preview) label(ws string) (name, context string) {
-	switch p.kind {
-	case pvUsage, pvMachines, pvSettings:
+	if p.page() {
 		return p.name, ""
+	}
+
+	switch p.kind {
 	case pvFile:
 		if p.untitled() {
 			return p.name, ""
@@ -374,9 +374,25 @@ func (p *preview) snapshot() preview {
 	}
 }
 
-// setPreview opens p in the main area, remembering the editor it replaces in
-// the tab strip and the navigation history.
+// setPreview opens p in the main area, beside a list that is a tab there
+// (besideList), whose keyboard stays with it.
 func (m *Model) setPreview(p preview) tea.Cmd {
+	if !p.page() {
+		if dst := m.besideList(p.id()); dst != nil {
+			var cmd tea.Cmd
+
+			m.within(dst, func() { cmd = m.putPreview(p) })
+
+			return tea.Batch(cmd, m.syncTabs(), m.fetchScreen(), m.saveEditors())
+		}
+	}
+
+	return m.putPreview(p)
+}
+
+// putPreview opens p in the active group, remembering the editor it replaces
+// in the tab strip and the navigation history.
+func (m *Model) putPreview(p preview) tea.Cmd {
 	var focus tea.Cmd
 	if q := m.holder(p.id()); q != nil { // its tab is in another group: that one opens it
 		focus = m.focusGroup(q)
@@ -451,6 +467,11 @@ func (m *Model) setPreview(p preview) tea.Cmd {
 // pin keeps the active editor's tab, VS Code's Keep Editor: an edit or a
 // double click on the tab or on what opened it.
 func (m *Model) pin() {
+	if p := m.openedBeside(); p != nil {
+		m.within(p, m.pin)
+		return
+	}
+
 	m.pv.transient = false
 	m.saveSpot()
 }
@@ -488,9 +509,9 @@ func (m *Model) saveSpot() {
 }
 
 // groupSpec is the active group's strip as state.json keeps it: the files,
-// each with its cursor and scroll, and the sessions. Diffs and commits depend
-// on git state that moves on, so they are not remembered; nor is a session
-// behind the files.
+// each with its cursor and scroll, the panel's views and the sessions. Diffs
+// and commits depend on git state that moves on, so they are not remembered;
+// nor is a session behind the files.
 func (m *Model) groupSpec() proto.Editors {
 	m.saveSpot()
 
@@ -503,12 +524,18 @@ func (m *Model) groupSpec() proto.Editors {
 	for i, p := range m.editors {
 		before[i] = len(e.Open)
 
-		if p.kind != pvFile && p.kind != pvRev {
+		tool := viewOf(p.kind) != noView
+		if p.kind != pvFile && p.kind != pvRev && !tool {
 			continue
 		}
 
 		if i == m.edIdx {
 			e.Active = len(e.Open)
+		}
+
+		if tool { // without a name, which an older pando takes for an untitled file's
+			e.Open = append(e.Open, proto.Editor{Kind: p.kind})
+			continue
 		}
 
 		e.Open = append(e.Open, proto.Editor{
@@ -594,6 +621,16 @@ func (m *Model) restoreGroup(e proto.Editors) tea.Cmd {
 	active := -1
 
 	for i, o := range e.Open {
+		if v := viewOf(o.Kind); v > viewAgents && m.viewOn(v) {
+			if i == e.Active {
+				active = len(m.editors)
+			}
+
+			m.editors = append(m.editors, viewTabOf(v))
+
+			continue
+		}
+
 		if o.Path != "" && !onHost(o.Path) { // a host's file: its load says whether it is still there
 			if st, err := os.Stat(o.Path); err != nil || st.IsDir() {
 				continue
@@ -992,7 +1029,7 @@ func (m *Model) fileTab(i int) frameTab {
 
 	switch {
 	case e.page():
-		t.icon = pageIcon(e.kind).s()
+		t.icon = pageIcons[e.kind].s()
 	case !e.multi():
 		t.icon = strings.TrimSpace(iconSeg(name, false, false).s)
 	}
@@ -1265,10 +1302,10 @@ func (p *preview) load(m *Model) tea.Cmd {
 		read = p.stamp(m)
 	}
 
-	switch p.kind {
-	case "":
+	switch {
+	case p.kind == "":
 		return nil
-	case pvUsage, pvMachines, pvSettings: // nothing to read: the page is the model's
+	case p.page(): // nothing to read: it is the model's
 		p.ready = true
 		return nil
 	}
@@ -3570,7 +3607,7 @@ func (p *preview) hints(m *Model) string {
 	case p.gaps[p.at().line].n > 0:
 		return fmt.Sprintf("⏎ show %d hidden lines  ] change%s  esc close", p.gaps[p.at().line].n, ifElse(p.fileDiff(), "  z whole file", ""))
 	case p.page():
-		return m.pageOf(p.kind).hints()
+		return m.pageOf(p.kind).hints(m)
 	case m.peekH() > 0: // the References inline have the keys
 		return "⏎ open  o open and stay  esc close"
 	case p.empty(), !p.ready: // nothing yet to move to or act on

@@ -30,7 +30,7 @@ fields, `proto.Editors` the editor groups.
 | `projects`, `worktrees`            | project paths, per project its worktrees' paths, in Sessions order             |
 | `sessions`                         | session specs a restarted daemon respawns                                      |
 | `drafts`                           | per repository, the commit message; `notes:<worktree>`, the notes on its diffs |
-| `editors`                          | per workspace, the groups and their tabs: files, not diffs                     |
+| `editors`                          | per workspace, the groups and their tabs: files and views, not diffs           |
 | `terminals`                        | per workspace, the Terminal panel; no entry: shut                              |
 | `last_workspace`                   | reopened when pando starts outside a repository                                |
 | `spaces_folded`, `spaces_pinned`   | project paths                                                                  |

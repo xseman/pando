@@ -112,16 +112,22 @@ session or a shell, where it is what the app sent (`Screen.CursorStyle`).
 
 ## Panel
 
-A panel has a tab for each tool docked there (`tools`). It shows the views
-Sessions, Files, Changes and Search; Usage and Machines open their page in the
-main area. What is switched off in Settings has no tab.
+A panel has a tab for each view docked there (`tools`): Sessions, Files,
+Changes, Search, Usage and Machines, less what is switched off in Settings.
 
 - **Tabs that do not fit** are in a menu under `»` (`layTools`): the last ones
   go first, the one in front never.
-- **Docking:** every tool starts on the left. A tab dragged to the other side
-  docks there (`moveTool`); `panel_left` and `panel_right` in `state.json` keep
-  the order. A side with no view has no panel, its pages show with the other's
+- **Docking:** every view starts on the left. A tab dragged to the other side
+  docks there (`moveTool`), where no panel is yet over the last `dockEdge` cells
+  (`dockAt`); `panel_left` and `panel_right` in `state.json` keep the order. A
+  side with no view to show has no panel, its tabs are with the other's
   (`docked`). A narrow screen has one panel with every tab.
+- **Out in a tab** (`viewtab.go`): over the main area the same drag makes the
+  view a tab of a group (`viewToTab`). It is in one place at a time: `tabPane`
+  is its group, and `viewRect`, `viewRows`, `shown` and `focused` answer for
+  wherever it is, so the view draws and takes the mouse alike. The panel keeps
+  its tab, which leads to the group (`showView`), and shows the next view
+  (`settle`). Sessions never leaves, so there always is one.
 - **View in front:** `m.side` is that of the panel that has the keyboard, or
   had it last, `otherView` the one across. `front` changes it, never an
   assignment.
@@ -249,11 +255,13 @@ Nothing is saved; a wider screen undoes it.
 | Drag                             | Effect                                 |
 | -------------------------------- | -------------------------------------- |
 | the edges between panel and main | the panel's width, saved on release    |
-| a tool's tab                     | its side and its place there, saved    |
+| a view's tab in a panel          | its side and its place there, saved    |
+| the same over the main area      | a tab there, but Sessions (`dockAt`)   |
 | the edges between two groups     | their ratio, saved                     |
 | the edge over the terminal       | its height, saved on release           |
 | editor or session tab            | its place among the tabs (`stripSlot`) |
 | the same over a group            | split it or move in (`gridDrop`)       |
+| a view's tab over a panel        | back into it (`viewToPanel`)           |
 | Files row, session over a group  | the same (`dragOpen`)                  |
 | Sessions project row             | its place, on release (`projectDrop`)  |
 | Usage profile, a group's heading | the same (`usagePage.dropOn`)          |

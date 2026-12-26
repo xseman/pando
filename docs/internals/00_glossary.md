@@ -29,8 +29,8 @@ The words the code and these docs share. How the parts work is in the
 
 | Term           | Meaning                                                                       |
 | -------------- | ----------------------------------------------------------------------------- |
-| View           | Sessions, Files, Changes or Search, docked in the left or the right panel     |
+| View           | Sessions, Files, Changes, Search, Usage or Machines: in a panel or in a tab   |
 | Editor group   | a set of tabs in the main area: sessions, files, diffs, pages                 |
-| Page           | a tab with no file behind it: Usage, Machines, Settings                       |
+| Page           | a tab with no file behind it: Settings, or a view dragged out of its panel    |
 | Terminal panel | the panel under the groups: a workspace's shells and Problems                 |
-| Module         | a view or page that Settings can switch off: Files, Changes, Usage, Machines  |
+| Module         | a view that Settings can switch off: Files, Changes, Usage, Machines          |

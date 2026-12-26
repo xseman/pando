@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -371,9 +372,7 @@ func (m *Model) dragGhost() (box []string, x, y int, ok bool) {
 	switch d.kind {
 	case dragStrip, dragOpen:
 	case dragTool:
-		if i := slices.IndexFunc(m.tools(m.side), func(t frameTab) bool { return t.id == id }); i >= 0 {
-			d.chip, d.chipOff = ghostLabel(" "+m.tools(m.side)[i].name+" "), 1
-		}
+		d.chip, d.chipOff = ghostLabel(" "+viewTitles[viewOf(id)]+" "), 1
 
 	case dragRow: // a project, by its row's label
 		if d.chip == "" {
@@ -451,13 +450,16 @@ func ghostLabel(label string) string {
 // dragStripTo follows the held tab with a mark where it would land, herdr's
 // drop indicator, and moves it there once it is let go on its strip's row.
 // An editor's tab held over the editor area off its strip goes to a group
-// instead: the one under it, or a new one at the edge it is near.
+// instead: the one under it, or a new one at the edge it is near; a view's
+// goes back to a panel over that.
 func (m *Model) dragStripTo(d *drag, x, y int, release bool) tea.Cmd {
 	d.moved = true
 
-	d.slot, d.drop = -1, nil
+	d.slot, d.drop, d.dst = -1, nil, nil
 
 	b := m.boxOf(m.cur)
+	kind, _, _ := strings.Cut(d.tab, "|") // preview.id starts with it
+	v := viewOf(kind)
 
 	var cmd tea.Cmd
 	if y == d.y0 && !release {
@@ -467,6 +469,10 @@ func (m *Model) dragStripTo(d *drag, x, y int, release bool) tea.Cmd {
 	switch {
 	case y == d.y0 && (d.strip != stripEditor || x >= b.x && x < b.x+b.w):
 		d.slot = m.stripSlot(d.strip, x-d.org)
+	case v != noView && m.partAt(x, y) == onSide:
+		d.side, _ = m.dockAt(v, x)
+		d.drop = &dropTarget{rc: m.dockRoom(d.side), h: m.panelH(), label: "Move to the " + sideNames[d.side]}
+
 	case d.strip == stripEditor:
 		var t dropTarget
 		if d.dst, d.side, t = m.gridDrop(x, y, d.tab); d.dst != nil {
@@ -479,8 +485,12 @@ func (m *Model) dragStripTo(d *drag, x, y int, release bool) tea.Cmd {
 	}
 
 	m.drag = nil
-	if d.drop != nil {
+
+	switch {
+	case d.dst != nil:
 		return m.moveTabTo(d.tab, d.dst, d.side)
+	case d.drop != nil:
+		return m.viewToPanel(v, d.side)
 	}
 
 	order := m.stripOrder(d.strip)

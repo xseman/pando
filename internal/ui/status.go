@@ -318,7 +318,7 @@ func (m *Model) statusRight() []statusItem {
 	}
 
 	if chip, agent := m.usageChip(); chip != nil {
-		out = append(out, statusItem{segs: chip, tip: usageTip, run: (*Model).toggleUsage})
+		out = append(out, statusItem{segs: chip, tip: usageTip, run: func(m *Model) tea.Cmd { return m.toggleView(viewUsage) }})
 
 		if to, ok := m.offerChip(agent); ok {
 			out = append(out, statusItem{
@@ -364,7 +364,7 @@ func (m *Model) hints() string {
 
 	switch {
 	case m.focus == onSide:
-		return m.sideHints()
+		return m.viewHints(m.side)
 	case m.focus == onPanel && m.ptab == ptProblems:
 		return "⏎ open  o open and stay  ^⇧↑ maximize  esc back"
 	case m.focus == onPanel:
@@ -380,19 +380,20 @@ func (m *Model) hints() string {
 	return "n new session  ^p anything  ? keys"
 }
 
-// sideHints are hints with the keyboard in the panel on the left.
-func (m *Model) sideHints() string {
-	back := ifElse(m.filters[m.side].on, "esc clear", "esc back")
+// viewHints are hints with the keyboard in view v.
+func (m *Model) viewHints(v view) string {
+	leave := ifElse(m.focus == onSide, "esc back", "esc close")
+	back := ifElse(m.filters[v].on, "esc clear", leave)
 
-	switch v := m.side; {
+	switch {
 	case m.filters[v].editing:
 		return "⏎ to the list  esc clear"
 	case v == viewGit && m.scm.root() == "": // no repository
-		return "esc back"
+		return leave
 	case v == viewGit && m.scm.input.Focused():
 		return "⏎ commit  ⇧⏎ new line  ↑ last message  esc to the list"
 	case v == viewSearch && m.sr.editing():
-		return "⏎ search  ↓ results  alt+c case  alt+w word  alt+r regex  ^i files  esc back"
+		return "⏎ search  ↓ results  alt+c case  alt+w word  alt+r regex  ^i files  " + leave
 	case v == viewSearch:
 		return "⏎ open  ↑ query  alt+c case  alt+w word  alt+r regex  " + back
 	case v == viewGit && m.scm.count() == 0:
@@ -401,6 +402,10 @@ func (m *Model) sideHints() string {
 		return m.scm.rowHints() + "  c message  C commit  H history  / filter  " + back
 	case v == viewFiles:
 		return "⏎ open  n new file  R rename  / filter  " + back
+	case v == viewUsage:
+		return "⏎ use for new sessions  alt+↑↓ move  a switch automatically  r refresh  " + back
+	case v == viewMachines:
+		return "⏎ open  ←→ machine  n new session  a add machine  m more  " + back
 	}
 
 	return "⏎ open  n new session  w new worktree  a add project  / filter  " + back

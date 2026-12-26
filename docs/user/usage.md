@@ -1,10 +1,11 @@
 # Usage and limits
 
-The Usage tab, or a click on the limits in the bottom row, opens a page with
-the plan limits of every sign-in. It needs `usage` on and `claude`, `codex`,
+The Usage tab of the side panel, or a click on the limits in the bottom row,
+shows the plan limits of every sign-in; drag the tab into the editor area for
+[more room](screen.md#panels). It needs `usage` on and `claude`, `codex`,
 `agy`, `copilot` or `grok` installed.
 
-![the Usage page with claude's two profiles and codex, then the profile picker with each one's room](../demo/usage.gif)
+![Usage with claude's two profiles and codex, then the profile picker with each one's room](../demo/usage.gif)
 
 - **A line per limit window**, such as claude's `5h` and `7d`: how much is used
   and when it resets, yellow from 75% and red from 90%.

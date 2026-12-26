@@ -1328,8 +1328,8 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "enter", "space", "o": // ⏎ goes into the file, the others show it and stay here
 		cmd := s.open(m, rows)
-		if k.String() == "enter" && r != nil && r.line >= 0 && m.showsPreview() {
-			m.focus = onMain
+		if k.String() == "enter" && r != nil && r.line >= 0 {
+			return m.enterPreview(cmd)
 		}
 
 		return cmd

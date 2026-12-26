@@ -275,7 +275,7 @@ func (c *config) encode() []byte {
 	kv("Put an agent's session to sleep once it has been idle and unused - nobody typed into it,\n"+
 		"looked at it or saw it change - for this many minutes: its process, and a claude's background\n"+
 		"job, stop to free their memory; opening it brings the agent back. 0: never.", "sleep_after", s.Sleep)
-	kv("Ask each agent's service for its plan limits, shown on the Usage page and in the status\n"+
+	kv("Ask each agent's service for its plan limits, shown in Usage and in the status\n"+
 		"bar: claude's with the sign-in each profile's Claude Code keeps, codex's through its own\n"+
 		"app-server. Nothing is asked while it is off.", "usage", s.Usage)
 	kv("The profile new sessions of an agent start with has used profile_switch_at percent of a\n"+

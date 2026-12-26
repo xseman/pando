@@ -47,7 +47,7 @@ func TestDragToolAcross(t *testing.T) {
 	m.showView(viewAgents)
 	m.setWidth(sideW)
 
-	dragTo(t, m, "git", m.w-5, 10)
+	dragTo(t, m, "git", m.w-2, 10)
 
 	if m.side != viewGit || m.otherView() != viewAgents || m.sideOf(viewGit) != 1 || !m.focused(viewGit) || !m.shown(viewAgents) {
 		t.Fatalf("Changes on the right: front %d, across %d, right %v", m.side, m.otherView(), m.st.Right)
@@ -91,13 +91,13 @@ func TestDragToolAcross(t *testing.T) {
 		t.Fatalf("back on the left: across %d, right %v", m.otherView(), m.st.Right)
 	}
 
-	if left := strings.Join(m.docked()[0], " "); left != "agents files search git usage machines" {
+	if left := strings.Join(m.docked()[0], " "); left != "agents files search usage machines git" {
 		t.Fatalf("Changes let go over the list goes to %q", left)
 	}
 }
 
 // TestDragToolOrder: a tab let go between two others goes there, let go where
-// it was it stays, and a click on a page's opens it.
+// it was it stays.
 func TestDragToolOrder(t *testing.T) {
 	m := usageModel(t)
 	m.setWidth(70)
@@ -114,19 +114,7 @@ func TestDragToolOrder(t *testing.T) {
 	dragTo(t, m, "machines", toolX(t, m, m.side, "files"), tabsAt)
 
 	if order() != "agents machines files git search usage" || m.showsPreview() {
-		t.Fatalf("Machines before Files: %s, a page open %v", order(), m.showsPreview())
-	}
-
-	dragTo(t, m, "machines", m.w-3, 10)
-
-	if len(m.st.Right) > 0 {
-		t.Fatalf("a page alone on the right: %v", m.st.Right)
-	}
-
-	click(m, toolX(t, m, m.side, "machines")+1, tabsAt, tea.MouseLeft)
-
-	if !m.showsPage(pvMachines) {
-		t.Fatal("a click on Machines opens no page")
+		t.Fatalf("Machines before Files: %s, a tab open %v", order(), m.showsPreview())
 	}
 }
 
@@ -178,7 +166,7 @@ func TestDockSurvives(t *testing.T) {
 	}
 }
 
-// TestDockAllRight: with every view on the right the pages go with them, the
+// TestDockAllRight: with every view on the right the
 // main area starts at the left edge, and one dragged back opens a panel there.
 func TestDockAllRight(t *testing.T) {
 	m := testModelSized(t, 140, 30)

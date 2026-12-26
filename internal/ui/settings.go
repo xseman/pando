@@ -123,8 +123,8 @@ func newSettings() []setting {
 
 		checkbox("Modules", "Side panels", "Files", "files", func(m *Model) bool { return m.st.Settings.Files }),
 		checkbox("Modules", "Side panels", "Changes", "changes", func(m *Model) bool { return m.st.Settings.Changes }),
-		checkbox("Modules", "Pages", "Usage", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
-		checkbox("Modules", "Pages", "Machines", "machines", func(m *Model) bool { return m.st.Settings.Machines }),
+		checkbox("Modules", "Side panels", "Usage", "usage", func(m *Model) bool { return m.st.Settings.Usage }),
+		checkbox("Modules", "Side panels", "Machines", "machines", func(m *Model) bool { return m.st.Settings.Machines }),
 	}
 }
 
@@ -239,7 +239,7 @@ func (m *Model) openSettings() tea.Cmd {
 		m.set.q.Prompt, m.set.q.Placeholder = "", "Search"
 	}
 
-	return m.openPage(settingsTab.kind, settingsTab.name)
+	return m.openPage(settingsTab)
 }
 
 // toggleSettings opens the Settings page, or closes the one shown.
@@ -580,7 +580,7 @@ func (sp *settingsPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return nil
 	}
 
-	if _, onRow := sp.press(m, msg, x, y); onRow {
+	if _, onRow := sp.press(msg, x, y); onRow {
 		sp.q.Blur() // the keyboard goes where the click does
 		return sp.act(m, sp.rows(m, w))
 	}
@@ -591,7 +591,7 @@ func (sp *settingsPage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 func (sp *settingsPage) title(*Model) string { return "" }
 
 // hints are the page's keys, the search's while it has the keyboard.
-func (sp *settingsPage) hints() string {
+func (sp *settingsPage) hints(*Model) string {
 	if sp.q.Focused() {
 		return "↑↓ move  ⏎ set  tab settings  esc clear"
 	}

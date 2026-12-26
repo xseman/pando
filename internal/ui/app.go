@@ -36,14 +36,19 @@ const (
 	viewFiles
 	viewGit
 	viewSearch
+	viewUsage
+	viewMachines
 )
 
+// noView is the view of a panel that is not there.
+const noView view = -1
+
 var (
-	viewTitles = []string{"Sessions", "Files", "Changes", "Search"}
-	viewKeys   = []string{"agents", "files", "git", "search"} // the ids their lists' scrollbars go by
+	viewTitles = []string{"Sessions", "Files", "Changes", "Search", "Usage", "Machines"}
+	viewKeys   = []string{"agents", "files", "git", "search", "usage", "machines"} // the ids of their tabs and their lists' scrollbars
 	// showKeys show each view from anywhere; one with none shows from its tab
 	// or the palette.
-	showKeys = []string{"", "alt+e", "alt+g", "^⇧f"}
+	showKeys = []string{"", "alt+e", "alt+g", "^⇧f", "", ""}
 )
 
 // The parts of the screen the keyboard can be in: the panel on the left, the
@@ -81,9 +86,10 @@ type drag struct {
 	scrolls bool   // dragStrip: held on an arrow, the strip scrolls on with the next stripTickMsg
 	x0      int    // dragStrip: where it was picked up; dragRow: the row's column pressed; dragMsgSel: the message text's screen origin, with y0
 	before  string // dragTool: the tab it would go before, "" for the end
+	front   view   // dragTool: what its panel had in front, which comes back once the tab is out
 	drop    *dropTarget
 	split   *pane // dragGrid: the split whose divider moves
-	dst     *pane // dragStrip, dragOpen: the group the tab would go to, or beside on side
+	dst     *pane // dragStrip, dragOpen, dragTool: the group the tab would go to, or beside on side
 	side    int
 	y0, h0  int
 	moved   bool
@@ -186,11 +192,11 @@ type Model struct {
 	maxed     bool      // the active group fills the editor area, the others waiting
 	bigImage  imageSpot // the image file a click gave the editor area, the other groups waiting; zero for none
 
-	filters   [viewSearch + 1]filter // per view
+	filters   [viewMachines + 1]filter // per view
 	us        usagePage
 	mp        machinesPage
 	set       settingsPage
-	pageBacks map[string]pageBack   // by page, what each opened over
+	pageBack  pageBack              // what Settings opened over
 	usage     proto.Usage           // the agents' limits as the daemon last asked
 	hosts     []proto.Host          // the hosts the daemon follows, as host.list last said
 	found     []proto.HostCandidate // the machines that can be added, as host.find last said
@@ -537,6 +543,7 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 	m.look()
 	tabW = m.tabWidth()
 	m.ag.l.sel = -1
+	m.us.v, m.mp.v = viewUsage, viewMachines
 	m.scm.init()
 	m.sr.init()
 	m.switchWorkspace(ws) // attaches the Terminal panel too; Init starts a shell when it found none
@@ -896,8 +903,13 @@ func (m *Model) layout() (side, main rect) {
 }
 
 // viewRect is the columns inside the frame of the panel view v is docked in,
-// none while it is not on screen.
+// none while it is not on screen, or of the group it is a tab in.
 func (m *Model) viewRect(v view) rect {
+	if p := m.tabPane(v); p != nil {
+		in := m.boxOf(p).main()
+		return rect{in.x, in.w}
+	}
+
 	f := m.panels()
 
 	r := f.side
@@ -945,13 +957,35 @@ func (m *Model) saveWidth() tea.Cmd {
 	return tea.Batch(do("state.set", map[string]any{"panel_width": m.st.Width, "panel_width_right": m.st.WidthR}), m.fetchScreen())
 }
 
-// shown reports whether v is the view a panel shows.
+// shown reports whether v is the view a panel shows, or a tab in front of its
+// group.
 func (m *Model) shown(v view) bool {
+	if p := m.tabPane(v); p == m.cur {
+		return m.showsPage(viewKeys[v])
+	} else if p != nil {
+		return m.tiled() && p.g.pv.kind == viewKeys[v] && (p.g.sess == "" || p.g.preview)
+	}
+
 	return (v == m.side || v == m.otherView()) && m.viewRect(v).w > 0
 }
 
 // focused reports the keyboard in view v.
-func (m *Model) focused(v view) bool { return m.focus == onSide && m.side == v && m.sideRect().w > 0 }
+func (m *Model) focused(v view) bool {
+	return m.keyView() == v && (m.focus == onMain || m.sideRect().w > 0)
+}
+
+// keyView is the view with the keyboard, in its panel or its tab, noView for
+// anything else.
+func (m *Model) keyView() view {
+	switch {
+	case m.focus == onSide:
+		return m.side
+	case m.focus == onMain && m.showsPreview():
+		return viewOf(m.pv.kind)
+	}
+
+	return noView
+}
 
 // panelH is the panels' rows: the line under them all and the status bar are
 // below.
@@ -1006,14 +1040,31 @@ func (m *Model) termRows() int {
 	return max(min(cmp.Or(m.st.TermH, termH), m.panelH()-minGroupH), minGroupH)
 }
 
-// bodyTop is the first list row of view v, below the panel's tabs, the filter
-// and the blank under it, and in Files the row that heads the tree.
+// viewRows are the first row of view v, below its panel's tabs or its group's,
+// and the one past its last.
+func (m *Model) viewRows(v view) (top, end int) {
+	if p := m.tabPane(v); p != nil {
+		in := m.boxOf(p).main()
+		return in.y, in.y + in.h
+	}
+
+	return frameTop, m.panelH()
+}
+
+// bodyTop is the first list row of view v, below the filter and the blank
+// under it, and in Files the row that heads the tree.
 func (m *Model) bodyTop(v view) int {
-	return frameTop + 2*b2i(m.filters[v].on) + b2i(v == viewFiles)
+	top, _ := m.viewRows(v)
+
+	return top + 2*b2i(m.filters[v].on) + b2i(v == viewFiles)
 }
 
 // bodyH is view v's list height.
-func (m *Model) bodyH(v view) int { return max(m.panelH()-m.bodyTop(v), 1) }
+func (m *Model) bodyH(v view) int {
+	_, end := m.viewRows(v)
+
+	return max(end-m.bodyTop(v), 1)
+}
 
 // query is view v's active Ctrl+F filter text.
 func (m *Model) query(v view) string {
@@ -1144,12 +1195,31 @@ func (m *Model) cycleFocus() tea.Cmd {
 	return m.focusSidebar()
 }
 
-// showView shows view v with the keyboard in it.
+// showView shows view v with the keyboard in it, in its panel or, once it is
+// out, its tab.
 func (m *Model) showView(v view) tea.Cmd {
-	m.front(v)
 	m.visit = nil
 
-	return m.focusSidebar()
+	if p := m.tabPane(v); p != nil {
+		return tea.Batch(m.focusGroup(p), m.showEditor(m.tabNow(-1, viewTabID(v))), refreshView(v), m.fetchScreen())
+	}
+
+	m.front(v)
+
+	return tea.Batch(m.focusSidebar(), refreshView(v))
+}
+
+// refreshView asks for what view v shows that no tick brings.
+func refreshView(v view) tea.Cmd {
+	if v == viewUsage {
+		return refreshUsage()
+	}
+
+	if v == viewMachines {
+		return loadFound()
+	}
+
+	return nil
 }
 
 // visit is the panel as alt+e or alt+g found it, and the part of the screen
@@ -1162,9 +1232,9 @@ type visit struct {
 }
 
 // toggleView is alt+e and alt+g: view v with the keyboard in it, and from
-// there the way back.
+// there the way back; a tab stays where it was put.
 func (m *Model) toggleView(v view) tea.Cmd {
-	if m.focused(v) {
+	if m.focused(v) && m.focus == onSide {
 		return m.back()
 	}
 
@@ -1175,6 +1245,10 @@ func (m *Model) toggleView(v view) tea.Cmd {
 // keyboard as they were: with a file open from an earlier visit, the panel as
 // that one found it.
 func (m *Model) visitView(v view) tea.Cmd {
+	if m.tabPane(v) != nil {
+		return m.showView(v)
+	}
+
 	from := &visit{side: m.side, other: m.other, hidden: m.hidden, focus: m.focus}
 	if m.visit != nil {
 		from.side, from.other, from.hidden = m.visit.side, m.visit.other, m.visit.hidden
@@ -1193,8 +1267,12 @@ func (m *Model) visitView(v view) tea.Cmd {
 func (m *Model) openSearch() tea.Cmd { return tea.Batch(m.visitView(viewSearch), m.sr.focus()) }
 
 // back is esc in a list: the keyboard goes to where it was before alt+e,
-// alt+g or ⌃⇧f, else to the main area.
+// alt+g or ⌃⇧f, else to the main area. A view's tab closes, as a file's.
 func (m *Model) back() tea.Cmd {
+	if m.focus == onMain && m.keyView() != noView {
+		return m.leaveEditor(m.edIdx)
+	}
+
 	m.focus = onMain
 	if m.visit != nil {
 		m.focus = m.visit.focus
@@ -1616,6 +1694,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	_, cmd := m.update(msg)
 	cmd = tea.Batch(cmd, m.prune())
+	m.settle()
 
 	if m.modal != nil && m.drag != nil { // the box has the pointer now, the button's release too
 		cmd = tea.Batch(cmd, m.endDrag())
@@ -2323,9 +2402,6 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 	case m.focus == onMain && m.searchesSettings():
 		cmd = m.set.find(msg)
-	case m.focus == onMain && m.showsPreview(): // a find left open under a session takes nothing
-		cmd = m.pv.paste(m, msg)
-
 	case m.focused(viewGit) && m.scm.input.Focused(): // the box keeps its caret while the keyboard is elsewhere
 		m.scm.input, cmd = m.scm.input.Update(msg)
 		m.scm.fit(m)
@@ -2345,23 +2421,26 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 		m.tv.scroll, m.tv.sized = 0, termSize{}
 		cmd = m.pasteTo(m.tv.id, raw)
 
-	case m.focus != onMain:
-		v, ok := m.side, m.focus == onSide
+	case m.keyView() != noView:
+		v := m.keyView()
 		dropped := droppedPaths(msg.Content)
 
 		switch {
-		case ok && m.filters[v].editing:
+		case m.filters[v].editing:
 			cmd = m.filters[v].input.Update(msg)
 			m.refilter(v)
 
-		case ok && v == viewFiles && dropped != nil: // a terminal drops files as their paths
+		case v == viewFiles && dropped != nil: // a terminal drops files as their paths
 			cmd = m.ex.drop(m, dropped)
 
-		case ok && v == viewFiles: // a terminal that turns ^v into a paste
+		case v == viewFiles: // a terminal that turns ^v into a paste
 			if a := m.ex.action("ctrl+v"); a != nil {
 				cmd = a(m)
 			}
 		}
+
+	case m.focus == onMain && m.showsPreview(): // a find left open under a session takes nothing
+		cmd = m.pv.paste(m, msg)
 	}
 
 	return cmd
@@ -2701,16 +2780,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	v := m.side
-	if m.filters[v].editing {
-		return m.filterKey(v, k)
-	}
-
-	if v == viewGit && m.scm.input.Focused() {
-		return m.scm.inputKey(m, k)
-	}
-
-	if v == viewSearch && m.sr.editing() {
-		return m.sr.inputKey(m, k)
+	if cmd, taken := m.boxKey(v, k); taken {
+		return cmd
 	}
 
 	switch s {
@@ -2720,13 +2791,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		if v != viewFiles { // Files' Copy, as VS Code's; q and esc still quit
 			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
 		}
-
-	case "ctrl+f", "/":
-		if v == viewSearch {
-			return m.sr.focus()
-		}
-
-		return m.startFilter(v)
 
 	case ",":
 		return m.openSettings()
@@ -2751,25 +2815,46 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 
 	case "esc":
-		if m.filters[v].on {
-			m.clearFilter(v)
-			return nil
-		}
-
-		if v == viewFiles && len(m.ex.marked) > 0 {
-			m.ex.marked = nil
-			return nil
-		}
-
-		if m.up != nil { // a drop on its way to a host; a terminal's esc goes to it
-			m.up.stop()
-			return nil
-		}
-
-		return m.back()
+		return m.leaveView(v)
 	}
 
 	return m.viewKey(v, k)
+}
+
+// boxKey is a key in view v for the text box with the keyboard, or one that
+// opens its filter; false for any other.
+func (m *Model) boxKey(v view, k tea.KeyPressMsg) (cmd tea.Cmd, taken bool) {
+	switch s := k.String(); {
+	case m.filters[v].editing:
+		return m.filterKey(v, k), true
+	case v == viewGit && m.scm.input.Focused():
+		return m.scm.inputKey(m, k), true
+	case v == viewSearch && m.sr.editing():
+		return m.sr.inputKey(m, k), true
+	case s != "ctrl+f" && s != "/" || v == viewUsage || v == viewMachines: // short enough to do without
+		return nil, false
+	case v == viewSearch:
+		return m.sr.focus(), true
+	}
+
+	return m.startFilter(v), true
+}
+
+// leaveView is esc in view v: its filter goes first, then what is marked in
+// Files, then a drop on its way to a host, else the keyboard goes back.
+func (m *Model) leaveView(v view) tea.Cmd {
+	switch {
+	case m.filters[v].on:
+		m.clearFilter(v)
+	case v == viewFiles && len(m.ex.marked) > 0:
+		m.ex.marked = nil
+	case m.up != nil: // a terminal's esc goes to it
+		m.up.stop()
+	default:
+		return m.back()
+	}
+
+	return nil
 }
 
 func (m *Model) viewKey(v view, k tea.KeyPressMsg) tea.Cmd {
@@ -2780,6 +2865,10 @@ func (m *Model) viewKey(v view, k tea.KeyPressMsg) tea.Cmd {
 		return m.scm.key(m, k)
 	case viewSearch:
 		return m.sr.key(m, k)
+	case viewUsage:
+		return m.us.key(m, k)
+	case viewMachines:
+		return m.mp.key(m, k)
 	default:
 		return m.ag.key(m, k)
 	}
@@ -2965,6 +3054,20 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	return m.groupMouse(msg, click)
 }
 
+// keyAt reports cell x, y in the panel or the group with the keyboard.
+func (m *Model) keyAt(x, y int) bool {
+	switch {
+	case m.partAt(x, y) != m.focus:
+		return false
+	case m.focus == onSide:
+		return m.frontAt(x) == m.side
+	case m.focus == onMain && m.tiled():
+		return m.paneAt(x, y) == m.cur
+	}
+
+	return true
+}
+
 // partAt is the part of the screen cell x, y is in, as focus names them.
 func (m *Model) partAt(x, y int) int {
 	switch f := m.panels(); {
@@ -3129,7 +3232,18 @@ func (m *Model) sideMouse(v view, msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	if f := &m.filters[v]; f.on && y < frameTop+2 { // the filter and the blank under it
+	return m.bodyMouse(v, msg)
+}
+
+// bodyMouse is the mouse over view v inside its frame, in a panel or a tab:
+// the filter, then the list.
+func (m *Model) bodyMouse(v view, msg tea.MouseMsg) tea.Cmd {
+	mo, rc := msg.Mouse(), m.viewRect(v)
+	_, click := msg.(tea.MouseClickMsg)
+	top, _ := m.viewRows(v)
+	x, y := mo.X-rc.x, mo.Y
+
+	if f := &m.filters[v]; f.on && y < top+2 { // the filter and the blank under it
 		if !click {
 			return nil
 		}
@@ -3176,6 +3290,10 @@ func (m *Model) viewMouse(v view, msg tea.MouseMsg, x, y int) tea.Cmd {
 		return m.scm.mouse(m, msg, x, y)
 	case viewSearch:
 		return m.sr.mouse(m, msg, x, y)
+	case viewUsage:
+		return m.us.mouse(m, msg, x, y)
+	case viewMachines:
+		return m.mp.mouse(m, msg, x, y)
 	default:
 		return m.ag.mouse(m, msg, x, y)
 	}
@@ -3410,7 +3528,7 @@ func (m *Model) View() tea.View {
 	}
 
 	if m.modal == nil { // under a modal the frame kept has none
-		cx, cy, caret = m.takeCaret(lines, func(x, y int) bool { return m.partAt(x, y) == m.focus && (m.focus != onSide || m.frontAt(x) == m.side) })
+		cx, cy, caret = m.takeCaret(lines, m.keyAt)
 	}
 
 	switch {
@@ -3566,26 +3684,34 @@ func (m *Model) sashStyle(s sash) (style, bool) {
 	return fg(pal.sashHover), m.modal == nil && s == m.sashAt && time.Since(m.sashSince) >= sashDelay
 }
 
-// sidebar is the panel in at with view v in front: its tabs, then the view.
-func (m *Model) sidebar(v view, at rect) []string {
-	in, h := max(at.w-2, 1), m.bodyH(v)
+// viewLines draws view v w cells wide, its filter over it.
+func (m *Model) viewLines(v view, w int) []string {
+	h := m.bodyH(v)
 
 	var rows []string
 	if flt := &m.filters[v]; flt.on {
-		rows = append(rows, field(&flt.input, in, filterLead, lookDark), blank(in))
+		rows = append(rows, field(&flt.input, w, filterLead, lookDark), blank(w))
 	}
 
 	switch v {
 	case viewFiles:
-		rows = append(append(rows, m.rootRow(in)), m.ex.lines(m, in, h)...)
+		return append(append(rows, m.rootRow(w)), m.ex.lines(m, w, h)...)
 	case viewGit:
-		rows = append(rows, m.scm.lines(m, in, h)...)
+		return append(rows, m.scm.lines(m, w, h)...)
 	case viewSearch:
-		rows = append(rows, m.sr.lines(m, in, h)...)
+		return append(rows, m.sr.lines(m, w, h)...)
+	case viewUsage:
+		return append(rows, m.us.body(m, w, h)...)
+	case viewMachines:
+		return append(rows, m.mp.body(m, w, h)...)
 	default:
-		rows = append(rows, m.ag.lines(m, in, h)...)
+		return append(rows, m.ag.lines(m, w, h)...)
 	}
+}
 
+// sidebar is the panel in at with view v in front: its tabs, then the view.
+func (m *Model) sidebar(v view, at rect) []string {
+	rows := m.viewLines(v, max(at.w-2, 1))
 	b := panelBar{lit: m.focus == onSide && v == m.side}
 	tabs, _ := m.layTools(v)
 
@@ -3883,12 +4009,14 @@ func welcome(keys [][2]string, w, h int) []string {
 	return out
 }
 
-// hotkeys are the keys ? lists for each view of the panel.
+// hotkeys are the keys ? lists for each view.
 var hotkeys = map[view][][2]string{
-	viewFiles:  {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new file, folder"}, {"R", "rename"}, {"D", "delete"}, {"^x ^c ^v", "cut, copy, paste"}, {"s", "stage"}, {"e", "$EDITOR"}, {".", "dotfiles"}, {"/", "filter"}, {"m", "menu"}},
-	viewGit:    {{"↑↓", "move"}, {"⏎", "stage, unstage"}, {"o", "diff"}, {"v", "all changes"}, {"O", "open file"}, {"a u", "stage, unstage all"}, {"U", "stage untracked"}, {"c", "message"}, {"C", "commit"}, {"d", "discard"}, {"S", "push and pull"}, {"B", "branches"}, {"H", "history"}, {"/", "filter"}, {"m", "menu"}},
-	viewSearch: {{"/", "query"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^i", "files to include"}, {"t", "tree"}, {"^r", "search again"}, {"x", "clear"}, {"C", "collapse"}},
-	viewAgents: {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n", "new session"}, {"w", "new worktree"}, {"a", "add project"}, {"R", "rename"}, {"f", "flag"}, {"z", "sleep"}, {"x", "kill, delete"}, {"p", "pin project"}, {"alt+↑↓", "move project"}, {"/", "filter"}, {"m", "menu"}},
+	viewFiles:    {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n N", "new file, folder"}, {"R", "rename"}, {"D", "delete"}, {"^x ^c ^v", "cut, copy, paste"}, {"s", "stage"}, {"e", "$EDITOR"}, {".", "dotfiles"}, {"/", "filter"}, {"m", "menu"}},
+	viewGit:      {{"↑↓", "move"}, {"⏎", "stage, unstage"}, {"o", "diff"}, {"v", "all changes"}, {"O", "open file"}, {"a u", "stage, unstage all"}, {"U", "stage untracked"}, {"c", "message"}, {"C", "commit"}, {"d", "discard"}, {"S", "push and pull"}, {"B", "branches"}, {"H", "history"}, {"/", "filter"}, {"m", "menu"}},
+	viewSearch:   {{"/", "query"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^i", "files to include"}, {"t", "tree"}, {"^r", "search again"}, {"x", "clear"}, {"C", "collapse"}},
+	viewAgents:   {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n", "new session"}, {"w", "new worktree"}, {"a", "add project"}, {"R", "rename"}, {"f", "flag"}, {"z", "sleep"}, {"x", "kill, delete"}, {"p", "pin project"}, {"alt+↑↓", "move project"}, {"/", "filter"}, {"m", "menu"}},
+	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"alt+↑↓", "move profile"}, {"alt+⇧↑↓", "move agent"}, {"a", "switch automatically"}, {"r", "refresh"}},
+	viewMachines: {{"↑↓", "move"}, {"←→", "machine"}, {"⏎", "open"}, {"n", "new session"}, {"a", "add machine"}, {"u", "update pando"}, {"r", "reconnect"}, {"x", "remove"}, {"m", "menu"}},
 }
 
 var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t", "sessions"}, {"alt+a", "next waiting"}, {"alt+s", "new session"}, {"alt+n", "new tab"}, {"^p", "anything"}, {"^⇧p", "actions"}, {"^⇧f", "search"}, {"^f", "find"}, {"^`", "terminal"}, {"^]", "next panel"}, {"^0 ^1", "panel, editor"}, {"^tab", "next tab"}, {"^⇧pgup ^⇧pgdn", "move tab"}, {"^⇧t", "reopen file"}, {"^⇧m", "problems"}, {"alt+, alt+.", "back, forward"}, {"^b", "hide panel"}, {"< >", "panel width"}, {"^,", "settings"}, {"esc", "back"}, {"q", "quit"}}
@@ -3990,12 +4118,12 @@ func (m *Model) viewItems() []item {
 		{label: "Quit", hint: "q", run: func(m *Model) tea.Cmd { return m.confirmQuit() }},
 	}...)
 
-	if m.pageOn(pvMachines) {
+	if m.viewOn(viewMachines) {
 		items = append(items, item{label: "Open Machines", run: func(m *Model) tea.Cmd { return m.openMachines("") }})
 	}
 
 	if m.hasUsage() {
-		items = append(items, item{label: "Open Usage", run: (*Model).openUsage})
+		items = append(items, item{label: "Open Usage", run: func(m *Model) tea.Cmd { return m.visitView(viewUsage) }})
 	}
 
 	if m.pv.kind != "" || m.sess != "" {
@@ -4243,14 +4371,11 @@ func (m *Model) runCommand(id string) tea.Cmd {
 // typing reports a text box with the keyboard, where keys are text, not
 // commands. One left by a key keeps its caret for when the keyboard is back.
 func (m *Model) typing() bool {
-	switch m.focus {
-	case onSide:
-		return m.side == viewGit && m.scm.input.Focused() || m.side == viewSearch && m.sr.editing() || m.filters[m.side].editing
-	case onMain:
-		return m.showsPreview() && m.pv.find.editing || m.searchesSettings()
+	if v := m.keyView(); v != noView {
+		return v == viewGit && m.scm.input.Focused() || v == viewSearch && m.sr.editing() || m.filters[v].editing
 	}
 
-	return false
+	return m.focus == onMain && (m.showsPreview() && m.pv.find.editing || m.searchesSettings())
 }
 
 // CommandIDs lists every command with the name config.toml binds keys to.

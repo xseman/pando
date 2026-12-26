@@ -62,7 +62,7 @@ func TestUsagePage(t *testing.T) {
 	m := usageModel(t)
 	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "grok", Name: "default", Note: "signed out"})
 	m.usage.Accounts[0].Checked = time.Now().Add(-90 * time.Second)
-	m.openUsage()
+	m.viewToTab(viewUsage, m.cur, sideInto)
 
 	out := checkWidths(t, m)
 	lines := strings.Split(out, "\n")
@@ -141,11 +141,12 @@ func clickBody(m *Model, y int) {
 
 // TestUsageWidths holds the page in any editor: the meters grow with it up to
 // usMeter cells, and in a narrow one the mark of new sessions gives up its
-// words before the meters go under usMeterWide.
+// words before the meters go under usMeterWide, then the names go over the
+// limits, whole.
 func TestUsageWidths(t *testing.T) {
 	m := usageModel(t)
 
-	for w, want := range map[int]int{200: usMeter, 108: usMeter, 80: usMeterWide, 60: 13, 44: usMeterMin} {
+	for w, want := range map[int]int{200: usMeter, 108: usMeter, 80: usMeterWide, 60: 13, 44: 14, sideW: 10} {
 		rows, cw := m.us.rows(m, w)
 
 		lines := make([]string, len(rows))
@@ -159,7 +160,8 @@ func TestUsageWidths(t *testing.T) {
 		}
 
 		text := strings.Join(lines, "\n")
-		meter := strings.Count(lines[1], "━") + strings.Count(lines[1], "─") + strings.Count(lines[1], "╾")
+		line := lines[ifElse(w < 60, 2, 1)] // under its account's name in the narrowest
+		meter := strings.Count(line, "━") + strings.Count(line, "─") + strings.Count(line, "╾")
 
 		if cw > w || meter < want || strings.Contains(text, "● new sessions") != (w >= 80) {
 			t.Fatalf("in %d cells the page takes %d, its meter %d:\n%s", w, cw, meter, text)
@@ -169,9 +171,8 @@ func TestUsageWidths(t *testing.T) {
 	m.us.rows(m, 24) // no room for a meter, and a model's tick to put on it
 }
 
-// TestUsageOpens holds how the page opens and closes: the limits in the
-// status bar open it, a second click or esc closes it, and the tab, the
-// session and the keyboard are back where they were.
+// TestUsageOpens: the limits in the status bar show Usage in the panel over
+// the session, and a second click or esc puts the panel and the keyboard back.
 func TestUsageOpens(t *testing.T) {
 	m := usageModel(t)
 	m.showView(viewAgents)
@@ -183,8 +184,8 @@ func TestUsageOpens(t *testing.T) {
 	} {
 		clickStatus(m, "week 96%")
 
-		if !m.showsPage(pvUsage) || m.focus != onMain {
-			t.Fatalf("a click on the limits shows %q, focus %d", m.pv.kind, m.focus)
+		if !m.focused(viewUsage) || !m.showsSession() {
+			t.Fatalf("a click on the limits shows view %d, focus %d", m.side, m.focus)
 		}
 
 		leave()
@@ -510,7 +511,7 @@ func segsText(ss []seg) string {
 // TestUsageTickTip is the mouse on a line with a model's ┃: whose limit it is.
 func TestUsageTickTip(t *testing.T) {
 	m := usageModel(t)
-	m.openUsage()
+	m.viewToTab(viewUsage, m.cur, sideInto)
 
 	m.Update(tea.MouseMotionMsg{X: m.mainX() + 10, Y: bodyY(t, m, " 96% ")})
 	m.View()
@@ -842,7 +843,7 @@ func TestUsageLines(t *testing.T) {
 	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "agy", Name: "default", Plan: "Starter", Limits: []proto.Limit{
 		{Window: "5h", Pool: "Gemini", Percent: 12}, {Window: "7d", Pool: "Gemini", Percent: 31}, {Window: "5h", Pool: "Claude and GPT", Percent: 82},
 	}})
-	m.openUsage()
+	m.viewToTab(viewUsage, m.cur, sideInto)
 
 	out := checkWidths(t, m)
 	lines := strings.Split(out, "\n")
@@ -862,7 +863,7 @@ func TestUsageLines(t *testing.T) {
 func TestUsageMoves(t *testing.T) {
 	m := usageModel(t)
 	m.usage.Accounts[2].Limits[0].Resets = time.Now().Add(time.Minute)
-	m.openUsage()
+	m.viewToTab(viewUsage, m.cur, sideInto)
 	checkWidths(t, m)
 
 	order := func(what, want string) {
@@ -935,7 +936,7 @@ func TestUsageMoves(t *testing.T) {
 // rides the pointer, and the line where it would land turns the accent.
 func TestUsageDragMark(t *testing.T) {
 	m := usageModel(t)
-	m.openUsage()
+	m.viewToTab(viewUsage, m.cur, sideInto)
 
 	x := m.mainX() + 6
 	before := strings.Split(checkWidths(t, m), "\n")
@@ -1008,7 +1009,7 @@ func TestUsageNarrowKeepsWindows(t *testing.T) {
 	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "agy", Name: "a-long-account-name", Plan: "Pro", Limits: []proto.Limit{
 		{Pool: "Claude and GPT", Window: "5h", Percent: 3, Resets: soon}, {Pool: "Claude and GPT", Window: "1mo", Percent: 4, Resets: soon},
 	}})
-	m.openUsage()
+	m.viewToTab(viewUsage, m.cur, sideInto)
 
 	for w := 80; w <= 130; w++ {
 		m.st.Width = sideW

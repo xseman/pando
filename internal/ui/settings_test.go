@@ -437,8 +437,8 @@ func TestSettingsStaysOverModules(t *testing.T) {
 	m := testModelSized(t, 160, 30)
 	m.usage = proto.Usage{Accounts: []proto.Account{{Agent: "codex"}}}
 	m.st.Settings.Usage = true
-	m.openMachines("")
-	m.openUsage()
+	machinesTab(m, "")
+	m.viewToTab(viewUsage, m.cur, sideInto)
 	press(m, "ctrl+,", "shift+tab", "G", "enter", "up", "enter") // Modules: Machines, Usage
 
 	if m.st.Settings.Usage || m.st.Settings.Machines || shownSettings(m) == nil || m.focus != onMain || len(m.editors) != 1 {

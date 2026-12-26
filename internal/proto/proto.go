@@ -211,6 +211,7 @@ type Terminal struct {
 // Editor is one open file with its cursor (0-based) and scroll. An untitled
 // buffer has no path; Name is what the tab shows until it is saved.
 type Editor struct {
+	Kind string `json:"kind,omitempty"` // a view of the panel's in a tab: its id in panel_left, path empty; "" for a file
 	Path string `json:"path"`
 	Name string `json:"name,omitempty"` // untitled buffer: "Untitled-1", path empty
 	Line int    `json:"line"`

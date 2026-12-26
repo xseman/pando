@@ -215,7 +215,7 @@ func hostErr(path string, err error) error {
 type oldHostError struct{ host string }
 
 func (e *oldHostError) Error() string {
-	return e.host + "'s pando is older than this one: Update pando on its Machines page"
+	return e.host + "'s pando is older than this one: Update pando in Machines"
 }
 
 // callHost is a call to path's host from the UI loop, given up after

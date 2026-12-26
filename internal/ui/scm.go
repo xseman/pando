@@ -1775,7 +1775,7 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case "m":
-		return s.menu(m, 0, m.bodyH(viewGit)/2)
+		return s.menu(m, m.viewRect(viewGit).x-1, m.bodyTop(viewGit)+m.bodyH(viewGit)/2)
 	}
 
 	return nil
@@ -1905,6 +1905,10 @@ func (s *scmView) deleteBranch(root, name string, force bool) tea.Cmd {
 func (m *Model) enterPreview(open tea.Cmd) tea.Cmd {
 	if m.showsPreview() {
 		m.focus = onMain
+	}
+
+	if p := m.openedBeside(); p != nil {
+		return tea.Batch(open, m.focusGroup(p))
 	}
 
 	return open

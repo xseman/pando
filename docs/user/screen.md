@@ -58,7 +58,12 @@ there closes it and returns.
 ## Panels
 
 - **Bottom panel:** each shell is a tab; `+` or ``ctrl+shift+` `` starts one.
-- **Right panel:** drag a tab of the left panel to the right half, and back the
-  same way. Usage and Machines only join a panel that is there.
+- **Side panel:** a click on a tab shows its view there. Drag the tab into the
+  editor area to have the view as a tab of a group, and back onto the panel or
+  close it to put it back. Sessions stays in a panel.
+- **A file from Files, Changes or Search in such a tab** opens in the group
+  beside it, so the list stays.
+- **Right panel:** drag a tab of the left panel to the right edge of the screen,
+  and back the same way, or right click it and pick _Move to the Right_.
 - **Under 80 columns** the panels give the main area their room: `alt+e`,
   `alt+g` or `ctrl+0` open them over the session.

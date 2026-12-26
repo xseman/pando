@@ -2735,8 +2735,8 @@ func TestSideTabsNarrowest(t *testing.T) {
 	}
 }
 
-// TestSideTools: a click on Search is in its query, one on Usage or Machines
-// opens its page, from the panel's tabs and from the menu under » alike.
+// TestSideTools: a click on Search is in its query, one on another view
+// shows it in the panel, from its tabs and from the menu under » alike.
 func TestSideTools(t *testing.T) {
 	for _, w := range []int{70, minSideW} {
 		m := usageModel(t)
@@ -2771,14 +2771,14 @@ func TestSideTools(t *testing.T) {
 
 		open("Usage")
 
-		if !m.showsPage(pvUsage) {
-			t.Fatalf("width %d: no Usage page", w)
+		if m.side != viewUsage || !m.focused(viewUsage) || !strings.Contains(checkWidths(t, m), "claude") {
+			t.Fatalf("width %d: Usage shows view %d", w, m.side)
 		}
 
 		open("Machines")
 
-		if !m.showsPage(pvMachines) || m.side != viewSearch {
-			t.Fatalf("width %d: no Machines page, view %d", w, m.side)
+		if m.side != viewMachines || !strings.Contains(checkWidths(t, m), "Mem") || len(m.editors) > 0 {
+			t.Fatalf("width %d: Machines shows view %d", w, m.side)
 		}
 	}
 }

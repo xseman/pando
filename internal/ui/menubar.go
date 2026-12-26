@@ -292,17 +292,10 @@ func (m *Model) barView() []item {
 			continue
 		}
 
-		if isPage(id) {
-			open := ifElse(id == pvUsage, (*Model).openUsage, func(m *Model) tea.Cmd { return m.openMachines("") })
-			tools = append(tools, item{label: checked(m.showsPreview() && m.pv.kind == id, ifElse(id == pvUsage, "Usage", "Machines")), run: open})
-
-			continue
-		}
-
-		v := view(slices.Index(viewKeys, id))
+		v := viewOf(id)
 		tools = append(tools, item{
 			label: checked(m.shown(v), viewTitles[v]), hint: showKeys[v],
-			run: func(m *Model) tea.Cmd { return m.showView(v) },
+			run: func(m *Model) tea.Cmd { return m.openTool(id) },
 		})
 	}
 

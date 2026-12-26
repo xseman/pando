@@ -71,9 +71,8 @@ In the empty editor area: `n` new session, `w` new worktree, `a` add project,
 
 ## Lists
 
-In every view, unless its own table says otherwise. The pages Usage, Machines
-and Settings take only `↑` `↓` `j` `k` `g` `G` `home` `end` and `⏎` `space` of
-these.
+In every view, unless its own table says otherwise. Usage, Machines and Settings
+take only `↑` `↓` `j` `k` `g` `G` `home` `end` and `⏎` `space` of these.
 
 | Key                            | Action                                                              |
 | ------------------------------ | ------------------------------------------------------------------- |
@@ -142,9 +141,9 @@ line takes an older message, `↓` on the bottom line a newer one.
 
 ### Usage, Machines, Settings
 
-`q` `esc` `ctrl+w` close the page.
+A view [in a tab](screen.md#panels), as Settings, closes with `q` `esc` `ctrl+w`.
 
-| Page     | Key                        | Action                                                               |
+| View     | Key                        | Action                                                               |
 | -------- | -------------------------- | -------------------------------------------------------------------- |
 | Usage    | `⏎` `space`                | new sessions start with the profile                                  |
 |          | `alt+↑` `alt+↓`            | move it, with `shift` its group                                      |

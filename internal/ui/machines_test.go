@@ -35,6 +35,12 @@ func machinesModel(t *testing.T) *Model {
 	return m
 }
 
+// machinesTab shows Machines at host as a tab in the main area.
+func machinesTab(m *Model, host string) {
+	m.viewToTab(viewMachines, m.cur, sideInto)
+	m.openMachines(host)
+}
+
 func plainLines(lines []string) string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
@@ -49,7 +55,7 @@ func plainLines(lines []string) string {
 // are the projects of the one selected, which a click on another changes.
 func TestMachinesOverview(t *testing.T) {
 	m := machinesModel(t)
-	_ = m.openMachines("")
+	machinesTab(m, "")
 
 	const gb = 1 << 30
 
@@ -134,7 +140,7 @@ func TestMachinesFold(t *testing.T) {
 		}
 	}
 
-	_ = m.openMachines("box")
+	machinesTab(m, "box")
 	m.mp.body(m, 140, 40)
 
 	under := func() []string {
@@ -205,7 +211,7 @@ func TestMeasureMachines(t *testing.T) {
 	}
 
 	m.Update(tea.FocusMsg{})
-	_ = m.openMachines("")
+	machinesTab(m, "")
 	m.Update(tea.FocusMsg{})
 
 	if !m.mp.measuring || !m.mp.asked[""] || !m.mp.asked["box"] || m.mp.asked["beast"] {
@@ -231,7 +237,7 @@ func TestMeasureMachines(t *testing.T) {
 // page.
 func TestAddMachine(t *testing.T) {
 	m := machinesModel(t)
-	_ = m.openMachines("")
+	machinesTab(m, "")
 
 	press(m, "a")
 
@@ -260,7 +266,7 @@ func TestAddMachine(t *testing.T) {
 	}
 
 	fire(m, m.openFile(filepath.Join(m.ws, "README.md"), false))
-	_ = m.openMachines("")
+	machinesTab(m, "")
 	_ = m.splitEditor(sideRight) // in a group of its own beside another tab it still draws the page
 
 	if out := checkWidths(t, m); !strings.Contains(out, "This Machine") || !strings.Contains(out, "+ Add Machine") || m.grid.g != nil {
@@ -273,7 +279,7 @@ func TestAddMachine(t *testing.T) {
 func TestUpdateHost(t *testing.T) {
 	m := machinesModel(t)
 	m.hosts[1] = proto.Host{Name: "beast", State: "unreachable", Error: "its pando is older than this one: update it there", Old: true}
-	_ = m.openMachines("beast")
+	machinesTab(m, "beast")
 
 	m.mp.body(m, 120, 40)
 	press(m, "m")
@@ -291,7 +297,7 @@ func TestUpdateHost(t *testing.T) {
 
 	// box is reached: its pando may be an older dev build all the same.
 	m.modal = nil
-	_ = m.openMachines("box")
+	machinesTab(m, "box")
 	press(m, "u")
 
 	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Update pando on box") {
@@ -303,7 +309,7 @@ func TestUpdateHost(t *testing.T) {
 // updates all of those; with none there is no such row.
 func TestUpdateBehind(t *testing.T) {
 	m := machinesModel(t)
-	_ = m.openMachines("box")
+	machinesTab(m, "box")
 
 	if body := plainLines(m.mp.body(m, 140, 40)); strings.Contains(body, "Update pando") || strings.Contains(body, icUp.s()) {
 		t.Fatalf("nothing is behind, yet:\n%s", body)
@@ -339,7 +345,7 @@ func TestUpdateBehind(t *testing.T) {
 // are the selected one's, and New Session starts in a project of it.
 func TestMachinesPage(t *testing.T) {
 	m := machinesModel(t)
-	_ = m.openMachines("box")
+	machinesTab(m, "box")
 	m.mp.body(m, 120, 40)
 
 	has := func(label string) bool {
@@ -375,7 +381,7 @@ func TestMachinesPage(t *testing.T) {
 		t.Fatalf("→ round to %q", m.mp.sel)
 	}
 
-	_ = m.openMachines("box")
+	machinesTab(m, "box")
 
 	checkWidths(t, m)
 
@@ -413,7 +419,7 @@ func TestMachinesPage(t *testing.T) {
 		t.Fatalf("once build is reached the page selects %q", m.mp.sel)
 	}
 
-	_ = m.openMachines("box")
+	machinesTab(m, "box")
 	m.mp.body(m, 120, 40)
 
 	for range 20 {
@@ -426,7 +432,7 @@ func TestMachinesPage(t *testing.T) {
 
 	// New Session starts in a project of the machine, never in the one
 	// Sessions has selected here.
-	_ = m.openMachines("box")
+	machinesTab(m, "box")
 	m.ag.l.sel = -1 // nothing selected in Sessions: the machine has its own projects
 
 	press(m, "n")
@@ -489,7 +495,7 @@ func TestMachinesClicks(t *testing.T) {
 	zeta := "box:/home/b/zeta"
 	m.wss = append(m.wss, proto.Workspace{Path: zeta, Project: zeta, Branch: "main", Main: true})
 	m.mp.unfolded = true
-	m.openMachines("box")
+	machinesTab(m, "box")
 	checkWidths(t, m)
 
 	right := func(at func(h pageHit) bool) *modal {
@@ -524,7 +530,7 @@ func TestMachinesClicks(t *testing.T) {
 
 	m.modal = nil
 	other := addProject(t, m, "main", "o1")
-	m.openMachines("")
+	machinesTab(m, "")
 	checkWidths(t, m)
 
 	m.mp.sel = "p:" + other
@@ -534,13 +540,13 @@ func TestMachinesClicks(t *testing.T) {
 		t.Fatalf("⏎ on a project: in %s, session %q, its screen asked for %v", m.ws, m.sess, m.term.fetching)
 	}
 
-	m.openMachines("")
+	machinesTab(m, "")
 	checkWidths(t, m)
 
 	m.mp.sel = "p:" + other
 	press(m, "enter")
 
-	if m.pv.page() || !m.showsSession() {
-		t.Fatalf("⏎ on the project already open leaves %q", m.pv.kind)
+	if m.focus != onMain || !m.showsSession() {
+		t.Fatalf("⏎ on the project already open: focus %d over %q", m.focus, m.pv.kind)
 	}
 }

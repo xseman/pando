@@ -11,7 +11,7 @@
 - **Keys** remap in the [`[keys]` table](#keys), by command id; every default
   key is in [keybindings.md](keybindings.md).
 - **Modules**, a section of Settings, switches Files, Changes, Usage or Machines
-  off: its tab or page, its keys and its commands.
+  off: its tab, its keys and its commands.
 - **Cursor:** its shape and blink are your terminal's, so set them there.
 - **Updates:** the daemon checks GitHub once a day (`update_check`). A newer
   version shows in the bottom row; a click or `pando update` installs it,
@@ -69,8 +69,8 @@ Instances: [Command line](cli.md#instances).
 | `sleep_after`       | `60`     | minutes idle and unused before a session sleeps; `0` never                                               |
 | `files`             | `true`   | module: the Files tab                                                                                    |
 | `changes`           | `true`   | module: the Changes tab, the Git commands, the bottom row's branch                                       |
-| `usage`             | `true`   | module: the Usage page; ask each agent's service for its plan limits                                     |
-| `machines`          | `true`   | module: the Machines page; hosts and their sessions stay                                                 |
+| `usage`             | `true`   | module: the Usage tab; ask each agent's service for its plan limits                                     |
+| `machines`          | `true`   | module: the Machines tab; hosts and their sessions stay                                                 |
 | `profile_switch`    | `notify` | the active profile near a limit: `notify` (offer another), `auto`, `off`                                 |
 | `profile_switch_at` | `95`     | percent of its fullest shared limit that is near, 50 to 100                                              |
 | `hosts`             | `[]`     | ssh destinations whose pando this one follows; `pando host add box` adds one                             |

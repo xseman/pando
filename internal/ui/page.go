@@ -6,13 +6,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The pages of pando's own: a tab in the main area as a file's, opened from
-// ctrl+p, with nothing to read behind it.
-const (
-	pvMachines = "machines"
-	pvUsage    = "usage"
-	pvSettings = "settings"
-)
+// pvSettings is the page of pando's own: a tab in the main area as a file's,
+// with nothing to read behind it. The other pages are the panel's views, their
+// kind their id in viewKeys.
+const pvSettings = "settings"
 
 // page is what the tab of a page draws and does; x and y count from its body.
 type page interface {
@@ -20,31 +17,22 @@ type page interface {
 	key(m *Model, k tea.KeyPressMsg) tea.Cmd
 	mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd
 	title(m *Model) string // what the group's top edge says at its far end
-	hints() string
+	hints(m *Model) string
 }
 
 // pageOf is the page a tab of kind shows.
 func (m *Model) pageOf(kind string) page {
-	switch kind {
-	case pvUsage:
-		return &m.us
-	case pvSettings:
-		return &m.set
+	if v := viewOf(kind); v != noView {
+		return viewTab{v}
 	}
 
-	return &m.mp
+	return &m.set
 }
 
-// pageIcon is the icon of a page's tab.
-func pageIcon(kind string) glyph {
-	switch kind {
-	case pvUsage:
-		return icUsage
-	case pvSettings:
-		return icSettings
-	}
-
-	return icRemote
+// pageIcons are the icons of the pages' tabs, by kind.
+var pageIcons = map[string]glyph{
+	viewKeys[viewFiles]: icFiles, viewKeys[viewGit]: icGit, viewKeys[viewSearch]: icFind,
+	viewKeys[viewUsage]: icUsage, viewKeys[viewMachines]: icRemote, pvSettings: icSettings,
 }
 
 // pageBack is what a page opened over, which closing it goes back to: the
@@ -59,19 +47,15 @@ type pageBack struct {
 // showsPage reports whether the active group shows the page kind.
 func (m *Model) showsPage(kind string) bool { return m.showsPreview() && m.pv.kind == kind }
 
-// openPage shows the page kind with the keyboard on it.
-func (m *Model) openPage(kind, name string) tea.Cmd {
+// openPage shows the page p with the keyboard on it.
+func (m *Model) openPage(p preview) tea.Cmd {
 	m.modal = nil
 
-	if !m.showsPage(kind) {
-		if m.pageBacks == nil {
-			m.pageBacks = map[string]pageBack{}
-		}
-
-		m.pageBacks[kind] = pageBack{pane: m.cur, tab: m.pv.id(), session: m.showsSession(), focus: m.focus}
+	if !m.showsPage(p.kind) {
+		m.pageBack = pageBack{pane: m.cur, tab: m.pv.id(), session: m.showsSession(), focus: m.focus}
 	}
 
-	cmd := m.setPreview(preview{kind: kind, name: name})
+	cmd := m.setPreview(p)
 	m.focus = onMain
 
 	return cmd
@@ -80,7 +64,7 @@ func (m *Model) openPage(kind, name string) tea.Cmd {
 // closePage closes the page shown and goes back to what it opened over, as
 // far as that is still there.
 func (m *Model) closePage() tea.Cmd {
-	back := m.pageBacks[m.pv.kind]
+	back := m.pageBack
 	cmds := []tea.Cmd{m.closeEditor(m.edIdx)}
 
 	if slices.Contains(m.grid.leaves(), back.pane) {
@@ -124,6 +108,7 @@ type pgRow struct {
 // pageList is a page's rows as drawn last: sel is the selected row's key,
 // which a list that changes under it keeps.
 type pageList struct {
+	v      view // the view it is the list of; Settings, no view, has Sessions' zero
 	sel    string
 	top    int
 	follow bool      // a key moved sel: the next draw scrolls to it
@@ -242,10 +227,15 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 	l.follow = false
 	l.top = max(min(l.top, len(rows)-h), 0)
 
-	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()-l.above
+	x0, y0, lit := m.mainX(), m.mainY(), m.focus == onMain
+	if l.v != viewAgents {
+		x0, y0, lit = m.viewRect(l.v).x, m.bodyTop(l.v), m.focused(l.v)
+	}
+
+	x, y := m.mouseX-x0, m.mouseY-y0-l.above
 	over := l.top + y
 
-	if m.modal != nil || !m.pv.page() || x < 0 || x >= w || y < 0 || y >= h || over >= len(rows) {
+	if m.modal != nil || x < 0 || x >= w || y < 0 || y >= h || over >= len(rows) {
 		over = -1
 	}
 
@@ -262,7 +252,7 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 		var bg ink
 
 		switch {
-		case r.key != "" && r.key == l.sel && m.focus == onMain:
+		case r.key != "" && r.key == l.sel && lit:
 			bg = pal.selBg
 		case r.key != "" && over >= 0 && rows[over].key == r.key:
 			bg = pal.hoverBg
@@ -294,7 +284,7 @@ func (l *pageList) draw(m *Model, rows []pgRow, w, cw, h int) []string {
 // press takes a left click, which selects its row, and the wheel. run is
 // what the cell clicked does, nil for nothing of its own; onRow says the
 // click selected a row.
-func (l *pageList) press(m *Model, msg tea.MouseMsg, x, y int) (run func(*Model) tea.Cmd, onRow bool) {
+func (l *pageList) press(msg tea.MouseMsg, x, y int) (run func(*Model) tea.Cmd, onRow bool) {
 	if _, wheel := msg.(tea.MouseWheelMsg); wheel {
 		l.top = max(l.top+wheelDelta(msg.Mouse()), 0) // draw keeps it off the end
 
@@ -304,8 +294,6 @@ func (l *pageList) press(m *Model, msg tea.MouseMsg, x, y int) (run func(*Model)
 	if c, click := msg.(tea.MouseClickMsg); !click || c.Button != tea.MouseLeft {
 		return nil, false
 	}
-
-	m.focus = onMain
 
 	for _, h := range l.hits {
 		if h.y != y-l.above || x < h.x0 || x >= h.x1 {

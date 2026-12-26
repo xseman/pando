@@ -404,7 +404,7 @@ func BenchmarkHoverMachines(b *testing.B) {
 		m.sessions = append(m.sessions, s)
 	}
 
-	_ = m.openMachines("")
+	machinesTab(m, "")
 	m.View()
 
 	b.ResetTimer()

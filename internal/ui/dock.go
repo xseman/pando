@@ -15,26 +15,20 @@ const moreTab = "more"
 // the menus.
 const menuTab = "menu"
 
-// noView is the view of a panel that is not there.
-const noView view = -1
+// dockEdge are the cells at the edge of a screen without a panel there that a
+// tool let go on opens one: the rest of the main area takes it as a tab.
+const dockEdge = 8
 
-// isPage reports a tool that opens a page in the main area, not a view.
-func isPage(id string) bool { return id == pvUsage || id == pvMachines }
-
-// allTools are the ids of every tool, in the order a panel has them in before
-// any was dragged.
-var allTools = append(slices.Clone(viewKeys), pvUsage, pvMachines)
-
-// docks are the ids of the tools by side, left and right, as they were
+// docks are the ids of the views by side, left and right, as they were
 // dragged, the switched off ones too: one never dragged is on the left, last.
 func (m *Model) docks() [2][]string {
 	known := func(ids []string) []string {
-		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !slices.Contains(allTools, id) })
+		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return viewOf(id) == noView })
 	}
 
 	out := [2][]string{known(m.st.Left), known(m.st.Right)}
 
-	for _, id := range allTools {
+	for _, id := range viewKeys {
 		if !slices.Contains(out[0], id) && !slices.Contains(out[1], id) {
 			out[0] = append(out[0], id)
 		}
@@ -43,9 +37,9 @@ func (m *Model) docks() [2][]string {
 	return out
 }
 
-// docked are the ids of the tabs in the left and the right panel. A side with
-// no view to show has no panel, its pages are with the other's; a narrow
-// screen has one panel for them all.
+// docked are the ids of the tabs in the left and the right panel. A side whose
+// every view is out in a tab has no panel, its tabs are with the other's; a
+// narrow screen has one panel for them all.
 func (m *Model) docked() [2][]string {
 	out := m.docks()
 
@@ -54,7 +48,7 @@ func (m *Model) docked() [2][]string {
 	}
 
 	for i := range out {
-		if views := slices.ContainsFunc(out[i], func(id string) bool { return !isPage(id) }); i == 1 && m.narrow() || !views {
+		if i == 1 && m.narrow() || !slices.ContainsFunc(out[i], m.inPanel) {
 			out[1-i], out[i] = append(out[1-i], out[i]...), nil
 		}
 	}
@@ -64,15 +58,13 @@ func (m *Model) docked() [2][]string {
 
 // toolOn reports the tool id switched on, with something to show.
 func (m *Model) toolOn(id string) bool {
-	switch id {
-	case pvUsage:
-		return m.hasUsage()
-	case pvMachines:
-		return m.pageOn(pvMachines)
-	}
+	v := viewOf(id)
 
-	return m.viewOn(view(slices.Index(viewKeys, id)))
+	return m.viewOn(v) && (v != viewUsage || m.hasUsage())
 }
+
+// inPanel reports the view id in its panel, not out in a tab.
+func (m *Model) inPanel(id string) bool { return m.tabPane(viewOf(id)) == nil }
 
 // sideOf is the side view v is docked at, 0 for the left and 1 for the right.
 func (m *Model) sideOf(v view) int {
@@ -93,12 +85,12 @@ func (m *Model) otherView() view {
 	ids := m.docked()
 	there := ids[1-b2i(slices.Contains(ids[1], viewKeys[m.side]))]
 
-	if m.other != noView && slices.Contains(there, viewKeys[m.other]) {
+	if m.other != noView && slices.Contains(there, viewKeys[m.other]) && m.tabPane(m.other) == nil {
 		return m.other
 	}
 
-	if i := slices.IndexFunc(there, func(id string) bool { return !isPage(id) }); i >= 0 {
-		return view(slices.Index(viewKeys, there[i]))
+	if i := slices.IndexFunc(there, m.inPanel); i >= 0 {
+		return viewOf(there[i])
 	}
 
 	return noView
@@ -124,8 +116,22 @@ func (m *Model) front(v view) {
 	m.side = v
 }
 
-// tools are the tabs of the panel with view front in front. A page opens in
-// the main area, so its tab never is.
+// settle gives the front of the panel that had a view now out in a tab, or
+// with nothing to show any more, to the first one left there.
+func (m *Model) settle() {
+	if m.toolOn(viewKeys[m.side]) && m.tabPane(m.side) == nil {
+		return
+	}
+
+	there := m.docked()[m.sideOf(m.side)]
+	m.side = viewAgents
+
+	if i := slices.IndexFunc(there, m.inPanel); i >= 0 {
+		m.side = viewOf(there[i])
+	}
+}
+
+// tools are the tabs of the panel with view front in front.
 func (m *Model) tools(front view) []frameTab {
 	docked := m.docked()
 	ids := docked[m.sideOf(front)]
@@ -136,14 +142,7 @@ func (m *Model) tools(front view) []frameTab {
 	}
 
 	for _, id := range ids {
-		if isPage(id) {
-			name := ifElse(id == pvUsage, "Usage", "Machines")
-			out = append(out, frameTab{id: id, i: -1, name: name, tip: name})
-
-			continue
-		}
-
-		v := view(slices.Index(viewKeys, id))
+		v := viewOf(id)
 
 		t := frameTab{id: id, i: -1, name: viewTitles[v], active: v == front, tip: viewTip(v)}
 		if n := m.scm.count(); v == viewGit && n > 0 {
@@ -187,16 +186,12 @@ func (m *Model) layTools(front view) (tabs, rest []frameTab) {
 
 // openTool is a click on the tab id of a panel, or on its row in the menu.
 func (m *Model) openTool(id string) tea.Cmd {
-	switch id {
-	case pvUsage:
-		return m.openUsage()
-	case pvMachines:
-		return m.openMachines("")
-	case viewKeys[viewSearch]:
-		return tea.Batch(m.showView(viewSearch), m.sr.focus())
+	cmd := m.showView(viewOf(id))
+	if id == viewKeys[viewSearch] {
+		return tea.Batch(cmd, m.sr.focus())
 	}
 
-	return m.showView(view(slices.Index(viewKeys, id)))
+	return cmd
 }
 
 // moreTools is the menu of the tools behind » in the panel of m.side.
@@ -206,12 +201,7 @@ func (m *Model) moreTools() tea.Cmd {
 	items := make([]item, 0, len(rest))
 
 	for _, t := range rest {
-		hint := ""
-		if v := slices.Index(viewKeys, t.id); v >= 0 {
-			hint = showKeys[v]
-		}
-
-		items = append(items, item{label: t.name, hint: hint, run: func(m *Model) tea.Cmd { return m.openTool(t.id) }})
+		items = append(items, item{label: t.name, hint: showKeys[viewOf(t.id)], run: func(m *Model) tea.Cmd { return m.openTool(t.id) }})
 	}
 
 	m.modal = newMenu("", m.sideRect().x-1+firstTab+tabs[len(tabs)-1].x, tabsAt+1, items...)
@@ -219,8 +209,8 @@ func (m *Model) moreTools() tea.Cmd {
 	return nil
 }
 
-// pressTool is the mouse button down on the tab id of m.side's panel: a view
-// shows at once, a page when the button is let go, and either can be dragged.
+// pressTool is the mouse button down on the tab id of m.side's panel: its view
+// shows at once, and can be dragged.
 func (m *Model) pressTool(id string, mo tea.Mouse) tea.Cmd {
 	switch {
 	case id == moreTab:
@@ -233,38 +223,33 @@ func (m *Model) pressTool(id string, mo tea.Mouse) tea.Cmd {
 		return nil
 	}
 
-	var cmd tea.Cmd
-	if !isPage(id) {
-		cmd = m.openTool(id)
-	}
+	m.drag = &drag{kind: dragTool, tab: id, front: m.side, x0: mo.X, y0: mo.Y, slot: -1}
 
-	m.drag = &drag{kind: dragTool, tab: id, x0: mo.X, y0: mo.Y, slot: -1}
-
-	return cmd
+	return m.openTool(id)
 }
 
 // sideNames are the sides as commands and drop labels name them.
 var sideNames = [2]string{"Left", "Right"}
 
-// moveToolItems is the menu of the tab id: to the other side, where it can go.
+// moveToolItems is the menu of the tab id: out into the main area, and to the
+// other side.
 func (m *Model) moveToolItems(id string) []item {
 	to := 1 - b2i(slices.Contains(m.docked()[1], id))
 	items := []item{{label: "Hide Side Panels", hint: "^b", run: (*Model).toggleSidebar}}
 
-	if !m.narrow() && m.takes(id, to) {
+	if !m.narrow() {
 		items = slices.Insert(items, 0, item{label: "Move to the " + sideNames[to], run: func(m *Model) tea.Cmd { return m.moveTool(id, to, "") }})
+	}
+
+	if v := viewOf(id); v != viewAgents && m.inPanel(id) {
+		items = slices.Insert(items, 0, item{label: "Open as a Tab", run: func(m *Model) tea.Cmd { return m.viewToTab(v, m.cur, sideInto) }})
 	}
 
 	return items
 }
 
-// takes reports that the tool id can go to side to: a page needs a panel
-// there.
-func (m *Model) takes(id string, to int) bool { return !isPage(id) || len(m.docked()[to]) > 0 }
-
-// moveTool docks the tool id at side to, before the tool before, and has the
-// daemon keep it. With before "" it goes last, a view ahead of the pages: the
-// last tabs are the first to give way to ».
+// moveTool docks the tool id at side to, before the tool before, "" for last,
+// and has the daemon keep it.
 func (m *Model) moveTool(id string, to int, before string) tea.Cmd {
 	was := m.docks()
 	ids := was
@@ -274,10 +259,6 @@ func (m *Model) moveTool(id string, to int, before string) tea.Cmd {
 	}
 
 	at := slices.Index(ids[to], before)
-	if at < 0 && !isPage(id) {
-		at = slices.IndexFunc(ids[to], isPage)
-	}
-
 	if at < 0 {
 		at = len(ids[to])
 	}
@@ -292,47 +273,65 @@ func (m *Model) moveTool(id string, to int, before string) tea.Cmd {
 	return tea.Batch(do("state.set", map[string]any{"panel_left": ids[0], "panel_right": ids[1]}), m.fetchScreen())
 }
 
-// dragToolTo follows a held tab and docks it where it is let go: between the
-// tabs of a panel, or at the end of the other side's, whose place lights.
+// dockAt is the side a tool held at screen column x docks at, false over the
+// main area. Sessions never leaves the panels, so there it takes the half the
+// pointer is in.
+func (m *Model) dockAt(v view, x int) (side int, ok bool) {
+	f := m.panels()
+
+	switch {
+	case x < ifElse(f.side.w > 0, f.side.w, dockEdge):
+		return 0, true
+	case x >= ifElse(f.right.w > 0, f.right.x, m.w-dockEdge):
+		return 1, true
+	}
+
+	return b2i(x >= m.w/2), v == viewAgents
+}
+
+// dockRoom is the columns of the panel at side to, or those it would open in.
+func (m *Model) dockRoom(to int) rect {
+	f := m.panels()
+
+	if at := ifElse(to == 1, f.right, f.side); at.w > 0 {
+		return at
+	}
+
+	w := min(max(cmp.Or(ifElse(to == 1, m.st.WidthR, m.st.Width), sideW), minSideW)+2, m.w/2)
+
+	return rect{ifElse(to == 1, m.w-w, 0), w}
+}
+
+// dragToolTo follows a held tab, whose place lights, and puts it where it is
+// let go: between the tabs of a panel, at the end of the other side's, or in
+// the main area as a tab.
 func (m *Model) dragToolTo(d *drag, x, y int, release bool) tea.Cmd {
 	d.moved = d.moved || max(x-d.x0, d.x0-x) >= 2 || max(y-d.y0, d.y0-y) >= 2
 
 	if !d.moved || m.narrow() {
-		if !release {
-			return nil
-		}
-
-		m.drag = nil
-		if isPage(d.tab) && !d.moved {
-			return m.openTool(d.tab)
+		if release {
+			m.drag = nil
 		}
 
 		return nil
 	}
 
-	f := m.panels()
+	v := viewOf(d.tab)
 	from := b2i(slices.Contains(m.docked()[1], d.tab))
-
-	to := b2i(x >= m.w/2)
-	if x < f.side.w {
-		to = 0
-	} else if f.right.w > 0 && x >= f.right.x {
-		to = 1
-	}
-
-	at := ifElse(to == 1, f.right, f.side)
-	over := y <= tabsAt && x >= at.x && x < at.x+at.w // on the tabs themselves
-	d.side, d.slot, d.drop, d.before = to, -1, nil, ""
+	to, docks := m.dockAt(v, x)
+	at := m.dockRoom(to)
+	d.side, d.slot, d.drop, d.dst, d.before = to, -1, nil, nil, ""
 
 	switch {
-	case over && (to == from || m.takes(d.tab, to)):
-		d.before, d.slot = m.toolSlot(m.frontAt(x), x-at.x-firstTab)
-	case to != from && m.takes(d.tab, to):
-		if at.w == 0 {
-			w := min(max(cmp.Or(ifElse(to == 1, m.st.WidthR, m.st.Width), sideW), minSideW)+2, m.w/2)
-			at = rect{ifElse(to == 1, m.w-w, 0), w}
+	case !docks:
+		var t dropTarget
+		if d.dst, d.side, t = m.gridDrop(x, y, viewTabID(v)); d.dst != nil {
+			d.drop = &t
 		}
 
+	case y <= tabsAt && len(m.docked()[to]) > 0: // on the tabs themselves
+		d.before, d.slot = m.toolSlot(m.frontAt(x), x-at.x-firstTab)
+	case to != from, m.tabPane(v) != nil:
 		d.drop = &dropTarget{rc: at, h: m.panelH(), label: "Move to the " + sideNames[to]}
 	}
 
@@ -342,7 +341,17 @@ func (m *Model) dragToolTo(d *drag, x, y int, release bool) tea.Cmd {
 
 	m.drag = nil
 
-	if d.drop == nil && d.slot < 0 || d.before == d.tab {
+	switch {
+	case d.dst != nil:
+		if m.side == v { // the press put it in front
+			m.side = d.front
+		}
+
+		return m.viewToTab(v, d.dst, d.side)
+
+	case m.tabPane(v) == m.cur && d.slot < 0: // out already, its group active since the press
+		return m.viewToPanel(v, to)
+	case d.drop == nil && d.slot < 0 || d.before == d.tab:
 		return nil
 	}
 

@@ -462,13 +462,12 @@ chevrons, captions or subagents.
 
 ## Usage
 
-`usage.go`. A [page](#pages) (`pvUsage`) with the agents' plan limits as the
-daemon measured them (`proto.Usage`,
+`usage.go`. The agents' plan limits as the daemon measured them (`proto.Usage`,
 [01_architecture.md](01_architecture.md#usage)). Its tab, the palette and the
 status row lead to it while `usage` is on and an account known (`hasUsage`).
 
-The page asks no service itself. `Model.usage` is read once (`loadUsage`), then
-follows the `usage` event; opening the page and `r` call `usage.refresh`.
+The view asks no service itself. `Model.usage` is read once (`loadUsage`), then
+follows the `usage` event; showing the view and `r` call `usage.refresh`.
 
 ```text
                                                       updated 1 minute ago
@@ -486,13 +485,14 @@ follows the `usage` event; opening the page and `r` call `usage.refresh`.
 ```
 
 - **A line per limit** (`accountLimits`), shortest window first. Every account
-  shares the columns (`usCols`), so profiles compare down the page.
+  shares the columns (`usCols`), so profiles compare down the view.
 - **The meter** (`limitMeter`) is in the profile picker too; any use draws at
   least half a cell. `levelStyle` colors it from 75% and 90%. Nothing is
   projected: shares and resets are as measured.
 - **Its width** is up to `usMeter` (48) cells. Short of room (`usMeterWide`, 20)
-  the mark of new sessions loses its words, and a pool's name, then the
-  accounts' are cut before a meter goes under `usMeterMin` (5).
+  the mark of new sessions loses its words, and a pool's name is cut before a
+  meter goes under `usMeterMin` (5). Without that, as in a panel, an account's
+  name and plan get a row over its limits (`usCols.stacked`).
 - **A pool** (`Limit.Pool`) is a block of lines after the plan's own.
 - **A model's limit** (`Limit.Model`) is a `┃` on its pool's line of the window,
   its share in the tip. With no such line it gets one of its own.
@@ -504,38 +504,43 @@ follows the `usage` event; opening the page and `r` call `usage.refresh`.
 - **`⏎`** (`useProfile`) sends `active_profile`, **`a`** (`toggleAuto`) flips
   `profile_switch` between `auto` and `notify`.
 - **The status row** (`usageChip`) has the limits of the active account of the
-  agent in view, else the first known; a click toggles the page. An offer
+  agent in view, else the first known; a click goes there and back. An offer
   (`Usage.Offer`) puts `use NAME` beside them, which a click takes. `onUsage`
   flashes a new offer once, `movedProfile` a profile the daemon made active.
 
 ## Pages
 
 `page.go`. A page is a tab in the main area with no file behind it (`page`), its
-state in the model as there is one of each.
+state in the model as there is one of each: Settings, or a view
+[out of its panel](02_ui-layout.md#panel) (`viewTab`).
 
-- **`openPage`** keeps what it opened over (`pageBack`), and `closePage`, `esc`,
-  goes back to it.
-- **`pageList`** is what the pages share: rows of any height behind one key
+- **Settings** keep what they opened over (`openPage`, `pageBack`), and `esc`,
+  `closePage`, goes back to it.
+- **A list in a tab** (`listTab`: Files, Changes, Search) stays in sight: what
+  its rows open goes to a group beside it, a new one when there is none
+  (`setPreview`, `besideList`). `⏎` takes the keyboard there (`enterPreview`).
+- **`pageList`** is what Settings, Usage and Machines share: rows of any height behind one key
   (`pgRow`), a selection by key, which a list that changes under it keeps, the
   hover and the clicks.
 
 ## Machines
 
-`machines.go`. A [page](#pages) (`pvMachines`): a table of the machines, _This
-Machine_ first, over the projects of the one selected.
+`machines.go`. A table of the machines, _This Machine_ first, over the projects
+of the one selected.
 
 - **A machine's row** (`machineRow`) has its system and pando version, its load
   and its sessions counted by state (`stateCounts`), or why it is not reached
-  (`reason`). In a narrow group `machineCols` drops the system, has the load in
-  percent, then drops the sessions; the row's tip has what was cut.
+  (`reason`). Short of room `machineCols` drops the system, has the load in
+  percent, then drops the sessions and, in a panel, the meters; the row's tip
+  has what was cut.
 - **The projects** (`projectRows`) with a session awake come first, the busiest
   on top (`machineProjects`); the rest are behind a caption that counts them, as
   in Sessions.
 - **The keys act on the machine of the selected row**, which the row's key names
   (`host`); Add Machine keeps the one before it. When the row goes, the
   selection moves to its machine.
-- **The load** is `host.load`, asked per machine every `loadEvery` (5 s) while a
-  group shows the page (`measure`), never twice at once of one machine. The
+- **The load** is `host.load`, asked per machine every `loadEvery` (5 s) while the
+  view is on screen (`measure`), never twice at once of one machine. The
   meters stand empty until the first answer, so nothing moves when it comes; an
   error, as from a daemon older than the method, is said in their place
   (`unmeasured`).
@@ -562,8 +567,8 @@ and no tab in the side panels. One opened anew starts at its first section.
 
 `modules.go`. Files, Changes, Usage and Machines switch off in Settings
 ([settings.md](../user/settings.md#every-setting)); Sessions does not. What lists a tab, a
-key or a command asks `viewOn` or `pageOn`. `leaveModules` takes one switched
-off while on screen away.
+key or a command asks `viewOn`. `leaveModules` takes one switched off while on
+screen away.
 
 | Off      | Stops                                                              | Stays                                                     |
 | -------- | ------------------------------------------------------------------ | --------------------------------------------------------- |

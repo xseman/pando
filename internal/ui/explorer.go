@@ -809,8 +809,8 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 			e.toggle(m, n)
 		} else if n != nil {
 			cmd := m.openFile(n.path, true)
-			if k.String() == "enter" && m.showsPreview() {
-				m.focus = onMain
+			if k.String() == "enter" {
+				return m.enterPreview(cmd)
 			}
 
 			return cmd
@@ -846,7 +846,7 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case ".":
 		return m.setSettings(map[string]any{"hidden": !m.st.Settings.Hidden})
 	case "m":
-		return e.menu(m, 0, h/2)
+		return e.menu(m, m.viewRect(viewFiles).x-1, m.bodyTop(viewFiles)+h/2)
 	default:
 		if a := e.action(k.String()); a != nil {
 			return a(m)

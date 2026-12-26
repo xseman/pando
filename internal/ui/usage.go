@@ -43,7 +43,7 @@ func refreshUsage() tea.Cmd {
 }
 
 // hasUsage reports limits to show: usage is on and the daemon knows an
-// account. The palette opens the Usage page then, and the status row has its
+// account. The palette opens Usage then, and the status row has its
 // limits.
 func (m *Model) hasUsage() bool { return m.st.Settings.Usage && len(m.usage.Accounts) > 0 }
 
@@ -180,7 +180,7 @@ func windowLimit(limits []proto.Limit, window string) (proto.Limit, []proto.Limi
 	return shown, ticks
 }
 
-// roomRows draw account a in a profile picker as the Usage page does:
+// roomRows draw account a in a profile picker as Usage does:
 // its name, marked ● when active, over its plan in nameW cells, beside a row
 // per window, its label in labelW cells, a meter of w cells, then the share
 // and the reset; why its limits are not current over them, or its word
@@ -322,7 +322,7 @@ func levelStyle(pct float64, calm style) style {
 	return calm
 }
 
-// usagePage is the Usage page: each agent's plan limits by sign-in, and which
+// usagePage is Usage: each agent's plan limits by sign-in, and which
 // of them new sessions start with. It shows what the daemon measured
 // (Model.usage).
 type usagePage struct{ pageList }
@@ -484,10 +484,15 @@ func windowSpan(window string) time.Duration {
 // usCols are the page's columns, the same for every account: the name with
 // the mark of new sessions after it and the plan under it in nameW cells, the
 // mark at markX, then a pool's or a model's name, the window and the meter.
+// Stacked, as in a panel, the name and the plan have a row over the limits.
 type usCols struct {
 	nameW, markX, poolW, windowW, meterW int
 	mark                                 string
+	stacked                              bool
 }
+
+// limitX is the cell the lines of the limits start at.
+func (c usCols) limitX() int { return ifElse(c.stacked, 4, 4+c.nameW+4) }
 
 // usRight is what a line has after its meter: the share and the reset.
 const usRight = 7 + usReset
@@ -518,7 +523,15 @@ func (u *usagePage) cols(accounts []usAccount, w int) usCols {
 		c.poolW += 2
 	}
 
-	rest := func() int { return w - 4 - c.nameW - 4 - c.poolW - c.windowW - 2 - usRight }
+	pool := c.poolW
+	rest := func() int { return w - c.limitX() - c.poolW - c.windowW - 2 - usRight }
+	shrink := func() { // a pool's name gives way first, whole where … would be most of it
+		if short := usMeterMin - rest(); short > 0 {
+			if c.poolW = max(c.poolW-short, 0); c.poolW < 6 {
+				c.poolW = 0
+			}
+		}
+	}
 
 	c.nameW = max(c.markX+strWidth(c.mark), planW)
 	if rest() < usMeterWide {
@@ -526,15 +539,13 @@ func (u *usagePage) cols(accounts []usAccount, w int) usCols {
 		c.nameW = max(c.markX+1, planW)
 	}
 
-	if short := usMeterMin - rest(); short > 0 { // a pool's name gives way first, whole where … would be most of it
-		if c.poolW = max(c.poolW-short, 0); c.poolW < 6 {
-			c.poolW = 0
-		}
-	}
+	shrink()
 
-	if short := usMeterMin - rest(); short > 0 { // the names are cut for the meters
-		c.nameW = max(c.nameW-short, 6)
-		c.markX = min(c.markX, c.nameW-1)
+	if rest() < usMeterMin { // before the names are cut for the meters
+		c.stacked, c.poolW = true, pool
+		c.markX = max(min(c.markX, w-4-planW-3), 6)
+
+		shrink()
 	}
 
 	c.meterW = max(min(rest(), usMeter), 0)
@@ -575,7 +586,7 @@ func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
 
 	w-- // a blank before the frame
 	c := u.cols(accounts, w)
-	cw := min(4+c.nameW+4+c.poolW+c.windowW+2+c.meterW+usRight, w)
+	cw := min(c.limitX()+c.poolW+c.windowW+2+c.meterW+usRight, w)
 
 	var rows []pgRow
 
@@ -626,12 +637,14 @@ func (m *Model) alone(a proto.Account) bool {
 }
 
 // block is account a's rows: its name over its plan beside a line per limit,
-// and why its limits are not current under them.
+// or both over the lines when stacked, and why its limits are not current
+// under them.
 func (u *usagePage) block(m *Model, a usAccount, c usCols, cw int) []pgRow {
 	limits, now := a.limits, time.Now()
 	mark := ifElse(m.active(a.Account) && !m.alone(a.Account), c.mark, "")
 
-	n := max(len(limits)+b2i(a.Note != ""), 2)
+	over := b2i(c.stacked) // rows before the first limit's
+	n := max(over+len(limits)+b2i(a.Note != ""), 2-over)
 	rows := make([]pgRow, n)
 
 	key := accountKey(a.Account)
@@ -640,20 +653,24 @@ func (u *usagePage) block(m *Model, a usAccount, c usCols, cw int) []pgRow {
 		r := &rows[i]
 		r.key = key
 
-		switch i {
-		case 0:
+		switch {
+		case i == 0:
 			r.left = []seg{
 				sg("    "+pad(a.Name, c.markX-1, false)+" ", bold),
-				sg(pad(mark, c.nameW-c.markX, false), fg(pal.ok)),
+				sg(pad(mark, max(c.nameW-c.markX, 1), false), fg(pal.ok)),
 			}
 
-		case 1:
+			if c.stacked {
+				r.right = []seg{sg(a.Plan, dim)}
+				continue
+			}
+
+		case i == 1 && !c.stacked:
 			r.left = []seg{sg("    "+pad(a.Plan, c.nameW, false), dim)}
-		default:
-			r.left = []seg{sg(blank(4+c.nameW), plain)}
 		}
 
-		r.left = append(r.left, sg("    ", plain))
+		r.left = append(r.left, sg(blank(c.limitX()-segsWidth(r.left)), plain))
+		i := i - over
 
 		switch {
 		case i < len(limits):
@@ -753,20 +770,6 @@ func (m *Model) toggleAuto() tea.Cmd {
 	return m.setSettings(map[string]any{"profile_switch": ifElse(m.st.Settings.Switch == "auto", "notify", "auto")})
 }
 
-// openUsage shows the Usage page and asks for the limits again.
-func (m *Model) openUsage() tea.Cmd {
-	return tea.Batch(m.openPage(pvUsage, "Usage"), refreshUsage())
-}
-
-// toggleUsage opens the Usage page, or closes the one shown.
-func (m *Model) toggleUsage() tea.Cmd {
-	if m.showsPage(pvUsage) {
-		return m.closePage()
-	}
-
-	return m.openUsage()
-}
-
 // use makes the selected account the one new sessions start with.
 func (u *usagePage) use(m *Model) tea.Cmd {
 	i := u.selected(m)
@@ -778,7 +781,7 @@ func (u *usagePage) use(m *Model) tea.Cmd {
 }
 
 func (u *usagePage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
-	rows, _ := u.rows(m, m.mainW())
+	rows, _ := u.rows(m, m.viewRect(viewUsage).w)
 	if u.step(rows, k.String()) {
 		return nil
 	}
@@ -798,8 +801,6 @@ func (u *usagePage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return m.toggleAuto()
 	case "r", "ctrl+r":
 		return refreshUsage()
-	case "esc", "q", "ctrl+w":
-		return m.closePage()
 	}
 
 	return nil
@@ -808,7 +809,7 @@ func (u *usagePage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 // mouse is a press on an account, which selects and holds it, or on a group's
 // heading, which holds the group: a drag moves it (dragTo).
 func (u *usagePage) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
-	run, onRow := u.press(m, msg, x, y)
+	run, onRow := u.press(msg, x, y)
 
 	switch i := u.selected(m); {
 	case run != nil:
@@ -836,7 +837,7 @@ func (u *usagePage) dragTo(m *Model, d *drag, y int, release bool) tea.Cmd {
 		return nil
 	}
 
-	rows, _ := u.rows(m, m.mainW())
+	rows, _ := u.rows(m, m.viewRect(viewUsage).w)
 	to, _ := u.dropOn(m, d, rows)
 	m.drag = nil
 
@@ -891,9 +892,10 @@ func (u *usagePage) places(d *drag, rows []pgRow) (ps []usPlace, own int) {
 // an account outside its group.
 func (u *usagePage) dropOn(m *Model, d *drag, rows []pgRow) (to string, mark int) {
 	ps, own := u.places(d, rows)
-	x, y := m.mouseX-m.mainX(), m.mouseY-m.mainY()
+	rc := m.viewRect(viewUsage)
+	x, y := m.mouseX-rc.x, m.mouseY-m.bodyTop(viewUsage)
 
-	if own < 0 || x < 0 || x >= m.mainW() || y < 0 || y >= m.mainH() {
+	if own < 0 || x < 0 || x >= rc.w || y < 0 || y >= m.bodyH(viewUsage) {
 		return "", -1
 	}
 
@@ -1059,10 +1061,6 @@ func (u *usagePage) shiftAgent(m *Model, d int) tea.Cmd {
 	u.follow = true
 
 	return m.saveOrder()
-}
-
-func (u *usagePage) hints() string {
-	return "⏎ use for new sessions  alt+↑↓ move  a switch automatically  r refresh  esc close"
 }
 
 // usageItems are the palette's Usage commands.

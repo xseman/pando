@@ -7,26 +7,25 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// viewOn reports the panel's view v switched on. Sessions always is, and so
-// is Search, which looks through the files without their tree.
+// viewOn reports view v switched on. Sessions always is, and so is Search,
+// which looks through the files without their tree.
 func (m *Model) viewOn(v view) bool {
-	return (v != viewFiles || m.st.Settings.Files) && (v != viewGit || m.st.Settings.Changes)
-}
-
-// pageOn reports the page kind switched on.
-func (m *Model) pageOn(kind string) bool {
-	switch kind {
-	case pvUsage:
+	switch v {
+	case viewFiles:
+		return m.st.Settings.Files
+	case viewGit:
+		return m.st.Settings.Changes
+	case viewUsage:
 		return m.st.Settings.Usage
-	case pvMachines:
+	case viewMachines:
 		return m.st.Settings.Machines
+	default:
+		return true
 	}
-
-	return true // Settings, no module
 }
 
 // leaveModules takes what the settings switched off since off the screen:
-// the panel goes back to Sessions, a page closes as esc does it.
+// the panel goes back to Sessions, a view's tab closes in whatever group it is.
 func (m *Model) leaveModules() tea.Cmd {
 	if !m.viewOn(m.side) {
 		m.front(viewAgents)
@@ -36,31 +35,27 @@ func (m *Model) leaveModules() tea.Cmd {
 		m.visit.side = viewAgents
 	}
 
-	off := func(p preview) bool { return p.page() && !m.pageOn(p.kind) }
+	off := func(p preview) bool {
+		v := viewOf(p.kind)
+		return v != noView && !m.viewOn(v)
+	}
 	m.navAt = len(slices.DeleteFunc(slices.Clone(m.nav[:m.navAt+1]), off)) - 1
 	m.nav = slices.DeleteFunc(m.nav, off) // Go Back would open it again
 
 	var cmds []tea.Cmd
 
-	at, focus, inSettings := m.cur, m.focus, m.showsPage(pvSettings)
+	focus := m.focus
 
-	for _, page := range []preview{{kind: pvUsage, name: "Usage"}, {kind: pvMachines, name: "Machines"}} {
-		if !off(page) {
+	for i := range viewKeys {
+		v := view(i)
+
+		p := m.tabPane(v)
+		if p == nil || m.viewOn(v) {
 			continue
 		}
 
-		if p := m.holder(page.id()); p != nil {
-			cmds = append(cmds, m.focusGroup(p))
-		}
-
-		if i := m.tabNow(-1, page.id()); i >= 0 {
-			cmds = append(cmds, m.showEditor(i), m.closePage())
-		}
-	}
-
-	if len(cmds) > 0 && inSettings { // where it was switched off, not what the page opened over
-		cmds = append(cmds, m.focusGroup(at), m.showEditor(m.tabNow(-1, settingsTab.id())))
-		m.focus = focus
+		m.within(p, func() { cmds = append(cmds, m.dropEditor(m.tabNow(-1, viewTabID(v)))) })
+		m.focus = focus // where it was switched off, not where a closed tab leaves it
 	}
 
 	return tea.Batch(cmds...)

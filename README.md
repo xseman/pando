@@ -124,7 +124,7 @@ Plan limits of every claude, codex, agy, copilot and grok sign-in, a meter per l
 
 </td>
 <td width="50%">
-    <img src="docs/demo/usage.gif" alt="the Usage page with claude's two profiles and codex, then the profile picker with each one's room" width="100%">
+    <img src="docs/demo/usage.gif" alt="Usage with claude's two profiles and codex, then the profile picker with each one's room" width="100%">
 </td>
 </tr>
 <tr>

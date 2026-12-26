@@ -722,7 +722,7 @@ var chaosScenes = []chaosScene{
 		c.update(termTextMsg{t: &c.m.term, id: "s2", lines: ansiLines(c.screen().Lines), seq: c.m.term.find.seq})
 	}},
 	{"Usage", "j k enter space alt+up alt+down alt+shift+up a esc", func(c *chaosRun) {
-		c.keep(c.m.openUsage())
+		c.keep(c.m.visitView(viewUsage))
 		c.update(usageMsg(c.usage()))
 	}},
 	{"Machines", "j k left right enter n m r u x a", func(c *chaosRun) { c.keep(c.m.openMachines("box")) }},
@@ -1008,7 +1008,7 @@ func (c *chaosRun) state() proto.State {
 	case 9:
 		st.Width, st.WidthR, st.TermH = one(r, 1, 30, 200), one(r, 1, 30, 200), one(r, 1, 12, 200)
 	case 10:
-		all := slices.Clone(allTools)
+		all := slices.Clone(viewKeys)
 		r.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
 		n := r.IntN(len(all) + 1)
 		st.Left, st.Right = all[:n], all[n:]

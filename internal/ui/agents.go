@@ -3366,7 +3366,7 @@ func (a *agents) items(m *Model) []item {
 	}
 
 	if r != nil {
-		if host, _ := proto.SplitHost(cmp.Or(r.project, r.ws.Path)); host != "" && m.pageOn(pvMachines) { // a host's row: what that machine is like
+		if host, _ := proto.SplitHost(cmp.Or(r.project, r.ws.Path)); host != "" && m.viewOn(viewMachines) { // a host's row: what that machine is like
 			row = append(row, item{label: "Machine Details", run: func(m *Model) tea.Cmd { return m.openMachines(host) }})
 		}
 	}

@@ -117,8 +117,8 @@ func TestEveryLayoutAtEverySize(t *testing.T) {
 		{"markdown", func(m *Model) { open("README.md")(m); fire(m, m.toggleRendered()) }},
 		{"find", func(m *Model) { open("main.go")(m); press(m, "ctrl+h", "m") }},
 		{"settings", func(m *Model) { m.toggleSettings() }},
-		{"usage", func(m *Model) { m.openUsage() }},
-		{"machines", func(m *Model) { m.openMachines("") }},
+		{"usage", func(m *Model) { m.viewToTab(viewUsage, m.cur, sideInto) }},
+		{"machines", func(m *Model) { machinesTab(m, "") }},
 		{"split", func(m *Model) { open("README.md", "main.go")(m); m.splitEditor(sideRight) }},
 		{"grid", func(m *Model) {
 			open("README.md", "main.go")(m)

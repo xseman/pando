@@ -1,7 +1,7 @@
 # Other machines
 
 pando follows the pando of other machines, its hosts, over ssh. Add one with
-`pando host add box`, or on the Machines page. Each needs:
+`pando host add box`, or in the Machines tab. Each needs:
 
 - pando on its `PATH` or in `~/.local/bin`
 - ssh that asks nothing: a key, a known host key
@@ -15,13 +15,14 @@ when one of them has none. A host's other projects list among this machine's,
 after the host's name in its color. A host says `offline` while it is not
 reached.
 
-## The Machines page
+## The Machines tab
 
-The Machines tab is a table of your machines, this one first:
+Machines in the side panel is a table of your machines, this one first; drag the
+tab into the editor area for [more room](screen.md#panels):
 
 - **How busy each is:** its processor, memory and disk, measured every 5 seconds
-  while the page is on screen. A meter turns yellow from 75% and red from 90%. A
-  machine whose pando is older than this page says so instead: update it, or on
+  while the table is on screen. A meter turns yellow from 75% and red from 90%. A
+  machine whose pando is older than this one says so instead: update it, or on
   this machine run `pando stop`.
 - **Its sessions:** how many wait for you (`×`), work (`⠴`), idle (`○`) and sleep
   (`◌`). One out of reach says why.
@@ -49,7 +50,7 @@ same worktree there, else in the project's checkout there: one with the same
 `origin`, wherever it is, or one made at the same place under the home
 directory from this one's history. pando finds or makes such a checkout only
 between this machine and a host. One it does not find you add with _Add
-Project…_ in the host's menu on the Machines page.
+Project…_ in the host's menu in the Machines tab.
 
 ## Files on a host
 
