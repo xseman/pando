@@ -171,6 +171,7 @@ A view [in a tab](screen.md#panels), as Settings, closes with `q` `esc` `ctrl+w`
 | `pgup` `pgdn`, also with `shift`                         | page the scrollback, or the app that scrolls itself                    |
 | `alt+z`                                                  | Terminal panel: fit to the width, scroll sideways                      |
 | `ctrl+click` a URL, a `path:line`                        | open it in terminal-browser (else the system's browser), in the editor |
+| a click on an agent's image                              | maximize it; again or `esc`: back, another key goes to the agent too   |
 | right click a link                                       | follow or copy it                                                      |
 
 An app scrolls itself on the alternate screen or when it takes the mouse.

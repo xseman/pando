@@ -57,17 +57,18 @@ func (m *Model) spot(t *term) termSpot {
 // pointed is what the pointer lights, and what else hangs on when a message
 // comes rather than on what it says.
 type pointed struct {
-	on     termSpot // the terminal whose text it is on
-	tab, x string   // overTab and overX
-	bar    barPoint // overBar
-	sash   sash     // sashAt
-	drag   *drag    // what it holds, until a release or esc
-	tips   bool     // nothing was typed or clicked since it moved: what it is on may tell
-	held   bool     // Sessions' order is held while it is used (agents.hold)
+	on     termSpot  // the terminal whose text it is on
+	tab, x string    // overTab and overX
+	bar    barPoint  // overBar
+	sash   sash      // sashAt
+	drag   *drag     // what it holds, until a release or esc
+	tips   bool      // nothing was typed or clicked since it moved: what it is on may tell
+	held   bool      // Sessions' order is held while it is used (agents.hold)
+	big    imageSpot // bigImage: what it covers shows again
 }
 
 func (m *Model) pointed(msg tea.Msg) pointed {
-	p := pointed{tab: m.overTab, x: m.overX, bar: m.overBar, sash: m.sashAt, drag: m.drag, tips: m.mouseAt.After(m.tipOff), held: m.ag.kept != nil}
+	p := pointed{tab: m.overTab, x: m.overX, bar: m.overBar, sash: m.sashAt, drag: m.drag, tips: m.mouseAt.After(m.tipOff), held: m.ag.kept != nil, big: m.bigImage}
 	if _, ok := msg.(tea.MouseMsg); ok {
 		p.on = m.overText(m.mouseX, m.mouseY)
 	}
@@ -91,7 +92,7 @@ func (m *Model) overText(x, y int) termSpot {
 		return termSpot{}
 	}
 
-	if t.find.on || x < in.x || x >= in.x+in.w-1 || y < in.y || y >= in.y+in.h {
+	if t.find.on && m.bigImage.img == 0 || x < in.x || x >= in.x+in.w-1 || y < in.y || y >= in.y+in.h {
 		return termSpot{}
 	}
 
@@ -164,7 +165,7 @@ func (m *Model) termCursor() *tea.Cursor {
 		id, in, left = m.sess, m.inner(), 0
 	}
 
-	if t.find.editing || t.id != id {
+	if t.find.editing || t.id != id || t == &m.term && m.bigImage.img != 0 {
 		return nil
 	}
 

@@ -191,7 +191,7 @@ type Model struct {
 	grid      *pane     // the editor groups, VS Code's grid: one group, or splits of them
 	cur       *pane     // the group with the keyboard, its state in Model; a leaf of grid
 	maxed     bool      // the active group fills the editor area, the others waiting
-	bigImage  imageSpot // the image file a click gave the editor area, the other groups waiting; zero for none
+	bigImage  imageSpot // the image a click gave the editor area, the other groups waiting; zero for none
 
 	filters   [viewMachines + 1]filter // per view
 	us        usagePage
@@ -1702,7 +1702,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.endDrag())
 	}
 
-	if m.bigImage != (imageSpot{}) && (!m.showsPreview() || !m.pv.maximized(m)) { // left for another tab or group: the grid comes back
+	if m.bigImage != (imageSpot{}) && !m.bigInFront() { // left for another tab or group: the grid comes back
 		m.bigImage = imageSpot{}
 		cmd = tea.Batch(cmd, m.fetchScreen())
 	}
@@ -2448,7 +2448,7 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 	case m.focus == onMain && m.showsSession():
 		m.term.scroll, m.term.sized = 0, termSize{}
-		cmd = m.pasteTo(m.sess, raw)
+		cmd = tea.Batch(m.closeImage(), m.pasteTo(m.sess, raw))
 
 	case m.termFocused() && m.tv.id != "":
 		m.tv.scroll, m.tv.sized = 0, termSize{}
@@ -2778,6 +2778,15 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	m.fixFocus()
+
+	if m.bigImage.img != 0 && m.focus == onMain { // any key takes the image back, and all but esc go on to what it covers
+		back := m.closeImage()
+		if k.String() == "esc" {
+			return back
+		}
+
+		return tea.Batch(back, m.key(k))
+	}
 
 	s, c := k.String(), m.keyContext()
 	b, bound := m.bindingFor(c, s)
@@ -3222,9 +3231,13 @@ func (m *Model) groupMouse(msg tea.MouseMsg, click bool) tea.Cmd {
 }
 
 // sessionMouse is the session's screen at body cell (x, y), w cells wide in
-// the editor area: the find widget, the scrollbar in the last column, then
-// the app.
+// the editor area: the find widget, the scrollbar in the last column, an
+// image, then the app.
 func (m *Model) sessionMouse(msg tea.MouseMsg, x, y, w int) tea.Cmd {
+	if m.bigImage.img != 0 {
+		return m.bigMouse(msg)
+	}
+
 	if cmd, ok := m.term.findMouse(m, m.sess, msg, x, y, w); ok {
 		return cmd
 	}
@@ -3236,6 +3249,10 @@ func (m *Model) sessionMouse(msg tea.MouseMsg, x, y, w int) tea.Cmd {
 			return m.barMouse(&m.term, "session", y, msg.Mouse().Y)
 		}
 
+		return nil
+	}
+
+	if m.clickImage(msg, x, y) {
 		return nil
 	}
 
@@ -4001,6 +4018,9 @@ func (m *Model) editorLines() []string {
 	)
 
 	switch {
+	case m.bigImage.img != 0:
+		rows, right = m.bigSession().cells(in.w, in.h), m.sessionHint()
+
 	case m.showsSession():
 		rows, right, bar.fitted = m.term.view(m, in.w, in.h), m.sessionHint(), true
 

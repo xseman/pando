@@ -5875,7 +5875,7 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	}
 
 	if click && mo.Button == tea.MouseLeft && p.overImage(m, x, y) {
-		m.bigImage = ifElse(p.maximized(m), imageSpot{}, imageSpot{m.cur, p.id()})
+		m.bigImage = ifElse(p.maximized(m), imageSpot{}, imageSpot{in: m.cur, id: p.id()})
 		return m.fetchScreen() // the sessions in the groups that come back
 	}
 

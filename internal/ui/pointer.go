@@ -32,6 +32,8 @@ func (m *Model) pointerShape() string {
 		return "default"
 	case m.showsPreview() && m.pv.overImage(m, m.mouseX-m.mainX(), m.mouseY-m.mainY()):
 		return ifElse(m.pv.maximized(m), "zoom-out", "zoom-in")
+	case m.overSessionImage():
+		return ifElse(m.bigImage.img != 0, "zoom-out", "zoom-in")
 	case m.mouseY >= 0 && m.mouseY < m.areaH() && m.partAt(m.mouseX, m.mouseY) == onMain && m.showsPreview() && !m.pv.page() && m.mouseY >= m.mainY():
 		return "text"
 	case m.overTab != "" || m.overX != "" || m.tip != "":

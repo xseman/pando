@@ -59,15 +59,17 @@ const (
 // them as its store fills; a terminal that prints an APC it does not know
 // shows the query once, under the first frame.
 type kittyOut struct {
-	on    bool           // the terminal answered the query: it draws kitty images
-	file  bool           // it reads an image from a temporary file of this machine too (t=t)
-	probe string         // the file the query for that names, until it answers
-	sent  []sentFile     // the image files written for it, until it surely read them
-	cell  [2]int         // its cell in pixels, once it said
-	from  map[string]int // the Screen.GraphicsNext drawn up to, by session
-	files int            // the image files sent, whose count picks the next one's id
-	asked time.Time      // the last query
-	typed string         // the answer tmux is typing out, see typedAnswer
+	on    bool                // the terminal answered the query: it draws kitty images
+	file  bool                // it reads an image from a temporary file of this machine too (t=t)
+	probe string              // the file the query for that names, until it answers
+	sent  []sentFile          // the image files written for it, until it surely read them
+	cell  [2]int              // its cell in pixels, once it said
+	from  map[string]int      // the Screen.GraphicsNext drawn up to, by session
+	files int                 // the image files sent, whose count picks the next one's id
+	own   map[int]image.Point // the cells each image of a session takes there, by its id
+	big   fileImage           // the maximized image of a session as the terminal has it, zero for none
+	asked time.Time           // the last query
+	typed string              // the answer tmux is typing out, see typedAnswer
 }
 
 // ask asks the terminal whether it draws kitty images and how many pixels
@@ -199,7 +201,7 @@ func (k *kittyOut) draw(msg *screenMsg) tea.Cmd {
 
 	msg.scr.Graphics = ""
 
-	return tea.Raw(k.write(commands))
+	return tea.Raw(k.write(commands + k.noteSizes(commands)))
 }
 
 // write is kitty commands as the terminal gets them: each image from a file
@@ -502,16 +504,18 @@ func (p *preview) showImage(m *Model) tea.Cmd {
 // a blank, the button, a blank.
 func (p *preview) imageTop() int { return strings.Count(p.err, "\n") + 5 }
 
-// imageSpot is an image file in the tab of a group: the preview's id.
+// imageSpot is an image in the tab of a group: an image file by the
+// preview's id, or one in a session by the session's id and its own.
 type imageSpot struct {
-	in *pane
-	id string
+	in  *pane
+	id  string
+	img int // its id in the terminal, 0 for an image file
 }
 
 // maximized reports whether the image has the whole editor area, without its
 // card and over the other groups. While the file loads anew it still does.
 func (p *preview) maximized(m *Model) bool {
-	return p.bin && p.err != "" && m.bigImage == imageSpot{m.cur, p.id()}
+	return p.bin && p.err != "" && m.bigImage == imageSpot{in: m.cur, id: p.id()}
 }
 
 // overImage reports body cell x, y on the image, which a click maximizes and
@@ -544,17 +548,17 @@ func (p *preview) placeImage(m *Model) string {
 
 	p.img.cols, p.img.rows = cols, rows
 
-	return fmt.Sprintf("\x1b_Ga=p,U=1,q=2,i=%d,p=1,c=%d,r=%d\x1b\\", p.img.id, cols, rows)
+	return placeCommand(p.img)
 }
 
-// placeImages fits the image files on screen to their editors, whatever
+// placeImages fits the images on screen to their editors, whatever
 // changed their size: a click, the window, a divider.
 func (m *Model) placeImages() tea.Cmd {
 	if !m.kitty.on || m.kitty.cell[0] <= 0 || m.kitty.cell[1] <= 0 {
 		return nil
 	}
 
-	commands := ""
+	commands := m.placeSession()
 
 	m.eachGroup(func() { commands += m.pv.placeImage(m) })
 

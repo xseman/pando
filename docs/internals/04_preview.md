@@ -43,9 +43,13 @@ editable, and not when truncated or shown as a rendering (`editable`).
   name, type, size and an Open with Default App button (`binaryCard`).
 - **Images:** a terminal with kitty images draws PNG, JPEG and GIF files up to
   32 MiB under the card (`showImage`). The placeholders' id has a third
-  diacritic, which keeps it apart from a session's images. A click on one gives
-  it the whole editor area (`bigImage`), which is not saved; `placeImages` fits
-  it anew after any change of size.
+  diacritic of 1, which keeps it apart from a session's images. A click on one
+  gives it the whole editor area (`bigImage`), which is not saved;
+  `placeImages` fits it anew after any change of size.
+- **An agent's images** maximize the same way (`sessionimage.go`), ahead of an
+  app that takes the mouse. The session keeps its size meanwhile, and the image
+  gets back the size its commands last gave it (`noteSizes`). A key closes it,
+  and all but `esc` go on to the session.
 
 ### Drawing rows
 

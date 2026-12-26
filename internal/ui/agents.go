@@ -4167,7 +4167,12 @@ func (m *Model) fetchMain() tea.Cmd {
 		p.Pushed = t.scr.Pushed
 	}
 
-	p.Cols, p.Rows = t.ownSize(p.ID, p.Cols, p.Rows)
+	if m.bigImage.img != 0 { // under its image it keeps its size, or the agent would lay itself out anew twice
+		p.Cols, p.Rows = 0, 0
+	} else {
+		p.Cols, p.Rows = t.ownSize(p.ID, p.Cols, p.Rows)
+	}
+
 	m.kitty.want(&p)
 
 	return func() tea.Msg {
