@@ -285,7 +285,8 @@ state (`sessionGlyph`, `sessionState`); the table is in
   terminal's bell with no player for it.
 - **Row buttons** (`buttonSeg`) show under the pointer, nothing else moving: a
   session's profile (_Move to Profile…_), new and resume on a project and a
-  worktree (`startSegs`), a project's pin, which a pinned one shows at rest too.
+  worktree (`startSegs`), a project's _Move Sessions to Profile…_
+  (`moveProfiles`), and its pin, which a pinned one shows at rest too.
 
 ### Keys
 

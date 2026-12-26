@@ -1807,17 +1807,32 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 
 	project := r.project // the button's click outlives r
 
+	// starts are the buttons that start a session, then the one that moves
+	// those awake to a profile, before column x: the last is the first to go
+	// where cells are short.
+	starts := func(x int) []seg {
+		room := x - segsWidth(left)
+
+		ids := m.movable(r)
+		if room < 9 || len(ids) == 0 {
+			return a.startSegs(m, *r, x, room)
+		}
+
+		b := rowAction{g: icProfile, tip: "Move Sessions to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfiles(project, ids) }}
+
+		return append(a.startSegs(m, *r, x-3, room-3), a.buttonSeg(m, *r, b, x-3, dim))
+	}
+
 	// ends puts the pin, or icon where it is not pinned, before what the row ends in.
 	ends := func(icon []seg, end ...seg) []seg {
 		switch {
 		case hovered && r.kind == agMachine:
-			x := k.w - segsWidth(end)
-			icon = append(icon, a.startSegs(m, *r, x, x-segsWidth(left))...)
+			icon = append(icon, starts(k.w-segsWidth(end))...)
 
 		case hovered && project != "":
 			b := rowAction{g: ifElse(k.pinned, icPinned, icPin), tip: pinLabel(k.pinned) + "  p", run: func(m *Model) tea.Cmd { return m.togglePin(project) }}
 			x := k.w - segsWidth(end) - 3
-			icon = append(a.startSegs(m, *r, x, x-segsWidth(left)), a.buttonSeg(m, *r, b, x, ifElse(k.pinned, k.base, dim)))
+			icon = append(starts(x), a.buttonSeg(m, *r, b, x, ifElse(k.pinned, k.base, dim)))
 
 		case k.pinned:
 			icon = []seg{sg(icPinned.s()+" ", k.base)}
@@ -2761,6 +2776,87 @@ func (m *Model) moveProfile(id string) tea.Cmd {
 	return nil
 }
 
+// movable are the sessions awake under heading r that can move to another
+// profile. None for a project on several machines: each has profiles of its
+// own, so the machines' rows move theirs.
+func (m *Model) movable(r *agRow) []string {
+	if !r.heads() || r.project == "" || r.many {
+		return nil
+	}
+
+	var ids []string
+
+	for _, s := range r.ss {
+		if canSleep(*s) && m.canMove(s) {
+			ids = append(ids, s.ID)
+		}
+	}
+
+	return ids
+}
+
+// moveProfiles asks which profile sessions ids of project continue in, and
+// moves those not in it yet, as moveProfile does one. The title says how many
+// are working: the move stops their turn.
+// ponytail: one agent's profiles for all of them, as the daemon knows only
+// claude's conversations; a second agent there needs a choice of agent here.
+func (m *Model) moveProfiles(project string, ids []string) tea.Cmd {
+	var (
+		agent    string
+		profiles []profile
+		working  int
+	)
+
+	to := map[string][]string{} // the sessions each profile would get, by its name
+
+	for _, id := range ids {
+		s := m.session(id)
+		if !m.canMove(s) {
+			continue
+		}
+
+		if agent == "" {
+			host, _ := proto.SplitHost(id)
+			agent = s.Conversation.Agent
+			profiles = m.profiles(host, agent)
+		}
+
+		if s.Status == "running" {
+			working++
+		}
+
+		for _, p := range m.movesTo(s) {
+			to[p.name] = append(to[p.name], id)
+		}
+	}
+
+	profiles = slices.DeleteFunc(profiles, func(p profile) bool { return len(to[p.name]) == 0 })
+	if len(profiles) == 0 {
+		return nil
+	}
+
+	title := "Move " + plural(len(ids), "Session") + " to Profile"
+	if working > 0 {
+		title += fmt.Sprintf(" (%d working)", working)
+	}
+
+	m.modal = m.profileModal(title, agent, project, m.resumeCmd(agent), profiles, func(p profile) func(*Model) tea.Cmd {
+		return func(m *Model) tea.Cmd {
+			cmds := []tea.Cmd{flash("moving "+plural(len(to[p.name]), "session")+" to "+p.name+"…", false)}
+
+			for _, id := range to[p.name] {
+				if s := m.session(id); s != nil && canSleep(*s) { // one that ended or fell asleep under the picker stays
+					cmds = append(cmds, do("session.profile", proto.SessionProfileParams{ID: id, Env: p.env}))
+				}
+			}
+
+			return tea.Batch(cmds...)
+		}
+	})
+
+	return nil
+}
+
 // hostMoves are the menu items that move session id to another machine,
 // or copy it there: a session here to each host reached, a host's back
 // here.
@@ -3251,6 +3347,12 @@ func (a *agents) items(m *Model) []item {
 	if r != nil {
 		if host, _ := proto.SplitHost(cmp.Or(r.project, r.ws.Path)); host != "" && m.pageOn(pvMachines) { // a host's row: what that machine is like
 			row = append(row, item{label: "Machine Details", run: func(m *Model) tea.Cmd { return m.openMachines(host) }})
+		}
+	}
+
+	if r != nil {
+		if ids := m.movable(r); len(ids) > 0 {
+			row = append(row, item{label: "Move Sessions to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfiles(r.project, ids) }})
 		}
 	}
 

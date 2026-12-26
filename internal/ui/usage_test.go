@@ -601,6 +601,76 @@ func TestRowButtons(t *testing.T) {
 	}
 }
 
+// TestMoveProjectProfile: a project's heading moves every session awake in it,
+// its worktrees' too, to one profile. One asleep and one already there stay.
+func TestMoveProjectProfile(t *testing.T) {
+	m := usageModel(t)
+	m.st.ResumeID = map[string][]string{"claude": {"claude", "--resume", "{id}"}}
+	m.side, m.st.Width = viewAgents, 47
+
+	project := m.st.Projects[0]
+	feat := filepath.Join(t.TempDir(), "feat")
+	m.wss = []proto.Workspace{{Path: project, Project: project, Branch: "main", Main: true}, {Path: feat, Project: project, Branch: "feat"}}
+
+	in := func(ws, id, status string, env []string) proto.Session {
+		s := agentIn(ws, id, status)
+		s.Agent, s.Program, s.Env = "claude", "claude", env
+		s.Conversation = &proto.Conversation{Agent: "claude", ID: "c-" + id, Env: env}
+
+		return s
+	}
+	m.sessions = []proto.Session{
+		in(project, "a", "idle", nil),
+		in(feat, "b", "running", nil),
+		in(project, "c", "asleep", nil),
+		in(project, "d", "idle", workEnv),
+	}
+	m.profileOn = nil
+
+	m.ag.l.sel = 0
+
+	at := slices.IndexFunc(m.ag.items(m), func(it item) bool { return it.label == "Move Sessions to Profile…" })
+	if at < 0 {
+		t.Fatalf("the project's menu: %q", itemLabels(m.ag.items(m)))
+	}
+
+	// The button does what the menu does.
+	y := m.bodyTop(viewAgents)
+	m.Update(tea.MouseMotionMsg{X: 3, Y: y})
+
+	rc := m.sideRect()
+	l := ansi.Cut(strings.Split(checkWidths(t, m), "\n")[y], rc.x, rc.x+rc.w)
+
+	before, _, ok := strings.Cut(l, "⇆")
+	if !ok {
+		t.Fatalf("no button on the heading: %q", l)
+	}
+
+	click(m, rc.x+ansi.StringWidth(before), y, tea.MouseLeft)
+
+	if m.modal == nil || m.modal.title != "Move 3 Sessions to Profile (1 working)" || !slices.Equal(itemLabels(m.modal.items), []string{"default", "work"}) {
+		t.Fatalf("the picker: %+v", m.modal)
+	}
+
+	checkWidths(t, m)
+
+	// A flash and a call for each session that moves.
+	for i, want := range []int{1 + 1, 1 + 2} {
+		msg, ok := m.modal.items[i].run(m)().(tea.BatchMsg)
+		if !ok || len(msg) != want {
+			t.Fatalf("%s: %d commands, want %d", m.modal.items[i].label, len(msg), want)
+		}
+	}
+
+	m.modal = nil
+	m.sessions = m.sessions[2:3]
+	m.ag.laid = nil
+
+	if ls := itemLabels(m.ag.items(m)); slices.Contains(ls, "Move Sessions to Profile…") {
+		t.Fatalf("a project with none awake offers the move: %q", ls)
+	}
+}
+
 // TestStartButtons: under the pointer a project and a worktree start a session,
 // a new one or one that resumes, a project's in its checkout, folded too; a row
 // short of cells keeps its name and drops the buttons.

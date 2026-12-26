@@ -65,6 +65,12 @@ settings, skills and MCP servers it loads from then on.
   earlier thinking: claude says so, and its next answers are slower and use
   more tokens.
 
+_Move Sessions to Profile…_ in a project's menu, or `⇆` on its row under the
+pointer, moves every claude session awake in it, worktrees included. One that
+is working stops its turn: the picker's title says how many are. Sessions asleep
+stay on their profile, and so does the one new sessions start with. A project on
+several machines has it on each machine's row.
+
 A host's session moves to the profiles its own machine has, with their limits as
 that machine last measured them. With the `usage` setting off there from the
 start, pando knows none and the menu does not offer the move.
