@@ -2061,6 +2061,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.tv.id, m.tv.term = "", term{}
 			if termNext != "" {
 				m.tv.id = termNext
+				cmd = tea.Batch(cmd, m.fetchTerm())
 			} else if m.termOpen() && m.ptab == ptTerm { // the last shell closed: so does the panel showing it
 				return m, tea.Batch(cmd, m.toggleTerminal())
 			}

@@ -265,6 +265,45 @@ func TestOutputFetchesItsTerminal(t *testing.T) {
 	}
 }
 
+// The tab a closed one hands over to shows its screen at once: in the panel it
+// stayed blank until something else asked for it.
+func TestClosedTabFetchesNeighbour(t *testing.T) {
+	for _, tc := range []struct{ closed, next string }{{"t2", "t1"}, {"t1", "t2"}, {"s2", "s1"}} {
+		t.Run(tc.closed, func(t *testing.T) {
+			l := fetchModel(t, 1)
+			m := l.m
+
+			if m.session(tc.closed).Agent == termAgent {
+				m.tv.id = tc.closed
+			} else {
+				l.run(m.switchSession(tc.closed))
+			}
+
+			l.run(m.fetchScreen())
+
+			for len(l.pending) > 0 {
+				l.deliver(0)
+			}
+
+			left := slices.DeleteFunc(slices.Clone(m.sessions), func(s proto.Session) bool { return s.ID == tc.closed })
+			_, cmd := m.Update(sessionsMsg(left))
+			l.run(cmd)
+
+			for len(l.pending) > 0 {
+				l.deliver(0)
+			}
+
+			if m.tv.id != tc.next && m.sess != tc.next {
+				t.Fatalf("closed %s: panel on %q, main on %q", tc.closed, m.tv.id, m.sess)
+			}
+
+			if bad := l.check(); len(bad) > 0 {
+				t.Fatal(strings.Join(bad, "\n"))
+			}
+		})
+	}
+}
+
 // One session in two groups, as a saved layout can hold it.
 func TestSameSessionTwoGroups(t *testing.T) {
 	l := fetchModel(t, 2)
