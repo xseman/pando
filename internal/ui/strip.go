@@ -19,7 +19,8 @@ const (
 )
 
 // The arrows at the ends of a strip with more tabs than room: their ids, the
-// one of an arrow with nothing more its way, which is blank, and their width.
+// one of a ▶ with nothing more its way, which is blank, so that one click too
+// many does not land on the last tab's ✕, and their width.
 const (
 	prevTabs = "prev"
 	nextTabs = "next"
@@ -66,6 +67,9 @@ func (s *tabScroll) lay(tabs []frameTab, w int) []frameTab {
 
 	end := func(from int) int { // the tab after the last that fits, the first at from
 		left := room
+		if from == 0 {
+			left += x
+		}
 
 		for i := from; i < len(tabs); i++ {
 			if left -= tabs[i].w; left < 0 {
@@ -101,17 +105,12 @@ func (s *tabScroll) lay(tabs []frameTab, w int) []frameTab {
 	to := end(s.from)
 	out := make([]frameTab, 0, to-s.from+2)
 
-	arrow := func(id, glyph string, x int, more bool) {
-		if !more {
-			id, glyph = idleTabs, " "
-		}
-
-		if arrows {
-			out = append(out, frameTab{id: id, i: -1, x: x, w: arrowW, name: glyph})
-		}
+	switch {
+	case s.from == 0: // no place kept for ◀: the first tab stands where it does without arrows
+		x = 0
+	case arrows:
+		out = append(out, frameTab{id: prevTabs, i: -1, w: arrowW, name: "◀"})
 	}
-
-	arrow(prevTabs, "◀", 0, s.from > 0)
 
 	for _, t := range tabs[s.from:to] {
 		t.x = x
@@ -119,7 +118,14 @@ func (s *tabScroll) lay(tabs []frameTab, w int) []frameTab {
 		x += t.w + tabGap
 	}
 
-	arrow(nextTabs, "▶", w-arrowW, to < len(tabs))
+	if arrows {
+		next := frameTab{id: nextTabs, i: -1, x: w - arrowW, w: arrowW, name: "▶"}
+		if to == len(tabs) {
+			next.id, next.name = idleTabs, " "
+		}
+
+		out = append(out, next)
+	}
 
 	return out
 }

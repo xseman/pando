@@ -397,7 +397,8 @@ Short of room:
 2. With each name down to `minTabName` (10), the strip scrolls (`tabScroll`),
    the Terminal's too: `◀` and `▶` at its ends and the wheel over it go a tab at
    a time. The tab in front stays in front, and comes back into sight once a tab
-   is shown or opened. An arrow with nothing more its way is blank.
+   is shown or opened. `◀` takes room only with tabs
+   before the first one shown; `▶` with none after the last is blank.
 3. A strip too narrow for the arrows has the wheel alone.
 
 ## Boxes

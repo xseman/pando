@@ -217,11 +217,17 @@ func TestScrollTabs(t *testing.T) {
 		t.Fatalf("the wheel scrolls a tab: from %d, want %d, editor %d in front", got, first-1, m.edIdx)
 	}
 
-	for range 12 { // more than there are: the rest land on the blank arrow
+	for range first - 1 {
 		click(m, left, y, tea.MouseLeft)
 	}
 
-	if got, end := shown(); got != 0 || end == 8 || arrows() != "idle next" || m.edIdx != 8 || !m.showsPreview() {
+	m.Update(tea.MouseWheelMsg{X: left + 10, Y: y, Button: tea.MouseWheelUp})
+
+	if tabs := m.editorTabs(); tabs[0].x != 0 {
+		t.Fatalf("at the start no place is kept for ◀: %+v", tabs[0])
+	}
+
+	if got, end := shown(); got != 0 || end == 8 || m.editorTabs()[len(m.editorTabs())-1].id != nextTabs || m.edIdx != 8 || !m.showsPreview() {
 		t.Fatalf("◀ scrolls to the start and no further: %d to %d, %s, editor %d in front", got, end, arrows(), m.edIdx)
 	}
 
