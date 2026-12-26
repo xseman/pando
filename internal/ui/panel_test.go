@@ -166,8 +166,8 @@ func TestProblemsTabLists(t *testing.T) {
 	}
 }
 
-// TestPanelTabHover: a tab over a line, as a panel's are, is grey and goes to
-// ink under the mouse, with no box and no tint: the lines around it stay.
+// TestPanelTabHover: a tab of the panel under the mouse goes from grey to ink
+// in a box of its own, as an editor's does, and nothing beside it moves.
 func TestPanelTabHover(t *testing.T) {
 	m := panelModel(t)
 	grey := "\x1b[" + fgParams(pal.descFg) + "mProblems"
@@ -184,8 +184,79 @@ func TestPanelTabHover(t *testing.T) {
 		t.Fatalf("the hovered tab: %q", edge)
 	}
 
-	if after := strings.Split(checkWidths(t, m), "\n"); !slices.Equal(before, after) {
-		t.Fatalf("the hover moved something:\n%s", strings.Join(after, "\n"))
+	after := strings.Split(checkWidths(t, m), "\n")
+	if want := strings.Replace(before[y], "  Problems │", "│ Problems │", 1); after[y] != want {
+		t.Fatalf("the hovered tab's row:\n%q, want\n%q", after[y], want)
+	}
+}
+
+// TestNewShellButton: the + after the last shell's tab starts one more, with
+// the keyboard, from the Problems too.
+func TestNewShellButton(t *testing.T) {
+	started := 0
+
+	fakeDaemon(t, func(method, _ string) proto.Response {
+		if method == "session.new" {
+			started++
+			return proto.Response{Result: json.RawMessage(`{"id":"t3","agent":"terminal","status":"idle"}`)}
+		}
+
+		return proto.Response{}
+	})
+
+	m := panelModel(t)
+	m.ptab, m.focus = ptProblems, onMain
+
+	x, y := at(t, m, " + ")
+	runAll(m.mouse(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft}))
+
+	if started != 1 || m.ptab != ptTerm || m.focus != onPanel {
+		t.Fatalf("the + started %d shells, tab %d, focus %d", started, m.ptab, m.focus)
+	}
+}
+
+// TestPanelTabsRoom: with more shells than room their tabs scroll, the one in
+// front in sight, and the + and the Problems stay; in a panel too narrow for
+// that all of them are one strip, which reaches the Problems.
+func TestPanelTabsRoom(t *testing.T) {
+	m := panelModel(t)
+
+	for i := range 12 {
+		m.sessions = append(m.sessions, termSession(m.ws, fmt.Sprintf("more%d", i)))
+	}
+
+	has := func(tabs []frameTab, id string) bool {
+		return slices.ContainsFunc(tabs, func(t frameTab) bool { return t.id == id })
+	}
+
+	for w := 30; w <= 160; w++ {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 30})
+		checkWidths(t, m)
+
+		for _, front := range []string{"t1", "more11", problemsTab} {
+			m.ptab = ifElse(front == problemsTab, ptProblems, ptTerm)
+			if m.ptab == ptTerm {
+				m.tv.id = front
+			}
+
+			tabs, room := m.termTabs(), tabRoom(m.area().w)
+
+			for i, x := 0, 0; i < len(tabs); i++ {
+				if tabs[i].x < x || tabs[i].x+tabs[i].w > room {
+					t.Fatalf("%d wide: tab %q from %d, %d wide, over the one before or the end at %d", w, tabs[i].id, tabs[i].x, tabs[i].w, room)
+				}
+
+				x = tabs[i].x + tabs[i].w + tabGap
+			}
+
+			if !has(tabs, front) {
+				t.Fatalf("%d wide: %q is in front and out of sight", w, front)
+			}
+
+			if last := tabs[len(tabs)-1]; w >= 100 && (!has(tabs, newShellTab) || last.id != problemsTab || last.x+last.w != room) {
+				t.Fatalf("%d wide: the + and the Problems do not stay at the end: %+v", w, tabs)
+			}
+		}
 	}
 }
 

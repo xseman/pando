@@ -103,7 +103,7 @@ var keybindings = []keybinding{
 	{keys: []string{"ctrl+shift+up", "ctrl+shift+down"}, when: ctxAny, run: func(m *Model, s string) tea.Cmd {
 		return m.maximizeTerminal(s == "ctrl+shift+up" && !m.termMax)
 	}},
-	{keys: []string{"ctrl+shift+`"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return tea.Batch(m.showPanel(ptTerm), m.newTerm()) }},
+	{keys: []string{"ctrl+shift+`"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openNewTerm() }},
 	{keys: []string{"ctrl+b"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleSidebar() }},
 	{keys: []string{"ctrl+,"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.toggleSettings() }},
 	{keys: []string{"?"}, when: ctxList | ctxEditor, run: func(m *Model, _ string) tea.Cmd { m.modal = m.helpModal(); return nil }},

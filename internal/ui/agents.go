@@ -4929,7 +4929,7 @@ func (m *Model) fetchTerm() tea.Cmd {
 // termPanelLines are the bottom panel: its tabs, then the body of the one in
 // front.
 func (m *Model) termPanelLines() []string {
-	b, at, in := panelBar{lit: m.focus == onPanel, fitted: m.ptab == ptTerm}, m.termBox(), m.panelInner()
+	b, at, in := panelBar{lit: m.focus == onPanel, boxed: true, fitted: m.ptab == ptTerm}, m.termBox(), m.panelInner()
 	out := b.rows(m, at, m.termTabs(), seg{}, in.x-at.x-1, m.panelBody(in.w, in.h))
 
 	if len(out) > tabsAt {
@@ -4978,6 +4978,9 @@ func (m *Model) cycleTerm(d int) tea.Cmd {
 func (m *Model) newTerm() tea.Cmd {
 	return m.spawn(m.ws, termAgent, nil, "", nil) // the daemon picks the shell
 }
+
+// openNewTerm is New Terminal: one more shell, in front with the keyboard.
+func (m *Model) openNewTerm() tea.Cmd { return tea.Batch(m.showPanel(ptTerm), m.newTerm()) }
 
 // toggleTerminal is ⌃`: it opens the terminal and focuses it, and closes it
 // when it is already open, wherever the focus is; one open without room to show

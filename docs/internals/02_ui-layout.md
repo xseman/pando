@@ -36,9 +36,9 @@ tick (2 s) ─▶ tickGit, reloadIfLive, saveDrafts, saveEditors, …
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
 │ pando                         │ session / editor / diff / page              │
 │ ├─ ○ scroll_bug            4m │                                             │
-│ └─ ⎇ feat/tabs                ├─────────────────────────────────────────────┤
-│    └─ ◌ tab_bar           11h │ bash ✕   Problems 2                         │
-│                               ├─────────────────────────────────────────────┤
+│ └─ ⎇ feat/tabs                ├┬────────┬───────────────────────────────────┤
+│    └─ ◌ tab_bar           11h ││ bash ✕ │ +                      Problems 2 │
+│                               ├╯        ╰───────────────────────────────────┤
 │                               │ $                                           │
 ╰───────────────────────────────┴─────────────────────────────────────────────╯
  pando  ⎇ master*                 alt+e files   alt+g changes  × deploy_staging
@@ -63,16 +63,16 @@ One thin line runs around the panels and joins where two of them meet. A box
 over the screen has a frame of the same line (`frame.go`). Everything is on the
 terminal's own background.
 
-| Part                | Look                                                   | Tab in front                    |
-| ------------------- | ------------------------------------------------------ | ------------------------------- |
-| an editor group     | tabs over a line, the one in front in a box open below | bold, its box in `focus_border` |
-| panel, terminal     | tabs between two lines                                 | bold, `focus_border` under it   |
-| box over the screen | `box_border` frame, title or tabs in its top edge      | bold                            |
+| Part                   | Look                                                   | Tab in front                    |
+| ---------------------- | ------------------------------------------------------ | ------------------------------- |
+| editor group, terminal | tabs over a line, the one in front in a box open below | bold, its box in `focus_border` |
+| side panel             | tabs between two lines                                 | bold, `focus_border` under it   |
+| box over the screen    | `box_border` frame, title or tabs in its top edge      | bold                            |
 
 - **Focus:** `focus_border` shows only in the panel with the keyboard. Tabs
   behind are grey, so color never says alone which one is in front.
-- **Tab under the mouse:** it goes from grey to ink; in an editor group it also
-  gets a box in `panel_border` (`wires.tabBox`).
+- **Tab under the mouse:** it goes from grey to ink; over an editor group or the
+  terminal it also gets a box in `panel_border` (`wires.tabBox`).
 - **Lines** are laid before a panel draws: `wires` keeps which ends of each
   cell a line reaches, so panels add their own and the glyphs join. `wireMain`
   lays the main area, `wireSide` the panels beside it.
@@ -211,8 +211,10 @@ A tab dragged over a group's body (`gridDrop`):
 
 ## Terminal panel
 
-Under the editor groups, under its own tabs: one for each shell, then the
-Problems with their count (`panel.go`, `termTabs`).
+Under the editor groups, under its own tabs: one for each shell, a `+` that
+starts one, and at the far end the Problems with their count (`panel.go`,
+`termTabs`). Only the shells scroll; with less room for them than
+`minShellTabs` all are one strip.
 
 | Tab      | Body                                        | Opened by                   |
 | -------- | ------------------------------------------- | --------------------------- |

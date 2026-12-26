@@ -1598,9 +1598,10 @@ func TestTerminalPanel(t *testing.T) {
 	out := strings.Split(checkWidths(t, m), "\n")
 	b := m.termBox()
 
-	if top, tabs, under := out[b.y], out[b.y+1], out[b.y+2]; !strings.HasSuffix(top, strings.Repeat("─", b.w-1)+"┤") ||
-		!strings.Contains(tabs, " bash ✕   Problems ") || !strings.HasSuffix(under, strings.Repeat("─", b.w-1)+"┤") {
-		t.Fatalf("the panel's tabs are between two lines: %q %q %q", top, tabs, under)
+	if top, tabs, under := out[b.y], out[b.y+1], out[b.y+2]; !strings.HasSuffix(top, "┬────────┬"+strings.Repeat("─", b.w-11)+"┤") ||
+		!strings.Contains(tabs, "│ bash ✕ │ + ") || !strings.HasSuffix(tabs, " Problems │") ||
+		!strings.HasSuffix(under, "╯        ╰"+strings.Repeat("─", b.w-11)+"┤") {
+		t.Fatalf("the shell in front has a box, the Problems are at the far end: %q %q %q", top, tabs, under)
 	}
 	// Terminal sessions stay out of the Agents view and the main strip.
 	if len(m.mainSessions()) != 1 || m.mainSessions()[0].ID == "t1" {
@@ -3364,7 +3365,7 @@ func TestSashHover(t *testing.T) {
 	m.sashSince = time.Now().Add(-sashDelay)
 
 	lines := strings.Split(m.View().Content, "\n")
-	if edge, tabs, under := lines[y], lines[y+1], lines[y+2]; !strings.Contains(edge, hover+"m─") || strings.Contains(tabs, hover) || strings.Contains(under, hover) {
+	if edge, tabs, under := lines[y], lines[y+1], lines[y+2]; !strings.Contains(edge, hover+"m┬─") || strings.Contains(tabs, hover) || strings.Contains(under, hover) {
 		t.Fatalf("the rested-on edge lights, the panel's tabs stay:\n%q\n%q\n%q", edge, tabs, under)
 	}
 

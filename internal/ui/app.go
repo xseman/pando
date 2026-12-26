@@ -1283,7 +1283,7 @@ func (m *Model) terminalItems() []item {
 	}
 
 	items = append(items, item{label: "Focus Terminal", run: func(m *Model) tea.Cmd { return m.focusTerminal() }},
-		item{label: "New Terminal", hint: "^⇧`", run: func(m *Model) tea.Cmd { return tea.Batch(m.showPanel(ptTerm), m.newTerm()) }})
+		item{label: "New Terminal", hint: "^⇧`", run: (*Model).openNewTerm})
 	if m.session(m.tv.id) != nil {
 		items = append(items, item{label: "Kill Terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(m.tv.id) }})
 	}

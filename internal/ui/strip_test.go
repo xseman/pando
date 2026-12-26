@@ -755,13 +755,13 @@ func TestTerminalFrame(t *testing.T) {
 
 	w := m.termBox().w
 	lines := m.termPanelLines()
-	tabs := "  bash ✕   Problems "
+	tabs, probs := "│ bash ✕ │ + ", " Problems │"
 
-	if got, want := ansi.Strip(lines[1]), tabs+blank(w-ansi.StringWidth(tabs)-1)+"│"; got != want {
+	if got, want := ansi.Strip(lines[1]), tabs+blank(w-ansi.StringWidth(tabs+probs))+probs; got != want {
 		t.Fatalf("the tabs: %q", got)
 	}
 
-	if got, want := ansi.Strip(lines[2]), strings.Repeat("─", w-1)+"┤"; got != want {
+	if got, want := ansi.Strip(lines[2]), "╯        ╰"+strings.Repeat("─", w-11)+"┤"; got != want {
 		t.Fatalf("the line under it: %q", got)
 	}
 

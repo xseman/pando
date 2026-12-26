@@ -9,7 +9,7 @@ import (
 )
 
 // The panel under the editor, VS Code's: a tab for each of the Terminal's
-// shells, then the Problems.
+// shells, a + for one more, and the Problems at the far end.
 
 // panelTab is one of the panel's tabs.
 type panelTab int
@@ -23,14 +23,21 @@ const (
 // Panel.
 var panelIDs = []string{"", "problems"}
 
-// The panel's tabs that are no shell's: the Terminal before it has one, and
-// the Problems.
+// The panel's tabs that are no shell's: the Terminal before it has one, the +
+// that starts one, and the Problems.
 const (
 	noShellTab  = "terminal"
+	newShellTab = "new"
 	problemsTab = "problems"
 )
 
-// termTabs are the panel's tabs in its top edge.
+// minShellTabs is the least room the shells' tabs scroll in on their own: a
+// name's and two arrows'.
+const minShellTabs = minTabName + 6 + 2*(arrowW+tabGap)
+
+// termTabs are the panel's tabs in its top edge: the shells, the + after the
+// last one and the Problems at the far end, which both stay where the shells
+// scroll. In a panel too narrow for that they are one strip.
 func (m *Model) termTabs() []frameTab {
 	var tabs []frameTab
 
@@ -53,7 +60,22 @@ func (m *Model) termTabs() []frameTab {
 		name += " " + strconv.Itoa(errs+warns)
 	}
 
-	return m.termScroll.lay(append(tabs, frameTab{id: problemsTab, i: -1, name: name, active: !onTerm}), tabRoom(m.area().w))
+	add := frameTab{id: newShellTab, i: -1, name: icAdd.s(), tip: "New Terminal  ^⇧`"}
+	probs := frameTab{id: problemsTab, i: -1, name: name, active: !onTerm}
+	add.w, probs.w = add.width(), probs.width()
+
+	w := tabRoom(m.area().w)
+
+	room := w - add.w - probs.w - 2*tabGap
+	if room < minShellTabs {
+		return m.termScroll.lay(append(tabs, add, probs), w)
+	}
+
+	tabs = m.termScroll.lay(tabs, room)
+	last := tabs[len(tabs)-1]
+	add.x, probs.x = last.x+last.w+tabGap, w-probs.w
+
+	return append(tabs, add, probs)
 }
 
 // showPanel opens the panel on tab with the keyboard in it. Which shell the
@@ -70,7 +92,7 @@ func (m *Model) showPanel(tab panelTab) tea.Cmd {
 
 // panelStripMouse is a click on the panel's top edge, x cells from its first
 // tab: a tab shows, a shell's ✕ or the middle button ends it, and held it
-// moves; the right button opens the panel's menu.
+// moves; the + starts a shell; the right button opens the panel's menu.
 func (m *Model) panelStripMouse(x int, mo tea.Mouse) tea.Cmd {
 	t, onMark := tabAt(m.termTabs(), x)
 
@@ -79,6 +101,8 @@ func (m *Model) panelStripMouse(x int, mo tea.Mouse) tea.Cmd {
 		return m.panelMenu()
 	case t == nil:
 		return nil
+	case t.id == newShellTab:
+		return m.openNewTerm()
 	case t.id == problemsTab: // the list as the problems are now, which then follows them
 		m.ptab = ptProblems
 

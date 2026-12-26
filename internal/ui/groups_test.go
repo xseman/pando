@@ -214,7 +214,7 @@ func TestGroupFrame(t *testing.T) {
 		t.Fatal("no panel opened")
 	}
 
-	if a, b, term := lit(l), lit(r), lit(m.termBox()); a != -1 || b != -1 || term != l.x+firstTab {
+	if a, b, term := lit(l), lit(r), lit(m.termBox()); a != -1 || b != -1 || term != l.x {
 		t.Fatalf("the panel's tab alone is lit: the groups' from %d and %d, the panel's from %d", a, b, term)
 	}
 

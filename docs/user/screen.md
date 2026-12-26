@@ -6,9 +6,9 @@
 ├──────────────────────────────────┼╯                ╰──────────────────────────╮
 │ app                              │                                             │
 │ ├─ ⠴ cart_badge          running │   session, file, diff or page               │
-│ └─ ⑂ feat-login                  ├─────────────────────────────────────────────┤
-│    └─ × fix_tests          input │ bash ✕   Problems                           │
-│                                  ├─────────────────────────────────────────────┤
+│ └─ ⑂ feat-login                  ├┬────────┬───────────────────────────────────┤
+│    └─ × fix_tests          input ││ bash ✕ │ +                        Problems │
+│                                  ├╯        ╰───────────────────────────────────┤
 │                                  │ $                                           │
 ╰──────────────────────────────────┴─────────────────────────────────────────────╯
  app  ⎇ main*                     alt+e files   alt+g changes          × fix_tests
@@ -58,7 +58,7 @@ there closes it and returns.
 
 ## Panels
 
-- **Bottom panel:** each shell is a tab; ``ctrl+shift+` `` starts one.
+- **Bottom panel:** each shell is a tab; `+` or ``ctrl+shift+` `` starts one.
 - **Right panel:** drag a tab of the left panel to the right half, and back the
   same way. Usage and Machines only join a panel that is there.
 - **Under 80 columns** the panels give the main area their room: `alt+e`,
