@@ -72,7 +72,8 @@ terminal's own background.
 - **Focus:** `focus_border` shows only in the panel with the keyboard. Tabs
   behind are grey, so color never says alone which one is in front.
 - **Tab under the mouse:** it goes from grey to ink; over an editor group or the
-  terminal it also gets a box in `panel_border` (`wires.tabBox`).
+  terminal it also gets a box in `panel_border` (`wires.tabBox`), a session's
+  a [fill](#tabs) in its place.
 - **Lines** are laid before a panel draws: `wires` keeps which ends of each
   cell a line reaches, so panels add their own and the glyphs join. `wireMain`
   lays the main area, `wireSide` the panels beside it.
@@ -194,10 +195,8 @@ A tab dragged over a group's body (`gridDrop`):
 
 - `ctrl+1`…`ctrl+9` focus group N, a click the one under it. The wheel scrolls
   a group without moving the focus.
-- Beside other groups, a group whose session needs you colors the box of its
-  tab (`alert`): `error` when it waits or failed, `warn` at a limit,
-  `attention` when flagged or finished unseen. It pulses until the group is
-  focused; `session_highlight` `steady` keeps it still, `off` drops it.
+- A group whose session needs you has its tab in the state's color, as every
+  session's tab ([Tabs](#tabs)); it pulses until the group is focused.
 
 ### Right end of the tabs
 
@@ -361,8 +360,12 @@ Tabs are `frameTab`s: a panel's `tools`, a group's sessions and files
 - **Moving:** a tab held along its strip shows its slot as an accent `│` and
   moves on release (`dragStrip`), over a group it goes
   [there](#splitting-and-moving). `ctrl+shift+pgup`/`pgdn` move it too.
-- **Sessions:** the glyph has its state's color, the tab `session_highlight`'s
-  tint while the session waits.
+- **Sessions:** the glyph has its state's color, and the tab is filled with it
+  up to where a box would run (`tabTint`, `panelBar.fill`): the soft shade
+  behind, the full one under the mouse and in front with the keyboard. Half
+  blocks (`▄` `▐` `▌` `▀`) draw its edges, since a cell cannot hold a line and
+  a fill beside it. An idle or sleeping session has no color: `hover_bg` under
+  the mouse, the box in front. `session_highlight` `off` makes all of them so.
 - **A session's name** goes without its project's words (`trimProject`); the tip
   has it whole.
 - **`alt+n`** opens `newTabMenu` under the last tab: open a file or a session,

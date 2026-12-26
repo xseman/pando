@@ -577,9 +577,9 @@ func TestCloseOnHover(t *testing.T) {
 	}
 }
 
-// TestTabHoverBox: the tab under the mouse has the box of the one in front,
-// closed below, whichever side of it the tab is on. The edge they share stays
-// the front tab's, the tint of a session that waits stays, and nothing moves.
+// TestTabHoverBox: a file's tab under the mouse has the box of the one in front,
+// closed below, and a session's, filled in its state's color, is a shade fuller
+// up to there. The edge they share stays the front tab's, and nothing moves.
 func TestTabHoverBox(t *testing.T) {
 	m := groupsModel(t)
 	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: "ask", Name: "deploy", Workspace: m.ws, Agent: "claude"}, Status: "blocked"})
@@ -598,11 +598,12 @@ func TestTabHoverBox(t *testing.T) {
 	lit := "\x1b[" + fgParams(pal.focusBorder) + "m"
 	bar := func(k int) string { return strings.Repeat(frameLine, tabs[k].w) }
 	open := blank(tabs[1].w)
+	over, below := strings.Repeat("▄", tabs[0].w), strings.Repeat("▀", tabs[0].w)
 
 	for _, c := range []struct{ over, top, under, corner string }{
-		{"none", blank(tabs[0].w+1) + "╭" + bar(1) + "╮" + blank(tabs[2].w+1), "─" + bar(0) + "╯" + open + "╰" + bar(2) + "─", "╭"},
-		{"ask", "╭" + bar(0) + "┬" + bar(1) + "╮" + blank(tabs[2].w+1), "┴" + bar(0) + "╯" + open + "╰" + bar(2) + "─", "┬" + bar(1) + "╮"},
-		{tabs[2].id, blank(tabs[0].w+1) + "╭" + bar(1) + "┬" + bar(2) + "╮", "─" + bar(0) + "╯" + open + "╰" + bar(2) + "┴", "╭" + bar(1) + "┬"},
+		{"none", " " + over + "╭" + bar(1) + "╮" + blank(tabs[2].w+1), "─" + below + "╯" + open + "╰" + bar(2) + "─", "╭"},
+		{"ask", "▗" + over + "╭" + bar(1) + "╮" + blank(tabs[2].w+1), "▝" + below + "╯" + open + "╰" + bar(2) + "─", "╭"},
+		{tabs[2].id, " " + over + "╭" + bar(1) + "┬" + bar(2) + "╮", "─" + below + "╯" + open + "╰" + bar(2) + "┴", "╭" + bar(1) + "┬"},
 	} {
 		pointAt(m, x0, 10)
 
@@ -617,7 +618,7 @@ func TestTabHoverBox(t *testing.T) {
 			t.Errorf("over %s:\n%q %q, want\n%q %q", c.over, top, under, c.top, c.under)
 		}
 
-		if lines := m.paneLines(m.cur); !strings.Contains(lines[0], lit+c.corner) || !strings.Contains(lines[tabsAt], bgParams(tabs[0].bg)) || strings.Contains(lines[tabsAt], bgParams(pal.hoverBg)) {
+		if lines := m.paneLines(m.cur); !strings.Contains(lines[0], lit+c.corner) || !strings.Contains(lines[tabsAt], bgParams(ifElse(c.over == "ask", tabs[0].tint, tabs[0].bg))) || strings.Contains(lines[tabsAt], bgParams(pal.hoverBg)) {
 			t.Errorf("over %s: %q %q", c.over, lines[0], lines[tabsAt])
 		}
 

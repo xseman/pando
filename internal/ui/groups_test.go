@@ -617,9 +617,9 @@ func TestGroupAlert(t *testing.T) {
 
 	m.Update(sessionsMsg(ss))
 
-	alerts := func() bool { // the box of the left group's front tab
+	alerts := func() bool { // the left group's front tab, filled to its edges
 		line := strings.Split(m.View().Content, "\n")[l.y]
-		before, _, ok := strings.Cut(line, "\x1b["+fgParams(pal.errc)+"m╭")
+		before, _, ok := strings.Cut(line, "\x1b["+fgParams(pal.blockedBg)+"m▗▄")
 
 		return ok && ansi.StringWidth(before) == l.x
 	}
@@ -632,7 +632,7 @@ func TestGroupAlert(t *testing.T) {
 		m.Update(blinkMsg{})
 
 		if got := alerts(); got != on {
-			t.Fatalf("beat %d: the line is red %v, want %v", i, got, on)
+			t.Fatalf("beat %d: the tab is at its full shade %v, want %v", i, got, on)
 		}
 	}
 
@@ -640,7 +640,7 @@ func TestGroupAlert(t *testing.T) {
 	m.Update(blinkMsg{})
 
 	if got := alerts(); !got || m.blinking {
-		t.Fatalf("focused, the line stays red, steady: %v, pulsing %v", got, m.blinking)
+		t.Fatalf("focused, the tab stays full, steady: %v, pulsing %v", got, m.blinking)
 	}
 }
 

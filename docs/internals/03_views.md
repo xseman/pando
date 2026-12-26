@@ -278,7 +278,7 @@ state (`sessionGlyph`, `sessionState`); the table is in
 - **The tint** (`session_highlight`, `sessionTint`) marks blocked, exited,
   limit, done and flag, on tabs and in Sessions, where the status stands on a
   plate. It pulses until the session is clicked or shown in the focused group
-  (`pulses`); shown in another group, the box of that group's tab pulses.
+  (`pulses`). A tab has one while the session works too (`tabTint`).
 - **The session on screen** has its name on a plate in the accent (`button_bg`),
   to stand out next to the status plates.
 - **Sound** (`sounds`, `cueFile`): the desktop's, for sessions out of view; the

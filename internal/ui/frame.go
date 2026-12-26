@@ -237,28 +237,55 @@ func (h *hairs) in(st style) *[16]string {
 type panelBar struct {
 	lit   bool // the panel has the keyboard
 	boxed bool // the tab in front has a box
-	alert ink  // what its session wants of the user, nil for nothing
 	// fitted is a body whose rows are as wide as the room they get.
 	fitted bool
 	// buttons stand after what the bar says at its right end.
 	buttons []barButton
 }
 
+// fill is what fills a session's tab t up to where a box around it would run,
+// its tint under the mouse and in front with the keyboard; 0 for nothing, and
+// for a tab that has the box.
+func (b *panelBar) fill(t *frameTab, over bool) ink {
+	switch {
+	case !b.boxed || t.active && t.bg == 0:
+		return 0
+	case over || t.active && b.lit:
+		return t.tint
+	}
+
+	return t.bg
+}
+
+// spread is how many cells the fill of tab i takes half of on its left and
+// right: one each in front and under the mouse, where a box has its sides, but
+// for a cell that is taken, up to x, that the tab in front needs, or that is
+// the edge of the panel, w cells wide.
+func spread(tabs []frameTab, i, x, w int, over bool) (l, r int) {
+	t := &tabs[i]
+	if !t.active && !over {
+		return 0, 0
+	}
+
+	on, end := firstTab+t.x, firstTab+t.x+t.w
+	beside := i+1 < len(tabs) && tabs[i+1].active && tabs[i+1].x == t.x+t.w+tabGap
+
+	return b2i(x < on), b2i(end < w-1 && !beside)
+}
+
 // segs draws tab t over a panel: in front bold, else grey, in ink under the
-// mouse, onMark its ✕ raised.
+// mouse and on a tint, onMark its ✕ raised.
 func (b *panelBar) segs(t *frameTab, over, onMark bool) []seg {
 	st := dim
 
 	switch {
 	case t.active:
 		st = bold.Foreground(pal.selFg)
-	case t.bg != 0: // in ink already
-		st = plain.Background(t.bg)
-	case over:
+	case over, t.bg != 0:
 		st = plain
 	}
 
-	return t.segs(st, onMark)
+	return t.segs(st.Background(b.fill(t, over)), onMark)
 }
 
 // rows is the panel in box at as drawn: its top edge, its tabs with right,
@@ -329,7 +356,7 @@ func (b *panelBar) head(m *Model, drawn *barDrawn, at box, tabs []frameTab, righ
 	k := barKey{look: lookGen, lit: b.litColor(), boxed: b.boxed, right: right, hot: -1}
 
 	front := slices.IndexFunc(tabs, func(t frameTab) bool { return t.active })
-	if front >= 0 && b.boxed {
+	if front >= 0 && b.boxed && tabs[front].bg == 0 {
 		g.frontBox(at.x+firstTab+tabs[front].x, at.y, tabs[front].w)
 	}
 
@@ -339,7 +366,7 @@ func (b *panelBar) head(m *Model, drawn *barDrawn, at box, tabs []frameTab, righ
 			k.overX = m.overX
 		}
 
-		if over != front && b.boxed {
+		if over != front && b.boxed && tabs[over].tint == 0 {
 			g.tabBox(at.x+firstTab+tabs[over].x, at.y, tabs[over].w)
 		}
 	}
@@ -365,47 +392,60 @@ func (b *panelBar) head(m *Model, drawn *barDrawn, at box, tabs []frameTab, righ
 		return drawn.head[:]
 	}
 
-	drawn.key, drawn.head = k, [frameTop]string{b.line(m, at, 0, tabs, front), m.safe(b.tabs(m, at, tabs, &k)), b.line(m, at, frameTop-1, tabs, front)}
+	drawn.key, drawn.head = k, [frameTop]string{b.line(m, at, 0, tabs, &k), m.safe(b.tabs(m, at, tabs, &k)), b.line(m, at, frameTop-1, tabs, &k)}
 	drawn.tabs, drawn.buttons, drawn.cells = append(drawn.tabs[:0], tabs...), append(drawn.buttons[:0], b.buttons...), append(drawn.cells[:0], cells...)
 
 	return drawn.head[:]
 }
 
-// litColor is the color of the line around the tab in front, nil for the
-// others': the alert's, or the accent's with the keyboard.
-func (b *panelBar) litColor() ink {
-	switch {
-	case b.alert != 0:
-		return b.alert
-	case b.lit:
-		return pal.focusBorder
+// litColor is the color of the line around the tab in front: the accent's with
+// the keyboard, else as every other line's.
+func (b *panelBar) litColor() ink { return ifElse(b.lit, pal.focusBorder, pal.panelBorder) }
+
+// line is row y of the panel in at, a line of its frame: around the tab in
+// front in litColor, and where a tab is filled the half of the row beside it.
+func (b *panelBar) line(m *Model, at box, y int, tabs []frameTab, k *barKey) string {
+	hair, lit := fg(pal.panelBorder), fg(k.lit)
+	left, mid, right := "▗", "▄", "▖"
+
+	if y != 0 {
+		left, mid, right = "▝", "▀", "▘"
 	}
 
-	return 0
-}
+	segs, x := m.segBuf[:0], 0
 
-// line is row y of the panel in at, a line of its frame: over the tab in front
-// and under it in litColor.
-func (b *panelBar) line(m *Model, at box, y int, tabs []frameTab, front int) string {
-	hair, end := fg(pal.panelBorder), at.x+at.w
-
-	c := b.litColor()
-	if c == 0 || front < 0 || y == 0 && !b.boxed {
-		return hair.Render(m.wires.text(at.x, end, at.y+y))
+	to := func(end int, st style) {
+		if x < end {
+			segs, x = append(segs, sg(m.wires.text(at.x+x, at.x+end, at.y+y), st)), end
+		}
 	}
 
-	x0 := at.x + firstTab + tabs[front].x
-	x1 := x0 + tabs[front].w
+	for i := range tabs {
+		t := &tabs[i]
+		over, on, end := t.id == k.over, firstTab+t.x, firstTab+t.x+t.w
 
-	if b.boxed {
-		x0, x1 = x0-1, x1+1
+		if c := b.fill(t, over); c != 0 {
+			l, r := spread(tabs, i, x, at.w, over)
+			to(on-l, hair)
+
+			segs = append(segs, sg(left[:l*len(left)]+strings.Repeat(mid, t.w)+right[:r*len(right)], fg(c)))
+			x = end + r
+
+			continue
+		}
+
+		if t.active && (b.boxed || y != 0) {
+			side := b2i(b.boxed)
+			to(on-side, hair)
+			to(min(end+side, at.w), lit)
+		}
 	}
 
-	x1 = min(x1, end)
+	to(at.w, hair)
 
-	return hair.Render(m.wires.text(at.x, x0, at.y+y)) +
-		fg(c).Render(m.wires.text(x0, x1, at.y+y)) +
-		hair.Render(m.wires.text(x1, end, at.y+y))
+	m.segBuf = segs
+
+	return row(at.w, 0, segs)
 }
 
 // tabs is the row of the tabs of the panel in at. k.right is cut at its start
@@ -421,27 +461,35 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, k *barKey) string {
 		}
 	}
 
-	lit := hair
-	if k.lit != 0 {
-		lit = fg(k.lit)
-	}
+	lit := fg(k.lit)
 
 	for i := range tabs {
 		t := &tabs[i]
+		over, on := t.id == k.over, firstTab+t.x
 
-		on := firstTab + t.x
-		if t.active && b.boxed {
-			to(on-1, hair)
-			to(on, lit)
-		} else {
-			to(on, hair)
+		fill, l, r := b.fill(t, over), 0, 0
+		if fill != 0 {
+			l, r = spread(tabs, i, x, w, over)
 		}
 
-		segs = append(segs, b.segs(t, t.id == k.over, t.id == k.overX)...)
+		boxed := t.active && b.boxed && fill == 0
+		to(on-max(l, b2i(boxed)), hair)
+
+		switch {
+		case boxed:
+			to(on, lit)
+		case l > 0:
+			segs = append(segs, sg("▐", fg(fill)))
+		}
+
+		segs = append(segs, b.segs(t, over, t.id == k.overX)...)
 		x = on + t.w
 
-		if t.active && b.boxed {
+		switch {
+		case boxed:
 			to(min(x+1, w), lit)
+		case r > 0:
+			segs, x = append(segs, sg("▌", fg(fill))), x+1
 		}
 	}
 
@@ -509,7 +557,8 @@ type frameTab struct {
 	closes bool // its ✕ closes it, which the one in front always shows
 	italic bool
 	tip    string
-	bg     ink // session_highlight's tint
+	tint   ink // what fills a session's tab, 0 for any other (tabTint)
+	bg     ink // tint's shade at rest, 0 for a state with no color
 }
 
 // tabEnd is the mark of a tab that closes: the ✕ under the mouse, ●
@@ -582,7 +631,7 @@ func (t *frameTab) segs(st style, onMark bool) []seg {
 		glyph = "✕"
 
 		if !onMark {
-			mark = dim
+			mark = dim.Background(st.bg)
 		}
 	}
 

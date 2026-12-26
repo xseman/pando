@@ -52,9 +52,8 @@ there closes it and returns.
   a divider evens the two groups beside it.
 - A group left empty closes; one showing nothing closes with `ctrl+w` or
   `ctrl+d`. Each worktree keeps its groups, a restart too.
-- A group whose session needs you has a colored line around its tab, pulsing
-  until you focus it: red when it waits or failed, yellow at a plan limit, the
-  attention color when it is finished or flagged.
+- A group whose session needs you has its tab pulsing in the state's
+  [color](sessions.md#session-tabs) until you focus it.
 
 ## Panels
 

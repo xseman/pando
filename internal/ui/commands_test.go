@@ -558,7 +558,7 @@ func TestSessionHighlight(t *testing.T) {
 		tabBgs[tab.id] = tab.bg
 	}
 
-	if len(tabBgs) != 4 || tabBgs["b"] == 0 || tabBgs["d"] == 0 || tabBgs["s1"] != 0 || tabBgs["r"] != 0 ||
+	if len(tabBgs) != 4 || tabBgs["b"] == 0 || tabBgs["d"] == 0 || tabBgs["s1"] != 0 || tabBgs["r"] != pal.limitSoftBg ||
 		!strings.Contains(m.paneLines(m.cur)[tabsAt], bgParams(tabBgs["b"])) {
 		t.Fatalf("tab tints = %v", tabBgs)
 	}

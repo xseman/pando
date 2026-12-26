@@ -65,7 +65,7 @@ Instances: [Command line](cli.md#instances).
 | `menu`              | `button` | menus: `button` `≡` before the tabs, `row` on top (from 14 rows), `off`                                  |
 | `diff_view`         | `inline` | `inline`, `split` (from 90 columns)                                                                      |
 | `shell`             | `""`     | what a terminal opens: [Shell](#shell)                                                                   |
-| `session_highlight` | `tint`   | waiting, done or failed session: `tint` (pulsing), `steady`, `off`                                       |
+| `session_highlight` | `tint`   | color of a session's row and tab by its state: `tint` (pulsing while news), `steady`, `off`               |
 | `sleep_after`       | `60`     | minutes idle and unused before a session sleeps; `0` never                                               |
 | `files`             | `true`   | module: the Files tab                                                                                    |
 | `changes`           | `true`   | module: the Changes tab, the Git commands, the bottom row's branch                                       |
@@ -174,7 +174,7 @@ the background, which is the terminal's own, or for the colors of code.
 | `match_bg` `match_fg`                                                                   | a match in Search and References                                                                                 |
 | `accent` `header_accent`                                                                | marks and running shell commands; links and headings                                                             |
 | `ok` `warn` `error` `attention`                                                         | session states: idle, working or at a limit, waiting for you, finished or flagged; also messages and problems    |
-| `blocked_bg` `limit_bg` `done_bg`, `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`     | `session_highlight`'s tint, the other shade of its pulse                                                         |
+| `blocked_bg` `limit_bg` `done_bg`, `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`     | `session_highlight`'s colors: full, and soft for a tab behind and the pulse; `limit_*` is a working tab's too    |
 | `panel_border` `focus_border` `box_border`                                              | lines around the panels, around the front tab of the panel with the keyboard, the frame of a dialog, menu or tip |
 | `sash_hover`                                                                            | an edge that drags, under the pointer                                                                            |
 | `section_bg`                                                                            | a file's heading in a diff of several, in the quick diff and in References                                       |

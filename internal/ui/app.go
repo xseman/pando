@@ -1767,7 +1767,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case blinkMsg:
-		m.turned, m.pulsed = m.pulsed || m.tiled(), false // a group's frame pulses too
+		m.turned, m.pulsed = m.pulsed, false
 
 		if !m.wantsBlink() {
 			m.blinking, m.blinkOn = false, false

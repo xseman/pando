@@ -1010,8 +1010,9 @@ func (m *Model) sessTab(s proto.Session, active bool, w int) frameTab {
 	glyph, c := m.tabGlyph(s)
 	t := frameTab{
 		id: s.ID, i: -1, icon: strings.TrimSpace(glyph), state: c, mark: tabEnd(s.ID == m.overTab, false),
-		active: active, closes: true, bg: m.highlight(s),
+		active: active, closes: true,
 	}
+	t.tint, t.bg = m.tabTint(s)
 
 	if host, _ := proto.SplitHost(s.ID); host != "" {
 		t.name = icRemote.s() + " "

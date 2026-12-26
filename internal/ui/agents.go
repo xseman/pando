@@ -1412,8 +1412,8 @@ func sessionTint(s proto.Session) (tint, soft ink) {
 	return 0, 0
 }
 
-// highlight is the background session s's row and tab get: its tint, which
-// pulses while the state it came to is one nobody clicked it for yet; nil
+// highlight is the background session s's row gets: its tint, which pulses
+// while the state it came to is one nobody clicked it for yet; nil
 // when session_highlight is off or s is on screen.
 func (m *Model) highlight(s proto.Session) ink {
 	tint, soft := sessionTint(s)
@@ -1426,6 +1426,27 @@ func (m *Model) highlight(s proto.Session) ink {
 	}
 
 	return tint
+}
+
+// tabTint is what fills session s's tab: tint in front and under the mouse,
+// rest behind, which goes to tint and back while it pulses. A working agent has
+// a color too; any other state, and with session_highlight off all of them, is
+// grey under the mouse alone.
+func (m *Model) tabTint(s proto.Session) (tint, rest ink) {
+	tint, rest = sessionTint(s)
+
+	if glyph, _ := m.tabGlyph(s); glyph != "" && sessionState(s) == "running" {
+		tint, rest = pal.limitBg, pal.limitSoftBg
+	}
+
+	switch {
+	case tint == 0 || m.st.Settings.SessHi == "off":
+		return pal.hoverBg, 0
+	case m.pulses(s) && m.lit():
+		return tint, tint
+	}
+
+	return tint, rest
 }
 
 // pulses reports a tinted session whose state is news: session_highlight
@@ -1468,8 +1489,8 @@ func (m *Model) inView(id string) (in bool) {
 	return in
 }
 
-// wantsBlink reports a session whose tint pulses: out of view, or on the
-// frame of a group without the keyboard; a plain terminal's tab too.
+// wantsBlink reports a session whose tint pulses: out of view, or in front in
+// a group without the keyboard.
 func (m *Model) wantsBlink() bool {
 	return m.anySession(func(s *proto.Session) bool { return s.Agent != termAgent && m.pulses(*s) })
 }

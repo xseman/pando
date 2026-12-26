@@ -25,6 +25,9 @@
 
 - A session opens as a tab in the focused editor group, or shows the group that
   has it already. It switches Files and Changes to its worktree.
+- The tab has the color of its state: red when it waits or failed, yellow while
+  it works or is at a plan limit, the attention color when it is finished or
+  flagged. An idle or sleeping one has none.
 - Its tab's name goes without the project's: `shop_billing_export` is
   `billing_export` in the project `shop`. The tip has the whole name.
 - `ctrl+w`, or the `✕` on the tab, hides it; the session keeps running.
