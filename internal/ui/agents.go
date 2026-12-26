@@ -2154,24 +2154,17 @@ func (a *agents) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		r = &rows[a.l.sel]
 	}
 
+	if d, ok := navDelta(k.String(), n, h); ok {
+		a.step(m, rows, d)
+		return nil
+	}
+
 	switch k.String() {
-	case "up", "k":
-		a.step(m, rows, -1)
-	case "down", "j":
-		a.step(m, rows, 1)
-	case "pgup":
-		a.step(m, rows, -h)
-	case "pgdown":
-		a.step(m, rows, h)
 	case "alt+up", "alt+down":
 		if r != nil && r.kind == agProject && r.project != "" {
 			return a.shiftProject(m, r.project, map[bool]int{true: -1, false: 1}[k.String() == "alt+up"])
 		}
 
-	case "g", "home":
-		a.step(m, rows, -n)
-	case "G", "end":
-		a.step(m, rows, n)
 	case "enter", "space", "l":
 		if r != nil && r.merged() && k.String() == "enter" { // its checkout's row's ⏎; space and l fold
 			return a.activate(m, &agRow{kind: agWorkspace, project: r.project, ws: r.ws})

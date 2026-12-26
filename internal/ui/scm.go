@@ -1712,19 +1712,11 @@ func (s *scmView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	r := s.selected()
 	page := max(s.paneH(m), 1)
 
+	if d, ok := navDelta(k.String(), len(s.rows), page); ok {
+		return s.move(m, d)
+	}
+
 	switch k.String() {
-	case "up", "k":
-		return s.move(m, -1)
-	case "down", "j":
-		return s.move(m, 1)
-	case "g", "home":
-		return s.move(m, -len(s.rows))
-	case "G", "end":
-		return s.move(m, len(s.rows))
-	case "pgup":
-		return s.move(m, -page)
-	case "pgdown":
-		return s.move(m, page)
 	case "l", "right":
 		if r != nil && r.kind == rowDir && s.closed[sectionKey(r.root, r.title)+"/"+r.path] {
 			return s.activate(m, r, false)

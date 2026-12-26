@@ -705,6 +705,27 @@ func (l *list) clamp(n, h int) {
 	l.top = max(min(l.top, n-h), 0)
 }
 
+// navDelta is how far key s moves the selection of a list of n rows, h of them
+// in view; ok is false for a key that does not.
+func navDelta(s string, n, h int) (d int, ok bool) {
+	switch s {
+	case "up", "k":
+		return -1, true
+	case "down", "j":
+		return 1, true
+	case "pgup":
+		return -h, true
+	case "pgdown":
+		return h, true
+	case "g", "home":
+		return -n, true
+	case "G", "end":
+		return n, true
+	}
+
+	return 0, false
+}
+
 func (l *list) move(d, n, h int) {
 	if n == 0 {
 		return

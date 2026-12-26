@@ -1315,27 +1315,17 @@ func (s *searchView) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		r = &rows[s.l.sel]
 	}
 
-	move := func(d int) { s.l.move(d, n, h) }
+	if up := k.String() == "up" || k.String() == "k"; up && s.l.sel <= 0 { // from the first row into the box
+		s.l.sel = -1
+		return s.focus()
+	}
+
+	if d, ok := navDelta(k.String(), n, h); ok {
+		s.l.move(d, n, h)
+		return nil
+	}
 
 	switch k.String() {
-	case "up", "k":
-		if s.l.sel <= 0 {
-			s.l.sel = -1
-			return s.focus()
-		}
-
-		move(-1)
-
-	case "down", "j":
-		move(1)
-	case "pgup":
-		move(-h)
-	case "pgdown":
-		move(h)
-	case "g", "home":
-		move(-n)
-	case "G", "end":
-		move(n)
 	case "enter", "space", "o": // ⏎ goes into the file, the others show it and stay here
 		cmd := s.open(m, rows)
 		if k.String() == "enter" && r != nil && r.line >= 0 && m.showsPreview() {

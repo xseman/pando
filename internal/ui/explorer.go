@@ -788,8 +788,11 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	h, cnt := m.bodyH(viewFiles), len(e.nodes)
 	n := e.selected()
 
-	if slices.Contains([]string{"up", "k", "down", "j", "pgup", "pgdown", "g", "home", "G", "end"}, k.String()) {
+	if d, ok := navDelta(k.String(), cnt, h); ok {
 		e.marked = nil
+		e.move(m, d)
+
+		return nil
 	}
 
 	switch k.String() {
@@ -801,18 +804,6 @@ func (e *explorer) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		e.markRun(max(0, min(cnt-1, e.l.sel+map[bool]int{true: -1, false: 1}[k.String() == "shift+up"])))
 		e.snap(m)
 
-	case "up", "k":
-		e.move(m, -1)
-	case "down", "j":
-		e.move(m, 1)
-	case "pgup":
-		e.move(m, -h)
-	case "pgdown":
-		e.move(m, h)
-	case "g", "home":
-		e.move(m, -cnt)
-	case "G", "end":
-		e.move(m, cnt)
 	case "enter", "space": // ⏎ goes into the file, space shows it and stays here
 		if n != nil && n.dir {
 			e.toggle(m, n)

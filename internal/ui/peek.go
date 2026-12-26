@@ -466,19 +466,16 @@ func (pk *peek) open(m *Model) tea.Cmd {
 func (pk *peek) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	h, n := pk.bodyH(), len(pk.rows)
 
+	if d, ok := navDelta(k.String(), n, h); ok {
+		pk.l.move(d, n, h)
+		return nil
+	}
+
 	switch k.String() {
-	case "up", "k":
-		pk.l.move(-1, n, h)
-	case "down", "j":
-		pk.l.move(1, n, h)
-	case "pgup", "b":
+	case "b":
 		pk.l.move(-h, n, h)
-	case "pgdown", "f":
+	case "f":
 		pk.l.move(h, n, h)
-	case "g", "home":
-		pk.l.move(-n, n, h)
-	case "G", "end":
-		pk.l.move(n, n, h)
 	case "left", "h":
 		if r := pk.rows[max(pk.l.sel, 0)]; r.loc < 0 {
 			pk.closed[pk.files[r.file].path] = true
