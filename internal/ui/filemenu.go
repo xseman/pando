@@ -58,7 +58,7 @@ func (m *Model) stripRoom() int {
 		return b[0].x
 	}
 
-	return tabRoom(m.boxOf(m.cur).w)
+	return m.boxOf(m.cur).tabRoom()
 }
 
 // fileMenu opens fileItems under the pointer: on ⋮, or on a file's tab.

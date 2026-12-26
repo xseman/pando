@@ -601,9 +601,9 @@ func TestTabHoverBox(t *testing.T) {
 	over, below := strings.Repeat("▄", tabs[0].w), strings.Repeat("▀", tabs[0].w)
 
 	for _, c := range []struct{ over, top, under, corner string }{
-		{"none", " " + over + "╭" + bar(1) + "╮" + blank(tabs[2].w+1), "─" + below + "╯" + open + "╰" + bar(2) + "─", "╭"},
+		{"none", "▗" + over + "╭" + bar(1) + "╮" + blank(tabs[2].w+1), "▝" + below + "╯" + open + "╰" + bar(2) + "─", "╭"},
 		{"ask", "▗" + over + "╭" + bar(1) + "╮" + blank(tabs[2].w+1), "▝" + below + "╯" + open + "╰" + bar(2) + "─", "╭"},
-		{tabs[2].id, " " + over + "╭" + bar(1) + "┬" + bar(2) + "╮", "─" + below + "╯" + open + "╰" + bar(2) + "┴", "╭" + bar(1) + "┬"},
+		{tabs[2].id, "▗" + over + "╭" + bar(1) + "┬" + bar(2) + "╮", "▝" + below + "╯" + open + "╰" + bar(2) + "┴", "╭" + bar(1) + "┬"},
 	} {
 		pointAt(m, x0, 10)
 
@@ -633,6 +633,41 @@ func TestTabHoverBox(t *testing.T) {
 		out = strings.Split(checkWidths(t, m), "\n")
 		if under := ansi.Cut(out[frameTop-1], x0, x1); under != c.under || c.over == tabs[2].id && !strings.Contains(out[frameTop], "╭") {
 			t.Errorf("over %s with its tip:\n%q\n%q", c.over, under, out[frameTop])
+		}
+	}
+}
+
+// TestSessionTabsEnds: session tabs cut to the room fill it, and at rest, under
+// the mouse and in front the first and the last end half a cell from the lines
+// beside them.
+func TestSessionTabsEnds(t *testing.T) {
+	m := groupsModel(t)
+	m.editors, m.edIdx, m.pv = nil, -1, preview{}
+
+	for _, id := range []string{"a", "b", "c"} {
+		m.sessions = append(m.sessions, proto.Session{
+			SessionSpec: proto.SessionSpec{ID: id, Name: strings.Repeat(id, 32), Workspace: m.ws, Agent: "claude"}, Status: "blocked",
+		})
+		m.openSessTab(id)
+	}
+
+	m.sess, m.preview = "b", false
+
+	for width := 100; width < 140; width++ { // as the panel beside them is dragged, a cell at a time
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 40})
+
+		at := m.boxOf(m.cur)
+		tabs := m.editorTabs()
+
+		for _, x := range []int{-1, tabs[0].x + 1, tabs[len(tabs)-1].x + 1} {
+			pointAt(m, m.stripX()+x, ifElse(x < 0, 10, m.stripY()))
+
+			out := strings.Split(checkWidths(t, m), "\n")
+			row := ansi.Cut(out[at.y], at.x, at.x+at.w-1)
+
+			if at.x == 0 || !strings.HasPrefix(row, "▗▄") || !strings.HasSuffix(row, "▄▖") {
+				t.Errorf("%d wide, the mouse at %d: %q", width, x, row)
+			}
 		}
 	}
 }

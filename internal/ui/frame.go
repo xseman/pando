@@ -33,6 +33,11 @@ const (
 // tabRoom is what the tabs have over a panel w cells wide.
 func tabRoom(w int) int { return w - 2*firstTab }
 
+// tabRoom is what the tabs have over an editor group in box b: past a line on
+// its left they start after a blank column, and the far end keeps one before
+// its line too.
+func (b box) tabRoom() int { return tabRoom(b.w) - b2i(b.x > 0) }
+
 // inside is what a panel in box b shows, its lines and air left out, after
 // left blank columns more.
 func (b box) inside(left int) box {
@@ -259,18 +264,20 @@ func (b *panelBar) fill(t *frameTab, over bool) ink {
 
 // spread is how many cells the fill of tab i takes half of on its left and
 // right: one each in front and under the mouse, where a box has its sides, but
-// for a cell that is taken, up to x, that the tab in front needs, or that is
-// the edge of the panel, w cells wide.
-func spread(tabs []frameTab, i, x, w int, over bool) (l, r int) {
+// for a cell that is taken, up to x, that the tab in front needs, or that is a
+// line of the panel in at. A tab at either end of the room takes the blank
+// column there at rest too, so both ends are as far from their lines.
+func spread(tabs []frameTab, i, x int, at box, over bool) (l, r int) {
 	t := &tabs[i]
-	if !t.active && !over {
-		return 0, 0
-	}
-
+	wide, air := t.active || over, at.x > 0
 	on, end := firstTab+t.x, firstTab+t.x+t.w
+	first, last := on == firstTab, end == firstTab+at.tabRoom()
 	beside := i+1 < len(tabs) && tabs[i+1].active && tabs[i+1].x == t.x+t.w+tabGap
 
-	return b2i(x < on), b2i(end < w-1 && !beside)
+	l = b2i(x < on && ifElse(first, air, wide))
+	r = b2i(end < at.w-1 && !beside && (wide || air && last))
+
+	return l, r
 }
 
 // segs draws tab t over a panel: in front bold, else grey, in ink under the
@@ -425,7 +432,7 @@ func (b *panelBar) line(m *Model, at box, y int, tabs []frameTab, k *barKey) str
 		over, on, end := t.id == k.over, firstTab+t.x, firstTab+t.x+t.w
 
 		if c := b.fill(t, over); c != 0 {
-			l, r := spread(tabs, i, x, at.w, over)
+			l, r := spread(tabs, i, x, at, over)
 			to(on-l, hair)
 
 			segs = append(segs, sg(left[:l*len(left)]+strings.Repeat(mid, t.w)+right[:r*len(right)], fg(c)))
@@ -469,7 +476,7 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, k *barKey) string {
 
 		fill, l, r := b.fill(t, over), 0, 0
 		if fill != 0 {
-			l, r = spread(tabs, i, x, w, over)
+			l, r = spread(tabs, i, x, at, over)
 		}
 
 		boxed := t.active && b.boxed && fill == 0

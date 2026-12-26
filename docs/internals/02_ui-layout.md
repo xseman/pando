@@ -372,8 +372,11 @@ Tabs are `frameTab`s: a panel's `tools`, a group's sessions and files
   up to where a box would run (`tabTint`, `panelBar.fill`): the soft shade
   behind, the full one under the mouse and in front with the keyboard. Half
   blocks (`▄` `▐` `▌` `▀`) draw its edges, since a cell cannot hold a line and
-  a fill beside it. An idle or sleeping session has no color: `hover_bg` under
-  the mouse, the box in front. `session_highlight` `off` makes all of them so.
+  a fill beside it. The first and the last tab at the ends of the room reach
+  half a cell further at rest too, so both are as far from the lines beside
+  them (`box.tabRoom`, `spread`). An idle or sleeping session has no color:
+  `hover_bg` under the mouse, the box in front. `session_highlight` `off` makes
+  all of them so.
 - **A session's name** goes without its project's words (`trimProject`); the tip
   has it whole.
 - **`alt+n`** opens `newTabMenu` under the last tab: open a file or a session,
@@ -388,8 +391,9 @@ then stays behind the files that were before it, whatever opens or closes
 Short of room:
 
 1. The sessions share what the files leave, the longest name cut first
-   (`sessRoom`). The one in front is cut as the others, so a click on a tab
-   moves none.
+   (`sessRoom`). Cells left over go to the first ones cut, so the last tab ends
+   at the same place at any width. The one in front is cut as the others, so a
+   click on a tab moves none.
 2. With each name down to `minTabName` (10), the strip scrolls (`tabScroll`),
    the Terminal's too: `◀` and `▶` at its ends and the wheel over it go a tab at
    a time. The tab in front stays in front, and comes back into sight once a tab

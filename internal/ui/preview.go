@@ -1009,11 +1009,15 @@ func (m *Model) layTabs() []frameTab {
 
 	slices.Sort(sess)
 
-	if room, cut := sessRoom(sess, keep); cut {
+	if room, spare, cut := sessRoom(sess, keep); cut {
 		for k := range tabs {
-			if t := &tabs[k]; t.i < 0 {
-				tabs[k] = m.sessTab(*m.session(t.id), t.active, room-tabGap)
+			t := &tabs[k]
+			if t.i >= 0 || t.width()+tabGap <= room {
+				continue
 			}
+
+			tabs[k] = m.sessTab(*m.session(t.id), t.active, room-tabGap+b2i(spare > 0))
+			spare--
 		}
 	}
 
@@ -1098,17 +1102,18 @@ func trimProject(name, project string) string {
 }
 
 // sessRoom is the width tabs, narrowest first, are cut to so that they fit in
-// keep cells, the ones narrower than that left whole; cut is false if all fit.
-func sessRoom(widths []int, keep int) (room int, cut bool) {
+// keep cells, the ones narrower than that left whole; the first spare of those
+// cut have a cell more, which fills keep. cut is false if all fit.
+func sessRoom(widths []int, keep int) (room, spare int, cut bool) {
 	for i, w := range widths {
 		if n := len(widths) - i; w*n > keep {
-			return keep / n, true
+			return keep / n, keep % n, true
 		}
 
 		keep -= w
 	}
 
-	return 0, false
+	return 0, 0, false
 }
 
 // stripSessions are the sessions of the workspace in view opened over the
