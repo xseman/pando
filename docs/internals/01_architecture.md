@@ -201,6 +201,9 @@ Each session is a process on a `term` and a `cvt.Emulator`, one mutex each. The
 - **ultraviolet** comes from a fork (`replace` in `go.mod`, upstream PR open)
   that moves whole lines on a full-width scroll: output costs a sixth of the
   CPU.
+- **bubbletea, chroma and regexp2** are forks for the TUI's side: a frame is
+  compared with the last one by the text of its rows, and an edit is colored
+  from the middle of its file (04_preview.md, Text model).
 
 ## Status
 

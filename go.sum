@@ -1,9 +1,5 @@
 charm.land/bubbles/v2 v2.2.2 h1:lXTAX9eRzW4t92r+pG4qTzkV1vU6rIO6TaIoETFf7v4=
 charm.land/bubbles/v2 v2.2.2/go.mod h1:fuhrxpXZGQ6D+Yl2cr+/72Vyp/JNhpZFqsuIEmUiyLk=
-charm.land/bubbletea/v2 v2.4.1 h1:ffowP0sl4LYVQ4iTi3EcIStTwveDREAunEGcKowMpbo=
-charm.land/bubbletea/v2 v2.4.1/go.mod h1:GJzNiZR8969YDfjt6ZXUEgtQqyT1OSzNhazhTvPUPhA=
-charm.land/cvt v1.0.1 h1:5XCAASh9/eueKFGvmNNPSYE6BdyL4tprCxj32rF/cgk=
-charm.land/cvt v1.0.1/go.mod h1:VmWCH9cBBYB2XNYAKJfM/7Q5zwQd9hQGt8JbURfWTJs=
 charm.land/lipgloss/v2 v2.0.6 h1:EaGKeuA8FvF+v2BT5VmZd2LoYLaMZJXA5n34th8nCIQ=
 charm.land/lipgloss/v2 v2.0.6/go.mod h1:ipDDJNSGa1hlwDtSfW1s2/xR8Vdhbut4PXh2zEKZd0Q=
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
@@ -12,8 +8,6 @@ github.com/MakeNowJust/heredoc v1.0.0 h1:cXCdzVdstXyiTqTvfqk9SDHpKNjxuom+DOlyEeQ
 github.com/MakeNowJust/heredoc v1.0.0/go.mod h1:mG5amYoWBHf8vpLOuehzbGGw0EHxpZZ6lCpQ4fNJ8LE=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
 github.com/alecthomas/assert/v2 v2.11.0/go.mod h1:Bze95FyfUr7x34QZrjL+XP+0qgp/zg8yS+TtBj1WA3k=
-github.com/alecthomas/chroma/v3 v3.1.1 h1:Wuxco+fr3+E1I1Z3qjFfpzzGaG7Obcew2Gae8BjvgtA=
-github.com/alecthomas/chroma/v3 v3.1.1/go.mod h1:RUPHiAmtahMabYOxQg5teyxZnUgx81jTEhSNIasNO0o=
 github.com/alecthomas/repr v0.5.4 h1:OVP7JEcuzU9CCDsT6STCr3rg17oQfWILtPWd2EG0uN4=
 github.com/alecthomas/repr v0.5.4/go.mod h1:Fr0507jx4eOXV7AlPV6AVZLYrLIuIeSOWtW57eE/O/4=
 github.com/atotto/clipboard v0.1.4 h1:EH0zSVneZPSuFR11BlR9YppQTVDbh5+16AmcJi4g1z4=
@@ -42,8 +36,6 @@ github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJ
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
 github.com/creack/pty v1.1.24 h1:bJrF4RRfyJnbTJqzRLHzcGaZK1NeM5kTC9jGgovnR1s=
 github.com/creack/pty v1.1.24/go.mod h1:08sCNb52WyoAwi2QDyzUCTgcvVFhUzewun7wtTfvcwE=
-github.com/dlclark/regexp2/v2 v2.10.1 h1:OfLIsGwI1ROq2rHdukCvJzojKjWiEIawRTr5Hqdzd5w=
-github.com/dlclark/regexp2/v2 v2.10.1/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/go-ole/go-ole v1.2.6 h1:/Fpf6oFPoeFik9ty7siob0G6Ke8QvQEuVcuChpwXzpY=
@@ -75,8 +67,16 @@ github.com/tklauser/numcpus v0.12.0 h1:NR85qdvHA9pFse3x3weVZ0r0ST8R6l5RHbZrlRaqo
 github.com/tklauser/numcpus v0.12.0/go.mod h1:ABHeXzJnr/qqwguhClkZKT1/8VABcYrsyUiUGobwWJg=
 github.com/xo/terminfo v1.0.0 h1:2ZpYzqWzyyytjk3TP6aJVDhkMAkc99/1xKQdA3TDTBY=
 github.com/xo/terminfo v1.0.0/go.mod h1:RbqR21r5mrJuqunuUZ/Dhy/avygyECGrLceyNeo4LiM=
-github.com/xseman/ultraviolet v0.0.0-20261219135433-164e82d81edf h1:SQJBUfHnpU95BXjMq4f3sJ2+EyCkwKPO9Ng6lYmwiCk=
-github.com/xseman/ultraviolet v0.0.0-20261219135433-164e82d81edf/go.mod h1:aJDVk+WOVM1K04rdc/71PMPoUGfjxjhvXfP3Pjz1Zio=
+github.com/xseman/bubbletea/v2 v2.4.2-0.20261225220311-36f3d7fc1dbf h1:z9jf+QJ/+zG7KiOkNp/JHnznRRYRekf11ayWRph3cUg=
+github.com/xseman/bubbletea/v2 v2.4.2-0.20261225220311-36f3d7fc1dbf/go.mod h1:GJzNiZR8969YDfjt6ZXUEgtQqyT1OSzNhazhTvPUPhA=
+github.com/xseman/chroma/v3 v3.1.2-0.20261225200847-2a32f5227370 h1:lbQGJsPVSgMdDHDLvJVpgK/UtAMN1ansemJNiozBBtc=
+github.com/xseman/chroma/v3 v3.1.2-0.20261225200847-2a32f5227370/go.mod h1:RUPHiAmtahMabYOxQg5teyxZnUgx81jTEhSNIasNO0o=
+github.com/xseman/cvt v1.0.2-0.20261225193402-675044e20b21 h1:b7aJX8gg7qVverQ/DuD2IvKNz9U0j1CRY+nyeBrgHps=
+github.com/xseman/cvt v1.0.2-0.20261225193402-675044e20b21/go.mod h1:VmWCH9cBBYB2XNYAKJfM/7Q5zwQd9hQGt8JbURfWTJs=
+github.com/xseman/regexp2/v2 v2.10.2-0.20261225195657-144e74d76649 h1:b8FZJVS4M7H2qHqz2+NaLWAZk9q0KHCdUmKlkpx+Pds=
+github.com/xseman/regexp2/v2 v2.10.2-0.20261225195657-144e74d76649/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
+github.com/xseman/ultraviolet v0.0.0-20261225224514-0bbf3bd27b58 h1:pRljsvc/Vp5Bq765wtctygmrc4XWlQdZLFlqV0RB17o=
+github.com/xseman/ultraviolet v0.0.0-20261225224514-0bbf3bd27b58/go.mod h1:3R7IQCSa2mxGPkla213dMXRmtKVgmP8uGM3AouKPytc=
 github.com/yuin/goldmark v1.8.8 h1:3d904NfCeRD2QNSLf6VB0NRJlQTiYQZG5rBdaiaA5CI=
 github.com/yuin/goldmark v1.8.8/go.mod h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg=
 github.com/yusufpapurcu/wmi v1.2.4 h1:zFUKzehAFReQwLys1b/iSMl+JQGSCSjtVqQn9bBrPo0=

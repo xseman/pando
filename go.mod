@@ -44,7 +44,13 @@ require (
 	golang.org/x/sync v0.22.0 // indirect
 )
 
-// ultraviolet: a fork until upstream takes it, it moves whole lines on a
-// scroll (docs/internals/01_architecture.md). Pinned to the version required above, so a
-// go.work using local clones still wins.
-replace github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1 => github.com/xseman/ultraviolet v0.0.0-20261219135433-164e82d81edf
+// Forks until upstream takes them, for what a frame costs
+// (docs/internals/01_architecture.md, Emulator and scrollback). Pinned to the versions
+// required above, so a go.work using local clones still wins.
+replace (
+	charm.land/bubbletea/v2 v2.4.1 => github.com/xseman/bubbletea/v2 v2.4.2-0.20261225220311-36f3d7fc1dbf
+	charm.land/cvt v1.0.1 => github.com/xseman/cvt v1.0.2-0.20261225193402-675044e20b21
+	github.com/alecthomas/chroma/v3 v3.1.1 => github.com/xseman/chroma/v3 v3.1.2-0.20261225200847-2a32f5227370
+	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1 => github.com/xseman/ultraviolet v0.0.0-20261225224514-0bbf3bd27b58
+	github.com/dlclark/regexp2/v2 v2.10.1 => github.com/xseman/regexp2/v2 v2.10.2-0.20261225195657-144e74d76649
+)
