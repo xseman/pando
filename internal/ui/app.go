@@ -185,6 +185,7 @@ type Model struct {
 	spill     string
 	saidCtrlJ bool
 	graphemes bool      // the terminal answered mode 2027: Bubble Tea measures the frame as it is laid out (wcSafe)
+	dotJoins  bool      // the terminal has a dot with a line down to the next row: a tree's lines run into it (askTerminal)
 	tv        termPanel // the Terminal panel's shell
 	termMax   bool      // the panel fills the editor area (⌃⇧↑)
 	grid      *pane     // the editor groups, VS Code's grid: one group, or splits of them
@@ -1808,7 +1809,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			_ = md.setTab(m, md.tab) // the same query: nothing to search
 		}
 
-		return m, tea.Batch(m.fetchScreen(), m.kitty.ask()) // a new font size resizes the window too
+		// A new font size resizes the window too, as does a tmux client in another terminal.
+		return m, tea.Batch(m.fetchScreen(), m.kitty.ask(), askTerminal)
 
 	case uv.KittyGraphicsEvent, uv.CellSizeEvent:
 		askFile := m.kitty.askFile(msg)
@@ -1820,6 +1822,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		return m, askFile
+
+	case tea.TerminalVersionMsg, terminalMsg:
+		// ponytail: kitty since 0.36 draws the dot too, WezTerm only in its nightly builds.
+		m.dotJoins = strings.HasPrefix(fmt.Sprint(msg), "ghostty")
+		return m, nil
 
 	case tea.KeyboardEnhancementsMsg:
 		m.ambiguous = !msg.SupportsKeyDisambiguation()

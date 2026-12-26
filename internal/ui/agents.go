@@ -54,7 +54,7 @@ type agRow struct {
 	sub     *proto.Subagent
 	job     bool   // agSub: a recurring job the session's agent set up, not a subagent
 	depth   int    // how deep it sits in its project: 0 right under the heading, 1 in a linked worktree
-	tree    string // the tree's lines before its symbol (treeLines)
+	tree    string // the tree's lines before its symbol, on a heading the dot they start at (treeLines)
 }
 
 // agents is the Project → Workspace → Session tree.
@@ -101,7 +101,7 @@ func (a *agents) rows(m *Model) []agRow {
 		rows = matching(q, rows)
 	}
 
-	return treeLines(a.spread(rows))
+	return treeLines(a.spread(rows), ifElse(m.dotJoins, "\uf5f6", "●"))
 }
 
 // spread puts the subagents a session runs, then the recurring jobs its agent
@@ -147,8 +147,9 @@ func (a *agents) spread(rows []agRow) []agRow {
 
 // treeLines gives each row under a project's heading the lines that hang it
 // there: ├─ while another row of its depth follows, └─ for the last one, after
-// a │ for each level over it that goes on.
-func treeLines(rows []agRow) []agRow {
+// a │ for each level over it that goes on. The heading they hang from gets dot,
+// where they start.
+func treeLines(rows []agRow, dot string) []agRow {
 	type place struct {
 		depth int
 		more  uint64 // a bit a depth, the row's own too: a row further down hangs there
@@ -165,7 +166,12 @@ func treeLines(rows []agRow) []agRow {
 		case agGap:
 			continue
 		case agProject, agMore:
+			if more != 0 {
+				r.tree = dot
+			}
+
 			more = 0
+
 			continue
 		}
 
@@ -1710,7 +1716,7 @@ func (a *agents) drawRow(m *Model, r *agRow, k *agKey) string {
 
 	switch k.kind {
 	case agMore: // a caption, not one more project
-		left = []seg{sg("  "+agLabel(*r), dim)}
+		left = []seg{sg("   "+agLabel(*r), dim)}
 	case agEmpty:
 		left = []seg{k.lines(), sg(agLabel(*r), dim)}
 	case agWorkspace: // its sessions come first
@@ -1736,7 +1742,7 @@ func (a *agents) drawRow(m *Model, r *agRow, k *agKey) string {
 }
 
 // indent is the column of row r's symbol, past the tree's lines: they start
-// under its project's name, three cells a level.
+// under its project's dot, three cells a level.
 func (r *agRow) indent() int { return 4 + 3*r.depth }
 
 // lines are the tree's lines before a row's symbol.
@@ -1806,9 +1812,13 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	hovered := m != nil
 
 	// A click on the fold folds; ⏎ and the rest of the row open the checkout.
-	left := []seg{foldSeg(k.bare || !k.closed, hovered && !k.bare)}
-	if k.kind == agMachine {
+	left := []seg{sg(" ", plain), foldSeg(k.bare || !k.closed, hovered && !k.bare)}
+
+	switch {
+	case k.kind == agMachine:
 		left = []seg{k.lines(), sg(ifElse(k.bare, " ", strings.TrimSpace(chevron(!k.closed))), dim)}
+	case k.tree != "" && !hovered: // the dot its tree starts at
+		left = []seg{k.lines()}
 	}
 
 	if k.host != "" { // before the project's name, so the row says first that it is not here
@@ -2312,10 +2322,10 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 }
 
 // click is a click on row r at column x: a project heading folds in its first
-// two cells, where the pointer shows the fold, a machine's row up to its fold;
-// elsewhere it opens the project's own checkout, on that machine.
+// three cells, where the pointer shows the fold, a machine's row up to its
+// fold; elsewhere it opens the project's own checkout, on that machine.
 func (a *agents) click(m *Model, r *agRow, x int) tea.Cmd {
-	if r == nil || !r.heads() || r.bare || x < ifElse(r.kind == agMachine, r.indent()+2, 2) {
+	if r == nil || !r.heads() || r.bare || x < ifElse(r.kind == agMachine, r.indent()+2, 3) {
 		return a.activate(m, r)
 	}
 

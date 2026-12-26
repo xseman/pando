@@ -34,7 +34,7 @@ tick (2 s) ─▶ tickGit, reloadIfLive, saveDrafts, saveEditors, …
 ╭───────────────────────────────╮╭────────────────╮
 │ Sessions   Files   Changes 5 »││ ○ scroll_bug ✕ │   app.go      internal/ui
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
-│ pando                         │ session / editor / diff / page              │
+│ ● pando                       │ session / editor / diff / page              │
 │ ├─ ○ scroll_bug            4m │                                             │
 │ └─ ⎇ feat/tabs                ├┬────────┬───────────────────────────────────┤
 │    └─ ◌ tab_bar           11h ││ bash ✕ │ +                      Problems 2 │

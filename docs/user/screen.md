@@ -4,7 +4,7 @@
 ╭──────────────────────────────────╮╭────────────────╮
 │ ≡  Sessions  Files  Changes 5  » ││ ⠴ cart_badge ✕ │   main.go
 ├──────────────────────────────────┼╯                ╰──────────────────────────╮
-│ app                              │                                             │
+│ ● app                            │                                             │
 │ ├─ ⠴ cart_badge          running │   session, file, diff or page               │
 │ └─ ⑂ feat-login                  ├┬────────┬───────────────────────────────────┤
 │    └─ × fix_tests          input ││ bash ✕ │ +                        Problems │

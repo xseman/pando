@@ -162,7 +162,7 @@ in its shell (`runsAgent`). A plain terminal is its tab alone, and closing that
 tab ends it (`endTerm`). The API still lists every session.
 
 ```text
- bakery-web                    ⌂ feat    a project (headRow): bold with a session awake, its checkout's branch unless main or master
+ ● bakery-web                  ⌂ feat    a project (headRow): bold with a session awake, its checkout's branch unless main or master
  ├─ ⠴ cart_badge              running    a session (sessRow): glyph, name, its state in a word or since when
  │  ├─ ↪ Explore · Trace tabs           a subagent it runs (agSub): ↑↓ walk past it, a click is its session's
  │  └─ ∞ */5 * * * * · Check CI         a recurring job its agent set up (agSub, job)
@@ -173,8 +173,8 @@ tab ends it (`endTerm`). The API still lists every session.
  │     └─ ○ claude                 2m
  └─ 2 more worktrees                     the ones nothing runs in, one row (agEmpty)
                                          a blank between projects (withGaps)
-▸ pando                           ○ 4    folded: the glyph of its most urgent session, how many it hides
-▸ dotfiles                        ○ 1
+ ▸ pando                          ○ 4    folded: the glyph of its most urgent session, how many it hides
+ ▸ dotfiles                       ○ 1
                                          a run of folded ones is one tight list
    12 more projects                      the rest, all asleep or with no session (agMore), folded at each start
 ```
@@ -182,7 +182,9 @@ tab ends it (`endTerm`). The API still lists every session.
 ### Rows
 
 - **A project's heading** is its own checkout: a click or `⏎` opens it, one on
-  its first two cells folds it.
+  its first three cells folds it. The dot its tree starts at (`treeLines`) gives
+  way to the fold arrow under the pointer; folded, it has only the arrow. In
+  Ghostty the line runs into the dot, a U+F5F6 it draws itself (`askTerminal`).
 - **A worktree made from another one** with a session (`Workspace.Parent`) hangs
   under it, after its sessions (`nested`). A filter and quick open list it as
   any other.

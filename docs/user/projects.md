@@ -4,7 +4,7 @@ Sessions is a tree: projects you added, their worktrees, and the sessions in
 each worktree.
 
 ```text
-app            ⌂ develop    project: pando ~/code/app, or `a` in Sessions
+● app          ⌂ develop    project: pando ~/code/app, or `a` in Sessions
 ├─ ○ login_form      12m    session in its own checkout, idle since
 ├─ ⠴ cart_badge  running    session: working
 ├─ ⑂ feat-login             linked worktree, `w`

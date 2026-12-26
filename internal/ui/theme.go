@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/xseman/pando/internal/font"
 )
@@ -397,6 +398,23 @@ func terminalFont() string {
 	}
 
 	return c.Font.Normal.Family
+}
+
+// terminalMsg is the name of the terminal tmux shows the TUI in.
+type terminalMsg string
+
+// askTerminal asks which terminal the TUI shows in, for a glyph the terminal
+// draws itself, as no font has it. The answer is a tea.TerminalVersionMsg.
+// tmux would say its own name: there it is a terminalMsg, with the name the
+// terminal of its client gave.
+func askTerminal() tea.Msg {
+	if os.Getenv("TMUX") == "" {
+		return tea.RequestTerminalVersion()
+	}
+
+	name, _ := exec.Command("tmux", "display", "-p", "#{client_termtype}").Output() // no answer, no such glyph
+
+	return terminalMsg(name)
 }
 
 // nerdFamily reports whether a font family name is a Nerd Font build.

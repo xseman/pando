@@ -643,7 +643,7 @@ func chevron(open bool) string {
 	return icTwistyR.s() + " "
 }
 
-// foldSeg is the first cell of a heading that folds: its chevron while it is
+// foldSeg is the fold cell of a heading that folds: its chevron while it is
 // folded or under the mouse, blank otherwise.
 func foldSeg(open, hovered bool) seg {
 	if open && !hovered {

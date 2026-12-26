@@ -452,7 +452,7 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 		return strings.TrimRight(ansi.Strip(m.ag.lines(m, 30, 3)[i]), " ")
 	}
 
-	name := "  " + filepath.Base(m.ws) + " "
+	name := " ● " + filepath.Base(m.ws) + " "
 	if head, idle, asks := row(0), row(1), row(2); !strings.HasPrefix(head+" ", name) || strings.Contains(head, "main") ||
 		!strings.HasPrefix(idle, " ├─ ○ codex ") || !strings.HasPrefix(asks, " └─ × claude ") || !strings.HasSuffix(asks, " input") {
 		t.Fatalf("the project with its only checkout, its sessions under it: %q %q %q", head, idle, asks)
