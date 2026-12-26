@@ -16,7 +16,7 @@
 
 # The palette pando and the agent record in, "light" or "dark". Keep it in step
 # with Set Theme in settings.tape, which paints the terminal around them.
-mode=dark
+mode=light
 
 # The command resume.tape types into its shell session.
 claude_cmd="claude --permission-mode acceptEdits"

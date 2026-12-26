@@ -13,8 +13,10 @@ Require claude
 Source docs/demo/settings.tape
 # 193×48 cells of 10×21 px: room for the file and the session side by side.
 Set FontSize 16
-Set Width 2028
-Set Height 1104
+Set Width 2132
+Set Height 1208
+Set Margin 80
+Set MarginFill "docs/demo/bg-hero.png"
 Source docs/demo/setup.tape
 # VHS cannot send a palette command: Move Editor into Left Group is ctrl+e here.
 Type `cfg 34 hero claude-edits claude-ask ctrl+e=view.moveEditorIntoLeftGroup` Enter

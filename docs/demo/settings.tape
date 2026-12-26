@@ -8,11 +8,12 @@ Set FontSize 20
 # and padding off the size and fits the grid as xterm.js did, in 25x10 px less
 # than is left; what the grid does not fill lands around it, so a padding of 8
 # gives an edge of 20.
-Set Width 1310
-Set Height 850
+Set Width 1350
+Set Height 890
 Set Padding 8
-Set Margin 28
-# An apricot to coral gradient, which `make demo` builds (make docs/demo/bg.png for a bare vhs run).
+Set Margin 48
+# A misty blue plate with the window's shadow, which `make demo` builds for this
+# size and margin (make docs/demo/bg.png for a bare vhs run).
 Set MarginFill "docs/demo/bg.png"
 Set BorderRadius 10
 Set TypingSpeed 40ms
@@ -20,7 +21,7 @@ Set TypingSpeed 40ms
 Set CursorBlink false
 Set Framerate 24
 
-# The palette: VS Code's dark terminal colors on 2026 Dark's editor. Keep it
+# The palette: VS Code's light terminal colors on a white editor. Keep it
 # in step with `mode` in cfg.sh, since this paints the terminal while `mode`
 # paints pando and the claude session inside it.
-Set Theme { "name": "VS Code 2026 Dark", "background": "#121314", "foreground": "#bbbebf", "selection": "#276782", "cursor": "#bfbfbf", "cursorAccent": "#121314", "black": "#000000", "red": "#cd3131", "green": "#0dbc79", "yellow": "#e5e510", "blue": "#2472c8", "magenta": "#bc3fbc", "cyan": "#11a8cd", "white": "#e5e5e5", "brightBlack": "#666666", "brightRed": "#f14c4c", "brightGreen": "#23d18b", "brightYellow": "#f5f543", "brightBlue": "#3b8eea", "brightMagenta": "#d670d6", "brightCyan": "#29b8db", "brightWhite": "#e5e5e5" }
+Set Theme { "name": "VS Code Light", "background": "#ffffff", "foreground": "#3b3b3b", "selection": "#add6ff", "cursor": "#000000", "cursorAccent": "#ffffff", "black": "#000000", "red": "#cd3131", "green": "#107c10", "yellow": "#949800", "blue": "#0451a5", "magenta": "#bc05bc", "cyan": "#0598bc", "white": "#555555", "brightBlack": "#666666", "brightRed": "#cd3131", "brightGreen": "#14ce14", "brightYellow": "#b5ba00", "brightBlue": "#0451a5", "brightMagenta": "#bc05bc", "brightCyan": "#0598bc", "brightWhite": "#a5a5a5" }

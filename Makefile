@@ -11,6 +11,7 @@ GOLANGCI ?= go run $(GOLANGCI_PKG)
 # its own, /tmp/pando-rec/<tape>, so they all record at once; elsewhere they
 # share the real one and record one at a time.
 TAPES ?= markdown lsp groups diff quickopen usage tui resume hero
+PLATES := docs/demo/bg.png docs/demo/bg-hero.png
 BWRAP := $(shell command -v bwrap 2>/dev/null)
 JOBS ?= $(if $(BWRAP),$(words $(TAPES)),1)
 
@@ -67,18 +68,19 @@ profile:
 	@echo "go tool pprof -http=: -sample_index=alloc_space prof/mem.out"
 
 # Needs vhs v2, ffmpeg, jq, gopls and claude. One tape: make demo-lsp.
-demo: install docs/demo/bg.png
+demo: install $(PLATES)
 	$(MAKE) -j$(JOBS) $(addprefix demo-,$(TAPES))
 
-# A tape leaves its daemon running; each recipe stops it, pass or fail.
-# The apricot to coral gradient around every GIF (settings.tape's MarginFill),
-# built, not kept: four corner colors interpolated over a small image vhs
-# scales up.
-docs/demo/bg.png:
-	ffmpeg -v error -y -f lavfi -i color=s=66x42 -frames:v 1 \
-		-vf "format=rgb24,geq=r='(255*(W-1-X)*(H-1-Y)+248*X*(H-1-Y)+248*(W-1-X)*Y+234*X*Y)/((W-1)*(H-1))':g='(223*(W-1-X)*(H-1-Y)+174*X*(H-1-Y)+174*(W-1-X)*Y+127*X*Y)/((W-1)*(H-1))':b='(192*(W-1-X)*(H-1-Y)+112*X*(H-1-Y)+112*(W-1-X)*Y+118*X*Y)/((W-1)*(H-1))'" $@
+# The plates around the GIFs and the hero (MarginFill), built, not kept: width,
+# height and margin are those of settings.tape and hero.tape.
+docs/demo/bg.png: docs/demo/bg.sh
+	$< $@ 1350 890 48
 
-$(addprefix demo-,$(TAPES)): demo-%: install docs/demo/bg.png
+docs/demo/bg-hero.png: docs/demo/bg.sh
+	$< $@ 2132 1208 80
+
+# A tape leaves its daemon running; each recipe stops it, pass or fail.
+$(addprefix demo-,$(TAPES)): demo-%: install $(PLATES)
 	t=$(if $(BWRAP),/tmp/pando-rec/$*,/tmp); $(if $(BWRAP),rm -rf "$${t:?}" && mkdir -p $$t &&) \
 	$(if $(BWRAP),bwrap --dev-bind / / --bind $$t /tmp) vhs docs/demo/$*.tape; \
 	s=$$?; PANDO_RUNTIME_DIR=$$t/pando-state/run pando stop >/dev/null 2>&1; exit $$s
