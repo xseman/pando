@@ -363,6 +363,8 @@ Tabs are `frameTab`s: a panel's `tools`, a group's sessions and files
   [there](#splitting-and-moving). `ctrl+shift+pgup`/`pgdn` move it too.
 - **Sessions:** the glyph has its state's color, the tab `session_highlight`'s
   tint while the session waits.
+- **A session's name** goes without its project's words (`trimProject`); the tip
+  has it whole.
 - **`alt+n`** opens `newTabMenu` under the last tab: open a file or a session,
   start or resume one.
 - **A double click past the tabs** shows the empty screen with them open
@@ -374,8 +376,9 @@ then stays behind the files that were before it, whatever opens or closes
 
 Short of room:
 
-1. The session in front keeps its whole name, its panel's title. The others
-   share what the files leave, the longest cut first (`sessRoom`).
+1. The sessions share what the files leave, the longest name cut first
+   (`sessRoom`). The one in front is cut as the others, so a click on a tab
+   moves none.
 2. With each name down to `minTabName` (10), the strip scrolls (`tabScroll`),
    the Terminal's too: `◀` and `▶` at its ends and the wheel over it go a tab at
    a time. The tab in front stays in front, and comes back into sight once a tab

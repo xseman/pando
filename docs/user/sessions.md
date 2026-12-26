@@ -25,6 +25,8 @@
 
 - A session opens as a tab in the focused editor group, or shows the group that
   has it already. It switches Files and Changes to its worktree.
+- Its tab's name goes without the project's: `shop_billing_export` is
+  `billing_export` in the project `shop`. The tip has the whole name.
 - `ctrl+w`, or the `✕` on the tab, hides it; the session keeps running.
 - `alt+n` offers a file, a session of the worktree, a new one or a resumed one;
   `alt+s` goes straight to a new session.

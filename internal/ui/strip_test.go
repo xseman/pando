@@ -809,28 +809,54 @@ func TestTerminalFrame(t *testing.T) {
 	}
 }
 
-// TestSessionTabInFront: sessions share the tab row, their names cut alike,
-// but the one in front, whose tab is its panel's only title, keeps its own.
-func TestSessionTabInFront(t *testing.T) {
+// TestClickMovesNoTab: sessions share the tab row, their names cut alike, the
+// one in front too, so a click on a tab moves none; each name goes without its
+// project's, which the tip has.
+func TestClickMovesNoTab(t *testing.T) {
 	m := testModelSized(t, 160, 30)
 	m.sessions = nil
+	project := filepath.Base(m.projectOf(m.ws)) + "_"
 
 	for i := range 6 {
 		id := strconv.Itoa(i)
-		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Name: "fix_login_redirect_" + id, Workspace: m.ws, Agent: "claude"}, Status: "idle"})
+		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Name: project + "fix_login_redirect_" + id, Workspace: m.ws, Agent: "claude"}, Status: "idle"})
 		m.openSessTab(id)
 	}
 
-	m.switchSession("3")
+	m.switchSession("0")
 
-	tabs := m.editorTabs()
-	if len(tabs) != 6 {
-		t.Fatalf("%d of 6 tabs fit", len(tabs))
+	before := m.editorTabs()
+	click(m, m.stripX()+before[3].x+1, m.stripY(), tea.MouseLeft)
+
+	after := m.editorTabs()
+	if len(after) != 6 || !after[3].active {
+		t.Fatalf("the click on the fourth of 6 tabs: %+v", after)
 	}
 
-	for _, tab := range tabs {
-		if whole := !strings.HasSuffix(tab.name, "…"); whole != tab.active || tab.active != (tab.id == "3") {
-			t.Errorf("tab %s is %q, in front %v", tab.id, tab.name, tab.active)
+	for i, tab := range after {
+		if tab.x != before[i].x || tab.w != before[i].w {
+			t.Errorf("tab %d went from %d, %d wide, to %d, %d wide", i, before[i].x, before[i].w, tab.x, tab.w)
+		}
+
+		if !strings.HasPrefix(tab.name, "fix_") || !strings.HasSuffix(tab.name, "…") || tab.tip != project+"fix_login_redirect_"+tab.id {
+			t.Errorf("tab %d is %q, its tip %q", i, tab.name, tab.tip)
+		}
+	}
+}
+
+func TestTrimProject(t *testing.T) {
+	for _, c := range []struct{ name, project, want string }{
+		{"shop_billing_export", "/src/shop", "billing_export"},
+		{"shop_billing_export", "/src/shop.example.com", "billing_export"},
+		{"web_shop_export", "/src/Web-Shop", "export"},
+		{"web_shop", "/src/web-shop", "shop"},
+		{"shop", "/src/shop", "shop"},
+		{"shopping_list", "/src/shop", "shopping_list"},
+		{"fix the shop", "/src/shop", "fix the shop"},
+		{"billing_export", "", "billing_export"},
+	} {
+		if got := trimProject(c.name, c.project); got != c.want {
+			t.Errorf("trimProject(%q, %q) = %q, want %q", c.name, c.project, got, c.want)
 		}
 	}
 }

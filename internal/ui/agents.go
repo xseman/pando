@@ -4288,7 +4288,7 @@ func (m *Model) tabGlyph(s proto.Session) (string, ink) {
 // names its tab.
 var shells = []string{"bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "nu", "elvish", "xonsh"}
 
-// sessionName is what a session's tab says: its fullName, cut to 32 cells.
+// sessionName is what a list calls a session: its fullName, cut to 32 cells.
 func sessionName(s proto.Session) string { return truncate(fullName(s), 32, "…") }
 
 // fullName is a session's whole name: its own, a browser's page title or

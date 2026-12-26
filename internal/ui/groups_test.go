@@ -761,7 +761,7 @@ func TestSessionTabBesideFile(t *testing.T) {
 		{name: "past a wide file", room: 32, files: []string{".env", wide}, active: ".env", sess: []string{"long"}, want: []string{".env"}},
 		{name: "before a wide file", room: 56, files: []string{wide}, active: "long", sess: []string{"long"}, first: true, want: []string{"long"}},
 		{name: "a short name stays", room: 44, files: []string{".env"}, active: ".env", sess: []string{"short", "long"}, want: []string{".env", "short", "long"}},
-		{name: "in front the strip scrolls to it", room: 62, files: []string{"README.md", ".env", "main.go"}, active: "long", sess: []string{"long"}, want: []string{"main.go", "long"}},
+		{name: "in front the strip scrolls to it", room: 44, files: []string{"README.md", ".env", "main.go"}, active: "long", sess: []string{"long"}, want: []string{"main.go", "long"}},
 		{name: "too tight, the front alone", room: 30, files: []string{"README.md", ".env", "main.go"}, active: "main.go", sess: []string{"long"}, want: []string{"main.go"}},
 	}
 
@@ -816,11 +816,7 @@ func TestSessionTabBesideFile(t *testing.T) {
 					t.Fatalf("a short name is not cut: %q", x.name)
 				}
 
-				if whole := strings.Contains(x.name, long); x.id == "long" && whole != (tt.active == "long") {
-					t.Fatalf("whole only in front, %q: %q", tt.active, x.name)
-				}
-
-				if x.id == "long" && tt.active != "long" && x.tip != long {
+				if x.id == "long" && x.tip != long {
 					t.Fatalf("the tip keeps it whole: %q", x.tip)
 				}
 			}

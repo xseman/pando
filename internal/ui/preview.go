@@ -950,15 +950,15 @@ func (m *Model) layTabs() []frameTab {
 		slices.SortStableFunc(tabs, func(a, b frameTab) int { return cmp.Compare(key(a), key(b)) })
 	}
 
-	// Sessions share what the files leave; the one in front keeps its name
-	// whole, which is its panel's title.
+	// Sessions share what the files leave, the one in front as the others: a
+	// click on a tab moves none.
 	keep := w + tabGap
 
 	var sess []int
 
 	for i := range tabs {
 		n := tabs[i].width() + tabGap
-		if t := &tabs[i]; t.i < 0 && !t.active {
+		if tabs[i].i < 0 {
 			sess = append(sess, n)
 		} else {
 			keep -= n
@@ -969,8 +969,8 @@ func (m *Model) layTabs() []frameTab {
 
 	if room, cut := sessRoom(sess, keep); cut {
 		for k := range tabs {
-			if t := &tabs[k]; t.i < 0 && !t.active {
-				tabs[k] = m.sessTab(*m.session(t.id), false, room-tabGap)
+			if t := &tabs[k]; t.i < 0 {
+				tabs[k] = m.sessTab(*m.session(t.id), t.active, room-tabGap)
 			}
 		}
 	}
@@ -1004,7 +1004,8 @@ func (m *Model) fileTab(i int) frameTab {
 	return t
 }
 
-// sessTab is session s's tab, its name cut for the tab to fit in w cells.
+// sessTab is session s's tab, its name without its project's, cut for the tab
+// to fit in w cells.
 func (m *Model) sessTab(s proto.Session, active bool, w int) frameTab {
 	glyph, c := m.tabGlyph(s)
 	t := frameTab{
@@ -1018,7 +1019,7 @@ func (m *Model) sessTab(s proto.Session, active bool, w int) frameTab {
 
 	full := fullName(s)
 
-	name := truncate(full, 32, "…")
+	name := truncate(trimProject(full, m.projectOf(s.Workspace)), 32, "…")
 	if room := max(w-t.width(), minTabName); strWidth(name) > room {
 		name = truncate(name, room, "…")
 	}
@@ -1033,6 +1034,24 @@ func (m *Model) sessTab(s proto.Session, active bool, w int) frameTab {
 	}
 
 	return t
+}
+
+// trimProject is session name without the words it starts with of its project's
+// folder, as the tabs of a group are all of one project: billing_export for
+// shop_billing_export in shop or shop.example.com. One word always stays.
+func trimProject(name, project string) string {
+	words := strings.FieldsFunc(strings.ToLower(filepath.Base(project)), func(r rune) bool { return strings.ContainsRune("._- ", r) })
+
+	for _, w := range words {
+		rest, ok := strings.CutPrefix(name, w+"_")
+		if !ok || rest == "" {
+			break
+		}
+
+		name = rest
+	}
+
+	return name
 }
 
 // sessRoom is the width tabs, narrowest first, are cut to so that they fit in
