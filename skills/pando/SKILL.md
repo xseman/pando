@@ -60,24 +60,35 @@ A session has a 6-character id. Commands also take its name and any
 unambiguous prefix of either. Name every session you create:
 
 ```sh
-pando session new --agent claude --ws /path/to/worktree --name review_gh_42 --wait
+pando session new --agent claude --ws /path/to/worktree --name shop_gh_42_review --wait
 pando session ls
-pando session get review_gh_42
+pando session get shop_gh_42_review
 ```
 
-Shape the name like a Conventional Commit subject, `type_scope_description`:
+The user finds and groups sessions by name, so go from the widest word to the
+narrowest, `project_topic_detail`:
 
-| Work                  | Name                                              |
-| --------------------- | ------------------------------------------------- |
-| a change              | `feat_usage_reset_time`, `fix_login_redirect`     |
-| a task from a tracker | `fix_gh_115_empty_iban`: tool and number as scope |
-| no commit type fits   | `review_gh_42`, `research_pdf_export`             |
-| a standing role       | `watcher`, `orchestrator`: the role alone         |
+| Part    | Is                                                                | Examples                     |
+| ------- | ----------------------------------------------------------------- | ---------------------------- |
+| project | the repository's folder, also in a worktree, without a domain end | `pando`, `shop` (`shop.com`) |
+| topic   | what related sessions share: a ticket, a feature, an area         | `gh_115`, `billing`, `docs`  |
+| detail  | what sets this one apart; none when the topic is enough           | `empty_iban`, `review`       |
 
-- A role aside, two to five words, at most 32 characters: a tab cuts the rest.
-- Leave out the project, which Sessions shows above it, and what changes as the
-  work goes on (a status, a date).
-- **snake_case:** `--name "Code Review"` names it `code_review`; `session get`
+```text
+shop_billing_export
+shop_billing_refunds
+shop_gh_115_empty_iban
+shop_gh_115_review
+shop_watcher              a standing role: the role as topic
+```
+
+- **Line up with what is there:** look at `session ls` first and take over the
+  project and topic words of related sessions, letter for letter.
+- Name the subject of the work. A commit type (`feat`, `fix`) in front would
+  pull one topic's sessions apart.
+- Two to five words, at most 32 characters: a tab cuts the rest. Leave out what
+  changes as the work goes on (a status, a date).
+- **snake_case:** `--name "Shop Billing"` names it `shop_billing`; `session get`
   answers to either.
 - **Unique** among a project's live sessions, its worktrees included: a second
   one is refused. Another project may have the same name; the name alone is then
@@ -102,7 +113,7 @@ When exactly one session is you and its `name` is null, name it once, by the id
 you found:
 
 ```sh
-pando session rename ID fix_login_redirect
+pando session rename ID shop_login_redirect
 ```
 
 A name that is there stays, whoever gave it and wherever the work goes next;
@@ -210,9 +221,9 @@ When a person must act in a web page on this machine (a login, a consent),
 open it in a session of its own and put it in front of them:
 
 ```sh
-pando session new --name login -- terminal-browser open https://example.com/login
-pando session switch login
-pando session wait login --until exited    # they closed the page
+pando session new --name shop_login -- terminal-browser open https://example.com/login
+pando session switch shop_login
+pando session wait shop_login --until exited    # they closed the page
 ```
 
 - The page is drawn as images, in a TUI whose terminal draws them (Ghostty,
@@ -348,7 +359,7 @@ workspace that exists.
 pando ws new feat-x --project /path/to/repo   # a git worktree, prints its path
 pando ws new --project /path/to/repo          # no branch: a random worktree/… one
 pando ws ls                                   # "parent": the worktree its branch was made from
-pando session new --agent claude --ws <that path> --name feat_x_export --wait
+pando session new --agent claude --ws <that path> --name shop_billing_export --wait
 ```
 
 ## Another machine
@@ -362,7 +373,7 @@ pando session host box:ID local      # and back; refused over changes made here 
 pando session host ID box --copy     # leave it running, start a copy on a branch of its own
 pando session host ID box --check    # what the move would meet: blocks refuse it, warns are its cost
 pando project host DIR box           # make the project there from this machine's; prints its box:/path
-pando session new --agent claude --ws box:/path --name fix_login_redirect   # a session there, as here
+pando session new --agent claude --ws box:/path --name shop_login_redirect   # a session there, as here
 ```
 
 **Move or copy a session** only when the user asked: a move ends the session
