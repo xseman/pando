@@ -130,6 +130,7 @@ func (d *Daemon) refreshUsage() proto.Usage {
 	}
 
 	d.mu.Lock()
+	ordered(accounts, d.state.Order, d.state.AgentOrder) // moved while they were asked
 	d.usage.Accounts, d.usageAt = accounts, now
 	moved := d.advise(true)
 

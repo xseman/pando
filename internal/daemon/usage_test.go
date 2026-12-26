@@ -405,6 +405,41 @@ func TestOrdered(t *testing.T) {
 	}
 }
 
+// TestRefreshKeepsMove: accounts moved while their services are asked stay
+// where they were put.
+func TestRefreshKeepsMove(t *testing.T) {
+	var d *Daemon
+
+	usageSources["sh"] = func(_ context.Context, env []string) (string, []proto.Limit, error) {
+		if len(env) > 0 { // the last one asked
+			d.mu.Lock()
+			d.setOrder(map[string][][]string{"sh": {{"D=b"}, {}}})
+			d.mu.Unlock()
+		}
+
+		return "Plan", nil, nil
+	}
+
+	t.Cleanup(func() { delete(usageSources, "sh") })
+
+	d = start(t)()
+	defer d.Close()
+
+	d.mu.Lock()
+	d.state.Agents = map[string][]string{"sh": {"sh"}}
+	d.state.Settings.Profiles = map[string]map[string][]string{"sh": {"b": {"D=b"}}}
+	d.state.ResumeEnv = map[string][]string{"sh": {"D"}}
+	d.usageAt = time.Time{}
+	d.mu.Unlock()
+
+	var u proto.Usage
+	call(t, "usage.refresh", nil, &u)
+
+	if len(u.Accounts) != 2 || u.Accounts[0].Name != "b" {
+		t.Fatalf("the refresh put them back: %+v", u.Accounts)
+	}
+}
+
 // TestMeasureKeepsLast is a failed check: the last limits stay, a window that
 // has reset since back at zero, with the reason beside them.
 func TestMeasureKeepsLast(t *testing.T) {
