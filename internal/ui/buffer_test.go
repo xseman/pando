@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1290,5 +1291,102 @@ func TestWideAfterEdits(t *testing.T) {
 		if p.wide != c.wide {
 			t.Fatalf("%s at %v: %d cells wide, want %d", c.key, c.at, p.wide, c.wide)
 		}
+	}
+}
+
+// TestFinalNewlineKept: a line end typed after a last line without one is a
+// line here and none in the file read back. The tab drew the file's lines over
+// the buffer's, and typing on ran past the end of them.
+func TestFinalNewlineKept(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	a, b := filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "b.txt")
+	mustWrite(t, a, "package apple")
+	mustWrite(t, b, "two\n")
+
+	m.focus = onMain
+	fire(m, m.openFile(a, false))
+	press(m, "end", "enter", "ctrl+s")
+	fire(m, m.openFile(b, false))
+	fire(m, m.openFile(a, false))
+
+	if len(m.pv.buf.lines) != 2 || len(m.pv.plain) != 2 {
+		t.Fatalf("%d lines to edit, %d drawn", len(m.pv.buf.lines), len(m.pv.plain))
+	}
+
+	press(m, "a", "p", "ctrl+s")
+	checkWidths(t, m)
+
+	if got := mustRead(t, a); got != "package apple\nap" {
+		t.Fatalf("saved %q", got)
+	}
+}
+
+// twoFiles is a model with b.txt open and a.txt after it.
+func twoFiles(t *testing.T) (m *Model, a, b string) {
+	t.Helper()
+
+	m = testModelSized(t, 120, 30)
+	a, b = filepath.Join(m.ws, "a.txt"), filepath.Join(m.ws, "b.txt")
+	mustWrite(t, a, "one\n")
+	mustWrite(t, b, "two\n")
+
+	m.focus = onMain
+	fire(m, m.openFile(b, false))
+	fire(m, m.openFile(a, false))
+
+	return m, a, b
+}
+
+// TestTypedAheadKeepsWithTab types and saves while a file loads and looks at
+// another meanwhile: the text waits in its tab, also in one that a click opened
+// and the next click would take.
+func TestTypedAheadKeepsWithTab(t *testing.T) {
+	for _, transient := range []bool{false, true} {
+		m, _, b := twoFiles(t)
+		c := filepath.Join(m.ws, "c.txt")
+		mustWrite(t, c, "three\n")
+
+		load := m.openFile(c, transient)
+		press(m, "X", "ctrl+s")
+		fire(m, m.openFile(b, transient))
+		fire(m, load)
+		fire(m, m.openFile(c, transient))
+
+		if got := mustRead(t, c); got != "Xthree\n" {
+			t.Fatalf("transient %v: saved %q", transient, got)
+		}
+
+		fire(m, m.navGo(-1))
+		fire(m, m.navGo(1))
+
+		if got := m.pv.buf.text(); got != "Xthree" {
+			t.Fatalf("transient %v: typed again by the history: %q", transient, got)
+		}
+	}
+}
+
+// TestReadTimeBeforeText: a file written while it is read has the time from
+// before, so saving over that write asks. A pipe holds the read until then.
+func TestReadTimeBeforeText(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	pipe := filepath.Join(m.ws, "pipe.txt")
+
+	if err := exec.Command("mkfifo", pipe).Run(); err != nil {
+		t.Skip("no mkfifo here")
+	}
+
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+
+	if err := os.Chtimes(pipe, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	load := m.openFile(pipe, false)
+
+	go func() { _ = os.WriteFile(pipe, []byte("text\n"), 0) }() // opens once the read has
+
+	msg, ok := load().(previewMsg)
+	if !ok || msg.raw != "text\n" || !msg.mod.Equal(old) {
+		t.Fatalf("read %q as of %v, want %v", msg.raw, msg.mod, old)
 	}
 }

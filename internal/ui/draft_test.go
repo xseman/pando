@@ -803,3 +803,30 @@ func TestDoubleClickSessionStripShowsWelcome(t *testing.T) {
 		t.Fatal("its tab shows the session again")
 	}
 }
+
+// TestSaveAsOverOpenFile: a file open in another tab, in any group, may hold
+// unsaved text, and two tabs of one file lose one of them.
+func TestSaveAsOverOpenFile(t *testing.T) {
+	m := untitledModel(t, "wip")
+	path := filepath.Join(m.ws, "a.txt")
+	mustWrite(t, path, "one\n")
+	fire(m, m.openFile(path, false))
+	press(m, "Z")
+	fire(m, m.showEditor(0))
+
+	for _, group := range []string{"this", "another"} {
+		runCommand(t, m, "editor.saveAs")
+		m.modal.input.SetValue(path)
+		fire(m, m.key(keyMsg("enter")))
+
+		if got := mustRead(t, path); got != "one\n" || !m.pv.untitled() || m.modal != nil || !strings.Contains(m.msg, "is open") {
+			t.Fatalf("open in %s group: %q on disk, %q", group, got, m.msg)
+		}
+
+		if group == "this" {
+			_ = m.splitEditor(sideRight)
+			fire(m, m.newUntitled())
+			press(m, "x")
+		}
+	}
+}

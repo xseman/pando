@@ -248,6 +248,10 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 			to = filepath.Join(base, to)
 		}
 
+		if m.openAlready(i, to) { // two tabs of one file would each save over the other
+			return flash(filepath.Base(to)+" is open: close its tab first", true)
+		}
+
 		there, err := exists(to)
 		if err != nil {
 			return flash(err.Error(), true)
@@ -270,6 +274,14 @@ func (m *Model) saveAsPrompt(i int, then func(m *Model) tea.Cmd) tea.Cmd {
 	})
 
 	return nil
+}
+
+// openAlready reports file path open in a tab other than editor i.
+func (m *Model) openAlready(i int, path string) bool {
+	id := (&preview{kind: pvFile, path: path}).id()
+	at := slices.IndexFunc(m.editors, func(e preview) bool { return e.id() == id })
+
+	return at >= 0 && at != i || m.holder(id) != nil
 }
 
 // saveAs writes editor i to path and re-points its tab there: the name goes,

@@ -363,7 +363,7 @@ func sameFile(a, b preview) bool {
 }
 
 // snapshot is an editor without its content: reopening reloads it, while the
-// cursor, scroll and Markdown mode come back.
+// cursor, scroll, Markdown mode and what was typed ahead come back.
 func (p *preview) snapshot() preview {
 	return preview{
 		kind: p.kind, path: p.path, name: p.name, draft: p.draft, draftM: p.draftM,
@@ -371,6 +371,7 @@ func (p *preview) snapshot() preview {
 		repo: p.repo, revs: p.revs, revIdx: p.revIdx, md: p.md,
 		cur: p.cur, top: p.top, left: p.left, buf: p.buf, trunc: p.trunc, full: p.full,
 		transient: p.transient, open: p.open, files: p.files, shut: p.shut, ind: p.ind, fold: folds{shut: slices.Clone(p.fold.shut)},
+		ahead: p.ahead,
 	}
 }
 
@@ -419,6 +420,7 @@ func (m *Model) putPreview(p preview) tea.Cmd {
 			p.buf, p.ind, p.trunc = e.buf, e.ind, e.trunc
 		}
 
+		p.ahead = m.editors[i].ahead
 		m.editors[i], m.edIdx = p.snapshot(), i
 
 	case m.edIdx >= 0 && m.edIdx < len(m.editors) && sameFile(m.editors[m.edIdx], p) && !m.editors[m.edIdx].dirty():
@@ -683,7 +685,10 @@ func (m *Model) navPush(p preview) {
 // one copy). Going back to a tab still open takes that tab's text
 // (setPreview), a clean one closed reads its file again, so 50 steps of
 // history hold no copies of files; forgetDraft drops discarded edits here.
+// What was typed ahead is the tab's alone, or it would go in twice.
 func historyEntry(p preview) preview {
+	p.ahead = nil
+
 	if !p.dirty() {
 		p.buf = nil
 	}
@@ -1370,6 +1375,12 @@ func (p *preview) load(m *Model) tea.Cmd {
 
 		host, _ := proto.SplitHost(cp.path)
 
+		if cp.kind == pvFile && host == "" { // before the text: a write between the two then shows as one since
+			if st, serr := os.Stat(cp.path); serr == nil {
+				msg.mod = st.ModTime()
+			}
+		}
+
 		switch {
 		case host != "" && cp.kind == pvFile: // its time from the host, for a save there
 			raw, msg.mod, err = hostFile(cp.path)
@@ -1398,10 +1409,6 @@ func (p *preview) load(m *Model) tea.Cmd {
 		text := raw // to draw: a long file's is cut
 
 		if cp.kind == pvFile {
-			if st, serr := os.Stat(cp.path); serr == nil && host == "" { // a host's time came with it
-				msg.mod = st.ModTime()
-			}
-
 			msg.base, msg.head = stagedText(cp.path)
 
 			if !mine || newBuffer(raw, time.Time{}).saved != saved {
@@ -1509,6 +1516,16 @@ func (p *preview) editable() bool {
 // loading reports a file not read yet.
 func (p *preview) loading() bool { return p.kind == pvFile && !p.ready && p.err == "" }
 
+// typedAhead keeps msg for typeAhead. Text keeps the tab, as an edit does:
+// the next file opened in it would drop it.
+func (p *preview) typedAhead(msg tea.Msg) {
+	if k, ok := msg.(tea.KeyPressMsg); !ok || k.Text != "" {
+		p.transient = false
+	}
+
+	p.ahead = append(p.ahead, msg)
+}
+
 // typeAhead puts in what was typed while the file loaded. In one that turns
 // out read-only the text is dropped: its letters are commands there.
 func (p *preview) typeAhead(m *Model) tea.Cmd {
@@ -1543,7 +1560,7 @@ func (p *preview) typeAhead(m *Model) tea.Cmd {
 func (p *preview) paste(m *Model, msg tea.PasteMsg) tea.Cmd {
 	switch {
 	case p.loading():
-		p.ahead = append(p.ahead, msg)
+		p.typedAhead(msg)
 	case p.find.editing:
 		in := &p.find.input
 		if p.repl.Focused() {
@@ -1797,6 +1814,10 @@ func (p *preview) onLoad(m *Model, msg previewMsg) {
 
 		case p.buf != nil && p.buf.disk() == msg.raw: // as this editor saved it: its undo stays
 			p.buf.modAt = msg.mod
+			if len(p.buf.lines) != len(p.plain) { // a last line end typed here is a line of its own, one read is not
+				p.refreshAll()
+			}
+
 		default:
 			p.buf = newBuffer(msg.raw, msg.mod)
 		}
@@ -5533,7 +5554,7 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case p.page():
 		return m.pageOf(p.kind).key(m, k)
 	case p.loading() && (k.String() != "esc" || len(p.ahead) > 0): // esc alone gives up on a slow host's file
-		p.ahead = append(p.ahead, k)
+		p.typedAhead(k)
 		return nil
 	}
 
