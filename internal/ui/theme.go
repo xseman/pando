@@ -77,7 +77,7 @@ var (
 		diffDelMark: hex("#f28772"), diffAddMark: hex("#72c892"), diffModMark: hex("#e2c08d"),
 		mergeCurrentHeadBg: hex("#2f7366"), mergeCurrentBg: hex("#25403b"), mergeIncomingHeadBg: hex("#2f628f"), mergeIncomingBg: hex("#25394b"),
 		mergeCommonHeadBg: hex("#383838"), mergeCommonBg: hex("#282828"),
-		ok: hex("#7a7a7a"), warn: hex("#cca700"), errc: hex("#f48771"), attention: hex("#ad80d7"),
+		ok: hex("#7a7a7a"), warn: hex("#d1ab00"), errc: hex("#f48771"), attention: hex("#bb95df"),
 		blockedBg: hex("#4f342e"), limitBg: hex("#4a3f1e"), doneBg: hex("#3d3248"),
 		blockedSoftBg: hex("#35272a"), limitSoftBg: hex("#332b1a"), doneSoftBg: hex("#2b2733"),
 		sliderBg: hex("#57585a"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"),
@@ -112,7 +112,7 @@ var (
 		diffDelMark: hex("#ad0707"), diffAddMark: hex("#587c0c"), diffModMark: hex("#2090d3"), // VS Code light's modified gutter: yellow fades on white
 		mergeCurrentHeadBg: hex("#a0e4d7"), mergeCurrentBg: hex("#d9f4ef"), mergeIncomingHeadBg: hex("#a0d3ff"), mergeIncomingBg: hex("#d9edff"),
 		mergeCommonHeadBg: hex("#c0c0c0"), mergeCommonBg: hex("#e6e6e6"),
-		ok: hex("#8c8c8c"), warn: hex("#9a5a00"), errc: hex("#c5000b"), attention: hex("#862f95"),
+		ok: hex("#8c8c8c"), warn: hex("#925500"), errc: hex("#bc000a"), attention: hex("#862f95"),
 		blockedBg: hex("#edd4d4"), limitBg: hex("#f0e2c8"), doneBg: hex("#e2d9e8"),
 		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
 		// Zed's slider over no track.

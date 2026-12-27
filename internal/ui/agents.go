@@ -1455,6 +1455,17 @@ func (m *Model) tabTint(s proto.Session) (tint, rest ink) {
 	return tint, rest
 }
 
+// frontTint fills the row of session s, the one on screen: its tab's tint in
+// front, or the selection's grey for a state without a color.
+func (m *Model) frontTint(s proto.Session) ink {
+	tint, rest := m.tabTint(s)
+	if rest == 0 {
+		return pal.selBg
+	}
+
+	return tint
+}
+
 // pulses reports a tinted session whose state is news: session_highlight
 // pulses ("tint", or the older "blink"), and nobody clicked it since.
 func (m *Model) pulses(s proto.Session) bool {
@@ -1705,6 +1716,11 @@ func (m *Model) sessKey(s *proto.Session, k *agKey) {
 	if tint, soft := sessionTint(*s); tint != 0 && m.st.Settings.SessHi != "off" {
 		k.needs, k.tint, k.lit = true, soft, !m.pulses(*s) || m.lit()
 	}
+
+	if k.on {
+		k.bg = m.frontTint(*s)
+		_, k.base = m.rowColors(viewAgents, true, false)
+	}
 }
 
 // drawRow draws row r from k. m is nil but for the row under the pointer,
@@ -1918,45 +1934,50 @@ func (a *agents) subRow(m *Model, r *agRow, k *agKey) []seg {
 
 // sessRow is session r.s: its symbol and name, the profile it runs in unless
 // its agent's default or it is asleep, and its state or how long it rests. The
-// one on screen has its name on a plate; one that waits for the user its name
-// bold, its row tinted and its state on a plate, whose bold comes and goes
-// with the pulse; one asleep steps back, dimmed. The selection and the row
-// under the pointer keep their own color, and under the pointer the profile is
-// a button that moves the session to another.
+// one on screen has its name bold and its row filled (frontTint) after a bar,
+// whatever is selected or under the pointer, with nothing on it in a grey that
+// would fade there; one that waits for the user its name bold, its row tinted and its
+// state on a plate, whose bold comes and goes with the pulse; one asleep steps
+// back, dimmed. On any other the selection and the row under the pointer keep
+// their own color, and under the pointer the profile is a button that moves
+// the session to another.
 func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	bg, nameSt := k.bg, k.base
 
 	switch {
-	case k.needs:
+	case k.on, k.needs:
 		nameSt = k.base.Bold(true)
 	case k.dozes && bg == 0:
 		nameSt = dim
 	}
 
-	switch {
-	case bg != 0:
-	case k.on:
-		bg = pal.hoverBg
-	case k.needs:
+	if bg == 0 && k.needs {
 		bg = k.tint
 	}
 
-	left := []seg{k.lines(), sg(k.glyph, fg(k.c)), sg(k.name, nameSt)}
+	glyphSt, wordSt, restSt := fg(k.c), k.wordC, dim
 
 	if k.on {
-		plate := fg(pal.buttonFg).Background(pal.buttonBg).Bold(true)
-		lines := k.lines()
-		lines.s = strings.TrimSuffix(lines.s, " ")
-		left = []seg{lines, sgOwn(" "+k.glyph+k.name+" ", plate)}
+		if k.c != pal.warn && k.c != pal.errc && k.c != pal.attention {
+			glyphSt = k.base
+		}
+
+		wordSt, restSt = glyphSt, k.base
 	}
 
-	right := []seg{sg(" ", plain), sg(k.word+k.unit, k.wordC), sg(" ", plain)} // a cut name stays clear of the state
+	left := []seg{k.lines(), sg(k.glyph, glyphSt), sg(k.name, nameSt)}
+	if k.on { // a bar in the blank before the tree tells it from a tinted row beside it
+		left = slices.Insert(left, 0, sg("▎", glyphSt))
+		left[1].s = k.tree
+	}
+
+	right := []seg{sg(" ", plain), sg(k.word+k.unit, wordSt), sg(" ", plain)} // a cut name stays clear of the state
 	if k.needs {
-		right[1] = sg(" "+right[1].s+" ", fg(k.c).Bold(k.lit).Reverse(true))
+		right[1] = sg(" "+right[1].s+" ", glyphSt.Bold(k.lit).Reverse(true))
 	}
 
 	if k.mode != "" && k.mode != "bypass" { // one other than its profile's; bypass the user knows they started
-		right = slices.Insert(right, 1, sg(k.mode+" · ", dim))
+		right = slices.Insert(right, 1, sg(k.mode+" · ", restSt))
 	}
 
 	// The profiles end in one column, clear of a status plate. Where one would
@@ -1969,7 +1990,7 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	hovered := m != nil
 
 	if rest := " " + k.profile + blank(col-used+1); k.profile != "" && (hovered || !k.dozes) && fits(rest[:len(k.profile)+2]) {
-		right = append([]seg{sg(rest, dim)}, end...)
+		right = append([]seg{sg(rest, restSt)}, end...)
 	}
 
 	if !hovered {
@@ -1983,7 +2004,7 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		}
 
 		if label := move.label(); fits(label) {
-			right = append([]seg{a.buttonSeg(m, *r, move, k.w-col-strWidth(label), dim), sg(blank(col-used), plain)}, end...)
+			right = append([]seg{a.buttonSeg(m, *r, move, k.w-col-strWidth(label), restSt), sg(blank(col-used), plain)}, end...)
 		}
 	}
 

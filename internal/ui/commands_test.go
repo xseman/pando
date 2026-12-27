@@ -492,6 +492,47 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 	}
 }
 
+// TestSessionOnScreenRow fills the whole row of the session on screen in its
+// state's color, or the selection's grey for a state without one or with
+// session_highlight off, and draws no text there in a grey that fades on it.
+func TestSessionOnScreenRow(t *testing.T) {
+	m := testModel(t)
+	showView(m, viewAgents)
+
+	for _, c := range []struct {
+		status, highlight string
+		bg                ink
+	}{
+		{"running", "tint", pal.limitBg},
+		{"blocked", "tint", pal.blockedBg},
+		{"idle", "tint", pal.selBg},
+		{"asleep", "tint", pal.selBg},
+		{"running", "off", pal.selBg},
+	} {
+		m.st.Settings.SessHi = c.highlight
+		m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "a", Name: "api", Workspace: m.ws, Agent: "claude"}, Status: c.status, Updated: time.Now()}}
+		m.sess = "a"
+
+		lines := m.ag.lines(m, 40, 20)
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "api") })
+
+		if i < 0 {
+			t.Fatalf("%s: no row for the session:\n%s", c.status, strings.Join(lines, "\n"))
+		}
+
+		line := lines[i]
+		if !strings.HasPrefix(ansi.Strip(line), "▎") || strings.Contains(line, fgParams(pal.descFg)) || strings.Contains(line, fgParams(pal.ignored)) {
+			t.Fatalf("%s: a bar and no faded text: %q", c.status, line)
+		}
+
+		for _, run := range strings.Split(line, "\x1b[m") {
+			if ansi.Strip(run) != "" && !strings.Contains(run, bgParams(c.bg)) {
+				t.Fatalf("%s, highlight %s: %q is not on the row's fill: %q", c.status, c.highlight, run, line)
+			}
+		}
+	}
+}
+
 // TestSessionHighlight tints the tab of a session that waits (×), finished
 // unseen (✓) or failed (✕) in its symbol's color; its Sessions row takes the
 // tint's soft shade and says so on a plate in its status, and one asleep
