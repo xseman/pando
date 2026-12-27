@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.21.0](https://github.com/xseman/pando/compare/v0.20.0...v0.21.0) (2026-12-27)
+
+
+### Features
+
+* **editor:** draw a host's images ([de02bbf](https://github.com/xseman/pando/commit/de02bbf66b3796ee6bdde48df4bc9925096a8183))
+* **menu:** nest what grows in menus beside their row ([ca00ec9](https://github.com/xseman/pando/commit/ca00ec95861b48982733f05e902acb906352fd98))
+* **menu:** open a nested menu to the left when the right has no room ([2eb1685](https://github.com/xseman/pando/commit/2eb16859414f9132cea18f4c1a3eab26bae7d244))
+* **session:** deepen the fill of the session on screen in Sessions ([2402c9d](https://github.com/xseman/pando/commit/2402c9d4720b6248007a23f34e55478479865e03))
+* **session:** fill the row of the session on screen in its state's color ([1fc8051](https://github.com/xseman/pando/commit/1fc80511109513a6eb267840574edc965d69c5f3))
+* **session:** start sessions and pick profiles from menus at the pointer ([05062bf](https://github.com/xseman/pando/commit/05062bfe09b18924bfb6ff622b218876d56b2c67))
+* **terminal:** open a link in the default browser from its menu ([b01f8b7](https://github.com/xseman/pando/commit/b01f8b78c08bc0e901f38877d0ee2c4c62557046))
+* **terminal:** put buttons over a link the mouse rests on ([4ff9f3b](https://github.com/xseman/pando/commit/4ff9f3bfe05b036d72bb1b85b1a9589b9c3fea62))
+
+
+### Bug Fixes
+
+* **daemon:** see worktrees changed by hand on a host ([ff42608](https://github.com/xseman/pando/commit/ff426089759e1afc9feacba9069b0d1e9237bc65))
+* **editor:** show a host's file size and refuse to open it here ([5bca8ba](https://github.com/xseman/pando/commit/5bca8ba5ef6f7b0fd1fbadccaaf2bb79d06edaa7))
+
+
+### Testing
+
+* **daemon:** make no host socket once the daemon has closed ([70b6f78](https://github.com/xseman/pando/commit/70b6f78ea8aaba2a4e1ddad83a90a3df6ea59c32))
+* **daemon:** wait for the text on the alternate screen ([b6a01bf](https://github.com/xseman/pando/commit/b6a01bfb1e4776bd528c2740a3e0feea08d9a90a))
+* **git:** point the odd symlink at a target of another size ([45152b3](https://github.com/xseman/pando/commit/45152b3376b3d04d2e39b1261a19bf8125dab987))
+
 ## [0.20.0](https://github.com/xseman/pando/compare/v0.19.0...v0.20.0) (2026-12-26)
 
 
