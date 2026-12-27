@@ -417,7 +417,8 @@ sessions).
   selected in Sessions, else under the last tab.
 - **Menus beside menus** (`submenu`, `openBeside`): the pointer on a row with
   one or `→` opens it, all of them stay on screen. Without room at the right it
-  opens under its row, never over it. A list that grows with what there is
+  opens at the left, and so do the menus after it; without room at either side
+  under its row, never over it. A list that grows with what there is
   (machines, profiles, agents, sessions) goes in one. The palette lists the same
   commands flat (`items`), since it filters by name; `menuItems` and `beside`
   nest them for a menu.

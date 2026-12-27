@@ -168,10 +168,12 @@ func beside(items []item, label string, sub func(m *Model) *modal) {
 	}
 }
 
-// openBeside opens the menu of row i to the right of md, its first row level
-// with that one; none when what it is about is gone. With no room there it goes
-// a row lower, over md: the row under the pointer stays in sight, so a click
-// still runs that one.
+// openBeside opens the menu of row i beside md, its first row level with that
+// one; none when what it is about is gone. It goes to the right, or to the left
+// without room there, and on to the left of a menu that did, so it does not
+// cover the ones before it. With no room at either side it goes a row lower,
+// over md: the row under the pointer stays in sight, so a click still runs that
+// one.
 func (md *modal) openBeside(m *Model, i int) {
 	md.focus(i)
 
@@ -184,7 +186,14 @@ func (md *modal) openBeside(m *Model, i int) {
 	sub.under, sub.first = md, cmp.Or(md.first, md)
 	sub.x, sub.y = x+w, y+i-md.l.top
 
-	if _, _, sw, _, _ := sub.rect(m); sub.x+sw > m.w {
+	_, _, sw, _, _ := sub.rect(m)
+	fits := x+w+sw <= m.w
+	wentLeft := md.under != nil && md.x < md.under.x
+
+	switch {
+	case x >= sw && (wentLeft || !fits):
+		sub.x = x - sw
+	case !fits:
 		sub.y += 2
 	}
 

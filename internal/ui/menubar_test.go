@@ -300,3 +300,38 @@ func TestNewSessionCascade(t *testing.T) {
 		t.Fatalf("the profiles open at row %d, claude is on %d", top, y)
 	}
 }
+
+// Menus opened at the right edge, as from a panel there, go to the left one
+// after another, so every row of each stays under the pointer's reach.
+func TestMenusOpenToTheLeft(t *testing.T) {
+	m := testModelSized(t, 100, 30)
+	run := func(*Model) tea.Cmd { return nil }
+	last := listed("Second", []item{{label: "Third", run: run}})
+	first := newMenu("", 80, 5, item{label: "Above", run: run}, listed("First", []item{last}), item{label: "Below", run: run})
+	m.modal = first
+
+	press(m, "down", "right")
+
+	second := m.modal
+	x1, y1, _, _, _ := first.rect(m)
+	x2, y2, w2, _, _ := second.rect(m)
+
+	if second.under != first || x2+w2 != x1 || y2 != y1+1 {
+		t.Fatalf("the second menu is at %d,%d, %d wide, the first at %d,%d", x2, y2, w2, x1, y1)
+	}
+
+	press(m, "right")
+
+	x3, _, w3, _, _ := m.modal.rect(m)
+
+	if m.modal.under != second || x3+w3 != x2 {
+		t.Fatalf("the third menu is at %d, %d wide, the second at %d", x3, w3, x2)
+	}
+
+	x, y := at(t, m, "Below")
+	pointAt(m, x, y)
+
+	if m.modal != first || first.l.sel != 2 {
+		t.Fatalf("the pointer on Below: %q", labels(m))
+	}
+}
