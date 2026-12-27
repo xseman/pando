@@ -77,7 +77,7 @@ docs/demo/bg.png: docs/demo/bg.sh
 	$< $@ 1350 890 48
 
 docs/demo/bg-hero.png: docs/demo/bg.sh
-	$< $@ 2132 1208 80
+	$< $@ 1609 886 40
 
 # A tape leaves its daemon running; each recipe stops it, pass or fail.
 $(addprefix demo-,$(TAPES)): demo-%: install $(PLATES)

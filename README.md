@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-    <img src="docs/demo/hero.png" alt="pando: Sessions on the left with two projects and their claude sessions, a file and the session that changed it side by side in the middle, Changes on the right">
+    <img src="docs/demo/hero.png" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
 </p>
 
 ---
