@@ -429,18 +429,21 @@ func (m *Model) followLink(h linkHover) tea.Cmd {
 	return m.besideFor(h.target, open)
 }
 
-// linkMenu is a right click on terminal link h: follow it, or copy where it
-// leads, the URL a hyperlink hides behind its text most of all.
+// linkMenu is a right click on terminal link h: follow it, a URL also past
+// the browser preset in the system's browser, or copy where it leads, the URL
+// a hyperlink hides behind its text most of all.
 func (m *Model) linkMenu(h linkHover, x, y int) tea.Cmd {
-	label, text := "Copy Link", h.url
-	if h.url == "" || strings.HasPrefix(h.url, "file:") {
-		label, text = "Copy Path", cmp.Or(h.target, h.path)
+	follow, _, _ := strings.Cut(h.tip(), "  ")
+	items := []item{{label: follow, hint: "ctrl+click", run: func(m *Model) tea.Cmd { return m.followLink(h) }}}
+
+	label, text := "Copy Path", cmp.Or(h.target, h.path)
+	if h.url != "" && !strings.HasPrefix(h.url, "file:") {
+		label, text = "Copy Link", h.url
+		items = append(items, item{label: "Open in Default Browser", run: func(*Model) tea.Cmd { return openURL(h.url) }})
 	}
 
-	follow, _, _ := strings.Cut(h.tip(), "  ")
-	m.modal = newMenu("", x, y,
-		item{label: follow, hint: "ctrl+click", run: func(m *Model) tea.Cmd { return m.followLink(h) }},
-		item{label: label, run: func(*Model) tea.Cmd { return setClipboard(text, "copied "+text) }})
+	items = append(items, item{label: label, run: func(*Model) tea.Cmd { return setClipboard(text, "copied "+text) }})
+	m.modal = newMenu("", x, y, items...)
 
 	return nil
 }

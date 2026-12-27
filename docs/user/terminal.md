@@ -1,7 +1,8 @@
 # Terminal
 
 - Drag over a terminal to select and copy. `ctrl+f` finds in its scrollback.
-- Ctrl+click a link to open it, right click to follow or copy it.
+- Ctrl+click a link to open it, right click to follow it, open a URL in
+  the system's browser or copy it.
 - **A URL** opens in a new session of terminal-browser, or of the `browser`
   preset under `[agents]`. Without one installed, or in a terminal that draws
   no images, it opens in the system's browser.
