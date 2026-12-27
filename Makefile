@@ -74,10 +74,10 @@ demo: install $(PLATES)
 # The plates around the GIFs and the hero (MarginFill), built, not kept: width,
 # height and margin are those of settings.tape and hero.tape.
 docs/demo/bg.png: docs/demo/bg.sh
-	$< $@ 1350 890 48
+	$< $@ 1318 858 32
 
 docs/demo/bg-hero.png: docs/demo/bg.sh
-	$< $@ 1609 886 40
+	$< $@ 1593 870 32
 
 # A tape leaves its daemon running; each recipe stops it, pass or fail.
 $(addprefix demo-,$(TAPES)): demo-%: install $(PLATES)

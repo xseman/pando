@@ -8,11 +8,11 @@ Set FontSize 20
 # and padding off the size and fits the grid as xterm.js did, in 25x10 px less
 # than is left; what the grid does not fill lands around it, so a padding of 8
 # gives an edge of 20.
-Set Width 1350
-Set Height 890
+Set Width 1318
+Set Height 858
 Set Padding 8
-Set Margin 48
-# A misty blue plate with the window's shadow, which `make demo` builds for this
+Set Margin 32
+# A white plate with the window's shadow, which `make demo` builds for this
 # size and margin (make docs/demo/bg.png for a bare vhs run).
 Set MarginFill "docs/demo/bg.png"
 Set BorderRadius 10

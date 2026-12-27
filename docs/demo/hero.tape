@@ -13,9 +13,8 @@ Require claude
 
 Source docs/demo/settings.tape
 # 124×30 cells: the least that fits both panels and a claude between them.
-Set Width 1609
-Set Height 886
-Set Margin 40
+Set Width 1593
+Set Height 870
 Set MarginFill "docs/demo/bg-hero.png"
 Source docs/demo/setup.tape
 Type `cfg 28 hero claude-edits claude-ask` Enter
