@@ -69,7 +69,7 @@ Project…_ in the host's menu in the Machines tab.
   Machines.
 - **Not there yet:** Changes does not show a host's files, ctrl+click on a path
   in its session opens nothing, Save as writes under this machine's home, and
-  Edit in $EDITOR stays off.
+  Edit in $EDITOR and Open with Default App stay off.
 
 ## Move or copy a session
 

@@ -17,11 +17,13 @@ type DirEntry struct {
 }
 
 // File is fs.read's answer and fs.write's params: a file's text and when
-// it was written. Written with Mod set, a file written since fails.
+// it was written. Written with Mod set, a file written since fails. Size is
+// fs.read's: the whole file's, of which Data may be only the head.
 type File struct {
 	Path string    `json:"path,omitempty"`
 	Data []byte    `json:"data"`
 	Mod  time.Time `json:"mod"`
+	Size int64     `json:"size,omitempty"`
 }
 
 // FileChange is fs.change's params: Op is mkdir, create (a new empty file),

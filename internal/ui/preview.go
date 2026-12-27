@@ -1607,7 +1607,7 @@ func hostFile(path string) (string, time.Time, error) {
 		return "", time.Time{}, hostErr(path, err)
 	}
 
-	text, err := previewText(path, f.Data, func() int64 { return int64(len(f.Data)) }) // fs.read says no more of its size
+	text, err := previewText(path, f.Data, func() int64 { return max(f.Size, int64(len(f.Data))) }) // an older pando there says no size
 
 	return text, f.Mod, err
 }
@@ -5809,6 +5809,10 @@ func (p *preview) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 
 	case "o":
 		if p.kind == pvFile {
+			if host, _ := proto.SplitHost(p.path); host != "" { // as Files says it
+				return flash("not on "+host+"'s files yet", true)
+			}
+
 			if err := openExternal(p.path); err != nil {
 				return flash(err.Error(), true)
 			}

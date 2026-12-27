@@ -39,7 +39,8 @@ func listDir(dir string) ([]proto.DirEntry, error) {
 	return out, nil
 }
 
-// readHead is fs.read: file's first maxRead bytes and when it was written.
+// readHead is fs.read: file's first maxRead bytes, its size and when it was
+// written.
 func readHead(file string) (proto.File, error) {
 	f, err := os.Open(file)
 	if err != nil {
@@ -54,7 +55,7 @@ func readHead(file string) (proto.File, error) {
 
 	data, err := io.ReadAll(io.LimitReader(f, maxRead))
 
-	return proto.File{Data: data, Mod: st.ModTime()}, err
+	return proto.File{Data: data, Mod: st.ModTime(), Size: st.Size()}, err
 }
 
 // writeOver is fs.write: f's data over its file, or a new one with its

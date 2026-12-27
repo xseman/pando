@@ -528,6 +528,16 @@ func TestHostFiles(t *testing.T) {
 		t.Fatalf("fs.read = %q at %v", f.Data, f.Mod)
 	}
 
+	large := filepath.Join(homeB, "w", "large.bin")
+	mustWrite(t, large, strings.Repeat("x", 3<<20))
+
+	var head proto.File
+	call(t, "fs.read", map[string]string{"path": "box:" + large}, &head)
+
+	if len(head.Data) != maxRead || head.Size != 3<<20 {
+		t.Fatalf("fs.read of 3 MB = %d bytes of %d", len(head.Data), head.Size)
+	}
+
 	var saved proto.File
 	call(t, "fs.write", proto.File{Path: readme, Data: []byte("there\n"), Mod: f.Mod}, &saved)
 

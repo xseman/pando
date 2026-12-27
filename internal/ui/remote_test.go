@@ -559,6 +559,7 @@ func TestHostExplorer(t *testing.T) {
 		"fs.list box:/w":           []proto.DirEntry{{Name: "README.md"}, {Name: "src", Dir: true}, {Name: ".env"}},
 		"fs.list box:/w/src":       []proto.DirEntry{{Name: "main.go"}},
 		"fs.read box:/w/README.md": proto.File{Data: []byte("hello from box\n")},
+		"fs.read box:/w/large.bin": proto.File{Data: []byte{0}, Size: 3 << 20},
 	}
 
 	var (
@@ -627,6 +628,18 @@ func TestHostExplorer(t *testing.T) {
 	p := preview{kind: pvFile, path: "box:/w/README.md"}
 	if raw, _, err := hostFile(p.path); raw != "hello from box\n" || err != nil {
 		t.Fatalf("box's README reads %q, %v", raw, err)
+	}
+
+	_, _, err := hostFile("box:/w/large.bin")
+	if err == nil || !strings.Contains(err.Error(), "3.0 MB on disk") {
+		t.Fatalf("the card of box's 3 MB file: %v", err)
+	}
+
+	t.Setenv("PATH", t.TempDir()) // no opener to hand box's path to
+
+	card := preview{kind: pvFile, path: "box:/w/large.bin", err: err.Error(), bin: true}
+	if msg := card.key(m, tea.KeyPressMsg{Code: 'o', Text: "o"})(); msg != (flashMsg{"not on box's files yet", true}) {
+		t.Fatalf("Open with Default App on box's file says %+v", msg)
 	}
 
 	p.ready, p.buf = true, newBuffer("hello from box\n", time.Time{})
