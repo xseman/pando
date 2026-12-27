@@ -45,7 +45,7 @@ go from machine to machine; `m` or a right click opens a machine's menu.
 
 ## Start a session on another machine
 
-A new session's picker has a tab per machine (`⇥`). The session starts in the
+A new session's menu ends with a menu per other machine. The session starts in the
 same worktree there, else in the project's checkout there: one with the same
 `origin`, wherever it is, or one made at the same place under the home
 directory from this one's history. pando finds or makes such a checkout only

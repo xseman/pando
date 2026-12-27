@@ -44,8 +44,10 @@ each worktree.
 
 ## Start a session
 
-Press `n`. The picker lists the installed `[agents]` presets (claude, codex,
-gemini, agy, grok, opencode, …), then _terminal_, a plain shell. On a project
-with several worktrees it asks for one first, or a new one.
+Press `n`, or click `+` on a row. A menu lists the installed `[agents]` presets
+(claude, codex, gemini, agy, grok, opencode, …), the one started last first, then
+_terminal_, a plain shell. On a project with several worktrees it asks for one
+first, or a new one. A row that ends in `›` opens its menu beside it under the
+pointer or with `→`.
 
 When the agent exits, its session closes. A failure stays listed as `exit N`.

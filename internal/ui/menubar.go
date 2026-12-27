@@ -120,17 +120,15 @@ func (m *Model) openMenus() tea.Cmd {
 	menus := m.barMenus()
 	all := newMenu("", 0, 0)
 
-	items := make([]item, len(menus))
-	for i, b := range menus {
-		items[i] = item{label: b.title, hint: "›", run: func(m *Model) tea.Cmd { all.openBeside(m, i, b.items(m)); return nil }}
+	for _, b := range menus {
+		all.add(item{label: b.title, hint: "›"}, func(m *Model) *modal { return newMenu("", 0, 0, b.items(m)...) })
 	}
 
 	if f := m.panels(); m.st.Settings.Menu == menuButton && f.side.w+f.right.w > 0 {
 		all.x, all.y = ifElse(f.side.w > 0, f.side, f.right).x+1, tabsAt+1
 	}
 
-	all.items = menuGroups(items, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"), named(m.viewItems(), "Quit"))
-	all.subs = len(items)
+	all.items = menuGroups(all.items, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"), named(m.viewItems(), "Quit"))
 	all.refilter()
 
 	m.modal = all
@@ -138,30 +136,66 @@ func (m *Model) openMenus() tea.Cmd {
 	return nil
 }
 
+// add puts it last in menu md. With sub, the pointer on it or → opens the menu
+// sub makes beside it, and so does choosing it where it does nothing else.
+// refilter shows what was added.
+func (md *modal) add(it item, sub func(m *Model) *modal) {
+	i := len(md.items)
+
+	if sub != nil {
+		if md.subs == nil {
+			md.subs = map[int]func(m *Model) *modal{}
+		}
+
+		md.subs[i] = sub
+	}
+
+	if sub != nil && it.run == nil {
+		it.run = func(m *Model) tea.Cmd {
+			md.openBeside(m, i)
+			return nil
+		}
+	}
+
+	md.items = append(md.items, it)
+}
+
 // openBeside opens the menu of row i to the right of md, its first row level
-// with that one.
-func (md *modal) openBeside(m *Model, i int, items []item) {
+// with that one. With no room there it goes a row lower, over md: the row
+// under the pointer stays in sight, so a click still runs that one.
+func (md *modal) openBeside(m *Model, i int) {
 	md.focus(i)
 
 	x, y, w, _, _ := md.rect(m)
-	m.modal = newMenu("", x+w, y+i-md.l.top, items...)
-	m.modal.under, m.modal.first = md, cmp.Or(md.first, md)
+	sub := md.subs[i](m)
+	sub.under, sub.first = md, cmp.Or(md.first, md)
+	sub.x, sub.y = x+w, y+i-md.l.top
+
+	if _, _, sw, _, _ := sub.rect(m); sub.x+sw > m.w {
+		sub.y += 2
+	}
+
+	m.modal = sub
 }
 
-// overUnder is the mouse off md, a menu another one opened: over a row of
-// that one it opens the row's instead, a click outside both shuts them.
+// overUnder is the mouse off md, a menu another one opened: over another row
+// of one under it that menu is in front again, a click runs its row, and one
+// outside them all shuts them.
 func (md *modal) overUnder(m *Model, msg tea.MouseMsg) tea.Cmd {
 	mo, u := msg.Mouse(), md.under
 	x, y, w, h, rows := u.rect(m)
 	_, click := msg.(tea.MouseClickMsg)
+	outside := mo.X < x || mo.X >= x+w || mo.Y < y || mo.Y >= y+h
 
 	switch i := u.rowAt(mo.Y-y-u.head(), rows); {
-	case mo.X < x || mo.X >= x+w || mo.Y < y || mo.Y >= y+h:
+	case outside && u.under != nil:
+		return u.overUnder(m, msg)
+	case outside:
 		if click {
 			m.modal = nil
 		}
 
-	case i >= 0 && i != u.l.sel && u.row(i).run != nil:
+	case i >= 0 && (click || i != u.l.sel) && u.row(i).run != nil:
 		m.modal = u
 		return u.mouse(m, msg)
 	}

@@ -587,8 +587,8 @@ meaning.
 
 `State.Active` is per agent the profile new sessions start with. `session.new`
 without an `env` gets it while it is still one of the agent's accounts
-(`activeEnv`). A TUI always names an `env`: its profile picker opens on the
-active one. `state.set`'s `active_profile` sets it, an empty list back to the
+(`activeEnv`). A TUI always names an `env`: its menu starts the agent in
+the active one. `state.set`'s `active_profile` sets it, an empty list back to the
 default.
 
 `advise` runs after a refresh and when `active_profile`, `profile_switch` or

@@ -437,18 +437,18 @@ func (m *Model) startOn(ws, host, agent string, cmd []string) tea.Cmd {
 	})
 }
 
-// machineTabs are the machines a new session can start on, as a picker's
-// tabs: this one, then each host reached.
-func (m *Model) machineTabs() (tabs, hosts []string) {
-	tabs, hosts = []string{thisMachine}, []string{""}
+// reached are the machines a new session can start on: this one, "", then
+// each host connected.
+func (m *Model) reached() []string {
+	names := []string{""}
 
 	for _, h := range m.hosts {
 		if h.State == "connected" {
-			tabs, hosts = append(tabs, icRemote.s()+" "+h.Name), append(hosts, h.Name)
+			names = append(names, h.Name)
 		}
 	}
 
-	return tabs, hosts
+	return names
 }
 
 // machinesPage is Machines: a table of the machines

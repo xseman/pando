@@ -141,8 +141,8 @@ func (m *Model) spends(agent string, env []string) (proto.Account, bool) {
 	return a, ok && m.hasUsage()
 }
 
-// pickMeter is the meter's cells the profile picker asks room for.
-const pickMeter = 30
+// pickMeter is the meter's cells in the profile menu.
+const pickMeter = 10
 
 // roomWindows are the limit windows accounts name, in the order they name
 // them: claude's 5h and 7d.

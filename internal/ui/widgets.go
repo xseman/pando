@@ -1464,8 +1464,6 @@ type modal struct {
 	alt    func(m *Model) tea.Cmd // alt+⏎
 	note   string                 // dim at the right end of the title row
 	copies string                 // what y copies, in a box that only shows text
-	foot   bool                   // the selected item's detail in a last row under a rule, not under the item: the list stays put
-	fit    bool                   // a filtered list as tall as its items however few, not 8 rows: a short list that is all there is
 	hints  string                 // keys in the bottom edge, the last dropped where they do not fit
 	// caps are the most rows a group shows under a query; the rest wait
 	// behind a "+ N more" row that goes to the tab named like the group.
@@ -1475,25 +1473,25 @@ type modal struct {
 	pattern   string // the query as the labels show it matched
 	reveal    bool   // the selection scrolls into view at the next draw: refilter knows no height
 	l         list
-	x, y      int                // anchor; x < 0 centers
-	bar       int                // the menu of the row on top it is, counted from 1; 0 for none
-	subs      int                // the first rows that each open a menu beside it
-	under     *modal             // the menu whose row opened this one, still on screen
-	first     *modal             // the menu the user opened, where this one opened from it with nothing else changed: the frame under them stays
-	form      formBox            // a form the box is instead of a list: the folder picker
-	w         int                // the widest the box has been: it does not narrow while open
-	rows      int                // a picker's list rows: it does not shrink while open either
-	groups    []matchGroup       // what disp lists, as refilter made them
-	gen       int                // counts the lists refilter and focus made: what drawn hangs on with the rest of boxKey
-	drawn     drawnBox           // a list box as last drawn
-	edges     boxEdges           // its rows that stay whatever it lists
-	entry     boxEntry           // its input's row
-	rowsDrawn boxRows            // its item rows: a move redraws two
-	body      dialogText         // a dialog, wrapped
-	rowBuf    []byte             // room to put one together
-	parts     []part             // and for its pieces
-	roles     map[roleKey]*roles // the escapes its rows' styles are drawn with
-	icons     map[iconKey]part   // and its files' icons
+	x, y      int                           // anchor; x < 0 centers
+	bar       int                           // the menu of the row on top it is, counted from 1; 0 for none
+	subs      map[int]func(m *Model) *modal // the menus rows of it open beside it, by row (add)
+	under     *modal                        // the menu whose row opened this one, still on screen
+	first     *modal                        // the menu the user opened, where this one opened from it with nothing else changed: the frame under them stays
+	form      formBox                       // a form the box is instead of a list: the folder picker
+	w         int                           // the widest the box has been: it does not narrow while open
+	rows      int                           // a picker's list rows: it does not shrink while open either
+	groups    []matchGroup                  // what disp lists, as refilter made them
+	gen       int                           // counts the lists refilter and focus made: what drawn hangs on with the rest of boxKey
+	drawn     drawnBox                      // a list box as last drawn
+	edges     boxEdges                      // its rows that stay whatever it lists
+	entry     boxEntry                      // its input's row
+	rowsDrawn boxRows                       // its item rows: a move redraws two
+	body      dialogText                    // a dialog, wrapped
+	rowBuf    []byte                        // room to put one together
+	parts     []part                        // and for its pieces
+	roles     map[roleKey]*roles            // the escapes its rows' styles are drawn with
+	icons     map[iconKey]part              // and its files' icons
 	measured  boxMeasure
 }
 
@@ -2492,7 +2490,7 @@ func (md *modal) focus(i int) {
 	}
 
 	md.l.sel = i
-	if !md.foot && i >= 0 && i < md.size() && md.row(i).detail != "" {
+	if i >= 0 && i < md.size() && md.row(i).detail != "" {
 		md.disp, md.detail = slices.Insert(md.disp, i+1, item{label: md.disp[i].detail, cont: true}), i+1
 	}
 }
@@ -2565,9 +2563,9 @@ func (md *modal) head() int {
 	return n
 }
 
-// feet is how many rows stand under the list: the selected item's detail and
-// the rule over it, the box's keys and a blank row before them, its edge.
-func (md *modal) feet() int { return 1 + 2*b2i(md.foot) + 2*b2i(md.x < 0) }
+// feet is how many rows stand under the list: the box's keys and a blank row
+// before them, its edge.
+func (md *modal) feet() int { return 1 + 2*b2i(md.x < 0) }
 
 // keysHint names the keys of a box in the middle of the screen.
 func (md *modal) keysHint() string {
@@ -2690,9 +2688,9 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	maxRows := max(m.h-around-2, 1)
 
 	rows = min(md.size(), maxRows)
-	if md.filter { // at least 8 rows unless it fits, at most half the screen; it does not shrink while typing, so it stays put
+	if md.filter { // at least 8 rows, at most half the screen; it does not shrink while typing, so it stays put
 		half := min(max(m.h/2-3, 8), maxRows)
-		md.rows = min(max(md.rows, rows, ifElse(md.fit, 0, 8), ifElse(md.tabs != nil, half, 0)), half)
+		md.rows = min(max(md.rows, rows, 8, ifElse(md.tabs != nil, half, 0)), half)
 		rows = md.rows
 	}
 
@@ -2851,15 +2849,6 @@ func (md *modal) listLines(m *Model, k *boxKey) []string {
 	}
 
 	lines = md.itemRows(m, lines, k)
-
-	if md.foot {
-		var detail string
-		if md.l.sel >= 0 && md.l.sel < md.size() {
-			detail = md.row(md.l.sel).detail
-		}
-
-		lines = append(lines, e.rule, m.safe(e.side+fit(dim.Render(" "+detail), k.w-2)+e.side))
-	}
 
 	if mid {
 		lines = append(lines, e.blank, e.keys)
@@ -3539,13 +3528,15 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		m.openBar(md.bar - 1 + ifElse(s == "left", -1, 1))
 		return nil
 
-	case md.subs > 0 && s == "right" && md.l.sel < md.subs:
-		return md.choose(m, md.l.sel)
+	case s == "right" && md.subs[md.l.sel] != nil:
+		md.openBeside(m, md.l.sel)
+		return nil
+
 	case md.under != nil && (s == "left" || s == "esc"):
 		m.modal = md.under
 		return nil
 
-	case (md.bar > 0 || md.subs > 0 || md.under != nil) && s == "f10":
+	case (md.bar > 0 || md.subs != nil || md.under != nil) && s == "f10":
 		m.modal = nil
 		return nil
 
@@ -3763,12 +3754,14 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 
 	switch msg.(type) {
 	case tea.MouseMotionMsg: // the row under the mouse is the selection, like a GUI menu
-		if i := md.rowAt(mo.Y-top, rows); inside && i >= 0 && md.disp[i].run != nil && i != md.l.sel {
-			md.focus(i)
-			md.moved(m)
+		if i := md.rowAt(mo.Y-top, rows); inside && i >= 0 && md.disp[i].run != nil {
+			if i != md.l.sel {
+				md.focus(i)
+				md.moved(m)
+			}
 
-			if i < md.subs {
-				return md.choose(m, i)
+			if md.subs[i] != nil {
+				md.openBeside(m, i)
 			}
 		}
 

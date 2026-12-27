@@ -1109,16 +1109,15 @@ func TestHarnessPickerRecent(t *testing.T) {
 
 	m.harnessPicker(m.ws)
 
-	want := []string{"Recently opened", "terminal", "b", "", "Harnesses", "a", "c"}
-	if got := labels(m); !slices.Equal(got, want) {
-		t.Fatalf("recent harnesses first, newest first: %q", got)
+	if got := labels(m); !slices.Equal(got, []string{"b", "a", "c", "", "terminal"}) {
+		t.Fatalf("the harness used last first, the terminal last: %q", got)
 	}
 
 	m.sessions = nil
 	m.harnessPicker(m.ws)
 
-	if got := labels(m); !slices.Equal(got, []string{"a", "b", "c", "terminal"}) {
-		t.Fatalf("no sessions, no headings: %q", got)
+	if got := labels(m); !slices.Equal(got, []string{"a", "b", "c", "", "terminal"}) {
+		t.Fatalf("no sessions, by name: %q", got)
 	}
 }
 
@@ -1140,8 +1139,12 @@ func TestSpacesNewSession(t *testing.T) {
 	m.ag.l.sel = feat
 	press(m, "n")
 
-	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(wt) || !slices.Equal(labels(m), []string{"Recently opened", "terminal", "", "Harnesses", "sh-agent"}) {
+	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(wt) || !slices.Equal(labels(m), []string{"sh-agent", "", "terminal"}) {
 		t.Fatalf("n on a worktree offers the installed harnesses and a terminal: %v", labels(m))
+	}
+
+	if want := m.bodyTop(viewAgents) + feat + 1; m.modal.y != want {
+		t.Fatalf("the menu opens at row %d, not under the worktree's, %d", m.modal.y, want)
 	}
 
 	m.modal = nil
@@ -1160,13 +1163,13 @@ func TestSpacesNewSession(t *testing.T) {
 	m.ag.l.sel = 0
 	press(m, "n")
 
-	if m.modal == nil || !slices.Equal(labels(m), []string{"New Worktree…", "⌂ main", "⑂ feat"}) {
+	if m.modal == nil || !slices.Equal(labels(m), []string{"⌂ main", "⑂ feat", "", "New Worktree…"}) {
 		t.Fatalf("n on a project asks for the worktree: %v", labels(m))
 	}
 
-	m.modal.choose(m, 2)
+	m.modal.choose(m, 1)
 
-	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(wt) || !slices.Equal(labels(m), []string{"Recently opened", "terminal", "", "Harnesses", "sh-agent"}) {
+	if m.modal == nil || m.modal.under == nil || !slices.Equal(labels(m), []string{"sh-agent", "", "terminal"}) {
 		t.Fatalf("a worktree picked, the harness next: %v", labels(m))
 	}
 
@@ -1208,17 +1211,17 @@ func TestNewSessionProfile(t *testing.T) {
 		showView(m, viewAgents)
 		press(m, "n")
 
-		if m.modal == nil || !slices.Equal(labels(m), []string{"Recently opened", "terminal", "", "Harnesses", "claude"}) {
+		if m.modal == nil || !slices.Equal(labels(m), []string{"claude", "", "terminal"}) {
 			t.Fatalf("the harness picker: %v", labels(m))
 		}
 
-		m.modal.choose(m, 4)
+		press(m, "right")
 	}
 
 	newClaude()
 
-	if m.modal != nil {
-		t.Fatalf("no profile, no profile picker: %v", labels(m))
+	if m.modal.under != nil {
+		t.Fatalf("no profile, no profile menu: %v", labels(m))
 	}
 
 	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"work": {"CLAUDE_CONFIG_DIR=~/.claude-work"}}}
@@ -1226,7 +1229,7 @@ func TestNewSessionProfile(t *testing.T) {
 
 	newClaude()
 
-	if m.modal == nil || m.modal.title != "claude profile" || !slices.Equal(labels(m), []string{"default", "work", "nike"}) {
+	if m.modal.under == nil || !slices.Equal(labels(m), []string{"default", "work", "nike"}) {
 		t.Fatalf("claude asks for the profile: %+v", m.modal)
 	}
 
@@ -1265,14 +1268,6 @@ func TestSpacesResume(t *testing.T) {
 
 		return nil
 	}
-	hints := func() []string {
-		var out []string
-		for _, it := range m.modal.disp {
-			out = append(out, it.hint)
-		}
-
-		return out
-	}
 
 	m.ag.l.sel = 0 // the project, holding its checkout
 	resume := offered()
@@ -1283,9 +1278,8 @@ func TestSpacesResume(t *testing.T) {
 
 	resume(m)
 
-	if m.modal == nil || m.modal.title != "Resume in "+filepath.Base(m.ws) || !slices.Equal(labels(m), []string{"claude", "codex"}) ||
-		!slices.Equal(hints(), []string{"claude --resume", "codex resume --last"}) {
-		t.Fatalf("Resume asks which agent, and shows what it runs: %v %v", labels(m), hints())
+	if m.modal == nil || m.modal.title != "Resume in "+filepath.Base(m.ws) || !slices.Equal(labels(m), []string{"claude", "codex"}) {
+		t.Fatalf("Resume asks which agent: %v", labels(m))
 	}
 
 	m.modal = nil
@@ -1293,7 +1287,7 @@ func TestSpacesResume(t *testing.T) {
 	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"work": {"CLAUDE_CONFIG_DIR=/opt/work"}}}
 	resume(m)
 
-	if m.modal == nil || m.modal.title != "claude profile" || !strings.HasSuffix(ansi.Strip(m.modal.items[0].detail), " ❯ claude --resume") {
+	if m.modal == nil || m.modal.title != "Resume in "+filepath.Base(m.ws) || !slices.Equal(labels(m), []string{"default", "work"}) {
 		t.Fatalf("claude alone asks only for the profile it resumes in: %+v", m.modal)
 	}
 

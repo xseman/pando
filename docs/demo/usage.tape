@@ -45,12 +45,12 @@ Sleep 800ms
 Enter
 Sleep 2000ms
 
-# A new claude session (alt+s, which VHS cannot type) asks which profile, each with what it has left.
+# A new claude session (alt+s, which VHS cannot type): beside claude its profiles, each with what it has left.
 Ctrl+e
 Sleep 800ms
-Type "cl"
-Sleep 400ms
-Enter
+Right
 Sleep 1500ms
+Escape
+Sleep 400ms
 Escape
 Sleep 1s

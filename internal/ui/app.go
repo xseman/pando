@@ -204,6 +204,7 @@ type Model struct {
 	boxDrag   *boxDrag              // a drag selecting in a text box
 	pointer   tea.Mouse             // the mouse event being handled
 	mouseX    int                   // last mouse position (content rows) for hover
+	clicked   bool                  // the last input was a click, not a key: a menu opens at the pointer (drop)
 	mouseY    int
 	overBar   barPoint  // the scrollbar cell under the mouse: its slider hovers
 	overTab   string    // the tab under the mouse, in any frame: it hovers
@@ -1347,6 +1348,24 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 		)), m.mouseX, m.mouseY)
 }
 
+// drop opens md at what asked for it: under the pointer after a click, which
+// so stays where it is, else under the row selected in Sessions while that has
+// the keyboard, else under the last tab.
+func (m *Model) drop(md *modal) tea.Cmd {
+	switch {
+	case m.clicked:
+		md.x, md.y = max(m.mouseX-1, 0), m.mouseY+1
+	case m.focus == onSide && m.side == viewAgents:
+		md.x, md.y = m.viewRect(viewAgents).x+1, m.bodyTop(viewAgents)+m.ag.l.sel-m.ag.l.top+1
+	default:
+		md.x, md.y = m.afterTabs(), m.stripY()+1
+	}
+
+	m.modal = md
+
+	return nil
+}
+
 // menuOf opens items as a context menu at x, y.
 func (m *Model) menuOf(items []item, x, y int) tea.Cmd {
 	m.modal = newMenu("", x, y, items...)
@@ -2349,7 +2368,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		m.tipOff = time.Now()
+		m.tipOff, m.clicked = time.Now(), false
 
 		k, ok := m.unspill(msg)
 		if !ok {
@@ -2369,6 +2388,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseMsg:
 		msg = m.underBar(msg)
+		if _, click := msg.(tea.MouseClickMsg); click {
+			m.clicked = true
+		}
 
 		cmd := m.mouse(msg)
 		if _, moved := msg.(tea.MouseMotionMsg); !moved { // a click's release, or the wheel, too
@@ -3593,7 +3615,7 @@ func (m *Model) View() tea.View {
 		over   *boxOver // the modal's box, joined into the rows at the end
 	)
 
-	if md := m.modal; md != nil && md.under != nil {
+	for md := m.modal; md != nil && md.under != nil; md = md.under {
 		d, x, y, _ := md.under.box(m)
 		m.overlayBox(lines, d.lines, x, y)
 	}

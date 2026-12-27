@@ -1,7 +1,8 @@
 # Agent profiles
 
-An agent with several configs, its profiles, asks which one to start with, and
-shows how much of each plan is used ([Usage](usage.md)). They are _default_, the
+An agent with several configs, its profiles, starts with the active one, or with
+the one you pick in the menu beside it, which shows how much of each plan is used
+([Usage](usage.md)). They are _default_, the
 `[profiles]` in `config.toml`, and every config pando finds.
 
 ```toml
@@ -35,7 +36,7 @@ profile has:
   already goes by _work_.
 - **Not listed:** a profile that does not set its agent's config directory, as
   it runs on the default's sign-in.
-- **Active:** a new session's picker opens on it, `pando session new` starts an
+- **Active:** a new session starts with it when you choose the agent itself, `pando session new` starts an
   agent with it, and the bottom row shows its limits.
 - **In Sessions** a claude session's row names its profile when that is not the
   default, the session is awake and there is room; its tooltip always does.
@@ -54,8 +55,8 @@ Usage, `r`, the 15-minute check, or a change of either setting.
 
 ## Move a session to another profile
 
-_Move to Profile…_ in a session's menu moves a running claude session. The
-agent ends and continues the same conversation under the other profile, whose
+_Move to Profile…_ in a session's menu, or a click on the profile in its row,
+moves a running claude session. `●` marks the one it runs in. The agent ends and continues the same conversation under the other profile, whose
 settings, skills and MCP servers it loads from then on.
 
 - The transcript stays where it was written, linked into the other profile's
@@ -67,7 +68,7 @@ settings, skills and MCP servers it loads from then on.
 
 _Move Sessions to Profile…_ in a project's menu, or `⇆` on its row under the
 pointer, moves every claude session awake in it, worktrees included. One that
-is working stops its turn: the picker's title says how many are. Sessions asleep
+is working stops its turn: the menu's title says how many are. Sessions asleep
 stay on their profile, and so does the one new sessions start with. A project on
 several machines has it on each machine's row.
 

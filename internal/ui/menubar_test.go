@@ -104,7 +104,7 @@ func TestMenuButton(t *testing.T) {
 	click(m, x, y, tea.MouseLeft)
 
 	l := labels(m)
-	if m.modal.subs != 6 || l[0] != "Session" || !slices.Contains(l, "Open Settings") || l[len(l)-1] != "Quit" {
+	if len(m.modal.subs) != 6 || l[0] != "Session" || !slices.Contains(l, "Open Settings") || l[len(l)-1] != "Quit" {
 		t.Fatalf("a click on ≡: %q", l)
 	}
 
@@ -140,7 +140,7 @@ func TestMenuButton(t *testing.T) {
 	// The keyboard: ← back to the list, → in again, F10 shuts both.
 	press(m, "left")
 
-	if m.modal.subs == 0 {
+	if m.modal.subs == nil {
 		t.Fatal("← left the menu open")
 	}
 
@@ -232,5 +232,65 @@ func TestMenusPickCommands(t *testing.T) {
 				t.Errorf("%s: no command %q", b.title, it.label)
 			}
 		}
+	}
+}
+
+// TestNewSessionCascade is + on a project with two worktrees by mouse: each
+// step opens beside the last one's row, all stay on screen, and a click on the
+// agent under its profiles starts it at once.
+func TestNewSessionCascade(t *testing.T) {
+	m := usageModel(t)
+	m.st.Agents = map[string][]string{"claude": {"sh"}, "codex": {"sh"}} // installed on CI too
+	m.st.Active = map[string][]string{"claude": workEnv}
+	m.clicked, m.mouseX, m.mouseY = true, 5, 3
+	m.wss = append(m.wss, proto.Workspace{Path: t.TempDir(), Project: m.ws, Branch: "feat"})
+
+	_ = m.worktreePicker(m.ws)
+	first := m.modal
+
+	x, y := at(t, m, "⌂ main  ")
+	if first.x != 4 || first.y != 4 {
+		t.Fatalf("the menu opens at %d,%d, not under the pointer", first.x, first.y)
+	}
+
+	pointAt(m, x, y) // the row it opens on, too
+
+	x, y = at(t, m, "claude ")
+	pointAt(m, x, y)
+
+	if m.modal.under == nil || m.modal.under.under != first || !slices.Equal(itemLabels(m.modal.items), []string{"default", "work"}) || !m.modal.items[1].lead {
+		t.Fatalf("claude's profiles: %+v", m.modal)
+	}
+
+	at(t, m, "New Worktree…") // the first menu is still there
+	at(t, m, "work ›")
+	at(t, m, "Max 5x")
+
+	// Back on the first menu, past the one between.
+	fx, fy := at(t, m, "⑂ feat")
+	pointAt(m, fx, fy)
+
+	if m.modal.under != first || first.l.sel != 1 {
+		t.Fatalf("the pointer on feat: %q", labels(m))
+	}
+
+	x, y = at(t, m, "claude ")
+	pointAt(m, x, y)
+	click(m, x, y, tea.MouseLeft)
+
+	if m.modal != nil {
+		t.Fatalf("a click on claude did not start it: %q", labels(m))
+	}
+
+	// Short of room the profiles go under claude's row, never over it.
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+
+	m.clicked = true
+	_ = m.harnessPicker(m.ws)
+	x, y = at(t, m, "claude ")
+	pointAt(m, x, y)
+
+	if _, top, _, _, _ := m.modal.rect(m); m.modal.under == nil || top != y+1 {
+		t.Fatalf("the profiles open at row %d, claude is on %d", top, y)
 	}
 }

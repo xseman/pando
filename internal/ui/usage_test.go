@@ -245,60 +245,38 @@ func TestUsageChip(t *testing.T) {
 	}
 }
 
-// TestProfileRoom holds the pickers that name a profile: each says how spent
-// it is, a new session's opens on the active one, and a session's move lists
-// the others.
+// TestProfileRoom holds the menus that name a profile: each says how spent it
+// is, a new session's opens on the active one, a session's move on the one it
+// runs in.
 func TestProfileRoom(t *testing.T) {
 	m := usageModel(t)
 	m.st.Active = map[string][]string{"claude": workEnv}
+	_ = m.drop(m.startMenu(m.ws, "claude", nil))
 
-	if !m.profilePicker(m.ws, "claude", nil) {
-		t.Fatal("no choice of profile")
-	}
-
-	items := m.modal.items
-
-	// The footer says what runs where, the settings that tell profiles apart
-	// in the accent color.
-	if ansi.Strip(items[1].detail) != m.ws+" ❯ "+workEnv[0]+" claude" || !strings.Contains(items[1].detail, fgParams(pal.headerAccent)+"m"+workEnv[0]) {
-		t.Fatalf("the work profile's detail %q", items[1].detail)
-	}
-
-	v := ansi.Strip(m.View().Content)
 	// A profile is Usage's block: its name over its plan beside a row per
 	// window, 5h over 7d, the meters and shares lined up, Fable's own limit
-	// a ┃ on the 7d meter, Usage's dashed rule between two profiles. Work says why its
-	// limits are stale over the last ones, and ● marks the active one. Under the
-	// last profile's rows a rule parts them from the footer.
-	lines := strings.Split(v, "\n")
+	// a ┃ on the 7d meter, a dashed rule between two profiles. Work says why its
+	// limits are stale under the last ones, and ● marks the active one.
+	x, y, w, h, _ := m.modal.rect(m)
+	lines := strings.Split(checkWidths(t, m), "\n")[y+1 : y+h-1]
+
+	for i, l := range lines {
+		lines[i] = ansi.Cut(l, x+1, x+w-1)
+	}
+
 	cell := func(s, sub string) int {
 		before, _, _ := strings.Cut(s, sub)
 		return ansi.StringWidth(before)
 	}
 
-	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "default  5h ") })
-	if at < 0 || at+7 >= len(lines) {
-		t.Fatalf("no default block:\n%s", v)
-	}
-
-	const corner = "╭─ claude profile"
-
-	top := lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, corner) })]
-	left := cell(top, corner)
-	right := left + cell(ansi.TruncateLeft(top, left, ""), "╮")
-	box := func(l string) string { return ansi.Cut(l, left+1, right) } // the line inside the frame
-
-	h5, d7, gap, work, plan, paused, rule := box(lines[at]), box(lines[at+1]), box(lines[at+2]), box(lines[at+3]), box(lines[at+4]), box(lines[at+5]), box(lines[at+6])
-	if !strings.Contains(h5, " 40%    2d 2h") || !strings.Contains(d7, "Max 5x   7d ━") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
+	h5, d7, gap, work, plan, paused := lines[0], lines[1], lines[2], lines[3], lines[4], lines[5]
+	if len(lines) != 6 || !strings.Contains(h5, "default  5h ") || !strings.Contains(h5, " 40%    2d 2h") ||
+		!strings.Contains(d7, "Max 5x   7d ━") || !strings.Contains(d7, " 96%    2d 2h") || strings.Count(d7, "┃") != 1 ||
 		cell(h5, "━") != cell(d7, "━") || cell(h5, "%") != cell(d7, "%") ||
 		strings.Trim(gap, " ╌") != "" || !strings.Contains(gap, "╌") ||
-		!strings.Contains(work, "● work     7d ━") || !strings.Contains(work, " 30%") || strings.Contains(work, "lapsed") ||
-		strings.TrimSpace(plan) != "Team 5x" || strings.TrimSpace(paused) != "paused" || strings.Trim(rule, "─") != "" || !strings.Contains(rule, "─") {
-		t.Fatalf("the profiles' blocks:\n%s", strings.Join([]string{h5, d7, gap, work, plan, paused, rule}, "\n"))
-	}
-
-	if footer := box(lines[at+7]); strings.TrimSpace(footer) != ansi.Strip(items[1].detail) {
-		t.Fatalf("the footer does not say what the selected profile runs: %q", footer)
+		!strings.Contains(work, "● work     7d ━") || !strings.Contains(work, " 30%") ||
+		strings.TrimSpace(plan) != "Team 5x" || strings.TrimSpace(paused) != "paused" {
+		t.Fatalf("the profiles' blocks:\n%s", strings.Join(lines, "\n"))
 	}
 
 	// Both of work's rows are its own: the cursor on it, they are drawn
@@ -306,12 +284,6 @@ func TestProfileRoom(t *testing.T) {
 	md := m.modal
 	if sel := md.l.sel; md.disp[sel].label != "work" || !md.disp[sel+1].part || md.owner(sel+1) != sel {
 		t.Fatalf("work's plan row is not part of it: %+v", md.disp)
-	}
-
-	checkWidths(t, m)
-
-	if items[0].lead || !items[1].lead {
-		t.Fatalf("the active profile is not the one selected: %+v", items)
 	}
 
 	// A profile with no config of its own spends the default's plan.
@@ -333,8 +305,13 @@ func TestProfileRoom(t *testing.T) {
 	id := m.sessions[0].ID
 	m.moveProfile(id)
 
-	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" {
-		t.Fatalf("move picker %+v", m.modal)
+	// It opens on the profile the session is in; picking that one moves nothing.
+	opened := func() bool {
+		return m.modal != nil && slices.Equal(itemLabels(m.modal.items), []string{"default", "work"}) && m.modal.items[1].lead && !m.modal.items[0].lead
+	}
+
+	if !opened() || m.modal.items[1].run(m) != nil || m.modal.items[0].run(m) == nil {
+		t.Fatalf("move menu %+v", m.modal)
 	}
 
 	// The session's row menu moves it too.
@@ -344,14 +321,14 @@ func TestProfileRoom(t *testing.T) {
 		return slices.IndexFunc(m.ag.items(m), func(it item) bool { return it.label == "Move to Profile…" })
 	}
 
-	at = offered()
+	at := offered()
 	if at < 0 {
 		t.Fatal("a movable session's menu has no Move to Profile")
 	}
 
 	m.ag.items(m)[at].run(m)
 
-	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" {
+	if !opened() {
 		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
 	}
 
@@ -363,13 +340,8 @@ func TestProfileRoom(t *testing.T) {
 	m.sessions[0].Conversation = &proto.Conversation{Agent: "claude", ID: "c1"}
 	m.moveProfile(id)
 
-	labels := make([]string, len(m.modal.items))
-	for i, it := range m.modal.items {
-		labels[i] = it.label
-	}
-
-	if want := []string{"default", "work"}; !slices.Equal(labels, want) {
-		t.Fatalf("from fast the picker offers %q, want %q", labels, want)
+	if got := itemLabels(m.modal.items); !slices.Equal(got, []string{"default", "fast", "work"}) || !m.modal.items[1].lead || m.modal.items[0].lead {
+		t.Fatalf("from fast the menu offers %q", got)
 	}
 
 	m.modal = nil
@@ -417,7 +389,7 @@ func TestHostProfiles(t *testing.T) {
 
 	m.moveProfile(s.ID)
 
-	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" || m.modal.items[0].lead {
+	if m.modal == nil || !slices.Equal(itemLabels(m.modal.items), []string{"default", "boost"}) || !m.modal.items[1].lead {
 		t.Fatalf("the picker offers %+v", m.modal)
 	}
 
@@ -568,8 +540,8 @@ func TestRowButtons(t *testing.T) {
 
 	click(m, x, y(agSession), tea.MouseLeft)
 
-	if m.modal == nil || len(m.modal.items) != 1 || m.modal.items[0].label != "default" {
-		t.Fatalf("a click opens the profiles: %+v", m.modal)
+	if m.modal == nil || !m.modal.items[1].lead || m.modal.x != x-1 || m.modal.y != y(agSession)+1 {
+		t.Fatalf("a click opens the profiles under it: %+v", m.modal)
 	}
 
 	m.modal = nil
@@ -667,7 +639,7 @@ func TestMoveProjectProfile(t *testing.T) {
 	// default is one of its own.
 	m.st.Settings.Profiles = map[string]map[string][]string{"claude": {"default": {"CLAUDE_CONFIG_DIR=/named"}}}
 	m.profileOn = nil
-	_ = m.moveProfiles(project, []string{"a", "b", "d"})
+	_ = m.moveProfiles([]string{"a", "b", "d"})
 	picker := m.modal.items
 	m.session("a").Status = "running"
 
@@ -733,7 +705,7 @@ func TestStartButtons(t *testing.T) {
 		}
 	}
 
-	want(agProject, "+", "New session in "+name)
+	want(agProject, "+", "") // asks which worktree first
 	want(agProject, "↺", "Resume in "+name)
 
 	want(agWorkspace, "+", "New session in feat")

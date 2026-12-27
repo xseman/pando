@@ -1498,15 +1498,14 @@ func (m *Model) sessionColors() (fg, bg string) {
 
 // newSession starts a session sized to the main area with the host's colors.
 func (m *Model) newSession(ws, agent string, cmd []string) tea.Cmd {
-	return m.spawn(ws, agent, cmd, "", nil)
+	return m.spawn(ws, agent, cmd, nil)
 }
 
-// spawn starts a session. typed, when set, is a line typed into it once its
-// shell settles at the prompt; env is KEY=VALUE its process gets over the
-// daemon's environment. It always goes as a list, an empty one for none: a
-// call that names no env at all gets the agent's active profile, which the
-// profile picker has asked about already.
-func (m *Model) spawn(ws, agent string, cmd []string, typed string, env []string) tea.Cmd {
+// spawn starts a session. env is KEY=VALUE its process gets over the daemon's
+// environment. It always goes as a list, an empty one for none: a call that
+// names no env at all gets the agent's active profile, which the menu it was
+// picked in has settled already.
+func (m *Model) spawn(ws, agent string, cmd, env []string) tea.Cmd {
 	fg, bg := m.sessionColors()
 
 	env = append([]string{}, env...)
@@ -1518,21 +1517,7 @@ func (m *Model) spawn(ws, agent string, cmd []string, typed string, env []string
 			return flashMsg{agent + ": " + err.Error(), true}
 		}
 
-		if typed == "" {
-			return newSessionMsg(s)
-		}
-
-		return tea.BatchMsg{
-			func() tea.Msg { return newSessionMsg(s) },
-			func() tea.Msg { // a shell may drop what arrives before its prompt
-				_ = proto.Call("session.wait", proto.WaitParams{ID: s.ID, Until: []string{"idle"}, Timeout: 5000}, nil) // typed anyway when it never settles
-				if err := proto.Call("session.input", proto.InputParams{ID: s.ID, Text: typed + "\r"}, nil); err != nil {
-					return flashMsg{agent + ": " + err.Error(), true}
-				}
-
-				return nil
-			},
-		}
+		return newSessionMsg(s)
 	}
 }
 

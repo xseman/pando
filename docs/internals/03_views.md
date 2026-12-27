@@ -322,21 +322,25 @@ asks for:
 
 1. **The worktree** (`worktreePicker`), in a project with several, a new one
    included.
-2. **The harness** (`harnessPicker`): an installed `[agents]` preset
-   (`harnesses`), then _terminal_, a `shell` session that opens the `shell`
-   setting. The harnesses of the three newest sessions come first.
-3. **The profile** (`profilePicker`), for an agent with several, but not on a
-   host. The choice goes in `session.new`'s `env`.
+2. **The harness** (`harnessMenu`): an installed `[agents]` preset
+   (`harnesses`), the one started last first, then _terminal_, a `shell`
+   session that opens the `shell` setting.
+3. **The profile** (`startMenu`), only for an agent with several, but not on a
+   host. The choice goes in `session.new`'s `env`. A click on the agent itself
+   starts its active profile, which its row names.
 
-- **Machines:** the harness picker has a tab per machine reached
-  (`machineTabs`). On another one the session starts in the same worktree, else
-  in its project's checkout there, else after `project.host` makes the project
-  (`wsOn`, `startOn`).
+- **The steps** are menus beside each other, each opened by the pointer on a row
+  of the last.
+- **Machines:** the harness menu ends with a menu per other machine reached
+  (`reached`). There the session starts in the same worktree, else in its
+  project's checkout, else after `project.host` makes the project (`wsOn`,
+  `startOn`).
 - **Profiles** (`profiles`) are _default_, the agent's `[profiles.<agent>]`,
   then the configs the daemon saw or found (`seen_env`) that no profile sets,
-  named by `proto.ConfigName`. The picker draws each as a block of rows
-  (`roomRows`): the ones under the first are `item.more`, selected with it. It
-  opens on the active one (`State.Active`).
+  named by `proto.ConfigName`. Their menu (`profileMenu`) draws each as a block of
+  rows (`roomRows`): the ones under the first are `item.more`, selected with it.
+  `●` is on the active one (`State.Active`), or in a move on the one the session
+  runs in.
 - **Resume** (`resumePicker`) runs an installed agent's `[resume_id]` without
   the id, which for claude lists the worktree's conversations, else its
   `[resume]`. It asks for the agent when more than one can, then for the
@@ -488,7 +492,7 @@ follows the `usage` event; showing the view and `r` call `usage.refresh`.
 
 - **A line per limit** (`accountLimits`), shortest window first. Every account
   shares the columns (`usCols`), so profiles compare down the view.
-- **The meter** (`limitMeter`) is in the profile picker too; any use draws at
+- **The meter** (`limitMeter`) is in the profile menu too; any use draws at
   least half a cell. `levelStyle` colors it from 75% and 90%. Nothing is
   projected: shares and resets are as measured.
 - **Its width** is up to `usMeter` (48) cells. Short of room (`usMeterWide`, 20)
@@ -498,7 +502,7 @@ follows the `usage` event; showing the view and `r` call `usage.refresh`.
 - **A pool** (`Limit.Pool`) is a block of lines after the plan's own.
 - **A model's limit** (`Limit.Model`) is a `┃` on its pool's line of the window,
   its share in the tip. With no such line it gets one of its own.
-- **The profile picker** has one meter per window: the plan's own limit, else
+- **The profile menu** has one meter per window: the plan's own limit, else
   the fullest pool's or model's, the others its ticks (`windowLimit`).
 - **The order** is the daemon's, moved by hand only, a profile among its agent's
   or the whole group. The release of a drag sends `profile_order` and

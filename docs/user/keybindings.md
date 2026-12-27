@@ -254,7 +254,7 @@ Editable files and read-only views (a diff, a revision, a rendering):
 | `home` `end`, `pgup` `pgdn`                   | first, last row; a page                                         |
 | `⏎`, `esc` `ctrl+c`                           | run, close                                                      |
 | `j` `k`, `q`                                  | without a query box: move, close                                |
-| `→`, `←` `esc`, `F10`                         | in the menus of `≡`: open one, go back, close                   |
+| `→`, `←` `esc`, `F10`                         | in menus with `›` rows: open one, go back, close                |
 | `tab` `→`                                     | in a path prompt: take the suggestion (`↑` `↓` the others)      |
 | `tab` `shift+tab`, `>`, `alt+⏎`               | in quick open: next, previous tab; Actions; the query to Search |
 | `⏎`, `alt+⏎`                                  | in the commits (`H`): open one, copy its hash                   |

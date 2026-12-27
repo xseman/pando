@@ -389,7 +389,7 @@ func TestMachinesPage(t *testing.T) {
 	m.mp.sel, m.mp.unfolded, m.mp.laid = "p:box:/home/b/zeta", true, nil
 	m.mp.key(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
 
-	if m.modal == nil || !strings.Contains(m.modal.title, "zeta") || m.modal.tab != 1 {
+	if m.modal == nil || !strings.Contains(m.modal.title, "zeta") {
 		t.Fatalf("n on box's zeta opened %+v", m.modal)
 	}
 
@@ -437,13 +437,13 @@ func TestMachinesPage(t *testing.T) {
 
 	press(m, "n")
 
-	if m.modal == nil || !strings.Contains(m.modal.title, filepath.Base(m.wss[0].Path)) || m.modal.tab != 1 {
+	if m.modal == nil || m.modal.title != "New session in "+filepath.Base(m.wss[0].Path)+" on box" {
 		t.Fatalf("n at %q on box opened %+v", m.mp.sel, m.modal)
 	}
 }
 
-// TestNewSessionOnMachine: with a host reached, a new session's picker has
-// the machines as tabs; the same worktree there is where it starts, and a
+// TestNewSessionOnMachine: with a host reached, a new session's menu has
+// one for each other machine beside it; the same worktree there is where it starts, and a
 // project not there says pando makes it.
 func TestNewSessionOnMachine(t *testing.T) {
 	m := machinesModel(t)
@@ -451,17 +451,15 @@ func TestNewSessionOnMachine(t *testing.T) {
 
 	_ = m.harnessPicker(root)
 
-	if m.modal == nil || !slices.Equal(m.modal.tabs, []string{thisMachine, icRemote.s() + " box"}) || m.modal.tab != 0 {
-		t.Fatalf("the picker's tabs: %+v", m.modal)
+	if ls := labels(m); ls[len(ls)-1] != "On box" {
+		t.Fatalf("the menu's machines: %q", ls)
 	}
 
-	m.modal = nil
+	m.modal.focus(len(m.modal.items) - 1)
+	press(m, "right")
 
-	_ = m.harnessPicker(root)
-	_ = m.modal.setTab(m, 1)
-
-	if !strings.Contains(m.modal.note, "on box") {
-		t.Fatalf("box's tab note: %q", m.modal.note)
+	if ls := labels(m); m.modal.under == nil || !strings.Contains(ls[0], "on box") || slices.Contains(ls, "On "+thisMachine) {
+		t.Fatalf("box's menu: %q", ls)
 	}
 
 	if path, _ := m.wsOn(root, "box"); path != "box:/home/b/"+filepath.Base(root) {
@@ -518,7 +516,7 @@ func TestMachinesClicks(t *testing.T) {
 
 	right(func(h pageHit) bool { return h.key == "p:"+zeta }).items[0].run(m)
 
-	if m.modal.title != "New session in zeta" {
+	if m.modal.title != "New session in zeta on box" {
 		t.Fatalf("New Session… over zeta: %q", m.modal.title)
 	}
 

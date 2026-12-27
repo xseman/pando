@@ -1174,6 +1174,17 @@ func (m *Model) closeSessTab(id string) tea.Cmd {
 	return cmd
 }
 
+// afterTabs is the column past the last tab of the strip.
+func (m *Model) afterTabs() int {
+	x := m.stripX()
+	if tabs := m.editorTabs(); len(tabs) > 0 {
+		t := tabs[len(tabs)-1]
+		x += t.x + t.w + tabGap
+	}
+
+	return x
+}
+
 // newTabMenu opens after the last tab: a file by quick open, a session of the
 // space in view, or a new or resumed session in it.
 func (m *Model) newTabMenu() tea.Cmd {
@@ -1185,13 +1196,7 @@ func (m *Model) newTabMenu() tea.Cmd {
 		}})
 	}
 
-	x := m.stripX()
-	if tabs := m.editorTabs(); len(tabs) > 0 {
-		t := tabs[len(tabs)-1]
-		x += t.x + t.w + tabGap
-	}
-
-	m.modal = newMenu("", x, m.stripY()+1, append(items,
+	m.modal = newMenu("", m.afterTabs(), m.stripY()+1, append(items,
 		item{label: "New Session…", hint: "alt+s", run: func(m *Model) tea.Cmd { return m.harnessPicker(m.ws) }},
 		item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(m.ws) }})...)
 

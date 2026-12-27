@@ -412,8 +412,14 @@ sessions).
 - **Anchored** (`x`, `y`) where the thing it acts on is: rename over a symbol,
   an editor's menu by key under the cursor's row (`menuAt`). A menu that does
   not fit below its line opens above it.
+- **At what asked for it** (`Model.drop`): the menus of a new session, Resume
+  and a profile open under the pointer after a click, by key under the row
+  selected in Sessions, else under the last tab.
+- **Menus beside menus** (`modal.add`, `openBeside`): the pointer on a row with
+  one or `→` opens it, all of them stay on screen. Without room at the right it
+  opens under its row, never over it.
 - **Size** (`rect`): a box never narrows while it is open. A picker never gets
-  lower either: it has at least 8 rows (fewer with `modal.fit`) and at most half
+  lower either: it has at least 8 rows and at most half
   the screen, which quick open always takes.
 - **By itself** opens the box of interrupted sessions (`askContinue`). Keys and
   clicks of its first second were for what it came over, and do nothing.
