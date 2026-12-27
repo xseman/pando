@@ -62,7 +62,7 @@ func TestHostSessions(t *testing.T) {
 		return -1
 	}
 
-	if here, there := lineOf(thisMachine), lineOf("▾ box"); here > lineOf("local-one") || lineOf("local-one") > there || there > lineOf("remote-one") {
+	if here, there := lineOf("● "+filepath.Base(root)), lineOf("● box "); here > lineOf("local-one") || lineOf("local-one") > there || there > lineOf("remote-one") {
 		t.Fatalf("a project on two machines does not list this one's sessions, then the host's:\n%s", out)
 	}
 
@@ -912,7 +912,8 @@ func TestHostSaveGivesUp(t *testing.T) {
 }
 
 // TestMachinesUnderProject: a project on several machines is one heading over
-// a row per machine, which folds, and opens again on a switch into it.
+// what this one has and a row per host, which folds, and opens again on a
+// switch into it.
 func TestMachinesUnderProject(t *testing.T) {
 	m := machinesModel(t)
 	m.sessions[0].Agent = "codex"
@@ -930,7 +931,9 @@ func TestMachinesUnderProject(t *testing.T) {
 
 		for _, r := range m.ag.rows(m) {
 			switch r.kind {
-			case agGap:
+			case agGap, agLink:
+			case agMachine:
+				out = append(out, agLabel(r))
 			case agSession:
 				out = append(out, strings.Repeat(" ", r.depth+1)+r.s.ID)
 			case agProject:
@@ -946,12 +949,12 @@ func TestMachinesUnderProject(t *testing.T) {
 		return slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == kind && r.project == project })
 	}
 
-	open := here + "\n This Machine\n  s1\n box\n  box:r1\n  feat feat\n   box:r2\nbox:/srv/tool\n box:r3"
+	open := here + "\n s1\nbox\n box:r1\n feat feat\n  box:r2\nbox:/srv/tool\n box:r3"
 	if got := tree(); got != open {
 		t.Fatalf("the tree is\n%s\nwant\n%s", got, open)
 	}
 
-	shut := here + "\n This Machine\n  s1\n box\nbox:/srv/tool\n box:r3"
+	shut := here + "\n s1\nbox\nbox:/srv/tool\n box:r3"
 
 	m.ag.l.sel = rowOf(agMachine, there)
 	press(m, "left")
@@ -960,7 +963,7 @@ func TestMachinesUnderProject(t *testing.T) {
 		t.Fatalf("← leaves row %d of\n%s\nfolded %q", m.ag.l.sel, got, m.ag.folded)
 	}
 
-	if l := ansi.Strip(m.ag.lines(m, 40, 20)[m.ag.l.sel]); !strings.HasPrefix(l, " └─ ▸ box ") || !strings.HasSuffix(l, " 2 ") {
+	if l := ansi.Strip(m.ag.lines(m, 40, 20)[m.ag.l.sel]); !strings.HasPrefix(l, " ● box ") || !strings.HasSuffix(l, " 2 ") {
 		t.Fatalf("a machine folded says %q", l)
 	}
 
@@ -972,14 +975,14 @@ func TestMachinesUnderProject(t *testing.T) {
 
 	i := rowOf(agMachine, there)
 	r := m.ag.rows(m)[i]
-	m.ag.click(m, &r, r.indent()) // its fold
+	m.ag.click(m, &r, 1) // its fold
 
 	if got := tree(); got != shut {
 		t.Fatalf("a click on the fold leaves\n%s", got)
 	}
 
 	r = m.ag.rows(m)[i]
-	m.ag.click(m, &r, r.indent()+3) // its name
+	m.ag.click(m, &r, 3) // its name
 
 	if m.ws != there || tree() != open {
 		t.Fatalf("a click on box goes to %q, the tree\n%s", m.ws, tree())
@@ -1008,6 +1011,60 @@ func TestMachinesUnderProject(t *testing.T) {
 	}
 
 	checkWidths(t, m)
+}
+
+// TestHostOnProjectLine: a host is one more dot on the project's line, past a
+// dashed row nothing selects, with its lines in the host's color; the heading
+// speaks for this machine's sessions alone.
+func TestHostOnProjectLine(t *testing.T) {
+	m := machinesModel(t)
+	m.sessions[0].Agent = "codex"
+	m.dotJoins = true
+	showView(m, viewAgents)
+
+	rows := m.ag.rows(m)
+	lines := m.ag.lines(m, 40, 20)
+	want := []struct {
+		tree  string
+		color ink
+	}{
+		{" \uf5f6 " + filepath.Base(m.ws), pal.panelBorder},
+		{" ├─ ", pal.panelBorder},
+		{" ┆ ", pal.descFg},
+		{" \uf5f6 box ", m.hostColor("box")},
+		{" └─ ", m.hostColor("box")},
+	}
+
+	for i, w := range want {
+		if l := ansi.Strip(lines[i]); !strings.HasPrefix(l, w.tree) {
+			t.Errorf("row %d is %q, want %q first", i, l, w.tree)
+		}
+
+		if k := m.ag.keyOf(m, &rows[i], false, false); k.treeC != w.color {
+			t.Errorf("the line of row %d is %v, want %v", i, k.treeC, w.color)
+		}
+	}
+
+	m.ag.l.sel = 1
+	press(m, "down")
+
+	if r := m.ag.selected(m); r == nil || r.kind != agMachine {
+		t.Fatalf("↓ past the dashed row selects %+v", r)
+	}
+
+	if m.ag.pressed(m, rows, 2) != -1 {
+		t.Fatal("a click on the dashed row is one on a row")
+	}
+
+	press(m, "left")
+
+	if l := ansi.Strip(m.ag.lines(m, 40, 20)[3]); !strings.HasPrefix(l, " \uf5ee box ") {
+		t.Fatalf("a host folded is %q", l)
+	}
+
+	if got := m.movable(&rows[0]); slices.Contains(got, "box:r1") {
+		t.Fatalf("the heading moves a host's sessions to a profile here: %q", got)
+	}
 }
 
 // TestOtherNotOfAllMachines: the heading of what is outside every project

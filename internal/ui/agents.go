@@ -23,10 +23,11 @@ import (
 
 const (
 	agProject = iota
-	agMachine // one of the machines a project is on, under its heading: folds, and holds what the project has there
+	agMachine // a host a project on several machines is on, a heading further down its line: folds, and holds what the project has there
 	agEmpty   // a project's worktrees no session runs in, in one row: it opens on them
 	agWorkspace
 	agSession
+	agLink // the dashed row that leads to an agMachine row; nothing selects it
 	agSub  // a subagent the session above runs: seen, never selected; a click goes to its session
 	agGap  // the blank row between projects; nothing selects it
 	agMore // the caption over the projects not on top, counting them: folded until opened, last in the tree
@@ -48,7 +49,7 @@ type agRow struct {
 	pinned  bool             // agProject: on any machine it is on
 	bare    bool             // a project with no session: one row under agMore, dimmed, no fold
 	tail    bool             // a row under agMore: a tight list, no rule between its projects
-	many    bool             // a project on several machines (leads): its heading, over an agMachine row for each
+	many    bool             // a project on several machines (leads): its heading, over what this one has and an agMachine row for each host
 	closed  bool             // a project heading or agMachine row that lists nothing under it, an agEmpty or agMore row shut
 	count   int              // agEmpty, agMore: how many worktrees or projects it stands for
 	sub     *proto.Subagent
@@ -101,20 +102,20 @@ func (a *agents) rows(m *Model) []agRow {
 		rows = matching(q, rows)
 	}
 
-	return treeLines(a.spread(rows), ifElse(m.dotJoins, "\uf5f6", "●"))
+	return treeLines(a.spread(rows), m.dotJoins)
 }
 
 // spread puts the subagents a session runs, then the recurring jobs its agent
-// set up, under its row, and a blank row between two projects unless both are
-// folded, and before agMore: a run of the folded, and all under agMore, is
-// one tight list.
+// set up, under its row, the dashed row before a host's, and a blank row
+// between two projects unless both are folded, and before agMore: a run of the
+// folded, and all under agMore, is one tight list.
 func (a *agents) spread(rows []agRow) []agRow {
 	n := len(rows)
 
 	for i := range rows {
 		if r := &rows[i]; r.kind == agSession {
 			n += len(r.s.Subagents) + len(r.s.Schedules)
-		} else if r.kind == agProject || r.kind == agMore {
+		} else if r.heads() || r.kind == agMore {
 			n++
 		}
 	}
@@ -125,6 +126,10 @@ func (a *agents) spread(rows []agRow) []agRow {
 		r := &rows[i]
 		if i > 0 && (r.kind == agMore || r.kind == agProject && !r.tail && (!a.collapsed[r.project] || rows[i-1].kind != agProject)) {
 			out = append(out, agRow{kind: agGap})
+		}
+
+		if r.kind == agMachine {
+			out = append(out, agRow{kind: agLink, project: r.project})
 		}
 
 		out = append(out, *r)
@@ -147,9 +152,10 @@ func (a *agents) spread(rows []agRow) []agRow {
 
 // treeLines gives each row under a project's heading the lines that hang it
 // there: ├─ while another row of its depth follows, └─ for the last one, after
-// a │ for each level over it that goes on. The heading they hang from gets dot,
-// where they start.
-func treeLines(rows []agRow, dot string) []agRow {
+// a │ for each level over it that goes on. The heading they hang from gets the
+// dot where they start, one of a host too with nothing under it: a dashed line
+// leads there. joins is Model.dotJoins.
+func treeLines(rows []agRow, joins bool) []agRow {
 	type place struct {
 		depth int
 		more  uint64 // a bit a depth, the row's own too: a row further down hangs there
@@ -158,6 +164,11 @@ func treeLines(rows []agRow, dot string) []agRow {
 	var more uint64 // from the end up
 
 	drawn := map[place]string{} // a few, whatever the rows
+
+	dot, lone := "●", "●"
+	if joins {
+		dot, lone = "\uf5f6", "\uf5ee"
+	}
 
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := &rows[i]
@@ -172,6 +183,16 @@ func treeLines(rows []agRow, dot string) []agRow {
 
 			more = 0
 
+			continue
+
+		case agMachine:
+			r.tree = ifElse(more != 0, dot, lone)
+			more = 1 // the line above goes on to it
+
+			continue
+
+		case agLink:
+			r.tree = "┆"
 			continue
 		}
 
@@ -197,8 +218,9 @@ func treeLines(rows []agRow, dot string) []agRow {
 	return rows
 }
 
-// inert reports a row nothing selects: a gap or a subagent's.
-func (r *agRow) inert() bool { return r.kind == agGap || r.kind == agSub }
+// inert reports a row nothing selects: a gap, the line to a host's or a
+// subagent's.
+func (r *agRow) inert() bool { return r.kind == agGap || r.kind == agLink || r.kind == agSub }
 
 // matching are the rows that match q (hits), plus the heading and worktree
 // they sit under. A project that matches brings all it holds.
@@ -370,8 +392,9 @@ func (a *agents) openHit(m *Model) tea.Cmd {
 // project, all its sessions asleep or none at all, goes under agMore, A–Z, a
 // row each. No state moves a row in its list. One
 // asleep opens there in place (opened) and goes on top once a session in it
-// wakes. A project on several machines (leads) is one heading over a row for
-// each; a host's own is among this machine's, marked with the host.
+// wakes. A project on several machines (leads) is one heading over what this
+// machine has, then a row for each host over what that has; a host's own is
+// among this machine's, marked with the host.
 // With all every project is unfolded and on its own, as quick open's Sessions
 // tab lists them.
 func (a *agents) treeRows(m *Model, drop func(*proto.Session) bool, q string, all bool) []agRow {
@@ -452,23 +475,30 @@ func (a *agents) treeRows(m *Model, drop func(*proto.Session) bool, q string, al
 
 	add := func(h agRow) {
 		if h.many {
-			at := len(t.out)
-			t.out = append(t.out, h)
+			at, on := len(t.out), led[groups[h.project]]
 
-			for _, p := range led[groups[h.project]] {
-				g, first := groups[p], len(t.out)
+			host, _ := proto.SplitHost(h.project)
+			if host == "" {
+				on = on[1:]
+
+				t.project(h, linked[groups[h.project]])
+			} else {
+				t.out = append(t.out, h)
+			}
+
+			if h.closed && q == "" {
+				return
+			}
+
+			for _, p := range on {
+				g := groups[p]
 				bare := len(own[g]) == 0 && !slices.ContainsFunc(linked[g], func(w int) bool { return !m.wss[w].Main })
 
 				t.project(agRow{kind: agMachine, project: p, ss: own[g], bare: bare, tail: h.tail, closed: a.collapsed[machineKey(p)]}, linked[g])
-
-				for i := first + 1; i < len(t.out); i++ {
-					t.out[i].depth++
-				}
 			}
 
-			t.out[at].ws = t.out[at+1].ws
-			if h.closed && q == "" {
-				t.out = t.out[:at+1]
+			if host != "" { // on hosts alone: the first one's checkout
+				t.out[at].ws = t.out[at+1].ws
 			}
 
 			return
@@ -881,7 +911,7 @@ func (a *agents) pressed(m *Model, rows []agRow, y int) int {
 		i--
 	}
 
-	if i < 0 || drawn[i].kind == agGap {
+	if i < 0 || drawn[i].inert() {
 		return -1
 	}
 
@@ -1231,7 +1261,7 @@ func agLabel(r agRow) string {
 		return plural(r.count, "more project")
 	case agEmpty:
 		return plural(r.count, "more worktree")
-	case agGap:
+	case agGap, agLink:
 		return ""
 	case agSub:
 		return r.sub.Type + " · " + r.sub.Description
@@ -1645,13 +1675,14 @@ type agKey struct {
 	rule, held bool  // a drag's drop mark is under it; the drag holds it
 	gen        int   // lookGen, the palette and icons
 	tree, name string
+	treeC      ink    // of the tree's lines, a host's in its color
 	glyph      string // the symbol of a session, or of the most urgent one a folded project hides
 	c          ink
 	dozes      bool // asleep, or a project with nothing awake
 	tint       ink  // the highlight of a session that waits for the user, or of the first a folded project hides
 
 	bare, closed, pinned bool
-	many                 bool
+	many                 bool // a project on several machines, none of them this one
 	count                int
 	host, branch         string
 	hostC                ink
@@ -1666,8 +1697,12 @@ type agKey struct {
 
 // keyOf is the key of row r, but for its place on screen.
 func (a *agents) keyOf(m *Model, r *agRow, selected, hovered bool) agKey {
-	k := agKey{kind: r.kind, gen: lookGen, tree: r.tree, bare: r.bare, closed: r.closed, count: r.count}
+	k := agKey{kind: r.kind, gen: lookGen, tree: r.tree, treeC: pal.panelBorder, bare: r.bare, closed: r.closed, count: r.count}
 	k.bg, k.base = m.rowColors(viewAgents, selected, hovered)
+
+	if host, _ := proto.SplitHost(r.project); host != "" && !r.many {
+		k.treeC = m.hostColor(host)
+	}
 
 	switch r.kind {
 	case agWorkspace:
@@ -1678,6 +1713,8 @@ func (a *agents) keyOf(m *Model, r *agRow, selected, hovered bool) agKey {
 		k.name, k.desc, k.job = r.sub.Type, r.sub.Description, r.job
 	case agSession:
 		m.sessKey(r.s, &k)
+	case agLink:
+		k.bg, k.treeC = 0, pal.descFg
 	}
 
 	return k
@@ -1685,14 +1722,15 @@ func (a *agents) keyOf(m *Model, r *agRow, selected, hovered bool) agKey {
 
 // headKey is project heading r's part of k.
 func (m *Model) headKey(r *agRow, k *agKey) {
-	k.name, k.pinned, k.many = agLabel(*r), r.pinned, r.many
+	host, _ := proto.SplitHost(r.project)
+	k.name, k.pinned, k.many = agLabel(*r), r.pinned, r.many && host != ""
 	k.dozes = !slices.ContainsFunc(r.ss, func(s *proto.Session) bool { return !dozing(s) })
 
 	if r.ws.Path != "" {
 		k.branch = wsName(r.ws)
 	}
 
-	if host, _ := proto.SplitHost(r.project); host != "" && !r.many {
+	if host != "" && !r.many {
 		k.host = host
 		i := slices.IndexFunc(m.hosts, func(h proto.Host) bool { return h.Name == k.host })
 		k.hostC, k.offline = m.hostColor(k.host), i < 0 || m.hosts[i].State == "unreachable"
@@ -1739,6 +1777,8 @@ func (a *agents) drawRow(m *Model, r *agRow, k *agKey) string {
 	switch k.kind {
 	case agMore: // a caption, not one more project
 		left = []seg{sg("   "+agLabel(*r), dim)}
+	case agLink:
+		left = []seg{k.lines()}
 	case agEmpty:
 		left = []seg{k.lines(), sg(agLabel(*r), dim)}
 	case agWorkspace: // its sessions come first
@@ -1768,7 +1808,7 @@ func (a *agents) drawRow(m *Model, r *agRow, k *agKey) string {
 func (r *agRow) indent() int { return 4 + 3*r.depth }
 
 // lines are the tree's lines before a row's symbol.
-func (k *agKey) lines() seg { return sg(" "+k.tree, fg(pal.panelBorder)) }
+func (k *agKey) lines() seg { return sg(" "+k.tree, fg(k.treeC)) }
 
 // overButton reports the pointer on one of buttons bs of the row under it.
 func (a *agents) overButton(m *Model, bs ...rowAction) bool {
@@ -1822,9 +1862,8 @@ func moveButton(id, profile string) rowAction {
 // neither on main or master, where most are. One that is folded says how many
 // sessions it hides, with the symbol and the highlight of the most urgent.
 // Under the pointer the pin is a button, after those that start a session. A
-// machine's row is the same for what the project has there, with the machine
-// for a name and no pin; over such rows the heading leaves the machine and the
-// branch to them.
+// host's row is the same for what the project has there, with the host for a
+// name and no pin; a project on hosts alone leaves the branch to those rows.
 func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	nameSt := k.base.Bold(true)
 	if k.dozes { // nothing awake in it: it steps back with its sessions
@@ -1836,10 +1875,7 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	// A click on the fold folds; ⏎ and the rest of the row open the checkout.
 	left := []seg{sg(" ", plain), foldSeg(k.bare || !k.closed, hovered && !k.bare)}
 
-	switch {
-	case k.kind == agMachine:
-		left = []seg{k.lines(), sg(ifElse(k.bare, " ", strings.TrimSpace(chevron(!k.closed))), dim)}
-	case k.tree != "" && !hovered: // the dot its tree starts at
+	if k.tree != "" && (!hovered || k.bare) { // the dot its tree starts at
 		left = []seg{k.lines()}
 	}
 
@@ -1851,11 +1887,8 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		left = append(left, sg(" offline", dim))
 	}
 
-	switch {
-	case k.kind == agProject:
+	if k.kind == agProject {
 		left = append(left, sg(" "+k.name, nameSt))
-	case k.host == "": // this machine
-		left = append(left, sg(" "+k.name, dim))
 	}
 
 	project := r.project // the button's click outlives r
@@ -2348,10 +2381,10 @@ func (a *agents) activate(m *Model, r *agRow) tea.Cmd {
 }
 
 // click is a click on row r at column x: a project heading folds in its first
-// three cells, where the pointer shows the fold, a machine's row up to its
-// fold; elsewhere it opens the project's own checkout, on that machine.
+// three cells, where the pointer shows the fold; elsewhere it opens the
+// project's own checkout, a host's row the one there.
 func (a *agents) click(m *Model, r *agRow, x int) tea.Cmd {
-	if r == nil || !r.heads() || r.bare || x < ifElse(r.kind == agMachine, r.indent()+2, 3) {
+	if r == nil || !r.heads() || r.bare || x < 3 {
 		return a.activate(m, r)
 	}
 
@@ -2821,16 +2854,20 @@ func (m *Model) moveMenu(id string) *modal {
 }
 
 // movable are the sessions awake under heading r that can move to another
-// profile. None for a project on several machines: each has profiles of its
-// own, so the machines' rows move theirs.
+// profile. For a project on several machines those on this one: each has
+// profiles of its own, so the hosts' rows move theirs.
 func (m *Model) movable(r *agRow) []string {
-	if !r.heads() || r.project == "" || r.many {
+	if !r.heads() || r.project == "" {
 		return nil
 	}
 
 	var ids []string
 
 	for _, s := range r.ss {
+		if host, _ := proto.SplitHost(s.Workspace); r.many && host != "" {
+			continue
+		}
+
 		if canSleep(*s) && m.canMove(s) {
 			ids = append(ids, s.ID)
 		}

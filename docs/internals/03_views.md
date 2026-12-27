@@ -220,10 +220,13 @@ Nothing sorts itself: a session that starts, waits, ends or is used moves no row
 - **A folded project** on top stays in its place (`spaces_folded`). Only a
   switch into it opens it, and a pinned one stays shut then too.
 - **A project on several machines** (`leads`) is one heading where the first of
-  them lists, over a row per machine (`agMachine`), this one first. It is on top
-  with any of them; its pin and fold go for all, and each machine's row folds on
-  its own (`machineKey`). The same project is one with the same `origin`, or
-  with the same place under the home directory where either has none.
+  them lists, over what it has on this machine. Each host is a dot further down
+  its line (`agMachine`), after a dashed row (`agLink`), and folds on its own
+  (`machineKey`). It is on top with any of them; its pin and fold go for all.
+  The same project is one with the same `origin`, or with the same place under
+  the home directory where either has none.
+- **A host's tree lines** are in its color (`hostColor`), under a project it
+  shares and under its own.
 - **A host's other projects** come after this machine's, on top and under the
   caption alike, the host's name before the project's and `offline` while it is
   not reached (`hostTag`). They do not move by hand.
