@@ -27,11 +27,8 @@ type localLink struct {
 	env        map[string]string // what box's daemon says it runs with
 }
 
-func (l localLink) open(_ context.Context, _, sock string) (proto.Ping, <-chan struct{}, func(), error) {
-	_ = os.MkdirAll(filepath.Dir(sock), 0o700)
-	_ = os.Remove(sock)
-
-	ln, err := net.Listen("unix", sock)
+func (l localLink) open(ctx context.Context, _, sock string) (proto.Ping, <-chan struct{}, func(), error) {
+	ln, err := l.listen(ctx, sock)
 	if err != nil {
 		return proto.Ping{}, nil, nil, err
 	}
@@ -92,6 +89,24 @@ func (l localLink) open(_ context.Context, _, sock string) (proto.Ping, <-chan s
 	return proto.Ping{Socket: l.sock, Home: l.home, Env: l.env}, done, closing, nil
 }
 
+// opening is held while a localLink makes its socket.
+var opening sync.Mutex
+
+// listen makes the socket at sock, unless the daemon has closed.
+func (localLink) listen(ctx context.Context, sock string) (net.Listener, error) {
+	opening.Lock()
+	defer opening.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	_ = os.MkdirAll(filepath.Dir(sock), 0o700)
+	_ = os.Remove(sock)
+
+	return net.Listen("unix", sock)
+}
+
 func (localLink) shell(_, script string, args ...string) *exec.Cmd {
 	return exec.Command("sh", append([]string{"-c", script, "sh"}, args...)...)
 }
@@ -114,7 +129,12 @@ func twoMachines(t *testing.T) (*Daemon, *Daemon, string, string) {
 	t.Setenv("HOME", homeA)
 
 	a := start(t)()
-	t.Cleanup(a.Close)
+	t.Cleanup(func() {
+		a.Close()
+
+		opening.Lock() // waits for a socket being made: its directory is removed next
+		defer opening.Unlock()
+	})
 
 	tmp := t.TempDir()
 
