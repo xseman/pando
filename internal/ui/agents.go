@@ -1455,15 +1455,21 @@ func (m *Model) tabTint(s proto.Session) (tint, rest ink) {
 	return tint, rest
 }
 
-// frontTint fills the row of session s, the one on screen: its tab's tint in
-// front, or the selection's grey for a state without a color.
+// frontTint fills the row of session s, the one on screen, in the color of its
+// tab, deeper; grey for a state without one.
 func (m *Model) frontTint(s proto.Session) ink {
-	tint, rest := m.tabTint(s)
-	if rest == 0 {
-		return pal.selBg
+	if _, rest := m.tabTint(s); rest == 0 {
+		return pal.idleFrontBg
 	}
 
-	return tint
+	switch sessionState(s) {
+	case "blocked", "exited":
+		return pal.blockedFrontBg
+	case "done", "flag":
+		return pal.doneFrontBg
+	}
+
+	return pal.limitFrontBg
 }
 
 // pulses reports a tinted session whose state is news: session_highlight
@@ -1936,11 +1942,11 @@ func (a *agents) subRow(m *Model, r *agRow, k *agKey) []seg {
 // its agent's default or it is asleep, and its state or how long it rests. The
 // one on screen has its name bold and its row filled (frontTint) after a bar,
 // whatever is selected or under the pointer, with nothing on it in a grey that
-// would fade there; one that waits for the user its name bold, its row tinted and its
-// state on a plate, whose bold comes and goes with the pulse; one asleep steps
-// back, dimmed. On any other the selection and the row under the pointer keep
-// their own color, and under the pointer the profile is a button that moves
-// the session to another.
+// would fade there; any other that waits for the user has its name bold, its
+// row tinted and its state on a plate, whose bold comes and goes with the
+// pulse; one asleep steps back, dimmed. There the selection and the row under
+// the pointer keep their own color. Under the pointer the profile is a button
+// that moves the session to another.
 func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	bg, nameSt := k.bg, k.base
 
@@ -1956,24 +1962,23 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	}
 
 	glyphSt, wordSt, restSt := fg(k.c), k.wordC, dim
-
-	if k.on {
-		if k.c != pal.warn && k.c != pal.errc && k.c != pal.attention {
-			glyphSt = k.base
-		}
-
-		wordSt, restSt = glyphSt, k.base
+	if k.on { // its fill says the state's color
+		glyphSt, wordSt, restSt = nameSt, nameSt, k.base
 	}
 
 	left := []seg{k.lines(), sg(k.glyph, glyphSt), sg(k.name, nameSt)}
 	if k.on { // a bar in the blank before the tree tells it from a tinted row beside it
 		left = slices.Insert(left, 0, sg("▎", glyphSt))
-		left[1].s = k.tree
+		left[1] = sg(k.tree, dim) // the lines' own grey is close to the fill's
 	}
 
 	right := []seg{sg(" ", plain), sg(k.word+k.unit, wordSt), sg(" ", plain)} // a cut name stays clear of the state
 	if k.needs {
-		right[1] = sg(" "+right[1].s+" ", glyphSt.Bold(k.lit).Reverse(true))
+		if !k.on {
+			wordSt = glyphSt.Bold(k.lit).Reverse(true)
+		}
+
+		right[1] = sg(" "+right[1].s+" ", wordSt)
 	}
 
 	if k.mode != "" && k.mode != "bypass" { // one other than its profile's; bypass the user knows they started

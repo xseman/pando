@@ -281,9 +281,10 @@ state (`sessionGlyph`, `sessionState`); the table is in
   limit, done and flag, on tabs and in Sessions, where the status stands on a
   plate. It pulses until the session is clicked or shown in the focused group
   (`pulses`). A tab has one while the session works too (`tabTint`).
-- **The session on screen** has its whole row filled as its tab in front is
-  (`frontTint`), grey where the state has no color, after a `▎` bar. The
-  selection and the pointer leave it as it is.
+- **The session on screen** has its whole row filled in its tab's color, deeper
+  (`frontTint`, `*_front_bg`), grey where the state has none, after a `▎` bar.
+  The fill says the state, so all its text is in the text's own color, with no
+  plate. The selection and the pointer leave it as it is.
 - **Sound** (`sounds`, `cueFile`): the desktop's, for sessions out of view; the
   terminal's bell with no player for it.
 - **Row buttons** (`buttonSeg`) show under the pointer, nothing else moving: a

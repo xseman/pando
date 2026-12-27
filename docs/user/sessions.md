@@ -17,7 +17,7 @@
 
 - A session that needs you has a tinted row that pulses until clicked
   (`session_highlight`), and can play a sound (`sounds`).
-- The session on screen has its whole row in the color of its state, grey when
+- The session on screen has its whole row in a deep color of its state, grey when
   idle or asleep, with a bar at its left edge.
 - A claude session names its permission mode before its status (`edits`, `plan`,
   `auto` or `ask`) when its profile's `settings.json` starts in another one.

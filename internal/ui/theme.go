@@ -41,6 +41,7 @@ type palette struct {
 	ok, warn, errc, attention                                                                                  ink
 	blockedBg, limitBg, doneBg                                                                                 ink // session_highlight: error, warning and attention over the sidebar
 	blockedSoftBg, limitSoftBg, doneSoftBg                                                                     ink // the other shade of their pulse
+	blockedFrontBg, limitFrontBg, doneFrontBg, idleFrontBg                                                     ink // the row of the session on screen, deep enough to stand out among tinted ones
 	sliderBg, sliderHoverBg, sliderActiveBg                                                                    ink // VS Code's scrollbarSlider at rest, hovered and held over the editor
 	trackBg                                                                                                    ink // the scrollbar's track, a solid column; nil for none
 	panelBorder                                                                                                ink // the lines around the panels
@@ -80,6 +81,7 @@ var (
 		ok: hex("#7a7a7a"), warn: hex("#d1ab00"), errc: hex("#f48771"), attention: hex("#bb95df"),
 		blockedBg: hex("#4f342e"), limitBg: hex("#4a3f1e"), doneBg: hex("#3d3248"),
 		blockedSoftBg: hex("#35272a"), limitSoftBg: hex("#332b1a"), doneSoftBg: hex("#2b2733"),
+		blockedFrontBg: hex("#7d3f33"), limitFrontBg: hex("#665212"), doneFrontBg: hex("#5f4580"), idleFrontBg: hex("#505357"),
 		sliderBg: hex("#57585a"), sliderHoverBg: hex("#676869"), sliderActiveBg: hex("#6e6f70"),
 		panelBorder: hex("#45474b"), boxBorder: hex("#6f7072"), focusBorder: hex("#4fb3dc"),
 		sashHover: hex("#2c7092"), whitespace: hex("#3e3f40"), indentGuide: hex("#6f7072"), mdCode: hex("#ff7b72"), mdCodeBg: hex("#242526"),
@@ -115,6 +117,7 @@ var (
 		ok: hex("#8c8c8c"), warn: hex("#925500"), errc: hex("#bc000a"), attention: hex("#862f95"),
 		blockedBg: hex("#edd4d4"), limitBg: hex("#f0e2c8"), doneBg: hex("#e2d9e8"),
 		blockedSoftBg: hex("#f6e8e8"), limitSoftBg: hex("#f7eedd"), doneSoftBg: hex("#efeaf3"),
+		blockedFrontBg: hex("#e79a9a"), limitFrontBg: hex("#e5bf78"), doneFrontBg: hex("#c7a6d6"), idleFrontBg: hex("#c0c0c0"),
 		// Zed's slider over no track.
 		sliderBg: hex("#c1c1c1"), sliderHoverBg: hex("#929292"), sliderActiveBg: hex("#666666"),
 		panelBorder: hex("#c4c4c8"), boxBorder: hex("#a8a8ad"), focusBorder: hex("#1a1a1a"),
@@ -143,6 +146,7 @@ var (
 		ok: ansi16(2), warn: ansi16(3), errc: ansi16(1), attention: ansi16(5),
 		blockedBg: vscodeDark.blockedBg, limitBg: vscodeDark.limitBg, doneBg: vscodeDark.doneBg,
 		blockedSoftBg: vscodeDark.blockedSoftBg, limitSoftBg: vscodeDark.limitSoftBg, doneSoftBg: vscodeDark.doneSoftBg,
+		blockedFrontBg: vscodeDark.blockedFrontBg, limitFrontBg: vscodeDark.limitFrontBg, doneFrontBg: vscodeDark.doneFrontBg, idleFrontBg: ansi16(8),
 		sliderBg: ansi16(8), sliderHoverBg: ansi16(7), sliderActiveBg: ansi16(7),
 		panelBorder: ansi16(8), boxBorder: ansi16(8), focusBorder: ansi16(12),
 		sashHover: ansi16(12), whitespace: ansi16(8), indentGuide: ansi16(7), mdCode: ansi16(9), mdCodeBg: ansi16(0),
@@ -191,6 +195,7 @@ func (p *palette) colorKeys() map[string]*ink {
 		"merge_common_head_bg": &p.mergeCommonHeadBg, "merge_common_bg": &p.mergeCommonBg,
 		"ok": &p.ok, "warn": &p.warn, "error": &p.errc, "attention": &p.attention,
 		"blocked_bg": &p.blockedBg, "limit_bg": &p.limitBg, "done_bg": &p.doneBg, "blocked_soft_bg": &p.blockedSoftBg, "limit_soft_bg": &p.limitSoftBg, "done_soft_bg": &p.doneSoftBg,
+		"blocked_front_bg": &p.blockedFrontBg, "limit_front_bg": &p.limitFrontBg, "done_front_bg": &p.doneFrontBg, "idle_front_bg": &p.idleFrontBg,
 		"scrollbar_slider": &p.sliderBg, "scrollbar_slider_hover": &p.sliderHoverBg, "scrollbar_slider_active": &p.sliderActiveBg, "scrollbar_track": &p.trackBg,
 		"panel_border": &p.panelBorder, "box_border": &p.boxBorder, "focus_border": &p.focusBorder, "sash_hover": &p.sashHover, "whitespace": &p.whitespace, "indent_guide": &p.indentGuide,
 		"md_code": &p.mdCode, "md_code_bg": &p.mdCodeBg,

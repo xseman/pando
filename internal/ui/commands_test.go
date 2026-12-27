@@ -493,8 +493,8 @@ func TestAgentsTreeAndSounds(t *testing.T) {
 }
 
 // TestSessionOnScreenRow fills the whole row of the session on screen in its
-// state's color, or the selection's grey for a state without one or with
-// session_highlight off, and draws no text there in a grey that fades on it.
+// state's color, or grey for a state without one or with session_highlight
+// off, and draws the name and the state there in the text's own color.
 func TestSessionOnScreenRow(t *testing.T) {
 	m := testModel(t)
 	showView(m, viewAgents)
@@ -503,11 +503,11 @@ func TestSessionOnScreenRow(t *testing.T) {
 		status, highlight string
 		bg                ink
 	}{
-		{"running", "tint", pal.limitBg},
-		{"blocked", "tint", pal.blockedBg},
-		{"idle", "tint", pal.selBg},
-		{"asleep", "tint", pal.selBg},
-		{"running", "off", pal.selBg},
+		{"running", "tint", pal.limitFrontBg},
+		{"blocked", "tint", pal.blockedFrontBg},
+		{"idle", "tint", pal.idleFrontBg},
+		{"asleep", "tint", pal.idleFrontBg},
+		{"running", "off", pal.idleFrontBg},
 	} {
 		m.st.Settings.SessHi = c.highlight
 		m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "a", Name: "api", Workspace: m.ws, Agent: "claude"}, Status: c.status, Updated: time.Now()}}
@@ -521,8 +521,8 @@ func TestSessionOnScreenRow(t *testing.T) {
 		}
 
 		line := lines[i]
-		if !strings.HasPrefix(ansi.Strip(line), "▎") || strings.Contains(line, fgParams(pal.descFg)) || strings.Contains(line, fgParams(pal.ignored)) {
-			t.Fatalf("%s: a bar and no faded text: %q", c.status, line)
+		if !strings.HasPrefix(ansi.Strip(line), "▎") || strings.Contains(line, fgParams(pal.warn)) || strings.Contains(line, fgParams(pal.errc)) || strings.Contains(line, fgParams(pal.ignored)) {
+			t.Fatalf("%s: a bar and nothing in a color that fades on the fill: %q", c.status, line)
 		}
 
 		for _, run := range strings.Split(line, "\x1b[m") {
