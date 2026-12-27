@@ -62,11 +62,11 @@ func TestHostSessions(t *testing.T) {
 		return -1
 	}
 
-	if here, there := lineOf("● "+filepath.Base(root)), lineOf("● box "); here > lineOf("local-one") || lineOf("local-one") > there || there > lineOf("remote-one") {
+	if here, there := lineOf("● "+filepath.Base(root)), lineOf("● "+filepath.Base(root)+" │ box "); here > lineOf("local-one") || lineOf("local-one") > there || there > lineOf("remote-one") {
 		t.Fatalf("a project on two machines does not list this one's sessions, then the host's:\n%s", out)
 	}
 
-	if l := strings.Split(out, "\n")[lineOf("tool")]; !strings.Contains(l, " box tool") || strings.Contains(l, "@ box") {
+	if l := strings.Split(out, "\n")[lineOf("tool")]; !strings.Contains(l, " tool │ box ") {
 		t.Fatalf("a host's project is not marked by its machine's name:\n%s", out)
 	}
 
@@ -129,7 +129,7 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a move to a host out of reach: %q", labels)
 	}
 
-	if l := strings.Split(checkWidths(t, m), "\n")[lineOf("tool")]; !strings.Contains(l, " box offline tool") {
+	if l := strings.Split(checkWidths(t, m), "\n")[lineOf("tool")]; !strings.Contains(l, " tool │ box offline ") {
 		t.Fatalf("a host out of reach is tagged %q", l)
 	}
 }
@@ -963,7 +963,7 @@ func TestMachinesUnderProject(t *testing.T) {
 		t.Fatalf("← leaves row %d of\n%s\nfolded %q", m.ag.l.sel, got, m.ag.folded)
 	}
 
-	if l := ansi.Strip(m.ag.lines(m, 40, 20)[m.ag.l.sel]); !strings.HasPrefix(l, " ● box ") || !strings.HasSuffix(l, " 2 ") {
+	if l := ansi.Strip(m.ag.lines(m, 40, 20)[m.ag.l.sel]); !strings.HasPrefix(l, " ● "+filepath.Base(there)+" │ box ") || !strings.HasSuffix(l, " 2 ") {
 		t.Fatalf("a machine folded says %q", l)
 	}
 
@@ -1031,7 +1031,7 @@ func TestHostOnProjectLine(t *testing.T) {
 		{" \uf5f6 " + filepath.Base(m.ws), pal.panelBorder},
 		{" ├─ ", pal.panelBorder},
 		{" ┆ ", pal.descFg},
-		{" \uf5f6 box ", m.hostColor("box")},
+		{" \uf5f6 " + filepath.Base(m.ws) + " │ box ", m.hostColor("box")},
 		{" └─ ", m.hostColor("box")},
 	}
 
@@ -1058,7 +1058,7 @@ func TestHostOnProjectLine(t *testing.T) {
 
 	press(m, "left")
 
-	if l := ansi.Strip(m.ag.lines(m, 40, 20)[3]); !strings.HasPrefix(l, " \uf5ee box ") {
+	if l := ansi.Strip(m.ag.lines(m, 40, 20)[3]); !strings.HasPrefix(l, " \uf5ee "+filepath.Base(m.ws)+" │ box ") {
 		t.Fatalf("a host folded is %q", l)
 	}
 

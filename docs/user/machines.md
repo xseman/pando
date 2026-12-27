@@ -9,12 +9,12 @@ pando follows the pando of other machines, its hosts, over ssh. Add one with
   stop with the last ssh session
 
 Sessions lists a project you have on several machines once: under it the
-sessions of this machine, then a dashed line to each host with the sessions
-there, its lines in the host's color. A host folds on its own. The same project
-is one with the same `origin`, or at the same place under the home directory
-when one of them has none. A host's other projects list among this machine's,
-after the host's name in its color. A host says `offline` while it is not
-reached.
+sessions of this machine, then a dashed line to each host, `pando │ beast`,
+with the sessions there, its lines in the host's color. A host folds on its
+own. The same project is one with the same `origin`, or at the same place under
+the home directory when one of them has none. A host's other projects list among
+this machine's, the host's name after theirs. A host says `offline` while it is
+not reached.
 
 ## The Machines tab
 

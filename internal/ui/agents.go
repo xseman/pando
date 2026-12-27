@@ -1724,6 +1724,11 @@ func (a *agents) keyOf(m *Model, r *agRow, selected, hovered bool) agKey {
 func (m *Model) headKey(r *agRow, k *agKey) {
 	host, _ := proto.SplitHost(r.project)
 	k.name, k.pinned, k.many = agLabel(*r), r.pinned, r.many && host != ""
+
+	if r.kind == agMachine {
+		k.name = filepath.Base(r.project)
+	}
+
 	k.dozes = !slices.ContainsFunc(r.ss, func(s *proto.Session) bool { return !dozing(s) })
 
 	if r.ws.Path != "" {
@@ -1857,13 +1862,13 @@ func moveButton(id, profile string) rowAction {
 	return rowAction{g: icProfile, text: profile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }}
 }
 
-// headRow is project heading r: its name, a host's machine, and at the right
+// headRow is project heading r: its name, the host it is on, and at the right
 // end its own checkout's branch after a home, or a pin once it is pinned;
 // neither on main or master, where most are. One that is folded says how many
 // sessions it hides, with the symbol and the highlight of the most urgent.
 // Under the pointer the pin is a button, after those that start a session. A
-// host's row is the same for what the project has there, with the host for a
-// name and no pin; a project on hosts alone leaves the branch to those rows.
+// host's row is the same for what the project has there, its name dimmed and
+// no pin; a project on hosts alone leaves the branch to those rows.
 func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	nameSt := k.base.Bold(true)
 	if k.dozes { // nothing awake in it: it steps back with its sessions
@@ -1879,16 +1884,17 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		left = []seg{k.lines()}
 	}
 
-	if k.host != "" { // before the project's name, so the row says first that it is not here
-		left = append(left, sg(" "+k.host, fg(k.hostC).Bold(true)))
+	if k.kind == agMachine { // the heading above has it already
+		nameSt = dim
+	}
+
+	left = append(left, sg(" "+k.name, nameSt))
+	if k.host != "" {
+		left = append(left, sg(" │ ", fg(pal.panelBorder)), sg(k.host, fg(k.hostC).Bold(true)))
 	}
 
 	if k.offline {
 		left = append(left, sg(" offline", dim))
-	}
-
-	if k.kind == agProject {
-		left = append(left, sg(" "+k.name, nameSt))
 	}
 
 	project := r.project // the button's click outlives r

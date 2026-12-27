@@ -228,8 +228,8 @@ Nothing sorts itself: a session that starts, waits, ends or is used moves no row
 - **A host's tree lines** are in its color (`hostColor`), under a project it
   shares and under its own.
 - **A host's other projects** come after this machine's, on top and under the
-  caption alike, the host's name before the project's and `offline` while it is
-  not reached (`hostTag`). They do not move by hand.
+  caption alike. Both rows name the project, then the host and `offline` while
+  it is not reached (`headRow`): `pando │ beast`. They do not move by hand.
 
 The list is calm while it is in use:
 
