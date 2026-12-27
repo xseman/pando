@@ -4688,6 +4688,7 @@ func (t *term) mouse(m *Model, id string, msg tea.MouseMsg, x, y int) tea.Cmd {
 		was := t.link
 		if t.link = t.hoverAt(m, id, x, y); t.link != nil {
 			t.link.sx, t.link.sy = mo.X, mo.Y
+			t.link.ox, t.link.oy = mo.X-x, mo.Y-y
 		}
 
 		if was == nil && t.link == nil {

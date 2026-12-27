@@ -65,10 +65,11 @@ type pointed struct {
 	tips   bool      // nothing was typed or clicked since it moved: what it is on may tell
 	held   bool      // Sessions' order is held while it is used (agents.hold)
 	big    imageSpot // bigImage: what it covers shows again
+	link   *linkBar  // linkBar
 }
 
 func (m *Model) pointed(msg tea.Msg) pointed {
-	p := pointed{tab: m.overTab, x: m.overX, bar: m.overBar, sash: m.sashAt, drag: m.drag, tips: m.mouseAt.After(m.tipOff), held: m.ag.kept != nil, big: m.bigImage}
+	p := pointed{tab: m.overTab, x: m.overX, bar: m.overBar, sash: m.sashAt, drag: m.drag, tips: m.mouseAt.After(m.tipOff), held: m.ag.kept != nil, big: m.bigImage, link: m.linkBar}
 	if _, ok := msg.(tea.MouseMsg); ok {
 		p.on = m.overText(m.mouseX, m.mouseY)
 	}

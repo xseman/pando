@@ -227,35 +227,40 @@ func firstInt(ss ...string) int {
 // linkHover is the terminal link under the pointer, in the logical line
 // whose rows start at screen row ry, line n (lineAt), wrapped at cols: what
 // a ctrl+click opens, underlined while the pointer stays on screen cell
-// (sx, sy) and the line on those rows.
+// (sx, sy) and the line on those rows. The terminal's own first cell is
+// screen cell (ox, oy).
 type linkHover struct {
 	termLink          // from and to count the cells of the rows run together
 	n, ry, rows, cols int
 	sx, sy            int
+	ox, oy            int
 	text              string // the logical line as the daemon renders it
 	target            string // the file or the URL it opens
 	search            bool   // no such file here, but printed with a line: quick open looks for it
 }
 
-// tip is VS Code's hover over a terminal link.
-func (h *linkHover) tip() string {
-	switch {
-	case h.search:
-		return "Search Workspace  ^click"
-	case h.url != "" && !strings.HasPrefix(h.url, "file:"):
-		return "Follow Link  ^click"
-	}
+// has reports screen cell (x, y) on the link.
+func (h *linkHover) has(x, y int) bool {
+	col := x - h.ox
+	cell := (y-h.oy-h.ry)*h.cols + col
 
-	return "Open File in Editor  ^click"
+	return col >= 0 && col < h.cols && cell >= h.from && cell < h.to
 }
 
-// linked is the columns of the link under the pointer on screen row y, none
-// the zero value; it puts the link's tip up. The link draws underlined.
+// linked is the columns of the link under the pointer on screen row y, or of
+// the one its buttons are up for, none the zero value. The link draws
+// underlined.
 // ponytail: it loses its colors under the pointer, the trade the selection
 // and the find hits make (paintSpans).
 func (t *term) linked(m *Model, y int) [2]int {
 	h := t.link
-	if h == nil || y < h.ry || y >= h.ry+h.rows || t.lineAt(h.ry) != h.n || m.mouseX != h.sx || m.mouseY != h.sy {
+	if b := m.linkBar; b != nil && b.at == m.spot(t) && m.linkBarShown() {
+		h = &b.linkHover
+	} else if h == nil || m.mouseX != h.sx || m.mouseY != h.sy {
+		return [2]int{}
+	}
+
+	if y < h.ry || y >= h.ry+h.rows || t.lineAt(h.ry) != h.n {
 		return [2]int{}
 	}
 
@@ -265,8 +270,6 @@ func (t *term) linked(m *Model, y int) [2]int {
 	if b <= a {
 		return [2]int{}
 	}
-
-	m.tip = h.tip()
 
 	return [2]int{a, b}
 }
@@ -429,20 +432,49 @@ func (m *Model) followLink(h linkHover) tea.Cmd {
 	return m.besideFor(h.target, open)
 }
 
-// linkMenu is a right click on terminal link h: follow it, a URL also past
-// the browser preset in the system's browser, or copy where it leads, the URL
-// a hyperlink hides behind its text most of all.
-func (m *Model) linkMenu(h linkHover, x, y int) tea.Cmd {
-	follow, _, _ := strings.Cut(h.tip(), "  ")
-	items := []item{{label: follow, hint: "ctrl+click", run: func(m *Model) tea.Cmd { return m.followLink(h) }}}
+// linkAct is what a terminal link offers, an item of its menu and by its
+// short name a button over it.
+type linkAct struct {
+	item
 
-	label, text := "Copy Path", cmp.Or(h.target, h.path)
-	if h.url != "" && !strings.HasPrefix(h.url, "file:") {
-		label, text = "Copy Link", h.url
-		items = append(items, item{label: "Open in Default Browser", run: func(*Model) tea.Cmd { return openURL(h.url) }})
+	short string
+}
+
+// linkActs are to follow h, a URL also past the browser preset in the
+// system's browser, or to copy where it leads, the URL a hyperlink hides
+// behind its text most of all.
+func linkActs(h linkHover) []linkAct {
+	web := h.url != "" && !strings.HasPrefix(h.url, "file:")
+
+	follow := linkAct{item{label: "Open File in Editor"}, "Open"}
+
+	switch {
+	case h.search:
+		follow = linkAct{item{label: "Search Workspace"}, "Search"}
+	case web:
+		follow = linkAct{item{label: "Follow Link"}, "Follow"}
 	}
 
-	items = append(items, item{label: label, run: func(*Model) tea.Cmd { return setClipboard(text, "copied "+text) }})
+	follow.hint = "ctrl+click"
+	follow.run = func(m *Model) tea.Cmd { return m.followLink(h) }
+	acts := []linkAct{follow}
+
+	label, text := "Copy Path", cmp.Or(h.target, h.path)
+	if web {
+		label, text = "Copy Link", h.url
+		acts = append(acts, linkAct{item{label: "Open in Default Browser", run: func(*Model) tea.Cmd { return openURL(h.url) }}, "Default Browser"})
+	}
+
+	return append(acts, linkAct{item{label: label, run: func(*Model) tea.Cmd { return setClipboard(text, "copied "+text) }}, "Copy"})
+}
+
+// linkMenu is a right click on terminal link h.
+func (m *Model) linkMenu(h linkHover, x, y int) tea.Cmd {
+	var items []item
+	for _, a := range linkActs(h) {
+		items = append(items, a.item)
+	}
+
 	m.modal = newMenu("", x, y, items...)
 
 	return nil

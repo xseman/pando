@@ -25,6 +25,13 @@ func (m *Model) pointerShape() string {
 		return ifElse(s.grid.row, "ew-resize", "ns-resize")
 	}
 
+	link, _ := m.linkUnder()
+
+	button := -1
+	if m.linkBarShown() {
+		button, _ = m.linkBar.over(m.mouseX, m.mouseY)
+	}
+
 	switch {
 	case m.drag != nil:
 		return ifElse(m.drag.chip != "", "grabbing", "default")
@@ -36,7 +43,7 @@ func (m *Model) pointerShape() string {
 		return ifElse(m.bigImage.img != 0, "zoom-out", "zoom-in")
 	case m.mouseY >= 0 && m.mouseY < m.areaH() && m.partAt(m.mouseX, m.mouseY) == onMain && m.showsPreview() && !m.pv.page() && m.mouseY >= m.mainY():
 		return "text"
-	case m.overTab != "" || m.overX != "" || m.tip != "":
+	case m.overTab != "" || m.overX != "" || m.tip != "" || link != nil || button >= 0:
 		return "pointer"
 	}
 

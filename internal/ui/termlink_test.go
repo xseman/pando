@@ -166,7 +166,7 @@ func TestTerminalLinks(t *testing.T) {
 
 	h := m.mainH()
 	m.term.id = "s1"
-	m.term.scr = proto.Screen{Lines: make([]string, h)}
+	m.term.scr = proto.Screen{Lines: make([]string, h), Cols: m.inner().w}
 	m.term.scr.Lines[1] = "\x1b[31mok\x1b[m see src/deep/x.go:1:3 now"
 	m.term.scr.Lines[2] = "--- FAIL: x_test.go:1: boom"
 	m.term.scr.Lines[3] = "port:8080 and/or nowhere/gone.go done"
@@ -174,10 +174,11 @@ func TestTerminalLinks(t *testing.T) {
 	x, y := at(t, m, "src/deep/x.go")
 	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y})
 	elapse(m, time.Second)
+	m.Update(tipWakeMsg{})
 
 	out := m.View().Content
-	if !strings.Contains(out, "\x1b[0;4msrc/deep/x.go:1:3") || !strings.Contains(ansi.Strip(out), "Open File in Editor") {
-		t.Fatalf("the link under the pointer is underlined, with its tip:\n%q", out)
+	if !strings.Contains(out, "\x1b[0;4msrc/deep/x.go:1:3") || !strings.Contains(ansi.Strip(out), "│ Open │ Copy │") {
+		t.Fatalf("the link under the pointer is underlined, with its buttons:\n%q", out)
 	}
 
 	m.Update(tea.MouseMotionMsg{X: x - 3, Y: y})

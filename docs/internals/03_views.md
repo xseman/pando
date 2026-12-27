@@ -379,6 +379,9 @@ The panel's tabs and size are in
   it, else quick open.
 - **A ctrl+click and a right click** on a link go ahead of a mouse app
   (`followLink`, `linkMenu`).
+- **Buttons** (`linkbar.go`) with the menu's actions come up over a link the
+  pointer rests on, in place of a tip and as long as one. They stay while the
+  pointer is on them.
 - **A URL** (`openBrowser`) opens in a new session of the `browser` preset under
   `[agents]`, else of `terminal-browser open`. It goes to the system's browser
   when that is not on `PATH`, the terminal draws no kitty images or the worktree

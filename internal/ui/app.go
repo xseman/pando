@@ -217,6 +217,7 @@ type Model struct {
 	sessAfter map[string][]string // a session tab moved among the files: the files' ids before it then (sessPos)
 	tipDue    time.Time           // when the tipWakeMsg on its way comes, zero for none
 	tipSeen   time.Time           // when a tip was last drawn: moving on, the next one shows at once
+	linkBar   *linkBar            // the buttons over a terminal link, nil for none
 	tipOff    time.Time           // a key or a click puts the tip away until the pointer moves
 	wires     wires               // the lines between the panels of the frame being drawn
 	frame     *frame              // the layout while View draws, which asks for it row by row; nil otherwise
@@ -2374,6 +2375,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		m.tipOff, m.clicked = time.Now(), false
+		m.linkBar = nil
 
 		k, ok := m.unspill(msg)
 		if !ok {
@@ -2405,7 +2407,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, m.trackSash(), m.tipLater(), m.setPointer(m.pointerShape()))
 
 	case tea.BlurMsg:
+		m.linkBar = nil
+
 		return m, m.setPointer("default")
+
 	case sashMsg: // the pointer has rested: View lights the sash
 		return m, nil
 	case stripTickMsg:
@@ -2414,6 +2419,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.due.Equal(m.tipDue) {
 			m.tipDue = time.Time{}
 		}
+
+		m.restLink()
 
 		return m, tea.Batch(m.tipLater(), m.setPointer(m.pointerShape())) // over a button, as the frame since found out
 	}
@@ -3104,6 +3111,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.drag = nil // its release never arrived
 	}
 
+	if cmd, ok := m.linkBarMouse(msg); ok {
+		return cmd
+	}
+
 	if mo.Y == m.h-1 { // the status bar
 		if click && mo.Button == tea.MouseLeft {
 			return m.statusMouse(mo.X)
@@ -3588,6 +3599,10 @@ func (m *Model) View() tea.View {
 		for i, box := range boxes {
 			m.overlayBox(lines, box, xs[i], ys[i])
 		}
+	}
+
+	if box, ok := m.linkBox(); ok {
+		m.overlayBox(lines, box, m.linkBar.x, m.linkBar.y)
 	}
 
 	m.covered = !slices.Equal(lines, m.base.lines)
