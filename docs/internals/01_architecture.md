@@ -278,6 +278,8 @@ reclassified only after output or a change of foreground program.
   only in the footer under it and on the line over its rule, because the
   conversation above can quote them. A dialog takes the box's place; then the
   whole tail counts. The spinner row counts anywhere.
+- **Codex:** the interrupt hint counts only after the elapsed time in the
+  status line. Quoting the hint alone in an answer leaves timing in charge.
 - **Grok and agy:** the footer at rest says idle over their output, as both
   redraw while idle. Agy ends its turn while its subagents work, so one listed
   says running.

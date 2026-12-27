@@ -91,7 +91,9 @@ var agentRules = map[string]rules{
 			"press enter to confirm or esc to cancel", "enter to submit answer", "allow command?",
 			"do you trust the contents of this directory", "[y/n]", "yes (y)",
 		},
-		running: []string{"esc to interrupt"},
+		// Codex prints the interrupt hint after the elapsed time. The
+		// conversation above the prompt can quote the hint on its own.
+		runningLine: regexp.MustCompile(`(?m)^\s*[•◦] .+ \(\d+[0-9hms ]* [•·] esc to interrupt\)`),
 	},
 	"gemini": {
 		blocked: []string{"apply this change", "allow execution", "do you want to proceed", "waiting for user confirmation"},

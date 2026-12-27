@@ -58,6 +58,8 @@ func TestScreenState(t *testing.T) {
 		{"claude", "Claude Code", []string{"❯ ", "───", "  ◯ foo"}, "idle"},
 		{"codex", "Action Required · codex", []string{"Allow command?"}, "blocked"},
 		{"codex", "codex", []string{"• Working (3s • esc to interrupt)"}, "running"},
+		{"codex", "codex", []string{"Text esc to interrupt v odpovedi     running ❌", "› Ask Codex to do anything", "← for agents · ? for shortcuts"}, ""},
+		{"codex", "codex", []string{"◦ Thinking (1m 8s · esc to interrupt)", "› Ask Codex to do anything"}, "running"},
 		{"gemini", "", []string{"│ Apply this change?", "│ ● Yes, allow once"}, "blocked"},
 		{"opencode", "", []string{"△ Permission required"}, "blocked"},
 		{"opencode", "", []string{"esc to interrupt"}, "running"},
