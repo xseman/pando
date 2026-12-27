@@ -2264,25 +2264,16 @@ func (s *scmView) confirmDiscardAll(m *Model, root string) tea.Cmd {
 	return nil
 }
 
-// items are the commands of Changes for the selection.
-func (s *scmView) items() []item {
+// rowItems are what can be done with the selected row.
+func (s *scmView) rowItems() []item {
 	r := s.selected()
 
 	var items []item
 
-	// group starts a new part of the menu, after a separator.
-	group := func(its ...item) {
-		if len(items) > 0 {
-			items = append(items, separator())
-		}
-
-		items = append(items, its...)
-	}
-
 	if r != nil && r.kind == rowFile {
 		e, root, row := r.entry, r.root, *r
 
-		group(item{label: "Open Changes", hint: "o", run: func(m *Model) tea.Cmd { return m.openDiff(root, e, false) }},
+		items = append(items, item{label: "Open Changes", hint: "o", run: func(m *Model) tea.Cmd { return m.openDiff(root, e, false) }},
 			item{label: "Open File", hint: "O", run: func(m *Model) tea.Cmd { return m.openFile(filepath.Join(root, e.Path), false) }})
 
 		switch {
@@ -2303,7 +2294,7 @@ func (s *scmView) items() []item {
 	if r != nil && r.kind == rowDir {
 		row := *r
 
-		group(item{label: ifElse(r.title == secStaged, "Unstage Folder", "Stage Folder"), run: func(m *Model) tea.Cmd { return s.stageRow(m, row) }})
+		items = append(items, item{label: ifElse(r.title == secStaged, "Unstage Folder", "Stage Folder"), run: func(m *Model) tea.Cmd { return s.stageRow(m, row) }})
 
 		if r.title == secChanges {
 			items = append(items, item{label: "Discard Folder…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
@@ -2313,39 +2304,74 @@ func (s *scmView) items() []item {
 	if r != nil && r.kind == rowSection && r.title == secChanges {
 		row := *r
 
-		group(item{label: "Discard All Changes…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
+		items = append(items, item{label: "Discard All Changes…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 	}
-
-	group(s.commitItems()...)
-	group(item{label: "Stage All", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
-		item{label: "Unstage All", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
-		item{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
-		item{label: "Stage All Conflicts", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }})
-	group(item{label: "Sync", hint: "S", run: s.sync})
-	group(item{label: "Open All Changes", hint: "v", run: func(m *Model) tea.Cmd { return m.openAll(s.root()) }},
-		item{label: "Show Commits", hint: "H", run: s.commitPicker})
-	group(item{label: "Checkout to…", hint: "B", run: s.branchPicker},
-		item{label: "Checkout to (Detached)…", run: s.detachPicker},
-		item{label: "Merge Branch…", run: s.mergePicker},
-		item{label: "Create Branch…", run: s.newBranch},
-		item{label: "Create Branch From…", run: s.branchFromPicker},
-		item{label: "Rename Branch…", run: s.renameBranch},
-		item{label: "Delete Branch…", run: s.deletePicker})
-
-	if root := s.root(); s.status[root].Op == "merge" { // VS Code's gitMergeInProgress
-		items = append(items, item{label: "Abort Merge", run: func(*Model) tea.Cmd {
-			return s.run(root, "aborting the merge", func(root string) scmMsg { return scmMsg{text: "merge aborted", err: git.MergeAbort(root)} })
-		}})
-	}
-
-	group(item{label: "Collapse All", run: s.collapseAll})
 
 	return items
 }
 
+// stageItems stage and unstage the whole repository.
+func (s *scmView) stageItems() []item {
+	return []item{
+		{label: "Stage All", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
+		{label: "Unstage All", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
+		{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
+		{label: "Stage All Conflicts", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }},
+	}
+}
+
+// branchItems are what can be done with branches.
+func (s *scmView) branchItems() []item {
+	return []item{
+		{label: "Checkout to…", hint: "B", run: s.branchPicker},
+		{label: "Checkout to (Detached)…", run: s.detachPicker},
+		{label: "Merge Branch…", run: s.mergePicker},
+		{label: "Create Branch…", run: s.newBranch},
+		{label: "Create Branch From…", run: s.branchFromPicker},
+		{label: "Rename Branch…", run: s.renameBranch},
+		{label: "Delete Branch…", run: s.deletePicker},
+	}
+}
+
+// mergeItems end a merge in progress, VS Code's gitMergeInProgress.
+func (s *scmView) mergeItems() []item {
+	root := s.root()
+	if s.status[root].Op != "merge" {
+		return nil
+	}
+
+	return []item{{label: "Abort Merge", run: func(*Model) tea.Cmd {
+		return s.run(root, "aborting the merge", func(root string) scmMsg { return scmMsg{text: "merge aborted", err: git.MergeAbort(root)} })
+	}}}
+}
+
+// viewItems show the repository's changes and commits, and fold the list.
+func (s *scmView) viewItems() []item {
+	return []item{
+		{label: "Open All Changes", hint: "v", run: func(m *Model) tea.Cmd { return m.openAll(s.root()) }},
+		{label: "Show Commits", hint: "H", run: s.commitPicker},
+		{label: "Collapse All", run: s.collapseAll},
+	}
+}
+
+func (s *scmView) syncItem() item { return item{label: "Sync", hint: "S", run: s.sync} }
+
+// items are the commands of Changes, flat for the palette.
+func (s *scmView) items() []item {
+	return menuGroups(s.rowItems(), s.commitItems(), s.stageItems(), []item{s.syncItem()}, s.branchItems(), s.mergeItems(), s.viewItems())
+}
+
+// menuItems are items as a menu lists them: the repository's in menus of their
+// own, as VS Code's.
+func (s *scmView) menuItems() []item {
+	return menuGroups(s.rowItems(),
+		[]item{listed("Commit", s.commitItems()), listed("Changes", s.stageItems()), listed("Branch", s.branchItems()), s.syncItem()},
+		s.mergeItems(), s.viewItems())
+}
+
 // menu is the selected row's context menu.
 func (s *scmView) menu(m *Model, x, y int) tea.Cmd {
-	return m.menuOf(s.items(), x, y)
+	return m.menuOf(s.menuItems(), x, y)
 }
 
 func (s *scmView) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {

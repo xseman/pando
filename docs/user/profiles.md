@@ -55,7 +55,7 @@ Usage, `r`, the 15-minute check, or a change of either setting.
 
 ## Move a session to another profile
 
-_Move to Profile…_ in a session's menu, or a click on the profile in its row,
+_Move to Profile ›_ in a session's menu, or a click on the profile in its row,
 moves a running claude session. `●` marks the one it runs in. The agent ends and continues the same conversation under the other profile, whose
 settings, skills and MCP servers it loads from then on.
 

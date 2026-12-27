@@ -97,6 +97,32 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a session of box's: %q", labels)
 	}
 
+	// Its menu has one row to move and one to copy, the machines beside them,
+	// and so has its tab's.
+	menuOf("s1")
+
+	m.hosts[1].State = "connected"
+
+	for _, open := range []func() tea.Cmd{
+		func() tea.Cmd { return m.ag.menu(m, 2, 2) },
+		func() tea.Cmd { return m.sessionMenu("s1") },
+	} {
+		_ = open()
+
+		if l := itemLabels(m.modal.items); !slices.Contains(l, "Copy to Machine") || slices.Contains(l, "Move to box") {
+			t.Fatalf("the menu of a session here: %q", l)
+		}
+
+		x, y := at(t, m, "Move to Machine")
+		pointAt(m, x, y)
+
+		if m.modal.under == nil || !slices.Equal(itemLabels(m.modal.items), []string{"box", "beast"}) {
+			t.Fatalf("beside Move to Machine: %q", labels(m))
+		}
+	}
+
+	m.modal = nil
+	m.hosts[1].State = "unreachable"
 	m.hosts[0].State = "unreachable"
 
 	if labels := menuOf("s1"); slices.Contains(labels, "Move to box") {

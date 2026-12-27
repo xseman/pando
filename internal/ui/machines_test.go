@@ -514,7 +514,7 @@ func TestMachinesClicks(t *testing.T) {
 		return m.modal
 	}
 
-	right(func(h pageHit) bool { return h.key == "p:"+zeta }).items[0].run(m)
+	right(func(h pageHit) bool { return h.key == "p:"+zeta }).choose(m, 0)
 
 	if m.modal.title != "New session in zeta on box" {
 		t.Fatalf("New Session… over zeta: %q", m.modal.title)

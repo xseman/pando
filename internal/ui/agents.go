@@ -2370,35 +2370,29 @@ func (m *Model) asksWorktree(r *agRow) bool {
 // holds its only worktree, asks only for the harness.
 func (a *agents) newSession(m *Model, r *agRow) tea.Cmd {
 	if m.asksWorktree(r) {
-		return m.worktreePicker(r.project)
+		return m.drop(m.worktreeMenu(r.project))
 	}
 
 	return m.harnessPicker(m.workspaceFor(r))
 }
 
-// worktreePicker asks which of project's worktrees a new session goes into,
-// each with what it can run beside it, or a new one.
-func (m *Model) worktreePicker(project string) tea.Cmd {
-	md := newMenu("", 0, 0)
+// worktreeMenu is the worktrees of project a new session can go into, each with
+// what it can run beside it, and a new one.
+func (m *Model) worktreeMenu(project string) *modal {
+	var items []item
 
 	for _, w := range m.wss {
-		if w.Project != project {
-			continue
+		if w.Project == project {
+			host, _ := proto.SplitHost(w.Path)
+			items = append(items, submenu(wtGlyph(w).s()+" "+wsName(w), "", func(m *Model) *modal { return m.harnessMenu(w.Path, host) }))
 		}
-
-		host, _ := proto.SplitHost(w.Path)
-		md.add(item{label: wtGlyph(w).s() + " " + wsName(w), hint: "›"}, func(m *Model) *modal { return m.harnessMenu(w.Path, host) })
 	}
 
-	md.add(separator(), nil)
-	md.add(item{label: "New Worktree…", run: func(m *Model) tea.Cmd {
+	return newMenu("", 0, 0, append(items, separator(), item{label: "New Worktree…", run: func(m *Model) tea.Cmd {
 		m.promptWorktree(project, git.RandomBranch(), true)
 
 		return nil
-	}}, nil)
-	md.refilter()
-
-	return m.drop(md)
+	}})...)
 }
 
 // harnessPicker asks what a new session in ws runs.
@@ -2410,7 +2404,11 @@ func (m *Model) harnessPicker(ws string) tea.Cmd {
 
 // harnessPickerOn is harnessPicker with the session on host, "" for this
 // machine.
-func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
+func (m *Model) harnessPickerOn(ws, host string) tea.Cmd { return m.drop(m.harnessTitled(ws, host)) }
+
+// harnessTitled is harnessMenu named after where the session goes, for one
+// opened from what does not say it.
+func (m *Model) harnessTitled(ws, host string) *modal {
 	md := m.harnessMenu(ws, host)
 	md.title = "New session in " + filepath.Base(ws)
 
@@ -2418,7 +2416,7 @@ func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
 		md.title += " on " + host
 	}
 
-	return m.drop(md)
+	return md
 }
 
 // harnessMenu is what a new session for ws can run on host, "" for this
@@ -2427,12 +2425,13 @@ func (m *Model) harnessPickerOn(ws, host string) tea.Cmd {
 // exits. On ws's own machine an agent with profiles has them beside it, and
 // each other machine reached has a menu of its own.
 func (m *Model) harnessMenu(ws, host string) *modal {
-	md := newMenu("", 0, 0)
+	var items []item
+
 	wsHost, _ := proto.SplitHost(ws)
 	home := host == wsHost
 
 	if _, note := m.wsOn(ws, host); note != "" {
-		md.add(item{label: note, sep: true}, nil)
+		items = append(items, item{label: note, sep: true})
 	}
 
 	used := map[string]time.Time{}
@@ -2447,48 +2446,48 @@ func (m *Model) harnessMenu(ws, host string) *modal {
 
 	for _, name := range names {
 		if home {
-			m.addAgent(md, ws, name, nil)
+			items = append(items, m.agentItem(ws, name, nil))
 			continue
 		}
 
-		md.add(item{label: name, run: func(m *Model) tea.Cmd { return m.startOn(ws, host, name, nil) }}, nil) // a profile here names a config on this machine
+		items = append(items, item{label: name, run: func(m *Model) tea.Cmd { return m.startOn(ws, host, name, nil) }}) // a profile here names a config on this machine
 	}
 
 	if len(names) > 0 {
-		md.add(separator(), nil)
+		items = append(items, separator())
 	}
 
 	shell := cmp.Or(m.st.Settings.Shell, strings.Join(m.st.Agents["shell"], " "))
-	md.add(item{label: "terminal", hint: filepath.Base(shell), run: func(m *Model) tea.Cmd { return m.startOn(ws, host, "shell", nil) }}, nil) // the daemon picks the shell
+	items = append(items, item{label: "terminal", hint: filepath.Base(shell), run: func(m *Model) tea.Cmd { return m.startOn(ws, host, "shell", nil) }}) // the daemon picks the shell
 
 	others := slices.DeleteFunc(m.reached(), func(h string) bool { return h == wsHost })
 	if home && len(others) > 0 {
-		md.add(separator(), nil)
+		items = append(items, separator())
 
 		for _, h := range others {
-			md.add(item{label: "On " + cmp.Or(h, thisMachine), hint: "›"}, func(m *Model) *modal { return m.harnessMenu(ws, h) })
+			items = append(items, submenu("On "+cmp.Or(h, thisMachine), "", func(m *Model) *modal { return m.harnessMenu(ws, h) }))
 		}
 	}
 
-	md.refilter()
-
-	return md
+	return newMenu("", 0, 0, items...)
 }
 
-// addAgent adds agent to md, a menu of what to start in ws: it starts with
-// cmd, nil for its preset, in its active profile. One with several names that
-// profile and has them all beside it. A host's session runs with its own
-// config.
-func (m *Model) addAgent(md *modal, ws, agent string, cmd []string) {
+// agentItem starts agent in ws with cmd, nil for its preset, in its active
+// profile. One with several names that profile and has them all beside it. A
+// host's session runs with its own config.
+func (m *Model) agentItem(ws, agent string, cmd []string) item {
 	profiles := m.profiles("", agent)
 	if host, _ := proto.SplitHost(ws); host != "" || len(profiles) == 1 {
-		md.add(item{label: agent, run: func(m *Model) tea.Cmd { return m.newSession(ws, agent, cmd) }}, nil)
-		return
+		return item{label: agent, run: func(m *Model) tea.Cmd { return m.newSession(ws, agent, cmd) }}
 	}
 
 	now := profiles[max(slices.IndexFunc(profiles, m.starts(agent)), 0)]
-	run := func(m *Model) tea.Cmd { return m.spawn(ws, agent, cmd, now.env) }
-	md.add(item{label: agent, hint: now.name + " ›", run: run}, func(m *Model) *modal { return m.startMenu(ws, agent, cmd) })
+
+	return item{
+		label: agent, hint: now.name + " ›",
+		run: func(m *Model) tea.Cmd { return m.spawn(ws, agent, cmd, now.env) },
+		sub: func(m *Model) *modal { return m.startMenu(ws, agent, cmd) },
+	}
 }
 
 // starts reports the profile new sessions of agent start with.
@@ -2505,34 +2504,48 @@ func (m *Model) startMenu(ws, agent string, cmd []string) *modal {
 }
 
 // resumePicker is a worktree's Resume: a session in ws runs an installed
-// agent's resumeCmd. It asks which agent when more than one can, else only
-// for the profile, whose config holds the conversations.
+// agent's resumeCmd. It asks only where there is a choice (resumeMenu).
 func (m *Model) resumePicker(ws string) tea.Cmd {
-	md := newMenu("Resume in "+filepath.Base(ws), 0, 0)
+	items := m.resumeItems(ws)
+	if len(items) == 0 {
+		return flash("no installed agent can resume", true)
+	}
 
-	var agent string
+	md := m.resumeMenu(items)
+	if md == nil {
+		return items[0].run(m)
+	}
+
+	md.title = "Resume in " + filepath.Base(ws)
+
+	return m.drop(md)
+}
+
+// resumeItems are the installed agents that can resume in ws.
+func (m *Model) resumeItems(ws string) []item {
+	var items []item
 
 	for _, name := range m.harnesses() {
 		if cmd := m.resumeCmd(name); cmd != nil {
-			agent = name
-			m.addAgent(md, ws, name, cmd)
+			items = append(items, m.agentItem(ws, name, cmd))
 		}
 	}
 
+	return items
+}
+
+// resumeMenu asks which of items, agents that can resume, else for the profile
+// of the only one, whose config holds the conversations; nil with neither to
+// ask.
+func (m *Model) resumeMenu(items []item) *modal {
 	switch {
-	case len(md.items) == 0:
-		return flash("no installed agent can resume", true)
-	case len(md.items) == 1 && md.subs == nil:
-		return md.items[0].run(m)
-	case len(md.items) == 1:
-		sub := m.startMenu(ws, agent, m.resumeCmd(agent))
-		sub.title = md.title
-		md = sub
+	case len(items) > 1:
+		return newMenu("", 0, 0, items...)
+	case len(items) == 1 && items[0].sub != nil:
+		return items[0].sub(m)
 	}
 
-	md.refilter()
-
-	return m.drop(md)
+	return nil
 }
 
 // resumeCmd is what Resume runs for agent: its [resume_id] without the id,
@@ -2753,11 +2766,14 @@ func (m *Model) runsIn(s *proto.Session) string {
 	return proto.ConfigName(s.Conversation.Agent, dir, profileNames(profiles))
 }
 
-// moveProfile asks which profile session id's agent continues in, the one it
-// is in marked. The agent ends and resumes the same conversation there
-// (session.profile), so it loads that profile's settings, skills and servers
-// from then on.
-func (m *Model) moveProfile(id string) tea.Cmd {
+// moveProfile asks which profile session id's agent continues in.
+func (m *Model) moveProfile(id string) tea.Cmd { return m.drop(m.moveMenu(id)) }
+
+// moveMenu is the profiles session id's agent can continue in, the one it is
+// in marked; nil when it cannot move. The agent ends and resumes the same
+// conversation there (session.profile), so it loads that profile's settings,
+// skills and servers from then on.
+func (m *Model) moveMenu(id string) *modal {
 	s := m.session(id)
 	if !m.canMove(s) {
 		return nil
@@ -2769,13 +2785,13 @@ func (m *Model) moveProfile(id string) tea.Cmd {
 		return !slices.ContainsFunc(moves, func(to profile) bool { return slices.Equal(to.env, p.env) })
 	}
 
-	return m.drop(m.profileMenu("", m.profiles(host, s.Conversation.Agent), in, func(p profile) tea.Cmd {
+	return m.profileMenu("", m.profiles(host, s.Conversation.Agent), in, func(p profile) tea.Cmd {
 		if in(p) {
 			return nil
 		}
 
 		return moveTo(id, p)
-	}))
+	})
 }
 
 // movable are the sessions awake under heading r that can move to another
@@ -2797,13 +2813,16 @@ func (m *Model) movable(r *agRow) []string {
 	return ids
 }
 
-// moveProfiles asks which profile sessions ids continue in, and
+// moveProfiles asks which profile sessions ids continue in.
+func (m *Model) moveProfiles(ids []string) tea.Cmd { return m.drop(m.movesMenu(ids)) }
+
+// movesMenu is the profiles sessions ids can continue in; picking one
 // moves those not in it yet, as moveProfile does one. The title says how many
 // are working: the move stops their turn, and leaves alone one that began to
 // work since.
 // ponytail: one agent's profiles for all of them, as the daemon knows only
 // claude's conversations; a second agent there needs a choice of agent here.
-func (m *Model) moveProfiles(ids []string) tea.Cmd {
+func (m *Model) movesMenu(ids []string) *modal {
 	var (
 		profiles []profile
 		working  []string
@@ -2843,7 +2862,7 @@ func (m *Model) moveProfiles(ids []string) tea.Cmd {
 
 	in := func(p profile) bool { return len(to[config(p)]) == 0 } // all of them are
 
-	return m.drop(m.profileMenu(title, profiles, in, func(p profile) tea.Cmd {
+	return m.profileMenu(title, profiles, in, func(p profile) tea.Cmd {
 		if in(p) {
 			return nil
 		}
@@ -2865,13 +2884,50 @@ func (m *Model) moveProfiles(ids []string) tea.Cmd {
 		}
 
 		return tea.Batch(append(cmds, flash(note, false))...)
-	}))
+	})
 }
 
-// hostMoves are the menu items that move session id to another machine,
-// or copy it there: a session here to each host reached, a host's back
-// here.
+// moveCommands are the palette's commands that move session id, each a row: to
+// another profile, and to or as a copy on every machine there is (hostMoves).
+func (m *Model) moveCommands(id string) []item {
+	var out []item
+	if m.canMove(m.session(id)) {
+		out = append(out, item{label: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
+	}
+
+	return append(out, m.hostMoves(id)...)
+}
+
+// moveItems are moveCommands in a menu: a row for the profiles, one to move
+// and one to copy, however many machines there are.
+func (m *Model) moveItems(id string) []item {
+	var out []item
+	if m.canMove(m.session(id)) {
+		out = append(out, submenu("Move to Profile", "", func(m *Model) *modal { return m.moveMenu(id) }))
+	}
+
+	if to := m.machineItems(id, false); len(to) > 0 {
+		out = append(out, listed("Move to Machine", to), listed("Copy to Machine", m.machineItems(id, true)))
+	}
+
+	return out
+}
+
+// hostMoves are the commands that move session id to another machine, or copy
+// it there.
 func (m *Model) hostMoves(id string) []item {
+	to, copies := m.machineItems(id, false), m.machineItems(id, true)
+	for i := range to {
+		to[i].label = "Move to " + to[i].label
+		copies[i].label = "Copy to " + copies[i].label
+	}
+
+	return append(to, copies...)
+}
+
+// machineItems are the machines session id can move to, or be copied to: a
+// session here to each host reached, a host's back here.
+func (m *Model) machineItems(id string, copied bool) []item {
 	if m.carrying[id] != "" {
 		return nil
 	}
@@ -2881,19 +2937,14 @@ func (m *Model) hostMoves(id string) []item {
 			return nil
 		}
 
-		return []item{
-			{label: "Move to This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local"}, "this machine")},
-			{label: "Copy to This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: true}, "this machine")},
-		}
+		return []item{{label: "This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: copied}, "this machine")}}
 	}
 
 	var out []item
 
 	for _, h := range m.hosts {
 		if h.State == "connected" {
-			out = append(out,
-				item{label: "Move to " + h.Name, run: moveHost(proto.SessionHostParams{ID: id, Host: h.Name}, h.Name)},
-				item{label: "Copy to " + h.Name, run: moveHost(proto.SessionHostParams{ID: id, Host: h.Name, Copy: true}, h.Name)})
+			out = append(out, item{label: h.Name, run: moveHost(proto.SessionHostParams{ID: id, Host: h.Name, Copy: copied}, h.Name)})
 		}
 	}
 
@@ -3397,11 +3448,7 @@ func (a *agents) items(m *Model) []item {
 			row = append(row, item{label: "Sleep Session", hint: "z", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 		}
 
-		if m.canMove(r.s) {
-			row = append(row, item{label: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
-		}
-
-		row = append(row, m.hostMoves(id)...)
+		row = append(row, m.moveCommands(id)...)
 	}
 
 	if label := removeLabel(r); label != "" {
@@ -3415,7 +3462,54 @@ func (a *agents) items(m *Model) []item {
 	return menuGroups(create, row, goTo, remove)
 }
 
-func (a *agents) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(a.items(m), x, y) }
+func (a *agents) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(a.menuItems(m), x, y) }
+
+// menuItems are items as a menu lists them: what a command would ask next, and
+// the machines, in menus beside their rows.
+func (a *agents) menuItems(m *Model) []item {
+	r := a.selected(m)
+	items := a.items(m)
+
+	if ws := m.workspaceFor(r); ws != "" || m.asksWorktree(r) {
+		beside(items, "New Session…", func(m *Model) *modal {
+			if m.asksWorktree(r) {
+				return m.worktreeMenu(r.project)
+			}
+
+			host, _ := proto.SplitHost(ws)
+
+			return m.harnessMenu(ws, host)
+		})
+	}
+
+	if r == nil {
+		return items
+	}
+
+	m.besideResume(items, r.checkout())
+
+	if ids := m.movable(r); len(ids) > 0 {
+		beside(items, "Move Sessions to Profile…", func(m *Model) *modal { return m.movesMenu(ids) })
+	}
+
+	if r.kind == agSession {
+		if flat := m.moveCommands(r.s.ID); len(flat) > 0 {
+			at := slices.IndexFunc(items, func(it item) bool { return it.label == flat[0].label })
+			items = slices.Replace(items, at, at+len(flat), m.moveItems(r.s.ID)...)
+		}
+	}
+
+	return items
+}
+
+// besideResume gives Resume Session… of items the agents that can resume in ws
+// beside it, where there is a choice.
+func (m *Model) besideResume(items []item, ws string) {
+	agents := m.resumeItems(ws)
+	if m.resumeMenu(agents) != nil {
+		beside(items, "Resume Session…", func(m *Model) *modal { return m.resumeMenu(agents) })
+	}
+}
 
 // checked is a menu label with VS Code's check column: ✓ when on.
 func checked(on bool, label string) string {
@@ -4365,11 +4459,7 @@ func (m *Model) sessionMenu(id string) tea.Cmd {
 		top = append(top, item{label: flagLabel(*s), run: flagSession(*s)})
 	}
 
-	if m.canMove(m.session(id)) {
-		top = append(top, item{label: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
-	}
-
-	m.modal = newMenu("", m.mouseX, m.mouseY, menuGroups(top, end)...)
+	m.modal = newMenu("", m.mouseX, m.mouseY, menuGroups(top, m.moveItems(id), end)...)
 
 	return nil
 }

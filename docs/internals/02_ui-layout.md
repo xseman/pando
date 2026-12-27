@@ -415,9 +415,12 @@ sessions).
 - **At what asked for it** (`Model.drop`): the menus of a new session, Resume
   and a profile open under the pointer after a click, by key under the row
   selected in Sessions, else under the last tab.
-- **Menus beside menus** (`modal.add`, `openBeside`): the pointer on a row with
+- **Menus beside menus** (`submenu`, `openBeside`): the pointer on a row with
   one or `→` opens it, all of them stay on screen. Without room at the right it
-  opens under its row, never over it.
+  opens under its row, never over it. A list that grows with what there is
+  (machines, profiles, agents, sessions) goes in one. The palette lists the same
+  commands flat (`items`), since it filters by name; `menuItems` and `beside`
+  nest them for a menu.
 - **Size** (`rect`): a box never narrows while it is open. A picker never gets
   lower either: it has at least 8 rows and at most half
   the screen, which quick open always takes.

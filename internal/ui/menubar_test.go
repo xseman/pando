@@ -104,7 +104,7 @@ func TestMenuButton(t *testing.T) {
 	click(m, x, y, tea.MouseLeft)
 
 	l := labels(m)
-	if len(m.modal.subs) != 6 || l[0] != "Session" || !slices.Contains(l, "Open Settings") || l[len(l)-1] != "Quit" {
+	if m.modal.items[5].sub == nil || l[0] != "Session" || !slices.Contains(l, "Open Settings") || l[len(l)-1] != "Quit" {
 		t.Fatalf("a click on ≡: %q", l)
 	}
 
@@ -140,7 +140,7 @@ func TestMenuButton(t *testing.T) {
 	// The keyboard: ← back to the list, → in again, F10 shuts both.
 	press(m, "left")
 
-	if m.modal.subs == nil {
+	if m.modal.under != nil {
 		t.Fatal("← left the menu open")
 	}
 
@@ -193,7 +193,13 @@ func TestMenuRowKeys(t *testing.T) {
 		t.Fatalf("F10: %+v", m.modal)
 	}
 
-	press(m, "left") // round to the last
+	press(m, "right") // New Session has a menu beside it: into that, not along the row
+
+	if m.modal.under == nil || m.openedBar() != 0 {
+		t.Fatalf("→ on New Session: %q", labels(m))
+	}
+
+	press(m, "left", "left") // out of it, then round to the last
 
 	if n := len(m.barMenus()); m.modal.bar != n {
 		t.Fatalf("← from the first: menu %d of %d", m.modal.bar, n)
@@ -245,7 +251,7 @@ func TestNewSessionCascade(t *testing.T) {
 	m.clicked, m.mouseX, m.mouseY = true, 5, 3
 	m.wss = append(m.wss, proto.Workspace{Path: t.TempDir(), Project: m.ws, Branch: "feat"})
 
-	_ = m.worktreePicker(m.ws)
+	_ = m.drop(m.worktreeMenu(m.ws))
 	first := m.modal
 
 	x, y := at(t, m, "⌂ main  ")

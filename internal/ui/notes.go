@@ -347,16 +347,24 @@ func (m *Model) sendNotes() tea.Cmd {
 		return m.sendNotesTo(ws, ss[0].ID)
 	}
 
+	m.modal = newPicker("Send "+plural(len(m.notes(ws)), "note")+" to", m.noteTargets(ws, ss))
+
+	return nil
+}
+
+// noteTargets are rows that each send ws's notes to one of ss.
+func (m *Model) noteTargets(ws string, ss []proto.Session) []item {
 	items := m.sessionItems(ss)
 	for i := range items {
 		id := ss[i].ID // sessionItems sorted ss in place
 		items[i].run = func(m *Model) tea.Cmd { return m.sendNotesTo(ws, id) }
 	}
 
-	m.modal = newPicker("Send "+plural(len(m.notes(ws)), "note")+" to", items)
-
-	return nil
+	return items
 }
+
+// sendNotesLabel names the command that sends n notes.
+func sendNotesLabel(n int) string { return "Send " + plural(n, "Note") }
 
 // notesSentMsg is what became of notes sent to a session.
 type notesSentMsg struct {
@@ -460,7 +468,7 @@ func (p *preview) noteItems(m *Model) []item {
 	items := []item{{label: "Write Note…", hint: "c", run: func(m *Model) tea.Cmd { return m.pv.writeNote(m) }}}
 	if n := len(m.notes(m.ws)); n > 0 {
 		items = append(items,
-			item{label: "Send " + plural(n, "Note"), hint: "C", run: (*Model).sendNotes},
+			item{label: sendNotesLabel(n), hint: "C", run: (*Model).sendNotes},
 			item{label: "Discard Notes…", run: (*Model).dropNotes})
 	}
 

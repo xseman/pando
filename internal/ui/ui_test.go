@@ -786,9 +786,11 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 	if m.scm.busy != "" || m.msg != "nothing staged (a stages all)" {
 		t.Fatalf("unstaged commit: busy=%q msg=%q", m.scm.busy, m.msg)
 	}
-	// m opens the menu, the commits in it.
+	// m opens the menu, the commits in one beside it.
 	m.scm.input.SetValue("")
 	press(m, "m")
+
+	m.modal.choose(m, slices.Index(labels(m), "Commit"))
 
 	for _, want := range []string{"Commit", "Commit (Amend)", "Commit & Push"} {
 		if m.modal == nil || !slices.Contains(labels(m), want) {

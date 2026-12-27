@@ -296,21 +296,11 @@ func reconnectHost(name string) tea.Cmd {
 	}
 }
 
-// newSessionOn asks what a new session runs on host, in the worktree
-// Sessions has selected, at the same place there.
-func (m *Model) newSessionOn(host string) tea.Cmd {
-	ws := m.workspaceFor(m.ag.selected(m))
-	if ws == "" {
-		return flash("select a worktree in Sessions first", true)
-	}
-
-	return m.harnessPickerOn(ws, host)
-}
-
-// newSessionIn is New Session on machine host from Machines: in ws, a
-// project or worktree of it, else in its busiest project, so never in one
-// the machine does not show; with none there, as newSessionOn.
-func (m *Model) newSessionIn(host, ws string) tea.Cmd {
+// sessionWorkspace is where New Session on machine host from Machines goes: ws,
+// a project or worktree of it, else its busiest project, so never one the
+// machine does not show; with none there, the worktree Sessions has selected,
+// at the same place there.
+func (m *Model) sessionWorkspace(host, ws string) string {
 	if ws == "" {
 		ms := m.machines()
 		if i := slices.IndexFunc(ms, func(mc machine) bool { return mc.host == host }); i >= 0 {
@@ -318,22 +308,28 @@ func (m *Model) newSessionIn(host, ws string) tea.Cmd {
 		}
 	}
 
-	if ws == "" {
-		return m.newSessionOn(host)
-	}
-
-	return m.harnessPickerOn(ws, host)
+	return cmp.Or(ws, m.workspaceFor(m.ag.selected(m)))
 }
 
-// newSessionFromPage is New Session in Machines: in the project
-// selected there.
-func (m *Model) newSessionFromPage(host string) tea.Cmd {
+// pageWorkspace is sessionWorkspace for the project selected in Machines.
+func (m *Model) pageWorkspace(host string) string {
 	ws, ok := strings.CutPrefix(m.mp.sel, "p:")
 	if !ok {
 		ws = ""
 	}
 
-	return m.newSessionIn(host, ws)
+	return m.sessionWorkspace(host, ws)
+}
+
+// newSessionFromPage is New Session in Machines: in the project
+// selected there.
+func (m *Model) newSessionFromPage(host string) tea.Cmd {
+	ws := m.pageWorkspace(host)
+	if ws == "" {
+		return flash("select a worktree in Sessions first", true)
+	}
+
+	return m.harnessPickerOn(ws, host)
 }
 
 // openMachines shows Machines at host, "" for this machine, with the
@@ -947,7 +943,12 @@ func (m *Model) moreItems(mc machine) []item {
 
 // more opens the menu of the machine selected at cell x, y of the page.
 func (mp *machinesPage) more(m *Model, x, y int) tea.Cmd {
-	if items := m.moreItems(mp.machine(m.machines())); len(items) > 0 {
+	mc := mp.machine(m.machines())
+	if items := m.moreItems(mc); len(items) > 0 {
+		if ws := m.pageWorkspace(mc.host); ws != "" {
+			beside(items, "New Session…", func(m *Model) *modal { return m.harnessTitled(ws, mc.host) })
+		}
+
 		m.modal = newMenu("", m.viewRect(viewMachines).x+x, m.bodyTop(viewMachines)+y, items...)
 	}
 

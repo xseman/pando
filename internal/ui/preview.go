@@ -1188,19 +1188,23 @@ func (m *Model) afterTabs() int {
 // newTabMenu opens after the last tab: a file by quick open, a session of the
 // space in view, or a new or resumed session in it.
 func (m *Model) newTabMenu() tea.Cmd {
+	ws := m.ws
 	items := []item{{label: "Open File…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }}}
-	if len(m.spaceSessions()) > 0 {
-		items = append(items, item{label: "Open Session…", run: func(m *Model) tea.Cmd {
-			m.modal = newPicker("Open Session", m.sessionItems(m.spaceSessions()))
-			return nil
-		}})
+
+	if ss := m.sessionItems(m.spaceSessions()); len(ss) > 0 {
+		items = append(items, listed("Open Session", ss))
 	}
 
-	m.modal = newMenu("", m.afterTabs(), m.stripY()+1, append(items,
-		item{label: "New Session…", hint: "alt+s", run: func(m *Model) tea.Cmd { return m.harnessPicker(m.ws) }},
-		item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(m.ws) }})...)
+	items = append(items,
+		submenu("New Session", "alt+s", func(m *Model) *modal {
+			host, _ := proto.SplitHost(ws)
 
-	return nil
+			return m.harnessMenu(ws, host)
+		}),
+		item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(ws) }})
+	m.besideResume(items, ws)
+
+	return m.menuOf(items, m.afterTabs(), m.stripY()+1)
 }
 
 // tabTip is a file tab's tip: its path, from home as VS Code's names it.
@@ -5178,7 +5182,14 @@ func (p *preview) keyItems(_ *Model) []item {
 }
 
 // menu opens the preview's context menu at x, y.
-func (p *preview) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(p.items(m), x, y) }
+func (p *preview) menu(m *Model, x, y int) tea.Cmd {
+	items, ws := p.items(m), m.ws
+	if ss := m.noteTakers(ws); len(ss) > 1 {
+		beside(items, sendNotesLabel(len(m.notes(ws))), func(m *Model) *modal { return newMenu("", 0, 0, m.noteTargets(ws, ss)...) })
+	}
+
+	return m.menuOf(items, x, y)
+}
 
 // menuAt is where a menu opened by key goes: under the cursor's row, as VS
 // Code opens its context menu at the caret (rect flips it above when it does

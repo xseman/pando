@@ -1343,6 +1343,7 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 			{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
 			{label: flagLabel(*s), run: flagSession(*s)},
 		},
+		m.moveItems(id),
 		append(end,
 			item{label: "Kill Session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},
 		)), m.mouseX, m.mouseY)
@@ -1350,8 +1351,12 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 
 // drop opens md at what asked for it: under the pointer after a click, which
 // so stays where it is, else under the row selected in Sessions while that has
-// the keyboard, else under the last tab.
+// the keyboard, else under the last tab. Nil, nothing to ask, opens nothing.
 func (m *Model) drop(md *modal) tea.Cmd {
+	if md == nil {
+		return nil
+	}
+
 	switch {
 	case m.clicked:
 		md.x, md.y = max(m.mouseX-1, 0), m.mouseY+1

@@ -904,7 +904,8 @@ func TestTrimProject(t *testing.T) {
 }
 
 // TestNewTabMenu opens alt+n's menu after the last tab: quick open, the
-// sessions of the space in view only, and the new and resume session pickers.
+// sessions of the space in view only, and what can start or resume, each beside
+// its row.
 func TestNewTabMenu(t *testing.T) {
 	m := testModel(t)
 	drainInputs(m)
@@ -937,22 +938,22 @@ func TestNewTabMenu(t *testing.T) {
 		t.Fatalf("the menu is not under the end of the tabs: %+v", m.modal)
 	}
 
-	pick("New Session…")
+	pick("New Session")
 
-	if m.modal == nil || !strings.HasPrefix(m.modal.title, "New session in ") {
+	if m.modal == nil || m.modal.under == nil || !slices.Contains(itemLabels(m.modal.items), "terminal") {
 		t.Fatalf("New Session asks %+v", m.modal)
 	}
 
 	m.st.Agents = map[string][]string{"shell": {"sh"}, "claude": {"sh"}, "codex": {"sh"}}
 	m.st.Resume = map[string][]string{"claude": {"claude", "--continue"}, "codex": {"codex", "resume", "--last"}}
 
-	pick("Resume Session…")
+	pick("Resume Session")
 
-	if m.modal == nil || m.modal.title != "Resume in "+filepath.Base(m.ws) {
+	if m.modal == nil || m.modal.under == nil || !slices.Equal(itemLabels(m.modal.items), []string{"claude", "codex"}) {
 		t.Fatalf("Resume Session asks %+v", m.modal)
 	}
 
-	pick("Open Session…")
+	pick("Open Session")
 
 	if m.modal == nil || len(m.modal.items) != 1 || !strings.Contains(m.modal.items[0].label, "here") {
 		t.Fatalf("Open Session lists %+v", m.modal)
@@ -974,7 +975,7 @@ func TestNewTabMenu(t *testing.T) {
 
 	openMenu()
 
-	if m.modal == nil || slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Open Session…" }) {
+	if m.modal == nil || slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Open Session" }) {
 		t.Fatalf("a space without sessions offers them: %+v", m.modal)
 	}
 }

@@ -73,12 +73,11 @@ Project…_ in the host's menu in the Machines tab.
 
 ## Move or copy a session
 
-- **_Move to box_** in a session's menu takes it there. The session here ends;
+- **_Move to Machine › box_** in a session's menu takes it there. The session here ends;
   its worktree stays.
-- **_Copy to box_** leaves it running and starts a copy there on a branch of its
+- **_Copy to Machine › box_** leaves it running and starts a copy there on a branch of its
   own, `feat-box`, with a fork of the conversation.
-- **Back:** a host's session has _Move to This Machine_ and _Copy to This
-  Machine_.
+- **Back:** a host's session has _This Machine_ in both.
 - **From a shell:** `pando session host ID box [--copy]`, with `local` for this
   machine. `--check` prints what the move would meet.
 

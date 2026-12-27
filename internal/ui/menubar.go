@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -28,7 +29,7 @@ type barMenu struct {
 func (m *Model) barMenus() []barMenu {
 	menus := []barMenu{{"Session", (*Model).barSession}, {"File", (*Model).barFile}, {"Edit", (*Model).barEdit}, {"Go", (*Model).barGo}}
 	if m.viewOn(viewGit) {
-		menus = append(menus, barMenu{"Git", func(m *Model) []item { return m.scm.items() }})
+		menus = append(menus, barMenu{"Git", func(m *Model) []item { return m.scm.menuItems() }})
 	}
 
 	return append(menus, barMenu{"View", (*Model).barView})
@@ -85,20 +86,33 @@ func (m *Model) barAt(x int) int {
 	return -1
 }
 
+// openedBar is the menu of the row on top that is open, itself or under the
+// one opened from it; -1 for none.
+func (m *Model) openedBar() int {
+	for md := m.modal; md != nil; md = md.under {
+		if md.bar > 0 {
+			return md.bar - 1
+		}
+	}
+
+	return -1
+}
+
 // menuMouse is the mouse on the menu row: a click opens the menu under it or
 // shuts the open one, and with one open the pointer goes from menu to menu.
 func (m *Model) menuMouse(msg tea.MouseMsg) tea.Cmd {
 	i := m.barAt(msg.Mouse().X)
 	open := m.modal != nil
+	bar := m.openedBar()
 
 	switch msg.(type) {
 	case tea.MouseMotionMsg:
-		if open && i >= 0 && i != m.modal.bar-1 {
+		if open && i >= 0 && i != bar {
 			m.openBar(i)
 		}
 
 	case tea.MouseClickMsg:
-		if open && (i < 0 || i == m.modal.bar-1) {
+		if open && (i < 0 || i == bar) {
 			m.modal = nil
 		} else if i >= 0 {
 			m.stopEditing()
@@ -117,57 +131,56 @@ func (m *Model) openMenus() tea.Cmd {
 		return nil
 	}
 
-	menus := m.barMenus()
-	all := newMenu("", 0, 0)
+	var menus []item
 
-	for _, b := range menus {
-		all.add(item{label: b.title, hint: "›"}, func(m *Model) *modal { return newMenu("", 0, 0, b.items(m)...) })
+	for _, b := range m.barMenus() {
+		menus = append(menus, submenu(b.title, "", func(m *Model) *modal { return newMenu("", 0, 0, b.items(m)...) }))
 	}
+
+	all := newMenu("", 0, 0, menuGroups(menus, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"), named(m.viewItems(), "Quit"))...)
 
 	if f := m.panels(); m.st.Settings.Menu == menuButton && f.side.w+f.right.w > 0 {
 		all.x, all.y = ifElse(f.side.w > 0, f.side, f.right).x+1, tabsAt+1
 	}
-
-	all.items = menuGroups(all.items, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"), named(m.viewItems(), "Quit"))
-	all.refilter()
 
 	m.modal = all
 
 	return nil
 }
 
-// add puts it last in menu md. With sub, the pointer on it or → opens the menu
-// sub makes beside it, and so does choosing it where it does nothing else.
-// refilter shows what was added.
-func (md *modal) add(it item, sub func(m *Model) *modal) {
-	i := len(md.items)
+// submenu is a menu's row that opens the menu sub makes beside it: under the
+// pointer, on → and when chosen.
+func submenu(label, hint string, sub func(m *Model) *modal) item {
+	return item{label: label, hint: strings.TrimSpace(hint + " ›"), sub: sub, opens: true, run: func(*Model) tea.Cmd { return nil }}
+}
 
-	if sub != nil {
-		if md.subs == nil {
-			md.subs = map[int]func(m *Model) *modal{}
-		}
+// listed is a submenu of items.
+func listed(label string, items []item) item {
+	return submenu(label, "", func(*Model) *modal { return newMenu("", 0, 0, items...) })
+}
 
-		md.subs[i] = sub
+// beside turns the command label of items, if it is there, into a row with the
+// menu sub makes. The palette lists commands flat, by the labels they are
+// bound to keys with, so only a menu does this to them.
+func beside(items []item, label string, sub func(m *Model) *modal) {
+	if i := slices.IndexFunc(items, func(it item) bool { return it.label == label }); i >= 0 {
+		items[i] = submenu(strings.TrimSuffix(label, "…"), items[i].hint, sub)
 	}
-
-	if sub != nil && it.run == nil {
-		it.run = func(m *Model) tea.Cmd {
-			md.openBeside(m, i)
-			return nil
-		}
-	}
-
-	md.items = append(md.items, it)
 }
 
 // openBeside opens the menu of row i to the right of md, its first row level
-// with that one. With no room there it goes a row lower, over md: the row
-// under the pointer stays in sight, so a click still runs that one.
+// with that one; none when what it is about is gone. With no room there it goes
+// a row lower, over md: the row under the pointer stays in sight, so a click
+// still runs that one.
 func (md *modal) openBeside(m *Model, i int) {
 	md.focus(i)
 
+	sub := md.row(i).sub(m)
+	if sub == nil {
+		return
+	}
+
 	x, y, w, _, _ := md.rect(m)
-	sub := md.subs[i](m)
 	sub.under, sub.first = md, cmp.Or(md.first, md)
 	sub.x, sub.y = x+w, y+i-md.l.top
 
@@ -215,7 +228,7 @@ func (m *Model) openBar(i int) {
 	md := newMenu("", x, 0, menus[i].items(m)...)
 	md.bar = i + 1
 
-	if old := m.modal; old != nil && old.bar > 0 { // on along the row
+	if old := m.modal; old != nil && m.openedBar() >= 0 { // on along the row
 		md.first = cmp.Or(old.first, old)
 	}
 
@@ -225,7 +238,7 @@ func (m *Model) openBar(i int) {
 // barRow draws the menu row, the open menu's title lit.
 func (m *Model) barRow() string {
 	segs := []seg{sg(" ", plain)}
-	over := -1
+	over, open := -1, m.openedBar()
 
 	if m.modal == nil && m.mouseY < 0 {
 		over = m.barAt(m.mouseX)
@@ -235,7 +248,7 @@ func (m *Model) barRow() string {
 		title := " " + b.title + " "
 
 		switch {
-		case m.modal != nil && m.modal.bar == i+1:
+		case i == open:
 			segs = append(segs, sgOwn(title, bold.Background(pal.selBg)))
 		case m.modal != nil && m.modal.dims():
 			segs = append(segs, sg(title, dim))
@@ -282,7 +295,7 @@ func (m *Model) barSession() []item {
 		last = slices.Concat(last, named(m.viewItems(), "Quit"))
 	}
 
-	return menuGroups(m.ag.items(m), last)
+	return menuGroups(m.ag.menuItems(m), last)
 }
 
 func (m *Model) barFile() []item {

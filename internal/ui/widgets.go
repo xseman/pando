@@ -1378,10 +1378,11 @@ type item struct {
 	label  string
 	hint   string
 	run    func(m *Model) tea.Cmd
-	inline string // dimmed text right after the label
-	detail string // a muted second row under the label, shown while it is selected
-	search string // what the filter matches instead of the label
-	group  string // the heading it is filed under; a prefixed picker's only after ":"
+	sub    func(m *Model) *modal // the menu a menu's row has beside it (openBeside)
+	inline string                // dimmed text right after the label
+	detail string                // a muted second row under the label, shown while it is selected
+	search string                // what the filter matches instead of the label
+	group  string                // the heading it is filed under; a prefixed picker's only after ":"
 	// segs and right draw the row in their own colors in place of label and
 	// hint, which stay its plain text: quick open's Sessions tree.
 	segs, right []seg
@@ -1393,6 +1394,7 @@ type item struct {
 	always bool  // listed whatever the filter: on top while browsing, after a query's matches
 	cont   bool  // the detail row of the selected item above it, placed by focus
 	part   bool  // one of the more rows of the item above it, selected with it
+	opens  bool  // choosing it only opens sub (submenu)
 	sep    bool  // a rule between groups, or with a label a group's muted heading; run stays nil so it is skipped
 	lead   bool  // the row a fresh list selects, over its first
 	sess   bool  // a session's row in quick open's Sessions tree, or a project's with none: what All counts
@@ -1473,25 +1475,24 @@ type modal struct {
 	pattern   string // the query as the labels show it matched
 	reveal    bool   // the selection scrolls into view at the next draw: refilter knows no height
 	l         list
-	x, y      int                           // anchor; x < 0 centers
-	bar       int                           // the menu of the row on top it is, counted from 1; 0 for none
-	subs      map[int]func(m *Model) *modal // the menus rows of it open beside it, by row (add)
-	under     *modal                        // the menu whose row opened this one, still on screen
-	first     *modal                        // the menu the user opened, where this one opened from it with nothing else changed: the frame under them stays
-	form      formBox                       // a form the box is instead of a list: the folder picker
-	w         int                           // the widest the box has been: it does not narrow while open
-	rows      int                           // a picker's list rows: it does not shrink while open either
-	groups    []matchGroup                  // what disp lists, as refilter made them
-	gen       int                           // counts the lists refilter and focus made: what drawn hangs on with the rest of boxKey
-	drawn     drawnBox                      // a list box as last drawn
-	edges     boxEdges                      // its rows that stay whatever it lists
-	entry     boxEntry                      // its input's row
-	rowsDrawn boxRows                       // its item rows: a move redraws two
-	body      dialogText                    // a dialog, wrapped
-	rowBuf    []byte                        // room to put one together
-	parts     []part                        // and for its pieces
-	roles     map[roleKey]*roles            // the escapes its rows' styles are drawn with
-	icons     map[iconKey]part              // and its files' icons
+	x, y      int                // anchor; x < 0 centers
+	bar       int                // the menu of the row on top it is, counted from 1; 0 for none
+	under     *modal             // the menu whose row opened this one, still on screen
+	first     *modal             // the menu the user opened, where this one opened from it with nothing else changed: the frame under them stays
+	form      formBox            // a form the box is instead of a list: the folder picker
+	w         int                // the widest the box has been: it does not narrow while open
+	rows      int                // a picker's list rows: it does not shrink while open either
+	groups    []matchGroup       // what disp lists, as refilter made them
+	gen       int                // counts the lists refilter and focus made: what drawn hangs on with the rest of boxKey
+	drawn     drawnBox           // a list box as last drawn
+	edges     boxEdges           // its rows that stay whatever it lists
+	entry     boxEntry           // its input's row
+	rowsDrawn boxRows            // its item rows: a move redraws two
+	body      dialogText         // a dialog, wrapped
+	rowBuf    []byte             // room to put one together
+	parts     []part             // and for its pieces
+	roles     map[roleKey]*roles // the escapes its rows' styles are drawn with
+	icons     map[iconKey]part   // and its files' icons
 	measured  boxMeasure
 }
 
@@ -3524,19 +3525,19 @@ func (md *modal) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	switch s := k.String(); {
-	case md.bar > 0 && (s == "left" || s == "right"):
-		m.openBar(md.bar - 1 + ifElse(s == "left", -1, 1))
+	case s == "right" && !md.hasInput() && md.l.sel >= 0 && md.l.sel < md.size() && md.row(md.l.sel).sub != nil:
+		md.openBeside(m, md.l.sel)
 		return nil
 
-	case s == "right" && md.subs[md.l.sel] != nil:
-		md.openBeside(m, md.l.sel)
+	case md.bar > 0 && (s == "left" || s == "right"):
+		m.openBar(md.bar - 1 + ifElse(s == "left", -1, 1))
 		return nil
 
 	case md.under != nil && (s == "left" || s == "esc"):
 		m.modal = md.under
 		return nil
 
-	case (md.bar > 0 || md.subs != nil || md.under != nil) && s == "f10":
+	case s == "f10" && md.x >= 0 && !md.hasInput():
 		m.modal = nil
 		return nil
 
@@ -3681,6 +3682,11 @@ func (md *modal) choose(m *Model, i int) tea.Cmd {
 		return nil
 	}
 
+	if it.opens {
+		md.openBeside(m, i)
+		return nil
+	}
+
 	md.l.sel = i // what a run shared by many rows reads, quick open's files
 	if !md.keep {
 		m.modal = nil
@@ -3760,7 +3766,7 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 				md.moved(m)
 			}
 
-			if md.subs[i] != nil {
+			if md.row(i).sub != nil {
 				md.openBeside(m, i)
 			}
 		}

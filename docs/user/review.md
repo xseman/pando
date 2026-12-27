@@ -12,7 +12,7 @@ box over it.
 | `a` / `u` | stage / unstage all; `U` stages the untracked             |
 | `d`       | discard the file, folder or group, after asking           |
 | `c`       | the message box; `⏎` there commits, `↑` older messages    |
-| `C`       | commit; amend, and commit and push, are in the menu (`m`) |
+| `C`       | commit; the menu (`m`) has amend, and commit and push     |
 | `H`       | the commits, and everything the branch changed            |
 | `S`       | sync, or publish a branch with no upstream                |
 

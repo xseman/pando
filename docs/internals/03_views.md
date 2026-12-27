@@ -320,7 +320,7 @@ state (`sessionGlyph`, `sessionState`); the table is in
 A session is one tab; shells live in the worktree's Terminal panel. A new one
 asks for:
 
-1. **The worktree** (`worktreePicker`), in a project with several, a new one
+1. **The worktree** (`worktreeMenu`), in a project with several, a new one
    included.
 2. **The harness** (`harnessMenu`): an installed `[agents]` preset
    (`harnesses`), the one started last first, then _terminal_, a `shell`
