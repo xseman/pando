@@ -727,7 +727,9 @@ func TestApplyLinesOfOddFiles(t *testing.T) {
 		{"a submodule removed", "mod", []func(string) error{git("", "rm", "-q", "--cached", "mod")}, Entry{Letter: 'D', Staged: true}, unstage},
 		{"a symlink", "link", []func(string) error{
 			func(root string) error { return os.Remove(filepath.Join(root, "link")) },
-			func(root string) error { return os.Symlink("elsewhere", filepath.Join(root, "link")) },
+			// Longer than the old target: the index put back below is newer than
+			// both links, so git misses a change of the same second and size.
+			func(root string) error { return os.Symlink("somewhere else", filepath.Join(root, "link")) },
 		}, Entry{Letter: 'M'}, stage},
 		{"a deleted file", "run.sh", []func(string) error{
 			func(root string) error { return os.Remove(filepath.Join(root, "run.sh")) },
