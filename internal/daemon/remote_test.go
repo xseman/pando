@@ -253,6 +253,43 @@ func TestHostsFollowEachOther(t *testing.T) {
 	}
 }
 
+// TestHostWorktreeRemovedByHand: a worktree git removes on a host, which its
+// daemon sends no event for, goes from the list here too.
+func TestHostWorktreeRemovedByHand(t *testing.T) {
+	relistEvery = 100 * time.Millisecond
+
+	t.Cleanup(func() { relistEvery = 30 * time.Second })
+
+	_, _, sockB, homeB := twoMachines(t)
+
+	repo := filepath.Join(homeB, "p")
+	mustWrite(t, filepath.Join(repo, "README"), "box\n")
+	mustGit(t, repo, "init", "-q", "-b", "main")
+	mustGit(t, repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "i")
+
+	if err := proto.CallAt(sockB, "project.add", map[string]string{"path": repo}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	var ws proto.Workspace
+	if err := proto.CallAt(sockB, "workspace.new", map[string]string{"project": repo, "branch": "x"}, &ws); err != nil {
+		t.Fatal(err)
+	}
+
+	listed := func() bool {
+		var wss []proto.Workspace
+		call(t, "workspace.list", nil, &wss)
+
+		return slices.ContainsFunc(wss, func(w proto.Workspace) bool { return w.Path == "box:"+ws.Path })
+	}
+
+	waitFor(t, "box's worktree to be listed here", listed)
+
+	mustGit(t, repo, "worktree", "remove", ws.Path)
+
+	waitFor(t, "the removed worktree to go from the list", func() bool { return !listed() })
+}
+
 func TestHostSessions(t *testing.T) {
 	a, _, sockB, homeB := twoMachines(t)
 

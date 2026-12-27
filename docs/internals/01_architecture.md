@@ -484,7 +484,8 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   `usage` events. A session there moves between them (`Model.profiles`).
 - **Worktrees** come under the host's own projects. Each carries its project's
   `origin` (`git.Origin`), by which Sessions puts the machines of one project
-  together.
+  together. They are read again every 30 s too (`relistEvery`), as git
+  run by hand there sends no event.
 - **Files:** a host's Files and editor go through `fs.*` (`files.go`).
   `fs.write` refuses a file written since it was read (`proto.ErrChanged`).
   Dropped files go in one tar stream over ssh instead.

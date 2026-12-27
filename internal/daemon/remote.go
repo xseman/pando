@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xseman/pando/internal/proto"
@@ -44,6 +45,8 @@ type remote struct {
 	sessions []proto.Session
 	wss      []proto.Workspace
 	accounts []proto.Account
+
+	relisting *sync.Mutex // one rereadWorkspaces at a time, or an older answer could land last
 }
 
 // link is how this daemon reaches a host's daemon: sshLink, or a daemon on
@@ -218,7 +221,7 @@ func (d *Daemon) syncHosts() {
 
 	for _, name := range want {
 		if d.hosts[name] == nil {
-			r := &remote{name: name, sock: proto.HostSocket(name), stop: make(chan struct{}), kick: make(chan struct{}, 1), state: "connecting"}
+			r := &remote{name: name, sock: proto.HostSocket(name), stop: make(chan struct{}), kick: make(chan struct{}, 1), relisting: new(sync.Mutex), state: "connecting"}
 			d.hosts[name] = r
 
 			go d.follow(r)
@@ -341,6 +344,8 @@ func (d *Daemon) mirror(r *remote) error {
 	d.hostsMu.Unlock()
 	d.broadcast(proto.Event{Kind: "hosts"})
 
+	go d.relist(ctx, r, relistEvery)
+
 	for {
 		select {
 		case ev, ok := <-ch:
@@ -380,6 +385,26 @@ func (d *Daemon) mirror(r *remote) error {
 	}
 }
 
+// relistEvery is how often a host's worktrees are read again.
+var relistEvery = 30 * time.Second
+
+// relist rereads r's worktrees every so often until ctx ends: git run by hand
+// there sends no event. It runs beside mirror, whose screen events would wait
+// for git there.
+func (d *Daemon) relist(ctx context.Context, r *remote, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+
+	for {
+		select {
+		case <-t.C:
+			_ = d.rereadWorkspaces(r) // mirror sees a connection that dropped
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 // rereadSessions asks r's daemon for its sessions again, and tells the
 // clients here when they changed. Only r's own: two machines following
 // each other would else list each other's mirror of themselves, and their
@@ -411,6 +436,9 @@ func (d *Daemon) rereadSessions(r *remote) error {
 // rereadWorkspaces asks r's daemon for its own worktrees again, and tells
 // the clients here when they changed, as rereadSessions does.
 func (d *Daemon) rereadWorkspaces(r *remote) error {
+	r.relisting.Lock()
+	defer r.relisting.Unlock()
+
 	var wss []proto.Workspace
 	if err := proto.CallAt(r.sock, "workspace.list", nil, &wss); err != nil {
 		return err
