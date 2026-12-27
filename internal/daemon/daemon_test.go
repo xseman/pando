@@ -2249,7 +2249,9 @@ func TestAltScreenHasNoScrollback(t *testing.T) {
 	}
 
 	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "\r"}, nil)
-	waitFor(t, "the alternate screen", func() bool { return screen(0).AltScreen })
+	waitFor(t, "the alternate screen", func() bool { // its text comes in a write of its own
+		return strings.Contains(strings.Join(screen(0).Lines, "\n"), "ON THE ALT SCREEN")
+	})
 
 	if scr := screen(10); scr.Scrollback != 0 || !strings.Contains(strings.Join(scr.Lines, "\n"), "ON THE ALT SCREEN") {
 		t.Fatalf("the alternate screen: scrollback %d, lines %q", scr.Scrollback, scr.Lines)
