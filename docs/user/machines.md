@@ -62,6 +62,9 @@ Project…_ in the host's menu in the Machines tab.
   The bottom row shows the copy on its way; a click there cancels it.
 - A file dropped into a host's session is copied to
   `~/.cache/pando/drop/<id>/` there, and that path is pasted.
+- An image there (PNG, JPEG, GIF) is drawn [as one here](terminal.md#images),
+  read over ssh into memory, with no copy saved. A video is not played, its card
+  says so, and an animated PNG shows its first picture.
 - A host's pando older than this one has none of it: use _Update pando_ on
   Machines.
 - **Not there yet:** Changes does not show a host's files, ctrl+click on a path

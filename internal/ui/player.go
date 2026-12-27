@@ -70,7 +70,7 @@ func pictures(path string, data []byte, room image.Point) iter.Seq2[*image.RGBA,
 		return nil
 	case format == "gif" && movingGIF(data) && fitsMemory(config):
 		return gifPictures(data, image.Rect(0, 0, config.Width, config.Height))
-	case format == "png" && movingPNG(data):
+	case format == "png" && movingPNG(data) && !onHost(path): // ffmpeg reads the file itself
 		return videoPictures(path, room)
 	}
 

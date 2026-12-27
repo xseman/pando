@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+
+	"github.com/xseman/pando/internal/proto"
 )
 
 // binaryCard describes a file pando shows no text of: its name, an image's
@@ -28,6 +30,10 @@ func binaryCard(path string, head []byte, size int64) []string {
 	case isVideo(path):
 		kind = strings.ToUpper(filepath.Ext(path)[1:]) + " video"
 		why = "Videos play without sound, through ffmpeg, in a terminal with kitty graphics."
+
+		if host, _ := proto.SplitHost(path); host != "" {
+			why = "Videos on another machine (" + host + ") are not played."
+		}
 
 	case t != "application/octet-stream" && !strings.HasPrefix(t, "text/"):
 		kind += " · " + t

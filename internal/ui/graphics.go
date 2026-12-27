@@ -384,9 +384,9 @@ type imageMsg struct {
 // first picture of one that moves, as image id in at most w by h cells; area is
 // the cells it can be enlarged to. It is nil when the terminal draws no images
 // or the editor has no room. A file that is no image, or past maxImageBytes,
-// comes to nothing.
+// and a host's video come to nothing.
 func (k *kittyOut) image(path string, id, w, h int, area box) tea.Cmd {
-	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || area.w <= 0 || area.h <= 0 || onHost(path) {
+	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || area.w <= 0 || area.h <= 0 || onHost(path) && isVideo(path) {
 		return nil
 	}
 
@@ -401,11 +401,7 @@ func (k *kittyOut) image(path string, id, w, h int, area box) tea.Cmd {
 		)
 
 		if !isVideo(path) {
-			if st, err := os.Stat(path); err != nil || st.Size() > maxImageBytes {
-				return nil
-			}
-
-			if data, err = os.ReadFile(path); err != nil {
+			if data, err = imageData(path); err != nil {
 				return nil
 			}
 		}
@@ -431,6 +427,28 @@ func (k *kittyOut) image(path string, id, w, h int, area box) tea.Cmd {
 
 		return imageMsg{img: img, commands: kittyTransmit(img, data)}
 	}
+}
+
+// imageData is image file path's content, a host's read over ssh into memory
+// alone: fs.read gives only a file's head. One past maxImageBytes is an error,
+// told before any of it is sent.
+func imageData(path string) ([]byte, error) {
+	if host, file := proto.SplitHost(path); host != "" {
+		file = proto.Quote(file)
+
+		return proto.SSH(host, fmt.Sprintf("[ $(wc -c < %s) -le %d ] && cat < %s", file, maxImageBytes, file)).Output()
+	}
+
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+
+	if st.Size() > maxImageBytes {
+		return nil, fmt.Errorf("%s is over %s", path, fileSize(maxImageBytes))
+	}
+
+	return os.ReadFile(path)
 }
 
 // stillImage is an image file's content as PNG, the one compressed format

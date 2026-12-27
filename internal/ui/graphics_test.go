@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -251,6 +252,58 @@ func TestFileImage(t *testing.T) {
 	out := checkWidths(t, m)
 	if n := strings.Count(out, string(kitty.Placeholder)); n != img.rows*img.cols {
 		t.Fatalf("the editor draws %d placeholder cells, want %d:\n%s", n, img.rows*img.cols, out)
+	}
+}
+
+// TestHostImage: a host's image is read over ssh, whole, for the terminal to
+// draw, one past maxImageBytes is not sent, and a video there only says it is
+// not played.
+func TestHostImage(t *testing.T) {
+	t.Setenv("TMUX", "")
+
+	bin, dir := t.TempDir(), t.TempDir()
+	mustWrite(t, filepath.Join(bin, "ssh"), "#!/bin/sh\nfor a; do last=$a; done\nexec sh -c \"$last\"\n") // the host shares this disk
+
+	if err := os.Chmod(filepath.Join(bin, "ssh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	noise := image.NewRGBA(image.Rect(0, 0, 800, 600))
+	_, _ = rand.NewChaCha8([32]byte{}).Read(noise.Pix)
+
+	var b bytes.Buffer
+	if err := png.Encode(&b, noise); err != nil || b.Len() <= maxPreviewBytes {
+		t.Fatalf("a PNG of %d bytes (%v), want more than fs.read gives", b.Len(), err)
+	}
+
+	pic, large := filepath.Join(dir, "it's a pic.png"), filepath.Join(dir, "large.png")
+	mustWrite(t, pic, b.String())
+	mustWrite(t, large, b.String())
+
+	if err := os.Truncate(large, maxImageBytes+1); err != nil {
+		t.Fatal(err)
+	}
+
+	k := kittyOut{on: true, cell: [2]int{10, 20}}
+	area := box{w: 100, h: 30}
+
+	msg, ok := k.image("box:"+pic, 1, 80, 20, area)().(imageMsg)
+	if !ok || msg.img.pixels != image.Pt(800, 600) || msg.commands != kittyTransmit(msg.img, b.Bytes()) {
+		t.Fatalf("the host's image comes as %+v, want all of it", msg.img)
+	}
+
+	if msg := k.image("box:"+large, 1, 80, 20, area)(); msg != nil {
+		t.Fatalf("an image past the cap comes as %T", msg)
+	}
+
+	if k.image("box:/w/clip.mp4", 1, 80, 20, area) != nil {
+		t.Fatal("a host's video is read")
+	}
+
+	if card := strings.Join(binaryCard("box:/w/clip.mp4", []byte{0}, 1), "\n"); !strings.Contains(card, "Videos on another machine (box) are not played") {
+		t.Fatalf("the card of a host's video:\n%s", card)
 	}
 }
 
