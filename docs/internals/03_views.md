@@ -493,7 +493,8 @@ follows the `usage` event; showing the view and `r` call `usage.refresh`.
     Team 5x                    paused · its sign-in lapsed · measured 2 hours ago
 
   ✦ Antigravity agy ──────────────────────────────────────────────────
-    default          Gemini    5h  ━━╾────────────    12%     3h 10m
+    default                    Gemini
+    Starter                    5h  ━━╾────────────    12%     3h 10m
 
     ┃ is the limit of a single model
 ```
@@ -504,12 +505,14 @@ follows the `usage` event; showing the view and `r` call `usage.refresh`.
   least half a cell. `levelStyle` colors it from 75% and 90%. Nothing is
   projected: shares and resets are as measured.
 - **Its width** is up to `usMeter` (48) cells. Short of room (`usMeterWide`, 20)
-  the mark of new sessions loses its words, and a pool's name is cut before a
-  meter goes under `usMeterMin` (5). Without that, as in a panel, an account's
-  name and plan get a row over its limits (`usCols.stacked`).
-- **A pool** (`Limit.Pool`) is a block of lines after the plan's own.
+  the mark of new sessions loses its words. Where a meter would go under
+  `usMeterMin` (5), as in a narrow panel, an account's name and plan get a row
+  over its limits (`usCols.stacked`).
+- **A pool** (`Limit.Pool`) is a block of lines after the plan's own, under its
+  name: a column for it would push every account's meters right.
 - **A model's limit** (`Limit.Model`) is a `┃` on its pool's line of the window,
-  its share in the tip. With no such line it gets one of its own.
+  its share in the tip. With no such line it gets one of its own,
+  under the model's name.
 - **The profile menu** has one meter per window: the plan's own limit, else
   the fullest pool's or model's, the others its ticks (`windowLimit`).
 - **The order** is the daemon's, moved by hand only, a profile among its agent's

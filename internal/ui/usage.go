@@ -340,15 +340,13 @@ const (
 const usReset = 11
 
 // usLimit is a line of an account: a limit, with the models' own allowances
-// on its window as ticks.
+// on its window as ticks, or the head over a pool's or a model's limits, its
+// name.
 type usLimit struct {
+	head  string
 	lim   proto.Limit
 	ticks []proto.Limit
 }
-
-// name is what tells l from the plan's own limits: its pool's name and its
-// model's.
-func (l usLimit) name() string { return strings.TrimSpace(l.lim.Pool + " " + l.lim.Model) }
 
 // planNames are whose plan each agent spends.
 var planNames = map[string]string{"claude": "Claude", "codex": "ChatGPT", "agy": "Antigravity", "copilot": "Copilot", "grok": "Grok"}
@@ -427,14 +425,18 @@ func pools(a proto.Account) []string {
 
 // accountLimits are a's lines: a block per pool, the plan's own first, and in
 // it a line per window, shortest first. A model's own allowance is a tick on
-// the line of its window it shares, else a line of its own.
+// the line of its window it shares, else a line of its own. What is not the
+// plan's own has its name on a line over it.
 func accountLimits(a proto.Account) []usLimit {
 	limits := slices.Clone(a.Limits)
 	slices.SortStableFunc(limits, func(x, y proto.Limit) int {
 		return cmp.Or(cmp.Compare(windowSpan(x.Window), windowSpan(y.Window)), b2i(x.Model != "")-b2i(y.Model != ""))
 	})
 
-	var out []usLimit
+	var (
+		out  []usLimit
+		head string
+	)
 
 	for _, pool := range pools(a) {
 		block := len(out)
@@ -448,6 +450,11 @@ func accountLimits(a proto.Account) []usLimit {
 			if l.Model != "" && shared >= 0 {
 				out[block+shared].ticks = append(out[block+shared].ticks, l)
 				continue
+			}
+
+			if name := strings.TrimSpace(l.Pool + " " + l.Model); name != head {
+				head = name
+				out = append(out, usLimit{head: head})
 			}
 
 			out = append(out, usLimit{lim: l})
@@ -483,12 +490,12 @@ func windowSpan(window string) time.Duration {
 
 // usCols are the page's columns, the same for every account: the name with
 // the mark of new sessions after it and the plan under it in nameW cells, the
-// mark at markX, then a pool's or a model's name, the window and the meter.
+// mark at markX, then the window and the meter.
 // Stacked, as in a panel, the name and the plan have a row over the limits.
 type usCols struct {
-	nameW, markX, poolW, windowW, meterW int
-	mark                                 string
-	stacked                              bool
+	nameW, markX, windowW, meterW int
+	mark                          string
+	stacked                       bool
 }
 
 // limitX is the cell the lines of the limits start at.
@@ -514,24 +521,11 @@ func (u *usagePage) cols(accounts []usAccount, w int) usCols {
 		planW = max(planW, strWidth(a.Plan))
 
 		for _, l := range a.limits {
-			c.poolW = max(c.poolW, strWidth(l.name()))
 			c.windowW = max(c.windowW, strWidth(l.lim.Window))
 		}
 	}
 
-	if c.poolW > 0 {
-		c.poolW += 2
-	}
-
-	pool := c.poolW
-	rest := func() int { return w - c.limitX() - c.poolW - c.windowW - 2 - usRight }
-	shrink := func() { // a pool's name gives way first, whole where … would be most of it
-		if short := usMeterMin - rest(); short > 0 {
-			if c.poolW = max(c.poolW-short, 0); c.poolW < 6 {
-				c.poolW = 0
-			}
-		}
-	}
+	rest := func() int { return w - c.limitX() - c.windowW - 2 - usRight }
 
 	c.nameW = max(c.markX+strWidth(c.mark), planW)
 	if rest() < usMeterWide {
@@ -539,13 +533,9 @@ func (u *usagePage) cols(accounts []usAccount, w int) usCols {
 		c.nameW = max(c.markX+1, planW)
 	}
 
-	shrink()
-
 	if rest() < usMeterMin { // before the names are cut for the meters
-		c.stacked, c.poolW = true, pool
+		c.stacked = true
 		c.markX = max(min(c.markX, w-4-planW-3), 6)
-
-		shrink()
 	}
 
 	c.meterW = max(min(rest(), usMeter), 0)
@@ -586,7 +576,7 @@ func (u *usagePage) rows(m *Model, w int) ([]pgRow, int) {
 
 	w-- // a blank before the frame
 	c := u.cols(accounts, w)
-	cw := min(c.limitX()+c.poolW+c.windowW+2+c.meterW+usRight, w)
+	cw := min(c.limitX()+c.windowW+2+c.meterW+usRight, w)
 
 	var rows []pgRow
 
@@ -673,24 +663,19 @@ func (u *usagePage) block(m *Model, a usAccount, c usCols, cw int) []pgRow {
 		i := i - over
 
 		switch {
+		case i < len(limits) && limits[i].head != "":
+			r.left = append(r.left, sg(pad(limits[i].head, max(cw-segsWidth(r.left), 0), false), plain))
+
 		case i < len(limits):
 			l := limits[i]
 
-			name := l.name()
-			if i > 0 && limits[i-1].name() == name { // the lines under a pool's first go without its name
-				name = ""
-			}
-
-			r.left = append(r.left, sg(pad(pad(name, c.poolW-2, false), c.poolW, false), plain), sg(pad(l.lim.Window, c.windowW, false), dim), sg(blank(2*b2i(c.meterW > 0)), plain))
+			r.left = append(r.left, sg(pad(l.lim.Window, c.windowW, false), dim), sg(blank(2*b2i(c.meterW > 0)), plain))
 			r.left = append(r.left, limitMeter(c.meterW, l.lim.Percent, l.ticks, plain)...)
 			r.right = []seg{
 				sg(fmt.Sprintf("%6.0f%%", l.lim.Percent), levelStyle(l.lim.Percent, plain)),
 				sg(pad(until(l.lim.Resets, now), usReset, true), dim),
 			}
-
-			if r.tip = tickTip(l); strWidth(l.name()) > max(c.poolW-2, 0) { // the row cut whose limit it is
-				r.tip = strings.TrimSpace(l.name() + "   " + r.tip)
-			}
+			r.tip = tickTip(l)
 
 		case i == len(limits) && a.Note != "":
 			note := a.Note

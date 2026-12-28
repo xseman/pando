@@ -802,8 +802,9 @@ func TestProfileShown(t *testing.T) {
 }
 
 // TestUsageLines holds an account's lines: its pools, as agy's groups, a block
-// each after the plan's own, windows shortest first, a model's own limit a
-// tick on the line of its window or, with none, a line named by the model.
+// each under its name after the plan's own, windows shortest first, a model's
+// own limit a tick on the line of its window or, with none, a line under the
+// model's name.
 func TestUsageLines(t *testing.T) {
 	a := proto.Account{Limits: []proto.Limit{
 		{Window: "5h", Pool: "Gemini"},
@@ -817,15 +818,22 @@ func TestUsageLines(t *testing.T) {
 	var got []string
 
 	for _, l := range accountLimits(a) {
-		got = append(got, strings.TrimSpace(l.name()+" "+l.lim.Window+strings.Repeat("┃", len(l.ticks))))
+		got = append(got, l.head+l.lim.Window+strings.Repeat("┃", len(l.ticks)))
 	}
 
-	if want := []string{"5h┃", "Fable 7d", "Gemini 5h", "Gemini 7d", "Claude and GPT 5h"}; !slices.Equal(got, want) {
+	if want := []string{"5h┃", "Fable", "7d", "Gemini", "5h", "7d", "Claude and GPT", "5h"}; !slices.Equal(got, want) {
 		t.Fatalf("lines %q, want %q", got, want)
 	}
 
-	// The names have a column, a pool's once, and the meters line up past it.
+	// The names take no column: the meters stay where they are without a pool,
+	// and line up.
 	m := usageModel(t)
+	bare := m.us.cols([]usAccount{{limits: accountLimits(m.usage.Accounts[0])}}, 60)
+
+	if named := m.us.cols([]usAccount{{limits: accountLimits(a)}}, 60); named != bare {
+		t.Fatalf("columns with pools %+v, without %+v", named, bare)
+	}
+
 	m.usage.Accounts = append(m.usage.Accounts, proto.Account{Agent: "agy", Name: "default", Plan: "Starter", Limits: []proto.Limit{
 		{Window: "5h", Pool: "Gemini", Percent: 12}, {Window: "7d", Pool: "Gemini", Percent: 31}, {Window: "5h", Pool: "Claude and GPT", Percent: 82},
 	}})
@@ -987,8 +995,8 @@ func TestWindowSpan(t *testing.T) {
 	}
 }
 
-// TestUsageNarrowKeepsWindows: short of room a pool's name goes, then the
-// accounts' names are cut, and which window a limit is stays readable.
+// TestUsageNarrowKeepsWindows: short of room the accounts' names are cut, and
+// whose limit and which window it is stays readable.
 func TestUsageNarrowKeepsWindows(t *testing.T) {
 	m := usageModel(t)
 	soon := time.Now().Add(50 * time.Hour)
@@ -1009,8 +1017,8 @@ func TestUsageNarrowKeepsWindows(t *testing.T) {
 			}
 		}
 
-		if w == 130 && !strings.Contains(out, "Claude and GPT") {
-			t.Fatalf("no pool with the room for it:\n%s", out)
+		if !strings.Contains(out, "Claude and GPT") {
+			t.Fatalf("%d wide: the pool has no name:\n%s", w, out)
 		}
 	}
 }
