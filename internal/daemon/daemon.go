@@ -1041,6 +1041,14 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage, next <-chan struct
 			return nil, err
 		}
 
+		if p.After != 0 {
+			s.resize(p.Cols, p.Rows) // now, as what it draws for that ends the wait
+
+			if !s.drawnPast(p.After, next) {
+				return nil, errors.New("another request came, or the caller hung up")
+			}
+		}
+
 		return s.screen(p), nil
 
 	case "session.read":
@@ -2062,6 +2070,9 @@ func (d *Daemon) startWith(spec proto.SessionSpec, cols, rows int, fallback [][]
 			d.mu.Lock()
 			d.pending[id] = false
 			d.mu.Unlock()
+
+			<-registered
+			self.draws()
 			d.broadcast(proto.Event{Kind: "screen", ID: id})
 		})
 	}, func() {

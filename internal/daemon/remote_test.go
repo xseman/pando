@@ -25,6 +25,7 @@ import (
 type localLink struct {
 	sock, home string
 	env        map[string]string // what box's daemon says it runs with
+	trip       time.Duration     // how long it takes there and back
 }
 
 func (l localLink) open(ctx context.Context, _, sock string) (proto.Ping, <-chan struct{}, func(), error) {
@@ -61,11 +62,11 @@ func (l localLink) open(ctx context.Context, _, sock string) (proto.Ping, <-chan
 			mu.Unlock()
 
 			go func() {
-				_, _ = io.Copy(r, c)
+				carry(r, c, l.trip/2)
 				_ = r.Close()
 			}()
 			go func() {
-				_, _ = io.Copy(c, r)
+				carry(c, r, l.trip/2)
 				_ = c.Close()
 			}()
 		}
@@ -87,6 +88,39 @@ func (l localLink) open(ctx context.Context, _, sock string) (proto.Ping, <-chan
 	}
 
 	return proto.Ping{Socket: l.sock, Home: l.home, Env: l.env}, done, closing, nil
+}
+
+// carry copies src to dst, where each piece arrives after way.
+func carry(dst io.Writer, src io.Reader, way time.Duration) {
+	type piece struct {
+		b   []byte
+		due time.Time
+	}
+
+	sent := make(chan piece, 1024)
+
+	go func() {
+		defer close(sent)
+
+		for {
+			b := make([]byte, 32<<10)
+
+			n, err := src.Read(b)
+			if n > 0 {
+				sent <- piece{b[:n], time.Now().Add(way)}
+			}
+
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	for p := range sent {
+		time.Sleep(time.Until(p.due))
+
+		_, _ = dst.Write(p.b) // one end is gone: the other's reads end too
+	}
 }
 
 // opening is held while a localLink makes its socket.
@@ -407,6 +441,93 @@ func TestHostSessions(t *testing.T) {
 	if err := proto.Call("session.get", map[string]string{"id": id}, nil); err == nil {
 		t.Fatal("a session of a host no longer followed answered")
 	}
+}
+
+// TestTypingFarAway: keys go out without waiting for the answers to those
+// before, in order, and the screen they change comes without being asked for:
+// a key shows after one trip to the host and back.
+func TestTypingFarAway(t *testing.T) {
+	const trip = 250 * time.Millisecond
+
+	a, _, sock, homeB := twoMachines(t)
+
+	setHosts := func(hosts ...string) {
+		a.mu.Lock()
+		a.state.Settings.Hosts = hosts
+		a.mu.Unlock()
+		a.syncHosts()
+	}
+
+	setHosts()
+
+	a.link = localLink{sock: sock, home: homeB, trip: trip}
+
+	setHosts("box")
+	waitFor(t, "box to be reached", func() bool { return a.hostList()[0].State == "connected" })
+
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": "box:" + homeB, "cmd": []string{"cat"}}, &s)
+
+	keys, screens := proto.NewConn(proto.SocketPath()), proto.NewConn(proto.SocketPath())
+	defer keys.Close()
+	defer screens.Close()
+
+	var scr proto.Screen
+
+	shows := func(text string) {
+		t.Helper()
+
+		for !strings.Contains(strings.Join(scr.Lines, ""), text) {
+			if err := screens.Call("session.screen", proto.ScreenParams{ID: s.ID, After: scr.Version}, &scr); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	press := func(key string) func(any) error {
+		return keys.Start("session.input", proto.InputParams{ID: s.ID, Text: key})
+	}
+
+	if err := press("a")(nil); err != nil { // dials: the first takes longer
+		t.Fatal(err)
+	}
+
+	shows("a")
+
+	at := time.Now()
+	answer := press("b")
+
+	shows("ab")
+
+	if took := time.Since(at); took > 2*trip {
+		t.Errorf("a key showed after %v on a host %v away", took, trip)
+	}
+
+	if err := answer(nil); err != nil {
+		t.Fatal(err)
+	}
+
+	const line = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+	var answers []func(any) error
+
+	at = time.Now()
+
+	for _, key := range line {
+		answers = append(answers, press(string(key)))
+	}
+
+	for _, answer := range answers {
+		if err := answer(nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if took := time.Since(at); took > 5*trip {
+		t.Errorf("%d keys took %v on a host %v away", len(line), took, trip)
+	}
+
+	shows("ab" + line)
 }
 
 func TestMoveHost(t *testing.T) {

@@ -81,9 +81,11 @@ type session struct {
 	jobName       string
 	jobPID        int
 	cursorVisible bool
-	pushed        int      // lines scrolled into scrollback since it started: Screen.Pushed
-	back          []string // the scrollback, rendered, oldest first: at most scrollMax rows
-	cursorStyle   int      // DECSCUSR the app sent last: one for both screens, as in xterm
+	pushed        int           // lines scrolled into scrollback since it started: Screen.Pushed
+	version       int           // the screen events it sent, on from where no process before under this id was: Screen.Version
+	drawn         chan struct{} // closed at the next of them (draws)
+	back          []string      // the scrollback, rendered, oldest first: at most scrollMax rows
+	cursorStyle   int           // DECSCUSR the app sent last: one for both screens, as in xterm
 	mouse         map[int]bool
 	pixelMouse    bool        // the app asked for the mouse in pixels (SGR-Pixels, 1016)
 	gfx           kittyImages // the images its app draws
@@ -128,7 +130,8 @@ func spawn(spec proto.SessionSpec, cols, rows int, onOutput, onExit func()) (*se
 		spec: spec, cmd: cmd, pty: f, done: make(chan struct{}),
 		emu: cvt.NewEmulator(cols, rows), pending: make(chan []byte, feedQueue),
 		cursorVisible: true, mouse: map[int]bool{}, status: "running",
-		gfx: kittyImages{seq: int(time.Now().UnixMicro())}, // past any a client has from the process before under this id
+		gfx:     kittyImages{seq: int(time.Now().UnixMicro())}, // past any a client has from the process before under this id
+		version: int(time.Now().UnixMicro()), drawn: make(chan struct{}),
 	}
 	s.keepBack()
 	// Answer OSC 10/11 color queries with the attached terminal's colors so
@@ -717,21 +720,65 @@ func (s *session) setProgram(p string) bool {
 	return changed
 }
 
+// draws gives the screen that a screen event tells of its version, and wakes
+// who waits for it.
+func (s *session) draws() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.version++
+
+	close(s.drawn)
+	s.drawn = make(chan struct{})
+}
+
+// drawnPast waits until the session has drawn since version or its process
+// ended, false when next closed first.
+func (s *session) drawnPast(version int, next <-chan struct{}) bool {
+	s.mu.Lock()
+	now, drawn := s.version, s.drawn
+	s.mu.Unlock()
+
+	if now != version {
+		return true
+	}
+
+	select {
+	case <-drawn:
+		return true
+	case <-s.done:
+		return true
+	case <-next:
+		return false
+	}
+}
+
+// resize gives the session's screen cols and rows, when both are set.
+func (s *session) resize(cols, rows int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if cols <= 0 || rows <= 0 || cols == s.emu.Width() && rows == s.emu.Height() {
+		return
+	}
+
+	s.drain(func() { s.emu.Resize(cols, rows) })
+	s.want = [2]int{} // shown: the screen has its size now
+	s.resized = time.Now()
+
+	if !s.exited {
+		_ = s.pty.resize(cols, rows)
+	}
+}
+
 func (s *session) screen(p proto.ScreenParams) proto.Screen {
+	s.resize(p.Cols, p.Rows)
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	// tick clears attention from lastViewed, and reports it so clients hear.
 	s.lastViewed = time.Now()
-	if p.Cols > 0 && p.Rows > 0 && (p.Cols != s.emu.Width() || p.Rows != s.emu.Height()) {
-		s.drain(func() { s.emu.Resize(p.Cols, p.Rows) })
-		s.want = [2]int{} // shown: the screen has its size now
-		s.resized = time.Now()
-
-		if !s.exited {
-			_ = s.pty.resize(p.Cols, p.Rows)
-		}
-	}
 
 	s.kittyPlaced(s.emu)
 
@@ -777,6 +824,10 @@ func (s *session) screen(p proto.ScreenParams) proto.Screen {
 		CursorVisible: s.cursorVisible && scroll == 0 && !s.exited, CursorStyle: s.cursorStyle,
 		Mouse: slices.Contains(slices.Collect(maps.Values(s.mouse)), true), Scrollback: back, AltScreen: alt,
 		Cols: s.emu.Width(), Cwd: s.cwd(), Pushed: s.pushed,
+	}
+
+	if !s.exited { // what comes next under this id is another process's
+		scr.Version = s.version
 	}
 
 	if p.Graphics {

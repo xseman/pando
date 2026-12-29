@@ -96,7 +96,8 @@ An event is a notification; the client re-reads what changed.
 
 ### session.wait
 
-The one call that blocks; every other method answers at once.
+This call and a `session.screen` with `after` block; every other method answers
+at once.
 
 - **Returns** when the status is in `until` (default `proto.Settled`: `idle`,
   `blocked`, `asleep`, `exited`) or the screen matches `match`. Only `match`
@@ -119,6 +120,9 @@ The one call that blocks; every other method answers at once.
   sends none (`ownSize`): two TUIs of different size would take the session from
   each other on every redraw.
 - **One at a time:** a TUI has one fetch per terminal in flight (`takeoff`).
+- **Ahead:** with `after`, the `Screen.Version` the caller has, the reply waits
+  until the session draws or its process ends. Another request on that
+  connection ends the wait, and so does hanging up.
 
 ### Kitty graphics
 

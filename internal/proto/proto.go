@@ -528,6 +528,10 @@ type Screen struct {
 	// Pushed counts the lines scrolled into scrollback since the session
 	// started; ScreenParams.Pushed sends it back.
 	Pushed int `json:"pushed,omitempty"`
+	// Version changes with what the session draws; ScreenParams.After sends
+	// it back. 0 is a screen with none to wait for: its process ended, or the
+	// daemon is older than After.
+	Version int `json:"version,omitempty"`
 	// Graphics is the kitty graphics commands that give the client's own
 	// terminal the images the session's app drew or deleted since
 	// ScreenParams.GraphicsFrom, for a client that asked with Graphics. The
@@ -606,6 +610,10 @@ type ScreenParams struct {
 	// Pushed is the Screen.Pushed Scroll was taken against: the lines
 	// pushed since move the page up with them, so it stays on its text.
 	Pushed int `json:"pushed,omitempty"`
+	// After is the Screen.Version the caller has: the reply waits until the
+	// session draws anew, so the next screen comes with no event and no trip
+	// to ask for it. A request behind it on the connection ends the wait.
+	After int `json:"after,omitempty"`
 	// Graphics is set by a client whose terminal draws kitty images, with
 	// its cell in pixels, which apps size their images by. The reply then
 	// has the session's images from GraphicsFrom on: the Screen.GraphicsNext

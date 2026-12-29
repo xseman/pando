@@ -1422,6 +1422,117 @@ func TestOneRequest(t *testing.T) {
 	}
 }
 
+// TestScreenWaits: a screen asked for after the version its caller has comes
+// when the session draws, not before, and one of another size makes it draw. A
+// request behind it ends the wait, and so does hanging up.
+func TestScreenWaits(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": t.TempDir(), "cmd": []string{"sh", "-c", `echo READY; was=$(stty size); while sleep 0.05; do now=$(stty size); [ "$now" = "$was" ] || echo "SIZED $now"; was=$now; done`}}, &s)
+	call(t, "session.wait", proto.WaitParams{ID: s.ID, Match: "READY", Timeout: 5000}, nil)
+
+	c := proto.NewConn(proto.SocketPath())
+	defer c.Close()
+
+	var scr proto.Screen
+
+	// next asks for the screen after the one it brought last, and waits for it.
+	next := func(p proto.ScreenParams) <-chan error {
+		p.ID, p.After = s.ID, scr.Version
+		answer, came := c.Start("session.screen", p), make(chan error, 1)
+
+		go func() {
+			var got proto.Screen // of its own: what a reply leaves out is not what the last one said
+
+			err := answer(&got)
+			if err == nil {
+				scr = got
+			}
+
+			came <- err
+		}()
+
+		return came
+	}
+
+	hears := func(came <-chan error, text string) {
+		t.Helper()
+
+		for {
+			select {
+			case err := <-came:
+				if err != nil {
+					t.Fatal(err)
+				}
+
+			case <-time.After(5 * time.Second):
+				t.Fatalf("no screen with %s", text)
+			}
+
+			if strings.Contains(strings.Join(scr.Lines, "\n"), text) {
+				return
+			}
+
+			came = next(proto.ScreenParams{})
+		}
+	}
+
+	hears(next(proto.ScreenParams{}), "READY")
+
+	time.Sleep(100 * time.Millisecond) // the event for what the screen above has already shown
+	hears(next(proto.ScreenParams{}), "READY")
+
+	came := next(proto.ScreenParams{})
+
+	select {
+	case err := <-came:
+		t.Fatalf("a screen nothing was drawn on since: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "x"}, nil) // its terminal echoes it
+	hears(came, "x")
+	hears(next(proto.ScreenParams{Cols: 50, Rows: 9}), "SIZED 9 50")
+
+	came = next(proto.ScreenParams{})
+
+	if err := c.Call("session.get", map[string]string{"id": s.ID}, nil); err != nil {
+		t.Fatalf("the request behind a wait: %v", err)
+	}
+
+	if err := <-came; err == nil {
+		t.Fatal("a wait with a request behind it brought a screen")
+	}
+
+	before := runtime.NumGoroutine()
+	other := proto.NewConn(proto.SocketPath())
+
+	if err := other.Call("ping", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	gone := other.Start("session.screen", proto.ScreenParams{ID: s.ID, After: scr.Version})
+
+	other.Close()
+
+	if err := gone(nil); err == nil {
+		t.Fatal("a wait whose caller hung up brought a screen")
+	}
+
+	waitFor(t, "the wait to end with its caller", func() bool { return runtime.NumGoroutine() <= before })
+
+	came = next(proto.ScreenParams{})
+
+	call(t, "session.sleep", map[string]string{"id": s.ID}, nil)
+	hears(came, "x")
+
+	for scr.Version != 0 { // drawn before the sleep: the last one of a process has none to wait for
+		hears(next(proto.ScreenParams{}), "x")
+	}
+}
+
 // A client writing a byte after its wait request has not hung up: the wait
 // runs on to its timeout.
 func TestSessionWaitTrailingByte(t *testing.T) {
