@@ -488,7 +488,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   made.
 - **Typing there** takes one trip to the host and back per key: a connection a
   client keeps here has one kept to the host (`Daemon.handle`), so keys go on
-  without waiting for each other, and the screen is asked for ahead.
+  without waiting for each other, and the screen is asked for ahead. The TUI
+  draws a character before that (`echo.go`): from the second one of a prompt
+  on, until a screen or `echoWait` says that the app did something else.
 - **ssh:** every other ssh shares the ControlMaster. Commands run under `sh -c`,
   whatever the login shell there, with `~/.local/bin` on `PATH`.
 - **Linger:** a host whose runtime directory logind removes with the last

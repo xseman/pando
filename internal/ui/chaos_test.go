@@ -339,7 +339,7 @@ func (c *chaosRun) build(t *testing.T) {
 
 	var ss []proto.Session
 
-	for i, status := range []string{"blocked", "running", "idle", "asleep", "exited", "idle", "running", "idle", "idle"} {
+	for i, status := range []string{"blocked", "running", "idle", "idle", "exited", "asleep", "running", "idle", "idle"} {
 		s := proto.Session{SessionSpec: proto.SessionSpec{ID: fmt.Sprint("s", i), Workspace: wss[i%len(wss)].Path, Agent: "claude"}, Status: status}
 		s.Program, s.Updated = "claude", now.Add(-time.Duration(i*i)*time.Hour)
 
@@ -721,6 +721,15 @@ var chaosScenes = []chaosScene{
 		c.update(tea.PasteMsg{Content: one(c.r, "line", "i", "漢")})
 		c.update(termTextMsg{t: &c.m.term, id: "s2", lines: ansiLines(c.screen().Lines), seq: c.m.term.find.seq})
 	}},
+	{"typing on a host", "a b x backspace left enter esc", func(c *chaosRun) {
+		c.keep(c.m.switchSession("box:s3"))
+		c.m.focus = onMain
+
+		for range 2 + c.r.IntN(10) {
+			c.update(screenMsg{c.m.term.flight, c.echoed(&c.m.term), nil, c.m.term.seq})
+			c.press(one(c.r, "a", "b", "é", "backspace"))
+		}
+	}},
 	{"Usage", "j k enter space alt+up alt+down alt+shift+up a esc", func(c *chaosRun) {
 		c.keep(c.m.visitView(viewUsage))
 		c.update(usageMsg(c.usage()))
@@ -807,6 +816,21 @@ func (c *chaosRun) screen() proto.Screen {
 	return scr
 }
 
+// echoed is t's screen as an app that got some of what was typed ahead draws
+// it, or any other.
+func (c *chaosRun) echoed(t *term) proto.Screen {
+	e, scr := t.echo, t.scr
+	if len(e.keys) == 0 || c.r.IntN(5) == 0 {
+		return c.screen()
+	}
+
+	scr.Lines = slices.Clone(scr.Lines)
+	e.own, e.keys = 1, e.keys[:1+c.r.IntN(len(e.keys))]
+	e.draw(&scr)
+
+	return scr
+}
+
 // usage are accounts and limits as the daemon asks for them.
 func (c *chaosRun) usage() proto.Usage {
 	u := proto.Usage{Accounts: []proto.Account{
@@ -858,7 +882,7 @@ func (c *chaosRun) answer() tea.Msg {
 			t = &m.tv.term
 		}
 
-		return screenMsg{cmp.Or(t.flight, id), c.screen(), fail, seq(t.seq)}
+		return screenMsg{cmp.Or(t.flight, id), c.echoed(t), fail, seq(t.seq)}
 
 	case 5, 6, 7:
 		ss := slices.Clone(m.sessions)

@@ -1920,6 +1920,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return m, blinkTick()
 
+	case echoMsg:
+		m.did = frameChange{}
+		m.tv.lapse(m, msg)
+		m.eachGroup(func() { m.term.lapse(m, msg) })
+
+		return m, nil
+
 	case spinMsg: // Update's spinLater sends the next
 		m.spinWake, m.spun = false, (m.spun+1)%len(spinFrames)
 		m.turned, m.spins = m.spins, false

@@ -59,6 +59,10 @@ directory from this one's history. pando finds or makes such a checkout only
 between this machine and a host. One it does not find you add with _Add
 Project…_ in the host's menu in the Machines tab.
 
+Text you type there shows at once, before the host has it, and is put right
+should the program make something else of it. The first character of a prompt,
+`⏎`, menus and a program without the terminal's cursor wait for the host.
+
 ## Dictate on a host
 
 An agent on a host records that machine's microphone. To be heard from here,

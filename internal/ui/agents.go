@@ -4096,6 +4096,7 @@ type term struct {
 	drawn     []termRow  // the rows of the last frame, top to bottom
 	spare     []termRow  // the ones before them, whose room the next frame's take
 	followed  bool       // a ctrl+click followed a link: its release is not the app's either
+	echo      echo       // what was typed into a host's session ahead of scr
 }
 
 // lineAt is the line on screen row y, counted as Screen.Pushed counts: the
@@ -4396,6 +4397,8 @@ func (m *Model) onScreen(msg screenMsg) tea.Cmd {
 			if held && t.t.scroll > 0 { // the page moved up with its text, as the daemon moved it
 				t.t.scroll += msg.scr.Pushed - t.t.scr.Pushed
 			}
+
+			t.t.settle(&msg)
 
 			same := looksAs(msg.scr, t.t.scr)
 
@@ -4795,7 +4798,7 @@ func (t *term) key(m *Model, id string, k tea.KeyPressMsg) tea.Cmd {
 
 	m.inputs <- proto.InputParams{ID: id, Keys: []proto.Key{{Code: key.Code, Mod: int(key.Mod), Text: key.Text}}}
 
-	return nil
+	return t.typeAhead(m, id, key)
 }
 
 func (t *term) mouse(m *Model, id string, msg tea.MouseMsg, x, y int) tea.Cmd {
