@@ -207,10 +207,23 @@ cat >"$p.new" && chmod 755 "$p.new" && mv "$p.new" "$p"`)
 	return d.hostReconnect(name)
 }
 
-// behind is whether hostUpdate has a newer pando for r: this one where both
-// run one system, else the newest release, latest when a check found one.
-// Two builds of their own say no version, so there another one counts as
-// older. One not reached is behind only when refused for its age.
+// brings is the version hostUpdate puts on r: this one where both run one
+// system, else the newest release, latest when a check found one. "" while
+// its system is not known.
+func (r *remote) brings(latest string) string {
+	switch {
+	case r.system == "":
+		return ""
+	case r.system != runtime.GOOS+"/"+runtime.GOARCH && update.Compare(latest, update.Version) > 0:
+		return latest
+	}
+
+	return update.Version
+}
+
+// behind is whether hostUpdate has a newer pando for r. Two builds of their
+// own say no version, so there another one counts as older. One not reached is
+// behind only when refused for its age.
 func (r *remote) behind(latest string) bool {
 	switch {
 	case r.old:
@@ -220,13 +233,7 @@ func (r *remote) behind(latest string) bool {
 	case r.version == "": // older than the field
 		return true
 	case r.system != runtime.GOOS+"/"+runtime.GOARCH:
-		newest := update.Version
-		if update.Compare(latest, newest) > 0 {
-			newest = latest
-		}
-
-		return r.version != update.Dev && update.Compare(r.version, newest) < 0
-
+		return r.version != update.Dev && update.Compare(r.version, r.brings(latest)) < 0
 	case update.Version != update.Dev:
 		return update.Compare(r.version, update.Version) < 0
 	}

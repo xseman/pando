@@ -489,7 +489,7 @@ func (d *Daemon) hostList() []proto.Host {
 	out := make([]proto.Host, 0, len(d.hostOrder))
 	for _, name := range d.hostOrder {
 		if r := d.hosts[name]; r != nil {
-			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Behind: r.behind(latest), Accounts: r.accounts})
+			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Behind: r.behind(latest), Brings: r.brings(latest), Accounts: r.accounts})
 		}
 	}
 

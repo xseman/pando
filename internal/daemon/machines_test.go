@@ -321,6 +321,28 @@ func TestBehind(t *testing.T) {
 	}
 }
 
+// TestBrings: a host gets this pando where both run one system, else the
+// newest release known, and none is named while its system is not known.
+func TestBrings(t *testing.T) {
+	update.Version = "0.19.0"
+
+	t.Cleanup(func() { update.Version = update.Dev })
+
+	here := runtime.GOOS + "/" + runtime.GOARCH
+
+	for _, c := range []struct{ system, latest, want string }{
+		{here, "0.20.0", "0.19.0"},
+		{"plan9/arm", "0.20.0", "0.20.0"},
+		{"plan9/arm", "0.18.0", "0.19.0"},
+		{"plan9/arm", "", "0.19.0"},
+		{"", "0.20.0", ""},
+	} {
+		if got := (&remote{system: c.system}).brings(c.latest); got != c.want {
+			t.Errorf("%q brings %q with %q the latest, want %q", c.system, got, c.latest, c.want)
+		}
+	}
+}
+
 // TestProjectHost: a project not on the host yet is made there from the
 // branch its checkout has out, and found there the next time.
 func TestProjectHost(t *testing.T) {
