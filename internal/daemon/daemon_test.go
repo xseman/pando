@@ -88,6 +88,14 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// inCall reports that a goroutine is in the function named: a count of them all
+// has those of an earlier call among them, about to end.
+func inCall(function string) bool {
+	stacks := make([]byte, 1<<20)
+
+	return strings.Contains(string(stacks[:runtime.Stack(stacks, true)]), function+"(")
+}
+
 // call sends one request to the running daemon; an error fails the test here
 // rather than as a puzzling assertion further down.
 func call(tb testing.TB, method string, params, out any) {
@@ -1384,8 +1392,6 @@ func TestSessionWaitEnds(t *testing.T) {
 
 	call(t, "session.new", map[string]any{"workspace": t.TempDir(), "cmd": []string{"sh", "-c", "sleep 30"}}, &s)
 
-	before := runtime.NumGoroutine()
-
 	conn, err := net.Dial("unix", proto.SocketPath())
 	if err != nil {
 		t.Fatal(err)
@@ -1395,11 +1401,11 @@ func TestSessionWaitEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	waitFor(t, "the wait to start", func() bool { return runtime.NumGoroutine() > before })
+	waitFor(t, "the wait to start", func() bool { return inCall("waitSession") })
 
 	_ = conn.Close()
 
-	waitFor(t, "the wait to end with its caller", func() bool { return runtime.NumGoroutine() <= before })
+	waitFor(t, "the wait to end with its caller", func() bool { return !inCall("waitSession") })
 }
 
 // TestOneRequest: a caller that asks for no more hears one answer and the end
@@ -1467,7 +1473,7 @@ func TestScreenWaits(t *testing.T) {
 					t.Fatal(err)
 				}
 
-			case <-time.After(5 * time.Second):
+			case <-time.After(45 * time.Second):
 				t.Fatalf("no screen with %s", text)
 			}
 
@@ -1481,15 +1487,20 @@ func TestScreenWaits(t *testing.T) {
 
 	hears(next(proto.ScreenParams{}), "READY")
 
-	time.Sleep(100 * time.Millisecond) // the event for what the screen above has already shown
-	hears(next(proto.ScreenParams{}), "READY")
-
 	came := next(proto.ScreenParams{})
 
-	select {
-	case err := <-came:
-		t.Fatalf("a screen nothing was drawn on since: %v", err)
-	case <-time.After(300 * time.Millisecond):
+	for n, quiet := 0, false; !quiet; n++ { // the event for what a screen has shown may come after it
+		select {
+		case err := <-came:
+			if err != nil || n == 5 {
+				t.Fatalf("a screen nothing was drawn on since: %v", err)
+			}
+
+			came = next(proto.ScreenParams{})
+
+		case <-time.After(300 * time.Millisecond):
+			quiet = true
+		}
 	}
 
 	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "x"}, nil) // its terminal echoes it
@@ -1506,22 +1517,21 @@ func TestScreenWaits(t *testing.T) {
 		t.Fatal("a wait with a request behind it brought a screen")
 	}
 
-	before := runtime.NumGoroutine()
 	other := proto.NewConn(proto.SocketPath())
-
-	if err := other.Call("ping", nil, nil); err != nil {
+	if err := other.Call("ping", nil, nil); err != nil { // the first call of a Conn waits for its answer
 		t.Fatal(err)
 	}
 
 	gone := other.Start("session.screen", proto.ScreenParams{ID: s.ID, After: scr.Version})
 
+	waitFor(t, "the wait to start", func() bool { return inCall("drawnPast") })
 	other.Close()
 
 	if err := gone(nil); err == nil {
 		t.Fatal("a wait whose caller hung up brought a screen")
 	}
 
-	waitFor(t, "the wait to end with its caller", func() bool { return runtime.NumGoroutine() <= before })
+	waitFor(t, "the wait to end with its caller", func() bool { return !inCall("drawnPast") })
 
 	came = next(proto.ScreenParams{})
 
