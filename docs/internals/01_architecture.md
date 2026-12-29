@@ -121,8 +121,11 @@ at once.
   each other on every redraw.
 - **One at a time:** a TUI has one fetch per terminal in flight (`takeoff`).
 - **Ahead:** with `after`, the `Screen.Version` the caller has, the reply waits
-  until the session draws or its process ends. Another request on that
-  connection ends the wait, and so does hanging up.
+  until the session draws or its process ends. The TUI asks so for the next
+  screen of a host's session as soon as one lands (`onScreen`), which saves the
+  event and the trip to ask. Another request on that connection ends the wait,
+  and so does hanging up, as a session out of view must (`Model.lines`): its
+  screen would count as a view.
 
 ### Kitty graphics
 
@@ -483,8 +486,9 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   the reply mapped back (`route`, `hereResult`). After a `session.new` or
   `workspace.new` the host's list is reread first, so a client finds what it
   made.
-- **One trip:** a connection a client keeps here has one kept to the host
-  (`Daemon.handle`): its requests go on without waiting for each other.
+- **Typing there** takes one trip to the host and back per key: a connection a
+  client keeps here has one kept to the host (`Daemon.handle`), so keys go on
+  without waiting for each other, and the screen is asked for ahead.
 - **ssh:** every other ssh shares the ControlMaster. Commands run under `sh -c`,
   whatever the login shell there, with `~/.local/bin` on `PATH`.
 - **Linger:** a host whose runtime directory logind removes with the last

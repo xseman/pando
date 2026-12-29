@@ -160,6 +160,7 @@ type Model struct {
 	carrying    map[string]string // sessions session.host moves now: the machine each goes to
 	events      <-chan proto.Event
 	inputs      chan proto.InputParams
+	lines       map[string]*proto.Conn // what the screens of hosts' sessions in view come on, by session
 	gitBusy     bool
 	gitAhead    chan gitMsg // the first refresh, which Run started (gitAhead)
 	frameN      int         // counts Views: what is worked out once per frame (tabsAt)
@@ -422,22 +423,39 @@ func Run(dir, open string) error {
 	return err
 }
 
-// sendInputs sends what is typed to its sessions, in order. A dead session
+// sendInputs sends what is typed to its sessions, in order and without
+// waiting for the answers: a key is a trip to a host and back. A dead session
 // drops its keystrokes; one whose program reads none says so once, not at
 // every key. It is shown without waiting: Update, blocked on a full inputs,
 // takes no message until this has read on.
 func sendInputs(inputs <-chan proto.InputParams, show func(tea.Msg)) {
-	full := false
+	conn := proto.NewConn(proto.SocketPath())
+	defer conn.Close()
+
+	answers, read := make(chan func(any) error, cap(inputs)), make(chan struct{})
+
+	go func() {
+		defer close(read)
+
+		full := false
+
+		for answer := range answers {
+			err := answer(nil)
+			was := full
+
+			full = err != nil && strings.Contains(err.Error(), proto.ErrInputFull)
+			if full && !was {
+				go show(flashMsg{err.Error(), true})
+			}
+		}
+	}()
 
 	for p := range inputs {
-		err := proto.Call("session.input", p, nil)
-		was := full
-
-		full = err != nil && strings.Contains(err.Error(), proto.ErrInputFull)
-		if full && !was {
-			go show(flashMsg{err.Error(), true})
-		}
+		answers <- conn.Start("session.input", p)
 	}
+
+	close(answers)
+	<-read
 }
 
 // appCursor is the cursor of a session whose screen is drawn in in from its
@@ -535,6 +553,7 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 		diagIn:     newDiagBox(),
 		diags:      map[string][]lsp.Diagnostic{},
 		diagFailed: map[string]diagFailMsg{}, diagWarned: map[string]bool{},
+		lines: map[string]*proto.Conn{},
 	}
 
 	m.grid = newPane()
@@ -1735,6 +1754,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.fetchScreen())
 	}
 
+	for id, c := range m.lines {
+		if !m.inView(id) && (id != m.tv.id || !m.termOpen()) { // a screen still waited for would count as a view
+			c.Close()
+			delete(m.lines, id)
+		}
+	}
+
 	if m.focus == onMain { // nothing covers what has the keyboard
 		m.termMax = false
 	}
@@ -2104,7 +2130,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.tv.id, m.tv.term = "", term{}
 			if termNext != "" {
 				m.tv.id = termNext
-				cmd = tea.Batch(cmd, m.fetchTerm())
+				cmd = tea.Batch(cmd, m.fetchTerm(0))
 			} else if m.termOpen() && m.ptab == ptTerm { // the last shell closed: so does the panel showing it
 				return m, tea.Batch(cmd, m.closeTerminal())
 			}

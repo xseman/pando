@@ -796,7 +796,7 @@ func (c *chaosRun) cell() (x, y int) {
 func (c *chaosRun) screen() proto.Screen {
 	cols, rows := 1+c.r.IntN(200), 1+c.r.IntN(60)
 	scr := proto.Screen{Cols: cols, CursorX: c.r.IntN(cols), CursorY: c.r.IntN(rows), CursorVisible: c.r.IntN(3) > 0, CursorStyle: c.r.IntN(7)}
-	scr.AltScreen, scr.Mouse, scr.Scrollback, scr.Pushed = c.r.IntN(4) == 0, c.r.IntN(4) == 0, c.r.IntN(300), c.r.IntN(300)
+	scr.AltScreen, scr.Mouse, scr.Scrollback, scr.Pushed, scr.Version = c.r.IntN(4) == 0, c.r.IntN(4) == 0, c.r.IntN(300), c.r.IntN(300), c.r.IntN(3)
 
 	for y := range rows {
 		l := one(c.r, "", "\x1b[38;5;30m● line\x1b[m \x1b[1mdone\x1b[m a.go:3:2", "漢字 ｗｉｄｅ \x1b[48;2;9;9;9mbg", "\x1b]8;;https://x.y\x1b\\link\x1b]8;;\x1b\\ https://x.y/"+strings.Repeat("z", 90),

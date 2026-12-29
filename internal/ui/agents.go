@@ -4080,6 +4080,7 @@ type term struct {
 	scr             proto.Screen
 	scroll          int
 	fetching, again bool
+	waits           bool     // the screen on its way comes once its session draws: asking for one now is no asking twice
 	flight          string   // the session of the screen on its way
 	sized           termSize // the size last asked for: only a change resizes the session
 	seq             int      // that screen's number: an older one landing late is no news
@@ -4232,28 +4233,34 @@ func (m *Model) fetchScreen() tea.Cmd {
 	m.tv.sized = termSize{}
 	m.eachGroup(func() { m.term.sized = termSize{} })
 
-	cmds := []tea.Cmd{m.fetchTerm()}
+	cmds := []tea.Cmd{m.fetchTerm(0)}
 	if !m.tiled() {
-		return tea.Batch(append(cmds, m.fetchMain())...)
+		return tea.Batch(append(cmds, m.fetchMain(0))...)
 	}
 
-	m.eachGroup(func() { cmds = append(cmds, m.fetchMain()) })
+	m.eachGroup(func() { cmds = append(cmds, m.fetchMain(0)) })
 
 	return tea.Batch(cmds...)
 }
 
 // fetchSession refreshes the terminals showing session id, the only ones its
-// output changed.
+// output changed, but for one the new screen comes to by itself.
 func (m *Model) fetchSession(id string) tea.Cmd {
 	var cmds []tea.Cmd
 
-	if id == m.tv.id {
-		cmds = append(cmds, m.fetchTerm())
+	if t := &m.tv; id == t.id && !t.comes(id) {
+		cmds = append(cmds, m.fetchTerm(0))
+	}
+
+	group := func() {
+		if !m.term.comes(id) {
+			cmds = append(cmds, m.fetchMain(0))
+		}
 	}
 
 	if !m.tiled() {
 		if id == m.sess {
-			cmds = append(cmds, m.fetchMain())
+			group()
 		}
 
 		return tea.Batch(cmds...)
@@ -4261,12 +4268,16 @@ func (m *Model) fetchSession(id string) tea.Cmd {
 
 	for _, p := range m.grid.leaves() {
 		if ifElse(p == m.cur, m.sess, p.g.sess) == id {
-			m.within(p, func() { cmds = append(cmds, m.fetchMain()) })
+			m.within(p, group)
 		}
 	}
 
 	return tea.Batch(cmds...)
 }
+
+// comes reports a screen of session id that the daemon sends as soon as the
+// session draws.
+func (t *term) comes(id string) bool { return t.waits && t.flight == id }
 
 // ownSize is the size to send with a screen of session id: none unless this
 // terminal's room changed, or fetchScreen asked for it. A size with the fetch
@@ -4283,34 +4294,61 @@ func (t *term) ownSize(id string, cols, rows int) (int, int) {
 	return cols, rows
 }
 
-// takeoff numbers a screen of session id for t, false while one is on its way
-// and only asking for another after it. A screen of another session held
-// nothing up: it lands on no terminal.
-func (m *Model) takeoff(t *term, id string) (int, bool) {
+// takeoff numbers a screen of session id for t, the one after version after or
+// with 0 the one it has now, false while one is on its way and only asking for
+// another after it. A screen of another session held nothing up: it lands on no
+// terminal. Nor does one that waits, which the daemon drops for this one.
+func (m *Model) takeoff(t *term, id string, after int) (int, bool) {
 	if t.fetching && t.flight == id {
 		t.again = true
 		return 0, false
 	}
 
 	m.flights++
-	t.fetching, t.again, t.flight, t.seq = true, false, id, m.flights
+	t.fetching, t.waits, t.again, t.flight, t.seq = after == 0, after != 0, false, id, m.flights
 
 	return t.seq, true
 }
 
-func (m *Model) fetchMain() tea.Cmd {
+// flight brings the screen p asks for as number seq. A host's session has a
+// connection of its own for them: dialing one costs a trip there each time.
+func (m *Model) flight(p proto.ScreenParams, seq int) tea.Cmd {
+	m.kitty.want(&p)
+
+	call := proto.Call
+
+	if host, _ := proto.SplitHost(p.ID); host != "" {
+		if m.lines[p.ID] == nil {
+			m.lines[p.ID] = proto.NewConn(proto.SocketPath())
+		}
+
+		call = m.lines[p.ID].Call
+	}
+
+	return func() tea.Msg {
+		var scr proto.Screen
+
+		err := call("session.screen", p, &scr)
+
+		return screenMsg{p.ID, scr, err, seq}
+	}
+}
+
+// fetchMain asks for the main area's screen, the one after version after or
+// with 0 the one it has now.
+func (m *Model) fetchMain(after int) tea.Cmd {
 	t := &m.term
 	if m.sess == "" || m.w == 0 || !m.showsSession() {
 		return nil
 	}
 
-	seq, ok := m.takeoff(t, m.sess)
+	seq, ok := m.takeoff(t, m.sess, after)
 	if !ok {
 		return nil
 	}
 
 	// One column less than the view: the scrollbar has it.
-	p := proto.ScreenParams{ID: m.sess, Cols: max(m.mainW()-1, 1), Rows: m.mainH(), Scroll: t.scroll}
+	p := proto.ScreenParams{ID: m.sess, Cols: max(m.mainW()-1, 1), Rows: m.mainH(), Scroll: t.scroll, After: after}
 
 	if t.id == m.sess { // the scroll counts back from this screen
 		p.Pushed = t.scr.Pushed
@@ -4322,15 +4360,7 @@ func (m *Model) fetchMain() tea.Cmd {
 		p.Cols, p.Rows = t.ownSize(p.ID, p.Cols, p.Rows)
 	}
 
-	m.kitty.want(&p)
-
-	return func() tea.Msg {
-		var scr proto.Screen
-
-		err := proto.Call("session.screen", p, &scr)
-
-		return screenMsg{p.ID, scr, err, seq}
-	}
+	return m.flight(p, seq)
 }
 
 // onScreen routes a screen to whichever terminal asked for it.
@@ -4350,13 +4380,14 @@ func (m *Model) onScreen(msg screenMsg) tea.Cmd {
 	for _, t := range []struct {
 		t     *term
 		want  string
-		fetch func() tea.Cmd
+		fetch func(after int) tea.Cmd
 	}{{&m.term, m.sess, m.fetchMain}, {&m.tv.term, m.tv.id, m.fetchTerm}} {
 		if msg.id != t.want || msg.seq != t.t.seq {
 			continue
 		}
 
-		t.t.fetching = false
+		waited := t.t.waits
+		t.t.fetching, t.t.waits = false, false
 
 		var find tea.Cmd
 
@@ -4384,7 +4415,14 @@ func (m *Model) onScreen(msg screenMsg) tea.Cmd {
 
 		if t.t.again {
 			t.t.again = false
-			return tea.Batch(find, t.fetch()) // its own screen: another's flight must not set its again
+			return tea.Batch(find, t.fetch(0)) // its own screen: another's flight must not set its again
+		}
+
+		// A host's next screen is asked for ahead: the trip there is over when
+		// the session draws. After the last of a process comes the first of the
+		// one that took its place, whose event may have come before.
+		if host, _ := proto.SplitHost(msg.id); host != "" && msg.err == nil && (waited || msg.scr.Version != 0) {
+			return tea.Batch(find, t.fetch(msg.scr.Version))
 		}
 
 		if find != nil {
@@ -5101,35 +5139,29 @@ func (m *Model) termBody() (w, h int) {
 	return in.w, in.h
 }
 
-// fetchTerm asks for the Terminal panel's screen, sized to the panel.
-func (m *Model) fetchTerm() tea.Cmd {
+// fetchTerm asks for the Terminal panel's screen, sized to the panel, as
+// fetchMain does.
+func (m *Model) fetchTerm(after int) tea.Cmd {
 	t := &m.tv
 	if t.id == "" || !m.termOpen() {
 		return nil
 	}
 
-	seq, ok := m.takeoff(&t.term, t.id)
+	seq, ok := m.takeoff(&t.term, t.id, after)
 	if !ok {
 		return nil
 	}
 
 	_, h := m.termBody()
 
-	p := proto.ScreenParams{ID: t.id, Cols: m.termCols(), Rows: h, Scroll: t.scroll}
+	p := proto.ScreenParams{ID: t.id, Cols: m.termCols(), Rows: h, Scroll: t.scroll, After: after}
 	if t.term.id == t.id {
 		p.Pushed = t.scr.Pushed
 	}
 
 	p.Cols, p.Rows = t.ownSize(p.ID, p.Cols, p.Rows)
-	m.kitty.want(&p)
 
-	return func() tea.Msg {
-		var scr proto.Screen
-
-		err := proto.Call("session.screen", p, &scr)
-
-		return screenMsg{p.ID, scr, err, seq}
-	}
+	return m.flight(p, seq)
 }
 
 // termPanelLines are the bottom panel: its tabs, then the body of the one in

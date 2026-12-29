@@ -299,7 +299,7 @@ func looksAs(scr, was proto.Screen) bool {
 	}
 
 	for _, s := range []*proto.Screen{&scr, &was} {
-		s.Lines, s.Cwd, s.Graphics, s.GraphicsNext = nil, "", "", 0 // the terminal draws the images, the cells they fill are in Lines
+		s.Lines, s.Cwd, s.Version, s.Graphics, s.GraphicsNext = nil, "", 0, "", 0 // the terminal draws the images, the cells they fill are in Lines
 	}
 
 	return reflect.DeepEqual(scr, was)

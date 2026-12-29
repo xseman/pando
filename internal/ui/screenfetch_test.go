@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -27,6 +28,7 @@ type fetchLab struct {
 	calls   int
 	pending []screenMsg
 	trace   []string
+	version int // the Screen.Version of every reply, 0 as an older daemon's
 
 	onScreen func(proto.ScreenParams)
 }
@@ -60,7 +62,7 @@ func (l *fetchLab) serve(ln net.Listener) {
 					l.onScreen(p)
 				}
 
-				res = proto.Screen{Lines: []string{fmt.Sprintf("%s#%d", p.ID, l.gen[p.ID])}}
+				res = proto.Screen{Lines: []string{fmt.Sprintf("%s#%d", p.ID, l.gen[p.ID])}, Version: l.version}
 				l.mu.Unlock()
 			}
 
@@ -392,6 +394,85 @@ func TestPanelShellGetsSize(t *testing.T) {
 
 	if c, _ := m.tv.ownSize("t2", 80, 20); c != 80 {
 		t.Fatal("another shell gets no size")
+	}
+}
+
+// TestHostScreenComes: the next screen of a host's session is asked for ahead,
+// so output there fetches none; what is done here still brings one at once,
+// and one that failed is fetched as before.
+func TestHostScreenComes(t *testing.T) {
+	l := fetchModel(t, 1)
+	m := l.m
+	m.setTermOpen(false)
+
+	var asked []proto.ScreenParams
+
+	l.version = 7
+	l.onScreen = func(p proto.ScreenParams) { asked = append(asked, p) }
+
+	id := "box:s1"
+	m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.ws, Agent: "shell"}, Status: "idle"})
+	m.sess = id
+
+	last := func(step string, n, after int) {
+		t.Helper()
+
+		if len(asked) != n || asked[n-1].ID != id || asked[n-1].After != after {
+			t.Fatalf("%s: asked for %d screens, the last %+v; want %d and one after %d", step, len(asked), asked[len(asked)-1], n, after)
+		}
+	}
+
+	l.run(m.fetchScreen())
+	last("shown", 1, 0)
+
+	l.deliver(0)
+	last("its first screen", 2, 7)
+
+	l.output(id)
+	last("output with the next screen on its way", 2, 7)
+
+	m.term.scr.Scrollback = 50
+	l.run(m.term.scrollBy(m, 3))
+	last("scrolled", 3, 0)
+
+	l.pending[0].err = errors.New("another request came")
+	l.deliver(0)
+	last("the screen no longer waited for", 3, 0)
+
+	l.deliver(0)
+	last("the scrolled one", 4, 7)
+
+	l.pending[0] = screenMsg{id: id, err: errors.New("box: EOF"), seq: l.pending[0].seq}
+	l.deliver(0)
+	last("the connection dropped", 4, 7)
+
+	l.output(id)
+	last("output with none on its way", 5, 0)
+
+	l.deliver(0)
+	last("a screen after the drop", 6, 7)
+
+	l.output(id)
+
+	l.version = 0
+	l.pending[0].scr.Version = 0
+	l.deliver(0)
+	last("the last one of its process", 7, 0)
+
+	l.deliver(0)
+	last("no other process under its id", 7, 0)
+
+	l.output(id)
+	last("output with no version, as of an older daemon", 8, 0)
+
+	if len(m.lines) != 1 {
+		t.Fatalf("%d connections for one session in view", len(m.lines))
+	}
+
+	m.Update(focusSessionMsg("s2"))
+
+	if len(m.lines) != 0 {
+		t.Fatal("a session out of view keeps its connection")
 	}
 }
 
