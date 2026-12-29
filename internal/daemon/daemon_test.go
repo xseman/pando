@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"os"
@@ -1399,6 +1400,26 @@ func TestSessionWaitEnds(t *testing.T) {
 	_ = conn.Close()
 
 	waitFor(t, "the wait to end with its caller", func() bool { return runtime.NumGoroutine() <= before })
+}
+
+// TestOneRequest: a caller that asks for no more hears one answer and the end
+// of the connection, whatever it does with its own side.
+func TestOneRequest(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	conn, err := net.Dial("unix", proto.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	_, _ = conn.Write([]byte(`{"method":"host.list"}` + "\n" + `{"method":"host.list"}` + "\n"))
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+
+	if b, err := io.ReadAll(conn); err != nil || string(b) != `{"result":[]}`+"\n" {
+		t.Fatalf("heard %q, %v", b, err)
+	}
 }
 
 // A client writing a byte after its wait request has not hung up: the wait

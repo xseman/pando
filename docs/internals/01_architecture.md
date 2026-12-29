@@ -56,6 +56,11 @@ One request per connection, one response line back. `subscribe` keeps the
 connection open and streams events instead. [SKILL.md](../../skills/pando/SKILL.md)
 is the contract an agent reads before driving the API.
 
+With `keep` in its first request a connection takes more of them (`proto.Conn`).
+They go out without waiting for the answers, which come in their order: dialing a
+host and waiting for it each cost a trip there. A daemon older than `keep` hangs
+up after the first answer, and each call has its own connection again.
+
 ```text
 → {"method":"session.new","params":{"workspace":"/repo","agent":"claude"}}
 ← {"result":{"id":"a1b2c3","agent":"claude","status":"running",…}}
@@ -474,6 +479,8 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   the reply mapped back (`route`, `hereResult`). After a `session.new` or
   `workspace.new` the host's list is reread first, so a client finds what it
   made.
+- **One trip:** a connection a client keeps here has one kept to the host
+  (`Daemon.handle`): its requests go on without waiting for each other.
 - **ssh:** every other ssh shares the ControlMaster. Commands run under `sh -c`,
   whatever the login shell there, with `~/.local/bin` on `PATH`.
 - **Linger:** a host whose runtime directory logind removes with the last

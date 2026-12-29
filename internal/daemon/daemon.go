@@ -554,109 +554,175 @@ func (d *Daemon) Close() {
 	wg.Wait()
 }
 
-func (d *Daemon) handle(conn net.Conn) {
-	defer func() { _ = conn.Close() }()
+// asked is a request and what ends a wait for its answer.
+type asked struct {
+	proto.Request
 
-	var req proto.Request
-	if err := json.NewDecoder(conn).Decode(&req); err != nil {
-		return
-	}
+	next <-chan struct{} // closed once another request came behind it, or the caller hung up
+}
 
-	enc := json.NewEncoder(conn)
+// readRequests reads what conn asks, ahead of the answers, until the caller
+// hangs up or ctx ends.
+func readRequests(ctx context.Context, conn net.Conn, hungUp func()) <-chan asked {
+	reqs := make(chan asked)
 
-	if err := d.notCarried(req); err != nil {
-		_ = enc.Encode(proto.Response{Error: err.Error()})
-		return
-	}
+	go func() {
+		defer close(reqs)
+		defer hungUp()
 
-	r, params, rerr := d.route(req)
-	if rerr != nil {
-		_ = enc.Encode(proto.Response{Error: rerr.Error()})
-		return
-	}
+		dec, next := json.NewDecoder(conn), make(chan struct{})
 
-	if r != nil {
-		d.forward(conn, r, req.Method, params)
-		return
-	}
+		for {
+			var req proto.Request
 
-	if req.Method == "subscribe" {
-		ch := make(chan proto.Event, 256)
+			err := dec.Decode(&req)
 
-		d.mu.Lock()
-		d.subs[ch] = struct{}{}
+			close(next)
 
-		d.mu.Unlock()
-		defer func() {
-			d.mu.Lock()
-			if _, ok := d.subs[ch]; ok {
-				delete(d.subs, ch)
-				close(ch)
+			if err != nil {
+				return
 			}
-			d.mu.Unlock()
-		}()
 
-		go func() { // detect client hang-up
-			buf := make([]byte, 1)
-			_, _ = conn.Read(buf) // any result means the client is gone
-			_ = conn.Close()
-		}()
+			next = make(chan struct{})
 
-		for ev := range ch {
-			if enc.Encode(ev) != nil {
+			select {
+			case reqs <- asked{req, next}:
+			case <-ctx.Done():
 				return
 			}
 		}
+	}()
 
-		return
-	}
+	return reqs
+}
 
-	var (
-		result any
-		err    error
-	)
+// handle answers the request on conn or, when that asks to keep it, one after
+// another until the caller hangs up: in their order, though a host's go on to
+// its daemon without waiting for the answers before them.
+func (d *Daemon) handle(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
 
-	if req.Method == "session.wait" { // a wait ends when its caller hangs up
-		gone := make(chan struct{})
+	ctx, hungUp := context.WithCancel(context.Background())
+	defer hungUp()
 
-		go func() {
-			for b := make([]byte, 64); ; { // a byte after the request is no hang-up; an error is
-				if _, err := conn.Read(b); err != nil {
-					close(gone)
+	answers, written := make(chan func() []byte, 64), make(chan struct{})
 
-					return
-				}
-			}
-		}()
+	go func() {
+		defer close(written)
 
-		var p proto.WaitParams
-		if p, err = parse[proto.WaitParams](req.Params); err == nil {
-			result, err = d.waitSession(p, gone)
+		for answer := range answers {
+			_, _ = conn.Write(answer()) // the client may already have hung up
 		}
-	} else {
-		result, err = d.dispatch(req.Method, req.Params)
+	}()
+
+	hosts := map[string]*proto.Conn{}
+	host := func(sock string) *proto.Conn {
+		if hosts[sock] == nil {
+			hosts[sock] = proto.NewConn(sock)
+			context.AfterFunc(ctx, hosts[sock].Close) // the caller hanging up hangs up there too
+		}
+
+		return hosts[sock]
 	}
 
-	if scr, ok := result.(proto.Screen); ok && err == nil {
-		if b, err := proto.AppendScreen(nil, scr); err == nil {
-			_, _ = conn.Write(b) // the client may already have hung up
+	kept, last := false, ""
 
+	for req := range readRequests(ctx, conn, hungUp) {
+		kept, last = kept || req.Keep, req.Method
+
+		if last == "subscribe" {
+			answers <- func() []byte { d.stream(ctx, conn); return nil }
+		} else {
+			answers <- d.answer(req, host)
+		}
+
+		if !kept || last == "subscribe" || last == "shutdown" {
+			break
+		}
+	}
+
+	close(answers)
+	<-written
+
+	if last == "shutdown" {
+		go d.Close()
+	}
+}
+
+// stream sends conn the events until its caller, whom ctx is about, hangs up
+// or falls behind (broadcast).
+func (d *Daemon) stream(ctx context.Context, conn net.Conn) {
+	ch := make(chan proto.Event, 256)
+
+	d.mu.Lock()
+	d.subs[ch] = struct{}{}
+
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		if _, ok := d.subs[ch]; ok {
+			delete(d.subs, ch)
+			close(ch)
+		}
+		d.mu.Unlock()
+	}()
+
+	enc := json.NewEncoder(conn)
+
+	for {
+		select {
+		case ev, ok := <-ch:
+			if !ok || enc.Encode(ev) != nil {
+				return
+			}
+
+		case <-ctx.Done():
 			return
 		}
 	}
+}
 
-	var resp proto.Response
+// answer starts on req and returns what gives the line that answers it: a
+// host's daemon, which host connects to by its socket, may still be at it.
+func (d *Daemon) answer(req asked, host func(sock string) *proto.Conn) func() []byte {
+	err := d.notCarried(req.Request)
+	if err != nil {
+		return func() []byte { return encode(nil, err, req.Keep) }
+	}
+
+	r, params, err := d.route(req.Request)
+	if err == nil && r != nil {
+		return d.forward(host(r.sock), r, proto.Request{Method: req.Method, Params: params, Keep: req.Keep})
+	}
+
+	var result any
+	if err == nil {
+		result, err = d.dispatch(req.Method, req.Params, req.next)
+	}
+
+	return func() []byte { return encode(result, err, req.Keep) }
+}
+
+// encode is the line that answers a request with result or err.
+func encode(result any, err error, kept bool) []byte {
+	if scr, ok := result.(proto.Screen); ok && err == nil && !kept {
+		if b, err := proto.AppendScreen(nil, scr); err == nil {
+			return b
+		}
+	}
+
+	resp := proto.Response{Kept: kept}
+	if err == nil {
+		resp.Result, err = json.Marshal(result)
+	}
+
 	if err != nil {
 		resp.Error = err.Error()
-	} else if resp.Result, err = json.Marshal(result); err != nil {
-		resp.Error = err.Error()
 	}
 
-	_ = enc.Encode(resp) // the client may already have hung up
+	b, _ := json.Marshal(resp) // its Result is JSON already
 
-	if req.Method == "shutdown" {
-		go d.Close()
-	}
+	return append(b, '\n')
 }
 
 func (d *Daemon) broadcast(ev proto.Event) {
@@ -713,9 +779,10 @@ type flagParams struct {
 }
 
 // dispatch answers one request. A nil result is not "nothing found": it is a
-// method that has nothing to say, and handle marshals it to the JSON null the
-// notification-style methods all reply with. Failure is the error alone.
-func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
+// method that has nothing to say, and encode marshals it to the JSON null the
+// notification-style methods all reply with. Failure is the error alone. A
+// method that waits gives up once next closes, nil for never.
+func (d *Daemon) dispatch(method string, raw json.RawMessage, next <-chan struct{}) (any, error) {
 	switch method {
 	case "ping":
 		home, _ := os.UserHomeDir() // none known: another machine maps none of its paths
@@ -990,7 +1057,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage) (any, error) {
 		return s.text(p.Scrollback, p.Lines), nil
 
 	case "session.wait":
-		return with(raw, func(p proto.WaitParams) (any, error) { return d.waitSession(p, nil) })
+		return with(raw, func(p proto.WaitParams) (any, error) { return d.waitSession(p, next) })
 	}
 
 	return nil, fmt.Errorf("unknown method %q", method)

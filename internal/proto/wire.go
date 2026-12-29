@@ -138,11 +138,21 @@ func readScreen(r io.Reader, scr *Screen) error {
 		return err
 	}
 
-	if parseScreen(b, scr) {
-		return nil
+	return decode(b, scr)
+}
+
+// decode reads the response b into result, or whole into a *Response.
+func decode(b []byte, result any) error {
+	switch v := result.(type) {
+	case *Response:
+		return json.Unmarshal(b, v)
+	case *Screen:
+		if parseScreen(b, v) {
+			return nil
+		}
 	}
 
-	return readResponse(bytes.NewReader(b), scr)
+	return readResponse(bytes.NewReader(b), result)
 }
 
 // readLine reads up to the newline that ends a response, or to the end of r.

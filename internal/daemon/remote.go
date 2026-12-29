@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path"
@@ -664,57 +662,36 @@ func (d *Daemon) route(req proto.Request) (*remote, json.RawMessage, error) {
 	return r, raw, err
 }
 
-// forward answers req on conn through host r's daemon, with what it says
-// back in this daemon's ids and paths. A wait ends when the caller
-// hangs up, as one here does.
-func (d *Daemon) forward(conn net.Conn, r *remote, method string, params json.RawMessage) {
-	enc := json.NewEncoder(conn)
+// forward sends req on to host r's daemon by c and returns what waits for its
+// answer, the line that answers here, in this daemon's ids and paths.
+func (d *Daemon) forward(c *proto.Conn, r *remote, req proto.Request) func() []byte {
+	answer := c.Start(req.Method, req.Params)
 
-	rc, err := net.DialTimeout("unix", r.sock, time.Second)
-	if err != nil {
-		_ = enc.Encode(proto.Response{Error: fmt.Sprintf("%s: %v", r.name, err)})
-		return
-	}
-	defer func() { _ = rc.Close() }()
+	return func() []byte {
+		var resp proto.Response
+		if err := answer(&resp); err != nil {
+			return encode(nil, fmt.Errorf("%s: %w", r.name, err), req.Keep)
+		}
 
-	if err := json.NewEncoder(rc).Encode(proto.Request{Method: method, Params: params}); err != nil {
-		_ = enc.Encode(proto.Response{Error: fmt.Sprintf("%s: %v", r.name, err)})
-		return
-	}
+		if resp.Error != "" {
+			return encode(nil, errors.New(resp.Error), req.Keep)
+		}
 
-	go func() { // the caller hanging up hangs up there too
-		_, _ = io.Copy(rc, conn)
-		_ = rc.Close()
-	}()
-
-	var resp proto.Response
-	if err := json.NewDecoder(rc).Decode(&resp); err != nil {
-		_ = enc.Encode(proto.Response{Error: fmt.Sprintf("%s: %v", r.name, err)})
-		return
-	}
-
-	if resp.Error == "" && len(resp.Result) > 0 {
-		resp.Result = hereResult(r.name, method, resp.Result)
-	}
-
-	// The caller switches to what it made as soon as this returns: the
-	// lists here have it before then, not only once host's event comes.
-	if resp.Error == "" {
-		switch method {
+		// The caller switches to what it made as soon as this returns: the
+		// lists here have it before then, not only once host's event comes.
+		switch req.Method {
 		case "session.new":
 			_ = d.rereadSessions(r) // a failed read leaves it to host's event
 		case "workspace.new":
 			_ = d.rereadWorkspaces(r) // a failed read leaves it to host's event
 		}
-	}
 
-	_ = enc.Encode(resp)
+		return encode(hereResult(r.name, req.Method, resp.Result), nil, req.Keep)
+	}
 }
 
 // hereResult is host's reply to method in this daemon's ids and paths.
-func hereResult(host, method string, raw json.RawMessage) json.RawMessage {
-	var out any
-
+func hereResult(host, method string, raw json.RawMessage) any {
 	switch method {
 	case "workspace.new":
 		var w proto.Workspace
@@ -723,7 +700,8 @@ func hereResult(host, method string, raw json.RawMessage) json.RawMessage {
 		}
 
 		w.Path, w.Project = proto.OnHost(host, w.Path), proto.OnHost(host, w.Project)
-		out = w
+
+		return w
 
 	case "session.screen":
 		var s proto.Screen
@@ -732,7 +710,8 @@ func hereResult(host, method string, raw json.RawMessage) json.RawMessage {
 		}
 
 		s.Cwd = proto.OnHost(host, s.Cwd)
-		out = s
+
+		return s
 
 	case "project.add":
 		var p string
@@ -740,21 +719,13 @@ func hereResult(host, method string, raw json.RawMessage) json.RawMessage {
 			return raw
 		}
 
-		out = proto.OnHost(host, p)
-
-	default: // a session, or what names none
-		var s proto.Session
-		if json.Unmarshal(raw, &s) != nil || s.ID == "" || s.Status == "" {
-			return raw
-		}
-
-		out = hereSession(host, s)
+		return proto.OnHost(host, p)
 	}
 
-	b, err := json.Marshal(out)
-	if err != nil {
+	var s proto.Session // else a session, or what names none
+	if json.Unmarshal(raw, &s) != nil || s.ID == "" || s.Status == "" {
 		return raw
 	}
 
-	return b
+	return hereSession(host, s)
 }

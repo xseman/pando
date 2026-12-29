@@ -75,7 +75,7 @@ func (d *Daemon) callHere(method string, params, result any) error {
 		return err
 	}
 
-	v, err := d.dispatch(method, raw)
+	v, err := d.dispatch(method, raw, nil)
 	if err != nil || result == nil {
 		return err
 	}

@@ -20,16 +20,20 @@ import (
 )
 
 // Request is one call: a method name and the params that method expects,
-// sent as a single JSON line.
+// sent as a single JSON line. Keep, on the first of a connection, asks the
+// daemon to read on for more after it (Conn).
 type Request struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`
+	Keep   bool            `json:"keep,omitempty"`
 }
 
 // Response is the JSON line answering a Request: Result or Error, never both.
+// Kept answers Keep: the daemon reads on. One older than Keep hangs up.
 type Response struct {
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  string          `json:"error,omitempty"`
+	Kept   bool            `json:"kept,omitempty"`
 }
 
 // Ping is ping's reply: the daemon's build, the socket it listens on, its
@@ -709,18 +713,16 @@ func Call(method string, params, result any) error {
 
 // CallAt is Call to the daemon listening on sock.
 func CallAt(sock, method string, params, result any) error {
+	req, err := newRequest(method, params)
+	if err != nil {
+		return err
+	}
+
 	conn, err := net.DialTimeout("unix", sock, time.Second)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-
-	req := Request{Method: method}
-	if params != nil {
-		if req.Params, err = json.Marshal(params); err != nil {
-			return err
-		}
-	}
 
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
 		return err
@@ -731,6 +733,19 @@ func CallAt(sock, method string, params, result any) error {
 	}
 
 	return readResponse(conn, result)
+}
+
+func newRequest(method string, params any) (Request, error) {
+	req := Request{Method: method}
+	if params == nil {
+		return req, nil
+	}
+
+	var err error
+
+	req.Params, err = json.Marshal(params)
+
+	return req, err
 }
 
 // readResponse reads the response to a call from r into result.
