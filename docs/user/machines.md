@@ -59,6 +59,27 @@ directory from this one's history. pando finds or makes such a checkout only
 between this machine and a host. One it does not find you add with _Add
 Project…_ in the host's menu in the Machines tab.
 
+## Dictate on a host
+
+An agent on a host records that machine's microphone. To be heard from here,
+pick _Share Microphone…_ in the host's menu in the Machines tab. While the host
+is connected, its default input is then this machine's microphone, and
+dictation such as Claude Code's `/voice` works in a session there as it does
+here.
+
+- **Off by default**, and set for each host: what it gets is this machine's sound
+  server. Any program of yours there, an agent that asks for no permission
+  included, can record you and what plays here. The microphone is on only while
+  something there records.
+- **Both machines** need Linux with PipeWire, the host also `pactl` and
+  PipeWire's ALSA plugin (`pipewire-alsa`).
+- **Claude Code** needs `/voice` on in its profile there. One that runs since
+  before the pando there could do this does not hear you yet: put its session to
+  sleep (`z`) and open it again.
+- **When it stops**, as after a restart of either sound server, pando shares it
+  again within some 10 seconds. The bottom row says why when it cannot.
+- With two machines sharing theirs with one host, it hears the one connected last.
+
 ## Files on a host
 
 - Files lists a host's worktree; its files open, edit and save as files here

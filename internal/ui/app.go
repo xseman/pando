@@ -2036,6 +2036,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if h.State == "unreachable" && slices.ContainsFunc(m.hosts, func(was proto.Host) bool { return was.Name == h.Name && was.State == "connected" }) {
 				m.flash(h.Name+" unreachable: "+h.Error, true)
 			}
+
+			if h.MicErr != "" && !slices.ContainsFunc(m.hosts, func(was proto.Host) bool { return was.Name == h.Name && was.MicErr == h.MicErr }) {
+				m.flash(h.Name+" gets no microphone: "+h.MicErr, true)
+			}
 		}
 
 		still := m.ag.anchor(m) // a machine's home decides which projects are one

@@ -285,6 +285,23 @@ func (m *Model) updateHosts(names ...string) tea.Cmd {
 	return nil
 }
 
+// shareMic asks before host may use this machine's microphone, or takes it back.
+func (m *Model) shareMic(host string) tea.Cmd {
+	set := func(mic []string) tea.Cmd { return m.setSettings(map[string]any{"microphone": mic}) }
+
+	if mic := m.st.Settings.Mic; slices.Contains(mic, host) {
+		return set(slices.DeleteFunc(slices.Clone(mic), func(name string) bool { return name == host }))
+	}
+
+	m.modal = newDialog("Share this machine's microphone with "+host+"?",
+		item{label: "Share", hint: "dictation in a session there hears you; any program of yours there can record you and what plays here", run: func(m *Model) tea.Cmd {
+			return set(append(slices.Clone(m.st.Settings.Mic), host))
+		}},
+		item{label: "Cancel"})
+
+	return nil
+}
+
 // reconnectHost tries name again now.
 func reconnectHost(name string) tea.Cmd {
 	return func() tea.Msg {
@@ -670,6 +687,9 @@ func (mp *machinesPage) machineRow(m *Model, mc machine, ss []*proto.Session, c 
 	left = append(left, sg(pad(system+" · "+version, c.about, false), dim))
 
 	tip := system + " · pando " + version + older
+	if mc.h.MicErr != "" {
+		tip += " · no microphone: " + mc.h.MicErr
+	}
 
 	if msg, answered := mp.loads[mc.host]; msg.err != nil {
 		why := unmeasured(msg)
@@ -922,6 +942,9 @@ func (m *Model) sessionsByProject() map[string][]*proto.Session {
 // moreItems are what the page's menu offers for mc, those that apply now.
 func (m *Model) moreItems(mc machine) []item {
 	host, sel := mc.host, m.mp.sel
+	shared := slices.Contains(m.st.Settings.Mic, host)
+	linux := func(system string) bool { return strings.HasPrefix(system, "linux") } // the microphone goes between two of them
+
 	all := []struct {
 		item
 		on bool
@@ -935,6 +958,7 @@ func (m *Model) moreItems(mc machine) []item {
 		}}, mc.h.State == "connected"},
 		{item{label: "Add Project…", run: func(m *Model) tea.Cmd { return m.addProjectOn(host) }}, host != "" && mc.h.State == "connected"},
 		{item{label: "Update pando", hint: "u", run: func(m *Model) tea.Cmd { return m.updateHosts(host) }}, updatable(mc)},
+		{item{label: ifElse(shared, "Stop Sharing Microphone", "Share Microphone…"), run: func(m *Model) tea.Cmd { return m.shareMic(host) }}, shared || host != "" && linux(mc.h.System) && linux(runtime.GOOS)},
 		{item{label: "Reconnect", hint: "r", run: func(*Model) tea.Cmd { return reconnectHost(host) }}, host != ""},
 		{item{label: "Remove…", hint: "del", run: func(m *Model) tea.Cmd { return m.removeHost(host) }}, host != ""},
 	}

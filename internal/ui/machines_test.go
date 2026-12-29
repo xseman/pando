@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -302,6 +303,81 @@ func TestUpdateHost(t *testing.T) {
 
 	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Update pando on box") {
 		t.Fatalf("u on box: %+v", m.modal)
+	}
+}
+
+// TestShareMicrophone: a host with a sound server gets this machine's
+// microphone behind a question, and gives it back at once, reached or not. Why
+// one that has it hears nothing is said once.
+func TestShareMicrophone(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only a Linux has a microphone to share")
+	}
+
+	m := machinesModel(t)
+	machinesTab(m, "box")
+	m.mp.body(m, 120, 40)
+
+	pick := func(label string) {
+		t.Helper()
+
+		i := -1
+		if m.modal != nil {
+			i = slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == label })
+		}
+
+		if i < 0 {
+			t.Fatalf("no %q in %+v", label, m.modal)
+		}
+
+		it := m.modal.items[i]
+		m.modal = nil
+
+		it.run(m)
+	}
+
+	press(m, "m")
+	pick("Share Microphone…")
+
+	if len(m.st.Settings.Mic) != 0 {
+		t.Fatal("shared before the answer")
+	}
+
+	pick("Share")
+
+	if !slices.Equal(m.st.Settings.Mic, []string{"box"}) {
+		t.Fatalf("shared with %q", m.st.Settings.Mic)
+	}
+
+	m.hosts[0].State = "unreachable"
+
+	press(m, "m")
+	pick("Stop Sharing Microphone")
+
+	if len(m.st.Settings.Mic) != 0 {
+		t.Fatalf("still shared with %q", m.st.Settings.Mic)
+	}
+
+	deaf := slices.Clone(m.hosts)
+	deaf[0].MicErr = "pactl: not found"
+	m.Update(hostsMsg(deaf))
+
+	if m.msg != "box gets no microphone: pactl: not found" {
+		t.Fatalf("the status bar says %q", m.msg)
+	}
+
+	m.flash("", false)
+	m.Update(hostsMsg(slices.Clone(deaf)))
+
+	if m.msg != "" {
+		t.Fatalf("said again: %q", m.msg)
+	}
+
+	m.mp.show("beast") // a host whose system no connection has told
+	press(m, "m")
+
+	if slices.ContainsFunc(m.modal.items, func(it item) bool { return strings.Contains(it.label, "Microphone") }) {
+		t.Fatal("offered to a machine that may have no sound server")
 	}
 }
 
