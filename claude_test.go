@@ -28,14 +28,16 @@ func TestBackgroundID(t *testing.T) {
 	}
 }
 
-// TestBackgroundFlags has the variable that makes claude draw its images
-// reach the background worker, whose environment is another process's.
+// TestBackgroundFlags has the variables that make claude draw its images and
+// find the sound server reach the background worker, whose environment is
+// another process's.
 func TestBackgroundFlags(t *testing.T) {
-	const images = "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"
+	const images, sound = "CLAUDE_CODE_FORCE_TERMINAL_IMAGES", "XDG_RUNTIME_DIR"
 
 	t.Setenv(images, "1")
+	t.Setenv(sound, "/run/user/7")
 
-	with := []string{"--bg", "--settings", `{"env":{"CLAUDE_CODE_FORCE_TERMINAL_IMAGES":"1"}}`}
+	with := []string{"--bg", "--settings", `{"env":{"CLAUDE_CODE_FORCE_TERMINAL_IMAGES":"1","XDG_RUNTIME_DIR":"/run/user/7"}}`}
 
 	for _, c := range []struct{ args, want []string }{
 		{nil, with},
@@ -49,9 +51,10 @@ func TestBackgroundFlags(t *testing.T) {
 	}
 
 	_ = os.Unsetenv(images) // t.Setenv brings it back
+	_ = os.Unsetenv(sound)
 
 	if got := backgroundFlags(nil); !slices.Equal(got, []string{"--bg"}) {
-		t.Errorf("without the variable the flags are %q", got)
+		t.Errorf("without the variables the flags are %q", got)
 	}
 }
 

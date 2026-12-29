@@ -687,18 +687,28 @@ func Dir() string {
 // runUser is where logind keeps each user's runtime directory.
 var runUser = "/run/user"
 
+// UserDir is the user's runtime directory, "" without one. An ssh that skips
+// PAM (Tailscale's) sets no XDG_RUNTIME_DIR; the directory is there all the same.
+func UserDir() string {
+	if x := os.Getenv("XDG_RUNTIME_DIR"); x != "" {
+		return x
+	}
+
+	own := filepath.Join(runUser, strconv.Itoa(os.Getuid()))
+	if _, err := os.Stat(own); err != nil {
+		return ""
+	}
+
+	return own
+}
+
 // InstanceDir is the runtime directory of instance name, "" for the default
-// one; a named one lives inside the default's. Without XDG_RUNTIME_DIR, which
-// an ssh that skips PAM (Tailscale's) does not set, it is still the user's
-// own when there is one: the daemon a terminal there finds.
+// one; a named one lives inside the default's. That is in the user's own when
+// there is one: an ssh finds the daemon a terminal there does.
 func InstanceDir(name string) string {
 	d := filepath.Join(os.TempDir(), fmt.Sprintf("pando-%d", os.Getuid()))
-	own := filepath.Join(runUser, strconv.Itoa(os.Getuid()))
-
-	if x := os.Getenv("XDG_RUNTIME_DIR"); x != "" {
-		d = filepath.Join(x, "pando")
-	} else if _, err := os.Stat(own); err == nil {
-		d = filepath.Join(own, "pando")
+	if u := UserDir(); u != "" {
+		d = filepath.Join(u, "pando")
 	}
 
 	if name == "" {

@@ -248,7 +248,25 @@ func TestStopThenStart(t *testing.T) {
 	}
 
 	pando("project", "add", repo)
-	pando("session", "new", "--ws", repo, "--", "sh", "-c", "trap '' HUP; while :; do sleep 1; done")
+	pando("session", "new", "--ws", repo, "--", "sh", "-c", `trap '' HUP; echo "$XDG_RUNTIME_DIR" >dir; while :; do sleep 1; done`)
+
+	// That environment names no runtime directory, as an ssh without PAM does:
+	// the session has the user's all the same.
+	t.Setenv("XDG_RUNTIME_DIR", "")
+
+	want := proto.UserDir() + "\n"
+
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		got, _ := os.ReadFile(filepath.Join(repo, "dir")) // not there yet
+		if string(got) == want {
+			break
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("the session's runtime directory is %q, want %q", got, want)
+		}
+	}
+
 	pando("stop")
 	pando("project", "ls")
 	pando("stop")

@@ -918,6 +918,10 @@ func lockState(stateDir, dir string) (*os.File, error) {
 }
 
 func serve() error {
+	if u := proto.UserDir(); u != "" { // else what an agent here records with finds no sound server
+		_ = os.Setenv("XDG_RUNTIME_DIR", u) // fails only for a bad name
+	}
+
 	dir := proto.Dir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

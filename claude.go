@@ -45,20 +45,24 @@ func claudeBackground(args []string) error {
 
 // backgroundFlags are the flags that start claude with args in the background.
 // Its worker gets the environment of Claude Code's service, which may run
-// since before this session, so the variable that makes claude draw images
-// goes in as a setting, unless args bring settings of their own.
+// since before this session, so the variables that make claude draw images and
+// lead dictation to the sound server go in as settings, unless args bring
+// settings of their own.
 func backgroundFlags(args []string) []string {
-	const images = "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"
+	flags, env := []string{"--bg"}, map[string]string{}
 
-	flags := []string{"--bg"}
-	value, set := os.LookupEnv(images)
+	for _, name := range []string{"CLAUDE_CODE_FORCE_TERMINAL_IMAGES", "XDG_RUNTIME_DIR"} {
+		if value, set := os.LookupEnv(name); set {
+			env[name] = value
+		}
+	}
+
 	own := slices.ContainsFunc(args, func(arg string) bool { return arg == "--settings" || strings.HasPrefix(arg, "--settings=") })
-
-	if !set || own {
+	if len(env) == 0 || own {
 		return flags
 	}
 
-	settings, _ := json.Marshal(map[string]any{"env": map[string]string{images: value}}) // strings always marshal
+	settings, _ := json.Marshal(map[string]any{"env": env}) // strings always marshal
 
 	return append(flags, "--settings", string(settings))
 }
