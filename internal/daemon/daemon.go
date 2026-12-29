@@ -1251,6 +1251,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		next.Keys = maps.Clone(next.Keys)
 		next.Profiles = maps.Clone(next.Profiles)
 		next.Hosts = slices.Clone(next.Hosts)
+		next.Mic = slices.Clone(next.Mic)
 
 		next.Colors = maps.Clone(next.Colors)
 		if err = dec.Decode(&next); err != nil {

@@ -91,6 +91,7 @@ type Settings struct {
 	// ssh knows them by: their sessions list as host:id, their worktrees as
 	// host:/path, and session.host moves a session between the machines.
 	Hosts  []string `json:"hosts" toml:"hosts"`
+	Mic    []string `json:"microphone" toml:"microphone"`     // the hosts that use this machine's microphone while they are connected
 	Upload int      `json:"upload_limit" toml:"upload_limit"` // most MB a drop sends to a host, the files together; 0 = no limit
 	// The parts of the TUI beside Sessions and Usage that can be switched off.
 	Files    bool `json:"files" toml:"files"`

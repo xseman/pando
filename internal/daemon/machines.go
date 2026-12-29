@@ -276,8 +276,13 @@ func (d *Daemon) hostRemove(name string) error {
 }
 
 // setHosts makes hosts the setting, in config.toml, and follows them at once.
+// One that left takes the microphone's leave along: added again, it has none.
 func (d *Daemon) setHosts(hosts []string) error {
-	raw, err := json.Marshal(map[string]any{"settings": map[string]any{"hosts": hosts}})
+	d.mu.Lock()
+	mic := slices.DeleteFunc(slices.Clone(d.state.Settings.Mic), func(name string) bool { return !slices.Contains(hosts, name) })
+	d.mu.Unlock()
+
+	raw, err := json.Marshal(map[string]any{"settings": map[string]any{"hosts": hosts, "microphone": mic}})
 	if err != nil {
 		return err
 	}

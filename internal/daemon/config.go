@@ -286,6 +286,8 @@ func (c *config) encode() []byte {
 		"Tailscale), e.g. [\"beast\"]: their sessions list beside this machine's, marked with the\n"+
 		"machine, and a session moves between them with its worktree and its claude conversation.\n"+
 		"ssh must log in without asking, and pando must be installed there.", "hosts", list(s.Hosts))
+	kv("The machines of hosts that use this one's microphone as their own while they are connected,\n"+
+		"so dictation in a session there hears you. Any program of yours there can then turn it on.", "microphone", list(s.Mic))
 	kv("Most megabytes a drop of files sends to a host without asking, all of them together:\n"+
 		"a bigger one asks first, a video may be a mistake. 0: no limit.", "upload_limit", s.Upload)
 	kv("Parts of pando, usage above among them: false takes one off the screen with its keys and\n"+

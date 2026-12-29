@@ -60,6 +60,10 @@ type Host struct {
 	// Accounts are its agents' sign-ins, as its usage.get last listed them:
 	// the profiles a session there can move to.
 	Accounts []Account `json:"accounts,omitempty"`
+
+	// MicErr is why it does not hear this machine's microphone, which the
+	// setting gives it.
+	MicErr string `json:"mic_error,omitempty"`
 }
 
 // Load is how busy a machine is, as host.load measured it just now.

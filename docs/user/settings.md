@@ -74,6 +74,7 @@ Instances: [Command line](cli.md#instances).
 | `profile_switch`    | `notify` | the active profile near a limit: `notify` (offer another), `auto`, `off`                                 |
 | `profile_switch_at` | `95`     | percent of its fullest shared limit that is near, 50 to 100                                              |
 | `hosts`             | `[]`     | ssh destinations whose pando this one follows; `pando host add box` adds one                             |
+| `microphone`        | `[]`     | those of `hosts` that use this machine's microphone: [Dictate on a host](machines.md#dictate-on-a-host)  |
 | `upload_limit`      | `10`     | MB a drop sends to a host without asking; `0` no limit                                                   |
 | `sounds`            | `true`   | the desktop's sound when a session out of view finishes or asks                                          |
 | `update_check`      | `true`   | ask GitHub daily for a newer pando                                                                       |

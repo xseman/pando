@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -147,6 +149,28 @@ func (localLink) shell(_, script string, args ...string) *exec.Cmd {
 
 func (localLink) url(_, path string) string { return path }
 func (localLink) gitEnv(string) []string    { return nil }
+
+func (localLink) microphone(context.Context, string, string) (<-chan struct{}, error) {
+	return nil, errors.New("no microphone goes there")
+}
+
+// relink has a follow box through l from here on.
+func relink(t *testing.T, a *Daemon, l link) {
+	t.Helper()
+
+	for _, hosts := range [][]string{nil, {"box"}} {
+		a.mu.Lock()
+		a.state.Settings.Hosts = hosts
+		a.mu.Unlock()
+		a.syncHosts()
+
+		if hosts == nil {
+			a.link = l
+		}
+	}
+
+	waitFor(t, "box to be reached", func() bool { return a.hostList()[0].State == "connected" })
+}
 
 // twoMachines boots this machine's daemon, following host "box", and box's,
 // each with a home of its own. It returns box's socket and home.
@@ -450,20 +474,7 @@ func TestTypingFarAway(t *testing.T) {
 	const trip = 250 * time.Millisecond
 
 	a, _, sock, homeB := twoMachines(t)
-
-	setHosts := func(hosts ...string) {
-		a.mu.Lock()
-		a.state.Settings.Hosts = hosts
-		a.mu.Unlock()
-		a.syncHosts()
-	}
-
-	setHosts()
-
-	a.link = localLink{sock: sock, home: homeB, trip: trip}
-
-	setHosts("box")
-	waitFor(t, "box to be reached", func() bool { return a.hostList()[0].State == "connected" })
+	relink(t, a, localLink{sock: sock, home: homeB, trip: trip})
 
 	var s proto.Session
 	call(t, "session.new", map[string]any{"workspace": "box:" + homeB, "cmd": []string{"cat"}}, &s)
@@ -857,6 +868,170 @@ func (l droppedLink) open(ctx context.Context, host, sock string) (proto.Ping, <
 	}
 
 	return p, done, closing, err
+}
+
+// micLink is localLink that lends the microphone: each time it is asked to, no
+// says why not, or lent gets the context it is lent for.
+type micLink struct {
+	localLink
+	no   chan error
+	lent chan context.Context
+}
+
+func (l micLink) microphone(ctx context.Context, _, _ string) (<-chan struct{}, error) {
+	select {
+	case err := <-l.no:
+		return nil, err
+	case l.lent <- ctx:
+		return ctx.Done(), nil
+	}
+}
+
+// TestMicrophone: a host the setting names has this machine's microphone while
+// it is connected. It is tried again when it fails, which host.list tells, and
+// taken back with the setting, or with the host, whose leave goes too.
+func TestMicrophone(t *testing.T) {
+	was := lendAgain
+	lendAgain = 10 * time.Millisecond
+
+	t.Cleanup(func() { lendAgain = was })
+
+	a, _, sock, homeB := twoMachines(t)
+	l := micLink{localLink{sock: sock, home: homeB}, make(chan error), make(chan context.Context)}
+	relink(t, a, l)
+
+	share := func(hosts ...string) {
+		call(t, "state.set", map[string]any{"settings": map[string]any{"microphone": hosts}}, nil)
+		a.syncHosts()
+	}
+	why := func() string { return a.hostList()[0].MicErr }
+	back := func(lent context.Context, how string) {
+		t.Helper()
+
+		select {
+		case <-lent.Done():
+		case <-time.After(5 * time.Second):
+			t.Fatalf("box keeps the microphone after %s", how)
+		}
+	}
+
+	share("box")
+
+	l.no <- errors.New("pactl: not found")
+
+	waitFor(t, "the reason to be told", func() bool { return why() == "pactl: not found" })
+
+	lent := <-l.lent
+
+	waitFor(t, "the reason to go once it works", func() bool { return why() == "" })
+	share()
+	back(lent, "the setting took it back")
+
+	share("box")
+
+	lent = <-l.lent
+
+	call(t, "host.remove", map[string]string{"name": "box"}, nil)
+	back(lent, "leaving hosts")
+
+	var st proto.State
+	call(t, "state.get", nil, &st)
+
+	if len(st.Settings.Mic) != 0 {
+		t.Fatalf("a host that left may still use the microphone: %q", st.Settings.Mic)
+	}
+}
+
+// TestMicScript runs what a host runs, with a pactl that only lists modules:
+// the source a dropped ssh left goes first, another machine's stays, the new
+// one is the default as soon as it is there, and its module goes with ssh. A
+// sound server that never comes through is an error.
+func TestMicScript(t *testing.T) {
+	if _, err := exec.LookPath("timeout"); err != nil {
+		t.Skip("a host with a sound server is a Linux with coreutils")
+	}
+
+	bin := t.TempDir()
+	mustScript(t, filepath.Join(bin, "pactl"), `#!/bin/sh
+cd "$(dirname "$0")" || exit
+echo "$*" >>log
+case "$*" in
+"list short modules") cat modules ;;
+"load-module "*) printf '7\t%s\n' "$*" >>modules; echo 7 ;;
+"unload-module "*) grep -v "^$2	" modules >left; mv left modules ;;
+"set-default-source mic_a") [ -e late ] && mv late there 2>/dev/null && exit 1; [ -e there ] ;;
+"list short sources") sed 's/.*source_name=\([a-z_]*\) .*/42	\1	PipeWire/' modules ;;
+esac
+`)
+	mustScript(t, filepath.Join(bin, "sleep"), "#!/bin/sh\n")
+	t.Setenv("PATH", bin+string(filepath.ListSeparator)+os.Getenv("PATH"))
+
+	const other = "4\tmodule-tunnel-source server=unix:/other source_name=mic_ab x\n"
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	run := func() (*exec.Cmd, io.Closer, string) {
+		mustWrite(t, filepath.Join(bin, "log"), "")
+		mustWrite(t, filepath.Join(bin, "modules"), "3\tmodule-tunnel-source server=unix:/old source_name=mic_a x\n"+other)
+
+		cmd := exec.CommandContext(ctx, "sh", "-c", micScript, "sh", filepath.Join(bin, "sock"), "mic_a")
+
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+
+		on, _ := bufio.NewReader(out).ReadString('\n') // "" when it ended first
+
+		return cmd, stdin, on
+	}
+
+	log := func() string { return mustRead(t, filepath.Join(bin, "log")) }
+
+	mustWrite(t, filepath.Join(bin, "late"), "")
+
+	cmd, stdin, on := run()
+	if on != "on\n" {
+		t.Fatalf("it says %q:\n%s", on, log())
+	}
+
+	if got := log(); !strings.HasPrefix(got, "list short modules\nunload-module 3\nload-module module-tunnel-source server=unix:"+bin+"/sock ") {
+		t.Fatalf("it ran\n%s", got)
+	}
+
+	_ = stdin.Close()
+	_ = cmd.Wait()
+
+	if got := log(); !strings.HasSuffix(got, "\nunload-module 7\n") {
+		t.Fatalf("after ssh ended it ran\n%s", got)
+	}
+
+	cmd, _, _ = run()
+
+	mustWrite(t, filepath.Join(bin, "modules"), other)
+
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("the source went away: %v", err)
+	}
+
+	if err := os.Remove(filepath.Join(bin, "there")); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd, _, on = run()
+	if err := cmd.Wait(); err == nil || on != "" || !strings.HasSuffix(log(), "\nunload-module 7\n") {
+		t.Fatalf("a source that never came: %q, %v\n%s", on, err, log())
+	}
 }
 
 // TestUpdatingHostConnects: a host whose daemon an update stops is connecting,

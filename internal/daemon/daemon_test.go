@@ -786,7 +786,7 @@ func TestConfig(t *testing.T) {
 			Theme: "terminal", DiffView: "split", Colors: map[string]string{"accent": "#ff8800", "ok": "2"}, Keys: map[string]string{"ctrl+g": "view.showSearch"},
 			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, TabSize: 3, Spaces: true, MDWidth: 90,
 			Sounds: true, Sleep: 120,
-			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}}, Hosts: []string{"beast", "me@box.lan"},
+			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}}, Hosts: []string{"beast", "me@box.lan"}, Mic: []string{"beast"},
 		},
 		Commands: proto.Commands{
 			Agents:    map[string][]string{"my agent": {"x", "y \"z\""}},

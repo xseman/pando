@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -12,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -45,6 +47,9 @@ type remote struct {
 	accounts []proto.Account
 
 	relisting *sync.Mutex // one rereadWorkspaces at a time, or an older answer could land last
+
+	unlend context.CancelFunc // takes this machine's microphone back, nil while r has none (lend)
+	micErr string
 }
 
 // link is how this daemon reaches a host's daemon: sshLink, or a daemon on
@@ -59,6 +64,9 @@ type link interface {
 	url(host, path string) string
 	// gitEnv is what git on this machine needs to reach url.
 	gitEnv(host string) []string
+	// microphone makes this machine's the default one on host, whose daemon
+	// keeps its socket in dir, until ctx ends. done is closed when it is gone.
+	microphone(ctx context.Context, host, dir string) (done <-chan struct{}, err error)
 }
 
 type sshLink struct{}
@@ -161,6 +169,75 @@ func (sshLink) gitEnv(host string) []string {
 	return []string{"GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=" + proto.HostControl(host)}
 }
 
+// micScript makes the sound server that answers on the socket $1 the host's
+// microphone $2, in place of one a dropped ssh left, says on and stays until
+// that is gone, as when either sound server restarts, or ssh is, which stdin
+// tells. The module goes with it: ssh waits for the last user of the socket.
+// It opens the microphone here only while something there records. Of its
+// delay, 200 ms unless told, the end of a sentence would be lost.
+const micScript = `export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+for m in $(pactl list short modules | grep "source_name=$2 " | cut -f1); do pactl unload-module "$m"; done
+m=$(pactl load-module module-tunnel-source server=unix:"$1" source_name="$2" format=s16le rate=16000 channels=1 latency_msec=50) || exit
+trap 'rm -f "$1"; pactl unload-module "$m" 2>/dev/null' EXIT
+n=0
+until pactl set-default-source "$2" 2>/dev/null; do
+	[ $((n += 1)) -lt 25 ] || { echo "its sound server did not reach this machine's" >&2; exit 1; }
+	sleep 0.2
+done
+echo on
+while pactl list short sources | grep -qw "$2"; do timeout 2 cat >/dev/null && exit; done`
+
+// microphone lends it over an ssh of its own: what it leaves there goes with
+// that connection, and the sound holds up no keys on the shared one.
+// ponytail: through PulseAudio's protocol, which PipeWire speaks too, so on
+// Linux at both ends; macOS needs an audio driver of pando's own.
+func (sshLink) microphone(ctx context.Context, host, dir string) (<-chan struct{}, error) {
+	here := filepath.Join(proto.UserDir(), "pulse", "native")
+	if _, err := os.Stat(here); err != nil {
+		return nil, fmt.Errorf("no sound server on this machine: %w", err)
+	}
+
+	there := path.Join(dir, fmt.Sprintf("mic-%d.sock", time.Now().UnixNano())) // no name used before: a dropped ssh may still hold it
+	name, _ := os.Hostname()                                                   // another machine may share its own there
+	name = "pando_mic_" + regexp.MustCompile(`\W`).ReplaceAllString(name, "_")
+	cmd := exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ControlPath=none",
+		"-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+		"-R", there+":"+here, host, "sh -c "+proto.Quote(micScript)+" sh "+proto.Quote(there)+" "+name)
+
+	if _, err := cmd.StdinPipe(); err != nil { // closes with this daemon, however it ends
+		return nil, err
+	}
+
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+
+	var stderr bytes.Buffer
+
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+
+	on, _ := bufio.NewReader(out).ReadString('\n') // "" when it ended first
+	done := make(chan struct{})
+
+	go func() {
+		_ = cmd.Wait()
+
+		close(done)
+	}()
+
+	if on == "" {
+		<-done
+
+		return nil, lastLine(stderr.String(), "ssh ended")
+	}
+
+	return done, nil
+}
+
 // stdout is cmd's stdout; failed, the last line of what it said on stderr.
 func stdout(cmd *exec.Cmd) ([]byte, error) {
 	var stderr bytes.Buffer
@@ -203,7 +280,7 @@ func (d *Daemon) WatchHosts() {
 // those it no longer does.
 func (d *Daemon) syncHosts() {
 	d.mu.Lock()
-	want := slices.Clone(d.state.Settings.Hosts)
+	want, mic := slices.Clone(d.state.Settings.Hosts), slices.Clone(d.state.Settings.Mic)
 	d.mu.Unlock()
 
 	d.hostsMu.Lock()
@@ -211,6 +288,18 @@ func (d *Daemon) syncHosts() {
 	changed := !slices.Equal(want, d.hostOrder)
 
 	for name, r := range d.hosts {
+		switch lent := r.state == "connected" && slices.Contains(want, name) && slices.Contains(mic, name); {
+		case lent && r.unlend == nil:
+			var ctx context.Context
+
+			ctx, r.unlend = context.WithCancel(d.ctx)
+			go d.lend(ctx, r, r.dir, lendAgain)
+
+		case !lent && r.unlend != nil:
+			r.unlend()
+			r.unlend, r.micErr = nil, ""
+		}
+
 		if !slices.Contains(want, name) {
 			close(r.stop)
 			delete(d.hosts, name)
@@ -231,6 +320,46 @@ func (d *Daemon) syncHosts() {
 
 	if changed {
 		d.hostsChanged()
+	}
+}
+
+// lendAgain is how long the microphone waits before it goes out again.
+var lendAgain = 10 * time.Second
+
+// lend keeps this machine's microphone on r, whose daemon keeps its socket in
+// dir, until ctx ends: after a pause again when a sound server restarted, or
+// when something, which it reports, stood in the way.
+func (d *Daemon) lend(ctx context.Context, r *remote, dir string, pause time.Duration) {
+	for {
+		done, err := d.link.microphone(ctx, r.name, dir)
+
+		why := ""
+		if err != nil {
+			why = err.Error()
+		}
+
+		d.hostsMu.Lock()
+
+		changed := ctx.Err() == nil && r.micErr != why // taken back, there is nothing to report
+		if changed {
+			r.micErr = why
+		}
+
+		d.hostsMu.Unlock()
+
+		if changed {
+			d.broadcast(proto.Event{Kind: "hosts"})
+		}
+
+		if err == nil {
+			<-done
+		}
+
+		select {
+		case <-time.After(pause):
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 
@@ -487,7 +616,7 @@ func (d *Daemon) hostList() []proto.Host {
 	out := make([]proto.Host, 0, len(d.hostOrder))
 	for _, name := range d.hostOrder {
 		if r := d.hosts[name]; r != nil {
-			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Behind: r.behind(latest), Brings: r.brings(latest), Accounts: r.accounts})
+			out = append(out, proto.Host{Name: name, State: r.state, Error: r.err, Old: r.old, Home: r.home, System: r.system, Version: r.version, Behind: r.behind(latest), Brings: r.brings(latest), MicErr: r.micErr, Accounts: r.accounts})
 		}
 	}
 

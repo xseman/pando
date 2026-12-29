@@ -503,6 +503,13 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   `origin` (`git.Origin`), by which Sessions puts the machines of one project
   together. They are read again every 30 s too (`relistEvery`), as git
   run by hand there sends no event.
+- **The microphone** of this machine is the default source of a host that
+  `microphone` names while it is connected (`Daemon.lend`). An ssh of its own
+  forwards the sound server's socket there and runs `micScript`, which loads
+  `module-tunnel-source` on it and unloads it when that ssh ends. What records
+  there finds its sound server by `XDG_RUNTIME_DIR`, which an ssh without PAM
+  leaves out: `serve` sets it, and `pando claude` passes it to a `claude --bg`
+  worker (`backgroundFlags`). `Host.MicErr` says why it does not work.
 - **Files:** a host's Files and editor go through `fs.*` (`files.go`).
   `fs.write` refuses a file written since it was read (`proto.ErrChanged`).
   Dropped files go in one tar stream over ssh instead.
