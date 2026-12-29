@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.22.0](https://github.com/xseman/pando/compare/v0.21.0...v0.22.0) (2026-12-29)
+
+
+### Features
+
+* **daemon:** answer request after request on one connection ([eef715b](https://github.com/xseman/pando/commit/eef715bf793024f19a270a92823d82354a7fd62d))
+* **daemon:** let session.screen wait until the session draws ([76594c0](https://github.com/xseman/pando/commit/76594c064c1187b8906afcf9837633a56d3ecd78))
+* **daemon:** name the runtime directory to every session ([f0861ca](https://github.com/xseman/pando/commit/f0861ca8bb5016813708168a802b6beca1102628))
+* **daemon:** share this machine's microphone with a host ([5cc8a75](https://github.com/xseman/pando/commit/5cc8a75a2698b4fd2d578a55b8a407d8536d7856))
+* **host:** say which version an update brings ([5918ee7](https://github.com/xseman/pando/commit/5918ee7bb0d1ce8af5764e16444bf4c92d821e5a))
+* **session:** name the project before its host in Sessions ([a27a7f5](https://github.com/xseman/pando/commit/a27a7f5fcbda411a1474176d744e8b4428748ab0))
+* **session:** open a host's card over its name ([8dcad24](https://github.com/xseman/pando/commit/8dcad248bba4e9c128cd74963fefb5100414c23c))
+* **session:** put a host on its project's line in Sessions ([4ca74a9](https://github.com/xseman/pando/commit/4ca74a96a366f3a47cab5682eb351049a39bb27c))
+* **session:** show a host's card beside Sessions ([c90dbca](https://github.com/xseman/pando/commit/c90dbcab163a48effb9f8c06a88609a52128795b))
+* **ui:** draw what is typed on a host before its screen comes ([fceb098](https://github.com/xseman/pando/commit/fceb098f3f40de2e5f4fcad09902b8b8e827d602))
+* **ui:** share the microphone from a host's menu ([3f1cbcb](https://github.com/xseman/pando/commit/3f1cbcbf2bb25d2c9726ac6eeb0b43edb417657a))
+
+
+### Bug Fixes
+
+* **daemon:** ignore quoted interrupt hints in Codex answers ([f56df17](https://github.com/xseman/pando/commit/f56df178c1f7b02751cf90ac05f88545ebdc8529))
+* **usage:** put a pool's name over its limits, not in a column ([090d1b3](https://github.com/xseman/pando/commit/090d1b39b2bad465867f5d6d009eb2f59c02d14d))
+
+
+### Performance Improvements
+
+* **ui:** show a key typed on a host after one trip there ([64ea0b2](https://github.com/xseman/pando/commit/64ea0b23ab25f248b7a7686faf6422088bfaa034))
+
+
+### Documentation
+
+* **demo:** put the recordings on a white plate with a smaller margin ([e242212](https://github.com/xseman/pando/commit/e242212b604fcba4d04ce70847cb9b1f371826fa))
+* **demo:** zoom the README picture in on the agent ([34e0621](https://github.com/xseman/pando/commit/34e0621309cd2ad2d4027e6dfd22f09a9f440b7e))
+* **readme:** put install and quick start before the features ([6190185](https://github.com/xseman/pando/commit/61901856f1c39d385c6f5bf0ba9b95ea526e5720))
+
+
+### Testing
+
+* **daemon:** look for a wait itself, not at a count of goroutines ([b5ac4ec](https://github.com/xseman/pando/commit/b5ac4eccda5e74692f1ab2d36287457f2ee36eda))
+
 ## [0.21.0](https://github.com/xseman/pando/compare/v0.20.0...v0.21.0) (2026-12-27)
 
 
