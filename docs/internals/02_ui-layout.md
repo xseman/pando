@@ -335,10 +335,10 @@ Model.mouse
   whole. It goes after `tipLinger` (3 s), because terminals send no event for a
   mouse that left.
 - **Boxes with buttons** come up like a tip and stay while the pointer is on
-  them: over a terminal link (`linkbar.go`), and beside the panel for a host's
-  name in Sessions (`hostcard.go`), which has the machines measured
-  (`Model.measure`) as Machines does. A list too wide to leave the card room
-  gets none.
+  them: over a terminal link (`linkbar.go`), and by a host's name in Sessions
+  (`hostcard.go`): over it, else beside it, and under it only where neither has
+  room (`hostCard.place`). The card has the machines measured (`Model.measure`)
+  as Machines does.
 
 ## Scrollbars
 

@@ -1621,7 +1621,7 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	a.l.top = max(min(a.l.top, n-h), 0)
 
 	hover := m.hoverRow(viewAgents)
-	if _, ok := m.hostCardAt(); ok && hover < 0 { // the pointer went on to the card
+	if m.overHostCard(m.mouseX, m.mouseY) { // the card's row stays lit, not one under the card
 		hover = m.hostCard.y - m.bodyTop(viewAgents)
 	}
 
@@ -1824,7 +1824,7 @@ func (k *agKey) lines() seg { return sg(" "+k.tree, fg(k.treeC)) }
 // overButton reports the pointer on one of buttons bs of the row under it.
 func (a *agents) overButton(m *Model, bs ...rowAction) bool {
 	_, ok := hit(bs, m.mouseX-m.viewRect(viewAgents).x)
-	return ok
+	return ok && !m.overHostCard(m.mouseX, m.mouseY)
 }
 
 // buttonSeg is button b on row r, x cells in, raised under the pointer, else
@@ -1897,11 +1897,14 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	left = append(left, sg(" "+k.name, nameSt))
 	if k.host != "" {
 		left = append(left, sg(" │ ", fg(pal.panelBorder)))
+		hostSt := fg(k.hostC).Bold(true)
+
 		if hovered {
 			a.hostX = segsWidth(left)
+			hostSt = hostSt.Underline(m.hostCard != nil || m.hostUnder() != nil) // resting there brings its card up
 		}
 
-		left = append(left, sg(k.host, fg(k.hostC).Bold(true)))
+		left = append(left, sg(k.host, hostSt))
 	}
 
 	if k.offline {

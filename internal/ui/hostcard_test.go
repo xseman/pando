@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +36,15 @@ func hostCardModel(t *testing.T, side string, h proto.Host) (m *Model, x, y int)
 
 	m.mp.onLoad(loadMsg{host: "box", load: proto.Load{CPU: 23, MemUsed: 26 * gb, MemTotal: 64 * gb, DiskFree: 212 * gb, DiskTotal: 960 * gb}})
 
+	x, y = restOnBox(t, m)
+
+	return m, x, y
+}
+
+// restOnBox rests the pointer on box's name in Sessions.
+func restOnBox(t *testing.T, m *Model) (x, y int) {
+	t.Helper()
+
 	x, y = at(t, m, "│ box")
 	x += 3
 
@@ -43,14 +53,14 @@ func hostCardModel(t *testing.T, side string, h proto.Host) (m *Model, x, y int)
 	elapse(m, tipDelay)
 	m.Update(tipWakeMsg{})
 
-	return m, x, y
+	return x, y
 }
 
 var boxUp = proto.Host{State: "connected", System: "linux/arm64", Version: "v1.2.0"}
 
-// TestHostCard: a card comes up beside the panel for a host's name the pointer
-// rests on, stays on the way to its buttons, which are on the name's row, and
-// one clicked opens the host's page.
+// TestHostCard: a card comes up right over a host's name the pointer rests on,
+// stays on the way up to its buttons with the name's row alone lit, and one
+// clicked opens the host's page.
 func TestHostCard(t *testing.T) {
 	for _, side := range []string{"left", "right"} {
 		t.Run(side, func(t *testing.T) {
@@ -64,19 +74,22 @@ func TestHostCard(t *testing.T) {
 			}
 
 			card, _ := m.hostCardAt()
-			rc := m.viewRect(viewAgents)
-
-			if card.x < rc.x+rc.w && rc.x < card.x+card.w {
-				t.Fatalf("the card at %+v covers Sessions at %+v", card, rc)
+			if card.y+card.h != y || x < card.x || x >= card.x+card.w {
+				t.Fatalf("the card at %+v is not over the name at %d,%d", card, x, y)
 			}
 
 			bx, by := at(t, m, "Machine Details")
-			if by != y {
-				t.Fatalf("the buttons are on row %d, the name on %d", by, y)
+			for ; y != by; y-- {
+				pointAt(m, x, y)
 			}
 
 			for step := ifElse(bx < x, -1, 1); x != bx; x += step {
 				pointAt(m, x, y)
+				m.View()
+
+				if m.tip != "" {
+					t.Fatalf("the card lets the pointer through to %q", m.tip)
+				}
 			}
 
 			elapse(m, 2*tipLinger) // on the card it waits for the click
@@ -95,15 +108,56 @@ func TestHostCard(t *testing.T) {
 	}
 }
 
+// TestHostCardPlaces: the card is over the name, beside it where the rows above
+// are too few, and under it only on a screen too narrow for that; it turns
+// to the left where the right has no room.
+func TestHostCardPlaces(t *testing.T) {
+	for name, tc := range map[string]struct {
+		side  string
+		top   bool // the name is near the top of the screen
+		width int
+		want  func(c *hostCard, h int) (x, y int)
+	}{
+		"over":        {"left", false, 140, func(c *hostCard, h int) (x, y int) { return c.from - 2, c.y - h }},
+		"over, left":  {"right", false, 140, func(c *hostCard, h int) (x, y int) { return c.to + 2 - hostCardW, c.y - h }},
+		"right of it": {"left", true, 140, func(c *hostCard, _ int) (x, y int) { return c.to + 1, c.y - 1 }},
+		"left of it":  {"right", true, 140, func(c *hostCard, _ int) (x, y int) { return c.from - 1 - hostCardW, c.y - 1 }},
+		"under":       {"left", true, 54, func(c *hostCard, _ int) (x, y int) { return c.from - 2, c.y + 1 }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _, _ := hostCardModel(t, tc.side, boxUp)
+			m.focus = onSide // a narrow screen shows the panel with the keyboard
+
+			if tc.top {
+				m.sessions = slices.DeleteFunc(m.sessions, func(s proto.Session) bool { return s.ID > "s6" })
+			}
+
+			m.Update(tea.WindowSizeMsg{Width: tc.width, Height: m.h})
+			m.hostCard = nil
+			restOnBox(t, m)
+
+			if got := checkWidths(t, m); !strings.Contains(got, "Machine Details") {
+				t.Fatalf("no card:\n%s", got)
+			}
+
+			at, _ := m.hostCardAt()
+			if x, y := tc.want(m.hostCard, at.h); at.x != x || at.y != y {
+				t.Fatalf("the card is at %d,%d, want %d,%d:\n%s", at.x, at.y, x, y, checkWidths(t, m))
+			}
+		})
+	}
+}
+
 // TestHostCardSays: what the card has for a host that needs something first.
 func TestHostCardSays(t *testing.T) {
 	for name, tc := range map[string]struct {
 		host         proto.Host
 		says, button string
 	}{
-		"offline": {proto.Host{State: "unreachable", Error: "ssh: connect to host box port 22: timed out"}, "port 22: timed out", "│ Reconnect │ Machine Details"},
-		"behind":  {proto.Host{State: "connected", Version: "v1.1.0", Behind: true}, "v1.1.0", "│ Update pando… │ Machine Details"},
-		"too old": {proto.Host{State: "unreachable", Error: "too old", Old: true}, "too old", "│ Update pando… │ Machine Details"},
+		"offline": {proto.Host{State: "unreachable", Error: "ssh: connect to host box port 22: timed out"}, "port 22: timed out", "│ Machine Details │ Reconnect "},
+		"behind":  {proto.Host{State: "connected", Version: "v1.1.0", Behind: true, Brings: "v1.2.0"}, "v1.1.0", "│ Machine Details │ Update to v1.2.0… "},
+		"long":    {proto.Host{State: "connected", Version: "v1.1.0", Behind: true, Brings: "v1.2.0-rc.1+build.5"}, "v1.1.0", "│ Machine Details │ Update to v1.2.0-rc.… "},
+		"too old": {proto.Host{State: "unreachable", Error: "too old", Old: true}, "too old", "│ Machine Details │ Update… "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _, _ := hostCardModel(t, "right", tc.host)
@@ -116,10 +170,46 @@ func TestHostCardSays(t *testing.T) {
 	}
 }
 
+// TestHostNameUnderlined: a host's name in Sessions is underlined while the
+// pointer is on it, before its card is up, and while it is on the card.
+func TestHostNameUnderlined(t *testing.T) {
+	m, x, y := hostCardModel(t, "right", boxUp)
+	underlined := func() bool {
+		before, _, _ := strings.Cut(strings.Split(m.View().Content, "\n")[y], "box")
+
+		return strings.HasPrefix(before[strings.LastIndex(before, "\x1b["):], "\x1b[1;4;") // bold and underlined
+	}
+
+	card, _ := m.hostCardAt()
+	pointAt(m, card.x+3, card.y+1)
+
+	if !underlined() {
+		t.Error("not underlined with the pointer on the card")
+	}
+
+	pointAt(m, x, y+2)
+
+	if underlined() {
+		t.Error("underlined with the pointer off the name")
+	}
+
+	pointAt(m, x, y)
+
+	if !underlined() || m.hostCard != nil {
+		t.Error("not underlined at once under the pointer")
+	}
+
+	pointAt(m, x-6, y)
+
+	if underlined() {
+		t.Error("underlined with the pointer on the project's name")
+	}
+}
+
 // TestHostCardGoes: what puts the card away, on screen too.
 func TestHostCardGoes(t *testing.T) {
 	for name, do := range map[string]func(m *Model, x, y int){
-		"off the name":  func(m *Model, x, y int) { pointAt(m, x, y-2) },
+		"off the name":  func(m *Model, x, y int) { pointAt(m, x, y+2) },
 		"a click":       func(m *Model, x, y int) { m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}) },
 		"a key":         func(m *Model, _, _ int) { m.Update(tea.KeyPressMsg{Code: tea.KeyDown}) },
 		"its host gone": func(m *Model, _, _ int) { m.hosts = m.hosts[1:]; m.Update(tipWakeMsg{}) },

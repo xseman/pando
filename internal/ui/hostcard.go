@@ -9,11 +9,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/xseman/pando/internal/proto"
+	"github.com/xseman/pando/internal/update"
 )
 
 // hostCard is what a host's name in Sessions tells once the pointer rested on
 // it: how busy the machine is, or why it is not reached, over buttons that go
-// on to it. It lies beside the panel, so no session goes under it.
+// on to it.
 type hostCard struct {
 	row      agRow // the heading with the name
 	host     string
@@ -58,8 +59,8 @@ func (c *hostCard) machine(m *Model) (h proto.Host, ok bool) {
 	return m.hosts[i], true
 }
 
-// hostActs are the card's buttons: first what h needs before anything else
-// works there, else its page.
+// hostActs are the card's buttons: h's page, then what h needs before anything
+// else works there, if it does.
 func (m *Model) hostActs(h proto.Host) []linkAct {
 	act := func(label string, run func(*Model) tea.Cmd) linkAct {
 		return linkAct{item{label: label, run: run}, label}
@@ -72,9 +73,15 @@ func (m *Model) hostActs(h proto.Host) []linkAct {
 
 	switch {
 	case h.Old || h.Behind:
-		return slices.Insert(acts, 0, act("Update pando…", func(m *Model) tea.Cmd { return m.updateHosts(h.Name) }))
+		label := "Update"
+		if h.Brings != "" && h.Brings != update.Dev {
+			label = truncate("Update to "+h.Brings, 20, "") // what the card has room for
+		}
+
+		return append(acts, act(label+"…", func(m *Model) tea.Cmd { return m.updateHosts(h.Name) }))
+
 	case h.State != "connected":
-		return slices.Insert(acts, 0, act("Reconnect", func(*Model) tea.Cmd { return reconnectHost(h.Name) }))
+		return append(acts, act("Reconnect", func(*Model) tea.Cmd { return reconnectHost(h.Name) }))
 	}
 
 	return append(acts, act("Add Project…", func(m *Model) tea.Cmd { return m.addProjectOn(h.Name) }))
@@ -121,10 +128,9 @@ func (m *Model) hostLines(h proto.Host) [][2][]seg {
 	return lines
 }
 
-// hostCardAt is where the card lies: beside the panel with its buttons on the
-// heading's row, so the pointer goes straight across to them. ok is false
-// while there is none: like a tip it goes once the pointer stopped
-// (tipLinger), unless it stopped on the card.
+// hostCardAt is where the card lies (hostCard.place). ok is false while there
+// is none: like a tip it goes once the pointer stopped (tipLinger), unless it
+// stopped on the card.
 func (m *Model) hostCardAt() (at box, ok bool) {
 	c := m.hostCard
 	if c == nil || m.modal != nil || m.drag != nil || !m.shown(viewAgents) {
@@ -141,16 +147,41 @@ func (m *Model) hostCardAt() (at box, ok bool) {
 		return at, false
 	}
 
-	rc := m.viewRect(viewAgents)
-	at = box{x: rc.x - 1 - hostCardW, w: hostCardW, h: len(m.hostLines(h)) + 4} // two edges, a rule and the buttons
+	at = c.place(m, len(m.hostLines(h))+4) // two edges, a rule and the buttons
 
-	if at.x < 0 {
-		at.x = rc.x + rc.w + 1
+	return at, at.has(m.mouseX, m.mouseY) || time.Since(m.mouseAt) < tipLinger
+}
+
+// place puts a card h rows high by the name where the screen has room: over it,
+// else beside it, and only then under it, where it hides what the pointer
+// goes on to. Over and under it goes on to the right from the name, else to
+// the left.
+func (c *hostCard) place(m *Model, h int) box {
+	const edge = 2 // the card's side and its margin
+
+	at := box{x: max(c.from-edge, 0), y: c.y - h, w: hostCardW, h: h}
+	if at.x+at.w > m.w {
+		at.x = max(c.to+edge-at.w, 0)
 	}
 
-	at.y = max(min(c.y-at.h+2, m.panelH()-at.h), 0)
+	if at.y >= 0 {
+		return at
+	}
 
-	return at, at.x+at.w <= m.w && (at.has(m.mouseX, m.mouseY) || time.Since(m.mouseAt) < tipLinger)
+	beside := at
+	beside.y = max(min(c.y-1, m.panelH()-h), 0) // its name on the row of the name
+
+	if beside.x = c.to + 1; beside.x+at.w <= m.w {
+		return beside
+	}
+
+	if beside.x = c.from - 1 - at.w; beside.x >= 0 {
+		return beside
+	}
+
+	at.y = c.y + 1
+
+	return at
 }
 
 // has reports screen cell (x, y) in the box.
@@ -195,7 +226,7 @@ func (m *Model) restHost() {
 }
 
 // hostCardMouse is the mouse while the card is up; ok is false off it, where
-// anything but moving between it and the name puts it away.
+// anything but moving along the name puts it away.
 func (m *Model) hostCardMouse(msg tea.MouseMsg) (cmd tea.Cmd, ok bool) {
 	c, mo := m.hostCard, msg.Mouse()
 	if c == nil {
@@ -204,9 +235,8 @@ func (m *Model) hostCardMouse(msg tea.MouseMsg) (cmd tea.Cmd, ok bool) {
 
 	at, up := m.hostCardAt()
 	if !up || !at.has(mo.X, mo.Y) {
-		// A row to either side too: no hand moves in a straight line.
-		way := mo.Y >= c.y-1 && mo.Y <= c.y+1 && mo.X >= min(at.x, c.from) && mo.X < max(at.x+at.w, c.to)
-		if _, motion := msg.(tea.MouseMotionMsg); !up || !motion || !way {
+		onName := mo.Y == c.y && mo.X >= c.from-1 && mo.X <= c.to // and the cell between it and a card beside it
+		if _, motion := msg.(tea.MouseMotionMsg); !up || !motion || !onName {
 			m.hostCard = nil
 		}
 

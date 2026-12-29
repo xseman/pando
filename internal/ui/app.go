@@ -3611,10 +3611,6 @@ func (m *Model) View() tea.View {
 		m.overlayBox(lines, box, m.linkBar.x, m.linkBar.y)
 	}
 
-	if card, at, ok := m.hostBox(); ok {
-		m.overlayBox(lines, card, at.x, at.y)
-	}
-
 	m.covered = !slices.Equal(lines, m.base.lines)
 
 	if m.modal == nil && side.w > c.x { // on a narrow screen the panel lies over the main area, its boxes too
@@ -3623,6 +3619,11 @@ func (m *Model) View() tea.View {
 				lines[i] = m.cutAround(cutKey{l, side.w, 0})[0] + m.cutAround(cutKey{lines[i], side.w, 0})[1]
 			}
 		}
+	}
+
+	if card, at, ok := m.hostBox(); ok { // over the panel, on a narrow screen too
+		m.overlayBox(lines, card, at.x, at.y)
+		m.covered = true
 	}
 
 	if box, x, y, ok := m.dragGhost(); ok {
