@@ -36,9 +36,38 @@ from each of three tools:
 Named after [Pando](https://en.wikipedia.org/wiki/Pando_%28tree%29), the aspen
 colony with thousands of trunks on one root: many sessions, one daemon.
 
-Every GIF below is pando itself, recorded by `make demo`.
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/xseman/pando/master/install.sh | sh
+```
+
+Linux and macOS. The script verifies the binary against `CHECKSUMS.txt` and
+installs it to `~/.local/bin` (`PANDO_VERSION` pins a release,
+`PANDO_INSTALL_DIR` moves it). From source: `make install` (Go 1.26).
+
+Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
+`agy`, `grok`, `opencode`) or a shell. Optional, each for one feature:
+
+| Tool                               | For        |
+| ---------------------------------- | ---------- |
+| `rg`                               | search     |
+| `gopls` or another language server | the editor |
+| `ffmpeg`                           | video      |
+
+## Quick start
+
+```sh
+pando ~/code/app   # add a project and open it; plain `pando` reopens the last
+pando main.go:42:5 # the project holding main.go, the file open at line 42
+```
+
+`pando` again brings the TUI back where it was. `pando stop` stops the daemon
+and every session; the next `pando` starts them again.
 
 ## Features
+
+Every GIF below is pando itself, recorded by `make demo`.
 
 <table>
 <tr>
@@ -157,65 +186,6 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 </tr>
 </table>
 
-**Also in the box:**
-
-- **Files**: the worktree's tree with git decorations.
-- **Search**: workspace search through `rg`.
-- **Revisions**: a file's history, each revision a diff.
-- **CLI and API**: JSON over a unix socket; `pando skill` prints the guide an agent reads first.
-- **Instances**: `pando --instance work` runs a separate pando.
-- **Self-update**: verified against the release's checksums, on Linux and macOS.
-
-## How it works
-
-```text
-pando (TUI) ──┐
-pando (CLI) ──┼── unix socket, JSON ──▶ daemon ──▶ sessions (PTY) in worktrees
-agents      ──┘
-```
-
-One daemon owns the sessions; the TUI and the CLI are its clients. Every
-attached TUI follows a change made anywhere.
-
-## Install
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/xseman/pando/master/install.sh | sh
-```
-
-Linux and macOS. The script verifies the binary against `CHECKSUMS.txt` and
-installs it to `~/.local/bin` (`PANDO_VERSION` pins a release,
-`PANDO_INSTALL_DIR` moves it). From source: `make install` (Go 1.26).
-
-Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
-`agy`, `grok`, `opencode`) or a shell. Optional, each for one feature:
-
-| Tool                               | For        |
-| ---------------------------------- | ---------- |
-| `rg`                               | search     |
-| `gopls` or another language server | the editor |
-| `ffmpeg`                           | video      |
-
-## Quick start
-
-```sh
-pando ~/code/app   # add a project and open it; plain `pando` reopens the last
-pando main.go:42:5 # the project holding main.go, the file open at line 42
-```
-
-| Key            | Does                                                          |
-| -------------- | ------------------------------------------------------------- |
-| `w`            | a new worktree for the selected project                       |
-| `n`            | a new session in the worktree: an installed agent or a shell  |
-| `ctrl+]`       | move focus out of the session; inside it every key goes to it |
-| `alt+e`        | the files of the session's worktree; `esc` goes back          |
-| `alt+g`        | its changes: review and commit; `esc` goes back               |
-| `?`            | every key of every view                                       |
-| `q`            | close pando, asking first; the sessions keep running          |
-
-`pando` again brings the TUI back where it was. `pando stop` stops the daemon
-and every session; the next `pando` starts them again.
-
 ## Docs
 
 - [User guide](docs/user/README.md)
@@ -226,12 +196,6 @@ and every session; the next `pando` starts them again.
 - [Architecture](docs/internals/01_architecture.md)
 
 [All docs](docs/README.md) has the full list.
-
-## Development
-
-`make build` builds `./pando`, `make test` and `make lint` check it as CI
-does; [AGENTS.md](AGENTS.md) and the [internals](docs/README.md#working-on-pando)
-describe the code.
 
 ## Related
 
