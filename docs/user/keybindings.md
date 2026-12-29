@@ -300,7 +300,7 @@ Dragging, groups and tabs: [02_ui-layout.md](../internals/02_ui-layout.md#draggi
   buttons on the row under the pointer open, discard, stage and unstage. A click
   on a file's heading in a diff of several folds it.
 - **Sessions:** a click on a project opens its checkout; before its name, it
-  folds it.
+  folds it. Resting on a host's name shows [its card](machines.md).
 - **Text:** drag selects, double click a word, triple click a line (all of a
   one-line box). In a terminal a drag selects scrollback; the release copies.
 - **The wheel** scrolls a session's scrollback unless the app scrolls itself;

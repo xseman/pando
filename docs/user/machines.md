@@ -16,6 +16,12 @@ the home directory when one of them has none. A host's other projects list among
 this machine's, the host's name after theirs. A host says `offline` while it is
 not reached.
 
+Rest the mouse on a host's name and a card beside the panel says how busy the
+machine is, or why it is not reached. _Machine Details_ on it opens the host in
+the [Machines tab](#the-machines-tab), _Add Project…_ lists another of its
+folders. A host with an older pando has _Update pando…_ there instead, one out of
+reach _Reconnect_.
+
 ## The Machines tab
 
 Machines in the side panel is a table of your machines, this one first; drag the

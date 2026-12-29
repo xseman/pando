@@ -218,6 +218,7 @@ type Model struct {
 	tipDue    time.Time           // when the tipWakeMsg on its way comes, zero for none
 	tipSeen   time.Time           // when a tip was last drawn: moving on, the next one shows at once
 	linkBar   *linkBar            // the buttons over a terminal link, nil for none
+	hostCard  *hostCard           // the card of the host under the pointer in Sessions, nil for none
 	tipOff    time.Time           // a key or a click puts the tip away until the pointer moves
 	wires     wires               // the lines between the panels of the frame being drawn
 	frame     *frame              // the layout while View draws, which asks for it row by row; nil otherwise
@@ -2375,7 +2376,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		m.tipOff, m.clicked = time.Now(), false
-		m.linkBar = nil
+		m.linkBar, m.hostCard = nil, nil
 
 		k, ok := m.unspill(msg)
 		if !ok {
@@ -2407,7 +2408,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, m.trackSash(), m.tipLater(), m.setPointer(m.pointerShape()))
 
 	case tea.BlurMsg:
-		m.linkBar = nil
+		m.linkBar, m.hostCard = nil, nil
 
 		return m, m.setPointer("default")
 
@@ -2421,6 +2422,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		m.restLink()
+		m.restHost()
 
 		return m, tea.Batch(m.tipLater(), m.setPointer(m.pointerShape())) // over a button, as the frame since found out
 	}
@@ -3115,6 +3117,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return cmd
 	}
 
+	if cmd, ok := m.hostCardMouse(msg); ok {
+		return cmd
+	}
+
 	if mo.Y == m.h-1 { // the status bar
 		if click && mo.Button == tea.MouseLeft {
 			return m.statusMouse(mo.X)
@@ -3605,6 +3611,10 @@ func (m *Model) View() tea.View {
 		m.overlayBox(lines, box, m.linkBar.x, m.linkBar.y)
 	}
 
+	if card, at, ok := m.hostBox(); ok {
+		m.overlayBox(lines, card, at.x, at.y)
+	}
+
 	m.covered = !slices.Equal(lines, m.base.lines)
 
 	if m.modal == nil && side.w > c.x { // on a narrow screen the panel lies over the main area, its boxes too
@@ -3719,7 +3729,7 @@ func (m *Model) sashUnder(x, y int) sash {
 	f := m.panels()
 
 	switch c, r := f.main, f.right; {
-	case y < 0, y >= m.panelH(), m.overMark(x, y):
+	case y < 0, y >= m.panelH(), m.overMark(x, y), m.overHostCard(x, y):
 		return sash{}
 	case c.x > 0 && (x == c.x-1 || x == c.x):
 		return sideSash

@@ -32,6 +32,10 @@ func (m *Model) pointerShape() string {
 		button, _ = m.linkBar.over(m.mouseX, m.mouseY)
 	}
 
+	if _, hot := m.hostButtons(); hot >= 0 {
+		return "pointer"
+	}
+
 	switch {
 	case m.drag != nil:
 		return ifElse(m.drag.chip != "", "grabbing", "default")

@@ -41,17 +41,35 @@ func (b *linkBar) over(x, y int) (i int, ok bool) {
 		return -1, true
 	}
 
-	from := b.x + 1
-	for i, a := range b.acts {
+	return buttonAt(b.acts, x-b.x-1), true
+}
+
+// buttonAt is the one of acts x cells into their row, -1 for the line after
+// one and past the last.
+func buttonAt(acts []linkAct, x int) int {
+	for i, a := range acts {
 		w := strWidth(a.short) + 2
-		if x >= from && x < from+w {
-			return i, true
+		if x >= 0 && x < w {
+			return i
 		}
 
-		from += w + 1
+		x -= w + 1
 	}
 
-	return -1, true
+	return -1
+}
+
+// drawButtons is the row of acts, a line between each, hot the one under the
+// pointer.
+func drawButtons(acts []linkAct, hot int) string {
+	cells := make([]string, len(acts))
+	for i, a := range acts {
+		cells[i] = ifElse(i == hot, keycapHot(), plain).Render(" " + a.short + " ")
+	}
+
+	f := frameOf()
+
+	return strings.Join(cells, f.st.Render(frameSide))
 }
 
 // termOf is the terminal at p, the active group's or the Terminal's.
@@ -167,14 +185,5 @@ func (m *Model) linkBox() (box []string, ok bool) {
 	side := f.st.Render(frameSide)
 	hot, _ := b.over(m.mouseX, m.mouseY)
 
-	var buttons strings.Builder
-
-	buttons.WriteString(side)
-
-	for i, a := range b.acts {
-		buttons.WriteString(ifElse(i == hot, keycapHot(), plain).Render(" " + a.short + " "))
-		buttons.WriteString(side)
-	}
-
-	return []string{f.titled(m, b.width(), "", seg{}), buttons.String(), f.bottom(b.width())}, true
+	return []string{f.titled(m, b.width(), "", seg{}), side + drawButtons(b.acts, hot) + side, f.bottom(b.width())}, true
 }

@@ -78,6 +78,7 @@ type agents struct {
 		row  agRow
 		acts []rowAction
 	}
+	hostX int // where the host's name starts on that row
 }
 
 // clickGrace is how long after the list changed under the pointer a press is
@@ -832,10 +833,11 @@ func (a *agents) awake(m *Model) map[string]bool {
 	return out
 }
 
-// hold keeps the projects on top while the pointer is over the list or the keyboard in
-// it, so none comes or goes under the hand, and settles them once both left.
+// hold keeps the projects on top while the pointer is over the list or a
+// host's card, or the keyboard in the list, so none comes or goes under the
+// hand, and settles them once both left.
 func (a *agents) hold(m *Model) {
-	pointed := m.hoverRow(viewAgents) >= 0 && time.Since(m.mouseAt) < pointerRest
+	pointed := (m.hoverRow(viewAgents) >= 0 || m.hostCard != nil) && time.Since(m.mouseAt) < pointerRest
 	if pointed || m.focused(viewAgents) {
 		if a.kept == nil {
 			a.kept = m.awake()
@@ -1619,6 +1621,10 @@ func (a *agents) lines(m *Model, w, h int) []string {
 	a.l.top = max(min(a.l.top, n-h), 0)
 
 	hover := m.hoverRow(viewAgents)
+	if _, ok := m.hostCardAt(); ok && hover < 0 { // the pointer went on to the card
+		hover = m.hostCard.y - m.bodyTop(viewAgents)
+	}
+
 	a.l.bar = m.barState("list:agents")
 	a.buttons.acts = a.buttons.acts[:0]
 
@@ -1890,7 +1896,12 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 
 	left = append(left, sg(" "+k.name, nameSt))
 	if k.host != "" {
-		left = append(left, sg(" │ ", fg(pal.panelBorder)), sg(k.host, fg(k.hostC).Bold(true)))
+		left = append(left, sg(" │ ", fg(pal.panelBorder)))
+		if hovered {
+			a.hostX = segsWidth(left)
+		}
+
+		left = append(left, sg(k.host, fg(k.hostC).Bold(true)))
 	}
 
 	if k.offline {

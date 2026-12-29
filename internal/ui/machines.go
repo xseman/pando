@@ -509,10 +509,11 @@ type (
 	measureMsg struct{}
 )
 
-// measure asks each machine reached how busy it is, while Machines is on
-// screen. One that has not answered yet is not asked again.
+// measure asks each machine reached how busy it is, while Machines or a host's
+// card is on screen. One that has not answered yet is not asked again.
 func (m *Model) measure() tea.Cmd {
-	if m.mp.measuring || !m.shown(viewMachines) {
+	_, card := m.hostCardAt()
+	if m.mp.measuring || !m.shown(viewMachines) && !card {
 		return nil
 	}
 
@@ -607,28 +608,36 @@ func machineCols(w int) mcCols {
 	return c
 }
 
-// loadSegs adds to left the columns of how busy a machine is, a meter each for
-// its processor, memory and disk, empty beside a – until it says.
-func (c mcCols) loadSegs(left []seg, l proto.Load, measured bool) []seg {
+// loadFigure is one of the three a machine's load has: value is what it says,
+// pct how much of it is used.
+type loadFigure struct {
+	label string
+	pct   float64
+	value string
+}
+
+func loadFigures(l proto.Load) [3]loadFigure {
 	const gb = 1 << 30
 
 	share := func(part, whole uint64) float64 { return float64(part) / float64(max(whole, 1)) * 100 }
-	figures := [...]struct {
-		pct   float64
-		value string
-	}{
-		{l.CPU, ""},
-		{share(l.MemUsed, l.MemTotal), fmt.Sprintf("%.0f / %.0f GB", float64(l.MemUsed)/gb, float64(l.MemTotal)/gb)},
-		{share(l.DiskTotal-l.DiskFree, l.DiskTotal), fileSize(int64(l.DiskFree)) + " free"},
-	}
 
-	for _, f := range figures {
+	return [...]loadFigure{
+		{"CPU", l.CPU, fmt.Sprintf("%.0f%%", l.CPU)},
+		{"Memory", share(l.MemUsed, l.MemTotal), fmt.Sprintf("%.0f / %.0f GB", float64(l.MemUsed)/gb, float64(l.MemTotal)/gb)},
+		{"Disk", share(l.DiskTotal-l.DiskFree, l.DiskTotal), fileSize(int64(l.DiskFree)) + " free"},
+	}
+}
+
+// loadSegs adds to left the columns of how busy a machine is, a meter each for
+// its processor, memory and disk, empty beside a – until it says.
+func (c mcCols) loadSegs(left []seg, l proto.Load, measured bool) []seg {
+	for _, f := range loadFigures(l) {
 		value := f.value
 
 		switch {
 		case !measured:
 			value = "–"
-		case value == "" || strWidth(value) > c.value:
+		case strWidth(value) > c.value:
 			value = fmt.Sprintf("%.0f%%", f.pct)
 		}
 
