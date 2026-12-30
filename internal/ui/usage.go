@@ -189,7 +189,6 @@ func windowLimit(limits []proto.Limit, window string) (proto.Limit, []proto.Limi
 func roomRows(a proto.Account, name string, active bool, nameW, labelW, w int) [][2][]seg {
 	word := staleWord(a)
 	names := slices.DeleteFunc([]string{name, a.Plan, word}, func(s string) bool { return s == "" })
-	now := time.Now()
 
 	var rows [][2][]seg
 
@@ -197,13 +196,7 @@ func roomRows(a proto.Account, name string, active bool, nameW, labelW, w int) [
 		rows = append(rows, [2][]seg{noteSegs(a.Note, labelW+1+w+13)})
 	}
 
-	for _, win := range roomWindows([]proto.Account{a}) {
-		l, ticks := windowLimit(a.Limits, win)
-		rows = append(rows, [2][]seg{
-			append([]seg{sg(pad(limitLabel(l), labelW, false)+" ", dim)}, limitMeter(w, l.Percent, ticks, fg(pal.accent))...),
-			{sg(fmt.Sprintf("%3.0f%%", l.Percent), levelStyle(l.Percent, plain)), sg(pad(until(l.Resets, now), 9, true), dim)},
-		})
-	}
+	rows = append(rows, windowRows(a, labelW, w)...)
 
 	for len(rows) < len(names) {
 		rows = append(rows, [2][]seg{})
@@ -227,6 +220,54 @@ func roomRows(a proto.Account, name string, active bool, nameW, labelW, w int) [
 	}
 
 	return rows
+}
+
+// windowRows are a row per window of a's limits, its left and its right: the
+// label in labelW cells and a meter of w cells, then the share and the reset.
+func windowRows(a proto.Account, labelW, w int) [][2][]seg {
+	now := time.Now()
+
+	var rows [][2][]seg
+
+	for _, win := range roomWindows([]proto.Account{a}) {
+		l, ticks := windowLimit(a.Limits, win)
+		rows = append(rows, [2][]seg{
+			append([]seg{sg(pad(limitLabel(l), labelW, false)+" ", dim)}, limitMeter(w, l.Percent, ticks, fg(pal.accent))...),
+			{sg(fmt.Sprintf("%3.0f%%", l.Percent), levelStyle(l.Percent, plain)), sg(pad(until(l.Resets, now), 9, true), dim)},
+		})
+	}
+
+	return rows
+}
+
+// labelsWidth is the cells the labels of a's windows take.
+func labelsWidth(a proto.Account) int {
+	w := 0
+
+	for _, win := range roomWindows([]proto.Account{a}) {
+		l, _ := windowLimit(a.Limits, win)
+		w = max(w, strWidth(limitLabel(l)))
+	}
+
+	return w
+}
+
+// roomTip are a tip's lines of what account a has left: a window each, as the
+// profile menu draws them, under why they are not current.
+func roomTip(a proto.Account) []string {
+	var lines []string
+
+	if a.Note != "" {
+		w := strWidth(a.Note) + 1 // its ": " is drawn as " · "
+		lines = append(lines, row(w, 0, noteSegs(a.Note, w)))
+	}
+
+	labelW := labelsWidth(a)
+	for _, r := range windowRows(a, labelW, pickMeter) {
+		lines = append(lines, row(labelW+1+pickMeter+1+13, 0, r[0], r[1]...))
+	}
+
+	return lines
 }
 
 // noteSegs say why an account's limits are not current in w cells: its word

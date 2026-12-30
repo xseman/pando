@@ -2066,20 +2066,33 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		}
 	}
 
-	tip := m.harnessOf(r.s) + "\n" + runsOn(r.s.Model, r.s.Effort)
-	if limited(*r.s) {
-		tip += "\n" + r.s.HitLimit.Message
-	}
-
-	if r.indent()+2+strWidth(k.name)+segsWidth(right) > k.w {
-		tip = k.name + "\n" + tip
-	}
-
-	if tip = strings.Trim(tip, "\n"); tip != "" && !a.overButton(m, a.buttons.acts...) {
-		m.tip = tip
+	if !a.overButton(m, a.buttons.acts...) {
+		cut := r.indent()+2+strWidth(k.name)+segsWidth(right) > k.w
+		if tip := m.sessionTip(r.s, ifElse(cut, k.name, "")); tip != "" {
+			m.tip = tip
+		}
 	}
 
 	return bg, left, right
+}
+
+// sessionTip is what the tip of session s's row says under name, "" for one
+// the row has whole: the agent, its profile and plan, what it runs on, the
+// room the profile has left, and a limit's message.
+func (m *Model) sessionTip(s *proto.Session, name string) string {
+	account := m.accountOf(s)
+
+	harness := m.harnessOf(s)
+	if account.Plan != "" {
+		harness += " · " + account.Plan
+	}
+
+	lines := append([]string{name, harness, runsOn(s.Model, s.Effort)}, roomTip(account)...)
+	if limited(*s) {
+		lines = append(lines, s.HitLimit.Message)
+	}
+
+	return strings.Join(slices.DeleteFunc(lines, func(l string) bool { return l == "" }), "\n")
 }
 
 // sessionWord is what a session's row says at its end: its state, or how long
@@ -2646,11 +2659,7 @@ func (m *Model) profileMenu(title string, profiles []profile, on func(profile) b
 
 	for _, p := range profiles {
 		nameW = max(nameW, strWidth(p.name), strWidth(p.account.Plan), strWidth(staleWord(p.account)))
-
-		for _, win := range roomWindows([]proto.Account{p.account}) {
-			l, _ := windowLimit(p.account.Limits, win)
-			labelW = max(labelW, strWidth(limitLabel(l)))
-		}
+		labelW = max(labelW, labelsWidth(p.account))
 	}
 
 	// What a row takes besides its meter: the frame and the blanks a menu puts
@@ -2822,6 +2831,26 @@ func (m *Model) harnessOf(s *proto.Session) string {
 	agent := s.Conversation.Agent
 
 	return agent + " · " + cmp.Or(m.profileOf(s), "default")
+}
+
+// accountOf is the account session s's agent spends, the zero one for a
+// session that runs none or in a config no profile lists.
+func (m *Model) accountOf(s *proto.Session) proto.Account {
+	if s.Conversation == nil {
+		return proto.Account{}
+	}
+
+	host, _ := proto.SplitHost(s.ID)
+	profiles := m.profiles(host, s.Conversation.Agent)
+	now := runsWith(s, profiles, m.st.ResumeEnv[s.Conversation.Agent])
+
+	for _, p := range profiles {
+		if slices.Equal(slices.Sorted(slices.Values(p.env)), now) {
+			return p.account
+		}
+	}
+
+	return proto.Account{}
 }
 
 // runsIn is profileOf's answer, worked out.

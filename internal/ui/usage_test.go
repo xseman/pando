@@ -493,6 +493,44 @@ func TestUsageTickTip(t *testing.T) {
 	}
 }
 
+// TestSessionTipRoom: the tip of a session's row has the limits of the profile
+// it runs in, not of the active one, with why they are not current.
+func TestSessionTipRoom(t *testing.T) {
+	m := usageModel(t)
+	s := &m.sessions[0]
+	s.Conversation, s.Model, s.Effort = &proto.Conversation{Agent: "claude", ID: "c1"}, "claude-opus-5-6", "medium"
+
+	want := []string{
+		"claude · default · Max 5x",
+		"claude-opus-5-6 · medium effort",
+		"5h ━━━━──────  40%    2d 2h",
+		"7d ━┃━━━━━━━╾  96%    2d 2h",
+	}
+	if got := ansi.Strip(m.sessionTip(s, "")); got != strings.Join(want, "\n") {
+		t.Fatalf("the default's tip:\n%s", got)
+	}
+
+	s.Conversation.Env, m.profileOn = workEnv, nil
+
+	want = []string{
+		"a long name",
+		"claude · work · Team 5x",
+		"claude-opus-5-6 · medium effort",
+		"paused · its sign-in lapsed",
+		"7d ━━━───────  30%    2d 2h",
+	}
+	if got := ansi.Strip(m.sessionTip(s, "a long name")); got != strings.Join(want, "\n") {
+		t.Fatalf("the tip in work:\n%s", got)
+	}
+
+	s.Conversation = nil
+	s.Model, s.Effort = "", ""
+
+	if got := m.sessionTip(s, ""); got != "" {
+		t.Fatalf("a shell's tip: %q", got)
+	}
+}
+
 // TestRowButtons: the row under the pointer has a button, the profile a session
 // runs in and a project's pin. At rest there is none, a session asleep keeps its
 // profile to itself, and nothing else on the row moves.

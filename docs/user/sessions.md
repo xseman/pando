@@ -64,6 +64,8 @@ These list under the session's row:
   process ends.
 
 Rest the pointer on a session or a subagent for a tooltip with the model and
-effort it runs on; for claude it starts with the profile, `claude · work`.
+effort it runs on; for claude it starts with the profile, `claude · work`. A
+session's also has that profile's plan and [limits](usage.md): how much of each
+is used and when it resets.
 gemini shows a model without an effort; opencode, and agy's subagents, show
 neither. On macOS pando reads subagents, jobs and the model of claude only.
