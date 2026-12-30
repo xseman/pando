@@ -6,6 +6,7 @@
 
 	internal/font/icons.py SymbolsNerdFontMono-Regular.ttf
 
+The committed font is cut from Nerd Fonts v3.5.1; another release redraws icons.
 Run it when an icon joins or leaves theme.go: TestIconsCovered names a missing one.
 """
 
@@ -20,11 +21,17 @@ here = pathlib.Path(__file__).parent
 
 
 def private(code):
+	if 0xF5D0 <= code <= 0xF60D:  # branch lines, which the terminal draws itself (agents.go)
+		return False
+
 	return 0xE000 <= code <= 0xF8FF or code >= 0xF0000
 
 
 codes = set()
 for path in here.parent.glob("ui/*.go"):
+	if path.name.endswith("_test.go"):
+		continue
+
 	text = path.read_text()
 	codes |= {ord(c) for c in text}
 	codes |= {int(a or b, 16) for a, b in re.findall(r"\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})", text)}
