@@ -225,7 +225,8 @@ const subagentStale = 15 * time.Minute
 
 // claudeSubagents reads the transcript's subagents directory: claude writes
 // agent-<id>.meta.json as a subagent starts and rewrites it with "finished"
-// when it ends. A finished one is not read again.
+// when it ends, without it when it resumes one. A finished one is read again
+// only once its meta changed.
 func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 	subs.Lock()
 	defer subs.Unlock()
@@ -237,7 +238,7 @@ func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 			return nil
 		}
 
-		sc = &subScan{dir: filepath.Join(strings.TrimSuffix(m[0], ".jsonl"), "subagents"), done: map[string]bool{}}
+		sc = &subScan{dir: filepath.Join(strings.TrimSuffix(m[0], ".jsonl"), "subagents"), done: map[string]time.Time{}}
 		subs.m[claudeKey(c)] = sc
 	}
 
@@ -247,12 +248,12 @@ func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 
 	for _, e := range es {
 		name, ok := strings.CutSuffix(e.Name(), ".meta.json")
-		if !ok || sc.done[name] {
+		if !ok {
 			continue
 		}
 
 		meta, err := e.Info()
-		if err != nil {
+		if err != nil || meta.ModTime().Equal(sc.done[name]) {
 			continue
 		}
 
@@ -274,7 +275,7 @@ func claudeSubagents(c proto.Conversation, now time.Time) []proto.Subagent {
 		}
 
 		if v.Finished {
-			sc.done[name] = true
+			sc.done[name] = meta.ModTime()
 			continue
 		}
 
@@ -298,10 +299,10 @@ var subs = struct {
 }{m: map[string]*subScan{}}
 
 // subScan is a conversation's subagents directory and the subagents in it
-// that ended.
+// that ended, by when their meta was last written.
 type subScan struct {
 	dir  string
-	done map[string]bool
+	done map[string]time.Time
 }
 
 // claudeModel is what claudeRuns reads off conversation c's transcript,

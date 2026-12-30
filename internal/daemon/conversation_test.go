@@ -289,8 +289,9 @@ func TestTranscriptTitleAppends(t *testing.T) {
 }
 
 // subagents lists what a conversation runs now, oldest first: a subagent
-// started and not finished. A finished one, or one left unwritten past
-// subagentStale, is gone; one caught half written comes once it parses.
+// started, or resumed, and not finished. A finished one, or one left
+// unwritten past subagentStale, is gone; one caught half written comes once
+// it parses.
 func TestClaudeSubagents(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 
@@ -340,6 +341,19 @@ func TestClaudeSubagents(t *testing.T) {
 	whole := proto.Subagent{Type: "Explore", Description: "Whole", Started: now}
 	if got := list(); !slices.Equal(got, []proto.Subagent{first, whole}) {
 		t.Fatalf("finished leaves, the torn one comes whole: %v", got)
+	}
+	// Resumed after it finished: claude drops "finished" from its meta.
+	meta("b", `{"agentType":"Explore","description":"Second"}`, now.Add(time.Second))
+
+	resumed := proto.Subagent{Type: "Explore", Description: "Second", Started: now.Add(time.Second)}
+	if got := list(); !slices.Equal(got, []proto.Subagent{first, whole, resumed}) {
+		t.Fatalf("resumed, a finished one is back: %v", got)
+	}
+
+	meta("b", `{"agentType":"Explore","description":"Second","finished":true}`, now.Add(2*time.Second))
+
+	if got := list(); !slices.Equal(got, []proto.Subagent{first, whole}) {
+		t.Fatalf("finished again, it leaves again: %v", got)
 	}
 	// A stale one that writes again, after a tool call longer than the
 	// window, is back.
