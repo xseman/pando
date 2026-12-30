@@ -330,6 +330,8 @@ var (
 	icResume     = glyph{"history", "\uea82", "↺"}        // the one that resumes an earlier conversation
 	icProfile    = glyph{"account", "\ueb99", "⇆"}        // the one that moves a session to another profile
 	icPinned     = glyph{"pinned", "\ueba0", "⊙"}         // a pinned project's
+	icFlag       = glyph{"flag-o (fa)", "\uf11d", "◇"}    // the button that flags a session
+	icFlagged    = glyph{"flag (fa)", "\uf024", "◆"}      // a flagged session's
 	icRemote     = glyph{"remote", "\ueb3a", "@"}         // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "%"}
 	icSettings   = glyph{"config (seti)", "\ue615", "="}
@@ -338,7 +340,7 @@ var (
 		icAdd, icDiscard, icTwistyR, icTwistyD, icClose, icBranch,
 		icFind, icCase, icWord, icRegex,
 		icUp, icDown, icTag, icDetach, icReplace, icPreserve, icReplaceAll,
-		icMainWt, icLinkedWt, icPin, icPinned, icResume, icProfile, icRemote, icUsage, icSettings,
+		icMainWt, icLinkedWt, icPin, icPinned, icResume, icProfile, icFlag, icFlagged, icRemote, icUsage, icSettings,
 	}
 )
 

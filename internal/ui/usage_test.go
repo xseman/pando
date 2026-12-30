@@ -592,8 +592,8 @@ func TestSessionTipOver(t *testing.T) {
 	}
 }
 
-// TestRowButtons: the row under the pointer has a button, the profile a session
-// runs in and a project's pin. At rest there is none, a session asleep keeps its
+// TestRowButtons: the row under the pointer has buttons, a session's flag and
+// the profile it runs in, and a project's pin. At rest there is none, a session asleep keeps its
 // profile to itself, and nothing else on the row moves.
 func TestRowButtons(t *testing.T) {
 	m := usageModel(t)
@@ -628,7 +628,7 @@ func TestRowButtons(t *testing.T) {
 	off()
 
 	rest := line(agSession)
-	if strings.Contains(rest, "⇆") || !strings.Contains(rest, " work ") || strings.Contains(line(agProject), "○") {
+	if strings.ContainsAny(rest, "⇆◇") || !strings.Contains(rest, " work ") || strings.Contains(line(agProject), "○") {
 		t.Fatalf("at rest there is no button: %q, %q", rest, line(agProject))
 	}
 
@@ -644,6 +644,24 @@ func TestRowButtons(t *testing.T) {
 	}
 
 	m.modal = nil
+
+	x = over(agSession, "◇")
+	if m.tip != "Flag to Come Back To  f" {
+		t.Fatalf("the flag's tip: %q in %q", m.tip, line(agSession))
+	}
+
+	click(m, x, y(agSession), tea.MouseLeft)
+
+	if l := line(agSession); !m.session(id).Flagged || strings.Contains(l, "◇") || column(l, "◆") != x-m.sideRect().x || m.tip != "Remove Flag  f" {
+		t.Fatalf("a click flags the session: %q, tip %q", l, m.tip)
+	}
+
+	click(m, x, y(agSession), tea.MouseLeft)
+
+	if m.session(id).Flagged || !strings.Contains(line(agSession), "◇") {
+		t.Fatalf("a second one takes the flag off: %q", line(agSession))
+	}
+
 	s = m.session(id)
 	s.Status = "asleep"
 

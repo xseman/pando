@@ -1875,6 +1875,11 @@ func moveButton(id, profile string) rowAction {
 	return rowAction{g: icProfile, text: profile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }}
 }
 
+// flagButton flags session s, or takes its flag off.
+func flagButton(s proto.Session) rowAction {
+	return rowAction{g: ifElse(s.Flagged, icFlagged, icFlag), tip: flagLabel(s) + "  f", run: flagSession(s)}
+}
+
 // headRow is project heading r: its name, the host it is on, and at the right
 // end its own checkout's branch after a home, or a pin once it is pinned;
 // neither on main or master, where most are. One that is folded says how many
@@ -2006,7 +2011,7 @@ func (a *agents) subRow(m *Model, r *agRow, k *agKey) []seg {
 // row tinted and its state on a plate, whose bold comes and goes with the
 // pulse; one asleep steps back, dimmed. There the selection and the row under
 // the pointer keep their own color. Under the pointer the profile is a button
-// that moves the session to another.
+// that moves the session to another, after one that flags it.
 func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	bg, nameSt := k.bg, k.base
 
@@ -2054,23 +2059,39 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 
 	hovered := m != nil
 
-	if rest := " " + k.profile + blank(col-used+1); k.profile != "" && (hovered || !k.dozes) && fits(rest[:len(k.profile)+2]) {
-		right = append([]seg{sg(rest, restSt)}, end...)
+	var before []seg // what ends in that column
+
+	if label := " " + k.profile + " "; k.profile != "" && (hovered || !k.dozes) && fits(label) {
+		before = []seg{sg(label, restSt)}
 	}
 
-	if !hovered {
-		return bg, left, right
-	}
-
-	if m.canMove(r.s) {
+	if hovered && m.canMove(r.s) {
 		move := moveButton(r.s.ID, k.profile)
 		if !fits(move.label()) {
 			move.text = ""
 		}
 
 		if label := move.label(); fits(label) {
-			right = append([]seg{a.buttonSeg(m, *r, move, k.w-col-strWidth(label), restSt), sg(blank(col-used), plain)}, end...)
+			before = []seg{a.buttonSeg(m, *r, move, k.w-col-strWidth(label), restSt)}
 		}
+	}
+
+	// Beside a profile the flag may take its cells from the name: the tip has
+	// that whole.
+	if hovered {
+		flag := flagButton(*r.s)
+		if label := flag.label(); fits(label) {
+			x := k.w - col - segsWidth(before) - strWidth(label)
+			before = slices.Insert(before, 0, a.buttonSeg(m, *r, flag, x, ifElse(r.s.Flagged, k.base, restSt)))
+		}
+	}
+
+	if len(before) > 0 {
+		right = slices.Concat(before, []seg{sg(blank(col-used), plain)}, end)
+	}
+
+	if !hovered {
+		return bg, left, right
 	}
 
 	if !a.overButton(m, a.buttons.acts...) {

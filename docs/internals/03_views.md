@@ -292,9 +292,10 @@ state (`sessionGlyph`, `sessionState`); the table is in
 - **Sound** (`sounds`, `cueFile`): the desktop's, for sessions out of view; the
   terminal's bell with no player for it.
 - **Row buttons** (`buttonSeg`) show under the pointer, nothing else moving: a
-  session's profile (_Move to Profile…_), new and resume on a project and a
-  worktree (`startSegs`), a project's _Move Sessions to Profile…_
-  (`moveProfiles`), and its pin, which a pinned one shows at rest too.
+  session's flag (`flagButton`), which may cut its name, and its profile (_Move
+  to Profile…_), new and resume on a project and a worktree (`startSegs`), a
+  project's _Move Sessions to Profile…_ (`moveProfiles`), and its pin, which a
+  pinned one shows at rest too.
 
 ### Keys
 
