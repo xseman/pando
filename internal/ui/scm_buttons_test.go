@@ -84,10 +84,10 @@ func TestChangesButtons(t *testing.T) {
 		n                 int // cells from the row's end
 		tip, sides        string
 	}{
-		{"stage a file", rowFile, secChanges, "two.txt", " ↗  ✕  + ", 2, "Stage  ⏎", "two.txt up.txt | d/one.txt d/new.txt"},
+		{"stage a file", rowFile, secChanges, "two.txt", " ↗  " + icDiscard.s() + "  + ", 2, "Stage  ⏎", "two.txt up.txt | d/one.txt d/new.txt"},
 		{"unstage a file", rowFile, secStaged, "up.txt", "  ↗  − ", 2, "Unstage  ⏎", " | d/one.txt two.txt up.txt d/new.txt"},
-		{"stage a folder", rowDir, secChanges, "d", "  ✕  + ", 2, "Stage Folder", "d/new.txt d/one.txt up.txt | two.txt"},
-		{"stage all", rowSection, secChanges, "", "  ✕  + ", 2, "Stage All  a", "d/new.txt d/one.txt two.txt up.txt | "},
+		{"stage a folder", rowDir, secChanges, "d", "  " + icDiscard.s() + "  + ", 2, "Stage Folder", "d/new.txt d/one.txt up.txt | two.txt"},
+		{"stage all", rowSection, secChanges, "", "  " + icDiscard.s() + "  + ", 2, "Stage All  a", "d/new.txt d/one.txt two.txt up.txt | "},
 		{"unstage all", rowSection, secStaged, "", "   − ", 2, "Unstage All  u", " | d/one.txt two.txt up.txt d/new.txt"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

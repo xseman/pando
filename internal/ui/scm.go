@@ -1105,10 +1105,10 @@ func (m *Model) drawScmRow(k scmKey, acts []seg) string {
 	return out
 }
 
-// Changes' buttons, in the text font's own signs so that they match.
+// Changes' buttons beside icDiscard, in the text font's own signs so that they
+// match.
 var (
 	icOpen    = glyph{"", "↗", "↗"}
-	icRevert  = glyph{"", "✕", "✕"}
 	icStage   = glyph{"", "+", "+"}
 	icUnstage = glyph{"", "−", "−"}
 )
@@ -1148,7 +1148,7 @@ func (s *scmView) buttons(r scmRow, w int) []rowAction {
 	}
 
 	if r.title == secChanges {
-		add(icRevert, ifElse(r.kind == rowSection, "Discard All Changes…", ifElse(r.entry.Letter == 'U', "Delete File…", "Discard Changes…"))+"  d",
+		add(icDiscard, ifElse(r.kind == rowSection, "Discard All Changes…", ifElse(r.entry.Letter == 'U', "Delete File…", "Discard Changes…"))+"  d",
 			func(m *Model) tea.Cmd { return s.discard(m, r) })
 	}
 
