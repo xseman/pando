@@ -192,9 +192,9 @@ tab ends it (`endTerm`). The API still lists every session.
   in view is among them or a filter is on.
 - **A session's name** (`fullName`) is its own, else a browser's page title, its
   terminal's title, the program or the agent. The tip has what the row leaves
-  out: the whole name, agent and profile (`harnessOf`), model and effort
-  (`runsOn`: claude, codex, grok, copilot, agy, gemini), the profile's limits
-  (`roomTip`), a limit's message.
+  out (`sessionTip`): the whole name, model and effort (`runsOn`: claude, codex,
+  grok, copilot, agy, gemini), the profile with its plan and limits
+  (`profileTip`), a limit's message.
 - **The selection** follows the session on screen, however it got there
   (`noteOpened`), until the keys or a click move it.
 

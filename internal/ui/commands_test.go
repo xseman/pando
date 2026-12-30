@@ -3689,14 +3689,14 @@ func TestSpacesSubagents(t *testing.T) {
 		m.tip = "" // as each frame starts
 		m.ag.lines(m, 40, m.bodyH(viewAgents))
 
-		return m.tip
+		return strings.TrimRight(ansi.Strip(m.tip), " ")
 	}
 
-	if got := tip(i); got != "claude · default\nclaude-fable-5-2 · medium effort" {
+	if got := tip(i); got != "claude-fable-5-2 · medium\ndefault" {
 		t.Fatalf("the session's tip: %q", got)
 	}
 
-	if got := tip(i + 1); got != "claude · default\nclaude-opus-5-5 · low effort" {
+	if got := tip(i + 1); got != "claude · default\nclaude-opus-5-5 · low" {
 		t.Fatalf("the subagent's tip: %q", got)
 	}
 

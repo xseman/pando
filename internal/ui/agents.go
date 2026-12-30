@@ -1273,13 +1273,20 @@ func agLabel(r agRow) string {
 }
 
 // runsOn is a tip's line of what an agent runs on: "claude-opus-5-5 ·
-// medium effort", "" when its agent does not say.
-func runsOn(model, effort string) string {
-	if effort == "" {
-		return model
+// medium", agent before a model whose name does not tell it, "codex · gpt-5.5
+// · high"; "" when nothing is known.
+func runsOn(agent, model, effort string) string {
+	if model == "" && effort != "" {
+		effort += " effort"
 	}
 
-	return strings.TrimPrefix(model+" · "+effort+" effort", " · ")
+	if strings.Contains(model, agent) {
+		agent = ""
+	}
+
+	known := slices.DeleteFunc([]string{agent, model, effort}, func(s string) bool { return s == "" })
+
+	return strings.Join(known, " · ")
 }
 
 // shortAgo is how long before now t was, in its largest whole unit: now,
@@ -1974,7 +1981,7 @@ func (a *agents) subRow(m *Model, r *agRow, k *agKey) []seg {
 	}
 
 	if m != nil {
-		tip := runsOn(r.sub.Model, r.sub.Effort)
+		tip := runsOn("", r.sub.Model, r.sub.Effort)
 		if !r.job && r.sub.Agent == "" { // a subagent runs in its session's profile, an agent of its own in its own
 			tip = m.harnessOf(r.s) + "\n" + tip
 		}
@@ -1984,7 +1991,7 @@ func (a *agents) subRow(m *Model, r *agRow, k *agKey) []seg {
 		}
 
 		if tip = strings.Trim(tip, "\n"); tip != "" {
-			m.tip = tip
+			m.tip, m.tipOver = tip, true
 		}
 	}
 
@@ -2069,7 +2076,7 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	if !a.overButton(m, a.buttons.acts...) {
 		cut := r.indent()+2+strWidth(k.name)+segsWidth(right) > k.w
 		if tip := m.sessionTip(r.s, ifElse(cut, k.name, "")); tip != "" {
-			m.tip = tip
+			m.tip, m.tipOver = tip, true
 		}
 	}
 
@@ -2077,22 +2084,36 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 }
 
 // sessionTip is what the tip of session s's row says under name, "" for one
-// the row has whole: the agent, its profile and plan, what it runs on, the
-// room the profile has left, and a limit's message.
+// the row has whole: what it runs on, then the profile it spends (profileTip)
+// and a limit's message.
 func (m *Model) sessionTip(s *proto.Session, name string) string {
-	account := m.accountOf(s)
+	// Only claude says which config it has open. Another agent's is known where
+	// pando started it: typed into a shell it can be in any.
+	agent, known := "", s.Agent == s.Program
 
-	harness := m.harnessOf(s)
-	if account.Plan != "" {
-		harness += " · " + account.Plan
+	switch {
+	case s.Conversation != nil:
+		agent, known = s.Conversation.Agent, true
+	case s.Model != "" || s.Effort != "":
+		agent = s.Program
 	}
 
-	lines := append([]string{name, harness, runsOn(s.Model, s.Effort)}, roomTip(account)...)
+	lines := slices.DeleteFunc([]string{name, runsOn(agent, s.Model, s.Effort)}, func(l string) bool { return l == "" })
+
+	if agent != "" && known {
+		w := 0
+		for _, l := range lines {
+			w = max(w, strWidth(l))
+		}
+
+		lines = append(lines, profileTip(m.profileIn(s, agent), w)...)
+	}
+
 	if limited(*s) {
 		lines = append(lines, s.HitLimit.Message)
 	}
 
-	return strings.Join(slices.DeleteFunc(lines, func(l string) bool { return l == "" }), "\n")
+	return strings.Join(lines, "\n")
 }
 
 // sessionWord is what a session's row says at its end: its state, or how long
@@ -2814,10 +2835,14 @@ func (m *Model) profileOf(s *proto.Session) string {
 		m.profileOn = map[string]string{}
 	}
 
-	p := m.runsIn(s)
-	m.profileOn[s.ID] = p
+	name := ""
+	if p := m.profileIn(s, s.Conversation.Agent); len(p.env) > 0 {
+		name = p.name
+	}
 
-	return p
+	m.profileOn[s.ID] = name
+
+	return name
 }
 
 // harnessOf is a tip's line of the agent session s runs and the profile it
@@ -2833,45 +2858,26 @@ func (m *Model) harnessOf(s *proto.Session) string {
 	return agent + " · " + cmp.Or(m.profileOf(s), "default")
 }
 
-// accountOf is the account session s's agent spends, the zero one for a
-// session that runs none or in a config no profile lists.
-func (m *Model) accountOf(s *proto.Session) proto.Account {
-	if s.Conversation == nil {
-		return proto.Account{}
-	}
-
+// profileIn is the profile of agent that session s runs in; a config no
+// profile lists goes by its directory, as in Usage, its account unknown.
+func (m *Model) profileIn(s *proto.Session, agent string) profile {
 	host, _ := proto.SplitHost(s.ID)
-	profiles := m.profiles(host, s.Conversation.Agent)
-	now := runsWith(s, profiles, m.st.ResumeEnv[s.Conversation.Agent])
+	profiles := m.profiles(host, agent)
+	now := runsWith(s, profiles, m.st.ResumeEnv[agent])
 
 	for _, p := range profiles {
 		if slices.Equal(slices.Sorted(slices.Values(p.env)), now) {
-			return p.account
+			return p
 		}
 	}
 
-	return proto.Account{}
-}
-
-// runsIn is profileOf's answer, worked out.
-func (m *Model) runsIn(s *proto.Session) string {
-	host, _ := proto.SplitHost(s.ID)
-	profiles := m.profiles(host, s.Conversation.Agent)
-
-	now := runsWith(s, profiles, m.st.ResumeEnv[s.Conversation.Agent])
 	if len(now) == 0 {
-		return ""
+		return profile{name: "default"}
 	}
 
-	for _, p := range profiles {
-		if slices.Equal(slices.Sorted(slices.Values(p.env)), now) {
-			return p.name
-		}
-	}
+	_, dir, _ := strings.Cut(now[0], "=")
 
-	_, dir, _ := strings.Cut(now[0], "=") // a config no profile names, as Usage calls it
-
-	return proto.ConfigName(s.Conversation.Agent, dir, profileNames(profiles))
+	return profile{name: proto.ConfigName(agent, dir, profileNames(profiles)), env: now}
 }
 
 // moveProfile asks which profile session id's agent continues in.

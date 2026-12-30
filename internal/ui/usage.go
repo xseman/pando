@@ -252,19 +252,33 @@ func labelsWidth(a proto.Account) int {
 	return w
 }
 
-// roomTip are a tip's lines of what account a has left: a window each, as the
-// profile menu draws them, under why they are not current.
-func roomTip(a proto.Account) []string {
-	var lines []string
-
-	if a.Note != "" {
-		w := strWidth(a.Note) + 1 // its ": " is drawn as " · "
-		lines = append(lines, row(w, 0, noteSegs(a.Note, w)))
+// profileTip are a tip's lines of profile p, w cells wide or as wide as they
+// need: its name, with the word of why its limits are not current, and its
+// plan, then a line per window as the profile menu draws them. Limits set the
+// lines apart from what the tip says over them.
+func profileTip(p profile, w int) []string {
+	head := []seg{sg(p.name, plain.Bold(true))}
+	if word, _, _ := strings.Cut(p.account.Note, ":"); word != "" {
+		head = append(head, sg(" · "+word, fg(pal.warn)))
 	}
 
-	labelW := labelsWidth(a)
-	for _, r := range windowRows(a, labelW, pickMeter) {
-		lines = append(lines, row(labelW+1+pickMeter+1+13, 0, r[0], r[1]...))
+	labelW := labelsWidth(p.account)
+	limits := windowRows(p.account, labelW, pickMeter)
+	w = max(w, segsWidth(head)+2+strWidth(p.account.Plan))
+
+	var lines []string
+
+	if len(limits) > 0 {
+		w = max(w, labelW+1+pickMeter+1+13)
+
+		lines = append(lines, "")
+	}
+
+	lines = append(lines, row(w, 0, head, sg(p.account.Plan, dim)))
+
+	for _, l := range limits {
+		share, reset := l[1][0], l[1][1]
+		lines = append(lines, row(w, 0, append(l[0], sg(" ", plain), share), reset)) // the share stays by its meter in a wide tip
 	}
 
 	return lines

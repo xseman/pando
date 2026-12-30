@@ -333,7 +333,8 @@ Model.mouse
 - **Tips:** what the pointer rests on for `tipDelay` (500 ms) says the rest of
   itself in a box (`Model.tip`): a button its name and key, a cut name the
   whole. It goes after `tipLinger` (3 s), because terminals send no event for a
-  mouse that left.
+  mouse that left. It is under the pointer, a session's over its row where it
+  fits (`Model.tipOver`).
 - **Boxes with buttons** come up like a tip and stay while the pointer is on
   them: over a terminal link (`linkbar.go`), and by a host's name in Sessions
   (`hostcard.go`): over it, else beside it, and under it only where neither has

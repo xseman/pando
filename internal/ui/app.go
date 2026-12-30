@@ -217,6 +217,7 @@ type Model struct {
 	sessTabs  map[string][]string // each workspace's sessions opened over the editor area, their tabs in its strip: roots, in the order opened
 	sessAfter map[string][]string // a session tab moved among the files: the files' ids before it then (sessPos)
 	tipDue    time.Time           // when the tipWakeMsg on its way comes, zero for none
+	tipOver   bool                // the tip goes over its row, not under: it would hide the rows the pointer goes on to
 	tipSeen   time.Time           // when a tip was last drawn: moving on, the next one shows at once
 	linkBar   *linkBar            // the buttons over a terminal link, nil for none
 	hostCard  *hostCard           // the card of the host under the pointer in Sessions, nil for none
@@ -3584,7 +3585,7 @@ func (m *Model) View() tea.View {
 		return v
 	}
 
-	m.tip = "" // the frame notes the button under the mouse again
+	m.tip, m.tipOver = "", false // the frame notes the button under the mouse again
 	m.fits.frame()
 	m.cuts.frame()
 	m.bars.frame()
@@ -3671,6 +3672,10 @@ func (m *Model) View() tea.View {
 		box, x, y := m.hoverBox(strings.Split(m.tip, "\n"))
 		if m.overTab != "" && y > m.mouseY && y+len(box) < m.panelH() {
 			y++ // clear of the line under the tabs, the outline's bottom
+		}
+
+		if over := m.mouseY - len(box); m.tipOver && over >= 0 {
+			y = over
 		}
 
 		m.overlayBox(lines, box, x, y)

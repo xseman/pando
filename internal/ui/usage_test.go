@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -493,41 +494,101 @@ func TestUsageTickTip(t *testing.T) {
 	}
 }
 
-// TestSessionTipRoom: the tip of a session's row has the limits of the profile
-// it runs in, not of the active one, with why they are not current.
-func TestSessionTipRoom(t *testing.T) {
+// TestSessionTip: the tip of a session's row says what it runs on, then the
+// limits of the profile it runs in, not of the active one, and why they are
+// not current. An agent typed into a shell says no profile: it can be in any.
+func TestSessionTip(t *testing.T) {
 	m := usageModel(t)
-	s := &m.sessions[0]
-	s.Conversation, s.Model, s.Effort = &proto.Conversation{Agent: "claude", ID: "c1"}, "claude-opus-5-6", "medium"
-
-	want := []string{
-		"claude · default · Max 5x",
-		"claude-opus-5-6 · medium effort",
-		"5h ━━━━──────  40%    2d 2h",
-		"7d ━┃━━━━━━━╾  96%    2d 2h",
-	}
-	if got := ansi.Strip(m.sessionTip(s, "")); got != strings.Join(want, "\n") {
-		t.Fatalf("the default's tip:\n%s", got)
+	claude := func(env []string) *proto.Conversation {
+		return &proto.Conversation{Agent: "claude", ID: "c1", Env: env}
 	}
 
-	s.Conversation.Env, m.profileOn = workEnv, nil
+	for name, c := range map[string]struct {
+		s     proto.Session
+		named string
+		want  []string
+	}{
+		"default": {
+			s: proto.Session{SessionSpec: proto.SessionSpec{Conversation: claude(nil)}, Model: "claude-opus-5-6", Effort: "medium"},
+			want: []string{
+				"claude-opus-5-6 · medium",
+				"",
+				"default              Max 5x",
+				"5h ━━━━──────  40%    2d 2h",
+				"7d ━┃━━━━━━━╾  96%    2d 2h",
+			},
+		},
+		"stale, under a cut name": {
+			s:     proto.Session{SessionSpec: proto.SessionSpec{Conversation: claude(workEnv)}, Model: "claude-opus-5-6", Effort: "medium"},
+			named: "a name the row has no room for",
+			want: []string{
+				"a name the row has no room for",
+				"claude-opus-5-6 · medium",
+				"",
+				"work · paused          Team 5x",
+				"7d ━━━───────  30%       2d 2h",
+			},
+		},
+		"codex": {
+			s: proto.Session{SessionSpec: proto.SessionSpec{Agent: "codex"}, Program: "codex", Model: "gpt-5.5", Effort: "high"},
+			want: []string{
+				"codex · gpt-5.5 · high",
+				"",
+				"default                 Free",
+				"30d ──────────   0%    2d 2h",
+			},
+		},
+		"codex in a shell": {
+			s:    proto.Session{SessionSpec: proto.SessionSpec{Agent: "shell"}, Program: "codex", Model: "gpt-5.5", Effort: "high"},
+			want: []string{"codex · gpt-5.5 · high"},
+		},
+		"no limits known": {
+			s:    proto.Session{SessionSpec: proto.SessionSpec{Conversation: claude([]string{"CLAUDE_CONFIG_DIR=/x/.claude-new"})}},
+			want: []string{"claude", "new"},
+		},
+		"shell": {
+			s:    proto.Session{SessionSpec: proto.SessionSpec{Agent: "bash"}, Program: "bash"},
+			want: []string{""},
+		},
+	} {
+		got := strings.Split(ansi.Strip(m.sessionTip(&c.s, c.named)), "\n")
+		for i := range got {
+			got[i] = strings.TrimRight(got[i], " ")
+		}
 
-	want = []string{
-		"a long name",
-		"claude · work · Team 5x",
-		"claude-opus-5-6 · medium effort",
-		"paused · its sign-in lapsed",
-		"7d ━━━───────  30%    2d 2h",
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s:\n%s\nwant:\n%s", name, strings.Join(got, "\n"), strings.Join(c.want, "\n"))
+		}
 	}
-	if got := ansi.Strip(m.sessionTip(s, "a long name")); got != strings.Join(want, "\n") {
-		t.Fatalf("the tip in work:\n%s", got)
+}
+
+// TestSessionTipOver: a session's tip leaves the rows under its own to the
+// pointer, unless there is no room over it.
+func TestSessionTipOver(t *testing.T) {
+	m := usageModel(t)
+	m.side = viewAgents
+
+	s := m.sessions[0]
+	s.Program, s.Conversation = "claude", &proto.Conversation{Agent: "claude", ID: "c1"}
+	m.sessions = nil
+
+	for i := range 12 {
+		s.ID, s.Name = fmt.Sprintf("s%d", i), fmt.Sprintf("tab%d", i)
+		m.sessions = append(m.sessions, s)
 	}
 
-	s.Conversation = nil
-	s.Model, s.Effort = "", ""
+	y := func(name string) int { return bodyY(t, m, name+" ") }
 
-	if got := m.sessionTip(s, ""); got != "" {
-		t.Fatalf("a shell's tip: %q", got)
+	for name, over := range map[string]bool{"tab0": false, "tab9": true} {
+		at := y(name)
+		m.Update(tea.MouseMotionMsg{X: 8, Y: at})
+		elapse(m, tipDelay)
+
+		if tip := y("Max 5x"); (tip < at) != over {
+			t.Errorf("%s on row %d has its tip on row %d:\n%s", name, at, tip, checkWidths(t, m))
+		}
+
+		m.Update(tea.MouseMotionMsg{X: m.w - 5, Y: 10})
 	}
 }
 
