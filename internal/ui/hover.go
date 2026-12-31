@@ -304,11 +304,11 @@ func (p *preview) sigBox(m *Model) (box []string, x, y int, ok bool) {
 	}
 
 	w := max(min(100, m.mainW()-4), 10)
-	rs := []rune(s.Label)
+	rs := []rune(visible(s.Label))
 	hi := plain.Foreground(pal.highlightFg).Bold(true)
 	lines := []string{truncate(plain.Render(string(rs[:s.From]))+hi.Render(string(rs[s.From:s.To]))+plain.Render(string(rs[s.To:])), w, "…")}
 
-	if doc, _, _ := strings.Cut(strings.TrimSpace(s.Doc), "\n"); doc != "" {
+	if doc, _, _ := strings.Cut(strings.TrimSpace(visible(s.Doc)), "\n"); doc != "" {
 		lines = append(lines, dim.Render(truncate(doc, w, "…")))
 	}
 

@@ -223,12 +223,24 @@ func (k *kittyOut) draw(msg *screenMsg) tea.Cmd {
 	return tea.Raw(k.write(commands + k.noteSizes(commands)))
 }
 
-// kittyOnly reports commands as a daemon makes them, whole kitty commands and
-// nothing else. A session's come from its host, and go to the terminal as they are.
+// kittyOnly reports commands as a daemon makes them, whole kitty commands with
+// the image in them and nothing else. A session's come from its host, and go to
+// the terminal as they are: one with a t= has it open a file here.
 func kittyOnly(commands string) bool {
 	for command := range strings.SplitAfterSeq(commands, "\x1b\\") {
-		if command != "" && (!strings.HasPrefix(command, "\x1b_G") || command[asciiEnd(command, len("\x1b_G")):] != "\x1b\\") {
+		if command == "" {
+			continue
+		}
+
+		if !strings.HasPrefix(command, "\x1b_G") || command[asciiEnd(command, len("\x1b_G")):] != "\x1b\\" {
 			return false
+		}
+
+		keys, _, _ := strings.Cut(command[len("\x1b_G"):], ";")
+		for key := range strings.SplitSeq(keys, ",") {
+			if k, v, _ := strings.Cut(key, "="); strings.TrimSpace(k) == "t" && v != "d" {
+				return false
+			}
 		}
 	}
 

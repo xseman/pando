@@ -388,9 +388,9 @@ func (p *preview) refresh(from, oldTo, newTo int) {
 }
 
 // shownRunes is a buffer's line as the view shows it: itself unless it has
-// tabs.
+// tabs or an ESC.
 func shownRunes(l []rune) []rune {
-	if !slices.Contains(l, '\t') && !slices.Contains(l, '\r') {
+	if !slices.ContainsFunc(l, func(r rune) bool { return r == '\t' || r == '\r' || r == '\x1b' }) {
 		return l
 	}
 

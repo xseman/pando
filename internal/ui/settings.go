@@ -435,7 +435,7 @@ func (sp *settingsPage) field(w int) string {
 	icon := sg(" "+icFind.s()+" ", fg(pal.descFg))
 
 	if sp.q.Focused() {
-		return row(w, pal.inputBg, []seg{icon, sgOwn(findInput(&sp.q, w-settingsFindText-1), plain)})
+		return row(w, pal.inputBg, []seg{icon, sgDrawn(findInput(&sp.q, w-settingsFindText-1))})
 	}
 
 	if v := sp.q.Value(); v != "" {

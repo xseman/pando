@@ -697,7 +697,16 @@ func tabSize(n int) int {
 // maxTab is the widest tab.
 const maxTab = 16
 
-func expandTabs(s string) string { return strings.ReplaceAll(s, "\t", strings.Repeat(" ", tabW)) }
+// expandTabs is a file's text as pando shows it: visible, and tabW blanks for a
+// tab.
+func expandTabs(s string) string {
+	return strings.ReplaceAll(visible(s), "\t", strings.Repeat(" ", tabW))
+}
+
+// visible is text of others' to show with an ␛ for each ESC in it, as VS Code
+// draws one: an escape would read as pando's own, a link or a color that hides
+// what follows. The columns stay, a rune for a rune.
+func visible(s string) string { return strings.ReplaceAll(s, "\x1b", "␛") }
 
 // docCol is the file's rune column for a column shown in the preview.
 func docCol(raw string, display int) int { return bufCol([]rune(raw), display) }

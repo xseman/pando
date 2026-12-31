@@ -37,6 +37,7 @@ type seg struct {
 	s     string
 	st    style
 	ownBg bool // keep the segment's background under a row highlight (badges)
+	drawn bool // s carries pando's own styles: its escapes stay
 }
 
 // segsKey names pieces that are made once and never changed, for what is drawn
@@ -57,12 +58,28 @@ func keyOfSegs(segs []seg) segsKey {
 func sg(s string, st style) seg    { return seg{s: s, st: st} }
 func sgOwn(s string, st style) seg { return seg{s: s, st: st, ownBg: true} }
 
+// sgDrawn is text pando styled already, an input's or a hover's.
+func sgDrawn(s string) seg { return seg{s: s, ownBg: true, drawn: true} }
+
+// text is what the segment draws.
+func (x seg) text() string { return ifElse(x.drawn, x.s, noEscapes(x.s)) }
+
+// noEscapes is s without its escapes: in a row, the ones in a name, a title or
+// a program's message would read as pando's own. They took no cell.
+func noEscapes(s string) string {
+	if strings.IndexByte(s, ansi.ESC) < 0 {
+		return s
+	}
+
+	return strings.ReplaceAll(ansi.Strip(s), "\x1b", "") // one that a match's color cut in two has no end
+}
+
 // row paints left segments and right-aligned segments into exactly w cells.
 // A non-nil bg is applied to every segment so inner styles don't break it.
 func row(w int, bg ink, left []seg, right ...seg) string {
 	rw := 0
 	for _, r := range right {
-		rw += strWidth(r.s)
+		rw += strWidth(r.text())
 	}
 
 	if rw > w {
@@ -72,6 +89,7 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 	b := make([]byte, 0, 1024) // on the stack, the row is then made once
 
 	paint := func(x seg) {
+		x.s = x.text()
 		if bg != 0 && !x.ownBg {
 			x.st = x.st.Background(bg)
 		}
@@ -91,6 +109,8 @@ func row(w int, bg ink, left []seg, right ...seg) string {
 		if rem <= 0 {
 			break
 		}
+
+		x.s = x.text()
 
 		// A segment that fills the row while more text follows ends in … too:
 		// the cut shows, whichever segment it falls on.
@@ -525,10 +545,11 @@ func noControls(row string) string {
 	return b.String()
 }
 
-// foreignLink reports an OSC, as a link is, with letters plainEsc knows none
-// of and no control character in it.
+// foreignLink reports a whole OSC, as a link is, with letters plainEsc knows
+// none of and no control character in it.
 func foreignLink(seq string) bool {
 	body, ok := strings.CutPrefix(seq, "\x1b]")
+	ok = ok && (strings.HasSuffix(body, "\a") || strings.HasSuffix(body, "\x1b\\"))
 
 	return ok && utf8.ValidString(body) && !strings.ContainsFunc(strings.TrimRight(body, "\a\x1b\\"), unicode.IsControl)
 }
@@ -642,7 +663,7 @@ func field(in *textBox, w int, lead string, dark bool, right ...seg) string {
 	in.SetWidth(tw)
 	text := truncate(realCaret(in.View()), tw, "")
 
-	left := []seg{sg(blank(1)+lead+blank(fieldText(lead)-2-len([]rune(lead))), dim), sgOwn(underBg(text, pal.inputBg), plain)} // the input leaves its caret cell, and the cells after its resets, bare
+	left := []seg{sg(blank(1)+lead+blank(fieldText(lead)-2-len([]rune(lead))), dim), sgDrawn(underBg(text, pal.inputBg))} // the input leaves its caret cell, and the cells after its resets, bare
 
 	return " " + row(w-2, pal.inputBg, left, append(slices.Clone(right), sg(" ", plain))...) + " "
 }
@@ -660,7 +681,7 @@ func (m *Model) hoverBox(lines []string) (box []string, x, y int) {
 	box = append(box, f.titled(m, iw+2, "", seg{}))
 
 	for _, l := range lines {
-		box = append(box, side+row(iw, 0, []seg{sg(" "+l, plain)})+side)
+		box = append(box, side+row(iw, 0, []seg{sgDrawn(" " + l)})+side)
 	}
 
 	box = append(box, f.bottom(iw+2))
@@ -2036,7 +2057,7 @@ func newMenu(title string, x, y int, items ...item) *modal {
 // items[0] the primary one, cancelItem last when there is one. Its items
 // carry no detail: refilter would add rows and shift what buttons returns.
 func newDialog(msg string, items ...item) *modal {
-	md := newMenu(msg, -1, 0, items...)
+	md := newMenu(visible(msg), -1, 0, items...)
 	md.dialog, md.hover = true, -1
 
 	return md
@@ -2107,7 +2128,7 @@ func (md *modal) dialogBody(iw int) *dialogText {
 	for _, it := range md.items {
 		var h []string
 		if it.hint != "" {
-			h = wrap(it.hint)
+			h = wrap(visible(it.hint))
 		}
 
 		d.hints = append(d.hints, h)
@@ -3180,7 +3201,7 @@ func (md *modal) listRow(it *item, k *boxRowKey) string {
 			return row(k.w, 0, []seg{sg(" "+it.label, dim)}, sg(it.hint+" ", dim))
 		}
 
-		return fit(" "+dim.Render(it.label), k.w)
+		return fit(" "+dim.Render(visible(it.label)), k.w)
 
 	case styledKind:
 		return fit(" "+it.label, k.w)
@@ -3201,7 +3222,7 @@ func (md *modal) itemRow(b []byte, it *item, k *boxRowKey) []byte {
 	lit := k.sel && k.runs
 	r := md.roleSides(lit, k.runs)
 
-	if strings.ContainsAny(it.label, "\t\n") || strings.ContainsAny(it.hint, "\t\n") || strings.ContainsAny(it.inline, "\t\n") { // a piece row draws through Render
+	if strings.ContainsAny(it.label, "\t\n\x1b") || strings.ContainsAny(it.hint, "\t\n\x1b") || strings.ContainsAny(it.inline, "\t\n\x1b") { // a piece row does not draw as it is
 		return append(b, md.itemRowSegs(it, k.sel, k.w)...)
 	}
 
