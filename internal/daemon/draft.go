@@ -17,7 +17,7 @@ import (
 //
 //	<data>/drafts/<hash of the workspace>/<hash of the draft key>.json
 //
-// The key is the file's path, or "untitled:Untitled-1"; the file holds the
+// The key is the file's path, or "untitled:Untitled-1#<id>"; the file holds the
 // whole proto.Draft, so listing a workspace is a ReadDir and needs no index.
 
 // hash16 names a directory or a file after what it holds, whatever characters

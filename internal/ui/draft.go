@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,12 +32,23 @@ type (
 	quitMsg struct{} // what the daemon keeps is sent
 )
 
-// untitledName is the lowest Untitled-N no editor is using.
+// untitledName is the lowest Untitled-N no tab shows, and after a # an id of
+// its own: another TUI on the workspace has an Untitled-1 too, and the drafts
+// of both are named by it. It is in the name for a daemon older than this TUI,
+// which would drop a field it does not know.
 func (m *Model) untitledName() string {
+	shown := map[string]bool{}
+
+	m.eachGroup(func() {
+		for _, e := range m.editors {
+			name, _ := e.label(m.ws)
+			shown[name] = true
+		}
+	})
+
 	for n := 1; ; n++ {
-		name := fmt.Sprintf("Untitled-%d", n)
-		if !slices.ContainsFunc(m.editors, func(e preview) bool { return e.name == name }) && m.holder((&preview{kind: pvFile, name: name}).id()) == nil {
-			return name // in no group
+		if name := fmt.Sprintf("Untitled-%d", n); !shown[name] {
+			return fmt.Sprintf("%s#%08x", name, rand.Uint32())
 		}
 	}
 }

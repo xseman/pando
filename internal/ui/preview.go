@@ -297,7 +297,8 @@ func (p *preview) label(ws string) (name, context string) {
 	switch p.kind {
 	case pvFile:
 		if p.untitled() {
-			return p.name, ""
+			name, _, _ = strings.Cut(p.name, "#") // untitledName
+			return name, ""
 		}
 
 		context = filepath.Dir(p.path)

@@ -343,7 +343,8 @@ than its header, so a closing brace stays in view (`foldRanges`).
 
 - **Untitled:** `ctrl+n` opens a `file` with no path. It is plain text until
   `ctrl+s` asks where to save it (`saveAsPrompt`). In a host's worktree the file
-  is saved on that host.
+  is saved on that host. Its name ends in an id the tab does not show, so the
+  drafts of two TUIs stay apart (`untitledName`).
 - **Drafts:** every dirty editor is one. `saveDrafts` sends it on the tick, on
   quit and before a workspace switch, `onDrafts` puts it back. It compares with
   what this TUI sent, so two TUIs do not rewrite each other. What the daemon has
