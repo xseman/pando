@@ -421,7 +421,7 @@ func (q *quickOpenState) fill(m *Model) {
 
 	case qoText:
 		md.items = q.textItems(m, 0)
-		if q.long() && (q.busy || len(q.text) > 0) {
+		if q.long() && (q.busy || len(q.text) > 0 || q.truncated) {
 			md.note = q.status()
 		}
 
@@ -511,7 +511,7 @@ func (q *quickOpenState) textItems(m *Model, n int) []item {
 	note := func(label, hint string) []item { return []item{{label: label, hint: hint, sep: true, always: true}} }
 
 	if n > 0 {
-		if !q.long() || !q.busy && len(q.text) == 0 && q.err == nil {
+		if !q.long() || !q.busy && len(q.text) == 0 && !q.truncated && q.err == nil {
 			return nil
 		}
 
@@ -542,7 +542,7 @@ func (q *quickOpenState) textItems(m *Model, n int) []item {
 		return note(q.err.Error(), "")
 	case len(q.text) == 0 && q.busy:
 		return note("searching…", "")
-	case len(q.text) == 0:
+	case len(q.text) == 0 && !q.truncated:
 		return note("no results for “"+q.query+"”", "alt+⏎ Search")
 	}
 
@@ -608,15 +608,13 @@ func (q *quickOpenState) openAt(path string, ln *searchLine) func(m *Model) tea.
 }
 
 // status counts the matches as the Search view does, "200+" where the
-// search stopped.
+// search left some out.
 func (q *quickOpenState) status() string {
 	switch {
 	case q.busy:
 		return "searching…"
 	case q.err != nil:
 		return q.err.Error()
-	case q.truncated:
-		return fmt.Sprintf("%d+ in %s", quickTextLimit, plural(len(q.text), "file"))
 	}
 
 	n := 0
@@ -624,7 +622,7 @@ func (q *quickOpenState) status() string {
 		n += f.count
 	}
 
-	return fmt.Sprintf("%d in %s", n, plural(len(q.text), "file"))
+	return fmt.Sprintf("%d%s in %s", n, ifElse(q.truncated, "+", ""), plural(len(q.text), "file"))
 }
 
 // lines are a row for each line found, its path and number on the right;

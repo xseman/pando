@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -568,5 +569,29 @@ func TestHiddenFilesToInclude(t *testing.T) {
 
 	if q, in := m.sr.query.Value(), m.sr.include.Value(); q != "ab" || in != "x" {
 		t.Fatalf("query %q, files to include %q", q, in)
+	}
+}
+
+// TestSearchPastLongLine: a line too long to read is left out and what is
+// found after it still comes, or the engine waits for ever to write the rest.
+func TestSearchPastLongLine(t *testing.T) {
+	root := t.TempDir()
+	mustGit(t, root, "init", "-q")
+	mustWrite(t, filepath.Join(root, "a.js"), strings.Repeat("x", maxSearchOut)+"needle\nneedle\n")
+
+	for _, engine := range []string{"rg", "git", "grep"} {
+		if _, err := exec.LookPath(engine); err != nil {
+			continue
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		files, truncated, err := runSearch(ctx, root, searchOpts{query: "needle"}, engine, nil)
+		ended := ctx.Err() == nil
+
+		cancel()
+
+		if !ended || err != nil || !truncated || len(files) != 1 || len(files[0].lines) != 1 || files[0].lines[0].line != 2 {
+			t.Errorf("%s: ended %v (%v), truncated %v, %d files; want line 2 alone and that something is left out", engine, ended, err, truncated, len(files))
+		}
 	}
 }

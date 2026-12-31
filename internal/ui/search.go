@@ -27,6 +27,10 @@ import (
 // maxSearchMatches caps one search, like VS Code's search.maxResults.
 const maxSearchMatches = 2000
 
+// maxSearchOut is the longest line of an engine's output that is read. A
+// minified file is one line, and ripgrep's JSON tells of every match in it.
+const maxSearchOut = 4 << 20
+
 type searchOpts struct {
 	query, include, exclude string
 	caseSens, word, regex   bool
@@ -466,9 +470,10 @@ func matcher(o searchOpts) *regexp.Regexp {
 }
 
 // runSearch finds o.query under root and returns matches by file, sorted by
-// path; truncated reports that maxSearchMatches stopped it. partial, when
-// not nil, gets the matches so far, sorted the same, at once and then at
-// most every searchBatch while the engine runs.
+// path; truncated reports that maxSearchMatches stopped it or that a line was
+// too long to read (maxSearchOut). partial, when not nil, gets the matches so
+// far, sorted the same, at once and then at most every searchBatch while the
+// engine runs.
 func runSearch(ctx context.Context, root string, o searchOpts, engine string, partial func([]searchFile)) ([]searchFile, bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -571,7 +576,17 @@ func runSearch(ctx context.Context, root string, o searchOpts, engine string, pa
 	}
 
 	sc := bufio.NewScanner(out)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	sc.Buffer(make([]byte, 64*1024), maxSearchOut)
+	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		n, line, err := bufio.ScanLines(data, atEOF)
+		if n == 0 && len(data) == maxSearchOut { // left out: the rest of it, read as a line, is no match
+			truncated = true
+
+			return len(data), nil, nil
+		}
+
+		return n, line, err
+	})
 
 	for sc.Scan() {
 		p, ln, ok := parseSearchLine(engine, sc.Bytes(), re)
@@ -605,11 +620,17 @@ func runSearch(ctx context.Context, root string, o searchOpts, engine string, pa
 		}
 	}
 
+	if sc.Err() != nil { // the engine would wait for ever to write to nobody
+		truncated = true
+
+		cancel()
+	}
+
 	err = cmd.Wait()
 
 	var exit *exec.ExitError
 	switch {
-	case truncated || ctx.Err() != nil:
+	case ctx.Err() != nil:
 		err = nil
 	case errors.As(err, &exit) && exit.ExitCode() == 1: // no matches
 		err = nil
@@ -1056,7 +1077,7 @@ func (s *searchView) summary(m *Model, w, hover int) string {
 	case s.busy && n == 0:
 		text = "Searching…"
 	case s.query.Value() == "":
-	case n == 0:
+	case n == 0 && !s.truncated:
 		text = "No results"
 	default:
 		text = plural(n, "result") + " in " + plural(len(s.files), "file")
