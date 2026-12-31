@@ -1,10 +1,14 @@
 package proto
 
 import (
+	"os"
 	"syscall"
 
 	"golang.org/x/sys/windows"
 )
+
+// owned is true: the temp directory on Windows is the user's own.
+func owned(os.FileInfo) bool { return true }
 
 // daemonAttrs detach `pando serve` from the console that started it, tried in
 // order: a hidden console of its own, which closing that one does not end,

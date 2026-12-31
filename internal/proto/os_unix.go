@@ -3,9 +3,17 @@
 package proto
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
+
+// owned reports whether what st describes belongs to this user.
+func owned(st os.FileInfo) bool {
+	sys, ok := st.Sys().(*syscall.Stat_t)
+
+	return ok && int(sys.Uid) == os.Getuid()
+}
 
 // daemonAttrs detach `pando serve` from the terminal that started it: a
 // session of its own, which that terminal's hangup does not reach.
