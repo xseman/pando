@@ -104,6 +104,8 @@ func TestOpenAgentsViewByTitle(t *testing.T) {
 	}
 
 	t.Cleanup(func() { _ = view.Process.Kill(); _ = view.Wait() })
+	// Start may return before the exec: until then it reads as this process, then as none.
+	waitFor(t, "the view to run", func() bool { return slices.Contains(cmdline(view.Process.Pid), "agents") })
 
 	a, b, c := sleeper(t), sleeper(t), sleeper(t)
 	fakeClaudeProc(t, claudeProcess{PID: a, SessionID: "conv-a", Kind: "bg", JobID: "job-a", Name: "#12 fix login"})
