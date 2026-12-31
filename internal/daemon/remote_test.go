@@ -36,10 +36,7 @@ func (l localLink) open(ctx context.Context, _, sock string) (proto.Ping, <-chan
 		return proto.Ping{}, nil, nil, err
 	}
 
-	var (
-		mu    sync.Mutex
-		conns []net.Conn
-	)
+	var conns []net.Conn
 
 	done := make(chan struct{})
 
@@ -58,10 +55,7 @@ func (l localLink) open(ctx context.Context, _, sock string) (proto.Ping, <-chan
 				continue
 			}
 
-			mu.Lock()
-
 			conns = append(conns, c, r)
-			mu.Unlock()
 
 			go func() {
 				carry(r, c, l.trip/2)
@@ -80,12 +74,11 @@ func (l localLink) open(ctx context.Context, _, sock string) (proto.Ping, <-chan
 		once.Do(func() {
 			_ = ln.Close()
 
-			mu.Lock()
+			<-done // conns has the one it was just taking too
+
 			for _, c := range conns {
 				_ = c.Close()
 			}
-			mu.Unlock()
-			<-done
 		})
 	}
 
@@ -140,7 +133,14 @@ func (localLink) listen(ctx context.Context, sock string) (net.Listener, error) 
 	_ = os.MkdirAll(filepath.Dir(sock), 0o700)
 	_ = os.Remove(sock)
 
-	return net.Listen("unix", sock)
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+
+	ln.SetUnlinkOnClose(false) // by then the socket there may be the next link's
+
+	return ln, nil
 }
 
 func (localLink) shell(_, script string, args ...string) *exec.Cmd {
