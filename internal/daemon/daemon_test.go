@@ -1032,6 +1032,21 @@ func TestResumeAgentWithoutShell(t *testing.T) {
 	}
 }
 
+// TestResumeQuotesPreset: a conversation with nothing said yet starts afresh
+// as its [agents] preset, whose arguments the resume line keeps whole, as the
+// new session it was got them.
+func TestResumeQuotesPreset(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+
+	d := &Daemon{}
+	d.state.Agents = map[string][]string{"claude": {"claude", "--append-system-prompt", "be brief; no emoji"}}
+
+	argv, _, _, _ := d.resume(proto.SessionSpec{Conversation: &proto.Conversation{Agent: "claude", ID: "c1"}}, map[string]string{})
+	if want := []string{"claude", "--append-system-prompt", "'be brief; no emoji'"}; !slices.Equal(argv, want) {
+		t.Fatalf("resume line %q, want %q", argv, want)
+	}
+}
+
 // TestResumeAgentNotInstalled is an agent gone from PATH when the daemon
 // restarts: its session stays asleep with what brings it back, rather than
 // exit at once and forget it, and wakes once the agent is installed again.

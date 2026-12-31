@@ -436,8 +436,13 @@ func (d *Daemon) resume(spec proto.SessionSpec, by map[string]string) (argv []st
 		argv = withEnv(c.Env, d.byID(c.Agent, c.ID))
 	}
 
-	if !src.saved(*c) {
-		argv, cut = withEnv(c.Env, d.state.Agents[c.Agent]), "" // nothing said yet: start it afresh, in its config
+	if !src.saved(*c) { // nothing said yet: start it afresh, in its config
+		var preset []string // its arguments as words of a shell line, as [resume] is written
+		for _, arg := range d.state.Agents[c.Agent] {
+			preset = append(preset, shellWord(arg))
+		}
+
+		argv, cut = withEnv(c.Env, preset), ""
 	} else {
 		by[key] = cmp.Or(spec.Name, spec.ID)
 	}
