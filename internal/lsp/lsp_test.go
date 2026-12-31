@@ -278,6 +278,18 @@ func TestClient(t *testing.T) {
 	}
 }
 
+// TestMessageLength stops at a length no message has: a header is not worth
+// the memory it names.
+func TestMessageLength(t *testing.T) {
+	for _, n := range []string{"-1", "67108865", "4611686018427387904", "99999999999999999999"} {
+		c := newClient(deaf{io.Discard}, strings.NewReader("Content-Length: "+n+"\r\n\r\n"), strings.NewReader(""), nil)
+
+		if _, err := c.call("initialize", nil); err == nil || !strings.Contains(err.Error(), "announced a message") {
+			t.Errorf("%s: %v", n, err)
+		}
+	}
+}
+
 // parseHover reads every shape a Hover's contents come in.
 func TestParseHover(t *testing.T) {
 	for raw, want := range map[string]string{
