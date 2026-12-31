@@ -3,6 +3,7 @@ package lsp
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -64,6 +66,26 @@ func mustWrite(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
+}
+
+// deaf takes what a client writes and answers nothing.
+type deaf struct{ io.Writer }
+
+func (deaf) Close() error { return nil }
+
+// applyKnown applies a workspace edit asked for while the server had open's
+// texts, and the files of closed as they are on disk.
+func applyKnown(edit string, open map[string]string, closed ...string) error {
+	c := newClient(deaf{io.Discard}, strings.NewReader(""), strings.NewReader(""), nil)
+	for path, text := range open {
+		_ = c.Sync(path, text) // nothing fails to be written
+	}
+
+	for _, path := range closed {
+		_ = c.tell(path) // one missing is what its test is about
+	}
+
+	return c.applyWorkspaceEdit(json.RawMessage(edit), c.texts())
 }
 
 func TestClient(t *testing.T) {
@@ -353,7 +375,6 @@ func TestSpliceInsertsInOrder(t *testing.T) {
 func TestStaleWorkspaceEdit(t *testing.T) {
 	dir := t.TempDir()
 	path, other := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
-	c := &Client{docs: map[string]*doc{path: {text: "package a\n\nvar old = 1"}}}
 	edit := fmt.Sprintf(`{"documentChanges":[
 		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"// b\n"}]},
 		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":7}},"newText":"fresh"}]}]}`,
@@ -362,7 +383,7 @@ func TestStaleWorkspaceEdit(t *testing.T) {
 		mustWrite(t, path, src)
 		mustWrite(t, other, "package a\n")
 
-		err = c.applyWorkspaceEdit(json.RawMessage(edit))
+		err = applyKnown(edit, map[string]string{path: "package a\n\nvar old = 1"}, other)
 		a, _ := os.ReadFile(path)
 		b, _ := os.ReadFile(other)
 
@@ -384,12 +405,11 @@ func TestStaleWorkspaceEdit(t *testing.T) {
 func TestStaleFileOperation(t *testing.T) {
 	dir := t.TempDir()
 	path, other := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
-	c := &Client{docs: map[string]*doc{path: {text: "package a\n"}}}
 	apply := func(src, op string) (got string, err error) {
 		mustWrite(t, path, src)
 		mustWrite(t, other, "package b\n")
 
-		err = c.applyWorkspaceEdit(json.RawMessage(`{"documentChanges":[` + op + `]}`))
+		err = applyKnown(`{"documentChanges":[`+op+`]}`, map[string]string{path: "package a\n"}, other)
 		a, _ := os.ReadFile(path)
 		b, _ := os.ReadFile(other)
 
@@ -429,6 +449,324 @@ func TestStaleFileOperation(t *testing.T) {
 	}
 }
 
+// lateServer is a server that renames Old in the files it knows, by a rename,
+// an action with its edit or one with a command, and hears of a change to one
+// only when it is opened. The command twice sends a second edit once the first
+// is in; at once is done before its edit is.
+func lateServer(t *testing.T, known map[string]string) *Client {
+	t.Helper()
+
+	cr, sw := io.Pipe() // server → client
+	sr, cw := io.Pipe() // client → server
+
+	edit := func(name any) map[string]any {
+		changes := map[string]any{}
+
+		for u, text := range known {
+			for i, l := range strings.Split(text, "\n") {
+				if col := strings.Index(l, "Old"); col >= 0 {
+					changes[u] = []any{map[string]any{
+						"range":   map[string]any{"start": map[string]any{"line": i, "character": col}, "end": map[string]any{"line": i, "character": col + 3}},
+						"newText": name,
+					}}
+				}
+			}
+		}
+
+		return map[string]any{"changes": changes}
+	}
+
+	go func() {
+		var command any // the id of the command that waits for its edits
+
+		var next func() map[string]any // its second edit
+
+		apply := func(edit map[string]any) {
+			writeMsg(sw, map[string]any{"jsonrpc": "2.0", "id": "edit", "method": "workspace/applyEdit", "params": map[string]any{"edit": edit}})
+		}
+
+		r := bufio.NewReader(sr)
+		for msg := readMsg(t, r); msg != nil; msg = readMsg(t, r) {
+			params, _ := msg["params"].(map[string]any)
+			doc, _ := params["textDocument"].(map[string]any)
+			u, _ := doc["uri"].(string)
+			reply := func(id, result any) { writeMsg(sw, map[string]any{"jsonrpc": "2.0", "id": id, "result": result}) }
+
+			switch msg["method"] {
+			case "textDocument/didOpen":
+				known[u], _ = doc["text"].(string)
+
+			case "textDocument/didChange":
+				change, _ := params["contentChanges"].([]any)[0].(map[string]any)
+				known[u], _ = change["text"].(string)
+
+			case "textDocument/rename":
+				reply(msg["id"], edit(params["newName"]))
+
+			case "textDocument/codeAction":
+				reply(msg["id"], []any{
+					map[string]any{"title": "edit", "edit": edit("Edited")},
+					map[string]any{"title": "command", "command": "once"},
+					map[string]any{"title": "command", "command": "at once"},
+					map[string]any{"title": "command", "command": "twice"},
+				})
+
+			case "workspace/executeCommand":
+				command, next = msg["id"], nil
+
+				switch params["command"] {
+				case "once":
+					apply(edit("Commanded"))
+				case "at once":
+					apply(edit("Commanded"))
+					reply(command, nil)
+
+				case "twice":
+					apply(edit("Older"))
+
+					next = func() map[string]any { return edit("New") }
+				}
+
+			case nil: // the edit applied, or not: the command goes on either way
+				if next == nil {
+					reply(command, nil)
+					continue
+				}
+
+				apply(next())
+
+				next = nil
+			}
+		}
+	}()
+
+	return newClient(cw, cr, strings.NewReader(""), nil)
+}
+
+// TestRenameOverUnseenChange renames across a file no editor has open, which
+// an agent changed after the server read it, and then once more.
+func TestRenameOverUnseenChange(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
+	mustWrite(t, a, "func Old() {}\n")
+	c := lateServer(t, map[string]string{uri(b): "var B = Old()\n"})
+	writeLater(t, b, "// an agent's line\nvar B = Old()\n")
+
+	for _, name := range []string{"Older", "New"} { // Older has Old in it: the server must know its own edit
+		if err := c.Rename(a, 0, 5, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got, _ := os.ReadFile(b); string(got) != "// an agent's line\nvar B = Newer()\n" {
+		t.Fatalf("b.go reads %q", got)
+	}
+
+	if open := c.Synced(); !slices.Equal(open, []string{a}) {
+		t.Fatalf("left open on the server: %q", open)
+	}
+}
+
+// TestRenameOfMovedSource: an agent's line went in above the name while the
+// server looked it up. Asked again it would rename what is on that line now.
+func TestRenameOfMovedSource(t *testing.T) {
+	const src = "func Old() {}\n"
+
+	path := filepath.Join(t.TempDir(), "a.go")
+	mustWrite(t, path, src)
+
+	cr, sw := io.Pipe() // server → client
+	sr, cw := io.Pipe() // client → server
+	c := newClient(cw, cr, strings.NewReader(""), nil)
+
+	var asked atomic.Int32
+
+	go func() {
+		r := bufio.NewReader(sr)
+		for msg := readMsg(t, r); msg != nil; msg = readMsg(t, r) {
+			if msg["method"] != "textDocument/rename" {
+				continue
+			}
+
+			if asked.Add(1) == 1 {
+				go func() { _ = c.Sync(path, "// an agent's line\n"+src) }() // nothing fails to be written
+
+				readMsg(t, r)
+			}
+
+			writeMsg(sw, map[string]any{"jsonrpc": "2.0", "id": msg["id"], "result": map[string]any{"changes": map[string]any{uri(path): []any{}}}})
+		}
+	}()
+
+	mustWrite(t, path, "// an agent's line\n"+src)
+
+	if err := c.Sync(path, src); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Rename(path, 0, 5, "New"); !errors.Is(err, errStale) || asked.Load() != 1 {
+		t.Fatalf("asked %d times: %v", asked.Load(), err)
+	}
+}
+
+// TestActionOverUnseenChange runs actions offered before an agent changed a
+// file, one the server read by itself or was shown before: neither the edit of
+// one nor what a command sends is written, also when the server has heard of
+// the change meanwhile. Offered anew, both are, before Run ends: pyright answers
+// a command before it hears of its edit.
+func TestActionOverUnseenChange(t *testing.T) {
+	const src, agent = "var B = Old()\n", "// an agent's line\nvar B = Old()\n"
+
+	for i, name := range []string{"Edited", "Commanded", "Commanded"} {
+		for _, visited := range []bool{false, true} {
+			dir := t.TempDir()
+			a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
+			mustWrite(t, a, "func A() {}\n")
+			mustWrite(t, b, src)
+			c := lateServer(t, map[string]string{uri(b): src})
+
+			if visited {
+				_ = c.tell(b) // nothing fails to be written
+			}
+
+			act := offered(t, c, a)[i]
+			writeLater(t, b, agent)
+
+			for _, how := range []string{"unseen", "seen since"} {
+				if err := c.Run(act); !errors.Is(err, errStale) {
+					t.Errorf("%d, visited %v, %s: %v", i, visited, how, err)
+				}
+			}
+
+			if got, _ := os.ReadFile(b); string(got) != agent {
+				t.Fatalf("%d, visited %v: a stale edit made b.go %q", i, visited, got)
+			}
+
+			if err := c.Run(offered(t, c, a)[i]); err != nil {
+				t.Fatal(err)
+			}
+
+			if got, _ := os.ReadFile(b); string(got) != strings.Replace(agent, "Old", name, 1) {
+				t.Fatalf("%d, visited %v: b.go reads %q", i, visited, got)
+			}
+		}
+	}
+}
+
+// offered are the actions of a lateServer: edit, once, at once and twice.
+func offered(t *testing.T, c *Client, path string) []Action {
+	t.Helper()
+
+	acts, err := c.Actions(path, 0, 0, 0, 0)
+	if err != nil || len(acts) != 4 {
+		t.Fatalf("offered %+v, %v", acts, err)
+	}
+
+	return acts
+}
+
+// writeLater is mustWrite by an agent, an hour from now: a disk's clock is
+// coarser than the client's.
+func writeLater(t *testing.T, path, content string) {
+	t.Helper()
+	mustWrite(t, path, content)
+
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestTellTwiceInAMoment gives the server the text of an open file also when a
+// second write came so soon that the disk's clock did not move.
+func TestTellTwiceInAMoment(t *testing.T) {
+	c := newClient(deaf{io.Discard}, strings.NewReader(""), strings.NewReader(""), nil)
+	path, at := filepath.Join(t.TempDir(), "a.go"), time.Now()
+
+	for _, text := range []string{"one", "two"} {
+		mustWrite(t, path, text)
+
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+
+		if text == "one" {
+			_ = c.SyncFile(path) // open in an editor; nothing fails to be written
+		}
+
+		_ = c.tell(path)
+
+		if d, open, _ := c.had(path); !open || d.text != text {
+			t.Errorf("the server has %q, open %v, want %q", d.text, open, text)
+		}
+	}
+}
+
+// TestActionOnClosedFile writes an edit that came with its offer into a file
+// that nobody changed: never open, and open for a moment in an editor.
+func TestActionOnClosedFile(t *testing.T) {
+	const src = "var B = Old()\n"
+
+	for _, visited := range []bool{false, true} {
+		dir := t.TempDir()
+		a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
+		mustWrite(t, a, "func A() {}\n")
+		mustWrite(t, b, src)
+		c := lateServer(t, map[string]string{uri(b): src})
+
+		if visited {
+			_ = c.Sync(b, src) // nothing fails to be written
+			c.Forget(b)
+		}
+
+		if err := c.Run(offered(t, c, a)[0]); err != nil {
+			t.Fatalf("visited %v: %v", visited, err)
+		}
+
+		if got, _ := os.ReadFile(b); string(got) != "var B = Edited()\n" {
+			t.Fatalf("visited %v: b.go reads %q", visited, got)
+		}
+	}
+}
+
+// TestEditOfFileServerMade: typescript-language-server makes the file that "Move
+// to a new file" writes to, and says nothing of it.
+func TestEditOfFileServerMade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.ts")
+	writeLater(t, path, "")
+
+	edit := fmt.Sprintf(`{"changes":{%q:[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"export {}\n"}]}}`, uri(path))
+	if err := applyKnown(edit, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(path); string(got) != "export {}\n" {
+		t.Fatalf("the new file reads %q", got)
+	}
+}
+
+// TestCommandWithTwoEdits writes the second edit of a command into the files
+// the first one wrote.
+func TestCommandWithTwoEdits(t *testing.T) {
+	const src = "var Old int\n"
+
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
+	mustWrite(t, a, src)
+	mustWrite(t, b, src)
+	c := lateServer(t, map[string]string{uri(b): src})
+
+	if err := c.Run(offered(t, c, a)[3]); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{a, b} {
+		if got, _ := os.ReadFile(path); string(got) != "var Newer int\n" {
+			t.Errorf("%s reads %q", filepath.Base(path), got)
+		}
+	}
+}
+
 func TestApplyWorkspaceEdit(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.go")
@@ -441,7 +779,7 @@ func TestApplyWorkspaceEdit(t *testing.T) {
 		{"range":{"start":{"line":3,"character":8},"end":{"line":3,"character":9}},"newText":"42"},
 		{"range":{"start":{"line":2,"character":5},"end":{"line":2,"character":7}},"newText":"Sum"}]}}`,
 		"file://"+path)
-	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(edit)); err != nil {
+	if err := applyKnown(edit, nil, path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -499,7 +837,7 @@ func TestApplyWorkspaceEditFiles(t *testing.T) {
 		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"package a\n\nfunc A() {}\n"}]},
 		{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":2,"character":0},"end":{"line":3,"character":0}},"newText":""}]}]}`,
 		"file://"+filepath.Join(dir, "b.go"), "file://"+filepath.Join(dir, "b.go"), "file://"+src)
-	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(edit)); err != nil {
+	if err := applyKnown(edit, nil, src); err != nil {
 		t.Fatal(err)
 	}
 
@@ -514,7 +852,7 @@ func TestApplyWorkspaceEditFiles(t *testing.T) {
 	// Rename and delete, the other two operations servers send.
 	ren := fmt.Sprintf(`{"documentChanges":[{"kind":"rename","oldUri":%q,"newUri":%q}]}`,
 		"file://"+filepath.Join(dir, "b.go"), "file://"+filepath.Join(dir, "c.go"))
-	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(ren)); err != nil {
+	if err := applyKnown(ren, nil, filepath.Join(dir, "b.go")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -523,7 +861,7 @@ func TestApplyWorkspaceEditFiles(t *testing.T) {
 	}
 
 	del := fmt.Sprintf(`{"documentChanges":[{"kind":"delete","uri":%q}]}`, "file://"+filepath.Join(dir, "c.go"))
-	if err := (&Client{}).applyWorkspaceEdit(json.RawMessage(del)); err != nil {
+	if err := applyKnown(del, nil, filepath.Join(dir, "c.go")); err != nil {
 		t.Fatal(err)
 	}
 

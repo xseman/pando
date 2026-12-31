@@ -433,8 +433,12 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
 
 - Both write to disk, so `saveForServer` saves the editor first. Git is the
   undo.
-- Nothing changes when any file reads other than the server has it
-  (`checkEdited`).
+- Nothing changes when any file reads other than the server had it when asked
+  (`checkEdited`). No server hears in time of a change to a file that is not
+  open, so one that moved since is shown to it (`tell`) and the rename asked for
+  again, unless that is the file it was asked in. An action is for the files as
+  they were when the menu opened: it has to be picked anew. What pando wrote is
+  shown to the server too, for the next rename.
 - Quick fixes need the server's own diagnostics sent along (`near`).
 
 ### References
