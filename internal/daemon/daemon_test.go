@@ -1429,6 +1429,29 @@ func TestOneRequest(t *testing.T) {
 	}
 }
 
+// TestScreenSizeCapped: a size no terminal has does not reach the emulator,
+// which would allocate its cells until the daemon runs out of memory.
+func TestScreenSizeCapped(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	var s proto.Session
+	call(t, "session.new", map[string]any{"workspace": t.TempDir(), "cmd": []string{"sh"}, "cols": 70000, "rows": 2}, &s)
+
+	var scr proto.Screen
+	call(t, "session.screen", proto.ScreenParams{ID: s.ID}, &scr)
+
+	if scr.Cols != maxCols {
+		t.Errorf("session.new took %d columns", scr.Cols)
+	}
+
+	call(t, "session.screen", proto.ScreenParams{ID: s.ID, Cols: 2, Rows: 70000}, &scr)
+
+	if len(scr.Lines) != maxRows {
+		t.Errorf("session.screen took %d rows", len(scr.Lines))
+	}
+}
+
 // TestScreenWaits: a screen asked for after the version its caller has comes
 // when the session draws, not before, and one of another size makes it draw. A
 // request behind it ends the wait, and so does hanging up.
