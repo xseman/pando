@@ -652,8 +652,10 @@ func (s *session) kittyDelete(keys map[string]string) {
 
 	for key, image := range s.gfx.images {
 		if what == "a" || (what == "i" && key == keys["i"]) {
-			s.gfx.seq++
-			image.seq, image.gone = s.gfx.seq, true
+			if !image.gone { // else the client's terminal freed it already
+				s.gfx.seq++
+				image.seq, image.gone = s.gfx.seq, true
+			}
 
 			if given != what {
 				image.data = ""
