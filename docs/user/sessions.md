@@ -18,7 +18,8 @@
 - A session that needs you has a tinted row that pulses until clicked
   (`session_highlight`), and can play a sound (`sounds`).
 - The flag on a session's row under the pointer flags it, a second click takes
-  the flag off.
+  the flag off. While the session works or waits, its state stays and the flag
+  shows beside it.
 - The session on screen has its whole row in a deep color of its state, grey when
   idle or asleep, with a bar at its left edge.
 - A claude session names its permission mode before its status (`edits`, `plan`,

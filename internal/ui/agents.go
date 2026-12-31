@@ -1706,6 +1706,7 @@ type agKey struct {
 	wordC               style
 	mode, profile, desc string
 	job                 bool
+	flagged, moves      bool // its flag shows at rest, as its state does not say it, clear of the profile button it has
 }
 
 // keyOf is the key of row r, but for its place on screen.
@@ -1774,6 +1775,8 @@ func (m *Model) sessKey(s *proto.Session, k *agKey) {
 	k.glyph, k.c = m.stateGlyph(*s)
 	k.dozes, k.on = dozing(s), m.sess == s.ID
 	k.word, k.unit, k.wordC = m.sessionWord(s)
+	k.flagged = s.Flagged && sessionState(*s) != "flag"
+	k.moves = k.flagged && m.canMove(s)
 
 	if tint, soft := sessionTint(*s); tint != 0 && m.st.Settings.SessHi != "off" {
 		k.needs, k.tint, k.lit = true, soft, !m.pulses(*s) || m.lit()
@@ -2011,7 +2014,8 @@ func (a *agents) subRow(m *Model, r *agRow, k *agKey) []seg {
 // row tinted and its state on a plate, whose bold comes and goes with the
 // pulse; one asleep steps back, dimmed. There the selection and the row under
 // the pointer keep their own color. Under the pointer the profile is a button
-// that moves the session to another, after one that flags it.
+// that moves the session to another, after one that flags it; the flag of a
+// session whose state hides it, at work or waiting, stays at rest.
 func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 	bg, nameSt := k.bg, k.base
 
@@ -2065,25 +2069,38 @@ func (a *agents) sessRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 		before = []seg{sg(label, restSt)}
 	}
 
-	if hovered && m.canMove(r.s) {
+	moveW := 0 // the cells of the profile button, which the flag stands before at rest too
+
+	if k.moves || hovered && m.canMove(r.s) {
 		move := moveButton(r.s.ID, k.profile)
 		if !fits(move.label()) {
 			move.text = ""
 		}
 
 		if label := move.label(); fits(label) {
-			before = []seg{a.buttonSeg(m, *r, move, k.w-col-strWidth(label), restSt)}
+			moveW = strWidth(label)
+			if hovered {
+				before = []seg{a.buttonSeg(m, *r, move, k.w-col-moveW, restSt)}
+			}
 		}
 	}
 
 	// Beside a profile the flag may take its cells from the name: the tip has
 	// that whole.
-	if hovered {
-		flag := flagButton(*r.s)
-		if label := flag.label(); fits(label) {
-			x := k.w - col - segsWidth(before) - strWidth(label)
-			before = slices.Insert(before, 0, a.buttonSeg(m, *r, flag, x, ifElse(r.s.Flagged, k.base, restSt)))
+	if flag := flagButton(*r.s); (hovered || k.flagged) && fits(flag.label()) {
+		label, flagSt := flag.label(), restSt
+		if r.s.Flagged && !k.on {
+			flagSt = fg(pal.attention)
 		}
+
+		pad := max(moveW-segsWidth(before), 0)
+		button := sg(label, flagSt)
+
+		if hovered {
+			button = a.buttonSeg(m, *r, flag, k.w-col-segsWidth(before)-pad-strWidth(label), flagSt)
+		}
+
+		before = slices.Insert(before, 0, button, sg(blank(pad), plain))
 	}
 
 	if len(before) > 0 {

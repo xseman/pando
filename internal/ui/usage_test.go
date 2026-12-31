@@ -593,7 +593,8 @@ func TestSessionTipOver(t *testing.T) {
 }
 
 // TestRowButtons: the row under the pointer has buttons, a session's flag and
-// the profile it runs in, and a project's pin. At rest there is none, a session asleep keeps its
+// the profile it runs in, and a project's pin. At rest there is none but the
+// flag of a flagged session whose state hides it, a session asleep keeps its
 // profile to itself, and nothing else on the row moves.
 func TestRowButtons(t *testing.T) {
 	m := usageModel(t)
@@ -656,6 +657,21 @@ func TestRowButtons(t *testing.T) {
 		t.Fatalf("a click flags the session: %q, tip %q", l, m.tip)
 	}
 
+	for _, status := range []string{"running", "blocked"} { // a state that hides the flag's own
+		m.session(id).Status = status
+
+		over(agSession, status[:1])
+		hover := line(agSession)
+
+		off()
+
+		if l := line(agSession); !strings.Contains(l, "◆") || column(l, "◆") != column(hover, "◆") {
+			t.Fatalf("%s, its flag shows at rest, where the button is: %q, then %q", status, l, hover)
+		}
+	}
+
+	m.session(id).Status = "idle"
+	x = over(agSession, "◆")
 	click(m, x, y(agSession), tea.MouseLeft)
 
 	if m.session(id).Flagged || !strings.Contains(line(agSession), "◇") {
