@@ -2599,8 +2599,8 @@ func TestScrollbackMemory(t *testing.T) {
 			s.drain(func() { _, _ = s.emu.WriteString(b.String()) })
 		}
 
-		if grew := heap() - before; grew > 8<<20 {
-			t.Errorf("alt %v: a full scrollback grew the heap %.1f MiB, want under 8", alt, float64(grew)/(1<<20))
+		if after := heap(); after > before+8<<20 { // it may be under before: earlier tests leave garbage too
+			t.Errorf("alt %v: a full scrollback grew the heap %.1f MiB, want under 8", alt, float64(after-before)/(1<<20))
 		}
 
 		runtime.KeepAlive(s)
