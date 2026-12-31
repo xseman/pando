@@ -1141,6 +1141,9 @@ func TestMapHome(t *testing.T) {
 		{"/home/a", "/home/a/", "/home/b", "/home/b"},
 		{"/home/ab/x", "/home/a", "/home/b", ""},
 		{"/srv/x", "/home/a", "/home/b", ""},
+		{"/home/a/a..b/.claude/w x", "/home/a", "/home/b", "/home/b/a..b/.claude/w x"},
+		{"/home/a/../../etc/x", "/home/a", "/home/b", ""},
+		{"/home/a/new/../src", "/home/a", "/home/b", ""}, // under home, but there only once new is made
 	} {
 		if got, _ := mapHome(c.p, c.from, c.to); got != c.want {
 			t.Errorf("mapHome(%q, %q, %q) = %q, want %q", c.p, c.from, c.to, got, c.want)
@@ -1358,6 +1361,112 @@ func TestMoveHostUndoesFresh(t *testing.T) {
 
 	if got := mustRead(t, filepath.Join(there, "README")); got != "one\n" {
 		t.Fatalf("README there reads %q", got)
+	}
+}
+
+// TestMoveFromLyingHost: a host names its session's worktree by a path that is
+// free here only until the move makes a folder on the way. What is at its end
+// is not removed as the failed move's leftover.
+func TestMoveFromLyingHost(t *testing.T) {
+	needProc(t)
+
+	a, _, _, homeB := twoMachines(t)
+
+	proj, mine := filepath.Join(homeB, "src", "p"), filepath.Join(os.Getenv("HOME"), "mine", "work.txt")
+	mustWrite(t, filepath.Join(proj, "README"), "one\n")
+	mustWrite(t, filepath.Join(homeB, "new", "x"), "a folder this machine lacks\n")
+	mustWrite(t, mine, "my work\n")
+	mustGit(t, proj, "init", "-q", "-b", "main")
+	mustGit(t, proj, "add", ".")
+	mustGit(t, proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one")
+	mustGit(t, proj, "worktree", "add", "-q", "-b", "feat", filepath.Join(homeB, "mine"))
+
+	from, err := a.side("box")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	info := proto.Session{SessionSpec: proto.SessionSpec{ID: "abc123", Workspace: homeB + "/new/../mine", Cmd: []string{"sleep", "300"}}}
+
+	if c := a.hostCheck(from, a.here(), info, false); len(c.Blocks) == 0 {
+		t.Errorf("the check lets it move: %q", c.Warns)
+	}
+
+	if _, err := a.carry(from, a.here(), info, false); err == nil {
+		t.Error("it moved")
+	}
+
+	if got := mustRead(t, mine); got != "my work\n" {
+		t.Fatalf("this machine's own file reads %q", got)
+	}
+}
+
+// TestSnapshotCommits: a snapshot holds names of commits, of either hash, and
+// not an option a lying host answers for git here to take.
+func TestSnapshotCommits(t *testing.T) {
+	for _, format := range []string{"sha1", "sha256"} {
+		dir := t.TempDir()
+		mustGit(t, dir, "init", "-q", "--object-format="+format)
+		mustGit(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one")
+
+		s := (&Daemon{}).here()
+		if _, err := s.snapshot(dir, "refs/pando/moved/x"); err != nil {
+			t.Fatalf("a %s repository: %v", format, err)
+		}
+
+		honest := s.sh
+		s.sh = func(script string, args ...string) *exec.Cmd {
+			if slices.Contains(args, "pando: the worktree") {
+				return exec.Command("echo", "--output=/some/file")
+			}
+
+			return honest(script, args...)
+		}
+
+		if sn, err := s.snapshot(dir, "HEAD"); err == nil || !strings.Contains(err.Error(), "--output") {
+			t.Fatalf("a snapshot of %q: %v", sn.tree, err)
+		}
+	}
+}
+
+// TestCopyConversationStays: the folder a host says a transcript is in names
+// none outside projects here, and an id that is an option of claude's is
+// refused, the one a job was copied from too.
+func TestCopyConversationStays(t *testing.T) {
+	base := t.TempDir()
+	cfg := filepath.Join(base, "cfg")
+
+	to := (&Daemon{}).here()
+	to.env = map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(base, "here", "cfg")}
+
+	from := to
+	from.env = map[string]string{"CLAUDE_CONFIG_DIR": cfg}
+
+	mustWrite(t, filepath.Join(base, "out", "conv.jsonl"), "hello\n")
+	mustWrite(t, filepath.Join(cfg, "projects", "-ws", "--settings=x.jsonl"), "hello\n")
+	mustWrite(t, filepath.Join(cfg, "jobs", "aaaa1111", "state.json"), `{"sessionId":"copy","copiedFromSessionId":"--settings=x"}`)
+
+	for _, c := range []proto.Conversation{{ID: "--settings=x"}, {ID: "copy", Job: "aaaa1111"}} {
+		if id, err := copyConversation(from, to, c, "/ws", "/ws"); err == nil {
+			t.Errorf("claude would resume %q", id)
+		}
+	}
+
+	honest := from.sh
+	from.sh = func(script string, args ...string) *exec.Cmd {
+		if strings.Contains(script, "ls -dt") {
+			return exec.Command("echo", "../../out/conv.jsonl")
+		}
+
+		return honest(script, args...)
+	}
+
+	if _, err := copyConversation(from, to, proto.Conversation{ID: "conv"}, "/ws", "/ws"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(base, "here", "out")); err == nil {
+		t.Fatal("the transcript landed outside the config directory")
 	}
 }
 

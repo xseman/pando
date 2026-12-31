@@ -170,10 +170,19 @@ func (s side) snapshot(dir, ref string) (snapshot, error) {
 		return sn, err
 	}
 
+	for _, rev := range []string{sn.head, sn.index, sn.tree} {
+		if !objectName.MatchString(rev) { // git here takes them as arguments: a host could answer with an option
+			return sn, fmt.Errorf("%s: git on %s answers %q, which is no commit", dir, cmp.Or(s.host, "this machine"), rev)
+		}
+	}
+
 	_, err = s.git(dir, "update-ref", ref, sn.tree)
 
 	return sn, err
 }
+
+// objectName is a full SHA-1 or SHA-256 name of a git object.
+var objectName = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // repo makes sure a repository is at root, making one when nothing is
 // there; made says it did.
@@ -385,11 +394,19 @@ func claudeProject(dir string) string { return nonWord.ReplaceAllString(dir, "-"
 
 var nonWord = regexp.MustCompile(`[^A-Za-z0-9]`)
 
+// conversationID is an id that is no option to the program that resumes it,
+// nor a path.
+var conversationID = regexp.MustCompile(`^\w[\w-]*$`)
+
 // copyConversation copies claude conversation c of the session in dir on
 // from to the session in to dir there, into to's default config: what the
 // session there resumes. id is the conversation it copied, "" when c has no
 // transcript yet: c, or the one c is a copy of with nothing said in it.
 func copyConversation(from, to side, c proto.Conversation, dir, toDir string) (id string, err error) {
+	if !conversationID.MatchString(c.ID) {
+		return "", fmt.Errorf("%q is no conversation id", c.ID)
+	}
+
 	fromCfg, toCfg := from.configDir(configMarks["claude"]), to.configDir(configMarks["claude"])
 
 	for _, kv := range c.Env { // its profile's
@@ -417,7 +434,7 @@ if [ -f "$3/$2.jsonl" ]; then echo "$3/$2.jsonl"; else ls -dt -- */"$2.jsonl" 2>
 		return copyConversation(from, to, c, dir, toDir)
 	}
 
-	project := path.Dir(at)
+	project := claudeProject(path.Dir(at)) // as it is, but for a path a host made up
 	if toDir != dir {
 		project = claudeProject(toDir)
 	}
@@ -680,7 +697,7 @@ func (d *Daemon) hostCheck(from, to side, info proto.Session, copied bool) proto
 	default:
 		placed = true
 
-		warn("%s is not on %s yet: pando makes it there and pushes the session's commits", path.Base(root), there)
+		warn("%s is not on %s yet: pando makes it there and pushes the session's commits", toRoot, there)
 	}
 
 	if placed && toDir != "" && !copied {
