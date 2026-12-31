@@ -440,8 +440,9 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
 ### References
 
 `peek.go`: they open inline under the cursor's line, the selected hit's source
-on the left, the hits by file on the right. They have the keyboard while open: ⏎
-goes there and closes them, `o` goes there and keeps them, `esc` closes.
+on the left (of a long file `maxPreviewLines` around the hit are colored,
+`peek.source`), the hits by file on the right. They have the keyboard while open:
+⏎ goes there and closes them, `o` goes there and keeps them, `esc` closes.
 
 ### Hover and parameter hints
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unsafe"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -747,5 +748,59 @@ func TestFindNarrow(t *testing.T) {
 	view := strings.Split(checkWidths(t, m), "\n")
 	if row := ansi.Cut(view[m.mainY()+1], m.mainX()+x0, m.mainX()+x0+bw); !ok || bw >= findCountW || !strings.HasPrefix(ansi.Strip(row), "│") {
 		t.Fatalf("%d wide: %q", bw, ansi.Strip(row))
+	}
+}
+
+// TestPeekLineOnce: a minified file is one line, whose text the list keeps once
+// for all the references on it.
+func TestPeekLineOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "min.js")
+	mustWrite(t, path, "var a=1;a=a+1\nvar b\n")
+
+	var locs []lsp.Location
+	for _, col := range []int{4, 8, 10} {
+		locs = append(locs, lsp.Location{Path: path, Col: col, EndCol: col + 1})
+	}
+
+	got := buildPeek("References", locs, nil).files[0].locs
+	for i, loc := range got {
+		if loc.text != "var a=1;a=a+1" || unsafe.StringData(loc.text) != unsafe.StringData(got[0].text) {
+			t.Errorf("reference %d keeps %q of its own", i, loc.text)
+		}
+	}
+}
+
+// TestPeekLargeFile: of a long file only the lines around the hit are colored,
+// or the frame that shows it takes seconds; the numbers stay the file's.
+func TestPeekLargeFile(t *testing.T) {
+	m := testModelSized(t, 160, 40)
+	path := filepath.Join(m.ws, "gen.go")
+
+	var src strings.Builder
+	for i := range 25000 {
+		fmt.Fprintf(&src, "var V%d = 1\n\n", 2*i+1) // on the line it is named after
+	}
+
+	mustWrite(t, path, src.String())
+
+	var locs []lsp.Location
+	for _, line := range []int{1, 2000, 2600, 30000, 49998} {
+		locs = append(locs, lsp.Location{Path: path, Line: line, EndLine: line})
+	}
+
+	m.openPeek("References", locs)
+
+	for i, loc := range locs {
+		m.refs.l.sel = i + 1
+		out := ansi.Strip(strings.Join(m.refs.source(60, 20), "\n"))
+
+		n := loc.Line + 1 - loc.Line%2
+		if want := fmt.Sprintf("%d var V%d = 1", n, n); !strings.Contains(out, want) {
+			t.Errorf("line %d: no %q in\n%s", loc.Line, want, out)
+		}
+
+		if n := len(m.refs.src); n > maxPreviewLines {
+			t.Errorf("line %d: %d lines colored for the 20 on screen", loc.Line, n)
+		}
 	}
 }
