@@ -72,6 +72,9 @@ Methods are `<noun>.<verb>`; the full list is the `case`s of `Daemon.dispatch`
 `project.*`, `host.*`, `state.*`, `draft.*`, `usage.*`, `update.*`, `fs.*`
 (files, for a host's Files and editor), and `ping`, `shutdown`, `focus`.
 
+Whoever can open the socket acts as the user: `session.new` runs any command, so
+`fs.*` is held to no workspace either.
+
 `session.new` takes `cmd` in place of the agent's preset, and `env`, `KEY=VALUE`
 over the daemon's environment, kept for the session's restarts. Without `env`
 the session gets its agent's active profile ([Usage](#usage)); an empty list

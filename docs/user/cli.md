@@ -20,6 +20,8 @@ pando call METHOD '{"json":"params"}'                # raw API
   are git's.
 - An agent inside a session can drive pando too: `pando skill` prints
   [the agent guide](../../skills/pando/SKILL.md).
+- Whoever can open the daemon's socket acts as you: it runs commands, reads and
+  deletes files. Do not hand it, or its runtime directory, to a sandboxed agent.
 - Inside a session, or a pando terminal's shell, `pando` and `pando DIR` refuse
   to open a second TUI; `pando FILE[:LINE]` opens the file in the first.
 
