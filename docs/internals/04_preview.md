@@ -439,6 +439,9 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
   again, unless that is the file it was asked in. An action is for the files as
   they were when the menu opened: it has to be picked anew. What pando wrote is
   shown to the server too, for the next rename.
+- Every file an edit reaches has to be in the workspace, by its real path
+  (`inRoot`): gopls renames in Go's own source and in a module beside the
+  project too.
 - Quick fixes need the server's own diagnostics sent along (`near`).
 
 ### References

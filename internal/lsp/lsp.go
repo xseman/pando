@@ -36,6 +36,7 @@ type Location struct {
 // the requests waiting for it. Every method is safe for concurrent use.
 type Client struct {
 	cmd    *exec.Cmd
+	root   string    // edits stay in it; "" for anywhere, as a test's client has none
 	start  time.Time // a file nobody told the server of is as it read it when no later than this
 	in     io.WriteCloser
 	wmu    sync.Mutex // one writer at a time
@@ -127,7 +128,7 @@ func Start(root string, argv []string, opts map[string]any, sink Sink) (*Client,
 
 	c := newClient(in, out, errOut, sink)
 
-	c.cmd = cmd
+	c.cmd, c.root = cmd, root
 	if err := c.initialize(root, opts); err != nil {
 		c.Close()
 		return nil, fmt.Errorf("%s: %w", argv[0], err)
@@ -480,8 +481,8 @@ type docChange struct {
 
 // applyWorkspaceEdit writes a server's edits straight to the files, in the
 // order it sent them: create, rename and delete a file, or splice text into
-// one. A file that is not as the server had it when asked, by texts, stops
-// them all. ponytail: no undo; git is the undo.
+// one. A file outside the root, or one that is not as the server had it when
+// asked, by texts, stops them all. ponytail: no undo; git is the undo.
 func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 	var we struct {
 		Changes         map[string][]textEdit `json:"changes"`
@@ -499,6 +500,8 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 
 	var edited []string
 
+	filled := map[string]bool{} // files the edits only put text at the start of, as in an empty one
+
 	from := map[string]string{} // what each file the edit itself makes is now, "" for a new one
 	now := func(u string) string {
 		if was, made := from[u]; made {
@@ -509,6 +512,16 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 	}
 
 	for _, dc := range we.DocumentChanges {
+		for _, u := range []string{dc.URI, dc.OldURI, dc.NewURI, dc.TextDocument.URI} {
+			if u == "" {
+				continue
+			}
+
+			if err := c.inRoot(u); err != nil {
+				return err
+			}
+		}
+
 		switch dc.Kind {
 		case "create":
 			from[dc.URI] = ""
@@ -530,6 +543,9 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 		default:
 			edited = append(edited, dc.TextDocument.URI)
 
+			only, again := filled[dc.TextDocument.URI]
+			filled[dc.TextDocument.URI] = (only || !again) && !slices.ContainsFunc(dc.Edits, func(e textEdit) bool { return e.Range.End != rng{}.End })
+
 			// Asked of all of them first, or a symbol used here and declared in
 			// Go's own source is renamed here alone.
 			if path, err := fromURI(now(dc.TextDocument.URI)); err == nil {
@@ -543,7 +559,7 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 		}
 	}
 
-	if err := c.checkEdited(edited, asked); err != nil {
+	if err := c.checkEdited(edited, filled, asked); err != nil {
 		return err
 	}
 
@@ -579,6 +595,40 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 
 	if len(we.DocumentChanges) == 0 {
 		return errors.New("the action changed nothing")
+	}
+
+	return nil
+}
+
+// inRoot refuses a file whose real place is outside the root. A dependency's
+// source is mostly read-only, but not always, and a link can lead anywhere.
+func (c *Client) inRoot(uri string) error {
+	path, err := fromURI(uri)
+	if err != nil || c.root == "" {
+		return err
+	}
+
+	root, err := filepath.EvalSymlinks(c.root)
+	if err != nil {
+		return err
+	}
+
+	at := filepath.Clean(path)
+	for at != filepath.Dir(at) { // up to what is there: the edit may make the rest
+		if _, err := os.Lstat(at); err == nil {
+			break
+		}
+
+		at = filepath.Dir(at)
+	}
+
+	place, err := filepath.EvalSymlinks(at)
+	if err != nil {
+		return err
+	}
+
+	if rel, err := filepath.Rel(root, place); err != nil || !filepath.IsLocal(rel) || path != filepath.Clean(path) {
+		return fmt.Errorf("%s is outside the workspace: nothing was changed", path)
 	}
 
 	return nil
@@ -652,8 +702,9 @@ var errStale = errors.New("changed since the language server read it: try again"
 
 // checkEdited refuses an edit, a delete or an overwrite of a file that reads
 // other than the server had it when asked: written by an agent since, or not
-// saved in another tab. They would land on other lines.
-func (c *Client) checkEdited(uris []string, asked int) error {
+// saved in another tab. They would land on other lines. One of filled fits an
+// empty file, which a server may have made for the edit.
+func (c *Client) checkEdited(uris []string, filled map[string]bool, asked int) error {
 	text := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
 
 	var stale error
@@ -676,7 +727,7 @@ func (c *Client) checkEdited(uris []string, asked int) error {
 			}
 		}
 
-		unseen := st.ModTime().After(c.start) && st.Size() > 0 // one it read by itself, some time since it started, or made for the edit
+		unseen := st.ModTime().After(c.start) && (st.Size() > 0 || !filled[u]) // one it read by itself, some time since it started
 		if known {
 			unseen = !open && !had.mod.Equal(st.ModTime())
 		}

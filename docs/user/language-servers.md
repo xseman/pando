@@ -5,6 +5,9 @@
 the pointer resting on a name (or `ctrl+k`) shows its hover. Completions and
 parameter hints come as you type.
 
+`F2` and code actions change files in the workspace alone. One that reaches
+further, as a rename of a name from a library does, changes nothing.
+
 Go and TypeScript work once `gopls` or `typescript-language-server` is on the
 `PATH`; others go in `[lsp]` and `[format]`
 ([settings.md](settings.md#language-servers-and-formatters)).

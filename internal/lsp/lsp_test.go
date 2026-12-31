@@ -923,6 +923,71 @@ func TestEditOfReadOnlyFile(t *testing.T) {
 	}
 }
 
+// TestEditOutsideRoot changes nothing when an edit reaches a file outside the
+// workspace, also through a link in it or to a file it would make.
+func TestEditOutsideRoot(t *testing.T) {
+	const src = "package a\n"
+
+	root, out := filepath.Join(t.TempDir(), "ws"), t.TempDir()
+	in, lib := filepath.Join(root, "a.go"), filepath.Join(out, "lib.go")
+	mustWrite(t, in, src)
+	mustWrite(t, lib, src)
+
+	for name, to := range map[string]string{"dir": out, "dangling.go": filepath.Join(out, "none.go")} {
+		if err := os.Symlink(to, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	c := newClient(deaf{io.Discard}, strings.NewReader(""), strings.NewReader(""), nil)
+	c.root = root
+	c.start = time.Now().Add(time.Minute) // it has read them all
+
+	text := func(path string) string {
+		return fmt.Sprintf(`{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":0,"character":8},"end":{"line":0,"character":9}},"newText":"b"}]}`, uri(path))
+	}
+	create := func(path string) string { return fmt.Sprintf(`{"kind":"create","uri":%q}`, uri(path)) }
+
+	for _, last := range []string{
+		text(lib), text(filepath.Join(root, "dir", "lib.go")), text(root + "/../" + filepath.Base(root) + "/a.go"),
+		create(filepath.Join(out, "new", "x.go")), create(filepath.Join(root, "dir", "x.go")), create(filepath.Join(root, "dangling.go")),
+		fmt.Sprintf(`{"kind":"delete","uri":%q}`, uri(lib)),
+		fmt.Sprintf(`{"kind":"rename","oldUri":%q,"newUri":%q}`, uri(in), uri(filepath.Join(out, "a.go"))),
+	} {
+		if err := c.applyWorkspaceEdit(json.RawMessage(`{"documentChanges":[`+text(in)+","+last+"]}"), 0); err == nil {
+			t.Errorf("%s went through", last)
+		}
+
+		a, _ := os.ReadFile(in)
+		b, _ := os.ReadFile(lib)
+
+		if left, _ := os.ReadDir(out); string(a) != src || string(b) != src || len(left) != 1 {
+			t.Fatalf("%s: in the workspace %q, outside %q and %d files", last, a, b, len(left))
+		}
+	}
+
+	if err := c.applyWorkspaceEdit(json.RawMessage(`{"documentChanges":[`+create(filepath.Join(root, "new", "x.go"))+","+text(in)+"]}"), 0); err != nil {
+		t.Fatalf("inside it: %v", err)
+	}
+}
+
+// TestRenameOverEmptiedFile: an agent emptied a file the server has text of.
+func TestRenameOverEmptiedFile(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")
+	mustWrite(t, a, "func Old() {}\n")
+	c := lateServer(t, map[string]string{uri(b): "var B = Old()\n"})
+	writeLater(t, b, "")
+
+	if err := c.Rename(a, 0, 5, "New"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(b); len(got) != 0 {
+		t.Fatalf("the empty file reads %q", got)
+	}
+}
+
 func TestParseCompletion(t *testing.T) {
 	raw := `{"isIncomplete":false,"items":[
 		{"label":"Tax","sortText":"b"},
