@@ -1388,10 +1388,19 @@ func TestMoveFromLyingHost(t *testing.T) {
 	if got := mustRead(t, mine); got != "my work\n" {
 		t.Fatalf("this machine's own file reads %q", got)
 	}
+
+	mustGit(t, proj, "worktree", "add", "-q", "-b", "start", filepath.Join(homeB, ".config", "autostart"))
+
+	info.Workspace = homeB + "/.config/autostart"
+	place := filepath.Join(os.Getenv("HOME"), ".config", "autostart")
+
+	if c := a.hostCheck(from, a.here(), info, false); !slices.ContainsFunc(c.Warns, func(w string) bool { return strings.Contains(w, place+" ") }) {
+		t.Errorf("the check does not say that its files go to %s: %+v", place, c)
+	}
 }
 
 // TestSnapshotCommits: a snapshot holds names of commits, of either hash, and
-// not an option a lying host answers for git here to take.
+// of a branch, not an option a lying host answers for git here to take.
 func TestSnapshotCommits(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		dir := t.TempDir()
@@ -1414,6 +1423,18 @@ func TestSnapshotCommits(t *testing.T) {
 
 		if sn, err := s.snapshot(dir, "HEAD"); err == nil || !strings.Contains(err.Error(), "--output") {
 			t.Fatalf("a snapshot of %q: %v", sn.tree, err)
+		}
+
+		s.sh = func(script string, args ...string) *exec.Cmd {
+			if slices.Contains(args, "symbolic-ref") {
+				return exec.Command("echo", "-m")
+			}
+
+			return honest(script, args...)
+		}
+
+		if sn, err := s.snapshot(dir, "HEAD"); err == nil || !strings.Contains(err.Error(), "no branch") {
+			t.Fatalf("a snapshot on branch %q: %v", sn.branch, err)
 		}
 	}
 }

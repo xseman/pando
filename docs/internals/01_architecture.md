@@ -563,9 +563,10 @@ and a host, or with `copy` starts a copy there:
 - **A host is trusted** with what runs in a session moved here: an agent works in
   the files and the conversation it sends. It has no say in where those go, or in
   what a program here is called with: `mapHome`, `snapshot` and `copyConversation`
-  check its paths, commits and conversation id as they come in. A session's own
-  command (`ownCommand`) goes along and `hostCheck` names it, which tells the user
-  what will run, but does not hold a host that answers the move otherwise than the
+  check its paths, commits, branch and conversation id as they come in, and the
+  check before a move names each new folder. A session's own command
+  (`ownCommand`) goes along and `hostCheck` names it, which tells the user what
+  will run, but does not hold a host that answers the move otherwise than the
   check.
 - **While it moves** (`carrying`) every call that would wake it or move it again
   is refused (`notCarried`): it would run on both machines.
