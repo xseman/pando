@@ -1246,3 +1246,30 @@ func TestQuitSendsTheLastKeys(t *testing.T) {
 		t.Fatalf("asked %v, the daemon has %q", m.modal != nil, keptDrafts(t, m.ws))
 	}
 }
+
+// TestUntitledOfTwoTUIs: the untitled text of two TUIs on one workspace is
+// kept apart, though the tabs of both read Untitled-1, and a TUI started
+// later has both.
+func TestUntitledOfTwoTUIs(t *testing.T) {
+	bootDaemon(t)
+
+	a, b := untitledModel(t, "from a"), untitledModel(t, "from b")
+	b.ws = a.ws
+
+	fireAll(a, a.saveDrafts())
+	fireAll(b, b.saveDrafts())
+
+	later := New(a.st, a.wss, nil, a.ws, nil)
+	later.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	fireAll(later, later.loadDrafts())
+
+	if n := strings.Count(checkWidths(t, later), "Untitled-1 ●"); n != 2 || later.dirtyEditors() != 2 {
+		t.Fatalf("%d tabs read Untitled-1, %d have unsaved text", n, later.dirtyEditors())
+	}
+
+	fire(later, later.newUntitled())
+
+	if name, _ := later.pv.label(later.ws); name != "Untitled-2" {
+		t.Fatalf("the next one is %q", name)
+	}
+}

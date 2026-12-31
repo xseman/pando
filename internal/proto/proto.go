@@ -232,11 +232,12 @@ type Terminal struct {
 }
 
 // Editor is one open file with its cursor (0-based) and scroll. An untitled
-// buffer has no path; Name is what the tab shows until it is saved.
+// buffer has no path; Name is what the tab shows until it is saved, and an id
+// after a #. One of an older pando has none.
 type Editor struct {
 	Kind string `json:"kind,omitempty"` // a view of the panel's in a tab: its id in panel_left, path empty; "" for a file
 	Path string `json:"path"`
-	Name string `json:"name,omitempty"` // untitled buffer: "Untitled-1", path empty
+	Name string `json:"name,omitempty"` // untitled buffer: "Untitled-1#3f9a2c1b", path empty
 	Line int    `json:"line"`
 	Col  int    `json:"col"`
 	Top  int    `json:"top,omitempty"` // first visible screen row
@@ -249,7 +250,7 @@ type Editor struct {
 type Draft struct {
 	WS   string    `json:"ws"`
 	Path string    `json:"path,omitempty"`
-	Name string    `json:"name,omitempty"` // untitled: "Untitled-1"
+	Name string    `json:"name,omitempty"` // untitled: "Untitled-1#3f9a2c1b", as its Editor
 	Text string    `json:"text"`
 	Mod  time.Time `json:"mod"` // the file's mtime when the editor read it
 }
