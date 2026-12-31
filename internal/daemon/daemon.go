@@ -2073,6 +2073,8 @@ func (d *Daemon) startWith(spec proto.SessionSpec, cols, rows int, fallback [][]
 		cols, rows = 120, 40
 	}
 
+	cols, rows = min(cols, maxCols), min(rows, maxRows)
+
 	id := spec.ID
 
 	registered := make(chan struct{}) // closed once s is listed: a shell that exits before waits for it

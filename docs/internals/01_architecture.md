@@ -114,7 +114,8 @@ at once.
 - **Scroll:** `scroll` counts back from the bottom. A caller that sends
   `Screen.Pushed` back as `pushed` stays on its text while output scrolls.
 - **Size:** `cols` and `rows` resize the session, so the last TUI used wins. A
-  TUI gone leaves the session at its size until another sends one.
+  TUI gone leaves the session at its size until another sends one. More than
+  `maxCols` × `maxRows` is cut to that, in `session.new` too.
 - **The TUI** sends a size on a layout change, a switch, a wake, a reconnect, a
   key, a paste and the 30 s tick (`fetchScreen`). A fetch brought by output
   sends none (`ownSize`): two TUIs of different size would take the session from

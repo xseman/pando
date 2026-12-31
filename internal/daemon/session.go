@@ -753,8 +753,18 @@ func (s *session) drawnPast(version int, next <-chan struct{}) bool {
 	}
 }
 
+// maxCols and maxRows are the largest screen a session gets, past an 8K monitor
+// in a tiny font. Its cells take 113 MB: what a script's typo asks for beyond
+// that would run the daemon out of memory, and every session with it.
+const (
+	maxCols = 2000
+	maxRows = 500
+)
+
 // resize gives the session's screen cols and rows, when both are set.
 func (s *session) resize(cols, rows int) {
+	cols, rows = min(cols, maxCols), min(rows, maxRows)
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
