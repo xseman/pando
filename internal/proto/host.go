@@ -68,11 +68,12 @@ type Host struct {
 
 // Load is how busy a machine is, as host.load measured it just now.
 type Load struct {
-	CPU       float64 `json:"cpu"`      // percent of all its cores
-	MemUsed   uint64  `json:"mem_used"` // bytes no program could get
-	MemTotal  uint64  `json:"mem_total"`
-	DiskFree  uint64  `json:"disk_free"` // of the disk its home directory is on
-	DiskTotal uint64  `json:"disk_total"`
+	CPU       float64  `json:"cpu"`           // percent of all its cores
+	GPU       *float64 `json:"gpu,omitempty"` // percent of its busiest GPU, nil when none says
+	MemUsed   uint64   `json:"mem_used"`      // bytes no program could get
+	MemTotal  uint64   `json:"mem_total"`
+	DiskFree  uint64   `json:"disk_free"` // of the disk its home directory is on
+	DiskTotal uint64   `json:"disk_total"`
 }
 
 // HostAddParams is host.add: Name joins hosts once ssh reaches it without

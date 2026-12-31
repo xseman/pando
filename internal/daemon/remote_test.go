@@ -1097,6 +1097,13 @@ func TestHostAccounts(t *testing.T) {
 // TestHostLoad: host.load measures this machine, and asks a host's daemon for
 // its own.
 func TestHostLoad(t *testing.T) {
+	bin := t.TempDir()
+	for _, prog := range []string{"nvidia-smi", "ioreg"} { // two GPUs, one busier than any this machine has
+		mustScript(t, filepath.Join(bin, prog), "#!/bin/sh\nprintf '7\\n100\\n'\n")
+	}
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
 	twoMachines(t)
 
 	for _, name := range []string{"", "box"} {
@@ -1105,6 +1112,10 @@ func TestHostLoad(t *testing.T) {
 
 		if l.CPU < 0 || l.CPU > 100 || l.MemUsed == 0 || l.MemUsed > l.MemTotal || l.DiskTotal == 0 || l.DiskFree > l.DiskTotal {
 			t.Fatalf("host %q is loaded %+v", name, l)
+		}
+
+		if l.GPU == nil || *l.GPU != 100 {
+			t.Fatalf("host %q has its GPU at %v, want 100", name, l.GPU)
 		}
 	}
 

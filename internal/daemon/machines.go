@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -323,7 +324,7 @@ const loadSample = 500 * time.Millisecond
 // with no name this machine.
 func (d *Daemon) hostLoad(name string) (proto.Load, error) {
 	if name == "" {
-		return measureLoad()
+		return measureLoad(d.ctx)
 	}
 
 	d.hostsMu.Lock()
@@ -341,8 +342,8 @@ func (d *Daemon) hostLoad(name string) (proto.Load, error) {
 	return l, err
 }
 
-// measureLoad reads this machine's processor, memory and disk.
-func measureLoad() (proto.Load, error) {
+// measureLoad reads this machine's processor, GPU, memory and disk.
+func measureLoad(ctx context.Context) (proto.Load, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return proto.Load{}, err
@@ -369,11 +370,57 @@ func measureLoad() (proto.Load, error) {
 
 	return proto.Load{
 		CPU:       busy[0],
+		GPU:       measureGPU(ctx),
 		MemUsed:   memory.Total - memory.Available,
 		MemTotal:  memory.Total,
 		DiskFree:  volume.Free,
 		DiskTotal: volume.Total,
 	}, nil
+}
+
+// measureGPU is how busy this machine's busiest GPU is, in percent, nil when
+// none says: NVIDIA's do to nvidia-smi, AMD's in sysfs, a Mac's to ioreg.
+// ponytail: an Intel one on Linux says so only to root, and on Windows only
+// NVIDIA's are asked. nvidia-smi wakes the one a laptop put to sleep.
+func measureGPU(ctx context.Context) *float64 {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits")
+	if runtime.GOOS == "darwin" {
+		cmd = exec.CommandContext(ctx, "ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator")
+	}
+
+	out, err := cmd.Output()
+	if err != nil { // no such GPU, or half an answer
+		out = nil
+	}
+
+	files, _ := filepath.Glob("/sys/class/drm/card*/device/gpu_busy_percent")
+	for _, f := range files {
+		b, _ := os.ReadFile(f) // one that fails does not say
+		out = append(out, b...)
+	}
+
+	return busiestGPU(out)
+}
+
+// gpuPercent is how busy one GPU is: a line of its own from nvidia-smi and
+// sysfs, one of many statistics from ioreg.
+var gpuPercent = regexp.MustCompile(`(?m)(?:^|"Device Utilization %"=)(\d+)`)
+
+// busiestGPU is the highest gpuPercent in out, nil for none.
+func busiestGPU(out []byte) *float64 {
+	var busiest *float64
+
+	for _, m := range gpuPercent.FindAllSubmatch(out, -1) {
+		pct, err := strconv.ParseFloat(string(m[1]), 64)
+		if err == nil && pct <= 100 && (busiest == nil || pct > *busiest) {
+			busiest = &pct
+		}
+	}
+
+	return busiest
 }
 
 // hostFind is host.find: the machines Tailscale and ~/.ssh/config know that

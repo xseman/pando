@@ -65,7 +65,7 @@ const usage = `pando — terminal sidebar with agent sessions
   pando host ls                 the machines in hosts: reached or why not
   pando host find               machines Tailscale and ~/.ssh/config know, not in hosts yet,
                                 with their system and pando
-  pando host load [NAME]        how busy NAME is, or this machine: processor, memory, disk
+  pando host load [NAME]        how busy NAME is, or this machine: processor, GPU, memory, disk
   pando host add NAME [--install]   add NAME to hosts once ssh reaches it; --install puts
                                 this pando in its ~/.local/bin when it has none: copied
                                 on the same system, else this release by install.sh

@@ -531,6 +531,8 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
 - **`host.load`** measures this machine's processor, memory and the disk its
   home is on (`measureLoad`, gopsutil), or asks a host's daemon to. It answers
   after `loadSample`, the time between two readings of the processor's counters.
+  gopsutil knows no GPUs: `measureGPU` reads sysfs and asks `nvidia-smi` or, on a
+  Mac, `ioreg`.
 - **Without a name** `pando host add` and `pando host update` ask in an inline
   list (`ui.PickHosts`); without a terminal they fail with the usage.
 - **`project.host`** takes the project there with the same `origin`, wherever it

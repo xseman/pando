@@ -64,6 +64,47 @@ func FuzzSSHHosts(f *testing.F) {
 	})
 }
 
+// TestBusiestGPU: of several GPUs the busiest counts; -1 is none that says.
+func TestBusiestGPU(t *testing.T) {
+	for out, want := range map[string]float64{
+		"37\n":              37,
+		"12\n98\n[N/A]\n":   98,
+		"0\r\n":             0, // nvidia-smi on Windows
+		"[Not Supported]\n": -1,
+		"65535\n":           -1,
+		"":                  -1,
+		"NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\n": -1,
+
+		`"PerformanceStatistics" = {"Device Utilization % at cur p-state"=71,"Device Unit 0 Utilization %"=72,"Device Utilization %"=9,"Tiler Utilization %"=73}`: 9,
+	} {
+		got := -1.0
+		if pct := busiestGPU([]byte(out)); pct != nil {
+			got = *pct
+		}
+
+		if got != want {
+			t.Errorf("busiestGPU(%q) = %v, want %v", out, got, want)
+		}
+	}
+}
+
+// FuzzBusiestGPU checks one more GPU counts, whatever the others say.
+func FuzzBusiestGPU(f *testing.F) {
+	f.Add([]byte("0\n98\n[N/A]"))
+	f.Add([]byte(`{"Device Utilization % at cur p-state"=3,"Device Utilization %"=`))
+
+	f.Fuzz(func(t *testing.T, out []byte) {
+		want := 50.0
+		if pct := busiestGPU(out); pct != nil {
+			want = max(*pct, want)
+		}
+
+		if got := busiestGPU(slices.Concat(out, []byte("\n50\n"))); got == nil || *got != want || want > 100 {
+			t.Fatalf("with one at 50 after %q: %v, want %v", out, got, want)
+		}
+	})
+}
+
 func TestTailscalePeers(t *testing.T) {
 	status := []byte(`{"Self":{"HostName":"me"},"Peer":{
 		"k1":{"HostName":"ThinkPad","DNSName":"thinkpad.tail1.ts.net.","OS":"linux","Online":true},
