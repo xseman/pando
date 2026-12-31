@@ -10,6 +10,8 @@ one), `codex resume --last`, `opencode --continue`, `grok --continue`,
 aider = ["aider", "--restore-chat-history"]
 ```
 
+- The line is a shell's: an argument with a space in it needs quotes of its own,
+  `"'fix the bug'"`.
 - A conversation still open elsewhere is not opened twice.
 - A custom config dir (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GROK_HOME`) comes
   back with it.
