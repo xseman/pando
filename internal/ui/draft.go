@@ -3,10 +3,12 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/xseman/pando/internal/proto"
@@ -20,7 +22,14 @@ import (
 // the daemon as a draft, so closing the TUI, or losing it, does not lose the
 // text. A draft goes as soon as its editor is clean again.
 
-type draftsMsg []proto.Draft
+type (
+	draftsMsg     []proto.Draft
+	draftsSentMsg struct {
+		taken []*proto.Draft
+		err   error // why the daemon did not take the rest
+	}
+	quitMsg struct{} // what the daemon keeps is sent
+)
 
 // untitledName is the lowest Untitled-N no editor is using.
 func (m *Model) untitledName() string {
@@ -70,21 +79,110 @@ func (m *Model) forgetDraft(p preview) tea.Cmd {
 	}
 
 	d.Text = ""
-	delete(m.savedDrafts, d.Key())
+	m.queueDraft(d)
 
-	return do("draft.set", d)
+	return m.sendDrafts()
 }
 
-// saveDrafts tells the daemon what is unsaved, and what stopped being. Like
-// saveEditors it diffs against what this TUI sent, not against the daemon's
-// copy, so two TUIs on one workspace do not rewrite each other every tick.
-func (m *Model) saveDrafts() tea.Cmd {
-	if m.ws == "" {
+// queueDraft has the next sendDrafts send d, in place of an older text of it.
+func (m *Model) queueDraft(d proto.Draft) {
+	m.unsent[[2]string{d.WS, d.Key()}] = &d
+
+	if d.Text == "" {
+		delete(m.savedDrafts, d.Key())
+	} else {
+		m.savedDrafts[d.Key()] = d.Text
+	}
+}
+
+// sendDrafts sends all the daemon has not taken yet, as while it restarts or
+// its disk is full, once the send before it is through: an older text never
+// comes after a newer one. The command has to run, the next one waits for it.
+//
+// ponytail: under a daemon that takes a call and never answers, every tick
+// adds a send that waits; skip the tick's while one is on its way if it hangs.
+func (m *Model) sendDrafts() tea.Cmd {
+	if len(m.unsent) == 0 {
 		return nil
 	}
 
-	if m.savedDrafts == nil {
-		m.savedDrafts = map[string]string{}
+	drafts := slices.Collect(maps.Values(m.unsent))
+	before, done := m.lastSend, make(chan struct{})
+	m.lastSend = done
+
+	return func() tea.Msg {
+		defer close(done)
+
+		if before != nil {
+			<-before
+		}
+
+		var sent draftsSentMsg
+
+		for _, d := range drafts {
+			if err := proto.Call("draft.set", d, nil); err != nil {
+				sent.err = err
+			} else {
+				sent.taken = append(sent.taken, d)
+			}
+		}
+
+		return sent
+	}
+}
+
+// onDraftsSent forgets what the daemon took, but for a draft queued again
+// since, with the same text too: another one went out in between. The next tick
+// sends what is left.
+func (m *Model) onDraftsSent(msg draftsSentMsg) {
+	for _, d := range msg.taken {
+		if k := [2]string{d.WS, d.Key()}; m.unsent[k] == d {
+			delete(m.unsent, k)
+		}
+	}
+
+	if msg.err != nil {
+		m.flash("draft.set: "+msg.err.Error(), true)
+	}
+}
+
+// quit sends the daemon what it keeps and then ends pando (onQuit).
+func (m *Model) quit() tea.Cmd {
+	return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), func() tea.Msg { return quitMsg{} })
+}
+
+// onQuit ends pando, or asks first when the daemon did not take a draft, of
+// whatever workspace.
+func (m *Model) onQuit() tea.Cmd {
+	refused := len(m.unsent) > 0
+	last := m.saveDrafts() // typed while the text before it was on its way
+
+	switch {
+	case len(m.unsent) == 0:
+		return tea.Sequence(last, tea.Quit)
+	case !refused:
+		return tea.Sequence(last, func() tea.Msg { return quitMsg{} })
+	}
+
+	m.modal = newDialog("Quit though the daemon did not take the last changes to unsaved text?",
+		item{label: "Quit anyway", run: func(*Model) tea.Cmd { return tea.Quit }}, cancelItem())
+
+	return last
+}
+
+// saveDrafts tells the daemon what is unsaved, and what stopped being.
+func (m *Model) saveDrafts() tea.Cmd {
+	m.queueDrafts()
+
+	return tea.Batch(m.sendDrafts(), m.scm.saveDraft(m)) // the commit message with them
+}
+
+// queueDrafts queues what changed in the editors' unsaved text. Like
+// saveEditors it diffs against what this TUI sent, not against the daemon's
+// copy, so two TUIs on one workspace do not rewrite each other every tick.
+func (m *Model) queueDrafts() {
+	if m.ws == "" {
+		return
 	}
 
 	var eds []preview // every group's
@@ -93,8 +191,6 @@ func (m *Model) saveDrafts() tea.Cmd {
 		m.saveSpot()
 		eds = append(eds, m.editors...)
 	})
-
-	var cmds []tea.Cmd
 
 	live := map[string]bool{}
 
@@ -110,13 +206,7 @@ func (m *Model) saveDrafts() tea.Cmd {
 			continue
 		}
 
-		if d.Text == "" {
-			delete(m.savedDrafts, d.Key())
-		} else {
-			m.savedDrafts[d.Key()] = d.Text
-		}
-
-		cmds = append(cmds, do("draft.set", d))
+		m.queueDraft(d)
 	}
 	// A tab that closed takes its draft with it.
 	for key := range m.savedDrafts {
@@ -129,36 +219,45 @@ func (m *Model) saveDrafts() tea.Cmd {
 			d.Path, d.Name = "", name
 		}
 
-		delete(m.savedDrafts, key)
-
-		cmds = append(cmds, do("draft.set", d))
+		m.queueDraft(d)
 	}
-
-	return tea.Batch(append(cmds, m.scm.saveDraft(m))...) // the commit message with them
 }
 
-// loadDrafts asks for the workspace's unsaved text.
+// loadDrafts asks for the workspace's unsaved text, once what was sent before is
+// through: the list would bring back a draft that is on its way to be forgotten.
 func (m *Model) loadDrafts() tea.Cmd {
-	ws := m.ws
+	ws, sent := m.ws, m.lastSend
 	if ws == "" {
 		return nil
 	}
 
 	return func() tea.Msg {
-		var ds []proto.Draft
-		if err := proto.Call("draft.list", map[string]string{"ws": ws}, &ds); err != nil {
-			return flashMsg{"draft.list: " + err.Error(), true}
+		if sent != nil {
+			<-sent
 		}
 
-		return draftsMsg(ds)
+		for tries := 1; ; tries++ {
+			var ds []proto.Draft
+
+			err := proto.Call("draft.list", map[string]string{"ws": ws}, &ds)
+			if err == nil {
+				return draftsMsg(ds)
+			}
+
+			if tries == 10 {
+				return flashMsg{"draft.list: " + err.Error(), true}
+			}
+
+			time.Sleep(time.Second) // a daemon that restarts is back in one or two
+		}
 	}
 }
 
 // onDrafts puts the text back: into the editors the strip restored, and into
-// a tab of its own for an untitled buffer the strip did not remember.
+// a tab of its own for an untitled buffer the strip did not remember. What the
+// daemon has not taken yet goes over what it lists.
 func (m *Model) onDrafts(ds []proto.Draft) tea.Cmd {
-	m.saveSpot() // anything typed while the drafts were on their way is newer
-	m.savedDrafts = map[string]string{}
+	m.queueDrafts() // anything typed or saved while the drafts were on their way is newer
 
 	var cmds []tea.Cmd
 
@@ -185,8 +284,13 @@ func (m *Model) onDrafts(ds []proto.Draft) tea.Cmd {
 		}
 	}
 
+	for _, d := range m.unsent {
+		ds = append(ds, *d)
+	}
+
 	for _, d := range ds {
-		if d.Text == "" || d.WS != m.ws { // an answer to the worktree left meanwhile
+		newer := m.unsent[[2]string{d.WS, d.Key()}]
+		if d.Text == "" || d.WS != m.ws || newer != nil && d != *newer { // of the worktree left meanwhile, or old
 			continue
 		}
 

@@ -1499,27 +1499,37 @@ func TestQuitConfirmation(t *testing.T) {
 		t.Fatalf("nothing unsaved, nothing to warn about: %q", m.modal.title)
 	}
 
-	if !quits(m.modal.items[0].run(m)) {
+	if !quits(m, m.modal.items[0].run(m)) {
 		t.Fatal("Close quits")
 	}
 }
 
-// quits is whether cmd ends in tea.Quit, last in a tea.Sequence (whose
-// message type bubbletea keeps to itself) or on its own.
-func quits(cmd tea.Cmd) bool {
+// quits is whether cmd ends pando: on its own, or as m.quit does, a
+// tea.Sequence (whose message type bubbletea keeps to itself) whose answers
+// end it.
+func quits(m *Model, cmd tea.Cmd) bool {
 	if cmd == nil {
 		return false
 	}
 
 	msg := cmd()
-	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Len() > 0 {
-		last, _ := v.Index(v.Len() - 1).Interface().(tea.Cmd)
-		return quits(last)
+	if _, ok := msg.(tea.QuitMsg); ok {
+		return true
 	}
 
-	_, ok := msg.(tea.QuitMsg)
+	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice {
+		for i := range v.Len() {
+			if sub, _ := v.Index(i).Interface().(tea.Cmd); quits(m, sub) {
+				return true
+			}
+		}
 
-	return ok
+		return false
+	}
+
+	_, next := m.Update(msg)
+
+	return quits(m, next)
 }
 
 // TestDialogButtons is VS Code's dialog on Linux: the buttons in one row,
@@ -1589,7 +1599,7 @@ func TestDialogButtons(t *testing.T) {
 
 	m.confirmQuit()
 
-	if _, cmd := m.Update(tea.MouseClickMsg{X: xs[2], Y: y, Button: tea.MouseLeft}); m.modal != nil || !quits(cmd) {
+	if _, cmd := m.Update(tea.MouseClickMsg{X: xs[2], Y: y, Button: tea.MouseLeft}); m.modal != nil || !quits(m, cmd) {
 		t.Fatal("a click on Close runs it")
 	}
 	// A long question wraps in a narrow terminal, its buttons still inside the box.

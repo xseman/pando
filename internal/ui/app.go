@@ -136,8 +136,10 @@ type Model struct {
 
 	noteRaw     string // the notes on diffs as the state keeps them, and read (notes)
 	noteList    []note
-	savedDrafts map[string]string // per draft key: the unsaved text the daemon was last told about
-	branchSeen  string            // the open worktree's branch the worktree list was last reloaded for
+	savedDrafts map[string]string          // per draft key: the unsaved text last queued for the daemon
+	unsent      map[[2]string]*proto.Draft // by workspace and draft key: what the daemon has not taken yet, the drafts to forget too
+	lastSend    chan struct{}              // closes when the last sendDrafts is through
+	branchSeen  string                     // the open worktree's branch the worktree list was last reloaded for
 	ticks       int
 	files       []string // files opened, most recent first, for quick open
 	opened      []string // the ids of the sessions shown, most recent first, for quick open (noteOpened)
@@ -555,7 +557,8 @@ func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, e
 		diagIn:     newDiagBox(),
 		diags:      map[string][]lsp.Diagnostic{},
 		diagFailed: map[string]diagFailMsg{}, diagWarned: map[string]bool{},
-		lines: map[string]*proto.Conn{},
+		lines:  map[string]*proto.Conn{},
+		unsent: map[[2]string]*proto.Draft{},
 	}
 
 	m.grid = newPane()
@@ -1624,7 +1627,7 @@ func (m *Model) switchWorkspace(path string) tea.Cmd {
 	}
 
 	saved := tea.Batch(m.saveEditors(), m.saveTerm(), m.saveDrafts()) // the panel's too
-	m.savedDrafts = nil
+	m.savedDrafts = map[string]string{}
 	open := m.termOpen()
 
 	m.ws = path
@@ -1651,7 +1654,7 @@ func (m *Model) switchWorkspace(path string) tea.Cmd {
 
 	unfolded := m.ag.reveal(m, from, path) // once the session it shows is on screen: an asleep one takes its project on top
 
-	restored := m.restoreEditors()
+	restored := tea.Batch(m.restoreEditors(), m.onDrafts(nil)) // with the text not taken yet, before the daemon lists what it has
 	// A session over the editor is what shows, the tabs waiting in the strip.
 	m.preview = m.preview && m.sess == ""
 	// The panel as this workspace left it: open or shut, maximized or not,
@@ -2048,6 +2051,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case draftsMsg:
 		return m, m.onDrafts(msg)
+	case draftsSentMsg:
+		m.onDraftsSent(msg)
+		return m, nil
+
+	case quitMsg:
+		return m, m.onQuit()
 	case stateMsg:
 		still, active := m.ag.anchor(m), m.st.Active
 		was, barH := m.st, m.barH
@@ -2972,7 +2981,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.confirmQuit()
 	case "ctrl+c":
 		if v != viewFiles { // Files' Copy, as VS Code's; q and esc still quit
-			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
+			return m.quit()
 		}
 
 	case ",":
@@ -4649,11 +4658,11 @@ func (m *Model) confirmQuit() tea.Cmd {
 
 	m.modal = newDialog(title,
 		item{label: "Close", hint: "unsaved text is kept", run: func(m *Model) tea.Cmd {
-			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
+			return m.quit()
 		}},
 		item{label: "Save all and close", run: func(m *Model) tea.Cmd {
 			m.saveAll()
-			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
+			return m.quit()
 		}},
 		cancelItem())
 
