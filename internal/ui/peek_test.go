@@ -3,7 +3,9 @@ package ui
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -191,10 +193,12 @@ func TestLspCommand(t *testing.T) {
 }
 
 func TestLocalServer(t *testing.T) {
-	t.Setenv("PATH", t.TempDir()) // no TypeScript 7 tsc of the machine's to fall back to (TestGlobalTSC)
+	gitOnly(t) // no TypeScript 7 tsc of the machine's to fall back to (TestGlobalTSC)
 
 	m := testModel(t)
 	root := t.TempDir()
+	mustInit(t, root)
+
 	bin := func(dir string) string {
 		t.Helper()
 
@@ -255,19 +259,19 @@ func TestLocalServer(t *testing.T) {
 	}
 	// typescript-language-server is told where the package's TypeScript is,
 	// which it would only look for in the workspace root; none, nothing.
-	if opts := serverOptions(file, []string{"typescript-language-server"}); opts != nil {
+	if opts := serverOptions(root, file, []string{"typescript-language-server"}); opts != nil {
 		t.Fatalf("no tsserver.js: %v", opts)
 	}
 
 	server := filepath.Join(web, "typescript", "lib", "tsserver.js")
 	mustWrite(t, server, "")
 
-	opts := serverOptions(file, []string{"/usr/bin/typescript-language-server", "--stdio"})
+	opts := serverOptions(root, file, []string{"/usr/bin/typescript-language-server", "--stdio"})
 	if ts, _ := opts["tsserver"].(map[string]any); ts["path"] != server {
 		t.Fatalf("options %v, want tsserver.path %s", opts, server)
 	}
 
-	if opts := serverOptions(file, []string{"gopls"}); opts != nil {
+	if opts := serverOptions(root, file, []string{"gopls"}); opts != nil {
 		t.Fatalf("gopls got %v", opts)
 	}
 	// A path in config is used as written.
@@ -278,6 +282,185 @@ func TestLocalServer(t *testing.T) {
 
 	if defaultServers["typescript"][0] != "typescript-language-server" {
 		t.Fatal("the defaults table must not be rewritten")
+	}
+}
+
+// TestCommittedTools opens and saves a file of a repository that has its own
+// gopls and gofmt in git, which run neither; as npm install leaves them they do.
+func TestCommittedTools(t *testing.T) {
+	for _, c := range []struct {
+		committed bool
+		want      string
+	}{{true, ""}, {false, "gopls\ngofmt\n"}} {
+		m, _ := editorModel(t, "a.go", "package a\n")
+		m.st.Settings.Diags, m.st.Settings.FmtSave = true, true
+		mustInit(t, m.ws)
+
+		ran := filepath.Join(t.TempDir(), "ran")
+		for _, name := range []string{"gopls", "gofmt"} {
+			mustTool(t, filepath.Join(m.ws, "node_modules", ".bin", name), "echo "+name+" >>'"+ran+"'")
+		}
+
+		if c.committed {
+			mustGit(t, m.ws, "add", "node_modules")
+		}
+
+		press(m, "x")
+		m.onDiagTick(m.diagSeq)()
+		m.pv.save(m, false)
+
+		if b, _ := os.ReadFile(ran); string(b) != c.want {
+			t.Errorf("committed %v: ran %q, want %q", c.committed, b, c.want)
+		}
+	}
+}
+
+// mustTool writes a shell script that can be run.
+func mustTool(t *testing.T, path, script string) {
+	t.Helper()
+	mustWrite(t, path, "#!/bin/sh\n"+script+"\n")
+
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestInstalledAbove: a worktree inside the main checkout has no node_modules
+// of its own and uses the checkout's, also past one its branch has in git. A
+// branch that adds the checkout's to git ends it.
+func TestInstalledAbove(t *testing.T) {
+	root := t.TempDir()
+	mustInit(t, root)
+
+	tool := filepath.Join(root, "node_modules", ".bin", "prettier")
+	mustTool(t, tool, "")
+
+	tree := filepath.Join(root, ".claude", "worktrees", "x")
+	mustMkdir(t, tree)
+	mustInit(t, tree)
+	mustTool(t, filepath.Join(tree, "node_modules", ".bin", "prettier"), "")
+	mustGit(t, tree, "add", "node_modules")
+
+	file, argv := filepath.Join(tree, "src", "a.ts"), []string{"prettier"}
+	if got := localBin(file, argv); got[0] != tool {
+		t.Fatalf("the checkout's: %q", got)
+	}
+
+	mustGit(t, root, "add", "node_modules")
+
+	if got := localBin(file, argv); got[0] != "prettier" {
+		t.Fatalf("one in git by now: %q", got)
+	}
+}
+
+// gitOnly leaves git alone on the PATH, in the folder it returns.
+func gitOnly(t *testing.T) string {
+	t.Helper()
+
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bin := t.TempDir()
+	if err := os.Symlink(gitBin, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", bin)
+
+	return bin
+}
+
+// TestInstalledAfterInit: a node_modules in no repository counts from the
+// moment there is one, before anything is in its index.
+func TestInstalledAfterInit(t *testing.T) {
+	root := t.TempDir()
+	tool := filepath.Join(root, "node_modules", ".bin", "prettier")
+	mustTool(t, tool, "")
+
+	file, argv := filepath.Join(root, "a.ts"), []string{"prettier"}
+	if got := localBin(file, argv); got[0] != "prettier" {
+		t.Fatalf("in no repository: %q", got)
+	}
+
+	mustInit(t, root)
+
+	if got := localBin(file, argv); got[0] != tool {
+		t.Fatalf("after git init: %q", got)
+	}
+}
+
+// TestStrayTypeScript: typescript-language-server runs the TypeScript it finds
+// from the workspace up. Where nobody is known to have installed that one, it
+// is given the one on the PATH, and does not start without.
+func TestStrayTypeScript(t *testing.T) {
+	bin := gitOnly(t)
+	global := filepath.Join(t.TempDir(), "node_modules", "typescript")
+	argv := []string{"/opt/typescript-language-server", "--stdio"}
+	typescript := func(dir string) string {
+		mustWrite(t, filepath.Join(dir, "package.json"), `{"version":"5.9.3"}`)
+		mustWrite(t, filepath.Join(dir, "lib", "tsserver.js"), "")
+
+		return filepath.Join(dir, "lib", "tsserver.js")
+	}
+
+	for name, c := range map[string]struct {
+		in    string // where the TypeScript is, from the workspace
+		git   bool
+		track bool
+	}{
+		"committed":          {"node_modules", true, true},
+		"Yarn's SDK":         {".yarn/sdks", true, true},
+		"above, in no git":   {"../node_modules", true, false},
+		"a folder in no git": {"node_modules", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "app")
+			mustMkdir(t, root)
+
+			stray := filepath.Join(root, c.in, "typescript")
+			typescript(stray)
+
+			if c.git {
+				mustInit(t, root)
+			}
+
+			if c.track {
+				mustGit(t, root, "add", ".")
+			}
+
+			var p lspPool
+
+			file := filepath.Join(root, "web", "a.js")
+			if _, err := p.get(root, file, "javascript", argv); err == nil || !strings.Contains(err.Error(), "would run "+stray) {
+				t.Fatalf("none on the PATH: %v", err)
+			}
+
+			server := typescript(global)
+			mustTool(t, filepath.Join(global, "bin", "tsc"), "")
+
+			if err := os.Symlink(filepath.Join(global, "bin", "tsc"), filepath.Join(bin, "tsc")); err != nil {
+				t.Fatal(err)
+			}
+
+			defer mustRemove(t, filepath.Join(bin, "tsc"))
+
+			if opts := serverOptions(root, file, argv); !reflect.DeepEqual(opts, map[string]any{"tsserver": map[string]any{"path": server}}) {
+				t.Fatalf("one on the PATH: %v", opts)
+			}
+
+			if !c.git {
+				return
+			}
+
+			for _, in := range []string{".vscode/pnpify", "web/node_modules"} { // generated, and the package's own nearer still
+				server = typescript(filepath.Join(root, in, "typescript"))
+				if opts := serverOptions(root, file, argv); !reflect.DeepEqual(opts, map[string]any{"tsserver": map[string]any{"path": server}}) {
+					t.Fatalf("installed in %s: %v", in, opts)
+				}
+			}
+		})
 	}
 }
 

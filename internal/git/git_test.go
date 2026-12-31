@@ -2560,3 +2560,98 @@ func FuzzRepository(f *testing.F) {
 		}
 	})
 }
+
+// TestUntrackedUnderAnotherName: a clone's folder is node_modules on a disk that
+// opens one name for another, as macOS and Windows do, whatever name git tracks
+// it under. On others nothing is there.
+func TestUntrackedUnderAnotherName(t *testing.T) {
+	for _, c := range []struct {
+		dir   string
+		paths []string
+	}{
+		{"", []string{"Node_Modules/.bin/gopls"}},
+		{"", []string{"node_moduleſ/.bin/gopls"}},
+		{"Pkg", []string{"Pkg/main.go", "pkg/node_modules/.bin/gopls"}},
+	} {
+		root := repo(t)
+		mustWrite(t, filepath.Join(root, "f"), "")
+
+		blob, err := Run(root, "hash-object", "-w", "f")
+		must(t, "hash-object", err)
+
+		for _, path := range c.paths {
+			mustGit(t, root, "update-index", "--add", "--cacheinfo", "100755,"+strings.TrimSpace(blob)+","+path)
+		}
+
+		mustGit(t, root, "checkout-index", "-a")
+
+		if Untracked(filepath.Join(root, c.dir), "node_modules") {
+			t.Errorf("%q in git: node_modules is untracked", c.paths)
+		}
+	}
+}
+
+// TestUntracked: only what git knows nothing of, in a repository, came from no
+// clone. A link in git counts as the folder, and a bare repository planted in
+// the tree neither answers nor runs.
+func TestUntracked(t *testing.T) {
+	install := func(dir string) { mustWrite(t, filepath.Join(dir, "node_modules", ".bin", "tsc"), "") }
+
+	for name, c := range map[string]struct {
+		setup func(root string)
+		want  bool
+	}{
+		"installed": {func(string) {}, true},
+		"ignored": {func(root string) {
+			mustWrite(t, filepath.Join(root, ".gitignore"), "node_modules\n")
+			mustGit(t, root, "add", ".")
+		}, true},
+		"in git": {func(root string) { mustGit(t, root, "add", ".") }, false},
+		"a file of it in git": {func(root string) {
+			mustWrite(t, filepath.Join(root, "node_modules", ".bin", "gopls"), "")
+			mustGit(t, root, "add", "node_modules/.bin/gopls")
+		}, false},
+		"a link in git": {func(root string) {
+			if err := os.Rename(filepath.Join(root, "node_modules"), filepath.Join(root, "vendor")); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.Symlink("vendor", filepath.Join(root, "node_modules")); err != nil {
+				t.Fatal(err)
+			}
+
+			mustGit(t, root, "add", "node_modules")
+		}, false},
+	} {
+		root := repo(t)
+		install(root)
+		c.setup(root)
+
+		if got := Untracked(root, "node_modules"); got != c.want {
+			t.Errorf("%s: untracked %v", name, got)
+		}
+	}
+
+	plain := t.TempDir()
+	install(plain)
+
+	if Untracked(plain, "node_modules") {
+		t.Error("in no repository")
+	}
+
+	root, ran := repo(t), filepath.Join(t.TempDir(), "ran")
+	bare := filepath.Join(root, "pkg")
+	install(bare)
+	mustWrite(t, filepath.Join(bare, "HEAD"), "ref: refs/heads/main\n")
+	mustWrite(t, filepath.Join(bare, "config"), "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = \"touch '"+ran+"'; false\"\n")
+	mustMkdir(t, filepath.Join(bare, "objects"))
+	mustMkdir(t, filepath.Join(bare, "refs"))
+
+	if Untracked(bare, "node_modules") {
+		t.Error("a planted repository answered")
+	}
+
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("a planted repository's config ran")
+	}
+}
