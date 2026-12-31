@@ -1883,6 +1883,74 @@ func TestDiscardKeepsFolder(t *testing.T) {
 	}
 }
 
+// TestDiscardKeepsFile: nor is a file that took the place of a tracked file's
+// folder.
+func TestDiscardKeepsFile(t *testing.T) {
+	root := repo(t)
+	path := filepath.Join(root, "conf")
+	mustWrite(t, filepath.Join(path, "a", "one"), "one\n")
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-q", "-m", "files")
+	must(t, "remove the folder", os.RemoveAll(path))
+	mustWrite(t, path, "keep\n")
+
+	one, all := Discard(root, Entry{Path: "conf/a/one", Letter: 'D'}), DiscardTracked(root)
+
+	if got := mustRead(t, path); one == nil || all == nil || got != "keep\n" {
+		t.Fatalf("discarded alone: %v, with the rest: %v, the file reads %q", one, all, got)
+	}
+}
+
+// TestDiscardKeepsNewFile: a file the index has by name alone (git add -N) is
+// in no commit, so discarding it, by itself, by its lines, with its folder or
+// with every other change, leaves its text and only takes it out of the index.
+// What the index does have goes back to that.
+func TestDiscardKeepsNewFile(t *testing.T) {
+	const added = "dir/nový [1] file.txt"
+
+	for how, discard := range map[string]func(root string) error{
+		"alone": func(root string) error { return Discard(root, Entry{Path: added, Letter: 'A'}) },
+		"lines": func(root string) error {
+			return ApplyLines(root, Entry{Path: added, Letter: 'A'}, RevertLines, nil, map[int]bool{1: true})
+		},
+		"folder": func(root string) error { return Discard(root, Entry{Path: "dir"}) },
+		"all":    DiscardTracked,
+	} {
+		for _, commits := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, commits %v", how, commits), func(t *testing.T) {
+				root := repo(t)
+				staged := filepath.Join(root, "dir", "staged.txt")
+
+				mustWrite(t, staged, "one\n")
+				mustGit(t, root, "add", ".")
+
+				if commits {
+					mustGit(t, root, "commit", "-qm", "base")
+				}
+
+				mustWrite(t, staged, "two\n")
+				mustWrite(t, filepath.Join(root, added), "mine\n")
+				mustGit(t, root, "add", "-N", ".")
+
+				must(t, "discard", discard(root))
+
+				if got := mustRead(t, filepath.Join(root, added)); got != "mine\n" {
+					t.Fatalf("the new file reads %q", got)
+				}
+
+				want := []Entry{{Path: added, Letter: 'U'}}
+				if how == "alone" || how == "lines" {
+					want = append([]Entry{{Path: "dir/staged.txt", Letter: 'M'}}, want...)
+				}
+
+				if st, _ := Stat(root); !slices.Equal(st.Changes, want) {
+					t.Fatalf("changes left: %+v, want %+v", st.Changes, want)
+				}
+			})
+		}
+	}
+}
+
 // TestUncommitted reads every kind of change with its state: a file staged in
 // part is two patches, an untracked one reads as added, a conflict is against
 // our side, a renamed one has its new name, and a name with quotes and " b/"
