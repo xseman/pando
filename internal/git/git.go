@@ -670,19 +670,54 @@ func Discard(root string, e Entry) error {
 	return restore(root, literal(e.Path))
 }
 
-// restore brings the files under pathspec back as the index has them. Where a
-// folder took a file's place, a repository among them, it does nothing: git
-// would delete the folder whole to make room, and what is in it may be
-// nowhere else.
+// restore brings the files under pathspec back as the index has them. One the
+// index has by name alone (git add -N) goes back to untracked with its text,
+// which is in no commit and no blob: git would leave it empty. Where a folder
+// took a file's place, a repository among them, or a file its folder's, it does
+// nothing: git would delete it to make room, and what is in it may be nowhere
+// else.
 func restore(root, pathspec string) error {
-	out, err := Run(root, "diff", "--name-only", "-z", "--diff-filter=DT", "--", pathspec)
+	out, err := Run(root, "diff", "--name-status", "--no-renames", "-z", "--", pathspec)
 	if err != nil {
 		return err
 	}
 
-	for path := range strings.SplitSeq(strings.TrimRight(out, "\x00"), "\x00") {
-		if fi, err := os.Lstat(filepath.Join(root, path)); path != "" && err == nil && fi.IsDir() {
+	var (
+		added   []string
+		tracked bool
+	)
+
+	for out != "" {
+		var letter, path string
+
+		letter, out, _ = strings.Cut(out, "\x00")
+		path, out, _ = strings.Cut(out, "\x00")
+
+		if letter == "A" { // git add -N: what was staged whole is in the index already
+			added = append(added, literal(path))
+			continue
+		}
+
+		tracked = true
+
+		if letter != "D" && letter != "T" {
+			continue
+		}
+
+		if fi, err := os.Lstat(filepath.Join(root, path)); err == nil && fi.IsDir() {
 			return fmt.Errorf("refusing to delete the folder %s to bring the file back", path)
+		}
+
+		for dir := filepath.Dir(path); dir != "."; dir = filepath.Dir(dir) {
+			if fi, err := os.Lstat(filepath.Join(root, dir)); err == nil && !fi.IsDir() {
+				return fmt.Errorf("refusing to delete the file %s to bring %s back", dir, path)
+			}
+		}
+	}
+
+	if len(added) > 0 {
+		if err = do(root, append([]string{"rm", "--cached", "-q", "--"}, added...)...); err != nil || !tracked {
+			return err
 		}
 	}
 
@@ -741,7 +776,8 @@ var errDiffMoved = errors.New("the diff is not of the staged text: stage or disc
 // it rebuilds the whole target file from a full-context diff instead of
 // editing patches, so there are no hunk offsets to get wrong. All the lines
 // of a file that is new or gone, a symlink or a submodule stage or unstage
-// it whole: what changed is more than its lines.
+// it whole: what changed is more than its lines. So does a new file revert,
+// which keeps its text.
 func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error {
 	patch, err := Diff(root, e, true)
 	if err != nil {
@@ -768,8 +804,13 @@ func ApplyLines(root string, e Entry, op LineOp, dels, adds map[int]bool) error 
 		mode, _, _ = strings.Cut(gone, "\n")
 	}
 
+	added := strings.Contains(head, "\nnew file mode ")
+
 	switch {
-	case op != RevertLines && content == all && (deleted || strings.Contains(head, "\nnew file mode ") || !textMode(mode)):
+	case op == RevertLines && content == all && added:
+		return Discard(root, e)
+
+	case op != RevertLines && content == all && (deleted || added || !textMode(mode)):
 		if op == UnstageLines {
 			return Unstage(root, e)
 		}
