@@ -349,7 +349,21 @@ func TestQuickOpenTextStates(t *testing.T) {
 		t.Fatalf("nothing found: %q", got)
 	}
 
-	press(m, "ctrl+u")
+	q := quickOf(t, m) // all found is in lines too long to read
+	m.Update(quickTextMsg{q, searchMsg{gen: q.gen, truncated: true}})
+
+	if got := labels(m); !slices.Equal(got, []string{"all in Search"}) || m.modal.note != "0+ in 0 files" {
+		t.Fatalf("only something left out: %q, note %q", got, m.modal.note)
+	}
+
+	press(m, "tab", "tab")
+	m.Update(quickTextMsg{q, searchMsg{gen: q.gen, truncated: true}})
+
+	if i := slices.IndexFunc(m.modal.disp, func(it item) bool { return it.label == "Text" }); i < 0 || m.modal.disp[i].hint != "0+ in 0 files" {
+		t.Fatalf("only something left out, in All: %q", labels(m))
+	}
+
+	press(m, "shift+tab", "shift+tab", "ctrl+u")
 	typeQuick(m, "needle")
 
 	got := labels(m)

@@ -399,8 +399,10 @@ The panel's tabs and size are in
 
 Workspace search, 250 ms after the last key, capped at `maxSearchMatches`
 (2000). The engine is `rg --json --max-columns=1000 --max-columns-preview`, else
-`git grep`, else `grep -rnIZ`. The results show while it runs, every
-`searchBatch` (100 ms, `runSearch`), the selection staying on its line.
+`git grep`, else `grep -rnIZ`. A line of its output over 4 MiB (`maxSearchOut`),
+a minified file's, is left out and the count gets its `+`. The results show
+while it runs, every `searchBatch` (100 ms, `runSearch`), the selection staying
+on its line.
 
 ```text
 ❱ println                 Aa ab .*   the query and its switches; what is on is filled
