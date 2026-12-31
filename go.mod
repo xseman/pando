@@ -1,6 +1,6 @@
 module github.com/xseman/pando
 
-go 1.26.7
+go 1.26.12
 
 require (
 	charm.land/bubbles/v2 v2.2.2
@@ -16,7 +16,7 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/yuin/goldmark v1.8.8
 	golang.org/x/sys v0.50.0
-	golang.org/x/text v0.40.0
+	golang.org/x/text v0.41.0
 )
 
 require (
