@@ -450,7 +450,7 @@ func ghostLabel(label string) string {
 		st = st.Foreground(pal.selFg)
 	}
 
-	return fg(pal.accent).Background(pal.selBg).Render("▎") + st.Render(label)
+	return fg(pal.accent).Background(pal.selBg).Render("▎") + st.Render(noEscapes(label))
 }
 
 // dragStripTo follows the held tab with a mark where it would land, herdr's

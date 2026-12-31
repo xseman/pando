@@ -5981,7 +5981,7 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 		if np := p.posAt(w, x, y); y >= 0 && y < h && x >= p.gutter() && np.line < len(p.plain) {
 			if pr := p.probAt(np.line, np.col); pr != nil {
 				g, _ := sevMark(pr.sev)
-				p.probTip = &tipAt{g + " " + pr.msg, mo.X, mo.Y}
+				p.probTip = &tipAt{g + " " + visible(pr.msg), mo.X, mo.Y}
 			}
 		}
 	}
