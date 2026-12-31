@@ -715,6 +715,45 @@ func TestConfigStaysPrivate(t *testing.T) {
 	}
 }
 
+// TestConfigStaysLink saves a config.toml that is a link, into a repository of
+// dotfiles, through it rather than over it, the file it names there yet or not.
+func TestConfigStaysLink(t *testing.T) {
+	for _, there := range []bool{true, false} {
+		cfg, dotfiles := t.TempDir(), t.TempDir()
+		path, target := filepath.Join(cfg, "config.toml"), filepath.Join(dotfiles, "pando.toml")
+
+		if there {
+			mustWrite(t, target, "hidden = false\n")
+		}
+
+		to, err := filepath.Rel(cfg, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.Symlink(to, path); err != nil {
+			t.Skip("no symlinks here:", err)
+		}
+
+		d, err := New(cfg, cfg, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := d.setState(json.RawMessage(`{"agents":{"my agent":["x"]}}`)); err != nil {
+			t.Fatal(err)
+		}
+
+		if st, err := os.Lstat(path); err != nil || st.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("target there %v: the link after a save: %v %v", there, st.Mode(), err)
+		}
+
+		if !strings.Contains(mustRead(t, target), "my agent") {
+			t.Fatalf("target there %v: the save did not reach the file the link names", there)
+		}
+	}
+}
+
 // TestEmojiIcons: a config left from the emoji icons gets a new config's, in a
 // terminal over ssh the ones no font is needed for.
 func TestEmojiIcons(t *testing.T) {
