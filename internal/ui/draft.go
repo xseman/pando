@@ -180,7 +180,13 @@ func (m *Model) onDrafts(ds []proto.Draft) tea.Cmd {
 		e.buf = draftBuffer(d.Text, d.Mod)
 
 		if m.edIdx == i && m.pv.id() == e.id() {
-			m.pv.draft, m.pv.draftM, m.pv.buf = d.Text, d.Mod, e.buf
+			m.pv.buf = e.buf
+			if m.pv.ready { // it may be shorter than the text it replaces: no cursor or selection stays past its end
+				m.pv.anchor = nil
+				m.pv.showBuffer(m)
+			}
+
+			m.pv.draft, m.pv.draftM = d.Text, d.Mod
 			cmds = append(cmds, m.pv.load(m))
 		}
 	}
