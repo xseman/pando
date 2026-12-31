@@ -560,10 +560,13 @@ and a host, or with `copy` starts a copy there:
 - **Found only as it moves:** a clean worktree there with commits the session's
   branch lacks. It is refused: merge them into the branch first.
 - **Commits** go through git on this machine, over the shared connection.
-- **A host is trusted** with what runs in a session moved here, as an agent works
-  in the files and conversation it sends. It is not with where they go or with
-  arguments of a program here: `mapHome`, `snapshot` and `copyConversation`
-  check its paths, commits and conversation id where they come in.
+- **A host is trusted** with what runs in a session moved here: an agent works in
+  the files and the conversation it sends. It has no say in where those go, or in
+  what a program here is called with: `mapHome`, `snapshot` and `copyConversation`
+  check its paths, commits and conversation id as they come in. A session's own
+  command (`ownCommand`) goes along and `hostCheck` names it, which tells the user
+  what will run, but does not hold a host that answers the move otherwise than the
+  check.
 - **While it moves** (`carrying`) every call that would wake it or move it again
   is refused (`notCarried`): it would run on both machines.
 - **A failure** before the new session starts wakes the source again, and marks

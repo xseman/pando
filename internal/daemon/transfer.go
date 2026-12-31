@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -722,6 +724,8 @@ func (d *Daemon) hostCheck(from, to side, info proto.Session, copied bool) proto
 	} else if prog == nil {
 		prog = info.Cmd // a command of its own runs the same there
 	}
+
+	own := d.ownCommand(info)
 	d.mu.Unlock()
 
 	switch {
@@ -737,6 +741,10 @@ func (d *Daemon) hostCheck(from, to side, info proto.Session, copied bool) proto
 		warn("%s starts afresh on %s: its conversation stays here", agent, there)
 	case !carried:
 		warn("%s starts afresh on %s", agent, there)
+	}
+
+	if own { // each argument quoted, so no control character in it hides a part, and cut to a few of the dialog's lines
+		warn("its own command goes along to %s: %s", there, ansi.Truncate(strings.Trim(fmt.Sprintf("%q", info.Cmd), "[]"), 200, "…"))
 	}
 
 	if m, ok := configMarks[agent]; ok && !isShellAgent(info.Agent) && !to.signedIn(m) {
@@ -774,6 +782,12 @@ func (d *Daemon) hostCheck(from, to side, info proto.Session, copied bool) proto
 	}
 
 	return c
+}
+
+// ownCommand says whether session info runs a command of its own, no agent or
+// shell pando knows: a move takes the command along. d.mu is held.
+func (d *Daemon) ownCommand(info proto.Session) bool {
+	return d.state.Agents[info.Agent] == nil && !isShellAgent(info.Agent)
 }
 
 // checkWorktree blocks a move into worktree dir of the repository at root
@@ -1015,7 +1029,7 @@ func (d *Daemon) carry(from, to side, info proto.Session, copied bool) (proto.Se
 	params := map[string]any{"workspace": toDir, "agent": info.Agent}
 
 	d.mu.Lock()
-	if d.state.Agents[info.Agent] == nil && !isShellAgent(info.Agent) { // a command of its own, no agent: the same runs there
+	if d.ownCommand(info) { // the same runs there
 		params["cmd"] = info.Cmd
 	}
 	d.mu.Unlock()

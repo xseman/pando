@@ -1459,6 +1459,37 @@ func TestCopyConversationStays(t *testing.T) {
 	}
 }
 
+// TestHostCheckNamesCommand: a session that runs a command of its own, no
+// agent here, moves only after the check named the command, whole or cut where
+// it says so, also when a conversation is to go along: with no transcript, the
+// command runs all the same.
+func TestHostCheckNamesCommand(t *testing.T) {
+	a, _, _, homeB := twoMachines(t)
+
+	from, err := a.side("box")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	info := proto.Session{SessionSpec: proto.SessionSpec{Agent: "helper", Workspace: filepath.Join(homeB, "p")}}
+
+	for _, conv := range []*proto.Conversation{nil, {Agent: "claude", ID: "conv"}} {
+		info.Conversation = conv
+
+		for cmd, want := range map[string]string{
+			"touch\x1b[8m x":                    `"touch\x1b[8m x"`,
+			"touch " + strings.Repeat("x", 500): `"touch ` + strings.Repeat("x", 182) + "…", // 200 characters in all
+		} {
+			info.Cmd = []string{"sh", "-c", cmd}
+
+			c := a.hostCheck(from, a.here(), info, false)
+			if !slices.ContainsFunc(c.Warns, func(l string) bool { return strings.HasSuffix(l, `this machine: "sh" "-c" `+want) }) {
+				t.Errorf("with conversation %v the check warns only of %q, want %s", conv, c.Warns, want)
+			}
+		}
+	}
+}
+
 // TestHostCheck: what would refuse a move is found before the session
 // stops, and a refused move leaves it running as it was.
 func TestHostCheck(t *testing.T) {
