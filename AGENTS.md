@@ -10,6 +10,7 @@ for what it does; read a doc below only when the task touches that area.
 make build              # go build -o pando .
 make test               # go vet + go test -race ./... + TestAllocBudgets without -race
 make lint               # golangci-lint, config in .golangci.yml — must be clean
+make vuln               # govulncheck: known vulnerabilities the code reaches
 make fmt                # gofumpt -w .
 go test -short ./...    # skip the PTY end-to-end test (main_test.go)
 go test ./internal/ui -run TestName
@@ -18,8 +19,8 @@ make profile PROF=ViewFile   # CPU + alloc profiles in prof/, flame graphs via p
 make demo               # re-record docs/demo/*.gif with vhs v2 (needs claude, gopls)
 ```
 
-`make test` and `make lint` are what CI runs (`.github/workflows/ci.yml`),
-`make test` on macOS too.
+`make test`, `make lint` and `make vuln` are what CI runs
+(`.github/workflows/ci.yml`), `make test` on macOS too.
 
 Go 1.26, stdlib + charm (bubbletea v2, lipgloss v2, cvt), goldmark, chroma,
 BurntSushi/toml, creack/pty (ConPTY through x/sys on Windows), gopsutil (a
