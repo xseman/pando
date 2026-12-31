@@ -157,6 +157,9 @@ Start at the comments on top of the two `graphics.go`, in `internal/daemon` and
 - **To the TUI's terminal:** as a temporary file where the terminal reads one
   (not over SSH), ~100 bytes a frame instead of its base64 (`viaFiles`). Files
   never read go after 5 s.
+- **In the box a click opens**, a still image is a second placement relative to
+  a cell of the box (`zoomAnchor`): the terminal cuts it out and scales it, no
+  pixels are sent. `askMore` finds out whether it can.
 - **Under tmux** it needs `allow-passthrough on`. Few large passthroughs avoid
   flicker (`passthrough`). One that comes right after a frame too large for tmux
   is lost (`cellRuns`). With `extended-keys on` tmux types a late answer out as

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -22,10 +23,12 @@ import (
 
 const (
 	// kittyProbe is the id of the query that asks the terminal whether it
-	// draws kitty images, and kittyFileProbe of the one that asks whether it
-	// reads them from a file; their answers name them.
+	// draws kitty images, kittyFileProbe of the one that asks whether it reads
+	// them from a file, and kittyZoomProbe of the image that finds out whether
+	// it places one relative to another; their answers name them.
 	kittyProbe     = 31
 	kittyFileProbe = 32
+	kittyZoomProbe = fileImageHigh<<24 | 14
 	// kittyFileKeep is how long an image file waits for the terminal to read
 	// and delete it: one it never reads (a tmux pane out of view drops the
 	// command) goes after it, so the files cannot fill the temporary
@@ -61,13 +64,14 @@ const (
 type kittyOut struct {
 	on    bool              // the terminal answered the query: it draws kitty images
 	file  bool              // it reads an image from a temporary file of this machine too (t=t)
-	probe string            // the file the query for that names, until it answers
+	zooms bool              // it places an image relative to another, which imageBox zooms by
+	probe string            // the file the query for file names, until it answers
 	sent  []sentFile        // the image files written for it, until it surely read them
 	cell  [2]int            // its cell in pixels, once it said
 	from  map[string]int    // the Screen.GraphicsNext drawn up to, by session
 	files int               // the image files sent, whose count picks the next one's id
 	own   map[int]fileImage // the images of sessions with the cells each takes there, by id
-	boxed fileImage         // the image of the box over the screen in its cells there, zero for none
+	boxed boxImage          // the image of the box over the screen, zero for none
 	asked time.Time         // the last query
 	typed string            // the answer tmux is typing out, see typedAnswer
 }
@@ -81,12 +85,14 @@ func (k *kittyOut) ask() tea.Cmd {
 	return tea.Raw(passthrough("\x1b_Gi=31,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\") + "\x1b[16t")
 }
 
-// askFile asks a terminal that just said it draws kitty images whether it
-// reads one from a temporary file as well: one on this machine does, one
-// over SSH finds no such file. The answer is a uv.KittyGraphicsEvent too.
-// It asks anew with each resize, as ask does: a tmux client of another
-// machine that attaches resizes the TUI.
-func (k *kittyOut) askFile(msg tea.Msg) tea.Cmd {
+// askMore asks a terminal that just said it draws kitty images whether it
+// reads one from a temporary file as well (one on this machine does, one over
+// SSH finds no such file), and whether it places one relative to another. One
+// that does misses the parent the probe names, an older one looks for none and
+// shows the probe, which nobody sees, until the last command. The answers are
+// uv.KittyGraphicsEvents too. It asks anew with each resize, as ask does: a
+// tmux client of another machine that attaches resizes the TUI.
+func (k *kittyOut) askMore(msg tea.Msg) tea.Cmd {
 	event, ok := msg.(uv.KittyGraphicsEvent)
 	if !ok || event.Options.ID != kittyProbe || string(event.Payload) != "OK" || k.probe != "" { // one query at a time
 		return nil
@@ -98,9 +104,15 @@ func (k *kittyOut) askFile(msg tea.Msg) tea.Cmd {
 	}
 
 	k.probe, k.asked = path, time.Now()
-	query := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(path)))
+	reads := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(path)))
+	places := fmt.Sprintf("\x1b_Ga=p,i=%d,P=%d,Q=1,C=1\x1b\\\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", kittyZoomProbe, math.MaxInt32, kittyZoomProbe)
 
-	return tea.Raw(passthrough(query))
+	return tea.Raw(passthrough(reads + pixelCommand(kittyZoomProbe) + places))
+}
+
+// pixelCommand gives the terminal an image of one clear pixel, as id.
+func pixelCommand(id int) string {
+	return fmt.Sprintf("\x1b_Ga=t,q=2,i=%d,f=32,s=1,v=1;AAAAAA==\x1b\\", id)
 }
 
 // typedAnswer takes the keys tmux with extended keys makes of an answer that
@@ -163,6 +175,9 @@ func (k *kittyOut) answered(msg tea.Msg) bool {
 		case kittyFileProbe:
 			k.file = string(msg.Payload) == "OK"
 			k.forgetProbe()
+
+		case kittyZoomProbe:
+			k.zooms = strings.HasPrefix(string(msg.Payload), "ENOPARENT")
 		}
 
 	case uv.CellSizeEvent:
@@ -614,7 +629,10 @@ func (p *preview) placeImage(m *Model) string {
 	}
 
 	if boxed := m.kitty.boxed; boxed.id == p.img.id {
-		p.img.cols, p.img.rows = boxed.cols, boxed.rows
+		if boxed.part.Empty() {
+			p.img.cols, p.img.rows = boxed.at.w, boxed.at.h
+		}
+
 		return ""
 	}
 

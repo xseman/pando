@@ -171,7 +171,7 @@ A view [in a tab](screen.md#panels), as Settings, closes with `q` `esc` `ctrl+w`
 | `pgup` `pgdn`, also with `shift`                         | page the scrollback, or the app that scrolls itself                    |
 | `alt+z`                                                  | Terminal panel: fit to the width, scroll sideways                      |
 | `ctrl+click` a URL, a `path:line`                        | open it in terminal-browser (else the system's browser), in the editor |
-| a click on an agent's image                              | open it in [a box](#questions-and-lists)                               |
+| a click on an agent's image                              | open it in [a box to zoom it](#questions-and-lists)                    |
 | rest the mouse on a link, or right click it              | follow it, open a URL in the system's browser, or copy it              |
 
 An app scrolls itself on the alternate screen or when it takes the mouse.
@@ -285,7 +285,8 @@ name selected up to its extension.
 - **Interrupted sessions:** `↑` `↓` `j` `k` move, `space` ticks, `a` ticks all or
   none, `⏎` continues the ticked, `esc` `q` not now.
 - **The last error:** `↑` `↓` `PgUp` `PgDn` scroll, `y` copies, `esc` `q` close.
-- **An image:** `space` pauses a moving one, `esc` `q` or a click closes.
+- **An image:** the wheel or `+` `-` zoom, a drag or the arrows move it, `0` fits
+  it to the box, `space` pauses a moving one, `esc` `q` or a click closes.
 - **References and Problems:** `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎`
   goes and closes, `o` `space` go and keep the list, `esc` `q` `tab` close.
 

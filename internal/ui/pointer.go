@@ -40,7 +40,7 @@ func (m *Model) pointerShape() string {
 	case m.drag != nil:
 		return ifElse(m.drag.chip != "", "grabbing", "default")
 	case m.imageBox() != nil:
-		return "zoom-out"
+		return m.imageBox().shape()
 	case m.modal != nil:
 		return "default"
 	case m.showsPreview() && m.pv.overImage(m, m.mouseX-m.mainX(), m.mouseY-m.mainY()), m.overSessionImage():

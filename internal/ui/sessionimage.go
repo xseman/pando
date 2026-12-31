@@ -48,7 +48,7 @@ func (k *kittyOut) noteSizes(commands string) string {
 			k.own[options.ID] = img
 
 			if options.ID == k.boxed.id {
-				again = placeCommand(k.boxed)
+				again = k.boxed.command()
 			}
 		}
 	}

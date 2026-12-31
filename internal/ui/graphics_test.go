@@ -135,7 +135,7 @@ func TestKittyImagesViaFiles(t *testing.T) {
 	}
 
 	probe := m.kitty.probe
-	if want := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(probe))); query != want {
+	if want := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(probe))); !strings.HasPrefix(query, want) {
 		t.Fatalf("the terminal is asked %q, want %q", query, want)
 	}
 

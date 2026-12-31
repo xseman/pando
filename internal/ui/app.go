@@ -1925,15 +1925,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.fetchScreen(), m.kitty.ask(), askTerminal)
 
 	case uv.KittyGraphicsEvent, uv.CellSizeEvent:
-		askFile := m.kitty.askFile(msg)
+		askMore := m.kitty.askMore(msg)
 		if m.kitty.answered(msg) {
-			cmd := tea.Batch(askFile, m.fetchScreen())
+			cmd := tea.Batch(askMore, m.fetchScreen())
 			m.eachGroup(func() { cmd = tea.Batch(cmd, m.pv.showImage(m)) }) // an image file opened before the terminal answered
 
 			return m, cmd
 		}
 
-		return m, askFile
+		return m, askMore
 
 	case tea.TerminalVersionMsg, terminalMsg:
 		// ponytail: kitty since 0.36 draws the dot too, WezTerm only in its nightly builds.

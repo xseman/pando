@@ -97,7 +97,14 @@ func TestSessionImageBox(t *testing.T) {
 		t.Fatalf("the terminal is not told %q", fitCommand(m, sessionImage))
 	}
 
+	m.Update(tea.MouseWheelMsg{X: 40, Y: 20, Button: tea.MouseWheelUp}) // a terminal that does not zoom
+	press(m, "+", "right")
+
 	out := checkWidths(t, m)
+	if strings.Contains(out, "zoom") || !strings.Contains(out, "│ esc close ") {
+		t.Fatalf("the box names other keys than esc:\n%s", out)
+	}
+
 	if n := strings.Count(out, string(kitty.Placeholder)); n < (m.w-14)*(m.h-7) || !m.tiled() || m.boxOf(m.cur) != was {
 		t.Fatalf("%d placeholder cells, the group at %+v, want %+v:\n%s", n, m.boxOf(m.cur), was, out)
 	}
@@ -122,7 +129,7 @@ func TestSessionImageBox(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft}) // beside the box
 	_, cmd := m.Update(tea.MouseReleaseMsg{X: 1, Y: 1, Button: tea.MouseLeft})
 
-	if !wrote(cmd, placeCommand(sessionImage)) {
+	if !wrote(cmd, fmt.Sprintf("\x1b_Ga=d,d=i,q=2,i=%d,p=2\x1b\\", sessionImage.id)+placeCommand(sessionImage)) {
 		t.Fatal("the terminal is not told the size the session gives the image")
 	}
 
@@ -207,7 +214,7 @@ func TestSessionImageDeleted(t *testing.T) {
 
 	m.Update(screenMsg{id: "s1", scr: proto.Screen{Graphics: fmt.Sprintf("\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", sessionImage.id)}, seq: -1})
 
-	if out := checkWidths(t, m); m.modal != nil || m.kitty.boxed != (fileImage{}) || strings.Contains(out, "esc close") {
+	if out := checkWidths(t, m); m.modal != nil || m.kitty.boxed != (boxImage{}) || strings.Contains(out, "esc close") {
 		t.Fatalf("the box is open %v, the terminal has %+v:\n%s", m.modal != nil, m.kitty.boxed, out)
 	}
 }
@@ -227,7 +234,7 @@ func TestSessionImageSentAgain(t *testing.T) {
 	}
 
 	_, cmd := m.Update(keyMsg("esc"))
-	if !wrote(cmd, placeCommand(resized)) {
+	if !wrote(cmd, fmt.Sprintf("\x1b_Ga=d,d=i,q=2,i=%d,p=2\x1b\\", sessionImage.id)+placeCommand(resized)) {
 		t.Fatalf("the terminal is not told %q", placeCommand(resized))
 	}
 }
