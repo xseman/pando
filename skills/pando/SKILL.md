@@ -32,6 +32,8 @@ pando call ping
 - **Your own session:** never send input to it. You name it once
   (_Naming yourself_); you move or close it only when the user asks
   (_Moving yourself_, _Closing yourself_).
+- **The socket acts as the user:** what opens it runs any command as them. Keep
+  it out of a sandbox or a container, a forwarded one too.
 
 ## Learn the current CLI
 
