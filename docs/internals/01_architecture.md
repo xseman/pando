@@ -31,8 +31,9 @@ Killing a TUI never kills a session.
 
 - **Runtime dir:** `PANDO_RUNTIME_DIR`, else `$XDG_RUNTIME_DIR/pando`, else
   `/run/user/<uid>/pando` where logind made that directory (Tailscale's ssh
-  names none), else `/tmp/pando-<uid>`. It holds the socket, `daemon.log` and
-  `pando.lock` (`flock`, one daemon).
+  names none), else `/tmp/pando-<uid>`, refused when it is another user's
+  (`proto.MakeDir`). It holds the socket, `daemon.log` and `pando.lock`
+  (`flock`, one daemon).
 - **State lock:** `state.lock` beside `state.json` (`lockState`) refuses a
   second daemon from another runtime dir.
 - **Start:** any client starts the daemon (`proto.EnsureDaemon`). A TUI of

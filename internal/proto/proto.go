@@ -4,6 +4,7 @@
 package proto
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -718,7 +719,7 @@ func UserDir() string {
 // one; a named one lives inside the default's. That is in the user's own when
 // there is one: an ssh finds the daemon a terminal there does.
 func InstanceDir(name string) string {
-	d := filepath.Join(os.TempDir(), fmt.Sprintf("pando-%d", os.Getuid()))
+	d := tempDir()
 	if u := UserDir(); u != "" {
 		d = filepath.Join(u, "pando")
 	}
@@ -728,6 +729,37 @@ func InstanceDir(name string) string {
 	}
 
 	return filepath.Join(d, "instances", name)
+}
+
+// tempDir is the runtime directory of a user without one of their own.
+func tempDir() string { return filepath.Join(os.TempDir(), fmt.Sprintf("pando-%d", os.Getuid())) }
+
+// MakeDir makes the runtime directory. Under tempDir, a name anyone on the
+// machine can take first, it refuses one that is not the user's: whoever owns
+// it can answer there as the daemon, read what is typed and name the
+// formatters and language servers the TUI runs.
+func MakeDir() error {
+	dir, temp := Dir(), tempDir()
+	if dir != temp && !strings.HasPrefix(dir, temp+string(filepath.Separator)) {
+		return os.MkdirAll(dir, 0o700)
+	}
+
+	made := os.MkdirAll(temp, 0o700) // fails over a file or a dead link too, which is said below
+
+	st, err := os.Lstat(temp) // not Stat: a link there may be another user's too
+	if err != nil {
+		return cmp.Or(made, err)
+	}
+
+	if !st.IsDir() || !owned(st) {
+		return fmt.Errorf("%s is not a directory of yours, another user may have made it: set PANDO_RUNTIME_DIR to one that is", temp)
+	}
+
+	if err := os.Chmod(temp, 0o700); err != nil { // made open to others
+		return err
+	}
+
+	return os.MkdirAll(dir, 0o700)
 }
 
 // SocketPath is the unix socket every client dials.
@@ -837,16 +869,16 @@ func SubscribeAt(sock string) (<-chan Event, error) {
 
 // EnsureDaemon starts `pando serve` in the background unless one answers.
 func EnsureDaemon() error {
+	if err := MakeDir(); err != nil { // before the ping: another user's daemon would answer it
+		return err
+	}
+
 	if Call("ping", nil, nil) == nil {
 		return nil
 	}
 
 	exe, err := os.Executable()
 	if err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(Dir(), 0o700); err != nil {
 		return err
 	}
 

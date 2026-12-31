@@ -922,10 +922,11 @@ func serve() error {
 		_ = os.Setenv("XDG_RUNTIME_DIR", u) // fails only for a bad name
 	}
 
-	dir := proto.Dir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := proto.MakeDir(); err != nil {
 		return err
 	}
+
+	dir := proto.Dir()
 
 	// An instance's state directory is how pando instance ls finds it, even
 	// before its first save.
