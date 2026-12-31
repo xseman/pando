@@ -645,6 +645,10 @@ func (s *session) setSubagents(pid int, prog string, cmds []int, now time.Time) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.asleep { // put to sleep meanwhile: it keeps the model it slept with
+		return false
+	}
+
 	same := slices.Equal(s.subagents, runs.subagents) && slices.Equal(s.schedules, runs.schedules)
 	if same && s.model == runs.model && s.effort == runs.effort && sameLimit(s.hitLimit, runs.hitLimit) && s.usualMode == runs.usualMode {
 		return false

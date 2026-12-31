@@ -316,7 +316,8 @@ reclassified only after output or a change of foreground program.
 ### What an agent runs
 
 Each tick `setSubagents` runs the reader for the program in front
-(`subagentReaders` in `subagents.go`, `schedules.go`). It fills
+(`subagentReaders` in `subagents.go`, `schedules.go`), after `d.mu` is let go: a
+transcript of hundreds of megabytes is read whole the first time. It fills
 `Session.Subagents`, `Session.Schedules` (the recurring jobs an agent set up for
 itself), `Session.Model` and `Session.Effort`:
 
