@@ -1,0 +1,160 @@
+package ui
+
+import (
+	"bytes"
+	"path/filepath"
+	"strings"
+	"testing"
+	"unicode"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/xseman/pando/internal/proto"
+)
+
+const (
+	c1Clip = "\u009d52;c;aGk=\u009c" // an OSC 52, which sets the clipboard, between C1 controls
+	apc    = "\x1b_Ga=d\x1b\\"       // a kitty command, which deletes images
+)
+
+// still draws one view and quits.
+type still struct{ view tea.View }
+
+func (s still) Init() tea.Cmd                       { return tea.Quit }
+func (s still) Update(tea.Msg) (tea.Model, tea.Cmd) { return s, nil }
+func (s still) View() tea.View                      { return s.view }
+
+// written is what Bubble Tea writes to the terminal for view.
+func written(t *testing.T, view tea.View) string {
+	t.Helper()
+
+	var out bytes.Buffer
+
+	p := tea.NewProgram(still{view}, tea.WithInput(nil), tea.WithOutput(&out), tea.WithColorProfile(colorprofile.TrueColor), tea.WithWindowSize(100, 20))
+	if _, err := p.Run(); err != nil {
+		t.Fatal(err)
+	}
+
+	return out.String()
+}
+
+// TestControlsStayInside: a file with control characters in its name and its
+// text opens by that name, and none of them reaches the terminal, in the panel,
+// in the editor or in quick open.
+func TestControlsStayInside(t *testing.T) {
+	for _, text := range []string{"a" + c1Clip + "b", "a" + apc + "b", "a\nb"} {
+		for _, graphemes := range []bool{false, true} {
+			m := testModel(t)
+			m.graphemes = graphemes
+			path := filepath.Join(m.ws, text)
+			mustWrite(t, path, "x"+text+"\n")
+			m.ex.rebuild(m)
+
+			check := func(where string) {
+				t.Helper()
+
+				view := m.View()
+				if n := strings.Count(view.Content, "\n") + 1; n != m.h+m.barH {
+					t.Errorf("%s with %q, graphemes %v: %d rows, want %d", where, text, graphemes, n, m.h+m.barH)
+				}
+
+				out := written(t, view)
+				if !strings.Contains(out, "╭") || strings.Contains(out, c1Clip) || strings.Contains(out, apc) {
+					t.Errorf("%s with %q, graphemes %v: the terminal is written %q", where, text, graphemes, out)
+				}
+			}
+
+			check("Files")
+
+			m.quickOpen(indexMsg{ws: m.ws, files: []string{text}}, qoAll)
+			check("quick open")
+
+			m.modal = nil
+			fire(m, m.openFile(path, false))
+			check("the editor")
+
+			if m.pv.path != path || !m.pv.ready {
+				t.Errorf("opened %q, want %q", m.pv.path, path)
+			}
+		}
+	}
+}
+
+// TestHostPickControls: the names a network answers with are others' text too.
+func TestHostPickControls(t *testing.T) {
+	m := newHostPick("Add hosts", []HostRow{{Name: "build" + c1Clip, System: "linux" + apc}}, nil)
+
+	if out := written(t, m.View()); !strings.Contains(out, "build") || strings.Contains(out, c1Clip) || strings.Contains(out, apc) {
+		t.Errorf("the terminal is written %q", out)
+	}
+}
+
+// TestHostGraphics: a host's pando hands over a session's images as commands
+// for the terminal; anything else among them is not written.
+func TestHostGraphics(t *testing.T) {
+	const image = "\x1b_Ga=T,U=1,q=2,i=16,m=0;AAAA\x1b\\"
+
+	for commands, want := range map[string]bool{
+		image + image:                 true,
+		image + "\x1b]52;c;aGk=\x07":  false,
+		"\x1b]52;c;aGk=\x07" + image:  false,
+		"\x1b_Ga=T;" + c1Clip + image: false,
+		image + "\x1b_Ga=T;AAAA":      false,
+	} {
+		out := kittyOut{on: true}
+		msg := screenMsg{id: "s1", scr: proto.Screen{Graphics: commands}}
+
+		if got := out.draw(&msg) != nil; got != want {
+			t.Errorf("%q written: %v, want %v", commands, got, want)
+		}
+	}
+}
+
+// TestOwnEscapesStay: what a row of pando's is made of is no control character
+// to take out.
+func TestOwnEscapesStay(t *testing.T) {
+	for _, row := range []string{
+		"\x1b[1;38;2;1;2;3mžltý\x1b[m 👍🏽", "\x1b]8;;https://x/č\x1b\\y\x1b]8;;\x1b\\", caretMark + "x",
+	} {
+		if got := noControls(row); got != row {
+			t.Errorf("%q is left of %q", got, row)
+		}
+	}
+}
+
+// FuzzNoControls: of a row's control characters only the escapes pando draws
+// with are left, and the row is as wide as it was laid out. A broken escape is
+// measured another way than it is read, as Bubble Tea reads it: no width there.
+func FuzzNoControls(f *testing.F) {
+	for _, s := range []string{
+		"a" + c1Clip + "b", "a" + apc + "b", "a\nb\r\tc\x7f", "\x9d52;c;aGk=\x9cb", "caf\xe9 \xff", "\x1bcx", "\x1bPq", "\x1b[2",
+		"\x1b[31ma\x1b[m \x1b]8;;https://x/č\x1b\\y\x1b]8;;\x1b\\", "\x1b]8;;x\u009d52;c;aGk=\u009c\ay", caretMark + "x",
+	} {
+		f.Add(s)
+	}
+
+	f.Fuzz(func(t *testing.T, s string) {
+		out := noControls(s)
+
+		if w, was := strWidth(out), strWidth(s); utf8.ValidString(s) && !strings.Contains(s, "\x1b") && w != was {
+			t.Fatalf("%q → %q: width %d, now %d", s, out, was, w)
+		}
+
+		text := strings.ReplaceAll(out, caretMark, "")
+		for text != "" {
+			if n := plainEsc(text); n > 0 {
+				text = text[n:]
+				continue
+			}
+
+			seq, _, n, _ := ansi.DecodeSequence(text, ansi.NormalState, nil)
+			if strings.ContainsFunc(strings.TrimRight(strings.TrimPrefix(seq, "\x1b]"), "\a\x1b\\"), unicode.IsControl) {
+				t.Fatalf("%q → %q: %q is left", s, out, seq)
+			}
+
+			text = text[n:]
+		}
+	})
+}
