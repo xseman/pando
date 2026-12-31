@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -226,6 +228,59 @@ func FuzzTermFind(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestTermFindPauses waits before it searches running output again, and not
+// for a query typed or a match stepped to.
+func TestTermFindPauses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := testModel(t)
+		m.term.id = "s1"
+		m.term.openFind(m, "s1")
+		m.term.find.input.SetValue("err")
+
+		took := func(search tea.Cmd) time.Duration {
+			at := time.Now()
+
+			m.Update(search())
+
+			return time.Since(at)
+		}
+
+		if d := took(m.term.search(m, "s1", 2)); d != 0 {
+			t.Errorf("a typed query waits %v", d)
+		}
+
+		if d := took(m.term.findGo(m, "s1", 1)); d != 0 {
+			t.Errorf("a step to the next match waits %v", d)
+		}
+
+		m.term.find.id = "s1"
+		if d := took(m.term.refind(m)); d != refindPause {
+			t.Errorf("a search of running output waits %v, want %v", d, refindPause)
+		}
+	})
+}
+
+// TestTermFindSwitched searches the session switched to while a search of the
+// one before it, closed since or not, was on its way: a quiet one has no screen
+// update to start it.
+func TestTermFindSwitched(t *testing.T) {
+	for i, err := range []error{nil, errors.New("no such session"), nil} {
+		m := testModel(t)
+		m.term.id = "s1"
+		m.term.openFind(m, "s1")
+		m.term.find.input.SetValue("err")
+		m.term.find.id = "s1"
+
+		m.term.refind(m)
+		m.term.id = "s2"
+		_, search := m.Update(termTextMsg{t: &m.term, id: "s1", seq: m.term.find.seq, lines: []string{"err"}, move: i, err: err})
+
+		if search == nil || !m.term.find.busy || len(m.term.find.hits) != 0 {
+			t.Fatalf("move %d, %v: no search of s2: busy %v, hits %v", i, err, m.term.find.busy, m.term.find.hits)
+		}
+	}
 }
 
 // TestTermFindKeepsLines searches a text that grows, scrolls, changes in

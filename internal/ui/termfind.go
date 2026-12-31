@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -110,6 +111,10 @@ func (t *term) search(m *Model, id string, move int) tea.Cmd {
 	t.find.busy = true
 
 	return func() tea.Msg {
+		if move == 0 { // nobody asked: what is printed meanwhile is in the text too
+			time.Sleep(refindPause)
+		}
+
 		var text string
 
 		err := proto.Call("session.read", proto.ReadParams{ID: id, Scrollback: true}, &text)
@@ -129,7 +134,15 @@ func (m *Model) onTermText(msg termTextMsg) tea.Cmd {
 	}
 
 	f.busy = false
-	if msg.err != nil || !f.on {
+	if !f.on {
+		return nil
+	}
+
+	if msg.id != msg.t.id { // the view went to another session meanwhile: search that one
+		return msg.t.refind(m)
+	}
+
+	if msg.err != nil {
 		return nil
 	}
 
@@ -465,6 +478,10 @@ func (t *term) findKey(m *Model, id string, k tea.KeyPressMsg) tea.Cmd {
 
 	return cmd
 }
+
+// refindPause is how long a search of refind waits before it reads: a full
+// scrollback takes the daemon 10 ms, on running output again and again.
+const refindPause = 250 * time.Millisecond
 
 // refind searches again after the screen changed under an open widget,
 // staying on the selected match; one search at a time, so a streaming agent
