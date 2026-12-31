@@ -69,6 +69,8 @@ type Daemon struct {
 	hostOrder []string        // hosts as the setting lists them
 	carrying  map[string]bool // sessions session.host moves now, host:id for a host's
 	link      link
+
+	draftMu sync.Mutex // one setDraft at a time
 }
 
 // StateDir is where state.json lives: the config directory, or for a named

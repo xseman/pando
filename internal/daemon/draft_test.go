@@ -2,10 +2,45 @@ package daemon
 
 import (
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/xseman/pando/internal/proto"
 )
+
+// TestDraftsAtOnce: a draft forgotten while two TUIs write another one takes
+// nothing from it, neither its folder nor the file it is written through.
+func TestDraftsAtOnce(t *testing.T) {
+	d := start(t)()
+
+	for i := range 100 {
+		ws := "/ws/" + strconv.Itoa(i) // a folder of its own, for the last draft forgotten takes it away
+
+		gone, kept := proto.Draft{WS: ws, Name: "Untitled-1", Text: "x"}, proto.Draft{WS: ws, Name: "Untitled-2", Text: "y"}
+		if err := d.setDraft(gone); err != nil {
+			t.Fatal(err)
+		}
+
+		gone.Text = ""
+
+		var wg sync.WaitGroup
+
+		for _, dr := range []proto.Draft{gone, kept, kept} {
+			wg.Go(func() {
+				if err := d.setDraft(dr); err != nil {
+					t.Errorf("round %d, %s: %v", i, dr.Name, err)
+				}
+			})
+		}
+
+		wg.Wait()
+
+		if got, err := d.listDrafts(ws); err != nil || len(got) != 1 || got[0].Text != kept.Text {
+			t.Fatalf("round %d: the drafts are %+v, %v", i, got, err)
+		}
+	}
+}
 
 func TestDrafts(t *testing.T) {
 	boot := start(t)

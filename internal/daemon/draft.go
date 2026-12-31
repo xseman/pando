@@ -73,6 +73,11 @@ func (d *Daemon) setDraft(dr proto.Draft) error {
 		return errors.New("draft: no path and no name")
 	}
 
+	// A forgotten draft takes the folder away under one being written into it,
+	// and two TUIs write the same draft through one .tmp.
+	d.draftMu.Lock()
+	defer d.draftMu.Unlock()
+
 	path := filepath.Join(d.draftDir(dr.WS), hash16(dr.Key())+".json")
 	if dr.Text == "" {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
