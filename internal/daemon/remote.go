@@ -664,7 +664,9 @@ func (d *Daemon) remoteWorkspaces() []proto.Workspace {
 	return out
 }
 
-// mapHome is path p under home from at the same place under home to.
+// mapHome is path p under home from at the same place under home to. A p that
+// is not clean has none: with a .. in it, it could name a place outside to, or
+// another one once a folder on the way is made.
 func mapHome(p, from, to string) (string, bool) {
 	from, to = strings.TrimSuffix(from, "/"), strings.TrimSuffix(to, "/")
 	if from == "" || to == "" {
@@ -676,7 +678,7 @@ func mapHome(p, from, to string) (string, bool) {
 	}
 
 	rel, ok := strings.CutPrefix(p, from+"/")
-	if !ok {
+	if !ok || "/"+rel != path.Clean("/"+rel) {
 		return "", false
 	}
 
