@@ -36,6 +36,7 @@ type Location struct {
 // the requests waiting for it. Every method is safe for concurrent use.
 type Client struct {
 	cmd    *exec.Cmd
+	start  time.Time // a file nobody told the server of is as it read it when no later than this
 	in     io.WriteCloser
 	wmu    sync.Mutex // one writer at a time
 	mu     sync.Mutex
@@ -46,20 +47,28 @@ type Client struct {
 	dead   error
 	said   []string      // the server's last stderrTail lines on stderr
 	mute   chan struct{} // closed once its stderr ends
+	edits  chan struct{} // closed once the last workspace/applyEdit it sent is through
+	cmu    sync.Mutex    // one command at a time: edits, ran and refused are of the last
 	sink   Sink          // the server's diagnostics go here; nil drops them
 	pull   bool          // the server answers textDocument/diagnostic: asked after each sync
 	// dmu guards docs: a version bump and the didChange that carries it go
 	// out together. The reader never takes it, so a server blocked writing
 	// to us cannot hold up a sync.
-	dmu  sync.Mutex
-	docs map[string]*doc
+	dmu     sync.Mutex
+	docs    map[string]*doc
+	closed  map[string]doc // documents no longer open as the server last got them, their text left out
+	sent    int            // counts the texts sent: an edit is for those sent before it was asked for
+	ran     int            // the texts the last command's next edit is for: Action.asked, then sent as it wrote one
+	refused error          // why the last command's edit was not applied
 }
 
-// doc is a document the server has open: the text it has, its version, and
-// for a file synced from disk the modification time it was read at.
+// doc is a document the server has open: the text it has, its version, sent
+// as it went out, and for a file synced from disk the modification time it
+// was read at.
 type doc struct {
 	text    string
 	version int
+	sent    int
 	mod     time.Time
 }
 
@@ -129,7 +138,9 @@ func Start(root string, argv []string, opts map[string]any, sink Sink) (*Client,
 
 // newClient wires a client to a server's pipes; tests use it directly.
 func newClient(in io.WriteCloser, out, errOut io.Reader, sink Sink) *Client {
-	c := &Client{in: in, pend: map[int]chan result{}, uris: map[string]string{}, seen: map[string]json.RawMessage{}, docs: map[string]*doc{}, sink: sink, mute: make(chan struct{})}
+	c := &Client{in: in, pend: map[int]chan result{}, uris: map[string]string{}, seen: map[string]json.RawMessage{}, docs: map[string]*doc{}, closed: map[string]doc{}, edits: make(chan struct{}), start: time.Now(), sink: sink, mute: make(chan struct{})}
+	close(c.edits)
+
 	go c.listen(errOut)
 	go c.read(out)
 
@@ -253,6 +264,7 @@ func (c *Client) References(path string, line, col int) ([]Location, error) {
 type Action struct {
 	Title string
 	Kind  string
+	asked int // Client.sent before it was offered: all it brings is for those texts
 	edit  json.RawMessage
 	raw   json.RawMessage
 	cmd   *command
@@ -269,6 +281,8 @@ func (c *Client) Actions(path string, line, col, endLine, endCol int) ([]Action,
 		return nil, err
 	}
 
+	asked := c.texts()
+
 	raw, err := c.call("textDocument/codeAction", map[string]any{
 		"textDocument": map[string]any{"uri": uri(path)},
 		"range": map[string]any{
@@ -281,7 +295,12 @@ func (c *Client) Actions(path string, line, col, endLine, endCol int) ([]Action,
 		return nil, err
 	}
 
-	return parseActions(raw), nil
+	acts := parseActions(raw)
+	for i := range acts {
+		acts[i].asked = asked
+	}
+
+	return acts, nil
 }
 
 // near are path's diagnostics touching the range, as the server wrote them:
@@ -308,8 +327,27 @@ func (c *Client) near(path string, line, col, endLine, endCol int) []json.RawMes
 }
 
 // Rename gives the symbol at line:col a new name everywhere the server knows
-// it, writing the edits straight to the files.
+// it, writing the edits straight to the files. When those are for a file as it
+// no longer is, the server is asked once more, as it knows the file by then:
+// not when the file is path, where line:col is another place now.
 func (c *Client) Rename(path string, line, col int, name string) error {
+	if err := c.open(path); err != nil {
+		return err
+	}
+
+	asked := c.texts()
+
+	err := c.rename(path, line, col, name)
+	if had, _, _ := c.had(path); errors.Is(err, errStale) && had.sent <= asked {
+		err = c.rename(path, line, col, name)
+	}
+
+	return err
+}
+
+func (c *Client) rename(path string, line, col int, name string) error {
+	asked := c.texts()
+
 	raw, err := c.at("textDocument/rename", path, line, col, map[string]any{"newName": name})
 	if err != nil {
 		return err
@@ -319,7 +357,7 @@ func (c *Client) Rename(path string, line, col int, name string) error {
 		return errors.New("nothing to rename here")
 	}
 
-	return c.applyWorkspaceEdit(raw)
+	return c.applyWorkspaceEdit(raw, asked)
 }
 
 // Run applies an action: the edit it came with, the edit a resolve fills in,
@@ -334,15 +372,31 @@ func (c *Client) Run(a Action) error {
 	}
 
 	if a.edit != nil {
-		return c.applyWorkspaceEdit(a.edit)
+		return c.applyWorkspaceEdit(a.edit, a.asked)
 	}
 
 	if a.cmd != nil {
+		c.cmu.Lock()
+		defer c.cmu.Unlock()
+
+		c.dmu.Lock()
+		c.ran, c.refused = a.asked, nil
+		c.dmu.Unlock()
+
 		_, err := c.call("workspace/executeCommand", map[string]any{
 			"command": a.cmd.Command, "arguments": a.cmd.Arguments,
 		})
 
-		return err
+		c.mu.Lock()
+		edits := c.edits
+		c.mu.Unlock()
+
+		<-edits // pyright answers the command before it hears of them
+
+		c.dmu.Lock()
+		defer c.dmu.Unlock()
+
+		return cmp.Or(c.refused, err) // a server may not say that its edit was refused
 	}
 
 	return errors.New("the server offered nothing to apply")
@@ -426,9 +480,9 @@ type docChange struct {
 
 // applyWorkspaceEdit writes a server's edits straight to the files, in the
 // order it sent them: create, rename and delete a file, or splice text into
-// one. A file that is not as the server has it stops them all. ponytail: no
-// undo; git is the undo.
-func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
+// one. A file that is not as the server had it when asked, by texts, stops
+// them all. ponytail: no undo; git is the undo.
+func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 	var we struct {
 		Changes         map[string][]textEdit `json:"changes"`
 		DocumentChanges []docChange           `json:"documentChanges"`
@@ -465,9 +519,17 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage) error {
 		}
 	}
 
-	if err := c.checkEdited(edited); err != nil {
+	if err := c.checkEdited(edited, asked); err != nil {
 		return err
 	}
+
+	defer func() { // also what was written before one failed
+		for _, dc := range we.DocumentChanges {
+			if path, err := fromURI(cmp.Or(dc.NewURI, dc.TextDocument.URI, dc.URI)); err == nil {
+				_ = c.tell(path) // one deleted cannot be read
+			}
+		}
+	}()
 
 	for _, dc := range we.DocumentChanges {
 		var err error
@@ -560,27 +622,97 @@ func deleteFile(uri string) error {
 	return os.Remove(path)
 }
 
-// checkEdited refuses an edit, a delete or an overwrite of a file that reads
-// other than the server's text of it: written by an agent since, or not saved
-// in another tab. They would land on other lines.
-func (c *Client) checkEdited(uris []string) error {
-	c.dmu.Lock()
-	defer c.dmu.Unlock()
+// errStale is an edit made for a file as it no longer is, which the server
+// has read by now.
+var errStale = errors.New("changed since the language server read it: try again")
 
+// checkEdited refuses an edit, a delete or an overwrite of a file that reads
+// other than the server had it when asked: written by an agent since, or not
+// saved in another tab. They would land on other lines.
+func (c *Client) checkEdited(uris []string, asked int) error {
 	text := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
+
+	var stale error
 
 	for _, u := range uris {
 		path, err := fromURI(u)
-		if err != nil || c.docs[path] == nil {
+		if err != nil {
 			continue
 		}
 
-		if b, err := os.ReadFile(path); err == nil && text(string(b)) != text(c.docs[path].text) {
-			return fmt.Errorf("%s reads differently on disk: save it or look at it again first", filepath.Base(path))
+		st, err := os.Stat(path)
+		if err != nil || !st.Mode().IsRegular() { // not there yet, or a folder: no lines of it to miss
+			continue
+		}
+
+		had, open, known := c.had(path)
+		if open {
+			if b, err := os.ReadFile(path); err == nil && text(string(b)) != text(had.text) {
+				return fmt.Errorf("%s reads differently on disk: save it or look at it again first", filepath.Base(path))
+			}
+		}
+
+		unseen := st.ModTime().After(c.start) && st.Size() > 0 // one it read by itself, some time since it started, or made for the edit
+		if known {
+			unseen = !open && !had.mod.Equal(st.ModTime())
+		}
+
+		if unseen {
+			if err := c.tell(path); err != nil {
+				return err
+			}
+		}
+
+		if unseen || had.sent > asked {
+			stale = fmt.Errorf("%s %w", filepath.Base(path), errStale) // on to the rest: one more ask is to do for all
 		}
 	}
 
-	return nil
+	return stale
+}
+
+// tell has the server read file path again. A file that is not open is opened
+// and closed, which every server heeds: gopls and TypeScript 7 do not watch
+// the disk, and typescript-language-server, which does, is late and passes
+// over workspace/didChangeWatchedFiles.
+func (c *Client) tell(path string) error {
+	c.dmu.Lock()
+
+	d := c.docs[path]
+	if d != nil {
+		d.mod = time.Time{} // written twice in a moment it has the time it had, which SyncFile goes by
+	}
+	c.dmu.Unlock()
+
+	err := c.SyncFile(path)
+
+	if d == nil {
+		c.Forget(path)
+	}
+
+	return err
+}
+
+// had is file path as the server last got it: open there still, or known at all.
+func (c *Client) had(path string) (d doc, open, known bool) {
+	c.dmu.Lock()
+	defer c.dmu.Unlock()
+
+	if d := c.docs[path]; d != nil {
+		return *d, true, true
+	}
+
+	d, known = c.closed[path]
+
+	return d, false, known
+}
+
+// texts is Client.sent now, for an edit asked for next.
+func (c *Client) texts() int {
+	c.dmu.Lock()
+	defer c.dmu.Unlock()
+
+	return c.sent
 }
 
 // applyEdits splices edits into a file.
@@ -961,7 +1093,8 @@ func (c *Client) sync(path, text string, mod time.Time) error {
 			lang = strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 		}
 
-		c.docs[path] = &doc{text: text, version: 1, mod: mod}
+		c.sent++
+		c.docs[path] = &doc{text: text, version: 1, sent: c.sent, mod: mod}
 
 		c.mu.Lock()
 		c.uris[u] = path
@@ -972,7 +1105,8 @@ func (c *Client) sync(path, text string, mod time.Time) error {
 		}})
 
 	case d.text != text:
-		d.text, d.version, d.mod = text, d.version+1, mod
+		c.sent++
+		d.text, d.version, d.sent, d.mod = text, d.version+1, c.sent, mod
 		err = c.notify("textDocument/didChange", map[string]any{
 			"textDocument":   map[string]any{"uri": u, "version": d.version},
 			"contentChanges": []any{map[string]any{"text": text}},
@@ -993,14 +1127,23 @@ func (c *Client) sync(path, text string, mod time.Time) error {
 
 // Forget closes path's document: the server no longer reports on it.
 func (c *Client) Forget(path string) {
+	if !c.has(path) {
+		return
+	}
+
+	_ = c.SyncFile(path) // what is closed is as on disk, and an editor's text may not be
+
 	c.dmu.Lock()
 	defer c.dmu.Unlock()
 
-	if c.docs[path] == nil {
+	d := c.docs[path]
+	if d == nil {
 		return
 	}
 
 	delete(c.docs, path)
+
+	c.closed[path] = doc{sent: d.sent, mod: d.mod}
 
 	c.mu.Lock()
 	delete(c.uris, uri(path))
@@ -1021,15 +1164,19 @@ func (c *Client) Synced() []string {
 // open makes sure the server has file path before a request about it: read
 // from disk the first time. The editor keeps an open file in sync.
 func (c *Client) open(path string) error {
-	c.dmu.Lock()
-	known := c.docs[path] != nil
-	c.dmu.Unlock()
-
-	if known {
+	if c.has(path) {
 		return nil
 	}
 
 	return c.SyncFile(path)
+}
+
+// has reports a document the server has open.
+func (c *Client) has(path string) bool {
+	c.dmu.Lock()
+	defer c.dmu.Unlock()
+
+	return c.docs[path] != nil
 }
 
 // pullDiagnostics asks a server that pulls (TypeScript 7's) for a document's
@@ -1224,6 +1371,21 @@ func (c *Client) read(out io.Reader) {
 			continue // the other notifications: progress, logs
 		}
 
+		if msg.Method == "workspace/applyEdit" { // what a code action's command sends back
+			c.mu.Lock()
+			before, done := c.edits, make(chan struct{})
+			c.edits = done
+			c.mu.Unlock()
+
+			go func() { // it writes to the server, which may be waiting to be read
+				<-before
+				c.applyAsked(msg.ID, msg.Params)
+				close(done)
+			}()
+
+			continue
+		}
+
 		if msg.Method != "" { // a request from the server
 			var res any
 
@@ -1241,18 +1403,6 @@ func (c *Client) read(out io.Reader) {
 				}
 
 				res = items
-
-			case "workspace/applyEdit": // what a code action's command sends back
-				var p struct {
-					Edit json.RawMessage `json:"edit"`
-				}
-
-				err := json.Unmarshal(msg.Params, &p)
-				if err == nil {
-					err = c.applyWorkspaceEdit(p.Edit)
-				}
-
-				res = map[string]any{"applied": err == nil}
 
 			case "window/showDocument": // pando has no browser to send it to
 				res = map[string]any{"success": false}
@@ -1279,6 +1429,35 @@ func (c *Client) read(out io.Reader) {
 			ch <- res
 		}
 	}
+}
+
+// applyAsked applies the edit of the server's workspace/applyEdit request id.
+func (c *Client) applyAsked(id, params json.RawMessage) {
+	var p struct {
+		Edit json.RawMessage `json:"edit"`
+	}
+
+	c.dmu.Lock()
+	asked := c.ran
+	c.dmu.Unlock()
+
+	err := json.Unmarshal(params, &p)
+	if err == nil {
+		err = c.applyWorkspaceEdit(p.Edit, asked)
+	}
+
+	c.dmu.Lock()
+
+	c.refused = cmp.Or(c.refused, err)
+	if err == nil { // the next edit of the command is for the files as this one left them
+		// ponytail: a file an agent changed since the command began counts too,
+		// when the server heard of it before this edit was in.
+		c.ran = c.sent
+	}
+	c.dmu.Unlock()
+
+	// Best effort: a write that fails means the next read fails too.
+	_ = c.send(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"applied": err == nil}})
 }
 
 // fail wakes every caller when the server goes away, with its last words.
