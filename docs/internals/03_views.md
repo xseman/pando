@@ -368,8 +368,8 @@ The panel's tabs and size are in
   shows there too and dies with that session; the panel's own have none.
 - **Switching** sessions keeps the shell in view, switching worktrees
   re-attaches the panel (`attachTerm`).
-- **`ctrl+f`** (`termfind.go`) searches `session.read` scrollback, again on
-  every screen update.
+- **`ctrl+f`** (`termfind.go`) searches `session.read` scrollback, again as the
+  screen updates, after a pause (`refindPause`).
 
 ### Links
 
