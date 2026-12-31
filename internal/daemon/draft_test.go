@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -94,4 +96,45 @@ func TestDrafts(t *testing.T) {
 	if err := proto.Call("draft.set", proto.Draft{Name: "Untitled-1", Text: "x"}, nil); err == nil {
 		t.Fatal("a draft with no workspace is refused")
 	}
+}
+
+// TestPrivateState: what is typed into an editor or set on a session is the
+// user's alone, in files left world-readable by an older pando too.
+func TestPrivateState(t *testing.T) {
+	cfg, data, ws := t.TempDir(), t.TempDir(), t.TempDir()
+	draft := proto.Draft{WS: ws, Path: filepath.Join(ws, ".env"), Text: "TOKEN=x\n"}
+
+	private := func(paths ...string) {
+		t.Helper()
+
+		for _, path := range paths {
+			if st, err := os.Stat(path); err != nil {
+				t.Error(err)
+			} else if st.Mode().Perm()&0o077 != 0 {
+				t.Errorf("%s is %v, want it closed to others", path, st.Mode())
+			}
+		}
+	}
+
+	d, err := New(cfg, cfg, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := errors.Join(d.setDraft(draft), d.save()); err != nil {
+		t.Fatal(err)
+	}
+
+	drafts := filepath.Join(data, "drafts")
+	private(drafts, filepath.Join(d.draftDir(ws), hash16(draft.Key())+".json"), d.statePath, d.cfgPath)
+
+	if err := errors.Join(os.Chmod(drafts, 0o755), os.Chmod(d.statePath, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := New(cfg, cfg, data); err != nil {
+		t.Fatal(err)
+	}
+
+	private(drafts, d.statePath)
 }
