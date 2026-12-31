@@ -11,7 +11,7 @@ aider = ["aider", "--restore-chat-history"]
 ```
 
 - The line is a shell's: an argument with a space in it needs quotes of its own,
-  `"'fix the bug'"`.
+  `"'fix the bug'"`. On Windows no shell reads it, and each stays as it is.
 - A conversation still open elsewhere is not opened twice.
 - A custom config dir (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GROK_HOME`) comes
   back with it.

@@ -519,16 +519,6 @@ func withEnv(env, argv []string) []string {
 	return append(out, argv...)
 }
 
-// shellWord is s as one word for bash, zsh and fish alike: bare when it is
-// plain, else single-quoted, a quote inside closing and reopening the quotes.
-func shellWord(s string) string {
-	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./:@%+,~") == "" && s[0] != '~' {
-		return s
-	}
-
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
 // withID is template t with {id} in each argument replaced by id.
 func withID(t []string, id string) []string {
 	out := make([]string, len(t))
