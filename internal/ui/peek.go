@@ -19,16 +19,18 @@ import (
 // panel's Problems tab has one; the References open inline, in the editor
 // under the cursor's line.
 type peek struct {
-	title  string
-	inline bool // in the editor, under the cursor's line: the References
-	hov    int  // inline, the row under the mouse; -1 none
-	w, h   int  // the size it was last drawn at, which keys and clicks go by
-	files  []peekFile
-	rows   []peekRow
-	l      list
-	closed map[string]bool
-	src    []string // styled lines of the file shown on the left
-	srcOf  string
+	title   string
+	inline  bool // in the editor, under the cursor's line: the References
+	hov     int  // inline, the row under the mouse; -1 none
+	w, h    int  // the size it was last drawn at, which keys and clicks go by
+	files   []peekFile
+	rows    []peekRow
+	l       list
+	closed  map[string]bool
+	srcOf   string   // the file shown on the left
+	srcLen  int      // its lines
+	src     []string // those of them it colored, from srcFrom on
+	srcFrom int
 }
 
 type peekFile struct {
@@ -133,6 +135,7 @@ func buildPeek(title string, locs []lsp.Location, probs []lsp.Diagnostic) *peek 
 
 		lines := fileLines(path)
 		f := peekFile{path: path}
+		texts := map[int]string{} // each line's, once for all that sit on it
 
 		for _, i := range is {
 			l, raw := locs[i], ""
@@ -145,7 +148,12 @@ func buildPeek(title string, locs []lsp.Location, probs []lsp.Diagnostic) *peek 
 				b = displayCol(raw, lsp.RuneCol(raw, l.EndCol))
 			}
 
-			text := strings.TrimLeft(expandTabs(raw), " ")
+			text, ok := texts[l.Line]
+			if !ok {
+				text = strings.Clone(strings.TrimLeft(expandTabs(raw), " ")) // the list outlives the file's text
+				texts[l.Line] = text
+			}
+
 			trim := len([]rune(expandTabs(raw))) - len([]rune(text))
 			loc := peekLoc{loc: l, text: text, a: max(a-trim, 0), b: max(b-trim, 0), trim: trim}
 
@@ -322,11 +330,10 @@ func (pk *peek) sourceW() int {
 	return pk.w * 2 / 5
 }
 
-// source is the selected location's file around it, its match highlighted.
-// ponytail: the read and the chroma render happen here, on the render path,
-// cached by path alone, so arrow-key navigation across files pays for both;
-// load it in a tea.Cmd keyed on the shown path and draw the old lines until
-// it lands.
+// source is the selected location's file around it, its match highlighted. It
+// is read and colored here, on the render path, so only as much of it as a
+// file's preview shows, half of that before the match: in a longer file a
+// comment or string opened further up is not known to be one.
 func (pk *peek) source(w, h int) []string {
 	out := make([]string, h)
 
@@ -335,26 +342,33 @@ func (pk *peek) source(w, h int) []string {
 		return out
 	}
 
-	if pk.srcOf != loc.loc.Path {
-		b := fileLines(loc.loc.Path)
-		styled, _, _, _ := render(pvFile, loc.loc.Path, strings.Join(b, "\n"), lookDark)
-		pk.src, pk.srcOf = styled, loc.loc.Path
+	path, line := loc.loc.Path, loc.loc.Line
+	from := func() int { return max(min(line-maxPreviewLines/2, pk.srcLen-maxPreviewLines), 0) }
+
+	if pk.srcOf != path || pk.srcFrom != from() {
+		b := fileLines(path)
+		pk.srcOf, pk.srcLen = path, len(b)
+		pk.srcFrom = from()
+		b = b[pk.srcFrom:min(pk.srcFrom+maxPreviewLines, len(b))]
+		pk.src, _, _, _ = render(pvFile, path, strings.Join(b, "\n")+"\n", lookDark)
 	}
 
-	numW := len(strconv.Itoa(len(pk.src)))
+	numW := len(strconv.Itoa(pk.srcLen))
 
-	top := max(min(loc.loc.Line-h/3, len(pk.src)-h), 0)
+	top := max(min(line-h/3, pk.srcLen-h), 0)
 	for i := range h {
 		n := top + i
-		if n >= len(pk.src) {
+		if n-pk.srcFrom >= len(pk.src) {
 			break
 		}
 
+		src := pk.src[n-pk.srcFrom]
+
 		tw := max(w-numPad-numW-1, 1)
 
-		text := ansi.Cut(pk.src[n], 0, tw)
-		if n == loc.loc.Line {
-			text = highlight(pk.src[n], loc.a+loc.trim, loc.b+loc.trim, tw)
+		text := ansi.Cut(src, 0, tw)
+		if n == line {
+			text = highlight(src, loc.a+loc.trim, loc.b+loc.trim, tw)
 		}
 
 		out[i] = blank(numPad) + dim.Render(fmt.Sprintf("%*d ", numW, n+1)) + text
