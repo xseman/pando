@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -22,10 +23,12 @@ import (
 
 const (
 	// kittyProbe is the id of the query that asks the terminal whether it
-	// draws kitty images, and kittyFileProbe of the one that asks whether it
-	// reads them from a file; their answers name them.
+	// draws kitty images, kittyFileProbe of the one that asks whether it reads
+	// them from a file, and kittyZoomProbe of the image that finds out whether
+	// it places one relative to another; their answers name them.
 	kittyProbe     = 31
 	kittyFileProbe = 32
+	kittyZoomProbe = fileImageHigh<<24 | 14
 	// kittyFileKeep is how long an image file waits for the terminal to read
 	// and delete it: one it never reads (a tmux pane out of view drops the
 	// command) goes after it, so the files cannot fill the temporary
@@ -64,17 +67,18 @@ const (
 // them as its store fills; a terminal that prints an APC it does not know
 // shows the query once, under the first frame.
 type kittyOut struct {
-	on    bool                // the terminal answered the query: it draws kitty images
-	file  bool                // it reads an image from a temporary file of this machine too (t=t)
-	probe string              // the file the query for that names, until it answers
-	sent  []sentFile          // the image files written for it, until it surely read them
-	cell  [2]int              // its cell in pixels, once it said
-	from  map[string]int      // the Screen.GraphicsNext drawn up to, by session
-	files int                 // the image files sent, whose count picks the next one's id
-	own   map[int]image.Point // the cells each image of a session takes there, by its id
-	big   fileImage           // the maximized image of a session as the terminal has it, zero for none
-	asked time.Time           // the last query
-	typed string              // the answer tmux is typing out, see typedAnswer
+	on    bool              // the terminal answered the query: it draws kitty images
+	file  bool              // it reads an image from a temporary file of this machine too (t=t)
+	zooms bool              // it places an image relative to another, which imageBox zooms by
+	probe string            // the file the query for file names, until it answers
+	sent  []sentFile        // the image files written for it, until it surely read them
+	cell  [2]int            // its cell in pixels, once it said
+	from  map[string]int    // the Screen.GraphicsNext drawn up to, by session
+	files int               // the image files sent, whose count picks the next one's id
+	own   map[int]fileImage // the images of sessions with the cells each takes there, by id
+	boxed boxImage          // the image of the box over the screen, zero for none
+	asked time.Time         // the last query
+	typed string            // the answer tmux is typing out, see typedAnswer
 }
 
 // ask asks the terminal whether it draws kitty images and how many pixels
@@ -86,12 +90,14 @@ func (k *kittyOut) ask() tea.Cmd {
 	return tea.Raw(passthrough("\x1b_Gi=31,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\") + "\x1b[16t")
 }
 
-// askFile asks a terminal that just said it draws kitty images whether it
-// reads one from a temporary file as well: one on this machine does, one
-// over SSH finds no such file. The answer is a uv.KittyGraphicsEvent too.
-// It asks anew with each resize, as ask does: a tmux client of another
-// machine that attaches resizes the TUI.
-func (k *kittyOut) askFile(msg tea.Msg) tea.Cmd {
+// askMore asks a terminal that just said it draws kitty images whether it
+// reads one from a temporary file as well (one on this machine does, one over
+// SSH finds no such file), and whether it places one relative to another. One
+// that does misses the parent the probe names, an older one looks for none and
+// shows the probe, which nobody sees, until the last command. The answers are
+// uv.KittyGraphicsEvents too. It asks anew with each resize, as ask does: a
+// tmux client of another machine that attaches resizes the TUI.
+func (k *kittyOut) askMore(msg tea.Msg) tea.Cmd {
 	event, ok := msg.(uv.KittyGraphicsEvent)
 	if !ok || event.Options.ID != kittyProbe || string(event.Payload) != "OK" || k.probe != "" { // one query at a time
 		return nil
@@ -103,9 +109,15 @@ func (k *kittyOut) askFile(msg tea.Msg) tea.Cmd {
 	}
 
 	k.probe, k.asked = path, time.Now()
-	query := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(path)))
+	reads := fmt.Sprintf("\x1b_Gi=%d,a=q,t=t,f=24,s=1,v=1;%s\x1b\\", kittyFileProbe, base64.StdEncoding.EncodeToString([]byte(path)))
+	places := fmt.Sprintf("\x1b_Ga=p,i=%d,P=%d,Q=1,C=1\x1b\\\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", kittyZoomProbe, math.MaxInt32, kittyZoomProbe)
 
-	return tea.Raw(passthrough(query))
+	return tea.Raw(passthrough(reads + pixelCommand(kittyZoomProbe) + places))
+}
+
+// pixelCommand gives the terminal an image of one clear pixel, as id.
+func pixelCommand(id int) string {
+	return fmt.Sprintf("\x1b_Ga=t,q=2,i=%d,f=32,s=1,v=1;AAAAAA==\x1b\\", id)
 }
 
 // typedAnswer takes the keys tmux with extended keys makes of an answer that
@@ -168,6 +180,9 @@ func (k *kittyOut) answered(msg tea.Msg) bool {
 		case kittyFileProbe:
 			k.file = string(msg.Payload) == "OK"
 			k.forgetProbe()
+
+		case kittyZoomProbe:
+			k.zooms = strings.HasPrefix(string(msg.Payload), "ENOPARENT")
 		}
 
 	case uv.CellSizeEvent:
@@ -386,17 +401,17 @@ type imageMsg struct {
 }
 
 // image reads image or video file path into the commands that draw it, or the
-// first picture of one that moves, as image id in at most w by h cells; area is
-// the cells it can be enlarged to. It is nil when the terminal draws no images
-// or the editor has no room. A file that is no image, or past maxImageBytes,
-// and a host's video come to nothing.
-func (k *kittyOut) image(path string, id, w, h int, area box) tea.Cmd {
-	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || area.w <= 0 || area.h <= 0 || onHost(path) && isVideo(path) {
+// first picture of one that moves, as image id in at most w by h cells; screen
+// is the cells it can be enlarged to. It is nil when the terminal draws no
+// images or the editor has no room. A file that is no image, or past
+// maxImageBytes, and a host's video come to nothing.
+func (k *kittyOut) image(path string, id, w, h int, screen box) tea.Cmd {
+	if !k.on || k.cell[0] <= 0 || k.cell[1] <= 0 || w <= 0 || h <= 0 || onHost(path) && isVideo(path) {
 		return nil
 	}
 
 	cell := k.cell
-	room := image.Pt(min(area.w*cell[0], maxVideoSide), min(area.h*cell[1], maxVideoSide))
+	room := image.Pt(min(screen.w*cell[0], maxVideoSide), min(screen.h*cell[1], maxVideoSide))
 
 	return func() tea.Msg {
 		var (
@@ -541,11 +556,16 @@ func kittyTransmit(img fileImage, data []byte) string {
 	return out.String()
 }
 
+// ink is the color of img's placeholders, the id's low byte.
+func (img fileImage) ink() style {
+	return plain.Foreground(inkOf(ansi.IndexedColor(img.id & 0xff))) //nolint:gosec // 16 to 255
+}
+
 // cells are the placeholder rows that show img, at most w columns and h
 // rows of it: the id's low byte as a 256-color foreground, the row, the
 // column and the id's high byte as diacritics.
 func (img fileImage) cells(w, h int) []string {
-	style := plain.Foreground(inkOf(ansi.IndexedColor(img.id & 0xff))) //nolint:gosec // 16 to 255
+	style := img.ink()
 	high := kitty.Diacritic(img.id >> 24)
 
 	var out []string
@@ -563,6 +583,21 @@ func (img fileImage) cells(w, h int) []string {
 	return out
 }
 
+// cellRuns is cells for an image nothing covers a part of: only the first
+// placeholder of a row says which one it is, the terminal counts on from it.
+// That is 4 bytes a cell instead of 11: over 8 for each cell of its window
+// tmux drops what a frame draws, and for 100 ms the commands after it.
+func (img fileImage) cellRuns(w, h int) []string {
+	out := img.cells(1, h)
+	rest := img.ink().Render(strings.Repeat(string(kitty.Placeholder), min(img.cols, w)-1))
+
+	for i := range out {
+		out[i] += rest
+	}
+
+	return out
+}
+
 // showImage has the terminal draw the image a binary card is about, under
 // its button, once per card: the card loads anew every tick, and each try at a
 // video is an ffmpeg. Its id is new each time, so an answer that comes late, or
@@ -574,7 +609,7 @@ func (p *preview) showImage(m *Model) tea.Cmd {
 
 	id := fileImageHigh<<24 | (16 + (m.kitty.files+1)%240)
 
-	cmd := m.kitty.image(p.path, id, m.pvW()-2, max(m.pvH()-p.imageTop(), 1), m.area())
+	cmd := m.kitty.image(p.path, id, m.pvW()-2, max(m.pvH()-p.imageTop(), 1), box{w: m.w, h: m.h})
 	if cmd != nil {
 		m.kitty.files++
 		p.img.id = id
@@ -587,43 +622,30 @@ func (p *preview) showImage(m *Model) tea.Cmd {
 // a blank, the button, a blank.
 func (p *preview) imageTop() int { return strings.Count(p.err, "\n") + 5 }
 
-// imageSpot is an image in the tab of a group: an image file by the
-// preview's id, or one in a session by the session's id and its own.
-type imageSpot struct {
-	in  *pane
-	id  string
-	img int // its id in the terminal, 0 for an image file
-}
-
-// maximized reports whether the image has the whole editor area, without its
-// card and over the other groups. While the file loads anew it still does.
-func (p *preview) maximized(m *Model) bool {
-	return p.bin && p.err != "" && m.bigImage == imageSpot{in: m.cur, id: p.id()}
-}
-
-// overImage reports body cell x, y on the image, which a click maximizes and
-// takes back.
+// overImage reports body cell x, y on the image, which a click opens in a box.
 func (p *preview) overImage(m *Model, x, y int) bool {
-	box := image.Rect(0, 0, p.img.cols, p.img.rows)
-	if !p.maximized(m) {
-		box = box.Add(image.Pt(2, p.imageTop()))
-	}
+	at := image.Rect(0, 0, p.img.cols, p.img.rows).Add(image.Pt(2, p.imageTop()))
 
-	return p.bin && p.err != "" && image.Pt(x, y).In(box.Intersect(image.Rect(0, 0, m.pvW(), m.pvH())))
+	return p.bin && p.err != "" && image.Pt(x, y).In(at.Intersect(image.Rect(0, 0, m.pvW(), m.pvH())))
 }
 
-// placeImage is the command that fits the image to the editor as it is now,
-// "" when it fits. A maximized one gets every cell: the terminal scales it to
-// them at its aspect and centers it.
+// placeImage is the command that fits the image to the editor as it is now, ""
+// when it fits, or while the box over the screen has it: a picture of one that
+// moves then comes in the box's cells.
 func (p *preview) placeImage(m *Model) string {
 	if !p.bin || p.img.cols == 0 {
 		return ""
 	}
 
-	cols, rows := min(m.pvW(), placeholderCells), min(m.pvH(), placeholderCells)
-	if !p.maximized(m) {
-		cols, rows = fitImage(p.img.pixels, m.kitty.cell, m.pvW()-2, max(m.pvH()-p.imageTop(), 1))
+	if boxed := m.kitty.boxed; boxed.id == p.img.id {
+		if boxed.part.Empty() {
+			p.img.cols, p.img.rows = boxed.at.w, boxed.at.h
+		}
+
+		return ""
 	}
+
+	cols, rows := fitImage(p.img.pixels, m.kitty.cell, m.pvW()-2, max(m.pvH()-p.imageTop(), 1))
 
 	if cols == p.img.cols && rows == p.img.rows {
 		return ""
@@ -634,14 +656,14 @@ func (p *preview) placeImage(m *Model) string {
 	return placeCommand(p.img)
 }
 
-// placeImages fits the images on screen to their editors, whatever
-// changed their size: a click, the window, a divider.
+// placeImages fits the images on screen to their editors and to the box over
+// them, whatever changed their size: a click, the window, a divider.
 func (m *Model) placeImages() tea.Cmd {
 	if !m.kitty.on || m.kitty.cell[0] <= 0 || m.kitty.cell[1] <= 0 {
 		return nil
 	}
 
-	commands := m.placeSession()
+	commands := m.placeBox()
 
 	m.eachGroup(func() { commands += m.pv.placeImage(m) })
 

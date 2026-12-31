@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
@@ -166,6 +167,10 @@ func TestEveryLayoutAtEverySize(t *testing.T) {
 		}},
 		{"folder", func(m *Model) { m.addProjectPrompt() }},
 		{"keys", func(m *Model) { m.modal = m.helpModal() }},
+		{"image", func(m *Model) {
+			img := fileImage{id: fileImageHigh<<24 | 16, pixels: image.Pt(1280, 800), cols: 20, rows: 8}
+			m.modal = &modal{form: &imageBox{img: img, file: "a file", name: strings.Repeat("long", 9) + ".png"}, x: -1}
+		}},
 	}
 
 	// Every size is drawn, by a third of the layouts each: all of them at all

@@ -39,12 +39,12 @@ func (m *Model) pointerShape() string {
 	switch {
 	case m.drag != nil:
 		return ifElse(m.drag.chip != "", "grabbing", "default")
+	case m.imageBox() != nil:
+		return m.imageBox().shape()
 	case m.modal != nil:
 		return "default"
-	case m.showsPreview() && m.pv.overImage(m, m.mouseX-m.mainX(), m.mouseY-m.mainY()):
-		return ifElse(m.pv.maximized(m), "zoom-out", "zoom-in")
-	case m.overSessionImage():
-		return ifElse(m.bigImage.img != 0, "zoom-out", "zoom-in")
+	case m.showsPreview() && m.pv.overImage(m, m.mouseX-m.mainX(), m.mouseY-m.mainY()), m.overSessionImage():
+		return "zoom-in"
 	case m.mouseY >= 0 && m.mouseY < m.areaH() && m.partAt(m.mouseX, m.mouseY) == onMain && m.showsPreview() && !m.pv.page() && m.mouseY >= m.mainY():
 		return "text"
 	case m.overTab != "" || m.overX != "" || m.tip != "" || link != nil || button >= 0:
