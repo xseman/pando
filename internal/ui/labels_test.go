@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -128,6 +129,12 @@ func TestEscapesStayOut(t *testing.T) {
 		fire(m, m.openFile(filepath.Join(m.ws, name), false))
 		check("the file", "needle ␛")
 
+		m.focus, m.pv.hov = onMain, hover{seq: 1}
+		m.Update(hoverMsg{seq: 1, text: "says " + esc + "so"})
+		check("a hover", "says ␛")
+
+		m.pv.hov = hover{}
+
 		fire(m, m.toggleRendered())
 		check("the preview", "needle ␛")
 
@@ -142,8 +149,15 @@ func TestEscapesStayOut(t *testing.T) {
 
 		m.modal = nil
 		m.sessions = []proto.Session{{SessionSpec: proto.SessionSpec{ID: "s1", Workspace: m.ws, Name: "t" + esc + "itle", Agent: "claude"}, Status: "running"}}
-		press(m, "alt+t")
+		fire(m, m.showView(viewAgents))
 		check("Sessions", "title")
+
+		m.sessions[0].Name = "long" + esc + strings.Repeat("e", 60) // cut in its row, whole in its tip
+		content, _, _ := strings.Cut(ansi.Strip(m.View().Content), "longeee")
+		m.Update(tea.MouseMotionMsg{X: 12, Y: strings.Count(content, "\n")})
+		m.mouseAt, m.tipOff = time.Now().Add(-tipDelay), time.Time{} // it rests there
+
+		check("a tip", "long"+strings.Repeat("e", 60))
 	}
 }
 
