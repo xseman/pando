@@ -694,7 +694,7 @@ func restore(root, pathspec string) error {
 		path, out, _ = strings.Cut(out, "\x00")
 
 		if letter == "A" { // git add -N: what was staged whole is in the index already
-			added = append(added, literal(path))
+			added = append(added, path)
 			continue
 		}
 
@@ -716,7 +716,8 @@ func restore(root, pathspec string) error {
 	}
 
 	if len(added) > 0 {
-		if err = do(root, append([]string{"rm", "--cached", "-q", "--"}, added...)...); err != nil || !tracked {
+		names := strings.NewReader(strings.Join(added, "\x00")) // a generated folder's are too many for arguments, and for git rm to match
+		if _, err = run(root, names, nil, "update-index", "--force-remove", "-z", "--stdin"); err != nil || !tracked {
 			return err
 		}
 	}

@@ -1850,6 +1850,38 @@ func TestDeleteUntrackedReplaced(t *testing.T) {
 	must(t, "delete a file already gone", DeleteUntracked(root, []string{"gone.txt"}))
 }
 
+// TestDiscardManyNewFiles: the names of a generated folder added with git add -N
+// are longer together than a command's arguments may be.
+func TestDiscardManyNewFiles(t *testing.T) {
+	root := t.TempDir()
+	mustGit(t, root, "init", "-q")
+
+	long := strings.Repeat("d", 230)
+
+	dir := filepath.Join(root, long, long, long)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range 10000 {
+		mustWrite(t, filepath.Join(dir, strconv.Itoa(i)), "")
+	}
+
+	mustGit(t, root, "add", "-N", ".")
+
+	if err := Discard(root, Entry{Path: long}); err != nil {
+		t.Fatalf("%.200s", err.Error())
+	}
+
+	if left, err := Run(root, "ls-files"); left != "" || err != nil {
+		t.Fatalf("still in the index: %.200s, %v", left, err)
+	}
+
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 10000 {
+		t.Fatalf("%d files left, %v", len(files), err)
+	}
+}
+
 // TestDiscardKeepsFolder: a folder that took a tracked file's place, a
 // repository among them, is not deleted to bring the file back, neither alone
 // nor with every other change.
