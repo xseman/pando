@@ -1166,6 +1166,16 @@ func modTime(path string) time.Time {
 }
 
 func writeFile(path string, b []byte) error {
+	// The rename would put a file in place of a link, a config.toml's into
+	// dotfiles, whose file may not be there yet.
+	if to, err := os.Readlink(path); err == nil {
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(realPath(filepath.Dir(path)), to)
+		}
+
+		path = realPath(to)
+	}
+
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

@@ -49,7 +49,7 @@ Instances: [Command line](cli.md#instances).
 
 - **`pando set KEY VALUE`** takes JSON, else a string. An unknown key fails.
 - **Your comments are lost:** `encode` rewrites the file with its own. The
-  file's mode stays.
+  file's mode stays, and a link to a file elsewhere stays a link.
 - **Unknown keys** in the file are logged, except settings pando `dropped`: the
   first save over one copies the file to `config.toml.bak`.
 - **A file that does not parse** is kept, and saving is refused until it is
