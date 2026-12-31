@@ -30,6 +30,16 @@ func execLine(argv []string) []string {
 	return []string{"/bin/sh", "-c", "exec env " + strings.Join(argv, " ")}
 }
 
+// shellWord is s as one word for bash, zsh and fish alike: bare when it is
+// plain, else single-quoted, a quote inside closing and reopening the quotes.
+func shellWord(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./:@%+,~") == "" && s[0] != '~' {
+		return s
+	}
+
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // suspendTimes are when a SIGCONT follows a ctrl+z: once the agent has had
 // time to suspend itself, and again for one that read the key late (claude
 // takes half a second while it starts). A program that did not suspend

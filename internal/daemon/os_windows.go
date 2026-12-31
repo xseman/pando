@@ -26,6 +26,9 @@ var fallbackShells = []string{"powershell", "cmd"}
 // shell to read one.
 func execLine(argv []string) []string { return argv }
 
+// shellWord is s as it is, for the same reason: quotes would be part of a path.
+func shellWord(s string) string { return s }
+
 // kill stands in for kill(2) on one process: signal 0 asks whether pid runs,
 // any other ends it. Windows has no process groups; a session's term signals
 // what is on its console.

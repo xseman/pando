@@ -308,6 +308,16 @@ func TestWindowsRespawn(t *testing.T) {
 	call(t, "session.wait", proto.WaitParams{ID: s.ID, Match: `(?m)^42\s*$`, Timeout: 15000}, &s)
 }
 
+// TestWindowsExecLine: no shell reads a resume line, so the path of an agent
+// in it has no quotes around it.
+func TestWindowsExecLine(t *testing.T) {
+	exe := `C:\Program Files\agent\claude.exe`
+
+	if got := execLine([]string{shellWord(exe), "--resume", "c1"}); got[0] != exe {
+		t.Errorf("runs %s, want %s", got[0], exe)
+	}
+}
+
 // TestWindowsResumeAgent: with no /proc to say what runs, an agent's session
 // is taken to run the agent, so a restarted daemon starts its resume in its
 // place.
