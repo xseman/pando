@@ -3815,10 +3815,10 @@ func (p *preview) title(m *Model) seg {
 			st, m.tip = keycapHot(), t.tip
 		}
 
-		out.WriteString(st.Render(t.s))
+		out.WriteString(st.Render(noEscapes(t.s)))
 	}
 
-	return sgOwn(out.String(), plain)
+	return sgDrawn(out.String())
 }
 
 // view is the editor's rows, w cells wide: h of its text, then the
@@ -3844,7 +3844,7 @@ func (p *preview) view(m *Model, w, h int) (body []string, fitted bool) {
 	}
 
 	if p.err != "" { // a card's first line, the file's name, in the text's color
-		lines := strings.Split(p.err, "\n")
+		lines := strings.Split(visible(p.err), "\n")
 
 		body = []string{""}
 		for i, l := range lines {

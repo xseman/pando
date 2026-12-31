@@ -310,7 +310,10 @@ row(w, bg, left…, right…)   " ▾ internal/ui                 2 "
 - **Control characters:** names, file text and commit subjects hold any, and
   Bubble Tea hands C1 controls and strings such as APC on to the terminal.
   `Model.safe` takes them out of each row as it is drawn (`noControls`), so
-  views keep and act on the real name and need no filter of their own.
+  views keep and act on the real name. An ESC has to go before, as a finished
+  row's escapes are pando's own: `row` drops it from a segment, unless `sgDrawn`
+  says pando styled it, and a file's text shows it as ␛ (`expandTabs`,
+  `visible`). Text that goes to `Render` by itself needs one of the two.
 - **Reuse:** `memo` keeps pure work on a line (`Model.fit`, `framed`,
   `cutAround`) for the frame and the next; the lists do the same for whole rows
   by what each is drawn from (`agKey`, `exRow`, `scmKey`, `srKey`, `dirRow`).

@@ -79,7 +79,7 @@ func (m *Model) showFailure() tea.Cmd {
 	w := max(min(m.w, 120)-10, 20)
 
 	if f.what != "" {
-		for l := range strings.SplitSeq(ansi.Wrap(f.what, w, ""), "\n") {
+		for l := range strings.SplitSeq(ansi.Wrap(visible(f.what), w, ""), "\n") {
 			items = append(items, item{label: l, styled: true})
 		}
 

@@ -3972,7 +3972,7 @@ func (m *Model) dropBox(lines []string, t dropTarget) {
 	}
 
 	st := fg(pal.accent)
-	label := truncate(t.label, max(w-4, 0), "…")
+	label := truncate(visible(t.label), max(w-4, 0), "…")
 	badge := plain.Background(pal.buttonBg).Foreground(pal.buttonFg).Render(" " + label + " ")
 	pad := (w - 2 - strWidth(badge)) / 2
 
