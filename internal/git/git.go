@@ -390,6 +390,38 @@ func IndexStamp(root string) string {
 	return strconv.FormatInt(st.ModTime().UnixNano(), 36) + " " + strconv.FormatInt(st.Size(), 36)
 }
 
+// Untracked reports that dir is in a repository and that git tracks nothing of
+// the file or folder name in it: what is there came from no clone. Where the
+// disk opens a path by another case, by a letter like ſ for s or by a short
+// name, git may track it under that one, so each that may be is looked up. dir
+// may be a clone's own, so a bare repository planted there, with a config that
+// runs programs, does not answer.
+func Untracked(dir, name string) bool {
+	at, err := os.Lstat(filepath.Join(dir, name))
+	if err != nil {
+		return false
+	}
+
+	out, err := Run(dir, "-c", "safe.bareRepository=explicit", "ls-files", "-z", "--", ":(top,icase)*"+name+"*", ":(top)*[^ -}]*")
+	if err != nil {
+		return false
+	}
+
+	asked := map[string]bool{}
+
+	for path := range strings.SplitSeq(out, "\x00") {
+		for ; path != "." && !asked[path]; path = filepath.Dir(path) {
+			asked[path] = true
+
+			if st, err := os.Lstat(filepath.Join(dir, path)); err == nil && os.SameFile(st, at) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
 // mergeMessage is a MERGE_MSG as `git commit` would clean it up: comment
 // lines ("# Conflicts:") dropped, surrounding blank lines trimmed.
 func mergeMessage(s string) string {

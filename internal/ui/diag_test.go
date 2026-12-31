@@ -363,31 +363,32 @@ func TestPoolDropsClosedReports(t *testing.T) {
 // its own, where typescript-language-server has no tsserver.js to drive;
 // an older TypeScript is the language server's.
 func TestGlobalTSC(t *testing.T) {
-	dir := t.TempDir()
-	pkg := filepath.Join(dir, "lib", "node_modules", "typescript")
-	mustWrite(t, filepath.Join(pkg, "package.json"), `{"version":"7.0.2"}`)
-	mustWrite(t, filepath.Join(pkg, "bin", "tsc"), "#!/bin/sh\n")
+	for name, in := range map[string]string{"linked": "lib", "beside, as on Windows": "bin"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			pkg, tsc := filepath.Join(dir, in, "node_modules", "typescript"), filepath.Join(dir, "bin", "tsc")
+			mustWrite(t, filepath.Join(pkg, "package.json"), `{"version":"7.0.2"}`)
+			mustTool(t, filepath.Join(pkg, "bin", "tsc"), "")
+			mustMkdir(t, filepath.Dir(tsc))
 
-	if err := os.Chmod(filepath.Join(pkg, "bin", "tsc"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+			if in == "bin" {
+				mustTool(t, tsc, "")
+			} else if err := os.Symlink(filepath.Join(pkg, "bin", "tsc"), tsc); err != nil {
+				t.Fatal(err)
+			}
 
-	mustMkdir(t, filepath.Join(dir, "bin"))
+			t.Setenv("PATH", filepath.Dir(tsc))
 
-	if err := os.Symlink(filepath.Join(pkg, "bin", "tsc"), filepath.Join(dir, "bin", "tsc")); err != nil {
-		t.Fatal(err)
-	}
+			if got := nativeTSC(filepath.Join(dir, "a.ts")); got != tsc {
+				t.Fatalf("TypeScript 7 on PATH: %q", got)
+			}
 
-	t.Setenv("PATH", filepath.Join(dir, "bin"))
+			mustWrite(t, filepath.Join(pkg, "lib", "tsserver.js"), "")
 
-	if got := globalTSC(); got != filepath.Join(dir, "bin", "tsc") {
-		t.Fatalf("TypeScript 7 on PATH: %q", got)
-	}
-
-	mustWrite(t, filepath.Join(pkg, "lib", "tsserver.js"), "")
-
-	if got := globalTSC(); got != "" {
-		t.Fatalf("an older TypeScript is typescript-language-server's: %q", got)
+			if got := nativeTSC(filepath.Join(dir, "a.ts")); got != "" {
+				t.Fatalf("an older TypeScript is typescript-language-server's: %q", got)
+			}
+		})
 	}
 }
 

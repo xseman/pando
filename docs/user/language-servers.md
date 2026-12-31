@@ -9,6 +9,15 @@ Go and TypeScript work once `gopls` or `typescript-language-server` is on the
 `PATH`; others go in `[lsp]` and `[format]`
 ([settings.md](settings.md#language-servers-and-formatters)).
 
+A project's own copy from the nearest `node_modules` goes before the `PATH`, but
+only one that `npm install` put there. One that is in git came with a clone or a
+branch, so opening or saving a file does not run it. In a folder without git
+pando cannot tell, so none counts there until `git init`.
+
+The same goes for the TypeScript of Yarn's editor SDK. A project without one that
+counts gets the one of `npm i -g typescript`, which does not read Yarn's zipped
+packages: imports of them show as not found.
+
 ![the references peek, a code action, rename and completion, answered by gopls](../demo/lsp.gif)
 
 ## Errors and warnings
@@ -21,6 +30,4 @@ Files and Changes, and on the scrollbar. `F8` goes to the next one,
 - The changed files are checked without being opened, 50 at most.
 - `⚠ no diagnostics` in the bottom row means the file's server would not start:
   a click shows its last lines.
-- A project with no TypeScript of its own uses a TypeScript 7 `tsc` on the
-  `PATH`.
 - A daemon started before this setting existed needs `pando stop` to know it.

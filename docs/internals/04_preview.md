@@ -400,6 +400,11 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
 ```
 
 - **Lifetime:** servers start on first use and die with the TUI.
+- **What runs:** a `node_modules` that git tracks is passed over (`installed`),
+  for formatters too. `typescript-language-server` finds a TypeScript by itself,
+  so it is told which (`serverOptions`): the installed one, an editor SDK
+  generated here among them (`tsFolders`), else the one on the `PATH`; with
+  neither it does not start over a stray one (`strayTS`).
 - **Columns** convert through `UTF16Col`/`RuneCol` and `docCol`/`displayCol`.
 - **Text:** every request syncs the editor's text first (`Sync`).
 - **Failure:** the status row says that a server stopped or would not start;

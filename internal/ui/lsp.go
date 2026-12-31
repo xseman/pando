@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/lsp"
 	"github.com/xseman/pando/internal/proto"
 )
@@ -57,7 +58,7 @@ func (p *lspPool) background(root, path, lang string, argv []string) (*lsp.Clien
 }
 
 func (p *lspPool) server(root, path, lang string, argv []string, asked bool) (*lsp.Client, error) {
-	opts := serverOptions(path, argv)
+	opts := serverOptions(root, path, argv)
 
 	p.mu.Lock()
 	if p.root != root {
@@ -95,7 +96,11 @@ func (p *lspPool) server(root, path, lang string, argv []string, asked bool) (*l
 		return c, nil
 	}
 
-	c, err := lsp.Start(root, argv, opts, p.sinkFor(gen)) // outside the lock: starting takes seconds
+	err := strayTS(root, argv, opts)
+	if err == nil {
+		c, err = lsp.Start(root, argv, opts, p.sinkFor(gen)) // outside the lock: starting takes seconds
+	}
+
 	if err != nil {
 		if _, look := exec.LookPath(argv[0]); look != nil && argv[0] == "typescript-language-server" {
 			err = fmt.Errorf("%w: npm i -g typescript-language-server, or TypeScript 7 in the project", err)
@@ -232,8 +237,9 @@ func serverFor(cfg map[string][]string, path string) (lang string, argv []string
 // installed. "" when the nearest TypeScript is an older one.
 func nativeTSC(path string) string {
 	ts := nearestTS(path)
-	if ts == "" {
-		return globalTSC()
+	if ts == "" { // as VS Code falls back to the TypeScript it ships
+		bin, server := globalTSC()
+		return ifElse(server == "", bin, "")
 	}
 
 	if _, err := os.Stat(filepath.Join(ts, "lib", "tsserver.js")); err == nil {
@@ -247,62 +253,105 @@ func nativeTSC(path string) string {
 	return ""
 }
 
-// globalTSC is a TypeScript 7 tsc on PATH, for a project with none of its
-// own, where typescript-language-server would find no tsserver.js to drive:
-// VS Code falls back to the TypeScript it ships. "" for an older one, which
-// typescript-language-server drives, or none.
-func globalTSC() string {
+// globalTSC is the tsc on PATH that npm installed, for a project with no
+// TypeScript of its own, and its package's tsserver.js, which only TypeScript
+// before 7 has for typescript-language-server to drive. "" for none.
+func globalTSC() (bin, server string) {
 	bin, err := exec.LookPath("tsc")
 	if err != nil {
-		return ""
+		return "", ""
 	}
 
 	target, err := filepath.EvalSymlinks(bin)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 
-	pkg := filepath.Dir(filepath.Dir(target)) // node_modules/typescript/bin/tsc
-	if _, err := os.Stat(filepath.Join(pkg, "package.json")); err != nil {
-		return ""
+	dir := filepath.Dir(target)
+	for _, pkg := range []string{
+		filepath.Dir(dir), // node_modules/typescript/bin/tsc
+		filepath.Join(dir, "node_modules", "typescript"), // on Windows, where npm writes a tsc.cmd beside its node_modules
+	} {
+		if _, err := os.Stat(filepath.Join(pkg, "package.json")); err != nil {
+			continue
+		}
+
+		server = filepath.Join(pkg, "lib", "tsserver.js")
+		if _, err := os.Stat(server); err != nil {
+			return bin, ""
+		}
+
+		return bin, server
 	}
 
-	if _, err := os.Stat(filepath.Join(pkg, "lib", "tsserver.js")); err == nil {
-		return ""
-	}
-
-	return bin
+	return "", ""
 }
 
 // serverOptions are the initializationOptions a server needs for a file.
 // typescript-language-server looks for TypeScript only in the workspace root's
 // node_modules and then beside itself, so a package deeper down, as in a
-// monorepo, is told where its own TypeScript is.
-func serverOptions(path string, argv []string) map[string]any {
+// monorepo, is told where its own TypeScript is. A project without one gets the
+// person's own: what else the server would find is the repository's.
+func serverOptions(root, path string, argv []string) map[string]any {
 	if filepath.Base(argv[0]) != "typescript-language-server" {
 		return nil
 	}
 
-	ts := nearestTS(path)
-	if ts == "" {
-		return nil
+	_, server := globalTSC()
+
+	for _, from := range []string{filepath.Join(root, "package.json"), path} { // the nearest wins, the root's is for a file outside it
+		if ts := nearestTS(from); ts != "" {
+			own := filepath.Join(ts, "lib", "tsserver.js")
+			if _, err := os.Stat(own); err == nil {
+				server = own
+			}
+		}
 	}
 
-	server := filepath.Join(ts, "lib", "tsserver.js")
-	if _, err := os.Stat(server); err != nil {
+	if server == "" {
 		return nil
 	}
 
 	return map[string]any{"tsserver": map[string]any{"path": server}}
 }
 
-// nearestTS is the node_modules/typescript nearest above path, "" when none.
+// tsFolders are where TypeScript is in a project: npm's, and what Yarn and pnpm
+// generate for editors. typescript-language-server looks in the same ones.
+var tsFolders = []string{"node_modules", ".vscode/pnpify", ".yarn/sdks", ".pnpm/sdks"}
+
+// strayTS is why typescript-language-server is not to start with opts: told
+// of no installed TypeScript, it runs the first one it finds from root up,
+// whoever put it there.
+func strayTS(root string, argv []string, opts map[string]any) error {
+	if opts != nil || filepath.Base(argv[0]) != "typescript-language-server" {
+		return nil
+	}
+
+	for dir := root; ; dir = filepath.Dir(dir) {
+		for _, in := range tsFolders {
+			ts := filepath.Join(dir, in, "typescript")
+			if _, err := os.Stat(filepath.Join(ts, "lib", "tsserver.js")); err == nil {
+				return fmt.Errorf("typescript-language-server would run %s, which is in git or in no repository: "+
+					"npm i -g typescript to use that instead", ts)
+			}
+		}
+
+		if dir == filepath.Dir(dir) {
+			return nil
+		}
+	}
+}
+
+// nearestTS is the installed TypeScript nearest above path, "" when none.
 func nearestTS(path string) string {
 	dir, _ := filepath.Abs(filepath.Dir(path))
+
 	for {
-		ts := filepath.Join(dir, "node_modules", "typescript")
-		if _, err := os.Stat(filepath.Join(ts, "package.json")); err == nil {
-			return ts
+		for _, in := range tsFolders {
+			ts := filepath.Join(dir, in, "typescript")
+			if _, err := os.Stat(filepath.Join(ts, "package.json")); err == nil && installed(filepath.Join(dir, in)) {
+				return ts
+			}
 		}
 
 		up := filepath.Dir(dir)
@@ -345,8 +394,7 @@ func entryFor(table, fallback map[string][]string, path string) (lang string, ar
 }
 
 // localBin runs the project's own copy of a command when one is installed: the
-// nearest node_modules/.bin/<name> above the file, as VS Code prefers a
-// workspace's typescript-language-server or prettier, so the server speaks the
+// nearest node_modules/.bin/<name> above the file, so the server speaks the
 // project's TypeScript version. PATH otherwise; a path in argv is kept as is.
 // ponytail: a few stats per call, per keystroke while suggesting; cache per
 // directory if that ever shows up.
@@ -358,7 +406,7 @@ func localBin(path string, argv []string) []string {
 	dir, _ := filepath.Abs(filepath.Dir(path))
 	for {
 		bin := filepath.Join(dir, "node_modules", ".bin", argv[0])
-		if fi, err := os.Stat(bin); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+		if fi, err := os.Stat(bin); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 && installed(filepath.Join(dir, "node_modules")) {
 			return append([]string{bin}, argv[1:]...)
 		}
 
@@ -369,6 +417,40 @@ func localBin(path string, argv []string) []string {
 
 		dir = up
 	}
+}
+
+// installs keeps installed's answer for a folder, until it is in another
+// repository or the index moves.
+var installs sync.Map
+
+type install struct {
+	index string
+	ok    bool
+}
+
+// installed reports that folder, one of tsFolders, is the person's own install.
+// One that git tracks came with a clone or a branch, and opening a file is no
+// leave to run what is in it; one in no repository, as in a shared /tmp, may
+// be anyone's.
+// ponytail: asked on the update loop too, each time the index moved: 3 ms with
+// 5000 files in it, 29 ms with 100 000; ask in a command if that ever shows up.
+func installed(folder string) bool {
+	dir, index := filepath.Dir(folder), "" // in no repository; one just made has no index yet
+	for d := dir; index == "" && d != filepath.Dir(d); d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			index = d + " " + git.IndexStamp(d)
+		}
+	}
+
+	was, _ := installs.Load(folder)
+	if was, ok := was.(install); ok && was.index == index {
+		return was.ok
+	}
+
+	ok := git.Untracked(dir, filepath.Base(folder))
+	installs.Store(folder, install{index, ok})
+
+	return ok
 }
 
 // noServer says what to put in config.toml for a file pando has no server for.
