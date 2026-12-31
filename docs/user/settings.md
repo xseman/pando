@@ -42,6 +42,7 @@ runtime  $PANDO_RUNTIME_DIR | $XDG_RUNTIME_DIR/pando | /run/user/<uid>/pando | /
 └ instances/<name>/   the same for an instance, unless PANDO_RUNTIME_DIR is set
 ```
 
+`drafts/`, `state.json` and a new `config.toml` are readable by you alone.
 On macOS the config lives in `~/Library/Application Support/pando`.
 Instances: [Command line](cli.md#instances).
 

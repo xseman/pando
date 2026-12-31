@@ -108,6 +108,13 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 		upd: proto.Update{Current: update.Version}, hosts: map[string]*remote{}, carrying: map[string]bool{}, link: sshLink{},
 	}
 
+	// The user's alone, in an install from before they were written so too:
+	// best effort, there may be no state.json yet.
+	drafts := filepath.Join(dataDir, "drafts")
+	_ = os.MkdirAll(drafts, 0o755) // the data directory, worktrees in it, is no secret
+	_ = os.Chmod(drafts, 0o700)
+	_ = os.Chmod(d.statePath, 0o600)
+
 	if b, err := os.ReadFile(d.usagePath()); err == nil {
 		_ = json.Unmarshal(b, &d.usage) // one that does not parse is asked for again
 	}
@@ -1180,8 +1187,9 @@ func writeFile(path string, b []byte) error {
 		return err
 	}
 
-	// A file made private stays so.
-	perm := os.FileMode(0o644)
+	// Drafts, a session's env and a profile's may hold secrets; a config.toml
+	// that others may read keeps its mode.
+	perm := os.FileMode(0o600)
 	if st, err := os.Stat(path); err == nil {
 		perm = st.Mode().Perm()
 	}
