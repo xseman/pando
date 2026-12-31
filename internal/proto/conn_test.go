@@ -166,9 +166,15 @@ func TestConnDialsAnew(t *testing.T) {
 	}
 
 	daemonAt(t, sock, func(conn net.Conn) {
-		for dec := json.NewDecoder(conn); ; heard.Add(1) {
+		for dec := json.NewDecoder(conn); ; {
 			var req Request
-			if dec.Decode(&req) != nil || json.NewEncoder(conn).Encode(echo(req)) != nil {
+			if dec.Decode(&req) != nil {
+				return
+			}
+
+			heard.Add(1) // before the answer, which the count waits for
+
+			if json.NewEncoder(conn).Encode(echo(req)) != nil {
 				return
 			}
 		}
