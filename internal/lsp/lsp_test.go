@@ -870,6 +870,47 @@ func TestApplyWorkspaceEditFiles(t *testing.T) {
 	}
 }
 
+// TestEditOfReadOnlyFile writes none of a rename's edits when it reaches a
+// file that cannot be written, as Go's own source mostly is, also one it moves
+// first, or one that is gone since.
+func TestEditOfReadOnlyFile(t *testing.T) {
+	const src = "package a\n"
+
+	dir := t.TempDir()
+	path, locked, moved := filepath.Join(dir, "a.go"), filepath.Join(dir, "strings.go"), filepath.Join(dir, "moved.go")
+	mustWrite(t, path, src)
+	mustWrite(t, locked, src)
+
+	if err := os.Chmod(locked, 0o444); err != nil {
+		t.Fatal(err)
+	}
+
+	text := func(path string) string {
+		return fmt.Sprintf(`{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":0,"character":8},"end":{"line":0,"character":9}},"newText":"b"}]}`, uri(path))
+	}
+
+	for name, c := range map[string]struct {
+		last string
+		want error
+	}{
+		"read-only":        {text(locked), os.ErrPermission},
+		"read-only, moved": {fmt.Sprintf(`{"kind":"rename","oldUri":%q,"newUri":%q},`, uri(locked), uri(moved)) + text(moved), os.ErrPermission},
+		"gone":             {text(moved), os.ErrNotExist},
+	} {
+		if errors.Is(c.want, os.ErrPermission) && os.Geteuid() == 0 { // root writes it anyway
+			continue
+		}
+
+		if err := applyKnown(`{"documentChanges":[`+text(path)+","+c.last+"]}", nil, path, locked); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+
+		if got, _ := os.ReadFile(path); string(got) != src {
+			t.Fatalf("%s: the file before it reads %q", name, got)
+		}
+	}
+}
+
 func TestParseCompletion(t *testing.T) {
 	raw := `{"isIncomplete":false,"items":[
 		{"label":"Tax","sortText":"b"},

@@ -499,14 +499,27 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 
 	var edited []string
 
+	from := map[string]string{} // what each file the edit itself makes is now, "" for a new one
+	now := func(u string) string {
+		if was, made := from[u]; made {
+			return was
+		}
+
+		return u
+	}
+
 	for _, dc := range we.DocumentChanges {
 		switch dc.Kind {
 		case "create":
+			from[dc.URI] = ""
+
 			if dc.Options.Overwrite {
 				edited = append(edited, dc.URI)
 			}
 
 		case "rename":
+			from[dc.NewURI] = now(dc.OldURI)
+
 			edited = append(edited, dc.OldURI) // the edits after it land in the file it moved
 			if dc.Options.Overwrite {
 				edited = append(edited, dc.NewURI)
@@ -516,6 +529,17 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 			edited = append(edited, dc.URI)
 		default:
 			edited = append(edited, dc.TextDocument.URI)
+
+			// Asked of all of them first, or a symbol used here and declared in
+			// Go's own source is renamed here alone.
+			if path, err := fromURI(now(dc.TextDocument.URI)); err == nil {
+				f, err := os.OpenFile(path, os.O_WRONLY, 0)
+				if err != nil {
+					return err
+				}
+
+				_ = f.Close() // nothing was written
+			}
 		}
 	}
 
