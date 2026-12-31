@@ -28,7 +28,7 @@
 A bar before the line numbers marks the lines changed since the file was
 staged, as you type: green added, yellow modified (blue on the light theme),
 red `▾` where lines were deleted. Staged changes have a darker shade until
-committed.
+committed. A file over 1 MiB, of which only the start shows, has no marks.
 
 A click on a mark (or `alt+F3`) opens the change as a diff right under it, with
 buttons to stage it, revert it and go to the next and previous. `esc` closes

@@ -1436,7 +1436,11 @@ func (p *preview) load(m *Model) tea.Cmd {
 		text := raw // to draw: a long file's is cut
 
 		if cp.kind == pvFile {
-			if err == nil { // a card has no lines to mark, and git would read a whole video every tick
+			// A card has no lines to mark, and git would read a whole video every
+			// tick. In a file cut short every line from its first change on would
+			// be marked: the end it is compared with is missing.
+			cut := strings.HasSuffix(raw, "\n[truncated at 1 MiB]")
+			if err == nil && !cut {
 				msg.base, msg.head = stagedText(cp.path)
 			}
 
@@ -1444,7 +1448,7 @@ func (p *preview) load(m *Model) tea.Cmd {
 				text = cutLong(raw)
 			}
 
-			msg.trunc = strings.Contains(raw, "\n[truncated at 1 MiB]") || text != raw || !utf8.ValidString(raw)
+			msg.trunc = cut || text != raw || !utf8.ValidString(raw)
 		}
 
 		if err == nil && (raw != cp.raw || raw == "" || !cp.ready) { // "" is an empty file, or one an edit left to be drawn again

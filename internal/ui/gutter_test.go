@@ -409,3 +409,22 @@ func TestLineHighlight(t *testing.T) {
 		t.Fatalf("a selection keeps rows %v lit", rows)
 	}
 }
+
+// TestCutFileHasNoMarks: a file cut short is not compared with its whole
+// staged text, or every line from its first change on reads as changed.
+func TestCutFileHasNoMarks(t *testing.T) {
+	m := testModel(t)
+	path := filepath.Join(m.ws, "big.txt")
+	mustWrite(t, path, strings.Repeat("a line of text\n", 100000))
+	mustInit(t, m.ws)
+	mustGit(t, m.ws, "add", "big.txt")
+	mustGit(t, m.ws, "commit", "-qm", "one")
+	mustWrite(t, path, "changed\n"+strings.Repeat("a line of text\n", 100000))
+
+	m.pv, m.preview = preview{kind: pvFile, path: path}, true
+	m.Update(m.pv.load(m)())
+
+	if m.pv.base != nil {
+		t.Errorf("%d staged lines to compare with the %d shown", len(m.pv.base), len(m.pv.plain))
+	}
+}
