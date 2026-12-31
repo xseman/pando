@@ -176,6 +176,10 @@ func (s side) snapshot(dir, ref string) (snapshot, error) {
 		}
 	}
 
+	if strings.HasPrefix(sn.branch, "-") {
+		return sn, fmt.Errorf("%s: git on %s answers %q, which is no branch", dir, cmp.Or(s.host, "this machine"), sn.branch)
+	}
+
 	_, err = s.git(dir, "update-ref", ref, sn.tree)
 
 	return sn, err
@@ -703,6 +707,10 @@ func (d *Daemon) hostCheck(from, to side, info proto.Session, copied bool) proto
 	if placed && toDir != "" && !copied {
 		branch, _ := from.git(dir, "symbolic-ref", "--short", "-q", "HEAD")
 		to.checkWorktree(toRoot, toDir, branch, block)
+
+		if from.host != "" && toDir != toRoot && !to.exists(toDir) { // the host picks the place, and any program here may read it
+			warn("its files go to %s on %s, a new folder", toDir, there)
+		}
 	}
 
 	agent := info.Agent
