@@ -1344,6 +1344,10 @@ func (c *Client) send(msg any) error {
 	return err
 }
 
+// maxMessage is the most bytes one message may have, a hundred times what
+// gopls sends for its largest answers.
+const maxMessage = 64 << 20
+
 // read dispatches replies to their callers and answers the server's own
 // requests, which some servers wait for before they work.
 func (c *Client) read(out io.Reader) {
@@ -1368,8 +1372,13 @@ func (c *Client) read(out io.Reader) {
 			}
 		}
 
-		if n <= 0 {
+		if n == 0 {
 			continue
+		}
+
+		if n < 0 || n > maxMessage {
+			c.fail(fmt.Errorf("it announced a message of %d bytes", n))
+			return
 		}
 
 		buf := make([]byte, n)
