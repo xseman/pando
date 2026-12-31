@@ -575,6 +575,42 @@ func TestTypingBeatsALateDraft(t *testing.T) {
 	}
 }
 
+// TestShorterDraftUnderTheCursor: the text another TUI left is shorter than
+// the file open here. Before the file is read again, a change of the tab
+// width, a key and a copy meet a cursor and a selection on lines it lacks.
+func TestShorterDraftUnderTheCursor(t *testing.T) {
+	for name, do := range map[string]func(m *Model){
+		"tab width": func(m *Model) {
+			st := m.st
+			st.Settings.TabSize = 3
+			m.Update(stateMsg(st))
+		},
+		"key": func(m *Model) { press(m, "x") },
+		"copy": func(m *Model) {
+			if got := m.pv.selectedText(); got != "" {
+				t.Errorf("%q is selected in a text just put in", got)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, path := editorModel(t, "notes.txt", strings.Repeat("some words\n", 200))
+			fire(m, m.recolor()) // colored as a load leaves it: a key redraws its line alone
+			m.pv.cur = pos{190, 5}
+
+			if name == "copy" {
+				m.pv.anchor = &pos{180, 0}
+			}
+
+			m.Update(draftsMsg{{WS: m.ws, Path: path, Text: "short text\n"}})
+			do(m)
+
+			if out := checkWidths(t, m); !strings.Contains(out, "short") || strings.Contains(out, "some words") {
+				t.Fatalf("the draft alone is not on screen:\n%s", out)
+			}
+		})
+	}
+}
+
 // TestSaveAsNoSuggestions: ↑ in Save As with nothing suggested, then a name no
 // file has and →, which would take a suggestion.
 func TestSaveAsNoSuggestions(t *testing.T) {
