@@ -93,9 +93,11 @@ type Settings struct {
 	Hosts  []string `json:"hosts" toml:"hosts"`
 	Mic    []string `json:"microphone" toml:"microphone"`     // the hosts that use this machine's microphone while they are connected
 	Upload int      `json:"upload_limit" toml:"upload_limit"` // most MB a drop sends to a host, the files together; 0 = no limit
-	// HostCard is what the card over a host's name in Sessions says of how busy
-	// it is, any of HostFigures; none leaves its name and buttons.
-	HostCard []string `json:"host_card" toml:"host_card"`
+	// HostHover brings a card up once the pointer rests on a host's name in
+	// Sessions. HostCard is what it says of how busy the host is, any of
+	// HostFigures; none leaves its name and buttons.
+	HostHover bool     `json:"host_hover" toml:"host_hover"`
+	HostCard  []string `json:"host_card" toml:"host_card"`
 	// The parts of the TUI beside Sessions and Usage that can be switched off.
 	Files    bool `json:"files" toml:"files"`
 	Changes  bool `json:"changes" toml:"changes"`
@@ -113,7 +115,7 @@ func HostFigures() []string { return []string{"cpu", "gpu", "memory", "disk"} }
 // module, the menus or a host's card had a setting leaves it out, and they stay
 // on.
 func NewState() State {
-	return State{Settings: Settings{Files: true, Changes: true, Machines: true, Menu: "button", HostCard: HostFigures()}}
+	return State{Settings: Settings{Files: true, Changes: true, Machines: true, Menu: "button", HostHover: true, HostCard: HostFigures()}}
 }
 
 // State is everything a client sees, the reply to state.get: the settings

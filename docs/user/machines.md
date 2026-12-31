@@ -22,7 +22,8 @@ host in the [Machines tab](#the-machines-tab), _Add Project…_ lists another of
 its folders. For a host with an older pando that is _Update to …_ with the
 version it gets, for one out of reach _Reconnect_. _Host card_ in
 [Settings](settings.md) picks what it shows of CPU, GPU, memory and disk; with
-_Machine load_ off it is the name over the buttons.
+_Machine load_ off it is the name over the buttons, with _Card on hover_ off it
+does not come up.
 
 ## The Machines tab
 

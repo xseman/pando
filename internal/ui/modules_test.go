@@ -226,7 +226,7 @@ func TestModulesOldDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if s := st.Settings; !s.Hidden || !s.Files || s.Changes || !s.Machines || !slices.Equal(s.HostCard, proto.HostFigures()) {
+	if s := st.Settings; !s.Hidden || !s.Files || s.Changes || !s.Machines || !s.HostHover || !slices.Equal(s.HostCard, proto.HostFigures()) {
 		t.Fatalf("settings %+v", s)
 	}
 }

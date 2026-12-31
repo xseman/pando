@@ -348,7 +348,8 @@ Model.mouse
   them: over a terminal link (`linkbar.go`), and by a host's name in Sessions
   (`hostcard.go`): over it, else beside it, and under it only where neither has
   room (`hostCard.place`). The card has the machines measured (`Model.measure`)
-  as Machines does, unless `host_card` leaves it nothing to say of them.
+  as Machines does, unless `host_card` leaves it nothing to say of them. Without
+  `host_hover` there is neither the card nor the line under the name.
 
 ## Scrollbars
 

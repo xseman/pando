@@ -138,6 +138,7 @@ func newSettings() []setting {
 		number("Sessions", "Agents", "Sleep after", "sleep_after", sleepAfters, sleepHint, func(m *Model) int { return m.st.Settings.Sleep }),
 		checkbox("Sessions", "Agents", "Claude in background", "claude_background", func(m *Model) bool { return m.st.Settings.ClaudeBg }),
 		number("Sessions", "Machines", "Upload limit", "upload_limit", uploadLimits, uploadHint, func(m *Model) int { return m.st.Settings.Upload }),
+		checkbox("Sessions", "Host card", "Card on hover", "host_hover", func(m *Model) bool { return m.st.Settings.HostHover }),
 		onHostCard("Machine load", proto.HostFigures()...),
 		onHostCard("CPU", "cpu"),
 		onHostCard("GPU", "gpu"),

@@ -29,8 +29,13 @@ const (
 	hostMeterW = 16
 )
 
-// hostUnder is the card of the host whose name the pointer is on, nil for none.
+// hostUnder is the card of the host whose name the pointer is on, nil for none
+// and without host_hover.
 func (m *Model) hostUnder() *hostCard {
+	if !m.st.Settings.HostHover {
+		return nil
+	}
+
 	rows := m.ag.rows(m)
 
 	i := m.ag.rowAt(m, rows, m.hoverRow(viewAgents))

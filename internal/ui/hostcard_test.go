@@ -32,7 +32,7 @@ func hostCardModel(t *testing.T, side string, h proto.Host) (m *Model, x, y int)
 
 	h.Name, h.Home = "box", m.hosts[0].Home
 	m.hosts[0] = h
-	m.st.Settings.HostCard = proto.HostFigures()
+	m.st.Settings.HostHover, m.st.Settings.HostCard = true, proto.HostFigures()
 
 	const gb = 1 << 30
 
@@ -207,6 +207,19 @@ func TestHostCardFigures(t *testing.T) {
 	m.mp.measuring = false
 	if m.measure() != nil {
 		t.Fatal("measured for a card that does not say it")
+	}
+}
+
+// TestHostCardOff: without host_hover a host's name is as the rest of its row,
+// with no line under it and no card.
+func TestHostCardOff(t *testing.T) {
+	m, x, y := hostCardModel(t, "right", boxUp)
+	pointAt(m, x, y+2) // the card goes
+	m.setSettings(map[string]any{"host_hover": false})
+	restOnBox(t, m)
+
+	if screen := m.View().Content; m.hostCard != nil || strings.Contains(strings.Split(screen, "\n")[y], "\x1b[1;4;") {
+		t.Fatalf("resting on the name still does something:\n%s", ansi.Strip(screen))
 	}
 }
 

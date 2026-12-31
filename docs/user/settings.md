@@ -76,7 +76,8 @@ Instances: [Command line](cli.md#instances).
 | `hosts`             | `[]`     | ssh destinations whose pando this one follows; `pando host add box` adds one                             |
 | `microphone`        | `[]`     | those of `hosts` that use this machine's microphone: [Dictate on a host](machines.md#dictate-on-a-host)  |
 | `upload_limit`      | `10`     | MB a drop sends to a host without asking; `0` no limit                                                   |
-| `host_card`         | all four | what the card over a host's name in Sessions says: `cpu`, `gpu`, `memory`, `disk`; `[]` only its buttons |
+| `host_hover`        | `true`   | a card comes up once the pointer rests on a host's name in Sessions                                      |
+| `host_card`         | all four | what that card says of the host: `cpu`, `gpu`, `memory`, `disk`; `[]` only its name and buttons          |
 | `sounds`            | `true`   | the desktop's sound when a session out of view finishes or asks                                          |
 | `update_check`      | `true`   | ask GitHub daily for a newer pando                                                                       |
 | `claude_background` | `true`   | resume claude in the background (`pando claude`)                                                         |
