@@ -219,7 +219,7 @@ A tab dragged over a group's body (`gridDrop`):
 - **Buttons** (`barButtons`, `filemenu.go`): a Markdown file's `Preview`, in a
   group of `minPreviewBtn` (40) up, and `⋮`, the menu of what is in front
   (`fileItems`), which a right click on a file's tab opens too. Over a session
-  there are none: its menu is a right click on its tab.
+  there is neither: its menu is a right click on its tab.
 - Short of room the text goes first, then tabs.
 
 ## Terminal panel
