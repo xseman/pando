@@ -307,6 +307,10 @@ row(w, bg, left…, right…)   " ▾ internal/ui                 2 "
   rewrites the clusters the two disagree on (`👍🏽` → `👍`), or the rest of the
   row would be drawn a cell off. Under a modal the frame and the box each go
   through it on their own, so anything else drawn there has to as well.
+- **Control characters:** names, file text and commit subjects hold any, and
+  Bubble Tea hands C1 controls and strings such as APC on to the terminal.
+  `Model.safe` takes them out of each row as it is drawn (`noControls`), so
+  views keep and act on the real name and need no filter of their own.
 - **Reuse:** `memo` keeps pure work on a line (`Model.fit`, `framed`,
   `cutAround`) for the frame and the next; the lists do the same for whole rows
   by what each is drawn from (`agKey`, `exRow`, `scmKey`, `srKey`, `dirRow`).

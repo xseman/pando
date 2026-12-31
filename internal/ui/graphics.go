@@ -201,7 +201,23 @@ func (k *kittyOut) draw(msg *screenMsg) tea.Cmd {
 
 	msg.scr.Graphics = ""
 
+	if !kittyOnly(commands) {
+		return nil
+	}
+
 	return tea.Raw(k.write(commands + k.noteSizes(commands)))
+}
+
+// kittyOnly reports commands as a daemon makes them, whole kitty commands and
+// nothing else. A session's come from its host, and go to the terminal as they are.
+func kittyOnly(commands string) bool {
+	for command := range strings.SplitAfterSeq(commands, "\x1b\\") {
+		if command != "" && (!strings.HasPrefix(command, "\x1b_G") || command[asciiEnd(command, len("\x1b_G")):] != "\x1b\\") {
+			return false
+		}
+	}
+
+	return true
 }
 
 // write is kitty commands as the terminal gets them: each image from a file

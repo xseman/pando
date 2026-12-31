@@ -131,7 +131,7 @@ func (m *hostPick) View() tea.View {
 			}
 		}
 
-		lines = append(lines, row(segsWidth(segs), bg, segs))
+		lines = append(lines, noControls(row(segsWidth(segs), bg, segs)))
 	}
 
 	keys := "space tick · ⏎ confirm · esc leave"

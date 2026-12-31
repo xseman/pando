@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
@@ -485,6 +486,53 @@ func wcSafe(frame string) string {
 	return b.String()
 }
 
+// noControls is a row without the control characters and escapes that are none
+// of pando's own: a file's name, its text and a commit's subject hold any, and
+// Bubble Tea passes some on to the terminal, which acts on them. Colors, links
+// and caretMark stay. What goes takes no cell, so the row keeps its width.
+func noControls(row string) string {
+	var b strings.Builder
+
+	from := 0 // the text from here to i stays
+
+	for i := asciiEnd(row, 0); i < len(row); i = asciiEnd(row, i) {
+		if n := plainEsc(row[i:]); n > 0 {
+			i += n
+			continue
+		}
+
+		r, n := utf8.DecodeRuneInString(row[i:])
+		if !unicode.IsControl(r) && (n > 1 || row[i] >= 0xa0) { // a byte under it that is no UTF-8 is a control character too
+			i += n
+			continue
+		}
+
+		seq, _, n, _ := ansi.DecodeSequence(row[i:], ansi.NormalState, nil)
+		if seq != caretMark && !foreignLink(seq) {
+			b.WriteString(row[from:i])
+			from = i + n
+		}
+
+		i += n
+	}
+
+	if from == 0 {
+		return row
+	}
+
+	b.WriteString(row[from:])
+
+	return b.String()
+}
+
+// foreignLink reports an OSC, as a link is, with letters plainEsc knows none
+// of and no control character in it.
+func foreignLink(seq string) bool {
+	body, ok := strings.CutPrefix(seq, "\x1b]")
+
+	return ok && utf8.ValidString(body) && !strings.ContainsFunc(strings.TrimRight(body, "\a\x1b\\"), unicode.IsControl)
+}
+
 // asciiEnd is where the printable ASCII at s[i:] ends. It reads eight bytes at
 // a time: in m the top bit is set of each that is over 0x7f, under a blank or
 // 0x7f itself, the first of them for sure.
@@ -506,6 +554,9 @@ func asciiEnd(s string, i int) int {
 
 	return i
 }
+
+// isPrintable reports s to be printable ASCII alone.
+func isPrintable(s string) bool { return asciiEnd(s, 0) == len(s) }
 
 // plainEsc is the length of the escape s starts with when it is a whole CSI
 // without intermediate bytes or an OSC of printable ASCII, as a row's colors
@@ -1243,9 +1294,11 @@ func (m *Model) fit(s string, w int, tail string) string {
 	})
 }
 
-// safe is s as the terminal on hand can show it: wcSafe until it measures text
-// as pando does. All a frame is made of goes through it, once while it stays.
+// safe is row s as the terminal on hand can show it: noControls, and wcSafe
+// until it measures text as pando does. All a frame is made of goes through it,
+// once while it stays.
 func (m *Model) safe(s string) string {
+	s = noControls(s)
 	if m.graphemes {
 		return s
 	}
@@ -3067,7 +3120,7 @@ func (md *modal) boxRow(m *Model, it *item, k *boxRowKey) string {
 	md.rowBuf = b
 
 	s := string(b)
-	if k.kind == itemKind && isASCII(k.label) && isASCII(k.hint) && isASCII(k.inline) { // its signs and icons are safe
+	if k.kind == itemKind && isPrintable(k.label) && isPrintable(k.hint) && isPrintable(k.inline) { // its signs and icons are safe
 		return s
 	}
 
