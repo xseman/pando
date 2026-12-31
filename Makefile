@@ -5,6 +5,7 @@ VERSION ?= dev
 GOFUMPT ?= go run mvdan.cc/gofumpt@v0.12.0
 GOLANGCI_PKG ?= github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0
 GOLANGCI ?= go run $(GOLANGCI_PKG)
+GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 # Every tape records in /tmp/pando-demo, the path its GIF shows, with pando's
 # state in /tmp/pando-state. Where bwrap is (Linux) each tape gets a /tmp of
@@ -22,7 +23,7 @@ BASE ?= HEAD
 PROF ?= ViewFile
 PROF_PKG ?= ./internal/ui
 
-.PHONY: build install test lint fmt bench bench-cmp profile clean demo $(addprefix demo-,$(TAPES))
+.PHONY: build install test lint vuln fmt bench bench-cmp profile clean demo $(addprefix demo-,$(TAPES))
 
 build:
 	go build -ldflags "-X github.com/xseman/pando/internal/update.Version=$(VERSION)" -o pando .
@@ -41,6 +42,11 @@ test:
 lint:
 	$(GOLANGCI) run
 	go run -exec "env GOOS=windows" $(GOLANGCI_PKG) run --tests=false
+
+# The known vulnerabilities pando's code reaches, those of the standard
+# library of the Go in go.mod too: that one ends up in the release binaries.
+vuln:
+	$(GOVULNCHECK) ./...
 
 fmt:
 	$(GOFUMPT) -w .

@@ -44,6 +44,18 @@ jobs:
                   cache: true
             - run: make lint
 
+    # A release binary carries the standard library of the Go in go.mod, which
+    # nothing bumps by itself.
+    vuln:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+            - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+              with:
+                  go-version-file: go.mod
+                  cache: true
+            - run: make vuln
+
     # Only the tests written for Windows: the rest drive sh, a pty and /proc.
     windows:
         runs-on: windows-latest
