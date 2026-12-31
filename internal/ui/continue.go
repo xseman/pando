@@ -137,7 +137,7 @@ const (
 // goLabel is the button that tells them, with how many.
 func (f *contForm) goLabel() string { return fmt.Sprintf(" Continue (%d) ", f.count()) }
 
-func (f *contForm) size() (w, h int) {
+func (f *contForm) size(*Model) (w, h int) {
 	w = max(f.w[0]+f.w[1]+f.w[2]+14, strWidth(contHints+contLater+f.goLabel())+8)
 
 	return w, len(f.rows) + 5

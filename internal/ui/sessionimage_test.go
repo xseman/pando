@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image"
+	"image/png"
 	"slices"
 	"strings"
 	"testing"
@@ -14,7 +17,19 @@ import (
 )
 
 // sessionImage is an image as a session's screen has it, 4 by 2 cells.
-var sessionImage = fileImage{id: 2<<24 | 200, cols: 4, rows: 2}
+var sessionImage = fileImage{id: 2<<24 | 200, pixels: image.Pt(400, 300), cols: 4, rows: 2}
+
+// sendSessionImage is the commands that bring sessionImage.
+func sendSessionImage(t *testing.T) string {
+	t.Helper()
+
+	data, err := encodePNG(image.NewRGBA(image.Rectangle{Max: sessionImage.pixels}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return kittyTransmit(sessionImage, data)
+}
 
 // sessionImageModel is a split with session s1 of agent on the right, whose
 // app takes the mouse and shows sessionImage from the third column of its
@@ -36,8 +51,7 @@ func sessionImageModel(t *testing.T, agent string) *Model {
 		lines = append(lines, "ab"+row+"cd")
 	}
 
-	sent := fmt.Sprintf("\x1b_Ga=T,U=1,q=2,i=%d,p=1,c=4,r=2,f=100,m=1;AAAA\x1b\\\x1b_Gm=0;BBBB\x1b\\", sessionImage.id)
-	m.Update(screenMsg{id: "s1", scr: proto.Screen{Lines: lines, Cols: 80, CursorVisible: true, Mouse: true, Graphics: sent}, seq: m.term.seq})
+	m.Update(screenMsg{id: "s1", scr: proto.Screen{Lines: lines, Cols: 80, CursorVisible: true, Mouse: true, Graphics: sendSessionImage(t)}, seq: m.term.seq})
 
 	if !m.tiled() || !m.showsSession() || len(m.term.scr.Lines) != 3 {
 		t.Fatalf("tiled %v, on screen %v, %d lines", m.tiled(), m.showsSession(), len(m.term.scr.Lines))
@@ -46,12 +60,13 @@ func sessionImageModel(t *testing.T, agent string) *Model {
 	return m
 }
 
-// maximizeCommand is what the terminal is told to give sessionImage the whole
-// editor area.
-func maximizeCommand(m *Model) string {
-	in := m.area().main()
+// clickSessionImage opens sessionImage and lets go of the button.
+func clickSessionImage(m *Model) tea.Cmd {
+	at := onSessionImage(m, tea.MouseLeft, 0)
+	_, cmd := m.Update(tea.MouseClickMsg(at))
+	m.Update(tea.MouseReleaseMsg(at))
 
-	return placeCommand(fileImage{id: sessionImage.id, cols: in.w - 1, rows: in.h})
+	return cmd
 }
 
 // onSessionImage is a mouse event of button b on the image.
@@ -59,49 +74,60 @@ func onSessionImage(m *Model, b tea.MouseButton, mod tea.KeyMod) tea.Mouse {
 	return tea.Mouse{X: m.mainX() + 3, Y: m.mainY() + 1, Button: b, Mod: mod}
 }
 
-// TestMaximizeSessionImage: a click on an image an agent shows gives it the
-// whole editor area over the split, a second one the split back; neither
-// reaches the agent, though it takes the mouse.
-func TestMaximizeSessionImage(t *testing.T) {
+// fitCommand is what the terminal is told to show img as large as fits the
+// box over the screen: 5 columns and 2 rows of the screen stay in sight on
+// each side, then come the frame, its blank columns and the row of keys.
+func fitCommand(m *Model, img fileImage) string {
+	return placeCommand(fileImage{id: img.id, cols: m.w - 14, rows: m.h - 7})
+}
+
+// wrote reports the terminal being written just command by cmd.
+func wrote(cmd tea.Cmd, command string) bool {
+	return slices.Contains(runAll(cmd), tea.Msg(tea.RawMsg{Msg: command}))
+}
+
+// TestSessionImageBox: a click on an image an agent shows opens it in a box
+// over the whole screen, a click anywhere closes that; the split under it
+// stays, and the agent gets neither click, though it takes the mouse.
+func TestSessionImageBox(t *testing.T) {
 	m := sessionImageModel(t, "claude")
-	side, was := m.area(), m.boxOf(m.cur)
-	at := onSessionImage(m, tea.MouseLeft, 0)
+	was := m.boxOf(m.cur)
 
-	_, cmd := m.Update(tea.MouseClickMsg(at))
-	m.Update(tea.MouseReleaseMsg(at))
-
-	if !slices.Contains(runAll(cmd), tea.Msg(tea.RawMsg{Msg: maximizeCommand(m)})) {
-		t.Fatalf("the terminal is not told %q", maximizeCommand(m))
+	if cmd := clickSessionImage(m); !wrote(cmd, fitCommand(m, sessionImage)) {
+		t.Fatalf("the terminal is not told %q", fitCommand(m, sessionImage))
 	}
 
 	out := checkWidths(t, m)
-	if n := strings.Count(out, string(kitty.Placeholder)); n != m.kitty.big.cols*m.kitty.big.rows || m.boxOf(m.cur) != side || m.area() != side {
-		t.Fatalf("%d placeholder cells of %+v in %+v, want all of %+v:\n%s", n, m.kitty.big, m.boxOf(m.cur), side, out)
+	if n := strings.Count(out, string(kitty.Placeholder)); n < (m.w-14)*(m.h-7) || !m.tiled() || m.boxOf(m.cur) != was {
+		t.Fatalf("%d placeholder cells, the group at %+v, want %+v:\n%s", n, m.boxOf(m.cur), was, out)
+	}
+
+	if edge := strings.Split(out, "\n")[2]; !strings.Contains(edge, "╭─ 400 × 300 ─") || !strings.Contains(edge, "─ 220% ─╮") {
+		t.Errorf("the box's top edge says %q", edge)
+	}
+
+	// tmux drops a frame of over 8 bytes a cell, and the command after it.
+	if row := strings.Split(out, "\n")[9]; len(row) > 5*m.w {
+		t.Errorf("a row of the image is %d bytes for %d cells", len(row), m.w)
 	}
 
 	if m.View().Cursor != nil {
 		t.Error("the session's cursor shows over the image")
 	}
 
-	m.Update(tea.WindowSizeMsg{Width: 170, Height: 44})
-
-	if got := placeCommand(m.kitty.big); got != maximizeCommand(m) {
-		t.Errorf("in a larger window the image has %q, want %q", got, maximizeCommand(m))
+	if _, cmd := m.Update(tea.WindowSizeMsg{Width: 170, Height: 44}); !wrote(cmd, fitCommand(m, sessionImage)) {
+		t.Errorf("in a larger window the terminal is not told %q", fitCommand(m, sessionImage))
 	}
 
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
-	m.Update(tea.MouseWheelMsg{X: at.X, Y: at.Y, Button: tea.MouseWheelUp})
+	m.Update(tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft}) // beside the box
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: 1, Y: 1, Button: tea.MouseLeft})
 
-	at = tea.Mouse{X: m.mainX() + m.mainW() - 9, Y: m.mainY() + 9, Button: tea.MouseLeft} // over the session, once the split is back
-	_, cmd = m.Update(tea.MouseClickMsg(at))
-	m.Update(tea.MouseReleaseMsg(at))
-
-	if own := placeCommand(sessionImage); !slices.Contains(runAll(cmd), tea.Msg(tea.RawMsg{Msg: own})) {
-		t.Fatalf("the terminal is not told %q", own)
+	if !wrote(cmd, placeCommand(sessionImage)) {
+		t.Fatal("the terminal is not told the size the session gives the image")
 	}
 
-	if !m.tiled() || m.boxOf(m.cur) != was || strings.Count(checkWidths(t, m), string(kitty.Placeholder)) != 8 {
-		t.Fatalf("tiled %v, the group at %+v, want %+v with its image", m.tiled(), m.boxOf(m.cur), was)
+	if n := strings.Count(checkWidths(t, m), string(kitty.Placeholder)); m.modal != nil || n != 8 {
+		t.Fatalf("the box is open %v over %d placeholder cells, want the session's 8", m.modal != nil, n)
 	}
 
 	if len(m.inputs) > 0 {
@@ -110,15 +136,15 @@ func TestMaximizeSessionImage(t *testing.T) {
 }
 
 // TestSessionImageScrolledBack: an image in the scrollback of an agent that
-// leaves the mouse to the terminal maximizes as one on its live screen.
+// leaves the mouse to the terminal opens as one on its live screen.
 func TestSessionImageScrolledBack(t *testing.T) {
 	m := sessionImageModel(t, "claude")
 	m.term.scr.Mouse, m.term.scr.Scrollback, m.term.scroll = false, 9, 5
 
-	m.Update(tea.MouseClickMsg(onSessionImage(m, tea.MouseLeft, 0)))
+	clickSessionImage(m)
 
-	if m.bigImage.img != sessionImage.id || m.term.selecting {
-		t.Fatalf("%+v is maximized, selecting %v", m.bigImage, m.term.selecting)
+	if b := m.imageBox(); b == nil || b.img != sessionImage || m.term.selecting {
+		t.Fatalf("%+v is open, selecting %v", b, m.term.selecting)
 	}
 }
 
@@ -144,131 +170,65 @@ func TestSessionImageClickIsTheApps(t *testing.T) {
 
 			m.Update(tea.MouseClickMsg(at))
 
-			if m.bigImage != (imageSpot{}) || len(m.inputs) != 1 {
-				t.Fatalf("%+v is maximized, the app gets %d clicks", m.bigImage, len(m.inputs))
+			if m.modal != nil || len(m.inputs) != 1 {
+				t.Fatalf("a box is open %v, the app gets %d clicks", m.modal != nil, len(m.inputs))
 			}
 		})
 	}
 }
 
-// TestSessionImageKeys: any key takes the image back, esc only that, another
-// one and a paste reach the session too.
+// TestSessionImageKeys: esc closes the box. No key and no paste goes on to
+// the session, whose question the box may hide.
 func TestSessionImageKeys(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		msg  tea.Msg
-		want int
-	}{
-		{"esc", keyMsg("esc"), 0},
-		{"x", keyMsg("x"), 1},
-		{"a paste", tea.PasteMsg{Content: "x"}, 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := sessionImageModel(t, "claude")
-			m.Update(tea.MouseClickMsg(onSessionImage(m, tea.MouseLeft, 0)))
-			checkWidths(t, m)
+	m := sessionImageModel(t, "claude")
+	clickSessionImage(m)
 
-			m.Update(tc.msg)
+	for _, msg := range []tea.Msg{keyMsg("1"), keyMsg("enter"), keyMsg("space"), tea.PasteMsg{Content: "x"}} {
+		m.Update(msg)
+	}
 
-			if !m.tiled() || len(m.inputs) != tc.want {
-				t.Fatalf("tiled %v, the session gets %d inputs, want %d", m.tiled(), len(m.inputs), tc.want)
-			}
+	if m.imageBox() == nil {
+		t.Fatal("the box closed")
+	}
 
-			if n := strings.Count(checkWidths(t, m), string(kitty.Placeholder)); n != 8 {
-				t.Fatalf("%d placeholder cells are drawn, want the session's 8", n)
-			}
-		})
+	press(m, "esc")
+
+	if m.modal != nil || len(m.inputs) > 0 {
+		t.Fatalf("the box is open %v, the session gets %d inputs", m.modal != nil, len(m.inputs))
 	}
 }
 
-// TestSessionImageLeft: the split comes back once another group, tab or
-// session is in front, or the image is deleted.
-func TestSessionImageLeft(t *testing.T) {
-	deleted := fmt.Sprintf("\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", sessionImage.id)
+// TestSessionImageDeleted: the box closes once its agent deleted the image,
+// and draws the frame without it.
+func TestSessionImageDeleted(t *testing.T) {
+	m := sessionImageModel(t, "claude")
+	clickSessionImage(m)
+	checkWidths(t, m)
 
-	for name, leave := range map[string]func(m *Model){
-		"another group":      func(m *Model) { m.focusGroup(m.grid.leaves()[0]) },
-		"another tab":        func(m *Model) { m.openFile(m.ws+"/src/deep/x.go", false) },
-		"the session killed": func(m *Model) { m.Update(sessionsMsg(nil)) },
-		"the image deleted": func(m *Model) {
-			m.Update(screenMsg{id: "s1", scr: proto.Screen{Graphics: deleted}, seq: -1})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := sessionImageModel(t, "claude")
-			m.Update(tea.MouseClickMsg(onSessionImage(m, tea.MouseLeft, 0)))
+	m.Update(screenMsg{id: "s1", scr: proto.Screen{Graphics: fmt.Sprintf("\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", sessionImage.id)}, seq: -1})
 
-			if m.tiled() {
-				t.Fatal("the image is not maximized")
-			}
-
-			leave(m)
-			m.Update(tea.FocusMsg{})
-
-			if m.bigImage != (imageSpot{}) || m.kitty.big != (fileImage{}) {
-				t.Fatalf("%+v is still maximized", m.bigImage)
-			}
-
-			checkWidths(t, m)
-		})
+	if out := checkWidths(t, m); m.modal != nil || m.kitty.boxed != (fileImage{}) || strings.Contains(out, "esc close") {
+		t.Fatalf("the box is open %v, the terminal has %+v:\n%s", m.modal != nil, m.kitty.boxed, out)
 	}
 }
 
-// TestSessionImageSentAgain: an image its agent draws again while it is
-// maximized stays so, and then goes back to the size it was last given.
+// TestSessionImageSentAgain: an image its agent draws again while it is in
+// the box stays so, and then goes back to the size it was last given.
 func TestSessionImageSentAgain(t *testing.T) {
 	m := sessionImageModel(t, "claude")
-	m.Update(tea.MouseClickMsg(onSessionImage(m, tea.MouseLeft, 0)))
+	clickSessionImage(m)
 
 	resized := fileImage{id: sessionImage.id, cols: 6, rows: 3}
 	msg := screenMsg{id: "s1", scr: proto.Screen{Graphics: placeCommand(resized)}}
 	raw, _ := m.kitty.draw(&msg)().(tea.RawMsg)
 
-	if want := placeCommand(resized) + maximizeCommand(m); raw.Msg != want {
+	if want := placeCommand(resized) + fitCommand(m, sessionImage); raw.Msg != want {
 		t.Fatalf("the terminal is written %q, want %q", raw.Msg, want)
 	}
 
 	_, cmd := m.Update(keyMsg("esc"))
-	if !slices.Contains(runAll(cmd), tea.Msg(tea.RawMsg{Msg: placeCommand(resized)})) {
+	if !wrote(cmd, placeCommand(resized)) {
 		t.Fatalf("the terminal is not told %q", placeCommand(resized))
-	}
-}
-
-// TestSessionImageKeepsSize: a session is not resized while its image has
-// the editor area, else the agent lays itself out anew on both clicks.
-func TestSessionImageKeepsSize(t *testing.T) {
-	l := fetchModel(t, 2)
-	m := l.m
-
-	var sized [][2]int
-
-	l.onScreen = func(p proto.ScreenParams) {
-		if p.ID == "s1" && p.Cols > 0 {
-			sized = append(sized, [2]int{p.Cols, p.Rows})
-		}
-	}
-
-	settle := func(cmd tea.Cmd) {
-		l.run(cmd)
-
-		for len(l.pending) > 0 {
-			l.deliver(0)
-		}
-	}
-
-	settle(m.fetchScreen())
-
-	m.kitty.own = map[int]image.Point{sessionImage.id: {X: 4, Y: 2}}
-	m.bigImage = imageSpot{m.cur, m.sess, sessionImage.id}
-
-	settle(m.fetchScreen())
-	l.output(m.sess)
-	settle(nil)
-
-	settle(m.closeImage())
-
-	if want := [2]int{m.mainW() - 1, m.mainH()}; len(sized) != 2 || sized[0] != want || sized[1] != want {
-		t.Fatalf("the session is sized to %v, want %v before its image and after it", sized, want)
 	}
 }
 
@@ -293,9 +253,27 @@ func TestSessionImagePointer(t *testing.T) {
 	press(m, "ctrl+1")
 	over("zoom-in", at.X)
 
-	press(m, "ctrl+2")
-	m.Update(tea.MouseClickMsg(onSessionImage(m, tea.MouseLeft, 0)))
-	m.term.find.on = true // it is under the image
-
+	click(m, at.X, at.Y, tea.MouseLeft)
 	over("zoom-out", at.X+3)
+}
+
+// FuzzSentPixels holds the size read from the start of a PNG to image/png.
+func FuzzSentPixels(f *testing.F) {
+	for _, img := range []image.Image{image.NewRGBA(image.Rect(0, 0, 400, 300)), image.NewPaletted(image.Rect(0, 0, 3, 5000), gifColors)} {
+		data, err := encodePNG(img)
+		if err != nil {
+			f.Fatal(err)
+		}
+
+		f.Add(data)
+		f.Add(data[:20])
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		got := sentPixels(kitty.Options{Format: kitty.PNG}, base64.StdEncoding.EncodeToString(data))
+
+		if want, err := png.DecodeConfig(bytes.NewReader(data)); err == nil && got != image.Pt(want.Width, want.Height) {
+			t.Fatalf("a PNG of %d×%d reads as %v", want.Width, want.Height, got)
+		}
+	})
 }

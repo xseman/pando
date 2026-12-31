@@ -3839,10 +3839,6 @@ func (p *preview) view(m *Model, w, h int) (body []string, fitted bool) {
 		return m.pageOf(p.kind).body(m, w, h), false
 	}
 
-	if p.maximized(m) && p.img.cols > 0 {
-		return p.img.cells(w, h), false
-	}
-
 	if p.err != "" { // a card's first line, the file's name, in the text's color
 		lines := strings.Split(p.err, "\n")
 
@@ -5907,8 +5903,8 @@ func (p *preview) mouse(m *Model, msg tea.MouseMsg, x, y int) tea.Cmd {
 	}
 
 	if click && mo.Button == tea.MouseLeft && p.overImage(m, x, y) {
-		m.bigImage = ifElse(p.maximized(m), imageSpot{}, imageSpot{in: m.cur, id: p.id()})
-		return m.fetchScreen() // the sessions in the groups that come back
+		m.modal = &modal{form: &imageBox{img: p.img, file: p.id(), name: filepath.Base(p.path)}, x: -1}
+		return nil
 	}
 
 	if p.bin && p.err != "" { // the card's button: down on it, up over it

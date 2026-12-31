@@ -44,13 +44,12 @@ editable, and not when truncated or shown as a rendering (`editable`).
 - **Images:** a terminal with kitty images draws PNG, JPEG and GIF files up to
   32 MiB under the card (`showImage`), a host's from memory, read over ssh
   (`imageData`). The placeholders' id has a third diacritic of 1, which keeps it
-  apart from a session's images. A click on one gives it the whole editor area
-  (`bigImage`), which is not saved; `placeImages` fits it anew after any change
-  of size.
-- **An agent's images** maximize the same way (`sessionimage.go`), ahead of an
-  app that takes the mouse. The session keeps its size meanwhile, and the image
-  gets back the size its commands last gave it (`noteSizes`). A key closes it,
-  and all but `esc` go on to the session.
+  apart from a session's images. `placeImages` fits it anew after any change of
+  size.
+- **The box of an image** (`imagebox.go`): a click opens it, on an agent's image
+  (`sessionimage.go`) ahead of an app that takes the mouse. It shows the image as
+  its tab or its session has it by now (`followImage`) and has every key, click
+  and paste, so none answers a question the box hides.
 - **Moving images and video** (`player.go`): the first picture goes as an image
   does, the next ones as RGBA in temporary files, so a terminal that reads none
   (SSH) keeps the first. `pictures` decodes a GIF a frame at a time and has

@@ -158,8 +158,9 @@ Start at the comments on top of the two `graphics.go`, in `internal/daemon` and
   (not over SSH), ~100 bytes a frame instead of its base64 (`viaFiles`). Files
   never read go after 5 s.
 - **Under tmux** it needs `allow-passthrough on`. Few large passthroughs avoid
-  flicker (`passthrough`). With `extended-keys on` tmux types a late answer out
-  as keys; `typedAnswer` takes them back.
+  flicker (`passthrough`). One that comes right after a frame too large for tmux
+  is lost (`cellRuns`). With `extended-keys on` tmux types a late answer out as
+  keys; `typedAnswer` takes them back.
 - **Missing:** all but images shown at once, inline or a PNG by its path; the
   ponytail note in the daemon's `graphics.go` has the list.
 
