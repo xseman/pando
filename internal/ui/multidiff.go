@@ -103,7 +103,8 @@ func (msg *previewMsg) renderAll(ps []git.Patch, old []diffBlock, dark bool) {
 	}
 
 	msg.blocks, msg.files = make([]diffBlock, len(ps)), make([]diffFile, len(ps))
-	rows, size := 0, 0
+	msg.raw = allName // something to show: its text is in the blocks
+	rows := 0
 
 	for i, patch := range ps {
 		limit := min(maxPreviewLines, max(maxDiffRows-rows, 0))
@@ -116,18 +117,8 @@ func (msg *previewMsg) renderAll(ps []git.Patch, old []diffBlock, dark bool) {
 		msg.blocks[i] = *b
 		msg.files[i] = diffFile{entry: b.Entry, adds: b.adds, dels: b.dels}
 		msg.numW = max(msg.numW, b.numW)
-		rows, size = rows+len(b.rows.meta), size+len(patch.Text)
+		rows += len(b.rows.meta)
 	}
-
-	var raw strings.Builder
-
-	raw.Grow(size)
-
-	for i := range ps {
-		raw.WriteString(ps[i].Text)
-	}
-
-	msg.raw = raw.String()
 }
 
 // parts are a diff's rows by file, those above its first apart.
