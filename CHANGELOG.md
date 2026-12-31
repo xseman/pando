@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.23.0](https://github.com/xseman/pando/compare/v0.22.0...v0.23.0) (2026-12-31)
+
+
+### Features
+
+* **host:** measure a machine's GPU ([2d0bbb3](https://github.com/xseman/pando/commit/2d0bbb3741341d36d12da999d2a8cd7916a378b5))
+* **ui:** bring a hidden panel back by a button beside the tabs ([c9cd30b](https://github.com/xseman/pando/commit/c9cd30b2747d8882563d32cbb45cfc431f20d45d))
+* **ui:** flag a session with a button on its row ([1515255](https://github.com/xseman/pando/commit/15152558a60922bb77c77db5e3caf505aa5be14f))
+* **ui:** group a session's tip and open it over its row ([6dae0cd](https://github.com/xseman/pando/commit/6dae0cd97d0e588970651bbf19798f93bc9bd451))
+* **ui:** pick what a host's card says of its load ([66e0336](https://github.com/xseman/pando/commit/66e033650be72c2b8ae018371d87296d33a3b380))
+* **ui:** pull a side panel shut by its edge ([d637cc9](https://github.com/xseman/pando/commit/d637cc9236544ac35560c51e468fd6055dfee84e))
+* **ui:** show each machine's GPU beside its CPU ([1a52802](https://github.com/xseman/pando/commit/1a52802fd7c9b5eb0e5f414c3d163e4694b27122))
+* **ui:** show the profile's limits in a session's tip ([4cccfcf](https://github.com/xseman/pando/commit/4cccfcfd3643f1269af9c363dc20729ab8e19dc9))
+* **ui:** turn a host's card off ([82b93a9](https://github.com/xseman/pando/commit/82b93a9cae8f64280814f8d7680b24ddd882355c))
+
+
+### Bug Fixes
+
+* **daemon:** list a claude subagent resumed after it finished ([a763e69](https://github.com/xseman/pando/commit/a763e694ebc0dc08596d03e0184a2509192f5a59))
+* **font:** cut the icons font from what pando draws ([7784c94](https://github.com/xseman/pando/commit/7784c94a9d3bd5d74c0e77d2a38d6ca66541f000))
+* **ui:** discard in Changes shows the discard arrow again ([5434437](https://github.com/xseman/pando/commit/5434437f32da510a58c795f5f69eaefe1bdd8f2b))
+
+
+### Documentation
+
+* **ui:** name the buttons a session's tabs go without ([5bec0c7](https://github.com/xseman/pando/commit/5bec0c7aa94bf1ff48c03527f2912c6621ac21c9))
+
 ## [0.22.0](https://github.com/xseman/pando/compare/v0.21.0...v0.22.0) (2026-12-29)
 
 
