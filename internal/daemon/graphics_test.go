@@ -153,6 +153,24 @@ func TestKittyImage(t *testing.T) {
 	}
 }
 
+// TestKittyDeleteAgain tells a client of a deleted image once: an app that
+// deletes all before each picture would send every one it ever showed.
+func TestKittyDeleteAgain(t *testing.T) {
+	k := newKittySession(t, true)
+	asks := asks
+
+	for range 3 {
+		k.write("\x1b_Ga=T,f=32,s=10,v=20,C=1,q=2;AAAA\x1b\\\x1b_Ga=d,d=A,q=2\x1b\\")
+
+		scr := k.screen(asks)
+		if n := strings.Count(scr.Graphics, "a=d"); n != 1 {
+			t.Errorf("%d deletions sent for the one image deleted since: %q", n, scr.Graphics)
+		}
+
+		asks.GraphicsFrom = scr.GraphicsNext
+	}
+}
+
 // TestKittyImageMovesCursor has an image without C=1 take the cursor past it,
 // scrolling the screen where it has no rows left, as kitty does: the shell's
 // prompt comes under the picture, not over it.
