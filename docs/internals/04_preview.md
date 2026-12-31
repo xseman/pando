@@ -347,7 +347,10 @@ than its header, so a closing brace stays in view (`foldRanges`).
   is saved on that host.
 - **Drafts:** every dirty editor is one. `saveDrafts` sends it on the tick, on
   quit and before a workspace switch, `onDrafts` puts it back. It compares with
-  what this TUI sent, so two TUIs do not rewrite each other.
+  what this TUI sent, so two TUIs do not rewrite each other. What the daemon has
+  not taken, as while it restarts or its disk is full, waits in `unsent`,
+  whatever workspace it is of: every tick sends it again (`sendDrafts`), it goes
+  over what the daemon lists, and quitting asks first (`onQuit`).
 - **Newer file on disk:** a draft keeps its mtime, so saving still asks after a
   restart.
 - **Closing** unsaved text asks; Close All Editors skips dirty tabs.

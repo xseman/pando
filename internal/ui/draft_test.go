@@ -1,13 +1,18 @@
 package ui
 
 import (
+	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/xseman/pando/internal/daemon"
 	"github.com/xseman/pando/internal/proto"
 )
 
@@ -28,8 +33,8 @@ func TestUntitledTypesAndSaves(t *testing.T) {
 		t.Fatalf("an untitled buffer is an editor: %+v", m.pv.kind)
 	}
 
-	if m.pv.name != "Untitled-1" || m.pv.path != "" {
-		t.Fatalf("name %q path %q", m.pv.name, m.pv.path)
+	if name, _ := m.pv.label(m.ws); name != "Untitled-1" || m.pv.path != "" {
+		t.Fatalf("name %q path %q", name, m.pv.path)
 	}
 
 	if got := m.pv.buf.text(); got != "hello" {
@@ -47,14 +52,14 @@ func TestUntitledTypesAndSaves(t *testing.T) {
 	// A second one gets the next number, and the two are separate tabs.
 	fire(m, m.newUntitled())
 
-	if m.pv.name != "Untitled-2" || len(m.editors) != 2 {
-		t.Fatalf("second untitled %q, %d editors", m.pv.name, len(m.editors))
+	if name, _ := m.pv.label(m.ws); name != "Untitled-2" || len(m.editors) != 2 {
+		t.Fatalf("second untitled %q, %d editors", name, len(m.editors))
 	}
 
 	send(m, keyMsg("ctrl+tab"))
 
-	if m.pv.name != "Untitled-1" || m.pv.buf.text() != "hello" {
-		t.Fatalf("back to %q with %q", m.pv.name, m.pv.buf.text())
+	if name, _ := m.pv.label(m.ws); name != "Untitled-1" || m.pv.buf.text() != "hello" {
+		t.Fatalf("back to %q with %q", name, m.pv.buf.text())
 	}
 
 	// ⌃s asks where it goes, prefilled with the workspace.
@@ -222,17 +227,18 @@ func TestDoubleClickEmptyPanelStartsAFile(t *testing.T) {
 }
 
 func TestDraftsSurviveRestart(t *testing.T) {
+	bootDaemon(t)
+
 	m := untitledModel(t, "draft text")
+	untitled := m.pv.name
 	readme := filepath.Join(m.ws, "README.md")
 	fire(m, m.openFile(readme, false))
 	press(m, "X") // unsaved edit to a file that exists
 
 	// What the tick sends the daemon.
-	if cmd := m.saveDrafts(); cmd == nil {
-		t.Fatal("unsaved text is sent")
-	}
+	fireAll(m, m.saveDrafts())
 
-	if got := m.savedDrafts; len(got) != 2 || got["untitled:Untitled-1"] != "draft text\n" || got[readme] != "X# hi\n" {
+	if got := keptDrafts(t, m.ws); len(got) != 2 || got["untitled:"+untitled] != "draft text\n" || got[readme] != "X# hi\n" {
 		t.Fatalf("drafts %v", got)
 	}
 
@@ -243,8 +249,10 @@ func TestDraftsSurviveRestart(t *testing.T) {
 	// A saved editor stops having a draft.
 	press(m, "ctrl+s")
 
-	if m.saveDrafts() == nil || len(m.savedDrafts) != 1 {
-		t.Fatalf("after saving: %v", m.savedDrafts)
+	fireAll(m, m.saveDrafts())
+
+	if got := keptDrafts(t, m.ws); len(got) != 1 {
+		t.Fatalf("after saving: %v", got)
 	}
 
 	// A new TUI: the strip remembers the untitled tab, the drafts fill it in.
@@ -258,20 +266,20 @@ func TestDraftsSurviveRestart(t *testing.T) {
 	}
 
 	fire(m2, m2.Init())
-	m2.Update(draftsMsg([]proto.Draft{{WS: m.ws, Name: "Untitled-1", Text: "draft text"}}))
+	m2.Update(draftsMsg([]proto.Draft{{WS: m.ws, Name: untitled, Text: "draft text"}}))
 
 	i := 0
-	if m2.editors[1].name == "Untitled-1" {
+	if m2.editors[1].name == untitled {
 		i = 1
 	}
 
-	if m2.editors[i].name != "Untitled-1" {
+	if m2.editors[i].name != untitled {
 		t.Fatalf("no untitled tab: %+v", m2.editors)
 	}
 
 	fire(m2, m2.showEditor(i))
 
-	if m2.pv.name != "Untitled-1" || m2.pv.buf.text() != "draft text" || !m2.pv.dirty() {
+	if m2.pv.name != untitled || m2.pv.buf.text() != "draft text" || !m2.pv.dirty() {
 		t.Fatalf("restored %q = %q dirty %v", m2.pv.name, m2.pv.text(), m2.pv.dirty())
 	}
 
@@ -531,15 +539,16 @@ func TestUnopenedDraftTabKeepsItsText(t *testing.T) {
 // Close All Editors keeps what is unsaved, as Close Other Editors does.
 func TestCloseAllKeepsUnsavedEditors(t *testing.T) {
 	m := untitledModel(t, "wip")
+	untitled := m.pv.name
 	readme := filepath.Join(m.ws, "README.md")
 	fire(m, m.openFile(readme, false))
 	fire(m, m.closeEditors())
 
-	if len(m.editors) != 1 || m.editors[0].name != "Untitled-1" {
+	if len(m.editors) != 1 || m.editors[0].name != untitled {
 		t.Fatalf("kept %+v", m.editors)
 	}
 
-	if m.pv.name != "Untitled-1" || m.pv.buf.text() != "wip" {
+	if m.pv.name != untitled || m.pv.buf.text() != "wip" {
 		t.Fatalf("the kept editor shows: %q %q", m.pv.name, m.pv.text())
 	}
 	// Saved, it closes with the rest.
@@ -828,5 +837,412 @@ func TestSaveAsOverOpenFile(t *testing.T) {
 			fire(m, m.newUntitled())
 			press(m, "x")
 		}
+	}
+}
+
+// bootDaemon runs a daemon of the test's own and returns what starts it again
+// on the same files once closed.
+func bootDaemon(t *testing.T) (*daemon.Daemon, func() *daemon.Daemon) {
+	t.Helper()
+
+	dir := t.TempDir()
+	t.Setenv("PANDO_RUNTIME_DIR", filepath.Join(dir, "run"))
+	mustMkdir(t, proto.Dir())
+
+	boot := func() *daemon.Daemon {
+		d, err := daemon.New(filepath.Join(dir, "cfg"), filepath.Join(dir, "cfg"), filepath.Join(dir, "data"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_ = os.Remove(proto.SocketPath()) // a previous boot's, if any
+
+		ln, err := net.Listen("unix", proto.SocketPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		go func() { _ = d.Serve(ln) }() // Close ends it
+
+		t.Cleanup(d.Close)
+
+		if err := proto.Call("ping", nil, nil); err != nil { // it serves: Close ends one that does
+			t.Fatal(err)
+		}
+
+		return d
+	}
+
+	return boot(), boot
+}
+
+// keptDrafts is the unsaved text the daemon holds of ws, by draft key.
+func keptDrafts(t *testing.T, ws string) map[string]string {
+	t.Helper()
+
+	var ds []proto.Draft
+	if err := proto.Call("draft.list", map[string]string{"ws": ws}, &ds); err != nil {
+		t.Fatal(err)
+	}
+
+	out := map[string]string{}
+	for _, d := range ds {
+		out[d.Key()] = d.Text
+	}
+
+	return out
+}
+
+// refuseDrafts puts a daemon whose disk is full in a closed one's place: it
+// takes no draft and lists none.
+func refuseDrafts(t *testing.T) {
+	t.Helper()
+
+	_ = os.Remove(proto.SocketPath()) // Close may have
+
+	ln, err := net.Listen("unix", proto.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+
+			var req proto.Request
+
+			_ = json.NewDecoder(conn).Decode(&req)
+
+			resp := proto.Response{Result: json.RawMessage("null")}
+			if req.Method == "draft.set" {
+				resp = proto.Response{Error: "no space left on device"}
+			}
+
+			_ = json.NewEncoder(conn).Encode(resp)
+			_ = conn.Close()
+		}
+	}()
+}
+
+// TestDraftsOutliveADaemonGone: what is typed, saved or left behind while the
+// daemon is away reaches the one that comes back, with no key pressed.
+func TestDraftsOutliveADaemonGone(t *testing.T) {
+	t.Run("typed", func(t *testing.T) {
+		d, boot := bootDaemon(t)
+		m := untitledModel(t, "one")
+		fireAll(m, m.saveDrafts())
+
+		d.Close()
+		press(m, "2")
+		fireAll(m, m.saveDrafts())
+		fireAll(m, m.saveDrafts())
+		boot()
+		fireAll(m, m.saveDrafts())
+
+		if got := keptDrafts(t, m.ws)["untitled:"+m.pv.name]; got != "one2\n" {
+			t.Fatalf("the daemon back holds %q", got)
+		}
+
+		if m.saveDrafts() != nil {
+			t.Fatal("what the daemon took is sent again")
+		}
+	})
+
+	t.Run("typed, then saved", func(t *testing.T) {
+		d, boot := bootDaemon(t)
+		m, path := editorModel(t, "a.go", "package a\n")
+		m.editors, m.edIdx = []preview{m.pv.snapshot()}, 0
+		press(m, "X")
+		fireAll(m, m.saveDrafts())
+
+		d.Close()
+		press(m, "Y")
+		fireAll(m, m.saveDrafts())
+		press(m, "ctrl+s")
+		boot()
+
+		kept := proto.Draft{WS: m.ws, Path: path, Text: keptDrafts(t, m.ws)[path]}
+		m.Update(draftsMsg{kept}) // listed only now, before the next tick
+
+		if m.pv.dirty() || kept.Text == "" {
+			t.Fatalf("the draft %q is over the saved file", kept.Text)
+		}
+
+		fireAll(m, m.saveDrafts())
+
+		if got := keptDrafts(t, m.ws); mustRead(t, path) != "XYpackage a\n" || len(got) != 0 {
+			t.Fatalf("a saved file still has a draft: %q", got)
+		}
+	})
+
+	t.Run("closed without saving", func(t *testing.T) {
+		d, boot := bootDaemon(t)
+		m := untitledModel(t, "one")
+		fireAll(m, m.saveDrafts())
+
+		d.Close()
+		fireAll(m, m.forgetDraft(m.pv))
+		m.editors, m.edIdx = nil, -1
+		m.pv.close(m)
+		boot()
+		fireAll(m, m.saveDrafts())
+
+		if got := keptDrafts(t, m.ws); len(got) != 0 {
+			t.Fatalf("a closed tab still has a draft: %q", got)
+		}
+	})
+}
+
+// TestNewestDraftWins: a worktree is left with a draft the daemon did not
+// take, and its file is edited once back. Nothing sent for the older text comes
+// over the new one.
+func TestNewestDraftWins(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		closed      bool // the tab closed without saving, else typed into
+		back        []string
+		draft, file string
+	}{
+		{"typed again", false, []string{"N"}, "XNpackage a\n", "package a\n"},
+		{"closed, then typed", true, []string{"N"}, "Npackage a\n", "package a\n"},
+		{"saved", false, []string{"N", "ctrl+s"}, "", "XNpackage a\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var later []tea.Cmd // what the answers lead to, a send that waits among them, runs last
+
+			d, boot := bootDaemon(t)
+			m, path := editorModel(t, "a.go", "package a\n")
+			run := func(cmd tea.Cmd) {
+				for _, msg := range runAll(cmd) {
+					_, next := m.Update(msg)
+					later = append(later, next)
+				}
+			}
+
+			press(m, "X")
+
+			if c.closed {
+				run(m.saveDrafts())
+			}
+
+			d.Close()
+			refuseDrafts(t)
+
+			if c.closed {
+				run(m.forgetDraft(m.pv))
+				m.editors, m.edIdx = nil, -1
+				m.pv.close(m)
+			}
+
+			from := m.ws
+			run(m.saveDrafts())
+			run(m.switchWorkspace(t.TempDir()))
+			run(m.switchWorkspace(from))
+			run(m.openFile(path, false))
+			press(m, c.back...)
+			boot()
+			run(m.saveDrafts())
+
+			for _, cmd := range later {
+				fireAll(m, cmd)
+			}
+
+			fireAll(m, m.saveDrafts())
+
+			if got := keptDrafts(t, m.ws)[path]; got != c.draft || got != m.pv.unsaved() || mustRead(t, path) != c.file {
+				t.Fatalf("the daemon has %q, the editor %q, the file %q", got, m.pv.unsaved(), mustRead(t, path))
+			}
+		})
+	}
+}
+
+// TestDraftsSentInOrder: text typed while the text before it is on its way is
+// sent after it, and the answer to an older one does not count for it, though
+// it may be the same again. A list waits for what was sent before it.
+func TestDraftsSentInOrder(t *testing.T) {
+	bootDaemon(t)
+
+	m := untitledModel(t, "one")
+	sends := []tea.Cmd{m.saveDrafts()}
+
+	for _, key := range []string{"2", "backspace", "2"} {
+		press(m, key)
+
+		sends = append(sends, m.saveDrafts())
+	}
+
+	for _, answer := range lastFirst(sends...) {
+		if len(m.unsent) != 1 {
+			t.Fatalf("not taken yet: %v", m.unsent)
+		}
+
+		m.Update(<-answer)
+	}
+
+	if got := keptDrafts(t, m.ws)["untitled:"+m.pv.name]; got != "one2\n" || len(m.unsent) != 0 {
+		t.Fatalf("the daemon holds %q, not taken yet: %v", got, m.unsent)
+	}
+
+	list := lastFirst(m.forgetDraft(m.pv), m.loadDrafts())[1]
+	if ds, ok := (<-list).(draftsMsg); !ok || len(ds) != 0 {
+		t.Fatalf("a tab closed without saving is listed: %+v", ds)
+	}
+}
+
+// lastFirst starts commands from the last, with the time to overtake those
+// before it, and returns where their messages come.
+func lastFirst(cmds ...tea.Cmd) []chan tea.Msg {
+	answers := make([]chan tea.Msg, len(cmds))
+
+	for i, cmd := range slices.Backward(cmds) {
+		answers[i] = make(chan tea.Msg, 1)
+
+		go func() { answers[i] <- cmd() }()
+
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	return answers
+}
+
+// TestDraftsListedAgain: a daemon that goes away under the question lists the
+// drafts once it is back.
+func TestDraftsListedAgain(t *testing.T) {
+	d, boot := bootDaemon(t)
+	m := untitledModel(t, "one")
+	fireAll(m, m.saveDrafts())
+	d.Close()
+
+	_ = os.Remove(proto.SocketPath()) // Close may have
+
+	going, err := net.Listen("unix", proto.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	answer := make(chan tea.Msg, 1)
+
+	go func() { answer <- m.loadDrafts()() }()
+
+	conn, err := going.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = conn.Close()
+	_ = going.Close()
+
+	boot()
+
+	if ds, ok := (<-answer).(draftsMsg); !ok || len(ds) != 1 {
+		t.Fatalf("the daemon back lists %+v", ds)
+	}
+}
+
+// TestQuitKeepsUnsavedText: pando quits once the daemon has the unsaved text;
+// where it does not take it, Quit anyway is asked first.
+func TestQuitKeepsUnsavedText(t *testing.T) {
+	d, boot := bootDaemon(t)
+	m := untitledModel(t, "one")
+
+	if !quits(m, m.quit()) || keptDrafts(t, m.ws)["untitled:"+m.pv.name] != "one\n" {
+		t.Fatal("quitting keeps the text")
+	}
+
+	d.Close()
+	press(m, "2")
+
+	if quits(m, m.quit()) || m.modal == nil {
+		t.Fatal("quit with no daemon and no question")
+	}
+
+	if !quits(m, m.modal.items[0].run(m)) {
+		t.Fatal("Quit anyway quits")
+	}
+
+	boot()
+
+	if !quits(m, m.quit()) || keptDrafts(t, m.ws)["untitled:"+m.pv.name] != "one2\n" {
+		t.Fatal("quitting with the daemon back keeps the text")
+	}
+}
+
+// TestQuitAsksForAWorkspaceLeft: the text the daemon did not take may be of a
+// worktree left since.
+func TestQuitAsksForAWorkspaceLeft(t *testing.T) {
+	d, boot := bootDaemon(t)
+	m := untitledModel(t, "one")
+	from, key := m.ws, "untitled:"+m.pv.name
+
+	d.Close()
+	refuseDrafts(t)
+	fireAll(m, m.switchWorkspace(t.TempDir()))
+
+	if quits(m, m.quit()) || m.modal == nil {
+		t.Fatal("quit without the text of the worktree left, and no question")
+	}
+
+	boot()
+
+	if !quits(m, m.quit()) || keptDrafts(t, from)[key] != "one\n" {
+		t.Fatal("quitting with the daemon back keeps the text")
+	}
+}
+
+// TestQuitWaitsForTheAnswer: a draft on its way is not one the daemon has.
+func TestQuitWaitsForTheAnswer(t *testing.T) {
+	d, _ := bootDaemon(t)
+	d.Close()
+
+	_ = os.Remove(proto.SocketPath()) // Close may have
+
+	held, err := net.Listen("unix", proto.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := untitledModel(t, "one")
+	tick, quit := m.saveDrafts(), make(chan bool)
+
+	go tick()
+
+	conn, err := held.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	go func() { quit <- quits(m, m.quit()) }()
+
+	select {
+	case <-quit:
+		t.Fatal("quit, or asked, before the answer")
+	case <-time.After(50 * time.Millisecond): // it has the time to
+	}
+
+	_ = held.Close()
+	_ = conn.Close() // the daemon ends without one
+
+	if <-quit || m.modal == nil {
+		t.Fatal("quit before the daemon had the text, and no question")
+	}
+}
+
+// TestQuitSendsTheLastKeys: what is typed while quitting waits for the text
+// before it is sent too, without a question.
+func TestQuitSendsTheLastKeys(t *testing.T) {
+	bootDaemon(t)
+
+	m := untitledModel(t, "one")
+	quit := m.quit()
+
+	press(m, "!")
+
+	if !quits(m, quit) || keptDrafts(t, m.ws)["untitled:"+m.pv.name] != "one!\n" {
+		t.Fatalf("asked %v, the daemon has %q", m.modal != nil, keptDrafts(t, m.ws))
 	}
 }

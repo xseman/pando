@@ -91,7 +91,7 @@ func (m *Model) startUpdate() tea.Cmd {
 func (m *Model) finishUpdate() tea.Cmd {
 	m.modal = newDialog("pando v"+m.upd.Latest+" is installed",
 		item{label: "Quit pando", hint: "start it again to run v" + m.upd.Latest, run: func(m *Model) tea.Cmd {
-			return tea.Sequence(m.saveEditors(), m.saveTerm(), m.saveDrafts(), tea.Quit)
+			return m.quit()
 		}},
 		cancelItem())
 
