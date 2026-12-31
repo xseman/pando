@@ -502,6 +502,8 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 
 	filled := map[string]bool{} // files the edits only put text at the start of, as in an empty one
 
+	gone := map[string]bool{} // files an earlier step moves or deletes: their names are free
+
 	from := map[string]string{} // what each file the edit itself makes is now, "" for a new one
 	now := func(u string) string {
 		if was, made := from[u]; made {
@@ -528,6 +530,8 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 
 			if dc.Options.Overwrite {
 				edited = append(edited, dc.URI)
+			} else if err := taken(dc.URI, ""); err != nil && !dc.Options.IgnoreIfExists && !gone[dc.URI] {
+				return err
 			}
 
 		case "rename":
@@ -536,10 +540,16 @@ func (c *Client) applyWorkspaceEdit(raw json.RawMessage, asked int) error {
 			edited = append(edited, dc.OldURI) // the edits after it land in the file it moved
 			if dc.Options.Overwrite {
 				edited = append(edited, dc.NewURI)
+			} else if err := taken(dc.NewURI, dc.OldURI); err != nil && !dc.Options.IgnoreIfExists && !gone[dc.NewURI] {
+				return err
 			}
+
+			gone[dc.OldURI] = true
 
 		case "delete":
 			edited = append(edited, dc.URI)
+			gone[dc.URI] = true
+
 		default:
 			edited = append(edited, dc.TextDocument.URI)
 
@@ -634,18 +644,41 @@ func (c *Client) inRoot(uri string) error {
 	return nil
 }
 
+// taken is the error for a file that stands where uri is to be made, or moved
+// to from another. The same file under another case, on a system that ignores
+// it, is not in the way.
+func taken(uri, from string) error {
+	path, err := fromURI(uri)
+	if err != nil {
+		return err
+	}
+
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil //nolint:nilerr // nothing is there
+	}
+
+	if src, err := fromURI(from); err == nil {
+		if was, err := os.Stat(src); err == nil && os.SameFile(was, st) {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("%s already exists", filepath.Base(path))
+}
+
 func createFile(uri string, overwrite, ignore bool) error {
 	path, err := fromURI(uri)
 	if err != nil {
 		return err
 	}
 
-	if _, err := os.Stat(path); err == nil && !overwrite {
+	if err := taken(uri, ""); err != nil && !overwrite {
 		if ignore {
 			return nil
 		}
 
-		return fmt.Errorf("%s already exists", filepath.Base(path))
+		return err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -666,18 +699,12 @@ func renameFile(from, to string, overwrite, ignore bool) error {
 		return err
 	}
 
-	was, err := os.Stat(src)
-	if err != nil {
-		return err
-	}
-
-	// The same file under another case, on a system that ignores it, is free.
-	if st, err := os.Stat(dst); err == nil && !overwrite && !os.SameFile(was, st) {
+	if err := taken(to, from); err != nil && !overwrite {
 		if ignore {
 			return nil
 		}
 
-		return fmt.Errorf("%s already exists", filepath.Base(dst))
+		return err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {

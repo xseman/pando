@@ -923,6 +923,38 @@ func TestEditOfReadOnlyFile(t *testing.T) {
 	}
 }
 
+// TestEditOntoExistingFile changes nothing when a later step finds a file in its
+// way, and lets one through whose name an earlier step frees.
+func TestEditOntoExistingFile(t *testing.T) {
+	const src = "package a\n"
+
+	dir := t.TempDir()
+	a, b, c := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go"), filepath.Join(dir, "c.go")
+
+	text := fmt.Sprintf(`{"textDocument":{"uri":%q},"edits":[{"range":{"start":{"line":0,"character":8},"end":{"line":0,"character":9}},"newText":"b"}]}`, uri(a))
+	create := fmt.Sprintf(`{"kind":"create","uri":%q}`, uri(c))
+	move := fmt.Sprintf(`{"kind":"rename","oldUri":%q,"newUri":%q}`, uri(b), uri(c))
+	remove := fmt.Sprintf(`{"kind":"delete","uri":%q}`, uri(c))
+
+	for _, last := range []string{create, move} {
+		for _, path := range []string{a, b, c} {
+			mustWrite(t, path, src)
+		}
+
+		if err := applyKnown(`{"documentChanges":[`+text+","+last+"]}", nil, a, b, c); err == nil || !strings.Contains(err.Error(), "already exists") {
+			t.Errorf("%s: %v", last, err)
+		}
+
+		if got, _ := os.ReadFile(a); string(got) != src {
+			t.Errorf("%s: the file before it reads %q", last, got)
+		}
+
+		if err := applyKnown(`{"documentChanges":[`+remove+","+last+"]}", nil, a, b, c); err != nil {
+			t.Errorf("%s once its place is free: %v", last, err)
+		}
+	}
+}
+
 // TestEditOutsideRoot changes nothing when an edit reaches a file outside the
 // workspace, also through a link in it or to a file it would make.
 func TestEditOutsideRoot(t *testing.T) {
