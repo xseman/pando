@@ -188,7 +188,7 @@ func twoMachines(t *testing.T) (*Daemon, *Daemon, string, string) {
 
 	a := start(t)()
 	t.Cleanup(func() {
-		a.Close()
+		closeFollower(t, a)
 
 		opening.Lock() // waits for a socket being made: its directory is removed next
 		defer opening.Unlock()
@@ -210,7 +210,7 @@ func twoMachines(t *testing.T) (*Daemon, *Daemon, string, string) {
 
 	go func() { _ = b.Serve(ln) }()
 
-	t.Cleanup(b.Close)
+	t.Cleanup(func() { closeFollower(t, b) })
 
 	a.link = localLink{sock: sock, home: homeB, env: map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(homeB, ".claude-work")}}
 
@@ -228,6 +228,17 @@ func twoMachines(t *testing.T) (*Daemon, *Daemon, string, string) {
 	})
 
 	return a, b, sock, homeB
+}
+
+// closeFollower closes d and waits until it has let go of its hosts: following
+// one reads relistEvery, which the next test may set.
+func closeFollower(t *testing.T, d *Daemon) {
+	t.Helper()
+	d.Close()
+
+	waitFor(t, "the hosts to be let go of", func() bool {
+		return !slices.ContainsFunc(d.hostList(), func(h proto.Host) bool { return h.State == "connected" })
+	})
 }
 
 // TestLingerCheck: a host whose runtime directory goes with the last ssh
