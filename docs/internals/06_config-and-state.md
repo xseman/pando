@@ -25,23 +25,23 @@ The daemon writes it (`save`). A TUI sends its per-workspace entries on its
 tick, on leaving the workspace and on quitting. `proto.Saved` describes the
 fields, `proto.Editors` the editor groups.
 
-| Key                                | Holds                                                                          |
-| ---------------------------------- | ------------------------------------------------------------------------------ |
-| `projects`, `worktrees`            | project paths, per project its worktrees' paths, in Sessions order             |
-| `sessions`                         | session specs a restarted daemon respawns                                      |
-| `busy`                             | per session, what its agent is at, for a restart to say what it cut off        |
-| `drafts`                           | per repository, the commit message; `notes:<worktree>`, the notes on its diffs |
-| `editors`                          | per workspace, the groups and their tabs: files and views, not diffs           |
-| `terminals`                        | per workspace, the Terminal panel; no entry: shut                              |
-| `last_workspace`                   | reopened when pando starts outside a repository                                |
-| `spaces_folded`, `spaces_pinned`   | project paths                                                                  |
-| `seen_env`                         | per program, the configs seen or found                                         |
-| `panel_width`, `panel_width_right` | columns, 40 unless dragged                                                     |
-| `panel_left`, `panel_right`        | the tools docked there, in order                                               |
-| `panel_hidden`                     | hidden with `ctrl+b`                                                           |
-| `terminal_height`                  | rows, 12 unless dragged                                                        |
-| `active_profile`                   | per agent, what a session with no `env` starts with                            |
-| `profile_order`, `agent_order`     | Usage's order of accounts and agents                                           |
+| Key                                  | Holds                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------ |
+| `projects`, `worktrees`              | project paths, per project its worktrees' paths, in Sessions order             |
+| `sessions`                           | session specs a restarted daemon respawns                                      |
+| `busy`                               | per session, what its agent is at, for a restart to say what it cut off        |
+| `drafts`                             | per repository, the commit message; `notes:<worktree>`, the notes on its diffs |
+| `editors`                            | per workspace, the groups and their tabs: files and views, not diffs           |
+| `terminals`                          | per workspace, the Terminal panel; no entry: shut                              |
+| `last_workspace`                     | reopened when pando starts outside a repository                                |
+| `spaces_folded`, `spaces_pinned`     | project paths                                                                  |
+| `seen_env`                           | per program, the configs seen or found                                         |
+| `panel_width`, `panel_width_right`   | columns, 40 unless dragged                                                     |
+| `panel_left`, `panel_right`          | the tools docked there, in order                                               |
+| `panel_hidden`, `panel_hidden_right` | hidden with `ctrl+b` or dragged shut                                           |
+| `terminal_height`                    | rows, 12 unless dragged                                                        |
+| `active_profile`                     | per agent, what a session with no `env` starts with                            |
+| `profile_order`, `agent_order`       | Usage's order of accounts and agents                                           |
 
 An empty value (`""`, `null`, `[]`) forgets an entry. `editors` and `terminals`
 also lose a workspace that is not on disk when the daemon starts. `seen_env`

@@ -317,10 +317,19 @@ func (b *panelBar) rows(m *Model, at box, tabs []frameTab, right seg, left int, 
 		edge, pad = hair[wireN|wireS], left
 	}
 
-	if l := m.litColumn(); l.x == x1 && at.y >= l.y0 && at.y < l.y1 { // it ends at the divider under the pointer
-		hair = m.litHairs.in(l.st)
-		for y := range out {
-			out[y] = cutHead(out[y], at.w-1) + "\x1b[m" + hair[g.at(x1, at.y+y)]
+	if l := m.litColumn(); at.y >= l.y0 && at.y < l.y1 {
+		switch lit := m.litHairs.in(l.st); l.x {
+		case x1: // it ends at the divider under the pointer
+			hair = lit
+			for y := range out {
+				out[y] = cutHead(out[y], at.w-1) + "\x1b[m" + hair[g.at(x1, at.y+y)]
+			}
+
+		case at.x: // the edge of the screen, a panel folded away behind it
+			edge = lit[wireN|wireS]
+			for y := range out {
+				out[y] = lit[g.at(0, at.y+y)] + cutTail(out[y], 1)
+			}
 		}
 	}
 
@@ -807,9 +816,9 @@ func (m *Model) litColumn() litLine {
 	l := litLine{x: -1, st: st}
 
 	switch {
-	case s.kind == dragDivider && c.x > 0:
-		l.x, l.y1 = c.x-1, m.panelH()
-	case s.kind == dragDividerR && c.x+c.w < m.w:
+	case s.kind == dragDivider: // the edge of the screen with the panel folded away
+		l.x, l.y1 = max(c.x-1, 0), m.panelH()
+	case s.kind == dragDividerR:
 		l.x, l.y1 = c.x+c.w-1, m.panelH()
 	case s.kind == dragGrid && s.grid.row && m.tiled():
 		b := s.grid.boxIn(m.area())

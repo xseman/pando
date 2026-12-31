@@ -178,7 +178,7 @@ func TestMenuButtonStaysFirst(t *testing.T) {
 		t.Fatalf("Changes let go on ≡: %+v, %v", tabs, m.docked())
 	}
 
-	m.st.Width = minSideW
+	m.st.Width = shutSideW
 	if tabs, _ = m.layTools(m.side); tabs[0].id != menuTab {
 		t.Fatalf("in a narrow panel: %+v", tabs)
 	}

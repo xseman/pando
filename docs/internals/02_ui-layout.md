@@ -132,9 +132,15 @@ Changes, Search, Usage and Machines, less what is switched off in Settings.
   had it last, `otherView` the one across. `front` changes it, never an
   assignment.
 - **Width:** `panel_width` and `panel_width_right`, 40 until dragged, at least
-  26, where two tabs and `»` still fit.
-- **Hiding:** `ctrl+b` hides the panels, at the next start too
-  (`panel_hidden`).
+  22 (`shutSideW`), where `≡`, the tab in front and `»` still fit. To leave the
+  main area its room a panel gives way down to 26 (`minSideW`).
+- **Hiding:** each side has its own flag (`hidden`), the same at the next start
+  (`panel_hidden`, `panel_hidden_right`). `ctrl+b` hides the panels on screen
+  and brings those back (`unhide`).
+- **Pulled shut:** a dragged edge takes its panel all the way to nothing
+  (`dragSide`). Under the least width it dims (`shutting`), and let go there it
+  hides and keeps the width it had. The edge of the screen is then its sash
+  (`folded`) and pulls it out.
 - **Visits:** `showView` makes a view stay. `alt+e`, `alt+g` and `ctrl+shift+f`
   only visit one (`visitView`): `esc`, the same key again, or closing a file
   opened from it puts back the view, the hidden panel and the focus (`back`). A
@@ -255,6 +261,7 @@ Nothing is saved; a wider screen undoes it.
 | Drag                             | Effect                                 |
 | -------------------------------- | -------------------------------------- |
 | the edges between panel and main | the panel's width, saved on release    |
+| the same, under 22 columns       | hides it, the screen's edge undoes it  |
 | a view's tab in a panel          | its side and its place there, saved    |
 | the same over the main area      | a tab there, but Sessions (`dockAt`)   |
 | the edges between two groups     | their ratio, saved                     |

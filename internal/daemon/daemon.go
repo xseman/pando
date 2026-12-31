@@ -1218,6 +1218,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		Left       *[]string                  `json:"panel_left"`  // the whole list, replacing the last
 		Right      *[]string                  `json:"panel_right"` // the whole list, replacing the last
 		Hidden     *bool                      `json:"panel_hidden"`
+		HiddenR    *bool                      `json:"panel_hidden_right"`
 		TermH      *int                       `json:"terminal_height"`
 		Last       *string                    `json:"last_workspace"`
 		Folded     *[]string                  `json:"spaces_folded"`  // the whole list, replacing the last
@@ -1285,6 +1286,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	put(&d.state.Width, p.Width)
 	put(&d.state.WidthR, p.WidthR)
 	put(&d.state.Hidden, p.Hidden)
+	put(&d.state.HiddenR, p.HiddenR)
 	put(&d.state.Left, p.Left)
 	put(&d.state.Right, p.Right)
 	put(&d.state.TermH, p.TermH)

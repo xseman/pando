@@ -369,7 +369,7 @@ func (m *Model) barView() []item {
 
 	return menuGroups(tools,
 		[]item{
-			{label: checked(!m.hidden, "Side Panels"), hint: "^b", run: (*Model).toggleSidebar},
+			{label: checked(m.sidesShown(), "Side Panels"), hint: "^b", run: (*Model).toggleSidebar},
 			{label: checked(m.termOpen(), "Terminal"), hint: "^`", run: (*Model).toggleTerminal},
 		},
 		rest[:3],

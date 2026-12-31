@@ -224,7 +224,7 @@ func TestViewTabRestored(t *testing.T) {
 func TestNarrowMachines(t *testing.T) {
 	m := machinesModel(t)
 
-	for _, w := range []int{minSideW, sideW, 52} {
+	for _, w := range []int{shutSideW, sideW, 52} {
 		for _, r := range m.mp.rows(m, w) {
 			if n := segsWidth(r.left) + segsWidth(r.right); n > w {
 				t.Fatalf("a row of %d cells in %d: %q", n, w, segsText(r.left))

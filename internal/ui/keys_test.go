@@ -150,9 +150,15 @@ func TestPanelKeys(t *testing.T) {
 	m.focus = onMain
 	press(m, "ctrl+b", "alt+e")
 	at("alt+e, folded away", true, viewFiles)
+
+	_, cmd := m.Update(keyMsg(">"))
+	if got := strings.Join(daemonCalls(t, cmd), "\n"); !strings.Contains(got, `"panel_hidden":true`) {
+		t.Fatalf("resized on a visit the panel is saved as there to stay: %s", got)
+	}
+
 	press(m, "esc")
 
-	if !m.hidden || m.focus != onMain {
+	if !m.hidden[0] || m.focus != onMain {
 		t.Fatalf("esc left the panel open: hidden %v focus %d", m.hidden, m.focus)
 	}
 }
@@ -236,7 +242,7 @@ func TestVisitEnds(t *testing.T) {
 	m = visited()
 	press(m, "ctrl+b", "alt+e", "alt+e")
 
-	if !m.hidden {
+	if !m.hidden[0] {
 		t.Fatal("the panel hidden with ctrl+b is back after alt+e twice")
 	}
 
@@ -245,7 +251,7 @@ func TestVisitEnds(t *testing.T) {
 	pressFire(m, "enter")
 	press(m, "ctrl+b", "esc")
 
-	if !m.hidden || !m.showsSession() {
+	if !m.hidden[0] || !m.showsSession() {
 		t.Fatalf("the panel hidden over the file is back with the session: hidden %v, session %v", m.hidden, m.showsSession())
 	}
 

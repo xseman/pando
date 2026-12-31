@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 
@@ -269,8 +268,9 @@ func (m *Model) moveTool(id string, to int, before string) tea.Cmd {
 	}
 
 	m.st.Left, m.st.Right, m.visit = ids[0], ids[1], nil
+	m.hidden[to] = false // the tool shows where it went
 
-	return tea.Batch(do("state.set", map[string]any{"panel_left": ids[0], "panel_right": ids[1]}), m.fetchScreen())
+	return tea.Batch(do("state.set", map[string]any{"panel_left": ids[0], "panel_right": ids[1]}), m.saveSides())
 }
 
 // dockAt is the side a tool held at screen column x docks at, false over the
@@ -297,7 +297,7 @@ func (m *Model) dockRoom(to int) rect {
 		return at
 	}
 
-	w := min(max(cmp.Or(ifElse(to == 1, m.st.WidthR, m.st.Width), sideW), minSideW)+2, m.w/2)
+	w := min(m.keptWidth(to)+2, m.w/2)
 
 	return rect{ifElse(to == 1, m.w-w, 0), w}
 }

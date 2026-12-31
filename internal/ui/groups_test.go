@@ -739,7 +739,7 @@ func TestSessionTabBesideFile(t *testing.T) {
 	m := testModelSized(t, 200, 40)
 	drainInputs(m)
 
-	m.hidden, m.focus = true, onMain // the tabs have the whole window
+	m.hidden[0], m.focus = true, onMain // the tabs have the whole window
 
 	m.Update(sessionsMsg{
 		{SessionSpec: proto.SessionSpec{ID: "long", Workspace: m.ws, Agent: "shell", Name: long}, Status: "idle"},

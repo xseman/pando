@@ -63,6 +63,9 @@ there closes it and returns.
   close it to put it back. Sessions stays in a panel.
 - **A file from Files, Changes or Search in such a tab** opens in the group
   beside it, so the list stays.
+- **Width:** drag the edge between a side panel and the editor area. Pulled too
+  narrow to use, the panel dims, and let go it is hidden. The edge of the screen
+  pulls it out again.
 - **Right panel:** drag a tab of the left panel to the right edge of the screen,
   and back the same way, or right click it and pick _Move to the Right_.
 - **Under 80 columns** the panels give the main area their room: `alt+e`,

@@ -92,6 +92,7 @@ type drag struct {
 	dst     *pane // dragStrip, dragOpen, dragTool: the group the tab would go to, or beside on side
 	side    int
 	y0, h0  int
+	w       int // dragDivider, dragDividerR: how wide the panel is to be inside its frame, under 1 for gone
 	moved   bool
 	bar     *scrollDrag // dragScroll: the scrollbar and where its slider was picked up
 	chip    string      // dragStrip, dragOpen: the tab the pointer carries (dragGhost), "" until it moves
@@ -126,7 +127,8 @@ type Model struct {
 	focus     int            // onSide, onMain or onPanel
 	side      view           // the view in front of the panel the keyboard is in, or was last
 	other     view           // the one in front of the panel across from it, as otherView has it
-	hidden    bool           // the panel is folded away (⌃b)
+	hidden    [2]bool        // the panels folded away, left and right (⌃b, or dragged shut)
+	unhide    [2]bool        // hidden as ⌃b found it, which the next one brings back
 	visit     *visit         // the panel before alt+e or alt+g; nil when neither brought its view
 	savedWs   string         // the workspace the daemon was last told about
 	savedEds  proto.Editors  // the open editors the daemon was last told about
@@ -548,7 +550,7 @@ func (m *Model) saveWorkspace() tea.Cmd {
 // over, reading its events from events.
 func New(st proto.State, wss []proto.Workspace, ss []proto.Session, ws string, events <-chan proto.Event) *Model {
 	m := &Model{
-		st: st, wss: wss, sessions: ss, dark: true, events: events, hidden: st.Hidden,
+		st: st, wss: wss, sessions: ss, dark: true, events: events, hidden: [2]bool{st.Hidden, st.HiddenR},
 		inputs: make(chan proto.InputParams, 512), mouseY: -1, edIdx: -1, navAt: -1,
 		ambiguous:  true, // until the terminal answers that it disambiguates keys
 		diagIn:     newDiagBox(),
@@ -874,13 +876,15 @@ func (m *Model) onIndex(msg indexMsg) {
 	}
 }
 
-// sideW is the panel's width until it is resized, minSideW its least, where
-// two of its tabs and » still fit; under narrowW columns it has no place
-// of its own.
+// sideW is a panel's width until it is resized, minSideW what it narrows to
+// for the main area, where every view still says what it has to, and shutSideW
+// the least it is dragged to, where ≡, the tab in front and » still fit: let go
+// narrower, it folds away. Under narrowW columns it has no place of its own.
 const (
-	sideW    = 40
-	minSideW = 26
-	narrowW  = 80
+	sideW     = 40
+	minSideW  = 26
+	shutSideW = 22
+	narrowW   = 80
 )
 
 // narrow reports a screen with no room for the panel beside the main area: it
@@ -894,32 +898,61 @@ func (m *Model) panels() frame {
 		return *m.frame
 	}
 
-	left := max(cmp.Or(m.st.Width, sideW), minSideW) + 2
-
 	switch {
 	case m.narrow() && m.focus == onSide:
-		return frame{side: rect{0, min(left, m.w)}, main: rect{0, m.w}}
-	case m.narrow(), m.hidden:
+		return frame{side: rect{0, min(m.sideWidth(0)+2, m.w)}, main: rect{0, m.w}}
+	case m.narrow():
 		return frame{main: rect{0, m.w}}
 	}
 
-	right := max(cmp.Or(m.st.WidthR, sideW), minSideW) + 2
+	var at [2]int // the panels' columns, 0 for one folded away
 
-	if other := m.otherView() != noView; !other && m.sideOf(m.side) == 0 {
-		right = 0
-	} else if !other {
-		left = 0
+	for side := range at {
+		if w := m.sideWidth(side); w > 0 && m.hasPanel(side) {
+			at[side] = w + 2
+		}
 	}
 
-	if left > 0 {
-		left = max(min(left, m.w-minEditor-right), minSideW+2)
-	}
-
-	if right > 0 {
-		right = max(min(right, m.w-minEditor-left), minSideW+2)
-	}
+	left := max(min(at[0], m.w-minEditor-at[1]), min(at[0], minSideW+2))
+	right := max(min(at[1], m.w-minEditor-left), min(at[1], minSideW+2))
 
 	return frame{side: rect{0, left}, main: rect{left, m.w - left - right}, right: rect{m.w - right, right}}
+}
+
+// hasPanel reports views docked at side, on screen or folded away.
+func (m *Model) hasPanel(side int) bool { return m.sideOf(m.side) == side || m.otherView() != noView }
+
+// folded reports a panel at side folded away: the edge of the screen pulls it
+// out again.
+func (m *Model) folded(side int) bool {
+	return !m.narrow() && m.hasPanel(side) && m.sideWidth(side) == 0
+}
+
+// dragged reports the edge of the panel at side held.
+func (m *Model) dragged(side int) bool {
+	return m.drag != nil && m.drag.moved && m.drag.kind == []int{dragDivider, dragDividerR}[side]
+}
+
+// shutting reports the panel at side dragged so narrow that letting go folds it
+// away: it dims.
+func (m *Model) shutting(side int) bool { return m.dragged(side) && m.drag.w < shutSideW }
+
+// sideWidth is how wide the panel at side is to be inside its frame: where its
+// edge is dragged to, down to nothing, else as it was left, 0 for folded away.
+func (m *Model) sideWidth(side int) int {
+	switch {
+	case m.dragged(side):
+		return max(m.drag.w, 0)
+	case m.hidden[side] && !m.narrow():
+		return 0
+	}
+
+	return m.keptWidth(side)
+}
+
+// keptWidth is how wide the panel at side was left, folded away or not.
+func (m *Model) keptWidth(side int) int {
+	return max(cmp.Or([]int{m.st.Width, m.st.WidthR}[side], sideW), shutSideW)
 }
 
 // layout is the left panel and the main area.
@@ -970,7 +1003,7 @@ func (m *Model) setSideWidth(side, w int) {
 	}
 
 	was, before := *width, drawn()
-	*width = max(w, minSideW)
+	*width = max(w, shutSideW)
 
 	if now := drawn(); now != before {
 		was = now - 2
@@ -979,9 +1012,18 @@ func (m *Model) setSideWidth(side, w int) {
 	*width = was
 }
 
-// saveWidth has the daemon keep the panels' widths.
-func (m *Model) saveWidth() tea.Cmd {
-	return tea.Batch(do("state.set", map[string]any{"panel_width": m.st.Width, "panel_width_right": m.st.WidthR}), m.fetchScreen())
+// saveSides has the daemon keep the panels' widths and which are folded away,
+// one on screen for a visit as it will be after it.
+func (m *Model) saveSides() tea.Cmd {
+	hidden := m.hidden
+	if m.visit != nil {
+		hidden = m.visit.hidden
+	}
+
+	return tea.Batch(do("state.set", map[string]any{
+		"panel_width": m.st.Width, "panel_width_right": m.st.WidthR,
+		"panel_hidden": hidden[0], "panel_hidden_right": hidden[1],
+	}), m.fetchScreen())
 }
 
 // shown reports whether v is the view a panel shows, or a tab in front of its
@@ -1191,8 +1233,8 @@ func (m *Model) fixFocus() {
 	}
 }
 
-// cycleFocus is ctrl+]: the left panel, unhidden on the way, each editor
-// group, the terminal, then the right panel.
+// cycleFocus is ctrl+]: the left panel, each editor group, the terminal, then
+// the right panel. One folded away is passed by while the other shows.
 func (m *Model) cycleFocus() tea.Cmd {
 	groups := []*pane{m.cur}
 	if m.tiled() {
@@ -1202,7 +1244,7 @@ func (m *Model) cycleFocus() tea.Cmd {
 	other := m.otherView()
 
 	switch next := slices.Index(groups, m.cur) + 1; {
-	case m.focus == onSide && other != noView && m.sideOf(m.side) == 1:
+	case m.focus == onSide && other != noView && m.sideOf(m.side) == 1 && !m.hidden[0]:
 		m.front(other)
 		return m.focusSidebar()
 
@@ -1215,7 +1257,8 @@ func (m *Model) cycleFocus() tea.Cmd {
 		return m.fetchScreen()
 	}
 
-	if other != noView && m.sideOf(m.side) == 0 {
+	to := b2i(!m.hidden[1] || m.hidden[0])
+	if other != noView && m.sideOf(m.side) != to {
 		m.front(other)
 	}
 
@@ -1254,7 +1297,7 @@ func refreshView(v view) tea.Cmd {
 type visit struct {
 	side   view
 	other  view
-	hidden bool
+	hidden [2]bool
 	focus  int
 }
 
@@ -1461,17 +1504,23 @@ func (m *Model) saveAll() {
 	})
 }
 
-// toggleSidebar is ⌃b: the panel folded away, or back; on a narrow screen,
-// where it lies over the main area, it opens with the keyboard in it.
+// toggleSidebar is ⌃b: the panels on screen folded away, or those back; on a
+// narrow screen, where one lies over the main area, it opens with the keyboard
+// in it.
 func (m *Model) toggleSidebar() tea.Cmd {
 	m.visit = nil // hidden or shown by hand, it stays so
 
 	switch {
 	case !m.narrow():
-		m.hidden = !m.hidden
+		if m.sidesShown() {
+			m.unhide, m.hidden = m.hidden, [2]bool{true, true}
+		} else if m.hidden = m.unhide; !m.sidesShown() {
+			m.hidden = [2]bool{}
+		}
+
 		m.fixFocus()
 
-		return tea.Batch(do("state.set", map[string]any{"panel_hidden": m.hidden}), m.fetchScreen())
+		return m.saveSides()
 
 	case m.focus == onSide:
 		m.focus = onMain
@@ -1482,9 +1531,19 @@ func (m *Model) toggleSidebar() tea.Cmd {
 	return m.fetchScreen()
 }
 
+// sidesShown reports a panel beside the main area.
+func (m *Model) sidesShown() bool {
+	f := m.panels()
+
+	return f.side.w > 0 || f.right.w > 0
+}
+
 // focusSidebar puts the keyboard in the panel, unhidden.
 func (m *Model) focusSidebar() tea.Cmd {
-	m.hidden, m.focus = false, onSide
+	m.focus = onSide
+	if !m.narrow() {
+		m.hidden[m.sideOf(m.side)] = false
+	}
 
 	return m.fetchScreen()
 }
@@ -2942,7 +3001,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 
 		m.setWidth(m.sideRect().w + d)
 
-		return m.saveWidth()
+		return m.saveSides()
 
 	case "tab":
 		if m.sess != "" || m.pv.kind != "" {
@@ -3490,14 +3549,19 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	if !release {
-		if d.kind == dragDivider {
-			m.setSideWidth(0, mo.X+d.x0-2)
-		} else {
-			m.setSideWidth(1, m.w-mo.X-d.x0-2)
-		}
+	return m.dragSide(d, mo.X, release)
+}
 
-		d.moved = true
+// dragSide resizes a panel by its edge, all the way until it is gone: let go
+// under shutSideW it folds away and keeps the width it had for when it is back.
+func (m *Model) dragSide(d *drag, x int, release bool) tea.Cmd {
+	side := b2i(d.kind == dragDividerR)
+
+	if !release {
+		d.w, d.moved = x+d.x0-2, true
+		if side == 1 {
+			d.w = m.w - x - d.x0 - 2
+		}
 
 		return nil
 	}
@@ -3508,7 +3572,17 @@ func (m *Model) dragMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
-	return m.saveWidth()
+	if shut := d.w < shutSideW; shut != m.hidden[side] {
+		m.hidden[side], m.unhide, m.visit = shut, [2]bool{}, nil // by hand, it stays so
+	}
+
+	if !m.hidden[side] {
+		m.setSideWidth(side, d.w)
+	}
+
+	m.fixFocus()
+
+	return m.saveSides()
 }
 
 // carries reports a drag of a thing to another place, with the button's
@@ -3774,9 +3848,9 @@ func (m *Model) sashUnder(x, y int) sash {
 	switch c, r := f.main, f.right; {
 	case y < 0, y >= m.panelH(), m.overMark(x, y), m.overHostCard(x, y):
 		return sash{}
-	case c.x > 0 && (x == c.x-1 || x == c.x):
+	case c.x > 0 && (x == c.x-1 || x == c.x), x == 0 && m.folded(0):
 		return sideSash
-	case r.w > 0 && (x == r.x-1 || x == r.x):
+	case r.w > 0 && (x == r.x-1 || x == r.x), x == m.w-1 && m.folded(1):
 		return rightSash
 	case x < f.side.w, r.w > 0 && x > r.x:
 		return sash{}
@@ -3801,10 +3875,10 @@ func (m *Model) grabSash(s sash, mo tea.Mouse) tea.Cmd {
 	switch s.kind {
 	case dragDivider:
 		_, c := m.layout()
-		d.x0 = c.x - mo.X
+		d.x0 = max(c.x, 1) - mo.X
 
 	case dragDividerR:
-		d.x0 = m.panels().right.x - mo.X
+		d.x0 = min(m.panels().right.x, m.w-1) - mo.X
 
 	case dragTerm:
 		d.y0, d.h0 = mo.Y, m.termRows()
@@ -4001,6 +4075,13 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 			left[i] = soften(l)
 		}
 
+		if m.shutting(0) {
+			dim := m.dimmer()
+			for i, l := range left { // its edge stays lit
+				left[i] = dim(cutHead(l, side.w-1)) + cutTail(l, side.w-1)
+			}
+		}
+
 		if c.x == 0 {
 			m.overlayBox(lines, left, 0, 0)
 
@@ -4012,6 +4093,13 @@ func (m *Model) baseFrame(side, c rect, soften func(string) string) []string {
 		right = m.sidebar(m.frontAt(r.x), r)
 		for i, l := range right {
 			right[i] = soften(l)
+		}
+
+		if m.shutting(1) {
+			dim := m.dimmer()
+			for i, l := range right {
+				right[i] = dim(l)
+			}
 		}
 	}
 

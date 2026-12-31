@@ -301,7 +301,7 @@ func TestPreviewButton(t *testing.T) {
 		t.Fatalf("back to the source: md %d", m.pv.md)
 	}
 
-	m.hidden = true
+	m.hidden[0] = true
 	m.Update(tea.WindowSizeMsg{Width: minPreviewBtn - 1, Height: 30})
 
 	if edge := topEdge(m); strings.Contains(edge, "Preview") || !strings.Contains(edge, "README.md") {

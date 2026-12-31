@@ -523,7 +523,7 @@ func TestPanelLayout(t *testing.T) {
 
 	// The pointer holds the panel's right edge, so the panel is one narrower
 	// than the column it is dragged to.
-	for _, d := range []struct{ to, want int }{{31, 30}, {90, 100 - minEditor - 2}, {3, minSideW}} {
+	for _, d := range []struct{ to, want int }{{31, 30}, {90, 100 - minEditor - 2}, {shutSideW + 1, shutSideW}} {
 		x := m.sideRect().w + 1
 		m.Update(tea.MouseClickMsg{X: x, Y: 5, Button: tea.MouseLeft})
 		m.Update(tea.MouseMotionMsg{X: d.to, Y: 5, Button: tea.MouseLeft})
@@ -539,6 +539,98 @@ func TestPanelLayout(t *testing.T) {
 		if w := m.sideRect().w; m.drag != nil || w != d.want || m.st.Width != d.want {
 			t.Fatalf("dragged to %d: %d wide, saved %d, want %d", d.to, w, m.st.Width, d.want)
 		}
+	}
+}
+
+// TestPullPanelShut: a panel follows its edge down to nothing, let go too
+// narrow it stays away and keeps its width, and the edge of the screen pulls it
+// out again. ctrl+b and ctrl+] leave it away, a tool moved there brings it back.
+func TestPullPanelShut(t *testing.T) {
+	for side, name := range sideNames {
+		t.Run(name, func(t *testing.T) {
+			m := testModelSized(t, 130, 30)
+			m.moveTool("git", 1, "") // Files on the left, Changes on the right
+
+			m.st.WidthR = m.st.Width
+			mine, across := []view{viewFiles, viewGit}[side], []view{viewGit, viewFiles}[side]
+			m.showView(mine)
+
+			col := func(x int) int { return ifElse(side == 0, x, m.w-1-x) } // counted from the panel's side of the screen
+			pull := func(from, to int) {
+				t.Helper()
+
+				m.Update(tea.MouseClickMsg{X: col(from), Y: 5, Button: tea.MouseLeft})
+
+				for x := from; x != to; {
+					x += ifElse(to > from, 1, -1)
+					m.Update(tea.MouseMotionMsg{X: col(x), Y: 5, Button: tea.MouseLeft})
+					checkWidths(t, m)
+
+					if w := []int{m.panels().side.w, m.panels().right.w}[side]; w != ifElse(x > 1, x+1, 0) {
+						t.Fatalf("held at column %d the panel is %d wide", x, w)
+					}
+				}
+
+				m.Update(tea.MouseReleaseMsg{X: col(to), Y: 5, Button: tea.MouseLeft})
+			}
+
+			is := func(what string, away [2]bool, width int) {
+				t.Helper()
+
+				f := m.panels()
+				shown := [2]bool{f.side.w == 0, f.right.w == 0}
+
+				if got := []int{m.st.Width, m.st.WidthR}[side]; m.hidden != away || shown != away || got != width {
+					t.Fatalf("%s: away %v, on screen %+v, %d wide, want %v and %d", what, m.hidden, f, got, away, width)
+				}
+			}
+
+			away, both := [2]bool{}, [2]bool{true, true}
+			away[side] = true
+
+			pull(31, 0)
+			is("pulled shut", away, 30)
+
+			if m.focus != onMain {
+				t.Fatalf("the keyboard is in the panel pulled shut: focus %d", m.focus)
+			}
+
+			m.sashSince = time.Now().Add(-sashDelay) // the pointer has rested on the edge
+
+			for y, line := range strings.Split(m.View().Content, "\n")[:m.panelH()] {
+				if edge := ansi.Cut(line, col(0), col(0)+1); !strings.Contains(edge, fgParams(pal.sashHover)) {
+					t.Fatalf("row %d: the edge does not light: %q", y, edge)
+				}
+			}
+
+			press(m, "ctrl+]")
+
+			if m.focus != onSide || m.side != across {
+				t.Fatalf("ctrl+] goes to the panel on screen: focus %d, view %d", m.focus, m.side)
+			}
+
+			press(m, "ctrl+]")
+
+			if m.focus != onMain {
+				t.Fatalf("ctrl+] passes the panel folded away by: focus %d, view %d", m.focus, m.side)
+			}
+
+			is("after ctrl+]", away, 30)
+			press(m, "ctrl+b")
+			is("ctrl+b", both, 30)
+			press(m, "ctrl+b")
+			is("ctrl+b again", away, 30)
+
+			pull(0, shutSideW)
+			is("let go too narrow", away, 30)
+			pull(0, shutSideW+1)
+			is("pulled out", [2]bool{}, shutSideW)
+			pull(shutSideW+1, shutSideW)
+			is("a cell too narrow", away, shutSideW)
+
+			m.moveTool("search", side, "")
+			is("a tool moved there", [2]bool{}, shutSideW)
+		})
 	}
 }
 

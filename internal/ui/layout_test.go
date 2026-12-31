@@ -134,7 +134,7 @@ func TestEveryLayoutAtEverySize(t *testing.T) {
 		{"maximized", func(m *Model) { m.showPanel(ptTerm); m.maximizeTerminal(true) }},
 	}
 	sides := []state{
-		{"hidden", func(m *Model) { m.hidden = true; m.fixFocus() }},
+		{"hidden", func(m *Model) { m.hidden = [2]bool{true, true}; m.fixFocus() }},
 		{"Files", func(m *Model) { m.showView(viewFiles) }},
 		{"Changes", func(m *Model) { m.showView(viewGit) }},
 		{"Search", func(m *Model) { m.showView(viewSearch) }},

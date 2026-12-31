@@ -1442,7 +1442,7 @@ func TestConfigKeys(t *testing.T) {
 	m.st.Settings.Keys = map[string]string{"b": "", "ctrl+g": "view.showSearch"}
 	press(m, "b")
 
-	if m.hidden {
+	if m.hidden[0] {
 		t.Fatal(`an empty binding unbinds the key`)
 	}
 
@@ -1721,8 +1721,8 @@ func TestVSCodeKeys(t *testing.T) {
 		t.Fatal("ctrl+b folds the panel away")
 	}
 
-	if next := New(proto.State{Saved: proto.Saved{Hidden: true}}, m.wss, nil, m.ws, nil); !next.hidden {
-		t.Fatal("a start after it shows the panel")
+	if next := New(proto.State{Saved: proto.Saved{Hidden: true, HiddenR: true}}, m.wss, nil, m.ws, nil); next.hidden != [2]bool{true, true} {
+		t.Fatal("a start after it shows a panel")
 	}
 
 	press(m, "ctrl+b")
@@ -1930,7 +1930,7 @@ func TestKeyCommands(t *testing.T) {
 	m.st.Settings.Keys = map[string]string{"ctrl+b": ""}
 	press(m, "ctrl+b")
 
-	if m.hidden {
+	if m.hidden[0] {
 		t.Fatal("an unbound ctrl+b still folded the panel")
 	}
 
@@ -2749,7 +2749,7 @@ func TestSideTabsNarrowest(t *testing.T) {
 	m.scm.repos = []string{m.ws}
 	m.scm.status = map[string]git.Status{m.ws: {Changes: make([]git.Entry, 1234)}}
 
-	for _, w := range []int{minSideW, 34, sideW, 70} {
+	for _, w := range []int{shutSideW, 34, sideW, 70} {
 		m.setWidth(w)
 
 		for _, v := range []view{viewAgents, viewFiles, viewGit, viewSearch} {

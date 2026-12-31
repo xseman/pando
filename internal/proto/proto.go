@@ -147,12 +147,13 @@ type Saved struct {
 	// panel's height in rows, as last dragged; 0 for the defaults.
 	Width int `json:"panel_width,omitempty"`
 	// WidthR is the right panel's width; Left and Right are the panels' tabs
-	// by the side they were dragged to, in their order. Hidden is whether the
-	// panels were last hidden by hand.
+	// by the side they were dragged to, in their order. Hidden and HiddenR are
+	// whether the left and the right panel were last hidden by hand.
 	WidthR   int           `json:"panel_width_right,omitempty"`
 	Left     []string      `json:"panel_left,omitempty"`
 	Right    []string      `json:"panel_right,omitempty"`
 	Hidden   bool          `json:"panel_hidden,omitempty"`
+	HiddenR  bool          `json:"panel_hidden_right,omitempty"`
 	TermH    int           `json:"terminal_height,omitempty"`
 	Sessions []SessionSpec `json:"sessions"`
 	// Busy is by session what its agent is at, in Interrupted's words: what
