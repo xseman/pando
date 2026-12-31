@@ -34,7 +34,12 @@ release PR ──merge──▶ tag vX.Y.Z, CHANGELOG.md, draft GitHub release
 - `-X …/internal/update.Version` links the version in.
 - A `dev` build skips the daily check. `pando update` still installs the latest
   release over it: the way back after `make install`.
-- `workflow_dispatch` with a tag rebuilds that tag's artifacts.
+- A published release is immutable: GitHub refuses a changed asset or a moved
+  tag, and signs what was published. `gh release verify vX.Y.Z` checks it.
+- `workflow_dispatch` with a tag rebuilds the artifacts of a release that is
+  still a draft, when the job after release-please failed.
+- The workflows pin actions to commits, because release-please's gets the token
+  above. Dependabot moves the pins once a month.
 
 ## Asset names are API
 
