@@ -25,7 +25,7 @@ func hostCardModel(t *testing.T, side string, h proto.Host) (m *Model, x, y int)
 
 	m.showView(viewAgents)
 
-	for _, id := range []string{"s7", "s8", "s9"} { // room over box's heading for the card
+	for _, id := range []string{"s7", "s8", "s9", "s99"} { // room over box's heading for the card
 		m.sessions = append(m.sessions, proto.Session{SessionSpec: proto.SessionSpec{ID: id, Workspace: m.wss[0].Path, Agent: "claude"}, Status: "idle"})
 	}
 
@@ -34,7 +34,9 @@ func hostCardModel(t *testing.T, side string, h proto.Host) (m *Model, x, y int)
 
 	const gb = 1 << 30
 
-	m.mp.onLoad(loadMsg{host: "box", load: proto.Load{CPU: 23, MemUsed: 26 * gb, MemTotal: 64 * gb, DiskFree: 212 * gb, DiskTotal: 960 * gb}})
+	gpu := 41.0
+
+	m.mp.onLoad(loadMsg{host: "box", load: proto.Load{CPU: 23, GPU: &gpu, MemUsed: 26 * gb, MemTotal: 64 * gb, DiskFree: 212 * gb, DiskTotal: 960 * gb}})
 
 	x, y = restOnBox(t, m)
 
@@ -67,7 +69,7 @@ func TestHostCard(t *testing.T) {
 			m, x, y := hostCardModel(t, side, boxUp)
 
 			screen := checkWidths(t, m)
-			for _, want := range []string{"linux/arm64 · v1.2.0", "23%", "26 / 64 GB", "212.0 GB free"} {
+			for _, want := range []string{"linux/arm64 · v1.2.0", "23%", "41%", "26 / 64 GB", "212.0 GB free"} {
 				if !strings.Contains(screen, want) {
 					t.Fatalf("no %q in the card:\n%s", want, screen)
 				}

@@ -27,10 +27,12 @@ version it gets, for one out of reach _Reconnect_.
 Machines in the side panel is a table of your machines, this one first; drag the
 tab into the editor area for [more room](screen.md#panels):
 
-- **How busy each is:** its processor, memory and disk, measured every 5 seconds
-  while the table is on screen. A meter turns yellow from 75% and red from 90%. A
-  machine whose pando is older than this one says so instead: update it, or on
-  this machine run `pando stop`.
+- **How busy each is:** its processor, GPU, memory and disk, measured every 5
+  seconds while the table is on screen. A meter turns yellow from 75% and red from
+  90%. A machine whose pando is older than this one says so instead: update it, or
+  on this machine run `pando stop`.
+- **Its GPU** is the busiest one it has: NVIDIA's where `nvidia-smi` is, AMD's on
+  Linux, any on a Mac. `–` is none that pando can read, or an older pando there.
 - **Its sessions:** how many wait for you (`×`), work (`⠴`), idle (`○`) and sleep
   (`◌`). One out of reach says why.
 

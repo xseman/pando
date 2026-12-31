@@ -583,49 +583,71 @@ func unmeasured(msg loadMsg) string {
 	return "its pando is older and cannot measure · u updates it"
 }
 
-// The table's columns that keep their width; the three of the load share the
+// The table's columns that keep their width; the meters of the load share the
 // rest.
 const (
 	mcNameW  = 18
 	mcGap    = 3 // after a column of the load
+	mcMeterW = 4 // the shortest meter while there is another column to drop
 	mcCountW = 25
 )
 
 // mcCols are the widths of the table's columns that depend on the page's, 0
-// for one it has no room for.
-type mcCols struct{ name, about, load, value, gap, counts int }
+// for one it has no room for. A column of the load has a meter, its figure's
+// value and a gap.
+type mcCols struct {
+	name, about, meter, counts int
+	value, gap                 [4]int
+}
+
+// load is how wide the column of the load's figure i is.
+func (c mcCols) load(i int) int { return c.meter + c.value[i] + c.gap[i] }
 
 // machineCols lays the table out in w cells. Without room it drops what a
 // machine runs, then has its load in percent, then drops the sessions, and in a
-// panel the meters and the end of the name.
+// panel the meters. Where even This Machine would be cut, a name goes on a row
+// of its own, over the load.
 func machineCols(w int) mcCols {
-	c := mcCols{name: mcNameW, about: 26, value: 14, gap: mcGap, counts: mcCountW} // "linux/amd64 · v0.20.0", "1023.9 GB free"
+	c := mcCols{name: mcNameW, about: 26, counts: mcCountW, value: [...]int{4, 4, 14, 14}, gap: [...]int{mcGap, mcGap, mcGap, mcGap}} // "linux/amd64 · v0.20.0", "100%", "1023.9 GB free"
 
-	fits := func() bool {
-		c.load = (w - len(rowMargin) - mcNameW - c.about - c.counts - 1) / 3
+	// fits gives the meters what the rest leaves, and says whether each has least.
+	fits := func(least int) bool {
+		room := w - len(rowMargin) - mcNameW - c.about - c.counts - 1
+		for _, v := range c.value {
+			room -= v
+		}
 
-		return c.load >= c.value+mcGap
+		c.meter = room/len(c.value) - mcGap
+
+		return c.meter >= least
 	}
 
-	if !fits() {
+	if !fits(mcMeterW) {
 		c.about = 0
 	}
 
-	if !fits() {
-		c.value = 4
+	if !fits(mcMeterW) {
+		c.value = [...]int{4, 4, 4, 4}
 	}
 
-	if !fits() {
+	if !fits(0) {
 		c.counts = 0
-		c.name = max(min(mcNameW, w-len(rowMargin)-1-3*(c.value+1)), 3)
-		c.load = max((w-len(rowMargin)-c.name-1)/3, c.value+1)
-		c.gap = min(mcGap, c.load-c.value)
+		c.name = min(mcNameW, w-len(rowMargin)-1-len(c.value)*(4+1))
+
+		if c.name < len(thisMachine)+2 {
+			c.name = 0
+		}
+
+		room := max((w-len(rowMargin)-c.name-1)/len(c.value)-4, 1) // beside a value
+		gap := min(mcGap, room)
+		c.gap = [...]int{gap, gap, gap, 0} // the row ends with the last
+		c.meter = room - gap
 	}
 
 	return c
 }
 
-// loadFigure is one of the three a machine's load has: value is what it says,
+// loadFigure is one of the four a machine's load has: value is what it says,
 // pct how much of it is used.
 type loadFigure struct {
 	label string
@@ -633,49 +655,62 @@ type loadFigure struct {
 	value string
 }
 
-func loadFigures(l proto.Load) [3]loadFigure {
+func loadFigures(l proto.Load) [4]loadFigure {
 	const gb = 1 << 30
 
 	share := func(part, whole uint64) float64 { return float64(part) / float64(max(whole, 1)) * 100 }
 
+	gpu := loadFigure{"GPU", 0, "–"}
+	if l.GPU != nil {
+		gpu = loadFigure{"GPU", *l.GPU, fmt.Sprintf("%.0f%%", *l.GPU)}
+	}
+
 	return [...]loadFigure{
 		{"CPU", l.CPU, fmt.Sprintf("%.0f%%", l.CPU)},
+		gpu,
 		{"Memory", share(l.MemUsed, l.MemTotal), fmt.Sprintf("%.0f / %.0f GB", float64(l.MemUsed)/gb, float64(l.MemTotal)/gb)},
 		{"Disk", share(l.DiskTotal-l.DiskFree, l.DiskTotal), fileSize(int64(l.DiskFree)) + " free"},
 	}
 }
 
 // loadSegs adds to left the columns of how busy a machine is, a meter each for
-// its processor, memory and disk, empty beside a – until it says.
+// its processor, GPU, memory and disk, empty beside a – until it says.
 func (c mcCols) loadSegs(left []seg, l proto.Load, measured bool) []seg {
-	for _, f := range loadFigures(l) {
+	for i, f := range loadFigures(l) {
 		value := f.value
 
 		switch {
 		case !measured:
 			value = "–"
-		case strWidth(value) > c.value:
+		case strWidth(value) > c.value[i]:
 			value = fmt.Sprintf("%.0f%%", f.pct)
 		}
 
-		left = append(left, limitMeter(c.load-c.value-c.gap, f.pct, nil, plain)...)
-		left = append(left, sg(pad(value, c.value, true), levelStyle(f.pct, plain)), sg(blank(c.gap), plain))
+		left = append(left, limitMeter(c.meter, f.pct, nil, plain)...)
+		left = append(left, sg(pad(value, c.value[i], true), levelStyle(f.pct, plain)), sg(blank(c.gap[i]), plain))
 	}
 
 	return left
 }
 
-// machineRow is mc in the table: its name, marked when its pando is behind,
-// what runs there, how busy it is and its sessions ss counted by state, or why
-// it is not reached.
+// machineName is mc's name in w cells, marked when its pando is behind.
+func machineName(mc machine, w int) []seg {
+	mark := ifElse(mc.h.Behind, " "+icUp.s(), "")
+	name := truncate(cmp.Or(mc.host, thisMachine), w-2-strWidth(mark), "…")
+
+	return []seg{sg(name, bold), sg(pad(mark, w-strWidth(name), false), fg(pal.headerAccent))}
+}
+
+// machineRow is mc in the table: its name where that has a column, what runs
+// there, how busy it is and its sessions ss counted by state, or why it is not
+// reached.
 func (mp *machinesPage) machineRow(m *Model, mc machine, ss []*proto.Session, c mcCols, w int) pgRow {
-	mark, older := "", ""
-	if mc.h.Behind {
-		mark, older = " "+icUp.s(), " · an older pando: u updates it"
+	left := append(make([]seg, 0, 25), sg(rowMargin, plain)) // room for all its pieces
+	if c.name > 0 {
+		left = append(left, machineName(mc, c.name)...)
 	}
 
-	name := truncate(cmp.Or(mc.host, thisMachine), c.name-2-strWidth(mark), "…")
-	left := append(make([]seg, 0, 24), sg(rowMargin+name, bold), sg(pad(mark, c.name-strWidth(name), false), fg(pal.headerAccent))) // room for all its pieces
+	older := ifElse(mc.h.Behind, " · an older pando: u updates it", "")
 
 	if mc.h.State != "connected" {
 		why := strings.TrimSuffix(mc.h.State+" · "+reason(mc.h), " · ")
@@ -694,7 +729,8 @@ func (mp *machinesPage) machineRow(m *Model, mc machine, ss []*proto.Session, c 
 	if msg, answered := mp.loads[mc.host]; msg.err != nil {
 		why := unmeasured(msg)
 		tip += " · " + why
-		left = append(left, sg(pad(truncate(why, 3*c.load-c.gap, "…"), 3*c.load, false), dim))
+		room := c.load(0) + c.load(1) + c.load(2) + c.load(3)
+		left = append(left, sg(pad(truncate(why, room-c.gap[3], "…"), room, false), dim))
 	} else {
 		left = c.loadSegs(left, msg.load, answered)
 	}
@@ -727,7 +763,8 @@ func (mp *machinesPage) layRows(m *Model, w int) []pgRow {
 	ms := m.machines()
 	c := machineCols(w)
 
-	head := blank(len(rowMargin)+c.name+c.about) + pad("CPU", c.load, false) + pad(ifElse(c.load > len("Memory"), "Memory", "Mem"), c.load, false) + pad("Disk", c.load, false)
+	head := blank(len(rowMargin)+c.name+c.about) + pad("CPU", c.load(0), false) + pad("GPU", c.load(1), false) +
+		pad(ifElse(c.load(2) > len("Memory"), "Memory", "Mem"), c.load(2), false) + pad("Disk", c.load(3), false)
 	if c.counts > 0 {
 		head += "  Sessions"
 	}
@@ -743,7 +780,13 @@ func (mp *machinesPage) layRows(m *Model, w int) []pgRow {
 			ss = append(ss, by[p]...)
 		}
 
-		rows = append(rows, mp.machineRow(m, mc, ss, c, w))
+		row := mp.machineRow(m, mc, ss, c, w)
+		if c.name == 0 {
+			name := append([]seg{sg(rowMargin, plain)}, machineName(mc, w-len(rowMargin))...)
+			rows = append(rows, pgRow{key: row.key, left: name, tip: row.tip})
+		}
+
+		rows = append(rows, row)
 	}
 
 	rows = append(rows, pgRow{key: "add", left: []seg{sg(rowMargin+"+ Add Machine…", dim)}, act: (*Model).addMachine})
@@ -1011,9 +1054,12 @@ func (mp *machinesPage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "right", "l":
 		mp.show(ms[(at+1)%len(ms)].host)
 	case "m", ".":
-		y := 0
-		if i := slices.IndexFunc(mp.hits, func(h pageHit) bool { return h.key == mp.sel }); i >= 0 {
-			y = mp.hits[i].y + 1
+		y := 0 // under the last of its rows
+
+		for _, h := range mp.hits {
+			if h.key == mp.sel {
+				y = h.y + 1
+			}
 		}
 
 		return mp.more(m, len(rowMargin), y)

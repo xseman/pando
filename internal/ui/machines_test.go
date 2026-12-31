@@ -71,19 +71,37 @@ func TestMachinesOverview(t *testing.T) {
 		}
 	}
 
-	wants(170, `^   This Machine .* ─+ +–   ─+ +–   ─+ +– `) // before the first answer
+	wants(170, `^   This Machine .* ─+ +–   ─+ +–   ─+ +–   ─+ +– `) // before the first answer
 
-	m.Update(loadMsg{host: "", load: proto.Load{CPU: 23.4, MemUsed: 38 * gb, MemTotal: 62 * gb, DiskFree: 86 * gb, DiskTotal: 1000 * gb}})
+	gpu := 41.2
+	load := proto.Load{CPU: 23.4, GPU: &gpu, MemUsed: 38 * gb, MemTotal: 62 * gb, DiskFree: 86 * gb, DiskTotal: 1000 * gb}
+	m.Update(loadMsg{host: "", load: load})
 	m.Update(loadMsg{host: "box", err: errors.New(`unknown method "host.load"`)})
 
 	wants(170,
-		`^ +CPU +Memory +Disk +Sessions *$`,
-		`^   This Machine +\S+ · \S+ +━+╾?─+ +23%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `,
+		`^ +CPU +GPU +Memory +Disk +Sessions *$`,
+		`^   This Machine +\S+ · \S+ +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `,
 		`^   box +linux/arm64 · v1\.2\.0 +its pando is older and cannot measure · u updates it +⠴ 1 `,
 		`^   beast +unreachable · port 22: timed out *$`, `^   \+ Add Machine… *$`,
 		`^ Projects on This Machine ─+ *$`)
-	wants(80, `^   This Machine +[━╾]+─* +23%   [━╾]+─* +61%   [━╾]+─* +91% `, `^   box .* ⠴ 1 `)
-	wants(45, `^   This Machine +23%.* 61%.* 91%`)
+	wants(124, `^   This Machine +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `, `^   box .* ⠴ 1 `)
+	wants(80, `^   This Machine +[━╾]+─* +23%   [━╾]+─* +41%   [━╾]+─* +61%   [━╾]+─* +91% `, `^   box .* ⠴ 1 `)
+	wants(38, `^   This Machine +23%  41%  61%  91%`)
+	wants(minSideW,
+		`^   CPU  GPU  Mem  Disk *$`, `^   This Machine *\n    23%  41%  61%  91% *$`,
+		`^   box *\n   its pando is older.*$`, `^   beast *\n   unreachable · port 22… *$`)
+
+	press(m, "m")
+
+	if m.modal == nil || m.modal.y != m.bodyTop(viewMachines)+4 {
+		t.Fatalf("This Machine's menu is not under both its rows: %+v", m.modal)
+	}
+
+	m.modal = nil
+
+	load.GPU = nil
+	m.Update(loadMsg{host: "", load: load})
+	wants(170, `^   This Machine .* 23%   ─+ +–   ━+`)
 
 	m.Update(loadMsg{host: "", err: errors.New("no answer")})
 	wants(170, `^   This Machine .* no answer `)
@@ -118,7 +136,7 @@ func TestMachinesOverview(t *testing.T) {
 
 	wants(170, `^ Projects on beast ─+ *$`) // Add Machine keeps the machine
 
-	for w := 45; w < 200; w++ {
+	for w := shutSideW; w < 200; w++ {
 		for _, r := range m.mp.rows(m, w) {
 			if got := segsWidth(r.left); got > w {
 				t.Fatalf("in %d cells a row takes %d: %+v", w, got, r)

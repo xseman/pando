@@ -551,7 +551,8 @@ of the one selected.
   and its sessions counted by state (`stateCounts`), or why it is not reached
   (`reason`). Short of room `machineCols` drops the system, has the load in
   percent, then drops the sessions and, in a panel, the meters; the row's tip
-  has what was cut.
+  has what was cut. In the narrowest panels the name is a row of its own over the
+  load (`machineName`).
 - **The projects** (`projectRows`) with a session awake come first, the busiest
   on top (`machineProjects`); the rest are behind a caption that counts them, as
   in Sessions.
