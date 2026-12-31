@@ -603,6 +603,8 @@ func TestAutoSleep(t *testing.T) {
 			return agentRuns{}
 		}
 
+		time.Sleep(50 * time.Millisecond) // a long conversation
+
 		return agentRuns{schedules: []proto.Schedule{{Every: "0 9 * * *", Prompt: "Check the build"}}}
 	}
 
@@ -650,11 +652,6 @@ func TestAutoSleep(t *testing.T) {
 	rang := newSession("", `printf '\a'`)
 	watching := newSession("", "")
 
-	d.mu.Lock()
-	pid, _ := d.sessions[watching].foreground()
-	d.mu.Unlock()
-	watcher.Store(int64(pid))
-
 	var shell proto.Session
 	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"bash", "--norc"}}, &shell)
 
@@ -672,16 +669,21 @@ func TestAutoSleep(t *testing.T) {
 		}
 	}()
 
-	d.mu.Lock()
-	d.state.Settings.Sleep = 1
-	d.mu.Unlock()
-
 	status := func(id string) string {
 		var s proto.Session
 		call(t, "session.get", map[string]any{"id": id}, &s)
 
 		return s.Status
 	}
+
+	waitFor(t, "the last session to go idle", func() bool { return status(watching) == "idle" })
+
+	d.mu.Lock()
+	pid, _ := d.sessions[watching].foreground()
+	watcher.Store(int64(pid)) // the tick that finds it unused is the first to read of its job
+
+	d.state.Settings.Sleep = 1
+	d.mu.Unlock()
 
 	waitFor(t, "the idle session to fall asleep", func() bool { return status(idle) == "asleep" && status(panel) == "asleep" })
 	time.Sleep(time.Second) // long past sleep_after for the rest too

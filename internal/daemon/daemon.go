@@ -59,10 +59,11 @@ type Daemon struct {
 	finds   bool        // refreshUsage looks for config directories too (WatchUsage)
 	foundAt time.Time   // when it last did
 
-	// ctx ends when Close does: it stops the update watcher and cancels a
-	// download in flight.
-	ctx    context.Context
-	cancel context.CancelFunc
+	// ctx ends when Close does: it stops the ticker and the update watcher and
+	// cancels a download in flight.
+	ctx     context.Context
+	cancel  context.CancelFunc
+	ticking sync.WaitGroup // Serve's ticker, which Close waits for
 
 	hostsMu   sync.Mutex // never held while taking mu
 	hosts     map[string]*remote
@@ -293,6 +294,8 @@ func (d *Daemon) respawn(spec proto.SessionSpec, by map[string]string, cols, row
 // which, else its latest. A process that only attaches to a background job
 // records the job, to attach to again. It reports a change worth saving, and
 // a config the program runs in that d.state.Seen did not have; d.mu is held.
+// ponytail: the title of a job without a name is read under d.mu, the first
+// time its whole transcript: 0.2 s for 500 MB. Claude names nearly every job.
 func (d *Daemon) remember(s *session, pid int, prog string) (dirty, saw bool) {
 	s.mu.Lock()
 	exited, title := s.exited, s.title
@@ -472,62 +475,17 @@ func (d *Daemon) Serve(ln net.Listener) error {
 	t := time.NewTicker(500 * time.Millisecond)
 
 	defer t.Stop()
-	go func() {
-		for now := range t.C {
-			d.mu.Lock()
-			changed, dirty, saw := false, false, false
 
-			var sleepy []string
-
-			for id, s := range d.sessions {
-				if d.closing { // a killed agent is not a left one: keep its resume
-					break
-				}
-
-				if s.isAsleep() { // nothing runs to look at; what brings it back stays as it was
-					changed = s.tick(now) || changed
-					continue
-				}
-
-				if d.sleepy(s, now) {
-					sleepy = append(sleepy, id)
-				}
-
-				pid, prog := s.foreground()
-				cmds := commandsUnder(s.worker(pid))
-				changed = s.setCommands(cmds) || changed
-				changed = s.tick(now) || changed
-				changed = s.setProgram(prog) || changed
-				r, seen := d.remember(s, pid, prog)
-				dirty, saw = r || dirty, seen || saw
-				changed = r || changed // a name taken from its conversation, clients show
-				changed = s.setSubagents(pid, prog, cmds, now) || changed
-
-				if s.setCut(now) { // saved as it happens: a crash saves nothing
-					dirty, changed = true, true
-				}
+	d.ticking.Go(func() {
+		for {
+			select {
+			case now := <-t.C:
+				d.tick(now)
+			case <-d.ctx.Done():
+				return
 			}
-
-			if dirty {
-				_ = d.save() // best effort, it is written again next tick
-			}
-			d.mu.Unlock()
-
-			for _, id := range sleepy {
-				go func() { _ = d.sleepSession(id, true) }() // fails only if it went meanwhile
-			}
-
-			if changed {
-				d.broadcast(proto.Event{Kind: "sessions"})
-			}
-
-			if saw { // a new session offers it
-				d.broadcast(proto.Event{Kind: "state"})
-			}
-
-			d.reloadConfig()
 		}
-	}()
+	})
 
 	for {
 		conn, err := ln.Accept()
@@ -541,6 +499,70 @@ func (d *Daemon) Serve(ln net.Listener) error {
 
 		go d.handle(conn)
 	}
+}
+
+// tick looks at what every session runs, and tells the clients what changed.
+func (d *Daemon) tick(now time.Time) {
+	d.mu.Lock()
+	changed, dirty, saw := false, false, false
+
+	var (
+		sleepy []string
+		reads  []func() bool
+	)
+
+	for id, s := range d.sessions {
+		if d.closing { // a killed agent is not a left one: keep its resume
+			break
+		}
+
+		if s.isAsleep() { // nothing runs to look at; what brings it back stays as it was
+			changed = s.tick(now) || changed
+			continue
+		}
+
+		if d.sleepy(s, now) {
+			sleepy = append(sleepy, id)
+		}
+
+		pid, prog := s.foreground()
+		cmds := commandsUnder(s.worker(pid))
+		changed = s.setCommands(cmds) || changed
+		changed = s.tick(now) || changed
+		changed = s.setProgram(prog) || changed
+		r, seen := d.remember(s, pid, prog)
+		dirty, saw = r || dirty, seen || saw
+		changed = r || changed // a name taken from its conversation, clients show
+
+		reads = append(reads, func() bool { return s.setSubagents(pid, prog, cmds, now) })
+
+		if s.setCut(now) { // saved as it happens: a crash saves nothing
+			dirty, changed = true, true
+		}
+	}
+
+	if dirty {
+		_ = d.save() // best effort, it is written again next tick
+	}
+	d.mu.Unlock()
+
+	for _, read := range reads { // without d.mu: the first of a long conversation takes a second, and every client waits for the lock
+		changed = read() || changed
+	}
+
+	for _, id := range sleepy { // after the reads: a recurring job in them keeps it awake
+		go func() { _ = d.sleepSession(id, true) }() // fails only if it went meanwhile
+	}
+
+	if changed {
+		d.broadcast(proto.Event{Kind: "sessions"})
+	}
+
+	if saw { // a new session offers it
+		d.broadcast(proto.Event{Kind: "state"})
+	}
+
+	d.reloadConfig()
 }
 
 // Close stops accepting and kills all session processes (specs stay saved).
@@ -566,6 +588,7 @@ func (d *Daemon) Close() {
 	}
 
 	wg.Wait()
+	d.ticking.Wait() // without d.mu, which the last tick may be about to take
 }
 
 // asked is a request and what ends a wait for its answer.
