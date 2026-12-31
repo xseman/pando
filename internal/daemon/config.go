@@ -27,6 +27,7 @@ func defaultConfig() config {
 			Hidden: true, Icons: "ascii", Theme: "vscode", DiffView: "inline", FmtSave: true, Diags: true, SessHi: "tint",
 			Sounds: true, Updates: true, ClaudeBg: true, TabSize: 4, MDWidth: 80, Sleep: 60, Upload: 10,
 			Usage: true, Switch: "notify", SwitchAt: 95, Files: true, Changes: true, Machines: true, Menu: "button",
+			HostCard: proto.HostFigures(),
 		},
 		Commands: proto.Commands{
 			Agents: map[string][]string{
@@ -290,6 +291,8 @@ func (c *config) encode() []byte {
 		"so dictation in a session there hears you. Any program of yours there can then turn it on.", "microphone", list(s.Mic))
 	kv("Most megabytes a drop of files sends to a host without asking, all of them together:\n"+
 		"a bigger one asks first, a video may be a mistake. 0: no limit.", "upload_limit", s.Upload)
+	kv("What the card over a host's name in Sessions says of how busy the machine is, any of \"cpu\",\n"+
+		"\"gpu\", \"memory\" and \"disk\". []: only its name and buttons.", "host_card", list(s.HostCard))
 	kv("Parts of pando, usage above among them: false takes one off the screen with its keys and\n"+
 		"commands, and stops the work only it needs.", "files", s.Files)
 	kv("", "changes", s.Changes)

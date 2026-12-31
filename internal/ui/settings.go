@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/xseman/pando/internal/proto"
 )
 
 // setting is one row of Settings: its section and group, its label (the
@@ -31,6 +33,25 @@ func checkbox(section, group, label, key string, get func(m *Model) bool) settin
 }
 
 func onOff(b bool) string { return ifElse(b, "on", "off") }
+
+// onHostCard is a checkbox for figures on a host's card, written into
+// host_card: on while any of them is there, it adds them all or takes them out.
+func onHostCard(label string, figures ...string) setting {
+	picked := func(f string) bool { return slices.Contains(figures, f) }
+
+	return setting{
+		section: "Sessions", group: "Host card", label: label,
+		get: func(m *Model) string { return onOff(slices.ContainsFunc(m.st.Settings.HostCard, picked)) },
+		set: func(m *Model, v string) tea.Cmd {
+			card := slices.DeleteFunc(slices.Clone(m.st.Settings.HostCard), picked)
+			if v == "on" {
+				card = append(card, figures...)
+			}
+
+			return m.setSettings(map[string]any{"host_card": card})
+		},
+	}
+}
 
 // settingsMade are settingsTable and settingsSections, made on first use.
 var settingsMade struct {
@@ -117,6 +138,11 @@ func newSettings() []setting {
 		number("Sessions", "Agents", "Sleep after", "sleep_after", sleepAfters, sleepHint, func(m *Model) int { return m.st.Settings.Sleep }),
 		checkbox("Sessions", "Agents", "Claude in background", "claude_background", func(m *Model) bool { return m.st.Settings.ClaudeBg }),
 		number("Sessions", "Machines", "Upload limit", "upload_limit", uploadLimits, uploadHint, func(m *Model) int { return m.st.Settings.Upload }),
+		onHostCard("Machine load", proto.HostFigures()...),
+		onHostCard("CPU", "cpu"),
+		onHostCard("GPU", "gpu"),
+		onHostCard("Memory", "memory"),
+		onHostCard("Disk", "disk"),
 
 		choice("Usage", "Profiles", "Switch profile", "profile_switch", "off", []string{"off", "notify", "auto"}, func(m *Model) string { return m.st.Settings.Switch }),
 		number("Usage", "Profiles", "Switch at", "profile_switch_at", switchAts, switchHint, func(m *Model) int { return m.st.Settings.SwitchAt }),

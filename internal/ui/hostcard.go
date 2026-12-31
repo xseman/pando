@@ -13,8 +13,8 @@ import (
 )
 
 // hostCard is what a host's name in Sessions tells once the pointer rested on
-// it: how busy the machine is, or why it is not reached, over buttons that go
-// on to it.
+// it: how busy the machine is, as much as host_card names, or why it is not
+// reached, over buttons that go on to it.
 type hostCard struct {
 	row      agRow // the heading with the name
 	host     string
@@ -109,9 +109,10 @@ func (m *Model) hostLines(h proto.Host) [][2][]seg {
 	}
 
 	about := strings.Trim(h.System+" · "+h.Version, " ·")
+	shown := m.st.Settings.HostCard
 
 	msg, answered := m.mp.loads[h.Name]
-	if msg.err != nil {
+	if msg.err != nil && len(shown) > 0 {
 		why, _, _ := strings.Cut(unmeasured(msg), " · ") // then the key for it, which is the page's
 
 		return says(about, why)
@@ -120,6 +121,10 @@ func (m *Model) hostLines(h proto.Host) [][2][]seg {
 	lines := says(about, "")
 
 	for _, f := range loadFigures(msg.load) {
+		if !slices.Contains(shown, strings.ToLower(f.label)) {
+			continue
+		}
+
 		value := ifElse(answered, f.value, "–")
 		left := append([]seg{sg(pad(f.label, hostLabelW, false), dim)}, limitMeter(hostMeterW, f.pct, nil, plain)...)
 		lines = append(lines, [2][]seg{left, {sg(value, levelStyle(f.pct, plain))}})

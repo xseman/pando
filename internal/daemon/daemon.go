@@ -1253,6 +1253,7 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 		next.Profiles = maps.Clone(next.Profiles)
 		next.Hosts = slices.Clone(next.Hosts)
 		next.Mic = slices.Clone(next.Mic)
+		next.HostCard = slices.Clone(next.HostCard)
 
 		next.Colors = maps.Clone(next.Colors)
 		if err = dec.Decode(&next); err != nil {

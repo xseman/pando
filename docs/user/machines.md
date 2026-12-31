@@ -20,7 +20,9 @@ Rest the mouse on a host's name, underlined under it, and a card by it says how
 busy the machine is, or why it is not reached. _Machine Details_ on it opens the
 host in the [Machines tab](#the-machines-tab), _Add Project…_ lists another of
 its folders. For a host with an older pando that is _Update to …_ with the
-version it gets, for one out of reach _Reconnect_.
+version it gets, for one out of reach _Reconnect_. _Host card_ in
+[Settings](settings.md) picks what it shows of CPU, GPU, memory and disk; with
+_Machine load_ off it is the name over the buttons.
 
 ## The Machines tab
 

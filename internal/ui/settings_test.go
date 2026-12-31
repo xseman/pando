@@ -281,6 +281,33 @@ func TestSettingsDropdown(t *testing.T) {
 	}
 }
 
+// A host's card has each figure on its own checkbox, and one that takes them
+// all off or puts them all on.
+func TestSettingsHostCard(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	m.st.Settings.HostCard = proto.HostFigures()
+	press(m, "ctrl+,", "tab", "tab", "tab") // Sessions
+
+	for _, step := range []struct {
+		click string
+		want  []string
+		load  string // what Machine load says of it
+	}{
+		{"GPU", []string{"cpu", "memory", "disk"}, "[x]"},
+		{"Machine load", []string{}, "[ ]"},
+		{"Memory", []string{"memory"}, "[x]"},
+		{"Memory", []string{}, "[ ]"},
+		{"Machine load", proto.HostFigures(), "[x]"},
+	} {
+		clickOn(t, m, step.click)
+
+		_, y := bodyAt(t, m, "Machine load")
+		if got := m.st.Settings.HostCard; !slices.Equal(got, step.want) || !strings.Contains(bodyRows(t, m)[y-m.mainY()], step.load) {
+			t.Fatalf("a click on %s leaves %q, want %q and Machine load %s:\n%s", step.click, got, step.want, step.load, strings.Join(bodyRows(t, m), "\n"))
+		}
+	}
+}
+
 // The section and the row under the mouse light alone; under an open dropdown
 // only its values do.
 func TestSettingsHover(t *testing.T) {

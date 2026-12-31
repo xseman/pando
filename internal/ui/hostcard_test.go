@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +32,7 @@ func hostCardModel(t *testing.T, side string, h proto.Host) (m *Model, x, y int)
 
 	h.Name, h.Home = "box", m.hosts[0].Home
 	m.hosts[0] = h
+	m.st.Settings.HostCard = proto.HostFigures()
 
 	const gb = 1 << 30
 
@@ -169,6 +171,42 @@ func TestHostCardSays(t *testing.T) {
 				t.Fatalf("no %q over %q:\n%s", tc.says, tc.button, screen)
 			}
 		})
+	}
+}
+
+// TestHostCardFigures: the card has the figures host_card names, in the order
+// of Machines. With none it is the name over its buttons, about a pando too old
+// to measure too, and no machine is asked how busy it is.
+func TestHostCardFigures(t *testing.T) {
+	m, _, _ := hostCardModel(t, "right", boxUp)
+	pick := func(figures ...string) (rows []string) {
+		m.setSettings(map[string]any{"host_card": figures})
+
+		at, _ := m.hostCardAt()
+		for _, l := range strings.Split(checkWidths(t, m), "\n")[at.y+1 : at.y+at.h-1] {
+			rows = append(rows, strings.Fields(ansi.Cut(l, at.x+1, at.x+at.w-1))[0])
+		}
+
+		return rows
+	}
+
+	rule := strings.Repeat(frameLine, hostCardW-2)
+
+	if got := pick("disk", "gpu"); !slices.Equal(got, []string{"box", "GPU", "Disk", rule, "Machine"}) {
+		t.Fatalf("the card's rows with disk and gpu: %q", got)
+	}
+
+	for name, msg := range map[string]loadMsg{"measured": {host: "box"}, "too old": {host: "box", err: errors.New(`unknown method "host.load"`)}} {
+		m.mp.onLoad(msg)
+
+		if got := pick(); !slices.Equal(got, []string{"box", rule, "Machine"}) {
+			t.Fatalf("%s: the card's rows with no figure: %q", name, got)
+		}
+	}
+
+	m.mp.measuring = false
+	if m.measure() != nil {
+		t.Fatal("measured for a card that does not say it")
 	}
 }
 

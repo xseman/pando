@@ -527,10 +527,11 @@ type (
 )
 
 // measure asks each machine reached how busy it is, while Machines or a host's
-// card is on screen. One that has not answered yet is not asked again.
+// card that says it is on screen. One that has not answered yet is not asked
+// again.
 func (m *Model) measure() tea.Cmd {
 	_, card := m.hostCardAt()
-	if m.mp.measuring || !m.shown(viewMachines) && !card {
+	if m.mp.measuring || !m.shown(viewMachines) && (!card || len(m.st.Settings.HostCard) == 0) {
 		return nil
 	}
 

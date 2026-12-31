@@ -218,14 +218,15 @@ func TestModuleFromConfig(t *testing.T) {
 	}
 }
 
-// TestModulesOldDaemon: a daemon that does not know the modules leaves them on.
+// TestModulesOldDaemon: a daemon that does not know the modules leaves them on,
+// and a host's card with all it can say.
 func TestModulesOldDaemon(t *testing.T) {
 	st := proto.NewState()
 	if err := json.Unmarshal([]byte(`{"settings":{"hidden":true,"changes":false}}`), &st); err != nil {
 		t.Fatal(err)
 	}
 
-	if s := st.Settings; !s.Hidden || !s.Files || s.Changes || !s.Machines {
+	if s := st.Settings; !s.Hidden || !s.Files || s.Changes || !s.Machines || !slices.Equal(s.HostCard, proto.HostFigures()) {
 		t.Fatalf("settings %+v", s)
 	}
 }

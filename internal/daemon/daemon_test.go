@@ -795,6 +795,7 @@ func TestConfig(t *testing.T) {
 			LSP: map[string][]string{"go": {"gopls"}}, Format: map[string][]string{"ts": {"prettier", "--stdin-filepath", "$FILE"}}, FmtSave: true, Wrap: true, TabSize: 3, Spaces: true, MDWidth: 90,
 			Sounds: true, Sleep: 120,
 			Profiles: map[string]map[string][]string{"my agent": {"work": {"MY_AGENT_HOME=~/w"}}}, Hosts: []string{"beast", "me@box.lan"}, Mic: []string{"beast"},
+			HostCard: []string{}, // none is not the default
 		},
 		Commands: proto.Commands{
 			Agents:    map[string][]string{"my agent": {"x", "y \"z\""}},
@@ -814,7 +815,7 @@ func TestConfig(t *testing.T) {
 
 	// A fresh config directory gets the defaults.
 	fresh, err := New(t.TempDir(), t.TempDir(), t.TempDir())
-	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.Files || !s.Changes || !s.Machines || s.Menu != "button" || !s.Sounds || s.TabSize != 4 || s.Theme != "vscode" || s.Icons == "" {
+	if s := fresh.state.Settings; err != nil || !s.Hidden || !s.Files || !s.Changes || !s.Machines || s.Menu != "button" || !s.Sounds || s.TabSize != 4 || s.Theme != "vscode" || s.Icons == "" || !slices.Equal(s.HostCard, proto.HostFigures()) {
 		t.Fatalf("defaults: %v %+v", err, s)
 	}
 }
@@ -2485,7 +2486,7 @@ func TestRefusedSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := set(`{"profiles":{"claude":{"other":["A=2"]}},"hosts":["else"],"width":3}`); err == nil {
+	if err := set(`{"profiles":{"claude":{"other":["A=2"]}},"hosts":["else"],"host_card":["disk"],"width":3}`); err == nil {
 		t.Fatal("an unknown setting was taken")
 	}
 
@@ -2494,6 +2495,10 @@ func TestRefusedSettings(t *testing.T) {
 
 	if got := st.Settings.Profiles["claude"]; len(got) != 1 || !slices.Equal(got["work"], []string{"A=1"}) {
 		t.Errorf("profiles after a refused patch: %v", got)
+	}
+
+	if got := st.Settings.HostCard; !slices.Equal(got, proto.HostFigures()) {
+		t.Errorf("a host's card after a refused patch: %v", got)
 	}
 
 	if got := st.Settings.Hosts; !slices.Equal(got, []string{"box"}) {
