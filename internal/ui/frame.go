@@ -244,7 +244,8 @@ type panelBar struct {
 	boxed bool // the tab in front has a box
 	// fitted is a body whose rows are as wide as the room they get.
 	fitted bool
-	// buttons stand after what the bar says at its right end.
+	// buttons stand after what the bar says at its right end, one with lead
+	// before the tabs.
 	buttons []barButton
 }
 
@@ -479,6 +480,28 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, k *barKey) string {
 
 	lit := fg(k.lit)
 
+	button := func(i int) {
+		bt := &b.buttons[i]
+		on, st := firstTab+bt.x, dim
+
+		if i == k.hot {
+			st = keycapHot()
+		}
+
+		if bt.on { // under the pointer as well: a click shows what it did
+			st = toggledOn()
+		}
+
+		to(on, hair)
+
+		segs, x = append(segs, sg(bt.label, st)), on+bt.width()
+	}
+
+	lead := b2i(len(b.buttons) > 0 && b.buttons[0].lead)
+	if lead > 0 {
+		button(0)
+	}
+
 	for i := range tabs {
 		t := &tabs[i]
 		over, on := t.id == k.over, firstTab+t.x
@@ -510,8 +533,8 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, k *barKey) string {
 	}
 
 	end := w - 1
-	if len(b.buttons) > 0 {
-		end = firstTab + b.buttons[0].x
+	if len(b.buttons) > lead {
+		end = firstTab + b.buttons[lead].x
 	}
 
 	room := end - 1 - x
@@ -525,21 +548,8 @@ func (b *panelBar) tabs(m *Model, at box, tabs []frameTab, k *barKey) string {
 		segs, x = append(segs, right), end
 	}
 
-	for i := range b.buttons {
-		bt := &b.buttons[i]
-		on, st := firstTab+bt.x, dim
-
-		if i == k.hot {
-			st = keycapHot()
-		}
-
-		if bt.on { // under the pointer as well: a click shows what it did
-			st = toggledOn()
-		}
-
-		to(on, hair)
-
-		segs, x = append(segs, sg(bt.label, st)), on+bt.width()
+	for i := lead; i < len(b.buttons); i++ {
+		button(i)
 	}
 
 	to(w, hair)

@@ -141,6 +141,8 @@ Changes, Search, Usage and Machines, less what is switched off in Settings.
   (`dragSide`). Under the least width it dims (`shutting`), and let go there it
   hides and keeps the width it had. The edge of the screen is then its sash
   (`folded`) and pulls it out.
+- **A hidden panel's button:** `◧` before the tabs of the group in the top left
+  corner, `◨` after those in the top right one (`unfoldButton`), brings it back.
 - **Visits:** `showView` makes a view stay. `alt+e`, `alt+g` and `ctrl+shift+f`
   only visit one (`visitView`): `esc`, the same key again, or closing a file
   opened from it puts back the view, the hidden panel and the focus (`back`). A

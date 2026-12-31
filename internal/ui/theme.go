@@ -335,12 +335,14 @@ var (
 	icRemote     = glyph{"remote", "\ueb3a", "@"}         // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "%"}
 	icSettings   = glyph{"config (seti)", "\ue615", "="}
+	icSideL      = glyph{"layout-sidebar-left", "\uebf3", "◧"}  // brings back the left panel, VS Code's layout controls
+	icSideR      = glyph{"layout-sidebar-right", "\uebf4", "◨"} // the right one
 	allGlyphs    = []glyph{
 		icFiles, icGit, icRefresh,
 		icAdd, icDiscard, icTwistyR, icTwistyD, icClose, icBranch,
 		icFind, icCase, icWord, icRegex,
 		icUp, icDown, icTag, icDetach, icReplace, icPreserve, icReplaceAll,
-		icMainWt, icLinkedWt, icPin, icPinned, icResume, icProfile, icFlag, icFlagged, icRemote, icUsage, icSettings,
+		icMainWt, icLinkedWt, icPin, icPinned, icResume, icProfile, icFlag, icFlagged, icRemote, icUsage, icSettings, icSideL, icSideR,
 	}
 )
 

@@ -422,7 +422,7 @@ func (p *preview) titleParts(m *Model) []titlePart {
 		return says
 	}
 
-	room := m.stripRoom()
+	_, room := m.stripRoom()
 	if tabs := m.editorTabs(); len(tabs) > 0 {
 		t := tabs[len(tabs)-1]
 		room -= t.x + t.w + 2 // the box of the one in front, and a blank
@@ -449,7 +449,8 @@ func titleW(parts []titlePart) (w int) {
 // as stripMouse counts it.
 func (p *preview) titleAt(m *Model, x int) (titlePart, bool) {
 	parts := p.titleParts(m)
-	at := m.stripRoom() - titleW(parts) // it ends at the buttons after the tabs
+	_, end := m.stripRoom()
+	at := end - titleW(parts) // it ends at the buttons after the tabs
 
 	for _, t := range parts {
 		if at += strWidth(t.s); x < at {

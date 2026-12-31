@@ -308,3 +308,57 @@ func TestPreviewButton(t *testing.T) {
 		t.Fatalf("the tab before the button: %q", edge)
 	}
 }
+
+// TestUnfoldButtons: a panel folded away leaves its button at its end of the
+// tabs, over a file and a session alike, in the group at that corner alone, and
+// a click brings the panel back.
+func TestUnfoldButtons(t *testing.T) {
+	m := groupsModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 130, Height: 40})
+	m.moveTool("git", 1, "")
+
+	is := func(what string, want ...string) { // the buttons of each group
+		t.Helper()
+		checkWidths(t, m)
+
+		var got []string
+
+		for _, p := range m.grid.leaves() {
+			edge := ansi.Strip(m.paneLines(p)[tabsAt])
+			got = append(got, strings.Map(func(r rune) rune { return ifElse(strings.ContainsRune("◧◨", r), r, -1) }, edge))
+		}
+
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: buttons %q, want %q", what, got, want)
+		}
+	}
+
+	is("both panels on screen", "")
+	press(m, "ctrl+b")
+	is("both hidden", "◧◨")
+
+	before, _, _ := strings.Cut(topEdge(m), "README.md")
+	click(m, strWidth(before), m.stripY(), tea.MouseLeft)
+
+	if filepath.Base(m.pv.path) != "README.md" {
+		t.Fatalf("a click on the tab after the button shows %q", m.pv.path)
+	}
+
+	m.switchSession("s1")
+	is("a session in front", "◧◨")
+	clickButton(t, m, "◧")
+	is("the left one back", "◨")
+	clickButton(t, m, "◨")
+	is("both back", "")
+
+	press(m, "ctrl+b")
+	fire(m, m.splitEditor(sideRight))
+	fire(m, m.openFile(filepath.Join(m.ws, "src", "deep", "x.go"), false))
+	fire(m, m.splitEditor(sideDown))
+	is("three groups, two at the top corners", "◧", "◨", "")
+	click(m, m.w-1-firstTab-1, tabsAt, tea.MouseLeft) // the group under it has the keyboard
+
+	if m.hidden != [2]bool{true, false} {
+		t.Fatalf("a click on the other group's button: hidden %v", m.hidden)
+	}
+}

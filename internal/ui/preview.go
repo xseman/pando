@@ -964,7 +964,8 @@ type tabsMemo struct {
 
 // layTabs is editorTabs worked out.
 func (m *Model) layTabs() []frameTab {
-	w, sessOn := m.stripRoom(), m.showsSession()
+	from, end := m.stripRoom()
+	w, sessOn := end-from, m.showsSession()
 
 	strip := m.stripSessions()
 	tabs := make([]frameTab, 0, len(m.editors)+len(strip))
@@ -1021,7 +1022,12 @@ func (m *Model) layTabs() []frameTab {
 		}
 	}
 
-	return m.cur.scroll.lay(tabs, w)
+	tabs = m.cur.scroll.lay(tabs, w)
+	for i := range tabs {
+		tabs[i].x += from
+	}
+
+	return tabs
 }
 
 // fileTab is editor i's tab.

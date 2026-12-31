@@ -10,11 +10,11 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// barButton is a button at the right end of a group's tabs, x cells from the
-// first tab.
+// barButton is a button beside a group's tabs, x cells from firstTab.
 type barButton struct {
 	label, tip string
 	x          int
+	lead       bool // it is before the tabs, the others are after them
 	on         bool // what it switches is on
 	run        func(m *Model) tea.Cmd
 }
@@ -26,21 +26,25 @@ func (b *barButton) width() int { return strWidth(b.label) }
 const minPreviewBtn = 40
 
 // barButtons are the buttons over the group in Model: a Markdown file's Preview,
-// then the menu of the file, the diff or the page in front. A session has its
-// own on its tab.
+// then the menu of the file, the diff or the page in front, a session's being
+// on its tab, and in a top corner of the screen the panel folded away there.
 func (m *Model) barButtons() []barButton {
-	if !m.showsPreview() {
-		return nil
-	}
-
 	var out []barButton
 
-	w := m.boxOf(m.cur).w
-	if m.pv.kind == pvFile && isMarkdown(m.pv.path) && w >= minPreviewBtn {
-		out = append(out, barButton{label: " Preview ", tip: "Toggle Rendered Markdown  ^⇧v", on: m.pv.md == 1, run: (*Model).toggleRendered})
+	b := m.boxOf(m.cur)
+	w := b.w
+
+	if m.showsPreview() {
+		if m.pv.kind == pvFile && isMarkdown(m.pv.path) && w >= minPreviewBtn {
+			out = append(out, barButton{label: " Preview ", tip: "Toggle Rendered Markdown  ^⇧v", on: m.pv.md == 1, run: (*Model).toggleRendered})
+		}
+
+		out = append(out, barButton{label: " ⋮ ", tip: "More Actions…", run: (*Model).fileMenu})
 	}
 
-	out = append(out, barButton{label: " ⋮ ", tip: "More Actions…", run: (*Model).fileMenu})
+	if b.y == 0 && b.x+b.w == m.w && m.folded(1) {
+		out = append(out, m.unfoldButton(1))
+	}
 
 	x := tabRoom(w)
 	for i := len(out) - 1; i >= 0; i-- {
@@ -48,17 +52,47 @@ func (m *Model) barButtons() []barButton {
 		out[i].x = x
 	}
 
+	if b.y == 0 && b.x == 0 && m.folded(0) {
+		out = slices.Insert(out, 0, m.unfoldButton(0))
+	}
+
 	return out
 }
 
-// stripRoom is what the tabs of the group in Model have: its width less its
-// buttons'.
-func (m *Model) stripRoom() int {
-	if b := m.barButtons(); len(b) > 0 {
-		return b[0].x
+// unfoldButton brings back the panel folded away at side, from the end of the
+// tabs nearest to it.
+//
+// ponytail: a terminal over the whole middle has none among its tabs, there the
+// edge of the screen and ⌃b do it.
+func (m *Model) unfoldButton(side int) barButton {
+	v := m.side
+	if m.sideOf(v) != side {
+		v = m.otherView()
 	}
 
-	return m.boxOf(m.cur).tabRoom()
+	return barButton{
+		label: " " + []glyph{icSideL, icSideR}[side].s() + " ", tip: "Show " + viewTip(v), lead: side == 0,
+		run: func(m *Model) tea.Cmd {
+			m.hidden[side], m.visit = false, nil
+
+			return m.saveSides()
+		},
+	}
+}
+
+// stripRoom is the room for the tabs of the group in Model, from the button
+// before them to the one after.
+func (m *Model) stripRoom() (from, end int) {
+	b := m.barButtons()
+	if len(b) > 0 && b[0].lead {
+		from, b = b[0].width()+tabGap, b[1:]
+	}
+
+	if len(b) > 0 {
+		return from, b[0].x
+	}
+
+	return from, m.boxOf(m.cur).tabRoom()
 }
 
 // fileMenu opens fileItems under the pointer: on ⋮, or on a file's tab.

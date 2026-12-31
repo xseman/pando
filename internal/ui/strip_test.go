@@ -204,7 +204,8 @@ func TestScrollTabs(t *testing.T) {
 		tabs := m.editorTabs()
 		return tabs[0].id + " " + tabs[len(tabs)-1].id
 	}
-	y, left, right := m.stripY(), m.stripX()+1, m.stripX()+m.stripRoom()-2
+	_, room := m.stripRoom()
+	y, left, right := m.stripY(), m.stripX()+1, m.stripX()+room-2
 
 	first, last := shown()
 	if first == 0 || last != 8 || arrows() != "prev idle" {
