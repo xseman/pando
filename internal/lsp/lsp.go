@@ -148,17 +148,28 @@ func newClient(in io.WriteCloser, out, errOut io.Reader, sink Sink) *Client {
 	return c
 }
 
-// listen keeps the last lines the server writes to its stderr. It reads on
-// whether anyone asks for them or not: a full pipe would stall the server.
+// listen keeps the last lines the server writes to its stderr, of a long one
+// its first 64 KiB. It reads on whether anyone asks for them or not: a full
+// pipe would stall the server.
 func (c *Client) listen(errOut io.Reader) {
 	defer close(c.mute)
 
-	sc := bufio.NewScanner(errOut)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	r := bufio.NewReaderSize(errOut, 64*1024)
 
-	for sc.Scan() {
+	for {
+		line, more, err := r.ReadLine()
+		if err != nil {
+			return
+		}
+
+		text := string(line)
+
+		for more && err == nil {
+			_, more, err = r.ReadLine()
+		}
+
 		c.mu.Lock()
-		c.said = append(c.said, sc.Text())
+		c.said = append(c.said, text)
 		c.said = c.said[max(len(c.said)-stderrTail, 0):]
 		c.mu.Unlock()
 	}
@@ -232,9 +243,14 @@ func (c *Client) Err() error {
 
 // Close shuts the server down; a server that ignores it is killed.
 func (c *Client) Close() {
+	// A server that stopped reading would hold the goodbye, and Close, forever.
+	stuck := time.AfterFunc(time.Second, func() { _ = c.in.Close() })
+
 	// Best effort throughout: a server that has already gone needs no goodbye.
 	_ = c.notify("shutdown", nil)
 	_ = c.notify("exit", nil)
+
+	stuck.Stop()
 
 	_ = c.in.Close()
 	if c.cmd != nil {
