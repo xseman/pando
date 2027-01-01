@@ -93,21 +93,20 @@ func TestWindowsKillSession(t *testing.T) {
 	defer d.Close()
 
 	var s proto.Session
-	call(t, "session.new", map[string]any{"workspace": t.TempDir(), "cmd": []string{"cmd", "/c", "ping -n 600 127.0.0.1 >nul"}}, &s)
+	call(t, "session.new", map[string]any{"workspace": t.TempDir(), "cmd": []string{"cmd", "/c", "powershell -NoProfile -Command echo pid-$PID-; sleep 600"}}, &s)
 
 	d.mu.Lock()
 	pid := d.sessions[s.ID].cmd.Process.Pid
 	d.mu.Unlock()
 
-	var child int
+	if err := proto.Call("session.wait", proto.WaitParams{ID: s.ID, Match: `pid-\d+-`, Timeout: 45000}, nil); err != nil {
+		t.Fatalf("%v, its screen: %q", err, readScreen(t, s.ID))
+	}
 
-	waitFor(t, "ping to start under cmd", func() bool {
-		q := "(Get-CimInstance Win32_Process -Filter 'ParentProcessId=" + strconv.Itoa(pid) + "').ProcessId"
-		out, _ := exec.Command("powershell", "-NoProfile", "-Command", q).Output()
-		child, _ = strconv.Atoi(strings.TrimSpace(string(out)))
-
-		return child > 0
-	})
+	child, err := strconv.Atoi(regexp.MustCompile(`pid-(\d+)-`).FindStringSubmatch(readScreen(t, s.ID))[1])
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	began := time.Now()
 	call(t, "session.kill", map[string]string{"id": s.ID}, nil)
