@@ -43,17 +43,25 @@ class MainActivity : ComponentActivity() {
 	}
 }
 
-/** The sessions of the machine the user named, and over them the one they opened. */
+/** The sessions of the machine the user named, and over them the one they opened and what the app asks. */
 @Composable
 private fun App(settings: SharedPreferences) {
 	var host by rememberSaveable { mutableStateOf(settings.getString("host", "").orEmpty()) }
 	var opened by rememberSaveable { mutableStateOf<String?>(null) }
 
 	val remote = remember(host) { Remote(host) }
+	val actions = remember(remote) { Actions(remote, onOpen = { opened = it }) }
 	val place = key(host) { rememberLazyListState() } // the list of another machine starts at its top
 
 	/** The rows folded the other way than at the daemon, whose folds are those of its TUIs. */
 	var toggled by remember { mutableStateOf(settings.getStringSet("toggled", null).orEmpty()) }
+
+	fun askMachine() {
+		actions.question = Question("Machine", "Its name in Tailscale.", field = host, yes = "Connect") { name ->
+			settings.edit { putString("host", name) }
+			host = name
+		}
+	}
 
 	if (host.isNotEmpty()) {
 		WhileShown(remote) {
@@ -67,15 +75,22 @@ private fun App(settings: SharedPreferences) {
 		remote.watch(session?.id)
 	}
 
+	LaunchedEffect(Unit) {
+		if (host.isEmpty()) {
+			askMachine()
+		}
+	}
+
 	if (session != null) {
 		BackHandler { opened = null }
 
 		key(session.id) {
-			SessionScreen(session, remote, onOpen = { opened = it })
+			SessionScreen(session, remote, actions, onBack = { opened = null })
 		}
 	} else {
 		SessionList(
 			remote = remote,
+			actions = actions,
 			place = place,
 			toggled = toggled,
 			onToggle = {
@@ -83,12 +98,11 @@ private fun App(settings: SharedPreferences) {
 				settings.edit { putStringSet("toggled", toggled) }
 			},
 			onOpen = { opened = it },
-			onHost = {
-				settings.edit { putString("host", it) }
-				host = it
-			},
+			onMachine = ::askMachine,
 		)
 	}
+
+	Asked(actions)
 }
 
 /** Runs [block] while the app is in front: it asks for nothing in a pocket. */

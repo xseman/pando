@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -49,7 +48,6 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -133,7 +131,7 @@ private val ANSWERS = listOf("1", "2", "3", "4", "5").map { it to Input.Text(it)
 /** A session: its screen as the daemon draws it, into which the phone's keyboard types, and the keys that lacks. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SessionScreen(session: Session, remote: Remote, onOpen: (String?) -> Unit) {
+fun SessionScreen(session: Session, remote: Remote, actions: Actions, onBack: () -> Unit) {
 	val context = LocalContext.current
 	val view = remember { SessionView(session.id, remote) }
 	val typist = remember { Typist(context, session.shell) { view.type(it) } }
@@ -163,7 +161,7 @@ fun SessionScreen(session: Session, remote: Remote, onOpen: (String?) -> Unit) {
 	Scaffold(
 		topBar = {
 			if (!barless) {
-				Bar(session, view, typist, remote, onOpen)
+				Bar(session, view, typist, actions, onBack)
 			}
 		},
 		snackbarHost = { SnackbarHost(remote.messages) },
@@ -205,8 +203,8 @@ private fun Bar(
 	session: Session,
 	view: SessionView,
 	typist: Typist,
-	remote: Remote,
-	onOpen: (String?) -> Unit,
+	actions: Actions,
+	onBack: () -> Unit,
 ) {
 	val place = listOf(session.state.label, session.workspace.projectName, session.workspace.branch, session.host)
 	val colors = MaterialTheme.colorScheme
@@ -231,7 +229,7 @@ private fun Bar(
 			}
 		},
 		navigationIcon = {
-			IconButton(onClick = { onOpen(null) }) {
+			IconButton(onClick = onBack) {
 				Icon(painterResource(R.drawable.arrow_back), "Back")
 			}
 		},
@@ -247,7 +245,7 @@ private fun Bar(
 				Icon(painterResource(R.drawable.smartphone), "Fit to this phone")
 			}
 
-			Menu(session, typist, remote, onOpen)
+			More(session, typist, actions)
 		},
 	)
 }
@@ -255,85 +253,25 @@ private fun Bar(
 /** A menu that leaves the keyboard to the window under it, which would else lay itself out as if that closed. */
 private val OVER_KEYBOARD = PopupProperties(FLAG_WATCH_OUTSIDE_TOUCH or FLAG_LAYOUT_IN_SCREEN or FLAG_ALT_FOCUSABLE_IM)
 
-/** What a session is told to do besides typing into it. */
+/** What can be done with a session besides typing into it. */
 @Composable
-private fun Menu(
-	session: Session,
-	typist: Typist,
-	remote: Remote,
-	onOpen: (String?) -> Unit,
-) {
+private fun More(session: Session, typist: Typist, actions: Actions) {
 	var opened by remember { mutableStateOf(false) }
-	var killing by remember { mutableStateOf(false) }
-
-	@Composable
-	fun Entry(label: String, onClick: () -> Unit) {
-		DropdownMenuItem(
-			text = { Text(label) },
-			onClick = {
-				opened = false
-				onClick()
-			},
-		)
-	}
-
-	fun tell(method: String, vararg more: Pair<String, Any>) {
-		remote.ask { it.call(method, json("id" to session.id, *more), patience = WAKING) }
-	}
 
 	IconButton(onClick = { opened = true }) {
 		Icon(painterResource(R.drawable.more_vert), "More")
 	}
 
 	DropdownMenu(expanded = opened, onDismissRequest = { opened = false }, properties = OVER_KEYBOARD) {
-		Entry("Paste", typist::paste)
-
-		Entry("New session here") {
-			remote.ask {
-				val fresh = json(
-					"workspace" to session.workspace.path,
-					"agent" to session.agent,
-					"fg" to session.fg,
-					"bg" to session.bg,
-				)
-
-				val answer = it.call("session.new", fresh)
-				onOpen(reading { answer.getJSONObject("result").getString("id") })
-			}
+		for (choice in listOf(Choice("Paste") { typist.paste() }) + actions.of(session)) {
+			DropdownMenuItem(
+				text = { Text(choice.label) },
+				onClick = {
+					opened = false
+					choice.run()
+				},
+			)
 		}
-
-		Entry(if (session.flagged) "Unflag" else "Flag") { tell("session.flag", "flagged" to !session.flagged) }
-
-		if (session.asleep) {
-			Entry("Wake") { tell("session.wake") }
-		} else {
-			Entry("Sleep") { tell("session.sleep") }
-		}
-
-		Entry("Kill…") { killing = true }
-	}
-
-	if (killing) {
-		AlertDialog(
-			onDismissRequest = { killing = false },
-			title = { Text("Kill ${session.name}?") },
-			text = { Text("Its program ends. Its files stay.") },
-			dismissButton = {
-				TextButton(onClick = { killing = false }) {
-					Text("Cancel")
-				}
-			},
-			confirmButton = {
-				TextButton(
-					onClick = {
-						killing = false
-						tell("session.kill")
-					},
-				) {
-					Text("Kill")
-				}
-			},
-		)
 	}
 }
 

@@ -2,7 +2,7 @@ package pando
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -15,17 +15,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
@@ -34,11 +32,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +46,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,16 +64,16 @@ private const val SPIN_STEP = 150
 @Composable
 fun SessionList(
 	remote: Remote,
+	actions: Actions,
 	place: LazyListState,
 	toggled: Set<String>,
 	onToggle: (String) -> Unit,
 	onOpen: (String) -> Unit,
-	onHost: (String) -> Unit,
+	onMachine: () -> Unit,
 ) {
 	val sessions = remote.sessions
 	val workspaces = remote.workspaces
 	val setup = remote.setup
-	var naming by rememberSaveable { mutableStateOf(remote.host.isEmpty()) }
 
 	val rows = remember(sessions, workspaces, setup, toggled) {
 		if (sessions == null || setup == null) emptyList() else treeOf(sessions, workspaces, setup, toggled)
@@ -104,7 +98,7 @@ fun SessionList(
 				TopAppBar(
 					title = { Text("Sessions") },
 					actions = {
-						TextButton(onClick = { naming = true }) {
+						TextButton(onClick = onMachine) {
 							Text(remote.host.ifEmpty { "Machine" })
 						}
 					},
@@ -123,11 +117,19 @@ fun SessionList(
 		LazyColumn(state = place, contentPadding = room) {
 			items(rows, key = { it.row.key }, contentType = { it.row::class }) { placed ->
 				when (val row = placed.row) {
-					is Row.Project -> ProjectRow(row, placed, setup, onFold = { onToggle(row.key) })
+					is Row.Project -> ProjectRow(row, placed, setup, onFold = { onToggle(row.key) }, onAdd = { actions.start(row.path) }) {
+						val onTop = rows.mapNotNull { it.row as? Row.Project }.filter { it.top && !it.part && hostOf(it.path).isEmpty() }
 
-					is Row.Worktree -> WorktreeRow(row.workspace, placed, setup)
+						actions.menu = actions.of(row, onTop.map { it.path })
+					}
 
-					is Row.Leaf -> SessionRow(row.session, placed, setup, now, onOpen)
+					is Row.Worktree -> WorktreeRow(row.workspace, placed, setup, onAdd = { actions.start(row.workspace) }) {
+						actions.menu = actions.of(row.workspace)
+					}
+
+					is Row.Leaf -> SessionRow(row.session, placed, setup, now, onOpen) {
+						actions.menu = Menu(row.session.name, actions.of(row.session))
+					}
 
 					is Row.Started -> TreeRow(placed, signs().line) { Faint(row.text, Modifier.padding(start = 4.dp)) }
 
@@ -140,17 +142,6 @@ fun SessionList(
 
 			item { Spacer(Modifier.size(88.dp)) } // what floats at the bottom covers no row
 		}
-	}
-
-	if (naming) {
-		HostDialog(
-			host = remote.host,
-			onDismiss = { naming = false },
-			onHost = {
-				naming = false
-				onHost(it)
-			},
-		)
 	}
 }
 
@@ -173,7 +164,14 @@ private fun Calling(sessions: List<Session>, onOpen: (String) -> Unit) {
 
 /** A project, or what it has on a host: folded, its most urgent session's mark and how many there are. */
 @Composable
-private fun ProjectRow(project: Row.Project, placed: Placed, setup: Setup?, onFold: () -> Unit) {
+private fun ProjectRow(
+	project: Row.Project,
+	placed: Placed,
+	setup: Setup?,
+	onFold: () -> Unit,
+	onAdd: () -> Unit,
+	onActions: () -> Unit,
+) {
 	val signs = signs()
 	val quiet = MaterialTheme.colorScheme.onSurfaceVariant
 	val host = setup?.hosts?.indexOfFirst { it.name == project.host } ?: -1
@@ -184,6 +182,7 @@ private fun ProjectRow(project: Row.Project, placed: Placed, setup: Setup?, onFo
 		line = if (project.host.isEmpty()) signs.line else signs.host(host),
 		tint = if (urgent == null) Color.Transparent else signs.under(urgent.state),
 		onClick = onFold,
+		onActions = onActions,
 	) {
 		if (urgent != null) {
 			Mark(urgent)
@@ -219,21 +218,18 @@ private fun ProjectRow(project: Row.Project, placed: Placed, setup: Setup?, onFo
 		}
 
 		if (project.pinned) {
-			Icon(
-				painter = painterResource(R.drawable.keep),
-				contentDescription = "Pinned",
-				tint = quiet,
-				modifier = Modifier
-					.padding(end = 16.dp)
-					.size(16.dp),
-			)
+			Icon(painterResource(R.drawable.keep), "Pinned", Modifier.size(16.dp), tint = quiet)
+		}
+
+		if (project.path.isNotEmpty()) {
+			Add(project.name, onAdd)
 		}
 	}
 }
 
 @Composable
-private fun WorktreeRow(workspace: Workspace, placed: Placed, setup: Setup?) {
-	TreeRow(placed, lineOf(workspace, setup)) {
+private fun WorktreeRow(workspace: Workspace, placed: Placed, setup: Setup?, onAdd: () -> Unit, onActions: () -> Unit) {
+	TreeRow(placed, lineOf(workspace, setup), onClick = onActions, onActions = onActions) {
 		Icon(
 			painter = painterResource(R.drawable.fork),
 			contentDescription = "Worktree",
@@ -244,6 +240,7 @@ private fun WorktreeRow(workspace: Workspace, placed: Placed, setup: Setup?) {
 		)
 
 		Faint(workspace.name, Modifier.weight(1f))
+		Add(workspace.name, onAdd)
 	}
 }
 
@@ -255,6 +252,7 @@ private fun SessionRow(
 	setup: Setup?,
 	now: Long,
 	onOpen: (String) -> Unit,
+	onActions: () -> Unit,
 ) {
 	val signs = signs()
 	val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -265,6 +263,7 @@ private fun SessionRow(
 		line = lineOf(session.workspace, setup),
 		tint = signs.under(session.state),
 		onClick = { onOpen(session.id) },
+		onActions = onActions,
 	) {
 		Mark(session)
 
@@ -321,10 +320,11 @@ private fun TreeRow(
 	line: Color,
 	tint: Color = Color.Transparent,
 	onClick: (() -> Unit)? = null,
+	onActions: (() -> Unit)? = null,
 	content: @Composable RowScope.() -> Unit,
 ) {
 	val above = signs().line
-	val touch = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
+	val touch = if (onClick == null) Modifier else Modifier.combinedClickable(onLongClickLabel = "Actions", onLongClick = onActions, onClick = onClick)
 
 	Row(
 		verticalAlignment = Alignment.CenterVertically,
@@ -439,6 +439,13 @@ private fun Faint(text: String, modifier: Modifier = Modifier) {
 	)
 }
 
+@Composable
+private fun Add(where: String, onAdd: () -> Unit) {
+	IconButton(onClick = onAdd) {
+		Icon(painterResource(R.drawable.add), "New session in $where", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+	}
+}
+
 /** That the machine is out of reach, and why, while the phone tries again. */
 @Composable
 fun Lost(remote: Remote) {
@@ -447,29 +454,5 @@ fun Lost(remote: Remote) {
 		supportingContent = { Text(remote.lost.orEmpty()) },
 		trailingContent = { CircularProgressIndicator(Modifier.size(24.dp)) },
 		colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
-	)
-}
-
-@Composable
-private fun HostDialog(host: String, onDismiss: () -> Unit, onHost: (String) -> Unit) {
-	var name by remember { mutableStateOf(host) }
-
-	AlertDialog(
-		onDismissRequest = onDismiss,
-		title = { Text("Machine") },
-		text = {
-			OutlinedTextField(
-				value = name,
-				onValueChange = { name = it.trim() },
-				label = { Text("Its name in Tailscale") },
-				singleLine = true,
-				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-			)
-		},
-		confirmButton = {
-			TextButton(onClick = { onHost(name) }, enabled = name.isNotEmpty()) {
-				Text("Connect")
-			}
-		},
 	)
 }

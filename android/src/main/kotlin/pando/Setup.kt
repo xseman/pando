@@ -36,9 +36,17 @@ class Setup(
 	val hosts: List<Host> = emptyList(),
 	/** The home directory of the daemon's machine. */
 	val home: String = "",
+	/** The agents a session can run, A to Z. The daemon does not say which are installed: one that is not says so when it is started. */
+	val agents: List<String> = emptyList(),
+	/** By agent, what brings its last conversation back. */
+	val resume: Map<String, List<String>> = emptyMap(),
+	/** The agents that continue a conversation named to them, and so in another profile. */
+	private val moves: Set<String> = emptySet(),
 	/** By agent, the variables that pick its config. */
 	private val variables: Map<String, List<String>> = emptyMap(),
 	private val profiles: Map<String, List<Profile>> = emptyMap(),
+	/** By agent, the profile a new session of it starts in. */
+	private val active: Map<String, List<String>> = emptyMap(),
 ) {
 	constructor(state: JSONObject, hosts: List<Host>, home: String) : this(
 		projects = state.optJSONArray("projects").strings(),
@@ -46,21 +54,36 @@ class Setup(
 		pinned = state.optJSONArray("spaces_pinned").strings(),
 		hosts = hosts,
 		home = home,
+		agents = state.optJSONObject("agents").lists().filterValues { it.isNotEmpty() }.keys.filter { it != "shell" && it != "terminal" }.sorted(),
+		resume = state.optJSONObject("resume").lists() + state.optJSONObject("resume_id").lists().mapValues { it.value - "{id}" },
+		moves = state.optJSONObject("resume_id").lists().filterValues { it.isNotEmpty() }.keys,
 		variables = state.optJSONObject("resume_env").lists(),
 		profiles = profilesOf(state, home),
+		active = state.optJSONObject("active_profile").lists(),
 	)
 
-	/** The profiles of [agent] on [host]. */
-	private fun profiles(agent: String, host: String): List<Profile> {
+	/** The profiles of [agent] on [host], the one a new session starts in first. */
+	fun profiles(agent: String, host: String): List<Profile> {
 		if (host.isNotEmpty()) {
 			return hosts.find { it.name == host }?.profiles?.get(agent).orEmpty()
 		}
 
-		return profiles[agent].orEmpty()
+		val now = active[agent].orEmpty()
+
+		return profiles[agent].orEmpty().ifEmpty { listOf(DEFAULT) }.sortedByDescending { it.env == now }
 	}
 
 	/** The profile [session] runs in, null for its agent's default or one of no name. */
 	fun profileOf(session: Session): Profile? = profiles(session.talks, session.host).find { it.env.isNotEmpty() && it.env.sorted() == configOf(session) }
+
+	/** The other profiles [session] can go on in, none when its agent cannot take the conversation there. */
+	fun moves(session: Session): List<Profile> {
+		if (session.talks !in moves) {
+			return emptyList()
+		}
+
+		return profiles(session.talks, session.host).filter { it.env.sorted() != configOf(session) }
+	}
 
 	/** What [session] has of the variables that pick its agent's config, or what its conversation is in (runsWith in internal/ui). */
 	private fun configOf(session: Session): List<String> {

@@ -135,14 +135,28 @@ class Remote(val host: String) {
 	}
 
 	/** Runs [block], one after another as the user asked for them, and says why it failed. */
-	fun ask(block: suspend (Daemon) -> Unit) {
+	fun ask(block: suspend (Daemon) -> Unit) = tell { turn.withLock { block(daemon) } }
+
+	/** Says [what] takes long, and runs [block] while the others go on. */
+	fun ask(what: String, block: suspend (Daemon) -> Unit) {
+		say(what)
+		tell { block(daemon) }
+	}
+
+	private fun tell(block: suspend () -> Unit) {
 		scope.launch {
 			try {
-				turn.withLock { block(daemon) }
+				block()
 			} catch (e: IOException) {
-				messages.currentSnackbarData?.dismiss()
-				messages.showSnackbar(e.reason())
+				say(e.reason())
 			}
+		}
+	}
+
+	private fun say(message: String) {
+		scope.launch {
+			messages.currentSnackbarData?.dismiss()
+			messages.showSnackbar(message)
 		}
 	}
 }

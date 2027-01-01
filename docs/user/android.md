@@ -1,9 +1,9 @@
 # Android
 
 An app for the phone with [Sessions](sessions.md) of a machine and of its
-[hosts](machines.md). Open one to read its screen, answer its question, type or
-dictate into it, flag it, wake it, put it to sleep, kill it or start another
-beside it.
+[hosts](machines.md): start a session in a project, move it, put it to sleep or
+end it. Open one to read its screen, answer its question and type or dictate into
+it.
 
 ## Let the phone in
 
@@ -52,6 +52,12 @@ asks for the machine's name in Tailscale; a tap on the name later changes it.
   the plain shells too. A tap opens a session and folds a project: what is folded
   on the PC starts folded, and what you fold here stays on the phone. The button
   at the bottom opens the session that waits for you the longest.
+- **`+`** starts a session in that project or worktree: an agent in one of its
+  [profiles](profiles.md), or a terminal. In a project it asks for the worktree
+  first, where there is more than one, and can make a new one.
+- **Hold a finger on a row** for what else there is: rename a session, flag it,
+  put it to sleep, wake it, move it to another profile or machine, kill it; resume
+  one in a worktree or delete that; pin a project, move it up and down, close it.
 - **Typing** goes straight into the session: a tap on its screen opens the
   keyboard, which corrects, predicts and dictates there as in any other app. To
   edit what is there, move along it with the arrows, which go on while you hold
@@ -68,5 +74,5 @@ asks for the machine's name in Tailscale; a tap on the name later changes it.
   scrolls claude or vim as the wheel does.
 - **Copy:** hold a finger on a word, and the screen stands still until you are
   done. **Paste** is in the menu. A tap on a web address opens it.
-- **Not there yet:** a notification when a session waits for you, and Files,
-  Changes and Search.
+- **Not there yet:** a notification when a session waits for you, adding a
+  project, and Files, Changes and Search.
