@@ -194,7 +194,6 @@ type Model struct {
 	grid      *pane     // the editor groups, VS Code's grid: one group, or splits of them
 	cur       *pane     // the group with the keyboard, its state in Model; a leaf of grid
 	maxed     bool      // the active group fills the editor area, the others waiting
-	bigImage  imageSpot // the image a click gave the editor area, the other groups waiting; zero for none
 
 	filters   [viewMachines + 1]filter // per view
 	us        usagePage
@@ -1809,10 +1808,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.endDrag())
 	}
 
-	if m.bigImage != (imageSpot{}) && !m.bigInFront() { // left for another tab or group: the grid comes back
-		m.bigImage = imageSpot{}
-		cmd = tea.Batch(cmd, m.fetchScreen())
-	}
+	m.followImage()
 
 	for id, c := range m.lines {
 		if !m.inView(id) && (id != m.tv.id || !m.termOpen()) { // a screen still waited for would count as a view
@@ -1929,15 +1925,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.fetchScreen(), m.kitty.ask(), askTerminal)
 
 	case uv.KittyGraphicsEvent, uv.CellSizeEvent:
-		askFile := m.kitty.askFile(msg)
+		askMore := m.kitty.askMore(msg)
 		if m.kitty.answered(msg) {
-			cmd := tea.Batch(askFile, m.fetchScreen())
+			cmd := tea.Batch(askMore, m.fetchScreen())
 			m.eachGroup(func() { cmd = tea.Batch(cmd, m.pv.showImage(m)) }) // an image file opened before the terminal answered
 
 			return m, cmd
 		}
 
-		return m, askFile
+		return m, askMore
 
 	case tea.TerminalVersionMsg, terminalMsg:
 		// ponytail: kitty since 0.36 draws the dot too, WezTerm only in its nightly builds.
@@ -2598,7 +2594,7 @@ func (m *Model) paste(msg tea.PasteMsg) tea.Cmd {
 
 	case m.focus == onMain && m.showsSession():
 		m.term.scroll, m.term.sized = 0, termSize{}
-		cmd = tea.Batch(m.closeImage(), m.pasteTo(m.sess, raw))
+		cmd = m.pasteTo(m.sess, raw)
 
 	case m.termFocused() && m.tv.id != "":
 		m.tv.scroll, m.tv.sized = 0, termSize{}
@@ -2928,15 +2924,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	m.fixFocus()
-
-	if m.bigImage.img != 0 && m.focus == onMain { // any key takes the image back, and all but esc go on to what it covers
-		back := m.closeImage()
-		if k.String() == "esc" {
-			return back
-		}
-
-		return tea.Batch(back, m.key(k))
-	}
 
 	s, c := k.String(), m.keyContext()
 	b, bound := m.bindingFor(c, s)
@@ -3392,10 +3379,6 @@ func (m *Model) groupMouse(msg tea.MouseMsg, click bool) tea.Cmd {
 // the editor area: the find widget, the scrollbar in the last column, an
 // image, then the app.
 func (m *Model) sessionMouse(msg tea.MouseMsg, x, y, w int) tea.Cmd {
-	if m.bigImage.img != 0 {
-		return m.bigMouse(msg)
-	}
-
 	if cmd, ok := m.term.findMouse(m, m.sess, msg, x, y, w); ok {
 		return cmd
 	}
@@ -4218,9 +4201,6 @@ func (m *Model) editorLines() []string {
 	)
 
 	switch {
-	case m.bigImage.img != 0:
-		rows, right = m.bigSession().cells(in.w, in.h), m.sessionHint()
-
 	case m.showsSession():
 		rows, right, bar.fitted = m.term.view(m, in.w, in.h), m.sessionHint(), true
 

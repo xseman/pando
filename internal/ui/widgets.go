@@ -1507,7 +1507,7 @@ type boxMeasure struct {
 // formBox is a form a modal holds instead of a list, drawing itself and
 // taking its keys, clicks and pastes.
 type formBox interface {
-	size() (w, h int) // its frame included
+	size(m *Model) (w, h int) // its frame included
 	lines(m *Model, w, h int) []string
 	key(m *Model, k tea.KeyPressMsg) tea.Cmd
 	click(m *Model, r, cx int) tea.Cmd // row r inside the frame, any of them; cell cx past it
@@ -2629,7 +2629,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 	x0, x1 := 0, m.w
 
 	if md.form != nil {
-		w, h = md.form.size()
+		w, h = md.form.size(m)
 		w, h = max(min(w, x1-x0-2), 3), min(h, m.h)
 
 		return x0 + (x1-x0-w)/2, (m.h - h) / 2, w, h, 0
@@ -3704,6 +3704,11 @@ func (md *modal) choose(m *Model, i int) tea.Cmd {
 }
 
 func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
+	if b, ok := md.form.(*imageBox); ok { // it has the pointer wherever that is
+		b.mouse(m, msg)
+		return nil
+	}
+
 	mo := msg.Mouse()
 	x, y, w, h, rows := md.rect(m)
 	inside := mo.X >= x && mo.X < x+w && mo.Y >= y && mo.Y < y+h

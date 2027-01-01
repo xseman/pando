@@ -421,7 +421,7 @@ Short of room:
 
 One at a time (`Model.modal`): a menu, a picker (fuzzy), a prompt, a dialog
 (`newDialog`) or a form (`modal.form`: the folder picker, the interrupted
-sessions).
+sessions, an image).
 
 - **In the middle** of the screen, over the frame dimmed halfway to the
   background (`dims`), unless the box previews there, as Go to Line does.

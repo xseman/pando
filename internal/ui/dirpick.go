@@ -296,7 +296,7 @@ func (f *dirForm) chosen() string {
 	return filepath.Clean(expandHome(f.in.Value()))
 }
 
-func (f *dirForm) size() (w, h int) { return 72, dirListH + 7 }
+func (f *dirForm) size(*Model) (w, h int) { return 72, dirListH + 7 }
 
 func (f *dirForm) lines(m *Model, w, _ int) []string {
 	f.iw = w - 2
