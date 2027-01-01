@@ -523,12 +523,11 @@ follows the `usage` event; showing the view and `r` call `usage.refresh`.
 - **The order** is the daemon's, moved by hand only, a profile among its agent's
   or the whole group. The release of a drag sends `profile_order` and
   `agent_order` (`dragTo`, `saveOrder`).
-- **`⏎`** (`useProfile`) sends `active_profile`, **`a`** (`toggleAuto`) flips
-  `profile_switch` between `auto` and `notify`.
+- **`⏎`** (`useProfile`) sends `active_profile`.
 - **The status row** (`usageChip`) has the limits of the active account of the
   agent in view, else the first known; a click goes there and back. An offer
   (`Usage.Offer`) puts `use NAME` beside them, which a click takes. `onUsage`
-  flashes a new offer once, `movedProfile` a profile the daemon made active.
+  flashes a new offer once.
 
 ## Pages
 

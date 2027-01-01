@@ -280,8 +280,8 @@ func (c *config) encode() []byte {
 		"bar: claude's with the sign-in each profile's Claude Code keeps, codex's through its own\n"+
 		"app-server. Nothing is asked while it is off.", "usage", s.Usage)
 	kv("The profile new sessions of an agent start with has used profile_switch_at percent of a\n"+
-		"limit (50 to 100): \"notify\" offers the profile with the most room, \"auto\" makes it the one\n"+
-		"new sessions start with, \"off\" does neither. Running sessions stay where they are.", "profile_switch", s.Switch)
+		"limit (50 to 100): \"notify\" offers the profile with the most room, \"off\" does not. pando\n"+
+		"never switches on its own.", "profile_switch", s.Switch)
 	kv("", "profile_switch_at", s.SwitchAt)
 	kv("Other machines whose pando this one follows, by the name ssh knows them by (~/.ssh/config,\n"+
 		"Tailscale), e.g. [\"beast\"]: their sessions list beside this machine's, marked with the\n"+

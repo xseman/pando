@@ -1354,16 +1354,11 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	now := d.state.Settings
 	switched := was.Switch != now.Switch || was.SwitchAt != now.SwitchAt
 
-	// The offer follows the profile in use and profile_switch. A profile
-	// picked by hand stands until the next refresh; "auto" turned on, or its
-	// threshold lowered, moves at once.
-	switch {
+	switch { // the offer follows the profile in use and the settings
 	case p.Active != nil:
 		d.setActive(p.Active)
-	case switched:
-		d.advise(true)
-	case was.Usage != now.Usage: // off: nothing to offer; on: the refresh below moves
-		d.advise(false)
+	case switched, was.Usage != now.Usage:
+		d.advise()
 	}
 
 	if p.Active != nil || p.Order != nil || p.AgentOrder != nil || switched || was.Usage != now.Usage {

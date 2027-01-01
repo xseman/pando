@@ -603,7 +603,7 @@ meaning.
  limits, or why not in Account.Note
         │
         ▼
- advise ─▶ Usage.Offer (notify) or State.Active moved (auto) ─▶ usage, state
+ advise ─▶ Usage.Offer ─▶ usage
 ```
 
 - **`findConfigs`** looks for directories holding an account file
@@ -641,14 +641,11 @@ default.
 `profile_switch_at` changes:
 
 - **Trigger:** only the active account at or over `profile_switch_at` of its
-  `Peak`, the fullest limit every model draws from. So `auto` does not flap back
-  when an account resets.
+  `Peak`, the fullest limit every model draws from.
 - **Choice** (`roomiest`): the account under that threshold with the most room.
   One within 15 points of it and one with stale numbers come last, one signed
   out never.
-- **Under `auto`** a refresh moves the active profile, and so does turning
-  `auto` on or lowering its threshold. A profile picked by hand stands until the
-  next refresh.
+- **Only the user takes an offer:** the active profile never moves on its own.
 - **With `usage` off** nobody is asked and nothing is offered; the last accounts
   stay in `usage.get`.
 

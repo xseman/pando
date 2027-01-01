@@ -145,7 +145,7 @@ func newSettings() []setting {
 		onHostCard("Memory", "memory"),
 		onHostCard("Disk", "disk"),
 
-		choice("Usage", "Profiles", "Switch profile", "profile_switch", "off", []string{"off", "notify", "auto"}, func(m *Model) string { return m.st.Settings.Switch }),
+		choice("Usage", "Profiles", "Switch profile", "profile_switch", "off", []string{"off", "notify"}, func(m *Model) string { return m.st.Settings.Switch }),
 		number("Usage", "Profiles", "Switch at", "profile_switch_at", switchAts, switchHint, func(m *Model) int { return m.st.Settings.SwitchAt }),
 
 		checkbox("Modules", "Side panels", "Files", "files", func(m *Model) bool { return m.st.Settings.Files }),

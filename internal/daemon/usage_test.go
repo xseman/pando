@@ -206,8 +206,8 @@ func TestRoomiest(t *testing.T) {
 }
 
 // TestProfileSwitch holds profile_switch over a refresh: "notify" offers the
-// account with room and leaves the active one, "auto" makes it the active
-// one, and only a profile with a config of its own is an account.
+// account with room and leaves the active one, "off" offers nothing, and only
+// a profile with a config of its own is an account.
 func TestProfileSwitch(t *testing.T) {
 	used := map[string]float64{"": 96, "D=b": 30}
 	usageSources["sh"] = func(_ context.Context, env []string) (string, []proto.Limit, error) {
@@ -341,26 +341,16 @@ func TestProfileSwitch(t *testing.T) {
 		t.Fatalf("a profile no longer there: started with %v", got)
 	}
 
-	// "auto" turned on moves at once; a profile picked by hand stands until
-	// the next refresh, which moves off it again.
-	call(t, "state.set", map[string]any{"active_profile": map[string][]string{"sh": {}}}, nil)
-	call(t, "state.set", map[string]any{"settings": map[string]any{"profile_switch": "auto"}}, nil)
-
-	u = proto.Usage{}
-	call(t, "usage.get", nil, &u)
-
-	if len(u.Offer) != 0 || !slices.Equal(active(), []string{"D=b"}) {
-		t.Fatalf("auto turned on: offer %v, active %v", u.Offer, active())
-	}
-
+	// "off" offers nothing; "auto", which a config.toml from before may still
+	// hold, offers and moves nothing.
 	call(t, "state.set", map[string]any{"active_profile": map[string][]string{"sh": {}}}, nil)
 
-	if active() != nil {
-		t.Fatalf("a profile picked by hand was moved off at once: %v", active())
-	}
+	for how, want := range map[string][]string{"off": nil, "auto": {"D=b"}} {
+		call(t, "state.set", map[string]any{"settings": map[string]any{"profile_switch": how}}, nil)
 
-	if u = refresh(); len(u.Offer) != 0 || !slices.Equal(active(), []string{"D=b"}) {
-		t.Fatalf("auto: offer %v, active %v", u.Offer, active())
+		if u = refresh(); !slices.Equal(u.Offer["sh"], want) || active() != nil {
+			t.Fatalf("%s: offer %v, active %v", how, u.Offer, active())
+		}
 	}
 
 	if err := proto.Call("session.profile", proto.SessionProfileParams{ID: "x", Env: []string{"=b"}}, nil); err == nil || !strings.Contains(err.Error(), "KEY=VALUE") {

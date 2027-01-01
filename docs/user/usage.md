@@ -17,7 +17,6 @@ shows the plan limits of every sign-in; drag the tab into the editor area for
 | -------- | ------------------------------------------------------------------- |
 | `⏎`      | new sessions of that agent start with this profile (_active_)       |
 | `alt+↑↓` | move the profile among its provider's; with `shift` the whole group |
-| `a`      | `profile_switch`: `auto`, or from it back to `notify`               |
 | `r`      | ask again; the daemon asks every 15 minutes on its own              |
 
 ## Where the limits come from
