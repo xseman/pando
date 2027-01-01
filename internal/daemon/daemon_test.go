@@ -807,7 +807,7 @@ func TestConfig(t *testing.T) {
 
 	// An edit outside pando reloads and notifies clients.
 	events := make(chan proto.Event, 4)
-	d.subs[events] = struct{}{}
+	d.subs[events] = nil
 
 	mustWrite(t, path, strings.Replace(b, "hidden = true", "hidden = false", 1))
 	touch(t, path)
@@ -1686,6 +1686,21 @@ func TestThinLine(t *testing.T) {
 
 	if event, _ := hear(); event != `{"event":"sessions"}`+"\n" {
 		t.Fatalf("heard %q", event)
+	}
+}
+
+// What a subscriber did not ask for takes no room in its queue: a busy session
+// would cost a phone on a slow network the events it waits for.
+func TestBroadcastKinds(t *testing.T) {
+	events := make(chan proto.Event, 1)
+	d := &Daemon{subs: map[chan proto.Event][]string{events: {"sessions"}}}
+
+	for _, kind := range []string{"screen", "screen", "sessions"} {
+		d.broadcast(proto.Event{Kind: kind})
+	}
+
+	if ev := <-events; ev.Kind != "sessions" || len(d.subs) != 1 {
+		t.Fatalf("heard %q, subscribed still: %t", ev.Kind, len(d.subs) == 1)
 	}
 }
 

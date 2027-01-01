@@ -47,9 +47,9 @@ type Daemon struct {
 	cfgErr   error     // config.toml does not parse: keep it, refuse to overwrite it
 	sessions map[string]*session
 	order    []string
-	subs     map[chan proto.Event]struct{}
-	pending  map[string]bool // screen events debounced per session
-	moving   map[string]bool // sessions going to sleep or waking (sleepSession, wakeSession)
+	subs     map[chan proto.Event][]string // the kinds each asked for, none for all
+	pending  map[string]bool               // screen events debounced per session
+	moving   map[string]bool               // sessions going to sleep or waking (sleepSession, wakeSession)
 	ln       net.Listener
 	closing  bool           // shutting down: exits are kills, keep the specs for respawn
 	upd      proto.Update   // what the last update check found
@@ -109,7 +109,7 @@ func New(configDir, stateDir, dataDir string) (*Daemon, error) {
 	d := &Daemon{
 		statePath: filepath.Join(stateDir, "state.json"), cfgPath: filepath.Join(configDir, "config.toml"),
 		dataDir: dataDir, sessions: map[string]*session{}, state: proto.State{Instance: proto.Instance()},
-		subs: map[chan proto.Event]struct{}{}, pending: map[string]bool{}, moving: map[string]bool{},
+		subs: map[chan proto.Event][]string{}, pending: map[string]bool{}, moving: map[string]bool{},
 		upd: proto.Update{Current: update.Version}, hosts: map[string]*remote{}, carrying: map[string]bool{}, link: sshLink{},
 	}
 
@@ -669,7 +669,7 @@ func (d *Daemon) handle(conn net.Conn) {
 	kept, last := false, ""
 
 	for req := range readRequests(ctx, conn, hungUp) {
-		if last == "" && req.Zlib {
+		if !kept && req.Zlib { // the first one: another comes only once it is kept
 			out = packed{zlib.NewWriter(conn)}
 		}
 
@@ -719,7 +719,7 @@ func (d *Daemon) stream(ctx context.Context, out io.Writer, params json.RawMessa
 	ch := make(chan proto.Event, 256)
 
 	d.mu.Lock()
-	d.subs[ch] = struct{}{}
+	d.subs[ch] = p.Kinds
 
 	d.mu.Unlock()
 	defer func() {
@@ -736,10 +736,6 @@ func (d *Daemon) stream(ctx context.Context, out io.Writer, params json.RawMessa
 	for {
 		select {
 		case ev, ok := <-ch:
-			if ok && len(p.Kinds) > 0 && !slices.Contains(p.Kinds, ev.Kind) {
-				continue
-			}
-
 			if !ok || enc.Encode(ev) != nil {
 				return nil
 			}
@@ -797,7 +793,11 @@ func (d *Daemon) broadcast(ev proto.Event) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	for ch := range d.subs {
+	for ch, kinds := range d.subs {
+		if len(kinds) > 0 && !slices.Contains(kinds, ev.Kind) {
+			continue
+		}
+
 		select {
 		case ch <- ev:
 		default: // slow client: drop it, it resyncs on reconnect
