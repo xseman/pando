@@ -615,15 +615,19 @@ meaning.
 
 | Agent   | Asks                                           | Token from                                                            |
 | ------- | ---------------------------------------------- | --------------------------------------------------------------------- |
-| claude  | `api.anthropic.com/api/oauth/usage`            | `<config>/.credentials.json`                                          |
+| claude  | `claude -p /usage` in `CLAUDE_CONFIG_DIR`      | its own                                                               |
 | codex   | `codex app-server` in `CODEX_HOME`             | its own                                                               |
 | agy     | `daily-cloudcode-pa.googleapis.com/v1internal` | the keyring (`secret-tool`) or `<AGY_DIR>/antigravity-oauth-token`    |
 | copilot | `api.github.com/copilot_internal/user`         | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token` |
 | grok    | `cli-chat-proxy.grok.com/v1/billing`           | `<GROK_HOME>/auth.json`                                               |
 
-- **Sign-ins are only read.** A lapsed access token that a refresh token can
-  still renew is `paused` until the agent itself does, and nothing is sent
-  meanwhile. Codex's app-server renews its own.
+- **claude and codex are asked through their own CLI**, which renews its
+  sign-in. Anthropic's terms keep claude's token to its own programs, so pando
+  never reads `.credentials.json`; the plan's name is from `.claude.json`.
+  claude runs in safe mode, without the user's hooks and MCP servers.
+- **The others' sign-ins are only read.** A lapsed access token that a refresh
+  token can still renew is `paused` until the agent itself does, and nothing is
+  sent meanwhile.
 - **A redirect is refused**, so no token reaches another host (`askJSON`).
 - **A `Limit`** is a window (`5h`, `7d`, `1mo`), with a `Pool` or `Model` when
   it is not the plan's own (`proto.Limit`). The source decides which, so the UI

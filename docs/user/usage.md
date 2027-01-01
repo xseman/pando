@@ -21,14 +21,16 @@ shows the plan limits of every sign-in; drag the tab into the editor area for
 
 ## Where the limits come from
 
-pando asks each agent's own service with the sign-in the agent keeps
+pando asks claude and codex through their own command line (`claude -p /usage`,
+which uses no tokens), the others' service with the sign-in the agent keeps
 ([01_architecture.md](../internals/01_architecture.md#usage)).
 
 - **Lapsed:** pando never renews a sign-in. One that lapsed shows its last
-  limits as _paused_ until its agent runs again. codex renews its own.
+  limits as _paused_ until its agent runs again. claude and codex renew their
+  own.
 - **copilot** is asked with a GitHub token from the environment (`GH_TOKEN`) or
   `gh`'s sign-in, so every copilot
   config shows gh's account. Its own is in the keyring, where pando does not
   look.
-- **macOS:** Claude Code and agy keep their sign-ins in the Keychain, where
-  pando does not look. They read _signed out_ there.
+- **macOS:** agy keeps its sign-in in the Keychain, where pando does not look.
+  It reads _signed out_ there.
