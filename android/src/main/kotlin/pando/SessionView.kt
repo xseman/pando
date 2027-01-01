@@ -1,12 +1,15 @@
 package pando
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
@@ -14,8 +17,13 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import kotlin.math.abs
+
+/** The lines a program scrolls for one notch of the wheel. */
+const val WHEEL = 3
 
 /** What the phone shows of session [id], and how much of its size it takes over. */
 class SessionView(private val id: String, private val remote: Remote) {
@@ -33,8 +41,25 @@ class SessionView(private val id: String, private val remote: Remote) {
 		private set
 	private var pushed = 0
 
+	/** The notches of the wheel the session has not heard of yet. */
+	private var owed = 0
+
+	/** What was typed and is not there yet, the first of it on its way. */
+	private val typed = mutableStateListOf<Input>()
+
+	/** How many times some of it got lost, after which nobody knows what the session has in its line. */
+	var losses by mutableIntStateOf(0)
+		private set
+
+	/** What there is to edit in the session, null while something typed is on its way there. */
+	val field get() = screen?.field?.takeIf { typed.isEmpty() }
+
+	/** When the last text of it got there. */
+	private var texted = 0L
+
 	/** What it shows comes on a line of its own, where waiting for it holds up nothing. */
 	private val watching = Line(remote.daemon)
+	private val typing = Line(remote.daemon, silence = 60_000) // or one typed on while the session was left stays open
 
 	private val session get() = remote.sessions?.find { it.id == id }
 
@@ -45,8 +70,9 @@ class SessionView(private val id: String, private val remote: Remote) {
 		val asked = snapshotFlow { listOf(back, fits, room, session?.state, session?.asleep) }
 
 		val stale = merge(drawn, asked).onEach {
-			if (it == null) { // the machine is back, and hears nothing on the line from before
+			if (it == null) { // the machine is back, and hears nothing on the lines from before
 				watching.close()
+				typing.close()
 			}
 		}
 
@@ -69,6 +95,7 @@ class SessionView(private val id: String, private val remote: Remote) {
 			}
 		} finally {
 			watching.close() // or what it draws next counts as seen
+			typing.close()
 
 			if (sizing.given.isNotEmpty()) {
 				val size = sized(sizing.own, screen)
@@ -137,16 +164,91 @@ class SessionView(private val id: String, private val remote: Remote) {
 		return reading { Screen(answer.getJSONObject("result"), scroll, from) }
 	}
 
-	/** Scrolls [steps] up, down for less than 0, through the history of the session. */
-	fun scroll(steps: Int) {
-		val shown = screen ?: return
-		val now = if (back == 0) 0 else back + shown.pushed - pushed
+	/** Types [input] after all that was before it, waking the session when it sleeps. */
+	fun type(input: Input) {
+		live()
 
-		back = (now + steps).coerceIn(0, shown.history)
-		pushed = shown.pushed
+		val waits = if (typed.size > 1) typed.last().and(input) else null
+
+		if (waits != null) {
+			typed[typed.lastIndex] = waits
+		} else {
+			typed += input
+		}
+
+		if (typed.size > 1) {
+			return // those before it take it along
+		}
+
+		remote.ask {
+			try {
+				while (typed.isNotEmpty()) {
+					give(typed.first())
+					typed.removeAt(0)
+				}
+			} finally {
+				if (typed.isNotEmpty()) {
+					typed.clear() // without the part that got lost the rest would say something else
+					losses++
+				}
+			}
+		}
 	}
 
-	/** Back from the history to what it shows now. */
+	private suspend fun give(input: Input) {
+		if (input == Input.Key(ENTER)) {
+			delay(texted + 150 - SystemClock.uptimeMillis()) // codex takes one within 120 ms of text for a newline of it
+		}
+
+		val waking = session?.asleep == true
+
+		typing.call("session.input", input.fields().put("id", id).put("wake", true), patience = if (waking) WAKING else PATIENCE)
+
+		if (input is Input.Text) {
+			texted = SystemClock.uptimeMillis()
+		}
+	}
+
+	/** Scrolls [steps] up, down for less than 0, by what scrolls the session: its history here, or its program (term.wheel in internal/ui). */
+	fun scroll(steps: Int) {
+		val shown = screen ?: return
+
+		if (!shown.scrollsItself) {
+			val now = if (back == 0) 0 else back + shown.pushed - pushed
+
+			back = (now + steps).coerceIn(0, shown.history)
+			pushed = shown.pushed
+
+			return
+		}
+
+		owed += steps
+
+		if (owed != steps) {
+			return // the request before it, still waiting, takes these too
+		}
+
+		remote.ask {
+			val notches = owed
+			owed = 0
+
+			if (shown.mouse) {
+				val wheel = Input.Mouse("wheel", if (notches > 0) 4 else 5, shown.size.width / 2, shown.size.height / 2)
+
+				coroutineScope {
+					repeat(abs(notches)) { // all at once: they are the same, and each would wait for the one before it
+						launch { typing.call("session.input", wheel.fields().put("id", id)) }
+					}
+				}
+			} else {
+				val arrows = Input.Key(if (notches > 0) UP else DOWN, times = abs(notches) * WHEEL)
+
+				typing.call("session.input", arrows.fields().put("id", id))
+			}
+		}
+	}
+
+	/** Back from the history to where typing goes. */
 	fun live() {
 		back = 0
 	}

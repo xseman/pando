@@ -1,21 +1,43 @@
 package pando
 
+import android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+import android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,27 +45,38 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -57,7 +90,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.graphics.toColorInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * The text of a session that takes the phone's size, and the largest in one that
@@ -72,33 +109,105 @@ private val TEXT = TextStyle(
 )
 
 private val BAR_HEIGHT = 64.dp
+private val KEYS_HEIGHT = 56.dp
 
-/** A session: its screen as the daemon draws it. */
+/** The keys a phone's keyboard lacks, and those an agent is answered with while it is closed. */
+private val KEYS = listOf(
+	"esc" to Input.Key(ESC),
+	"tab" to Input.Key(TAB),
+	"⇧tab" to Input.Key(TAB, SHIFT),
+	"^C" to Input.Key('c'.code, CTRL),
+	"←" to Input.Key(LEFT),
+	"↓" to Input.Key(DOWN),
+	"↑" to Input.Key(UP),
+	"→" to Input.Key(RIGHT),
+	"⏎" to Input.Key(ENTER),
+)
+
+/** The keys that go on while they are held. */
+private val ARROWS = setOf(LEFT, DOWN, UP, RIGHT)
+
+/** The answers of a question an agent asks. */
+private val ANSWERS = listOf("1", "2", "3", "4", "5").map { it to Input.Text(it) }
+
+/** A session: its screen as the daemon draws it, into which the phone's keyboard types, and the keys that lacks. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SessionScreen(session: Session, remote: Remote, onOpen: (String?) -> Unit) {
+	val context = LocalContext.current
 	val view = remember { SessionView(session.id, remote) }
+	val typist = remember { Typist(context, session.shell) { view.type(it) } }
 
 	WhileShown(view) {
 		view.follow()
 	}
 
+	LaunchedEffect(view.losses, session.state == State.BLOCKED) {
+		typist.forget() // what was typed got lost, or went to a question
+	}
+
+	LaunchedEffect(view) {
+		snapshotFlow { view.screen to typist.follows }.collect { view.field?.let(typist::follow) }
+	}
+
+	LaunchedEffect(view) {
+		snapshotFlow { view.field == null }.collectLatest {
+			delay(300) // a key that changes nothing there brings no new screen
+			view.field?.let(typist::follow)
+		}
+	}
+
+	// On its side the keyboard leaves room for a few rows alone.
+	val barless = WindowInsets.isImeVisible && LocalWindowInfo.current.containerDpSize.height < 480.dp
+
 	Scaffold(
-		topBar = { Bar(session, view, onOpen) },
+		topBar = {
+			if (!barless) {
+				Bar(session, view, typist, remote, onOpen)
+			}
+		},
 		snackbarHost = { SnackbarHost(remote.messages) },
 	) { room ->
-		Column(Modifier.padding(room)) {
+		Column(
+			Modifier
+				.padding(room)
+				.consumeWindowInsets(room)
+				.imePadding(),
+		) {
 			if (remote.lost != null) {
 				Lost(remote)
 			}
 
-			Terminal(session, view, Modifier.weight(1f))
+			Terminal(session, view, typist, Modifier.weight(1f))
+
+			if (session.state == State.BLOCKED) {
+				Keys {
+					for ((label, answer) in ANSWERS) {
+						Key(label, onPress = { typist.press(answer) })
+					}
+				}
+			}
+
+			Keys {
+				Key("ctrl", held = typist.ctrl, onPress = typist::hold)
+
+				for ((label, key) in KEYS) {
+					Key(label, goesOn = key.code in ARROWS, onPress = { typist.press(key) })
+				}
+			}
 		}
 	}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Bar(session: Session, view: SessionView, onOpen: (String?) -> Unit) {
+private fun Bar(
+	session: Session,
+	view: SessionView,
+	typist: Typist,
+	remote: Remote,
+	onOpen: (String?) -> Unit,
+) {
 	val place = listOf(session.state.label, session.workspace.project, session.workspace.branch, session.host)
 	val colors = MaterialTheme.colorScheme
 
@@ -137,15 +246,108 @@ private fun Bar(session: Session, view: SessionView, onOpen: (String?) -> Unit) 
 			) {
 				Icon(painterResource(R.drawable.smartphone), "Fit to this phone")
 			}
+
+			Menu(session, typist, remote, onOpen)
 		},
 	)
 }
 
-/** The session's screen, its last row at the bottom: in the phone's size, or in its own made as small as the phone is wide. */
+/** A menu that leaves the keyboard to the window under it, which would else lay itself out as if that closed. */
+private val OVER_KEYBOARD = PopupProperties(FLAG_WATCH_OUTSIDE_TOUCH or FLAG_LAYOUT_IN_SCREEN or FLAG_ALT_FOCUSABLE_IM)
+
+/** What a session is told to do besides typing into it. */
 @Composable
-private fun Terminal(session: Session, view: SessionView, modifier: Modifier) {
+private fun Menu(
+	session: Session,
+	typist: Typist,
+	remote: Remote,
+	onOpen: (String?) -> Unit,
+) {
+	var opened by remember { mutableStateOf(false) }
+	var killing by remember { mutableStateOf(false) }
+
+	@Composable
+	fun Entry(label: String, onClick: () -> Unit) {
+		DropdownMenuItem(
+			text = { Text(label) },
+			onClick = {
+				opened = false
+				onClick()
+			},
+		)
+	}
+
+	fun tell(method: String, vararg more: Pair<String, Any>) {
+		remote.ask { it.call(method, json("id" to session.id, *more), patience = WAKING) }
+	}
+
+	IconButton(onClick = { opened = true }) {
+		Icon(painterResource(R.drawable.more_vert), "More")
+	}
+
+	DropdownMenu(expanded = opened, onDismissRequest = { opened = false }, properties = OVER_KEYBOARD) {
+		Entry("Paste", typist::paste)
+
+		Entry("New session here") {
+			remote.ask {
+				val fresh = json(
+					"workspace" to session.workspace.path,
+					"agent" to session.agent,
+					"fg" to session.fg,
+					"bg" to session.bg,
+				)
+
+				val answer = it.call("session.new", fresh)
+				onOpen(reading { answer.getJSONObject("result").getString("id") })
+			}
+		}
+
+		Entry(if (session.flagged) "Unflag" else "Flag") { tell("session.flag", "flagged" to !session.flagged) }
+
+		if (session.asleep) {
+			Entry("Wake") { tell("session.wake") }
+		} else {
+			Entry("Sleep") { tell("session.sleep") }
+		}
+
+		Entry("Kill…") { killing = true }
+	}
+
+	if (killing) {
+		AlertDialog(
+			onDismissRequest = { killing = false },
+			title = { Text("Kill ${session.name}?") },
+			text = { Text("Its program ends. Its files stay.") },
+			dismissButton = {
+				TextButton(onClick = { killing = false }) {
+					Text("Cancel")
+				}
+			},
+			confirmButton = {
+				TextButton(
+					onClick = {
+						killing = false
+						tell("session.kill")
+					},
+				) {
+					Text("Kill")
+				}
+			},
+		)
+	}
+}
+
+/**
+ * The session's screen, its last row at the bottom: in the phone's size, or in its own made as small as the phone is wide. A tap
+ * makes it fit and opens the keyboard, and with that open it is a click for a program that takes the mouse.
+ */
+@Composable
+private fun Terminal(session: Session, view: SessionView, typist: Typist, modifier: Modifier) {
 	val palette = paletteOf(session)
 	val density = LocalDensity.current
+	val keyboard = WindowInsets.ime
+	val window = LocalWindowInfo.current.containerSize
+	val insets = ScaffoldDefaults.contentWindowInsets
 	val measurer = rememberTextMeasurer()
 	val selection = rememberSelectionState()
 	val selecting = selection.selectedTexts.isNotEmpty()
@@ -157,30 +359,61 @@ private fun Terminal(session: Session, view: SessionView, modifier: Modifier) {
 	/** The height of a row, a pixel less than its text: Android leaves the last one without a background, which would show as a line. */
 	fun rowOf(style: TextStyle) = measurer.measure("0", style).size.height - 1
 
+	fun type() {
+		view.fits = true
+		typist.open()
+	}
+
+	LaunchedEffect(selecting) {
+		if (!selecting && keyboard.getBottom(density) > 0) {
+			typist.open() // the selection had taken the keyboard from it
+		}
+	}
+
 	BoxWithConstraints(
 		modifier
 			.fillMaxWidth()
 			.background(palette.paper)
 			.clipToBounds()
+			.semantics { onClick("Type") { type(); true } }
 			.padding(horizontal = 4.dp),
 	) {
 		val width = constraints.maxWidth
 		val height = constraints.maxHeight
 
+		// The keyboard and the answers cover rows, but take none from the session: it would draw everything anew.
+		val whole = with(density) { window.height - insets.getTop(this) - insets.getBottom(this) - (BAR_HEIGHT + KEYS_HEIGHT).roundToPx() }
+
 		SideEffect {
-			view.room = IntSize(width * 100 / hundred, height / rowOf(TEXT))
+			view.room = IntSize(width * 100 / hundred, whole / rowOf(TEXT))
 		}
+
+		AndroidView({ typist }, Modifier.size(1.dp))
 
 		val screen = held(view.screen, selecting) ?: return@BoxWithConstraints
 		val scale = minOf(1f, width * 100f / (screen.size.width * hundred))
 		val style = remember(scale, palette) { TEXT.copy(color = palette.ink, fontSize = TEXT.fontSize * scale) }
 		val row = remember(measurer, style, density) { rowOf(style) }
-		val top = screen.lines.size * row - height // what is above it, 0 and less when all of it is in sight
+		val hidden = screen.lines.size * row - height // above the top, 0 and less when all of it is in sight
+		val top = if (screen.cursor < 0) hidden else minOf(hidden, screen.cursor * row) // the cursor stays in sight over the keyboard
 
-		SelectionContainer(state = selection) {
+		SelectionContainer(
+			state = selection,
+			modifier = Modifier.tapping(selection) { at ->
+				if (keyboard.getBottom(density) == 0) {
+					type()
+				} else if (screen.mouse && at.y + top >= 0) { // not over its first row, where a short one leaves room
+					val x = (at.x / (hundred * scale / 100)).toInt()
+					val y = (at.y.toInt() + top) / row
+
+					typist.press(Input.Mouse("click", button = 1, x, y))
+					typist.press(Input.Mouse("release", button = 1, x, y))
+				}
+			},
+		) {
 			Column(
 				Modifier
-					.scrolling(row.toFloat(), view::scroll)
+					.scrolling(if (screen.scrollsItself) row * WHEEL.toFloat() else row.toFloat(), view::scroll)
 					.fillMaxSize()
 					.wrapContentHeight(Alignment.Top, unbounded = true)
 					.offset { IntOffset(0, -top) },
@@ -203,6 +436,25 @@ private fun Terminal(session: Session, view: SessionView, modifier: Modifier) {
 				Icon(painterResource(R.drawable.arrow_downward), "To the end")
 			}
 		}
+	}
+}
+
+/** Calls [onTap] with where a finger tapped, not when that cleared a [selection]. */
+@Composable
+private fun Modifier.tapping(selection: SelectionState, onTap: (Offset) -> Unit): Modifier {
+	val tap by rememberUpdatedState(onTap)
+
+	return pointerInput(selection) {
+		var selecting = false
+
+		detectTapGestures(
+			onPress = { selecting = selection.selectedTexts.isNotEmpty() },
+			onTap = {
+				if (!selecting) {
+					tap(it)
+				}
+			},
+		)
 	}
 }
 
@@ -293,3 +545,60 @@ private fun paletteOf(session: Session): Palette {
 
 /** A color as #rrggbb, null for none and for the other forms a script may give a session. */
 private fun colorOf(text: String): Color? = runCatching { Color(text.toColorInt()) }.getOrNull()
+
+/** A row of [keys] as wide as each other. */
+@Composable
+private fun Keys(keys: @Composable RowScope.() -> Unit) {
+	Row(
+		modifier = Modifier
+			.height(KEYS_HEIGHT)
+			.padding(horizontal = 8.dp),
+		horizontalArrangement = Arrangement.spacedBy(4.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		content = keys,
+	)
+}
+
+/** A key, [held] down for the next one, or pressed again and again while it is if it [goesOn]. */
+@Composable
+private fun RowScope.Key(
+	label: String,
+	held: Boolean = false,
+	goesOn: Boolean = false,
+	onPress: () -> Unit,
+) {
+	val colors = if (held) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+	val touch = remember { MutableInteractionSource() }
+	val pressed by touch.collectIsPressedAsState()
+	var repeated by remember { mutableStateOf(false) }
+
+	if (goesOn) {
+		LaunchedEffect(pressed) {
+			if (pressed) {
+				repeated = false
+				delay(400)
+				repeated = true
+
+				while (true) {
+					onPress()
+					delay(50)
+				}
+			}
+		}
+	}
+
+	Button(
+		onClick = {
+			if (!repeated) {
+				onPress()
+			}
+		},
+		colors = colors,
+		contentPadding = PaddingValues(0.dp),
+		interactionSource = touch,
+		shape = MaterialTheme.shapes.small,
+		modifier = Modifier.weight(1f),
+	) {
+		Text(label, fontFamily = TEXT.fontFamily, maxLines = 1, softWrap = false)
+	}
+}

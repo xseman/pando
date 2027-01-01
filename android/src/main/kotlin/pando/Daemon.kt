@@ -33,8 +33,9 @@ import java.util.zip.InflaterInputStream
 /** The port a machine shares its daemon's socket on (docs/user/android.md). */
 private const val PORT = 7337
 
-/** How long an answer may take, in milliseconds. */
+/** How long an answer may take, in milliseconds, and how long when an agent has to come up for it (wakeWait in internal/daemon). */
 const val PATIENCE = 10_000L
+const val WAKING = 30_000L
 
 /** What the daemon would not do, in its words. */
 class Refused(message: String) : IOException(message)

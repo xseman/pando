@@ -10,6 +10,9 @@ class Screen(json: JSONObject, back: Int, from: Int) {
 	val cursor = if (json.optBoolean("cursor_visible")) json.optInt("cursor_y") else -1
 	val cursorX = json.optInt("cursor_x")
 
+	/** What there is to edit at its cursor, a hidden one too: claude draws one of its own there. Null in the history. */
+	val field: Field?
+
 	/** Whether its program takes the mouse. */
 	val mouse = json.optBoolean("mouse")
 
@@ -31,6 +34,7 @@ class Screen(json: JSONObject, back: Int, from: Int) {
 		val drawn = List(rows.length()) { rows.getString(it).trimEnd(' ') } // they come as wide as the screen
 		val last = maxOf(cursor, drawn.indexOfLast { it.isNotBlank() })
 
+		field = if (back == 0) field(drawn.getOrElse(json.optInt("cursor_y")) { "" }, cursorX) else null
 		size = IntSize(json.optInt("cols"), drawn.size)
 		lines = drawn.take(last + 1)
 	}

@@ -82,4 +82,15 @@ class AnsiTest {
 		characters.forEach { assertEquals(listOf(it), charactersOf(it)) }
 		assertEquals(characters, charactersOf(characters.joinToString("")))
 	}
+
+	@Test
+	fun `what there is to edit at the cursor`() {
+		fun edited(line: String, x: Int) = field(line, x).run { text.take(at) + "|" + text.drop(at) }
+
+		assertEquals("fix the |", edited("\u001b[1m❯\u00a0\u001b[mfix the\u001b[2m tests", 10))
+		assertEquals("fix the te|sts", edited("› fix the tests now", 12))
+		assertEquals("raise it to 100% |", edited("~/shop$ raise it to 100%", 25))
+		assertEquals("|", edited("> [Pasted text #1 +39 lines]", 28))
+		assertEquals("✅ 👍🏿 done|", edited("› ✅ 👍🏿 done", 12))
+	}
 }

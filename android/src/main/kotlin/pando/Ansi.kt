@@ -53,6 +53,9 @@ private data class Pen(
 private val ESCAPE = Regex("\u001b\\[([0-9;:]*)m|\u001b]8;[^;]*;([^\u0007\u001b]*)(?:\u0007|\u001b\\\\)")
 private const val HYPERLINK = "\u001b]8;"
 
+/** What a line has before the text to edit: what a shell or an agent waits behind, or an agent's label of a paste or a picture. */
+private val AHEAD = Regex("^(.*\\[(Paste|Image)[^\\]]*]|.*?[$#%>❯›!][ \u00a0])")
+
 /** A character as terminals and agents count them: an emoji of several code points is one. */
 private val CHARACTER = Regex("\\X")
 
@@ -140,6 +143,17 @@ fun offsetOf(text: CharSequence, column: Int): Int {
 	val columns = if (WIDE in text) characters.flatMap { if (WIDE in it) listOf(it, "") else listOf(it) } else characters
 
 	return columns.take(column).sumOf { it.length } + maxOf(0, column - columns.size)
+}
+
+/** What a [line] the daemon drew has to edit at the [column]: the text before it, and the rest of a word it is in. More may be a hint. */
+fun field(line: String, column: Int): Field {
+	val row = line.replace(ESCAPE, "")
+	val at = offsetOf(row, column)
+	val before = row.padEnd(at).take(at).replace(AHEAD, "").trimStart()
+	val inWord = before.takeLast(1).any(Char::isLetterOrDigit)
+	val rest = if (inWord) row.drop(at).takeWhile(Char::isLetterOrDigit) else ""
+
+	return Field(before + rest, before.length)
 }
 
 private fun Pen.style(palette: Palette): SpanStyle {

@@ -67,3 +67,23 @@ func FuzzParseKey(f *testing.F) {
 		}
 	})
 }
+
+// The Android app has these keys by number (Input.kt in android), so a uv that
+// numbers its keys anew would break them without a word.
+func TestKeyNumbers(t *testing.T) {
+	for name, want := range map[string]rune{
+		"up":     0x110001,
+		"down":   0x110002,
+		"right":  0x110003,
+		"left":   0x110004,
+		"delete": 0x110008,
+		"pgup":   0x11000a,
+		"pgdown": 0x11000b,
+		"home":   0x11000c,
+		"end":    0x11000d,
+	} {
+		if got := keyNames[name]; got != want {
+			t.Errorf("%s is %#x, the app sends %#x", name, got, want)
+		}
+	}
+}
