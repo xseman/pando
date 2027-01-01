@@ -2,3 +2,7 @@
 /docs/demo/bg*.png
 /prof
 /docs/demo/hero.gif
+/android/.gradle
+/android/.kotlin
+/android/build
+/android/local.properties
