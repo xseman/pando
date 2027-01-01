@@ -475,6 +475,10 @@ func parseStatus(raw string) Status {
 			continue
 		}
 
+		if !strings.HasPrefix(p, "!!") { // an entry outlives its status in an open diff: not with all of raw behind it
+			p = strings.Clone(p)
+		}
+
 		if strings.HasPrefix(p, "## ") {
 			parseBranch(&s, p[3:])
 			continue
@@ -486,6 +490,7 @@ func parseStatus(raw string) Status {
 
 		if x == 'R' || x == 'C' || y == 'R' || y == 'C' { // y: in the working tree alone, its new path known to the index by git add -N
 			orig, raw, _ = strings.Cut(raw, "\x00")
+			orig = strings.Clone(orig)
 		}
 
 		switch {
@@ -1642,6 +1647,7 @@ func splitPatches(out string) map[string][]string {
 			part = strings.Join(slices.DeleteFunc(strings.SplitAfter(part, "\n"), func(l string) bool { return strings.HasPrefix(l, note) }), "")
 		}
 
+		part = strings.Clone(part) // a patch is kept for as long as its file is unchanged: not with all of out behind it
 		path := patchPath(part)
 		ps[path] = append(ps[path], part)
 	}
