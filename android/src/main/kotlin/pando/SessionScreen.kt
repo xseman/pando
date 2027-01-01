@@ -19,17 +19,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
@@ -167,7 +171,7 @@ fun SessionScreen(session: Session, remote: Remote, actions: Actions, onBack: ()
 				Bar(session, view, typist, actions, onBack)
 			}
 		},
-		snackbarHost = { SnackbarHost(remote.messages) },
+		snackbarHost = { SnackbarHost(remote.messages, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))) },
 	) { room ->
 		Column(
 			Modifier
@@ -328,6 +332,7 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 
 		SideEffect {
 			view.room = IntSize(width * 100 / hundred, whole / rowOf(TEXT))
+			view.cell = IntSize(hundred / 100, rowOf(TEXT)) // in text of this size: a PC that shows the session too has its images by it
 		}
 
 		AndroidView({ typist }, Modifier.size(1.dp))
@@ -340,10 +345,6 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 		val drawn = drawnOf(screen, view.pictures, cell)
 		val hidden = screen.lines.size * row - height // above the top, 0 and less when all of it is in sight
 		val top = if (screen.cursor < 0) hidden else minOf(hidden, screen.cursor * row) // the cursor stays in sight over the keyboard
-
-		SideEffect {
-			view.cell = IntSize(cell.width.roundToInt(), row)
-		}
 
 		fun open(image: Int) {
 			opened = view.pictures[image]?.let { image to it }
@@ -359,7 +360,7 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 				if (image != null && !(screen.mouse && session.shell)) { // a browser in a terminal is one image, whose clicks are its own
 					open(image)
 				} else if (keyboard.getBottom(density) == 0) {
-					type()
+					type() // ponytail: at each tap with a keyboard of keys or a floating one, whose program hears of no click then
 				} else if (screen.mouse && y >= 0) {
 					typist.press(Input.Mouse("click", button = 1, x, y))
 					typist.press(Input.Mouse("release", button = 1, x, y))
@@ -553,8 +554,9 @@ private fun RowScope.Key(
 
 	if (goesOn) {
 		LaunchedEffect(pressed) {
+			repeated = false // after the click that ends a hold too: that of a screen reader comes without a press
+
 			if (pressed) {
-				repeated = false
 				delay(400)
 				repeated = true
 
@@ -578,6 +580,12 @@ private fun RowScope.Key(
 		shape = MaterialTheme.shapes.small,
 		modifier = Modifier.weight(1f),
 	) {
-		Text(label, fontFamily = TEXT.fontFamily, maxLines = 1, softWrap = false)
+		Text(
+			text = label,
+			fontFamily = TEXT.fontFamily,
+			maxLines = 1,
+			softWrap = false,
+			autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+		)
 	}
 }
