@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -72,6 +73,26 @@ func mustWrite(t *testing.T, path, content string) {
 type deaf struct{ io.Writer }
 
 func (deaf) Close() error { return nil }
+
+// TestCloseStuckServer: a server that stopped reading does not hold Close, which
+// has yet to kill it.
+func TestCloseStuckServer(t *testing.T) {
+	synctest.Test(t, func(*testing.T) {
+		_, in := io.Pipe() // nobody reads the other end
+		newClient(in, strings.NewReader(""), strings.NewReader(""), nil).Close()
+	})
+}
+
+// TestLongStderrLine reads on past a line longer than any buffer, as the server
+// would block on its next one, and keeps its start.
+func TestLongStderrLine(t *testing.T) {
+	c := newClient(deaf{io.Discard}, strings.NewReader(""), strings.NewReader("one\n"+strings.Repeat("x", 3<<20)+"\nlast"), nil)
+	<-c.mute
+
+	if said := c.said; len(said) != 3 || said[0] != "one" || said[1] != strings.Repeat("x", 64<<10) || said[2] != "last" {
+		t.Errorf("%d lines kept: %.200q", len(said), said)
+	}
+}
 
 // applyKnown applies a workspace edit asked for while the server had open's
 // texts, and the files of closed as they are on disk.
