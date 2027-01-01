@@ -1950,6 +1950,46 @@ func TestDiscardManyNewFiles(t *testing.T) {
 	}
 }
 
+// TestDiscardMany: more files than one git command takes go back at once, with
+// one the index has by name alone, an untracked one and one that left the index
+// since among them. A changed file that was not asked for stays as it is.
+func TestDiscardMany(t *testing.T) {
+	root := repo(t)
+	name := func(i int) string { return fmt.Sprintf("many/%d.txt", i) }
+
+	for i := range maxPaths {
+		mustWrite(t, filepath.Join(root, name(i)), "one\n")
+	}
+
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-qm", "files")
+
+	es := []Entry{{Path: "new.txt", Letter: 'A'}, {Path: "untracked.txt", Letter: 'U'}}
+
+	for i := range maxPaths {
+		mustWrite(t, filepath.Join(root, name(i)), "two\n")
+
+		if i > 0 {
+			es = append(es, Entry{Path: name(i), Letter: 'M'})
+		}
+	}
+
+	mustWrite(t, filepath.Join(root, "new.txt"), "mine\n")
+	mustWrite(t, filepath.Join(root, "left.txt"), "mine\n")
+	mustWrite(t, filepath.Join(root, "untracked.txt"), "")
+	mustGit(t, root, "add", "-N", "new.txt")
+	must(t, "discard", Discard(root, append(es, Entry{Path: "left.txt", Letter: 'A'})...)) // alone in the last command
+
+	st, err := Stat(root)
+	if want := []Entry{{Path: name(0), Letter: 'M'}, {Path: "left.txt", Letter: 'U'}, {Path: "new.txt", Letter: 'U'}}; err != nil || !slices.Equal(st.Changes, want) {
+		t.Fatalf("left %v, %v, want %v", st.Changes, err, want)
+	}
+
+	if got := mustRead(t, filepath.Join(root, "new.txt")); got != "mine\n" {
+		t.Fatalf("the new file reads %q", got)
+	}
+}
+
 // TestDiscardKeepsFolder: a folder that took a tracked file's place, a
 // repository among them, is not deleted to bring the file back, neither alone
 // nor with every other change.
