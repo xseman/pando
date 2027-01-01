@@ -543,6 +543,7 @@ The daemon follows the pando of each machine in `hosts` (`remote.go`).
   among them.
 - **`host.find`** lists Tailscale's machines and those of `~/.ssh/config` (no
   `Include`), and asks each for its system and pando version within `findWait`.
+  With `names` it asks none: the phone finds out itself which of them let it in.
 - **`host.load`** measures this machine's processor, memory and the disk its
   home is on (`measureLoad`, gopsutil), or asks a host's daemon to. It answers
   after `loadSample`, the time between two readings of the processor's counters.

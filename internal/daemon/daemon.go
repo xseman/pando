@@ -865,7 +865,7 @@ func (d *Daemon) dispatch(method string, raw json.RawMessage, next <-chan struct
 	case "host.list":
 		return d.hostList(), nil
 	case "host.find":
-		return d.hostFind(), nil
+		return with(raw, func(p proto.HostFindParams) (any, error) { return d.hostFind(p), nil })
 	case "host.add":
 		return with(raw, func(p proto.HostAddParams) (any, error) { return nil, d.hostAdd(p) })
 	case "host.load":

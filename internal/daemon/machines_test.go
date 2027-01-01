@@ -497,7 +497,8 @@ func (l pathLink) shell(host, script string, args ...string) *exec.Cmd {
 
 // TestHostFind: a machine both know is one row, with ssh's address and
 // Tailscale's word on whether it is up; hosts' own are left out. Each one
-// up says which pando it has, one that does not answer at once nothing.
+// up says which pando it has, one that does not answer at once nothing, and
+// none is asked when names are enough.
 func TestHostFind(t *testing.T) {
 	home, bin := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -564,6 +565,18 @@ echo '{"Peer":{"a":{"DNSName":"build.ts.net.","OS":"linux","Online":false},"b":{
 
 	if !slices.Equal(got, want) {
 		t.Fatalf("host.find:\n got %+v\nwant %+v", got, want)
+	}
+
+	for i := range want {
+		want[i].System, want[i].Version = "", ""
+	}
+
+	got = nil // or what this answer leaves out would stay as it was
+
+	call(t, "host.find", proto.HostFindParams{Names: true}, &got)
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("host.find names:\n got %+v\nwant %+v", got, want)
 	}
 }
 
