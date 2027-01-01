@@ -1,5 +1,76 @@
 # Changelog
 
+## [0.24.0](https://github.com/xseman/pando/compare/v0.23.0...v0.24.0) (2027-01-01)
+
+
+### Features
+
+* **host:** name the command a moved session brings along ([aa7b406](https://github.com/xseman/pando/commit/aa7b4067fea6d263c698a4adadc4c77c896c874e)), closes [#54](https://github.com/xseman/pando/issues/54)
+* **ui:** open a clicked image in a box over the whole screen ([8034cab](https://github.com/xseman/pando/commit/8034cabbb8bfe09f93676a62f96629bc73281f9b))
+* **ui:** zoom an image in its box ([dbddb28](https://github.com/xseman/pando/commit/dbddb281b9add9a52bed8ddb45bca3932b5302a6))
+
+
+### Bug Fixes
+
+* **daemon:** answer while a long conversation is read ([4ff832f](https://github.com/xseman/pando/commit/4ff832fb457e210601675cefd1fb080abe144d53)), closes [#62](https://github.com/xseman/pando/issues/62)
+* **daemon:** bring back an agent named by its path on Windows ([6095e45](https://github.com/xseman/pando/commit/6095e4579162820393ee5c9abeb6d156d5bb55b5)), closes [#44](https://github.com/xseman/pando/issues/44)
+* **daemon:** cap the size a script can give a session ([b550b41](https://github.com/xseman/pando/commit/b550b4134b9beafff52e5b0175f0228f84625b81)), closes [#52](https://github.com/xseman/pando/issues/52)
+* **daemon:** keep a config.toml that is a link into dotfiles ([196529b](https://github.com/xseman/pando/commit/196529b7161e9f2e78236798f89de731349666f2))
+* **daemon:** keep a preset's arguments whole over a restart ([6d46234](https://github.com/xseman/pando/commit/6d462346f412bfd5624365480133d6e5185e740f)), closes [#44](https://github.com/xseman/pando/issues/44)
+* **daemon:** keep drafts and state.json from other users ([a1a21ee](https://github.com/xseman/pando/commit/a1a21eeb2f5216882063c02fb358756e87b7e105)), closes [#46](https://github.com/xseman/pando/issues/46)
+* **daemon:** tell a client of a deleted image once ([a01a848](https://github.com/xseman/pando/commit/a01a848ef9e3a720bda58dc32a178e51ab67f80f)), closes [#56](https://github.com/xseman/pando/issues/56)
+* **daemon:** trust no runtime directory another user made ([3184366](https://github.com/xseman/pando/commit/31843664f2e030f2b826509dd7c683b0611ba0ad)), closes [#45](https://github.com/xseman/pando/issues/45)
+* **daemon:** write one draft at a time ([862c96b](https://github.com/xseman/pando/commit/862c96b5bcf7430f72219c8e8064415e7f40adad)), closes [#59](https://github.com/xseman/pando/issues/59)
+* **deps:** build with go 1.26.12 and x/text 0.41.0 ([cc642b7](https://github.com/xseman/pando/commit/cc642b7ab6356a8a25ef23809eb530c7f2aa0ce6)), closes [#43](https://github.com/xseman/pando/issues/43)
+* **git:** discard any number of new files ([677eb3f](https://github.com/xseman/pando/commit/677eb3fb8c123779201e264799de2fb2870c5588)), closes [#60](https://github.com/xseman/pando/issues/60)
+* **git:** keep a new file's text when its change is discarded ([8fecfee](https://github.com/xseman/pando/commit/8fecfee6cfb078d69cdd9dc18bf608878b1b9d12)), closes [#60](https://github.com/xseman/pando/issues/60)
+* **host:** keep a move from a host to its own place ([f1c4aa9](https://github.com/xseman/pando/commit/f1c4aa9a874ca336862ce19069fa5916c7df8d54)), closes [#53](https://github.com/xseman/pando/issues/53)
+* **host:** refuse an option as a branch and name the new folder ([f8e714b](https://github.com/xseman/pando/commit/f8e714b46402e3b35cded44661f987adcd9a1bb9)), closes [#53](https://github.com/xseman/pando/issues/53)
+* **lsp:** keep a rename off lines that moved ([22b5a81](https://github.com/xseman/pando/commit/22b5a818962832df40493153a2556aed6b6237d2)), closes [#51](https://github.com/xseman/pando/issues/51)
+* **lsp:** keep a server's edits in the workspace ([4913cd4](https://github.com/xseman/pando/commit/4913cd4ed4456607234b9d13b1ca7f97b91d62ae)), closes [#51](https://github.com/xseman/pando/issues/51)
+* **lsp:** look for a file in the way before the first edit ([56ae5e6](https://github.com/xseman/pando/commit/56ae5e604031c02fe9382875427711258e816f92)), closes [#51](https://github.com/xseman/pando/issues/51)
+* **lsp:** rename everywhere or nowhere ([cede44c](https://github.com/xseman/pando/commit/cede44c331940b1040a226096ce3727ec6287067)), closes [#51](https://github.com/xseman/pando/issues/51)
+* **lsp:** survive a broken Content-Length ([23d7ed7](https://github.com/xseman/pando/commit/23d7ed701ca4cb6b26c4254d48e89be7becdaaa0)), closes [#51](https://github.com/xseman/pando/issues/51)
+* read option-like tags as tags, leave huge images undecoded ([8a19623](https://github.com/xseman/pando/commit/8a19623f35dbd31f94dc71674c2faaa7433fc31b)), closes [#61](https://github.com/xseman/pando/issues/61)
+* **ui:** end a search that meets a very long line ([f586fda](https://github.com/xseman/pando/commit/f586fda39bdbb8b1f88676f304b32e0dfabe956d)), closes [#55](https://github.com/xseman/pando/issues/55)
+* **ui:** keep a flag in sight while its session works ([5779a84](https://github.com/xseman/pando/commit/5779a84d3054f8451aad25530568661d75a381a6))
+* **ui:** keep control characters in names and files from the terminal ([f96c295](https://github.com/xseman/pando/commit/f96c295181584839b830ad6fb36c37dbb8e1e3bf)), closes [#48](https://github.com/xseman/pando/issues/48)
+* **ui:** keep escapes out of tips, problems and a dragged tab ([adca39e](https://github.com/xseman/pando/commit/adca39e495e6bf4934bb472a99f5cc8e7b2b3ef8)), closes [#48](https://github.com/xseman/pando/issues/48)
+* **ui:** keep the cursor inside a draft shorter than its file ([55a170d](https://github.com/xseman/pando/commit/55a170d867a14f3e7a79e2d5013d03d1731df097))
+* **ui:** keep the untitled text of two TUIs apart ([0d4b146](https://github.com/xseman/pando/commit/0d4b1462a1bfdcf849346ea5199af3c2fce0a64f)), closes [#59](https://github.com/xseman/pando/issues/59)
+* **ui:** keep unsaved text the daemon did not take ([7c0f2ae](https://github.com/xseman/pando/commit/7c0f2ae54c962b98f867a9d010b30afedf6c801e)), closes [#59](https://github.com/xseman/pando/issues/59)
+* **ui:** leave a file cut at 1 MiB without change marks ([2685d41](https://github.com/xseman/pando/commit/2685d41afa5bf739c6854dff4a1ff112e6adf618)), closes [#57](https://github.com/xseman/pando/issues/57)
+* **ui:** run nothing from node_modules that came with a clone ([f366218](https://github.com/xseman/pando/commit/f3662188a39c3a2d91f9c3f9c719b7320efb78eb)), closes [#50](https://github.com/xseman/pando/issues/50)
+* **ui:** show a file's escapes and open no local file for a host ([8b95c4a](https://github.com/xseman/pando/commit/8b95c4a759686e0e8bb36d2a564e0222e095cb99)), closes [#48](https://github.com/xseman/pando/issues/48)
+* **ui:** show a reference in a large file without a freeze ([be62879](https://github.com/xseman/pando/commit/be62879ebcaa458b2ac5da91c8a7cdfbdc70bd02)), closes [#55](https://github.com/xseman/pando/issues/55)
+
+
+### Performance Improvements
+
+* **ui:** keep the text of all changes once ([0cda3c3](https://github.com/xseman/pando/commit/0cda3c306a2bc3303ea7fd07b1ff8ce4dc1aede7)), closes [#55](https://github.com/xseman/pando/issues/55)
+* **ui:** pause before find searches running output again ([c0ee594](https://github.com/xseman/pando/commit/c0ee594cbbf10e2be85e05e5ae1f3d3df7f81720)), closes [#62](https://github.com/xseman/pando/issues/62)
+
+
+### Documentation
+
+* say that the socket acts as the user ([6cb17dc](https://github.com/xseman/pando/commit/6cb17dcfdcce0d08ae713a4e5da6ad00882e40c9)), closes [#49](https://github.com/xseman/pando/issues/49)
+* **skill:** say that the socket acts as the user ([a1751f5](https://github.com/xseman/pando/commit/a1751f59670468d909e397d0128f213a5184623f)), closes [#49](https://github.com/xseman/pando/issues/49)
+
+
+### Maintenance
+
+* check for known vulnerabilities ([69d321a](https://github.com/xseman/pando/commit/69d321ab1ac0a1494a2950716494fc3a21730f96)), closes [#43](https://github.com/xseman/pando/issues/43)
+* pin the actions to commits ([dd78751](https://github.com/xseman/pando/commit/dd78751bff9bd11cc9f798c98346b25eca98509a)), closes [#47](https://github.com/xseman/pando/issues/47)
+
+
+### Testing
+
+* **daemon:** close a host's link with the connection it is taking ([16c3c89](https://github.com/xseman/pando/commit/16c3c8956afa470e40b9bb6a0de0e2b10ef63a5c))
+* **daemon:** let go of a test's hosts before the next one starts ([a2249f1](https://github.com/xseman/pando/commit/a2249f13109229306f2b4564fce135a25bca7850))
+* **daemon:** let the heap shrink under the scrollback test ([2a9e27d](https://github.com/xseman/pando/commit/2a9e27d4dae6487f6cde1bab6884b6cf34de64c2))
+* **daemon:** wait for a started process to run its program ([7b3cdb2](https://github.com/xseman/pando/commit/7b3cdb2c350fc35fb773076779360fdab603ac45))
+* **proto:** count a call before its answer ([76a54a9](https://github.com/xseman/pando/commit/76a54a99afe2b0025e5b488cc47450e73927115b))
+
 ## [0.23.0](https://github.com/xseman/pando/compare/v0.22.0...v0.23.0) (2026-12-31)
 
 
