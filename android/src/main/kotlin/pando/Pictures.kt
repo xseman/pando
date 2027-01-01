@@ -14,17 +14,22 @@ import java.util.zip.InflaterInputStream
 import kotlin.math.sqrt
 
 /** The most pixels one is decoded to: Android draws no more than 100 MB of them. */
-const val PIXELS = 4096 * 4096
+private const val PIXELS = 4096 * 4096
+
+/** The longest side that every phone draws at once. */
+private const val SIDE = 8192
 
 /** An image a session shows, to fill so many [cells] of its screen: the [data] and the [keys] of the command its program drew it by. */
 @Immutable
 class Picture(val cells: IntSize, private val keys: Map<String, String>, val data: ByteArray) {
 	fun sized(cells: IntSize) = Picture(cells, keys, data)
 
-	/** The image itself, in no more than so many pixels when it is a PNG, null when it is broken. */
-	fun bitmap(most: Int): Bitmap? = try {
-		if (keys["f"] == "100") png(most) else raw()
+	/** The image itself, in no more than so many pixels when it is a PNG, null when it is broken or too large for the phone. */
+	fun bitmap(most: Int = PIXELS): Bitmap? = try {
+		if (keys["f"] == "100") png(minOf(most, PIXELS)) else raw()
 	} catch (_: IOException) {
+		null
+	} catch (_: OutOfMemoryError) {
 		null
 	}
 
@@ -33,6 +38,10 @@ class Picture(val cells: IntSize, private val keys: Map<String, String>, val dat
 		val scale = minOf(1f, sqrt(most / (width.toFloat() * height)))
 
 		decoder.setTargetSize(maxOf(1, (width * scale).toInt()), maxOf(1, (height * scale).toInt()))
+
+		if (maxOf(width, height) * scale > SIDE) {
+			decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE // that is drawn in parts
+		}
 	}
 
 	private fun raw(): Bitmap? {
@@ -77,7 +86,7 @@ fun Map<Int, Picture>.after(commands: String): Map<Int, Picture> {
 		}
 
 		val id = keys.getValue("i").toInt()
-		val cells = IntSize(keys["c"]?.toInt() ?: 0, keys["r"]?.toInt() ?: 0)
+		val cells = IntSize(keys["c"]?.toIntOrNull() ?: 0, keys["r"]?.toIntOrNull() ?: 0) // the daemon passes any number on
 
 		when (command.first()) {
 			'T' -> pictures[id] = Picture(cells, keys, dataOf(chunks))
@@ -115,7 +124,7 @@ private val CELL = Regex("$CELL_START(\\p{M})(\\p{M})(\\p{M})")
 private val PIECE = Regex("${ESCAPE.pattern}|${CELL.pattern}")
 
 /** The low byte of the id, which is the color of the cell. */
-private val LOW = Regex("38;5;(\\d+)m")
+private val LOW = Regex("38;5;(\\d+)")
 
 /** The marks that stand for 0, 1, 2 and on (rowcolumn-diacritics.txt of kitty). */
 private val MARKS: Map<Int, Int> = (

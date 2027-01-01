@@ -102,7 +102,7 @@ private fun DrawScope.draw(strip: Strip, image: Drawn, cell: Size) {
 @Composable
 fun Viewer(picture: Picture, onClose: () -> Unit) {
 	val bitmap by produceState<ImageBitmap?>(null, picture) {
-		value = withContext(Dispatchers.Default) { picture.bitmap(PIXELS)?.asImageBitmap() } ?: value
+		value = withContext(Dispatchers.Default) { picture.bitmap()?.asImageBitmap() } ?: value
 	}
 
 	Dialog(

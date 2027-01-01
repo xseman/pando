@@ -34,8 +34,15 @@ class PicturesTest {
 	}
 
 	@Test
+	fun `goes on after a size that is no number here`() {
+		val pictures = emptyMap<Int, Picture>().after("\u001b_Ga=T,U=1,q=2,i=7,p=1,c=3000000000,r=2,f=100,m=0;\u001b\\" + image(id = 8, "two"))
+
+		assertEquals(listOf(IntSize(0, 2), IntSize(4, 2)), pictures.values.map { it.cells })
+	}
+
+	@Test
 	fun `finds the parts of images on a line, which becomes spaces there`() {
-		val line = "\u001b[1m日本\u001b[m \u001b[38;5;20m${cells(1, 2..4)}\u001b[38;5;21m${cells(0, 0..1)}\u001b[39m end"
+		val line = "\u001b[1m日本\u001b[m \u001b[38;5;20m${cells(1, 2..4)}\u001b[38;5;21;48;5;236m${cells(0, 0..1)}\u001b[m end"
 
 		assertEquals(
 			listOf(
@@ -44,7 +51,7 @@ class PicturesTest {
 			),
 			stripsOf(line),
 		)
-		assertEquals("\u001b[1m日本\u001b[m \u001b[38;5;20m   \u001b[38;5;21m  \u001b[39m end", withoutStrips(line))
+		assertEquals("\u001b[1m日本\u001b[m \u001b[38;5;20m   \u001b[38;5;21;48;5;236m  \u001b[m end", withoutStrips(line))
 	}
 
 	@Test
