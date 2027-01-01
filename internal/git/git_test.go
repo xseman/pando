@@ -1879,6 +1879,45 @@ func TestDeleteUntrackedReplaced(t *testing.T) {
 	must(t, "delete a file already gone", DeleteUntracked(root, []string{"gone.txt"}))
 }
 
+// TestOldOutputIsFreed: the patch and the entry that Current changes keeps of an
+// unchanged file do not keep all that git wrote with them, once per edit
+// elsewhere.
+func TestOldOutputIsFreed(t *testing.T) {
+	heap := func() uint64 {
+		runtime.GC()
+
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+
+		return ms.HeapAlloc
+	}
+
+	const edits = 32
+
+	rest := strings.Repeat("x", 1<<20)
+
+	for name, keep := range map[string]func() any{
+		"patch": func() any {
+			return splitPatches("diff --git a/a b/a\n@@ -1 +1 @@\n-1\n+2\ndiff --git a/b b/b\n@@ -0,0 +1 @@\n+" + rest + "\n")["a"]
+		},
+		"entry":   func() any { return parseStatus(" M a\x00!! " + rest + "\x00").Changes },
+		"renamed": func() any { return parseStatus("R  new\x00old\x00!! " + rest + "\x00").Staged },
+	} {
+		before := heap()
+
+		var kept [edits]any
+		for i := range kept {
+			kept[i] = keep()
+		}
+
+		if after := heap(); after > before+edits<<20/4 {
+			t.Errorf("%s: %d edits keep %.1f MiB", name, edits, float64(after-before)/(1<<20))
+		}
+
+		runtime.KeepAlive(kept)
+	}
+}
+
 // TestDiscardManyNewFiles: the names of a generated folder added with git add -N
 // are longer together than a command's arguments may be.
 func TestDiscardManyNewFiles(t *testing.T) {
