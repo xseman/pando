@@ -659,7 +659,9 @@ func TestProfileSessionInShell(t *testing.T) {
 	d.mu.Unlock()
 
 	var s proto.Session
-	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}}, &s)
+	// As wide as running asks for: on a resize the shell draws the typed line anew,
+	// and what the agent says goes on behind it and wraps.
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}, "cols": 100, "rows": 8}, &s)
 	call(t, "session.wait", proto.WaitParams{ID: s.ID, Timeout: 30000}, nil) // its prompt, before a line is typed at it
 
 	// running waits for the agent in front of the shell saying want, and

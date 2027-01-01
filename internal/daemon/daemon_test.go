@@ -2143,7 +2143,9 @@ func TestResumeKeepsConfigDir(t *testing.T) {
 	screen := func(id string) string { return screenOf(t, id, 100) }
 
 	var s proto.Session
-	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}}, &s)
+	// As wide as screen asks for: on a resize the shell draws the typed line anew,
+	// and what the agent says goes on behind it and wraps.
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}, "cols": 100, "rows": 8}, &s)
 	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "CLAUDE_CONFIG_DIR='" + custom + "' ./myagent\r"}, nil)
 	waitFor(t, "the agent to start", func() bool { return strings.Contains(screen(s.ID), "AGENT IN "+custom) })
 
