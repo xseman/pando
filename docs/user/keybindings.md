@@ -148,7 +148,6 @@ A view [in a tab](screen.md#panels), as Settings, closes with `q` `esc` `ctrl+w`
 | Usage    | `⏎` `space`                | new sessions start with the profile                                  |
 |          | `alt+↑` `alt+↓`            | move it, with `shift` its group                                      |
 |          | `r` `ctrl+r`               | ask for the limits again                                             |
-|          | `a`                        | switch automatically                                                 |
 | Machines | `←` `→`                    | the other machines                                                   |
 |          | `⏎`, `n`                   | go to the machine's projects or the project, new session there       |
 |          | `m` `.`, `u`               | its other commands, update pando                                     |

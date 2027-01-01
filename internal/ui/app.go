@@ -2058,7 +2058,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case quitMsg:
 		return m, m.onQuit()
 	case stateMsg:
-		still, active := m.ag.anchor(m), m.st.Active
+		still := m.ag.anchor(m)
 		was, barH := m.st, m.barH
 		m.st, m.profileOn = proto.State(msg), nil
 		// An older daemon leaves the panels out: they hold until this TUI ends.
@@ -2088,7 +2088,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			recolored = m.recolor()
 		}
 
-		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active), resized, recolored)
+		return m, tea.Batch(m.leaveModules(), m.syncTabs(), resized, recolored)
 
 	case updateMsg:
 		return m, m.onUpdate(proto.Update(msg))

@@ -86,7 +86,7 @@ type Settings struct {
 	// profile name to KEY=VALUE, such as CLAUDE_CONFIG_DIR=~/.claude-work.
 	Profiles map[string]map[string][]string `json:"profiles" toml:"profiles"`
 	Usage    bool                           `json:"usage" toml:"usage"`                         // the Usage module: ask each agent's service for its plan limits, with the sign-in its CLI keeps
-	Switch   string                         `json:"profile_switch" toml:"profile_switch"`       // the active profile over profile_switch_at: "off" | "notify" (offer one with room) | "auto" (new sessions start on it)
+	Switch   string                         `json:"profile_switch" toml:"profile_switch"`       // the active profile over profile_switch_at: "off" | "notify" (offer one with room)
 	SwitchAt int                            `json:"profile_switch_at" toml:"profile_switch_at"` // percent used of its fullest limit, 50 to 100
 	// Hosts are other machines whose daemons this one follows, by the name
 	// ssh knows them by: their sessions list as host:id, their worktrees as
@@ -430,7 +430,7 @@ type Usage struct {
 	Accounts []Account `json:"accounts"`
 	// Offer is per agent the profile worth switching to, as State.Active
 	// names one: the active one is over profile_switch_at and this one has
-	// the most room. Set while profile_switch is "notify".
+	// the most room. Unset while profile_switch is "off".
 	Offer map[string][]string `json:"offer,omitempty"`
 }
 

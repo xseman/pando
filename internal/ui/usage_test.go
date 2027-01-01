@@ -116,12 +116,6 @@ func TestUsagePage(t *testing.T) {
 		t.Fatalf("codex made active: %v", m.st.Active)
 	}
 
-	press(m, "a")
-
-	if m.st.Settings.Switch != "auto" || !strings.Contains(checkWidths(t, m), "switches automatically") {
-		t.Fatalf("profile_switch %q", m.st.Settings.Switch)
-	}
-
 	clickBody(m, bodyY(t, m, " 40% "))
 
 	if m.us.sel != accountKey(m.usage.Accounts[0]) {

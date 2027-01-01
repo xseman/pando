@@ -95,10 +95,9 @@ func (d *Daemon) usageNow() proto.Usage {
 	return proto.Usage{Accounts: slices.Clone(d.usage.Accounts), Offer: maps.Clone(d.usage.Offer)}
 }
 
-// refreshUsage asks every account's service again, moves the active profile
-// where profile_switch says to, and tells the subscribers. An answer younger
-// than usageReuse stands, however it was asked for; with usage off nobody is
-// asked.
+// refreshUsage asks every account's service again, offers the one with room
+// (advise) and tells the subscribers. An answer younger than usageReuse
+// stands, however it was asked for; with usage off nobody is asked.
 func (d *Daemon) refreshUsage() proto.Usage {
 	d.usageMu.Lock() // one at a time: a codex account starts a process
 	defer d.usageMu.Unlock()
@@ -132,21 +131,13 @@ func (d *Daemon) refreshUsage() proto.Usage {
 	d.mu.Lock()
 	ordered(accounts, d.state.Order, d.state.AgentOrder) // moved while they were asked
 	d.usage.Accounts, d.usageAt = accounts, now
-	moved := d.advise(true)
-
-	if moved {
-		_ = d.save() // best effort: the next change writes it again
-	}
+	d.advise()
 
 	b, _ := json.Marshal(d.usage) // strings, numbers and times
 	_ = writeFile(d.usagePath(), b)
 	d.mu.Unlock()
 
 	d.broadcast(proto.Event{Kind: "usage", Data: b})
-
-	if moved {
-		d.broadcast(proto.Event{Kind: "state"})
-	}
 
 	return d.usageNow()
 }
@@ -365,20 +356,16 @@ func measure(ctx context.Context, a proto.Account, prev []proto.Account, now tim
 }
 
 // advise sets usage.Offer: per agent whose active account is at or over
-// profile_switch_at, the account with the most room. With profile_switch
-// "auto" and move it makes that one active instead, and reports whether any
-// did. Only the active account crossing the threshold starts anything, so
-// auto never flaps back to an account that just reset. d.mu is held.
-func (d *Daemon) advise(move bool) bool {
+// profile_switch_at, the account with the most room. Only the user takes it:
+// no session starts on another account unasked. d.mu is held.
+func (d *Daemon) advise() {
 	s := d.state.Settings
 	at := float64(min(max(s.SwitchAt, 50), 100))
 	d.usage.Offer = nil
 
-	if !s.Usage || s.Switch != "notify" && s.Switch != "auto" { // off: what was measured once says nothing now
-		return false
+	if !s.Usage || s.Switch == "off" { // off: what was measured once says nothing now
+		return
 	}
-
-	moved := false
 
 	for agent := range usageSources {
 		active := d.state.Active[agent]
@@ -387,26 +374,16 @@ func (d *Daemon) advise(move bool) bool {
 		}
 
 		to, ok := roomiest(d.usage.Accounts, agent, active, at)
-
-		switch {
-		case !ok:
-		case s.Switch == "notify":
-			if d.usage.Offer == nil {
-				d.usage.Offer = map[string][]string{}
-			}
-
-			d.usage.Offer[agent] = list(to.Env)
-
-		case move:
-			if d.state.Active == nil {
-				d.state.Active = map[string][]string{}
-			}
-
-			d.state.Active[agent], moved = to.Env, true
+		if !ok {
+			continue
 		}
-	}
 
-	return moved
+		if d.usage.Offer == nil {
+			d.usage.Offer = map[string][]string{}
+		}
+
+		d.usage.Offer[agent] = list(to.Env)
+	}
 }
 
 // roomiest is agent's account worth moving new sessions to: the active one
@@ -493,7 +470,7 @@ func (d *Daemon) setActive(patch map[string][]string) {
 		}
 	}
 
-	d.advise(false)
+	d.advise()
 }
 
 // window names a limit's span as the views show it: 300 minutes is "5h",
