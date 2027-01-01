@@ -23,16 +23,17 @@ import (
 )
 
 // usageEvery is how often the daemon asks each agent's service for its
-// limits. Anthropic's endpoint answers 429 readily, so no sooner.
+// limits. Some answer 429 readily, and claude and codex are a process each
+// time, so no sooner.
 const usageEvery = 15 * time.Minute
 
 // usageReuse is how long an answer stands in for the next one asked for: a
 // tab opened and shut again is not a request each time.
 const usageReuse = 15 * time.Second
 
-// usageTimeout bounds one account's question: a request, or a codex
-// app-server started and answered.
-const usageTimeout = 10 * time.Second
+// usageTimeout bounds one account's question: a request, or claude or a codex
+// app-server started and answered, seconds on a busy machine.
+const usageTimeout = 20 * time.Second
 
 // nearLimit is how far under profile_switch_at an account stops being a good
 // one to move to: it would be over soon itself.
@@ -58,10 +59,9 @@ var usageSources = map[string]func(ctx context.Context, env []string) (plan stri
 	"grok":    grokUsage,
 }
 
-// The endpoints each agent's own CLI reads its limits from; tests point them
-// at a server of theirs.
+// The endpoints the other agents' own CLIs read their limits from; tests point
+// them at a server of theirs.
 var (
-	claudeUsageURL  = "https://api.anthropic.com/api/oauth/usage"
 	agyUsageURL     = "https://daily-cloudcode-pa.googleapis.com/v1internal"
 	copilotUsageURL = "https://api.github.com/copilot_internal/user"
 	grokUsageURL    = "https://cli-chat-proxy.grok.com/v1/billing"
@@ -99,7 +99,7 @@ func (d *Daemon) usageNow() proto.Usage {
 // (advise) and tells the subscribers. An answer younger than usageReuse
 // stands, however it was asked for; with usage off nobody is asked.
 func (d *Daemon) refreshUsage() proto.Usage {
-	d.usageMu.Lock() // one at a time: a codex account starts a process
+	d.usageMu.Lock() // one at a time: a claude or codex account starts a process
 	defer d.usageMu.Unlock()
 
 	d.mu.Lock()
@@ -491,53 +491,30 @@ func window(minutes int) string {
 // percent is v as a share used, 0 to 100; false for what is no number.
 func percent(v float64) (float64, bool) { return min(v, 100), v >= 0 }
 
-// claudeUsage asks Anthropic's OAuth usage endpoint with the access token
-// Claude Code keeps in the config directory env picks. The token is only
-// read: Claude Code alone renews it.
-//
-// shortcut: reads .credentials.json only; macOS keeps the token in the
-// Keychain, so an account there reads signed out. Read it with `security`
-// when someone on macOS asks.
+// claudeUsage asks Claude Code itself with /usage, started in the config
+// directory env picks so it answers for that sign-in and renews its token
+// there. Anthropic's terms keep that token to its own programs, so pando never
+// reads it. Safe mode leaves the user's hooks and MCP servers out.
 func claudeUsage(ctx context.Context, env []string) (string, []proto.Limit, error) {
 	dir := claudeDirIn(env)
-
-	var creds struct {
-		Login struct {
-			Token   string `json:"accessToken"`
-			Expires int64  `json:"expiresAt"` // epoch milliseconds
-			Renews  int64  `json:"refreshTokenExpiresAt"`
-			Plan    string `json:"subscriptionType"`
-			Tier    string `json:"rateLimitTier"`
-		} `json:"claudeAiOauth"`
+	if _, err := os.Stat(dir); err != nil { // never run: asked, claude would only make the directory
+		return "", nil, errSignedOut
 	}
 
-	b, _ := os.ReadFile(filepath.Join(dir, ".credentials.json")) // none reads as signed out
-	_ = json.Unmarshal(b, &creds)
-	login := creds.Login
-	plan := claudePlan(login.Plan, cmp.Or(claudeTier(dir, env), login.Tier))
+	plan := claudePlan(dir, env)
 
-	now := time.Now().UnixMilli()
+	cmd := exec.CommandContext(ctx, "claude", "--safe-mode", "--no-session-persistence", "-p", "/usage")
+	cmd.Dir = dir
+	cmd.WaitDelay = time.Second // a child of it may hold the pipe
 
-	switch {
-	case login.Token == "", login.Renews > 0 && login.Renews <= now: // nothing left to renew it with
-		return plan, nil, errSignedOut
-	case login.Expires > 0 && login.Expires <= now:
-		return plan, nil, errPaused
-	}
+	cmd.Env = append(os.Environ(), env...)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, claudeUsageURL, http.NoBody)
+	out, err := cmd.Output()
 	if err != nil {
-		return plan, nil, err
+		return plan, nil, errors.New("unavailable: " + err.Error())
 	}
 
-	req.Header.Set("anthropic-beta", "oauth-2025-04-20")
-
-	var body json.RawMessage
-	if err := askJSON(req, login.Token, &body); err != nil {
-		return plan, nil, err
-	}
-
-	limits, err := parseClaudeUsage(body)
+	limits, err := parseClaudeUsage(out, time.Now())
 
 	return plan, limits, err
 }
@@ -587,84 +564,50 @@ func envIn(env []string, key string) string {
 	return value
 }
 
-// parseClaudeUsage reads the endpoint's answer: the five-hour and seven-day
-// buckets every model draws from, then each model's own allowance, which only
-// the limits array names.
-func parseClaudeUsage(b []byte) ([]proto.Limit, error) {
-	type bucket struct {
-		Used   *float64  `json:"utilization"` // a percentage: 0.6 is 0.6%
-		Resets time.Time `json:"resets_at"`
-	}
+// claudeWindow is a limit as claude prints it: "Current session: 8% used ·
+// resets Jan 2, 3am (Europe/Bratislava)", "Current week (all models): …",
+// "Current week (Fable): …".
+var claudeWindow = regexp.MustCompile(`(?m)^Current (session|week)(?: \(([^)\n]+)\))?: (\d+(?:\.\d+)?)% used.*$`)
 
-	var v struct {
-		Session *bucket `json:"five_hour"`
-		Week    *bucket `json:"seven_day"`
-		Limits  []struct {
-			Kind   string    `json:"kind"` // "weekly_scoped", "session"
-			Used   *float64  `json:"percent"`
-			Resets time.Time `json:"resets_at"`
-			Scope  *struct {
-				Model *struct {
-					Name string `json:"display_name"`
-					ID   string `json:"id"`
-				} `json:"model"`
-			} `json:"scope"`
-		} `json:"limits"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return nil, errors.New("unavailable: " + err.Error())
-	}
+// parseClaudeUsage reads what claude printed for /usage at now: the five-hour
+// and seven-day windows every model draws from, then each model's own.
+func parseClaudeUsage(out []byte, now time.Time) ([]proto.Limit, error) {
+	var limits []proto.Limit
 
-	var out []proto.Limit
-
-	add := func(window, model string, used *float64, resets time.Time) {
-		if used == nil {
-			return
+	for _, m := range claudeWindow.FindAllStringSubmatch(string(out), -1) {
+		l := proto.Limit{Window: "5h"}
+		if m[1] == "week" {
+			l.Window = "7d"
 		}
 
-		if p, ok := percent(*used); ok {
-			out = append(out, proto.Limit{Window: window, Model: model, Percent: p, Resets: resets})
-		}
-	}
-
-	if v.Session != nil {
-		add("5h", "", v.Session.Used, v.Session.Resets)
-	}
-
-	if v.Week != nil {
-		add("7d", "", v.Week.Used, v.Week.Resets)
-	}
-
-	for _, l := range v.Limits {
-		if l.Scope == nil || l.Scope.Model == nil {
-			continue
+		if m[2] != "all models" {
+			l.Model = strings.TrimSpace(m[2])
 		}
 
-		model := strings.TrimSpace(cmp.Or(l.Scope.Model.Name, l.Scope.Model.ID))
-		if model == "" {
-			continue
-		}
+		used, _ := strconv.ParseFloat(m[3], 64) // digits always parse
+		l.Percent, _ = percent(used)
+		l.Resets = claudeResets(m[0], now.Add(-time.Hour)) // claude may repeat numbers up to an hour old: a reset just past is not next year's
 
-		window := "5h"
-		if strings.Contains(l.Kind, "week") {
-			window = "7d"
-		}
-
-		add(window, model, l.Used, l.Resets)
+		limits = append(limits, l)
 	}
 
-	if len(out) == 0 {
-		return nil, errors.New("unavailable: Anthropic named no limits")
+	switch {
+	case len(limits) > 0:
+		return limits, nil
+	case !bytes.Contains(out, []byte("using your subscription")): // it prints an API session's cost instead
+		return nil, errSignedOut
 	}
 
-	return out, nil
+	return nil, errors.New("unavailable: claude named no limits")
 }
 
-// claudeTier is the rate-limit tier Claude Code's own profile states for the
-// config directory dir. The credentials keep the tier their token was minted
-// with, which an upgrade does not restamp; the profile follows the account.
-// A seat with no tier of its own is limited by its organization's.
-func claudeTier(dir string, env []string) string {
+var maxTier = regexp.MustCompile(`max_(\d+x)`)
+
+// claudePlan names the plan Claude Code's own profile states for the config
+// directory dir: the subscription first, the rate-limit tier's multiplier
+// after it, so a Team seat on a Max ceiling reads "Team 5x", not Max. A seat
+// with no tier of its own is limited by its organization's.
+func claudePlan(dir string, env []string) string {
 	path := filepath.Join(dir, ".claude.json")
 	named := os.Getenv("CLAUDE_CONFIG_DIR") != "" || slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") })
 
@@ -674,30 +617,18 @@ func claudeTier(dir string, env []string) string {
 
 	var v struct {
 		Account struct {
+			Type string `json:"organizationType"` // "claude_team"
 			User string `json:"userRateLimitTier"`
 			Org  string `json:"organizationRateLimitTier"`
 		} `json:"oauthAccount"`
 	}
 
-	b, _ := os.ReadFile(path) // none: the credentials' tier stands
+	b, _ := os.ReadFile(path) // none: no plan to name
 	_ = json.Unmarshal(b, &v)
 
-	tier := cmp.Or(v.Account.User, v.Account.Org)
-	if !maxTier.MatchString(tier) { // only one naming a multiplier says more than the credentials do
-		return ""
-	}
+	plan := title(strings.TrimPrefix(v.Account.Type, "claude_"))
 
-	return tier
-}
-
-var maxTier = regexp.MustCompile(`max_(\d+x)`)
-
-// claudePlan names the plan: the subscription first, the tier's multiplier
-// after it, so a Team seat on a Max ceiling reads "Team 5x", not Max.
-func claudePlan(subscription, tier string) string {
-	plan := title(subscription)
-
-	m := maxTier.FindStringSubmatch(tier)
+	m := maxTier.FindStringSubmatch(cmp.Or(v.Account.User, v.Account.Org))
 	if m == nil {
 		return plan
 	}

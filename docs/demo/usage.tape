@@ -5,7 +5,7 @@
 # says how much room each one has left.
 # The limits are made up (usage/usage.sh): no account of the recording
 # machine's is asked, and nothing reaches the network.
-# Record with: make demo   (needs vhs v2, ffmpeg, python3 and openssl)
+# Record with: make demo   (needs vhs v2 and ffmpeg)
 Output docs/demo/usage.gif
 
 Require pando

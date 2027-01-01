@@ -277,8 +277,8 @@ func (c *config) encode() []byte {
 		"looked at it or saw it change - for this many minutes: its process, and a claude's background\n"+
 		"job, stop to free their memory; opening it brings the agent back. 0: never.", "sleep_after", s.Sleep)
 	kv("Ask each agent's service for its plan limits, shown in Usage and in the status\n"+
-		"bar: claude's with the sign-in each profile's Claude Code keeps, codex's through its own\n"+
-		"app-server. Nothing is asked while it is off.", "usage", s.Usage)
+		"bar: claude's and codex's through their own CLI, the others' with the sign-in the agent\n"+
+		"keeps. Nothing is asked while it is off.", "usage", s.Usage)
 	kv("The profile new sessions of an agent start with has used profile_switch_at percent of a\n"+
 		"limit (50 to 100): \"notify\" offers the profile with the most room, \"off\" does not. pando\n"+
 		"never switches on its own.", "profile_switch", s.Switch)
