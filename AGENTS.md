@@ -40,6 +40,7 @@ machine's load). No cgo, no libgit2: git is shelled out.
 | `internal/font`   | Nerd Font detection, pando's own icons font               |
 | `internal/ui`     | Bubble Tea model (`app.go`), views, preview/editor, theme |
 | `skills/pando`    | `SKILL.md`, the agent guide `pando skill` prints          |
+| `android`         | the Android app, Kotlin and Compose: `make android`       |
 
 ## Docs (read on demand)
 
@@ -56,6 +57,7 @@ machine's load). No cgo, no libgit2: git is shelled out.
 | GIFs, tapes                                                         | `docs/operations/00_demo-recordings.md` |
 | releases, install script, self-update                               | `docs/operations/01_release.md`         |
 | driving pando from an agent, session lifecycle over the CLI         | `skills/pando/SKILL.md`                 |
+| the Android app, how it reaches the daemon                          | `docs/user/android.md`                  |
 | every setting, config tables, colors                                | `docs/user/settings.md`                 |
 | every key, per view and in a file                                   | `docs/user/keybindings.md`              |
 | what a user sees and does, a page per feature                       | `docs/user/README.md`                   |
@@ -83,6 +85,8 @@ machine's load). No cgo, no libgit2: git is shelled out.
   it. Keep it behavioural (states, waits, safety), not a flag dump.
 - Config changes go through the daemon, so `config.toml` keeps its comments and
   every attached TUI gets the `state` event.
+- The Android app reads the wire JSON by field name, from daemons older and newer
+  than itself: a field it uses (`grep -rn '"field"' android/src`) keeps its name.
 
 **Harnesses**
 

@@ -21,7 +21,7 @@ what it needs, and what each page covers.
 ### Accounts and machines
 
 - [Agent profiles](user/profiles.md) · [Usage and limits](user/usage.md) ·
-  [Other machines](user/machines.md)
+  [Other machines](user/machines.md) · [Android](user/android.md)
 
 ### Reference
 

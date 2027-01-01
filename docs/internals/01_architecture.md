@@ -64,7 +64,7 @@ up after the first answer, and each call has its own connection again.
 
 With `zlib` in its first request all that comes back on a connection, events too,
 is one zlib stream. Most of a screen was on the one before, so it shrinks about
-fifty times.
+fifty times. The [Android app](../user/android.md) asks for it.
 
 ```text
 → {"method":"session.new","params":{"workspace":"/repo","agent":"claude"}}
