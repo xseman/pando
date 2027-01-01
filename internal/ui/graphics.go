@@ -47,6 +47,11 @@ const (
 	// maxImageBytes caps an image file the editor draws: past it the
 	// terminal takes seconds to read the commands.
 	maxImageBytes = 32 << 20
+	// maxStillPixels caps the pixels of a still image the editor decodes, 134
+	// million: a GIF of a few MB can hold ones that take gigabytes. fitsMemory
+	// is no cap for it: at 8 million it would refuse a photo from a phone,
+	// which has 12 to 108.
+	maxStillPixels = 1 << 27
 	// placeholderCells is the rows and columns a placeholder can name:
 	// kitty's table of diacritics has that many.
 	placeholderCells = 297
@@ -505,6 +510,10 @@ func stillImage(data []byte) (image.Point, []byte, error) {
 
 	if format == "png" {
 		return image.Pt(config.Width, config.Height), data, nil
+	}
+
+	if config.Width*config.Height > maxStillPixels {
+		return image.Point{}, nil, fmt.Errorf("%d by %d pixels are too many to decode", config.Width, config.Height)
 	}
 
 	if format == "gif" && fitsMemory(config) {

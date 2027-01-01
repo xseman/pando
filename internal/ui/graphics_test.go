@@ -3,8 +3,10 @@ package ui
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"image"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"math/rand/v2"
@@ -303,5 +305,30 @@ func TestHostImage(t *testing.T) {
 
 	if card := strings.Join(binaryCard("box:/w/clip.mp4", []byte{0}, 1), "\n"); !strings.Contains(card, "Videos on another machine (box) are not played") {
 		t.Fatalf("the card of a host's video:\n%s", card)
+	}
+}
+
+// TestHugeImage: a small file that claims a picture of gigabytes is not
+// decoded, a photo as large as a phone takes is.
+func TestHugeImage(t *testing.T) {
+	var bomb, photo bytes.Buffer
+	if err := gif.Encode(&bomb, image.NewPaletted(image.Rect(0, 0, 8, 8), gifColors), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := jpeg.Encode(&photo, image.NewGray(image.Rect(0, 0, 4000, 3000)), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	canvas := bomb.Bytes()[len("GIF89a"):]
+	binary.LittleEndian.PutUint16(canvas, 60000)
+	binary.LittleEndian.PutUint16(canvas[2:], 60000)
+
+	if size, _, err := stillImage(bomb.Bytes()); err == nil {
+		t.Errorf("a GIF of 60000 by 60000 pixels was decoded, as %v", size)
+	}
+
+	if size, _, err := stillImage(photo.Bytes()); err != nil || size != image.Pt(4000, 3000) {
+		t.Errorf("a photo of 12 megapixels: %v, %v", size, err)
 	}
 }

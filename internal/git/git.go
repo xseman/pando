@@ -1008,15 +1008,19 @@ func Refs(root string) ([]Ref, error) {
 	return refs, nil
 }
 
+// endOfOptions goes before the name of a ref: a remote can publish a tag as
+// --abort, which git takes for its own option otherwise.
+const endOfOptions = "--end-of-options"
+
 // Checkout switches to a branch, a remote branch as a new tracking branch,
 // or anything else detached.
 func Checkout(root string, r Ref, detach bool) error {
-	args := []string{"switch", r.Name}
+	args := []string{"switch", endOfOptions, r.Name}
 	switch {
 	case detach || r.Kind == "tag":
-		args = []string{"switch", "--detach", r.Name}
+		args = []string{"switch", "--detach", endOfOptions, r.Name}
 	case r.Kind == "remote":
-		args = []string{"switch", "--track", r.Name}
+		args = []string{"switch", "--track", endOfOptions, r.Name}
 	}
 
 	return doHooks(root, args...)
@@ -1026,7 +1030,7 @@ func Checkout(root string, r Ref, detach bool) error {
 func CreateBranch(root, name, from string) error {
 	args := []string{"switch", "-c", name}
 	if from != "" {
-		args = append(args, from)
+		args = append(args, endOfOptions, from)
 	}
 
 	return doHooks(root, args...)
@@ -1065,7 +1069,7 @@ var conflictRe = regexp.MustCompile(`(?m)^CONFLICT `)
 
 // Merge merges ref into HEAD.
 func Merge(root, ref string) error {
-	out, err := runHooks(root, "merge", ref)
+	out, err := runHooks(root, "merge", endOfOptions, ref)
 	if err != nil && conflictRe.MatchString(out) { // the conflicts go to stdout, stderr has nothing
 		return errConflict
 	}

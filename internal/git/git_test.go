@@ -1136,6 +1136,35 @@ func TestRefs(t *testing.T) {
 	}
 }
 
+// TestRefLikeAnOption: a tag named as an option of git's, which a fetch brings
+// though git tag refuses the name, is that tag wherever a ref is picked.
+func TestRefLikeAnOption(t *testing.T) {
+	const tag = "--quit"
+
+	root := repo(t)
+
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "one")
+	mustGit(t, root, "switch", "-qc", "feat")
+	mustGit(t, root, "commit", "-q", "--allow-empty", "-m", "two")
+	mustGit(t, root, "update-ref", "refs/tags/"+tag, "feat")
+
+	for what, pick := range map[string]func() error{
+		"checkout":      func() error { return Checkout(root, Ref{Name: tag, Kind: "tag"}, false) },
+		"create branch": func() error { return CreateBranch(root, "new", tag) },
+		"merge":         func() error { return Merge(root, tag) },
+	} {
+		mustGit(t, root, "switch", "-q", "main")
+		must(t, what, pick())
+
+		if got := Messages(root); len(got) != 2 {
+			t.Errorf("%s: HEAD has %q, want the tag's two commits", what, got)
+		}
+
+		mustGit(t, root, "switch", "-q", "main")
+		mustGit(t, root, "reset", "-q", "--hard", "feat~1")
+	}
+}
+
 // TestPublish pushes a branch without an upstream and sets it, as VS Code's
 // Publish Branch.
 func TestPublish(t *testing.T) {

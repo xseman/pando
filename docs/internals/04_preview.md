@@ -43,9 +43,9 @@ editable, and not when truncated or shown as a rendering (`editable`).
   name, type, size and an Open with Default App button (`binaryCard`).
 - **Images:** a terminal with kitty images draws PNG, JPEG and GIF files up to
   32 MiB under the card (`showImage`), a host's from memory, read over ssh
-  (`imageData`). The placeholders' id has a third diacritic of 1, which keeps it
-  apart from a session's images. `placeImages` fits it anew after any change of
-  size.
+  (`imageData`). A JPEG or GIF past `maxStillPixels` keeps only its card. The
+  placeholders' id has a third diacritic of 1, which keeps it apart from a
+  session's images. `placeImages` fits it anew after any change of size.
 - **The box of an image** (`imagebox.go`): a click opens it, on an agent's image
   (`sessionimage.go`) ahead of an app that takes the mouse. It shows the image as
   its tab or its session has it by now (`followImage`) and has every key, click
