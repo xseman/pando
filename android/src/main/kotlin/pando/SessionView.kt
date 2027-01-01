@@ -16,11 +16,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.IOException
+import java.net.SocketTimeoutException
 import kotlin.math.abs
 
 /** The lines a program scrolls for one notch of the wheel. */
@@ -35,8 +38,11 @@ class SessionView(private val id: String, private val remote: Remote) {
 	var pictures by mutableStateOf<Map<Int, Picture>>(emptyMap())
 		private set
 
-	/** The change of them the phone is up to, null before it asked for any. */
-	private var changes: Long? = null
+	/** The change of them the phone is up to. */
+	private var changes = 0L
+
+	/** Whether there may be more of them than what it draws should wait for. */
+	private var behind by mutableStateOf(true)
 
 	/** The pixels of a cell, by which a program sizes its images. */
 	var cell = IntSize.Zero
@@ -70,20 +76,34 @@ class SessionView(private val id: String, private val remote: Remote) {
 
 	/** What it shows comes on a line of its own, where waiting for it holds up nothing. */
 	private val watching = Line(remote.daemon)
-	private val typing = Line(remote.daemon, silence = 60_000) // or one typed on while the session was left stays open
+	private val typing = Line(remote.daemon)
 
 	private val session get() = remote.sessions?.find { it.id == id }
 
 	/** Brings what the session draws until cancelled, and gives it back the size it had. */
-	suspend fun follow() {
+	suspend fun follow() = coroutineScope {
 		val sizing = Sizing()
-		val drawn = remote.drawn.filter { it == null || it == id && screen?.version == 0L }
-		val asked = snapshotFlow { listOf(back, fits, room, session?.state, session?.asleep) }
+		val drawn = remote.drawn.filter { it == null || it == id && (screen?.version ?: 0L) == 0L }
+		val asked = snapshotFlow { listOf(back, fits, room, session?.state, session?.asleep, behind) }
 
-		val stale = merge(drawn, asked).onEach {
+		val seen = flow {
+			while (true) {
+				delay(30_000)
+				emit(Unit) // or one that draws nothing counts as left: it falls asleep, and is told that nobody draws images
+			}
+		}
+
+		val stale = merge(drawn, asked, seen).onEach {
 			if (it == null) { // the machine is back, and hears nothing on the lines from before
-				watching.close()
-				typing.close()
+				hangUp()
+			}
+		}
+
+		launch {
+			snapshotFlow { behind && screen != null && remote.lost == null }.collectLatest { missing ->
+				if (missing) {
+					load()
+				}
 			}
 		}
 
@@ -93,13 +113,11 @@ class SessionView(private val id: String, private val remote: Remote) {
 					try {
 						var shown = bring(sizing)
 
-						if (changes == null) {
-							shown = bring(sizing) // with its images, for which the text would have waited
-						}
-
 						while (shown.version != 0L) {
 							shown = bring(sizing, fetch(after = shown.version))
 						}
+					} catch (_: SocketTimeoutException) {
+						behind = true // or it took too long for them
 					} catch (_: IOException) {
 						// Remote says why.
 					}
@@ -109,8 +127,7 @@ class SessionView(private val id: String, private val remote: Remote) {
 				} while (remote.daemon.keeps && session?.asleep == false && session?.state != State.EXITED)
 			}
 		} finally {
-			watching.close() // or what it draws next counts as seen
-			typing.close()
+			hangUp() // or what it draws next counts as seen
 
 			if (sizing.given.isNotEmpty()) {
 				val size = sized(sizing.own, screen)
@@ -124,6 +141,42 @@ class SessionView(private val id: String, private val remote: Remote) {
 				}
 			}
 		}
+	}
+
+	/** Closes the lines, that of what was typed once all of it got there. */
+	private fun hangUp() {
+		watching.close()
+		remote.ask { typing.close() }
+	}
+
+	/**
+	 * Brings the images there are by now, however long that takes: over a connection of its own, past which the text goes on.
+	 *
+	 * ponytail: all in one answer, up to 64 MB of them (kittyKeep in internal/daemon), which a phone with little memory may not stand.
+	 */
+	private suspend fun load() {
+		while (behind) {
+			try {
+				val answer = remote.daemon.call("session.screen", json("id" to id).askImages(), patience = FOREVER)
+
+				withContext(Dispatchers.Default) {
+					reading { take(answer.getJSONObject("result")) }
+				}
+
+				behind = false
+			} catch (_: IOException) {
+				delay(1_000) // Remote says why
+			}
+		}
+	}
+
+	/** Has the answer bring what became of the images since [changes], for [take]. */
+	private fun JSONObject.askImages(): JSONObject =
+		put("graphics", true).put("cell_width", cell.width).put("cell_height", cell.height).put("graphics_from", changes)
+
+	private fun take(result: JSONObject) {
+		pictures = pictures.after(result.optString("graphics"))
+		changes = result.optLong("graphics_next")
 	}
 
 	/** Shows the session as it is now, or as it came in [seen], in the size it is to have. */
@@ -174,19 +227,18 @@ class SessionView(private val id: String, private val remote: Remote) {
 			"after" to after,
 		)
 
-		if (screen != null) {
-			params.put("graphics", true).put("cell_width", cell.width).put("cell_height", cell.height).put("graphics_from", changes ?: 0)
+		if (!behind) {
+			params.askImages() // ponytail: one drawn from now on comes with the text, which waits for it
 		}
 
-		val answer = watching.call("session.screen", params, patience = if (after == 0L) PATIENCE else Int.MAX_VALUE.toLong())
+		val answer = watching.call("session.screen", params, patience = if (after == 0L) PATIENCE else FOREVER)
 
 		return withContext(Dispatchers.Default) {
 			reading {
 				val result = answer.getJSONObject("result")
 
 				if (params.has("graphics")) {
-					pictures = pictures.after(result.optString("graphics"))
-					changes = result.optLong("graphics_next")
+					take(result)
 				}
 
 				Screen(result, scroll, from)

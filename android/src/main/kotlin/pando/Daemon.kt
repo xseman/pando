@@ -36,6 +36,7 @@ private const val PORT = 7337
 /** How long an answer may take, in milliseconds, and how long when an agent has to come up for it (wakeWait in internal/daemon). */
 const val PATIENCE = 10_000L
 const val WAKING = 30_000L
+const val FOREVER = Int.MAX_VALUE.toLong()
 
 /** What the daemon would not do, in its words. */
 class Refused(message: String) : IOException(message)
@@ -58,20 +59,27 @@ class Daemon(private val host: String) {
 	var keeps = false
 		private set
 
-	/** Asks over a connection of its own. */
-	suspend fun call(method: String, params: JSONObject, patience: Long = PATIENCE): JSONObject = withContext(Dispatchers.IO) {
-		val answer = connect(silence = patience).use {
-			it.ask(method, params)
-			it.answer()
+	/** Asks over a connection of its own, which closes as soon as nobody waits for the answer. */
+	suspend fun call(method: String, params: JSONObject, patience: Long = PATIENCE): JSONObject = heard(
+		withContext(Dispatchers.IO) {
+			Kept(connect(silence = patience)).use { it.ask(method, params).await() }
+		},
+	)
+
+	/** The [answer] to a call, when it is no refusal. */
+	fun heard(answer: JSONObject): JSONObject {
+		keeps = answer.optBoolean("kept") // each tells: another daemon may run there by now
+
+		if (answer.has("error")) {
+			throw Refused(answer.getString("error"))
 		}
 
-		keeps = answer.optBoolean("kept")
-		accepted(answer)
+		return answer
 	}
 
 	/** What changes from now on, until the connection breaks. A machine that fell asleep does not break it. */
 	fun events(): Flow<Event> = callbackFlow {
-		val connection = connect(silence = 0)
+		val connection = connect(silence = FOREVER)
 
 		launch {
 			connection.ask("subscribe", json("kinds" to JSONArray(KINDS)))
@@ -91,10 +99,10 @@ class Daemon(private val host: String) {
 }
 
 /**
- * Calls over one connection, made anew when it broke or after a [silence]: each takes one trip, as it has not to connect, and waits
- * for none of those before it. With a daemon that hangs up after an answer each has its own.
+ * Calls over one connection, made anew when it broke: each takes one trip, as it has not to connect, and waits for none of those
+ * before it. With a daemon that hangs up after an answer each has its own.
  */
-class Line(private val daemon: Daemon, private val silence: Long = 0) : Closeable {
+class Line(private val daemon: Daemon) : Closeable {
 	private val turn = Mutex()
 	private var kept: Kept? = null
 
@@ -105,7 +113,7 @@ class Line(private val daemon: Daemon, private val silence: Long = 0) : Closeabl
 
 		val answer = turn.withLock {
 			withContext(Dispatchers.IO) {
-				val open = kept?.takeIf { it.open } ?: Kept(daemon.connect(silence)).also { kept = it }
+				val open = kept?.takeIf { it.open } ?: Kept(daemon.connect(silence = FOREVER)).also { kept = it }
 
 				open.ask(method, params)
 			}
@@ -118,7 +126,7 @@ class Line(private val daemon: Daemon, private val silence: Long = 0) : Closeabl
 			throw SocketTimeoutException()
 		}
 
-		return accepted(answered)
+		return daemon.heard(answered)
 	}
 
 	override fun close() {
@@ -162,7 +170,7 @@ private class Kept(private val connection: Connection) : Closeable by connection
 
 /**
  * A connection to the daemon of [host]: questions go out a line each, and the answers come back as lines. It breaks when nothing comes
- * for a [silence], in milliseconds, 0 for never.
+ * for a [silence], in milliseconds.
  */
 class Connection(host: String, silence: Long) : Closeable {
 	private val socket = Socket()
@@ -207,14 +215,6 @@ class Connection(host: String, silence: Long) : Closeable {
 /** What [input] packs. InflaterInputStream claims to have more at any time, and a reader with a line in hand would wait for it. */
 private class Unpacked(input: InputStream) : InflaterInputStream(input) {
 	override fun available() = 0
-}
-
-private fun accepted(answer: JSONObject): JSONObject {
-	if (answer.has("error")) {
-		throw Refused(answer.getString("error"))
-	}
-
-	return answer
 }
 
 /** What [read] makes of an answer, one of a shape the app does not know being a failure of the connection. */
