@@ -1,53 +1,90 @@
 package pando
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONObject
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** What a session's mark says, those that wait for the user first (sessionState in internal/ui). */
-enum class State(val label: String) {
-	BLOCKED("Waiting for an answer"),
-	LIMIT("Stopped at a limit"),
-	EXITED("Exited"),
-	DONE("Done"),
-	FLAG("Flagged"),
-	RUNNING("Working"),
-	IDLE("Idle"),
-	ASLEEP("Asleep"),
+/** What a session's [mark] says, in the TUI's order of how much it wants the user (sessionState, sessionGlyph and sessionRank in internal/ui). */
+enum class State(val label: String, val mark: String) {
+	BLOCKED("Waiting for an answer", "×"),
+	LIMIT("Stopped at a limit", "⊘"),
+	RUNNING("Working", "⠴"),
+	DONE("Done", "✓"),
+	FLAG("Flagged", "◆"),
+	WATCH("Between its runs", "∞"),
+	IDLE("Idle", "○"),
+	EXITED("Exited", "✕"),
+	ASLEEP("Asleep", "◌"),
 	;
 
-	val waits get() = this <= FLAG
+	/** Whether its row is tinted, as the user has something to do or to see there. */
+	val calls get() = this in setOf(BLOCKED, LIMIT, DONE, FLAG, EXITED)
 }
 
+/** The host [name], a path's or a session's, is on, empty for the machine the phone talks to (SplitHost in internal/proto). */
+fun hostOf(name: String): String = ON_HOST.find(name)?.groupValues?.get(1).orEmpty()
+
+private val ON_HOST = Regex("^([A-Za-z0-9._@-]{2,}):[^ ]")
+
 /** A checkout as workspace.list has it. */
+@Immutable
 data class Workspace(
 	val path: String,
 	val project: String,
-	val branch: String,
+	val branch: String = "",
+	val main: Boolean = false,
+	val parent: String = "",
+	val origin: String = "",
 ) {
+	val name get() = branch.ifEmpty { path.substringAfterLast('/') }
+	val projectName get() = project.ifEmpty { path }.substringAfterLast('/')
+
 	constructor(json: JSONObject) : this(
 		path = json.getString("path"),
-		project = json.getString("project").substringAfterLast('/'),
+		project = json.getString("project"),
 		branch = json.optString("branch"),
+		main = json.optBoolean("main"),
+		parent = json.optString("parent"),
+		origin = json.optString("origin"),
 	)
 }
 
 /** A session as session.list has it, in its [workspace]. */
+@Immutable
 data class Session(
 	val id: String,
 	val name: String,
 	val agent: String,
 	val workspace: Workspace,
 	val state: State,
-	val asleep: Boolean,
-	val flagged: Boolean,
-	val updated: Long,
-	val fg: String,
-	val bg: String,
+	val asleep: Boolean = false,
+	val flagged: Boolean = false,
+	/** Whether it works on a command its agent left running. */
+	val commands: Boolean = false,
+	/** Whether something runs in it, which a shell at its prompt reads as too. */
+	val works: Boolean = false,
+	val created: Long = 0,
+	val updated: Long = 0,
+	val exit: Int = 0,
+	/** When the limit it stopped at is over, 0 for unknown. */
+	val resets: Long = 0,
+	/** How its agent asks for permission, empty for the usual way. */
+	val mode: String = "",
+	/** The agent whose conversation it has open, empty for none, and the config that is in. */
+	val talks: String = "",
+	val talksIn: List<String> = emptyList(),
+	val env: List<String> = emptyList(),
+	/** What its agent has started, subagents and recurring jobs. */
+	val started: List<String> = emptyList(),
+	val fg: String = "",
+	val bg: String = "",
 ) {
 	val shell get() = agent == "shell"
-
-	/** The machine it runs on, empty for the one the phone talks to. */
-	val host get() = id.substringBefore(':', "")
+	val host get() = hostOf(id)
 
 	constructor(json: JSONObject, workspace: Workspace) : this(
 		id = json.getString("id"),
@@ -57,31 +94,97 @@ data class Session(
 		state = stateOf(json),
 		asleep = json.getString("status") == "asleep",
 		flagged = json.optBoolean("flagged"),
-		updated = json.optString("updated").ifEmpty { null }?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() } ?: 0,
+		commands = json.optBoolean("shell"),
+		works = json.getString("agent") != "shell" || json.optString("program").let { it.isNotEmpty() && it !in SHELLS },
+		created = timeOf(json.optString("created")),
+		updated = timeOf(json.optString("updated")),
+		exit = json.optInt("exit_code"),
+		resets = timeOf(json.optJSONObject("hit_limit")?.optString("resets").orEmpty()),
+		mode = json.optString("mode").takeIf { it != "bypass" }.orEmpty(),
+		talks = json.optJSONObject("conversation")?.optString("agent").orEmpty(),
+		talksIn = json.optJSONObject("conversation")?.optJSONArray("env").strings(),
+		env = json.optJSONArray("env").strings(),
+		started = startedOf(json),
 		fg = json.optString("fg"),
 		bg = json.optString("bg"),
 	)
+
+	/** What its row ends in: its state, or how long it has rested. */
+	fun word(now: Long): String = when (state) {
+		State.BLOCKED -> "input"
+		State.LIMIT -> "limit ${clock(resets, now)}".trim()
+		State.EXITED -> "exit $exit"
+		State.DONE, State.FLAG, State.WATCH -> state.name.lowercase()
+		State.RUNNING -> if (commands) "shell" else "running"
+		State.IDLE, State.ASLEEP -> age(updated, now)
+	}
 }
 
-private fun nameOf(json: JSONObject): String {
-	val title = json.optString("title").dropWhile { !it.isLetterOrDigit() } // the status glyph of the program
+/** The shells of a terminal, whose name says nothing (shells in internal/ui). */
+private val SHELLS = setOf("bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "nu", "elvish", "xonsh")
 
-	return listOf(json.optString("name"), title, json.optString("program"), json.getString("agent")).first { it.isNotEmpty() }
+private fun timeOf(text: String): Long = if (text.isEmpty()) 0 else OffsetDateTime.parse(text).toInstant().toEpochMilli()
+
+/** What the TUI calls it too (fullName in internal/ui). */
+private fun nameOf(json: JSONObject): String {
+	val name = json.optString("name")
+	val agent = json.getString("agent")
+	val program = json.optString("program")
+	val title = json.optString("title").dropWhile { !it.isLetterOrDigit() }.trim() // the status glyph of the program
+
+	return when {
+		name.isNotEmpty() -> name
+		agent == "browser" -> title.ifEmpty { agent }
+		program.isNotEmpty() && program !in SHELLS -> title.ifEmpty { program }
+		else -> agent
+	}
 }
 
 private fun stateOf(json: JSONObject): State {
 	val status = json.getString("status")
-	val scheduled = json.has("schedules")
+	val scheduled = json.optJSONArray("schedules") != null
 
 	return when {
 		status == "blocked" -> State.BLOCKED
 		status == "running" -> State.RUNNING
 		status == "exited" -> State.EXITED
 		status == "idle" && json.has("hit_limit") -> State.LIMIT
-		status == "idle" && scheduled && !json.optBoolean("flagged") -> State.IDLE
+		status == "idle" && scheduled && !json.optBoolean("flagged") -> State.WATCH
 		status == "idle" && json.optBoolean("attention") -> State.DONE
 		json.optBoolean("flagged") -> State.FLAG
 		status == "asleep" -> State.ASLEEP
 		else -> State.IDLE
+	}
+}
+
+private fun startedOf(json: JSONObject): List<String> {
+	val subagents = json.optJSONArray("subagents").objects().map { "↪ ${it.getString("type")} · ${it.optString("description")}" }
+	val jobs = json.optJSONArray("schedules").objects().map { "∞ ${it.getString("every")} · ${it.optString("prompt").lineSequence().first()}" }
+
+	return subagents + jobs
+}
+
+/** The [time] by the clock when it comes within a day of [now], its date when later, nothing for 0. */
+private fun clock(time: Long, now: Long): String {
+	if (time == 0L) {
+		return ""
+	}
+
+	val form = if (time - now < 24 * 60 * 60_000) "HH:mm" else "MMM d"
+
+	return DateTimeFormatter.ofPattern(form, Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(time))
+}
+
+/** How long before [now] the [time] was, in its largest whole unit: now, 12m, 3h, 6d, 5w. */
+private fun age(time: Long, now: Long): String {
+	val minutes = (now - time) / 60_000
+
+	return when {
+		time == 0L -> ""
+		minutes < 1 -> "now"
+		minutes < 60 -> "${minutes}m"
+		minutes < 24 * 60 -> "${minutes / 60}h"
+		minutes < 7 * 24 * 60 -> "${minutes / (24 * 60)}d"
+		else -> "${minutes / (7 * 24 * 60)}w"
 	}
 }

@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +28,13 @@ class Remote(val host: String) {
 
 	/** Null until it told them. */
 	var sessions by mutableStateOf<List<Session>?>(null)
+		private set
+
+	/** The checkouts of its projects, in the user's order. */
+	var workspaces by mutableStateOf<List<Workspace>>(emptyList())
+		private set
+
+	var setup by mutableStateOf<Setup?>(null)
 		private set
 
 	/** Why it is out of reach, null when it is not. */
@@ -64,17 +73,19 @@ class Remote(val host: String) {
 	}
 
 	private suspend fun listen() = coroutineScope {
-		var moved = true
-		var workspaces = emptyMap<String, Workspace>()
+		val changed = mutableSetOf<String>()
 
 		launch {
 			for (change in stale) {
-				if (moved) {
-					moved = false
-					workspaces = line.workspaces()
-				}
+				val moved = changed.remove("workspaces")
+				val set = (watched == null || setup == null) && changed.remove("state") // the list alone shows it
 
-				sessions = news(workspaces)
+				val here = async { if (moved) line.workspaces() else workspaces }
+				val now = async { if (set) line.setup() else setup }
+
+				workspaces = here.await()
+				setup = now.await()
+				sessions = news()
 				lost = null
 			}
 		}
@@ -92,7 +103,12 @@ class Remote(val host: String) {
 				"sessions" -> stale.send(Unit)
 
 				"connected", "workspaces" -> {
-					moved = true
+					changed += listOf("workspaces", "state") // the order of the projects is in both
+					stale.send(Unit)
+				}
+
+				"state", "hosts" -> {
+					changed += "state"
 					stale.send(Unit)
 				}
 			}
@@ -104,7 +120,7 @@ class Remote(val host: String) {
 	}
 
 	/** The sessions as they are, but the others as they were while one is watched. */
-	private suspend fun news(workspaces: Map<String, Workspace>): List<Session> {
+	private suspend fun news(): List<Session> {
 		val known = sessions.orEmpty()
 		val before = known.find { it.id == watched } ?: return line.sessions(workspaces)
 
@@ -131,15 +147,26 @@ class Remote(val host: String) {
 	}
 }
 
-private suspend fun Line.workspaces(): Map<String, Workspace> {
+private suspend fun Line.workspaces(): List<Workspace> {
 	val answer = call("workspace.list")
-	val list = reading { answer.optJSONArray("result").objects().map { Workspace(it) } }
 
-	return list.associateBy { it.path }
+	return reading { answer.optJSONArray("result").objects().map { Workspace(it) } }
+}
+
+private suspend fun Line.setup(): Setup = coroutineScope {
+	val (state, hosts, about) = listOf("state.get", "host.list", "ping").map { async { call(it) } }.awaitAll()
+
+	reading {
+		Setup(
+			state = state.getJSONObject("result"),
+			hosts = hosts.optJSONArray("result").objects().map { Host(it) },
+			home = about.getJSONObject("result").getString("home"),
+		)
+	}
 }
 
 /** The sessions of Sessions in the TUI: the shells of its Terminal panel belong to a screen the phone has not. */
-private suspend fun Line.sessions(workspaces: Map<String, Workspace>): List<Session> {
+private suspend fun Line.sessions(workspaces: List<Workspace>): List<Session> {
 	val answer = call("session.list")
 
 	val sessions = reading {
@@ -152,8 +179,8 @@ private suspend fun Line.sessions(workspaces: Map<String, Workspace>): List<Sess
 	return sessions.map { if (it.bg.isEmpty()) it.copy(fg = colored.fg, bg = colored.bg) else it }
 }
 
-private fun sessionOf(json: JSONObject, workspaces: Map<String, Workspace>): Session {
+private fun sessionOf(json: JSONObject, workspaces: List<Workspace>): Session {
 	val path = json.getString("workspace")
 
-	return Session(json, workspaces[path] ?: Workspace(path, path.substringAfterLast('/'), branch = ""))
+	return Session(json, workspaces.find { it.path == path } ?: Workspace(path, project = ""))
 }

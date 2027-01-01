@@ -101,7 +101,7 @@ import kotlinx.coroutines.flow.collectLatest
  * keeps its own. The font is Adwaita Mono, as Android's own has none of the
  * lines and marks agents draw, and what fills in for them is of other widths.
  */
-private val TEXT = TextStyle(
+val TEXT = TextStyle(
 	fontFamily = FontFamily(Font(R.font.mono)),
 	fontSize = 12.sp,
 	lineHeight = 1.25.em,
@@ -208,7 +208,7 @@ private fun Bar(
 	remote: Remote,
 	onOpen: (String?) -> Unit,
 ) {
-	val place = listOf(session.state.label, session.workspace.project, session.workspace.branch, session.host)
+	val place = listOf(session.state.label, session.workspace.projectName, session.workspace.branch, session.host)
 	val colors = MaterialTheme.colorScheme
 
 	TopAppBar(

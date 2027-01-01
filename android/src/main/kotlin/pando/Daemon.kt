@@ -41,10 +41,12 @@ const val WAKING = 30_000L
 class Refused(message: String) : IOException(message)
 
 /**
- * What changed at the daemon: "sessions" or "workspaces", and "connected" before them all. One older than v0.25, which tells its
- * every event, has also "screen" for what session [id] drew (proto.Event).
+ * What changed at the daemon: one of [KINDS], and "connected" before them all. One older than v0.25, which tells its every event, has
+ * also "screen" for what session [id] drew (proto.Event).
  */
 data class Event(val kind: String, val id: String)
+
+private val KINDS = listOf("sessions", "workspaces", "state", "hosts")
 
 /** The pando daemon of [host], asked in a JSON object a line and answered in another (internal/proto). */
 class Daemon(private val host: String) {
@@ -72,7 +74,7 @@ class Daemon(private val host: String) {
 		val connection = connect(silence = 0)
 
 		launch {
-			connection.ask("subscribe", json("kinds" to JSONArray(listOf("sessions", "workspaces"))))
+			connection.ask("subscribe", json("kinds" to JSONArray(KINDS)))
 			send(Event("connected", id = ""))
 
 			while (true) {

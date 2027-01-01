@@ -1,9 +1,9 @@
 # Android
 
-An app for the phone with the sessions of a machine and of its
-[hosts](machines.md), those that wait for you first. Open one to read its
-screen, answer its question, type or dictate into it, flag it, wake it, put it to
-sleep, kill it or start another beside it.
+An app for the phone with [Sessions](sessions.md) of a machine and of its
+[hosts](machines.md). Open one to read its screen, answer its question, type or
+dictate into it, flag it, wake it, put it to sleep, kill it or start another
+beside it.
 
 ## Let the phone in
 
@@ -48,6 +48,10 @@ sudo tailscale serve --bg --tcp=7337 unix:$XDG_RUNTIME_DIR/pando/pando.sock
 install: `adb install android/build/outputs/apk/release/pando-release.apk`. It
 asks for the machine's name in Tailscale; a tap on the name later changes it.
 
+- **The list** has the tree, the marks, the words and the tints of Sessions, and
+  the plain shells too. A tap opens a session and folds a project: what is folded
+  on the PC starts folded, and what you fold here stays on the phone. The button
+  at the bottom opens the session that waits for you the longest.
 - **Typing** goes straight into the session: a tap on its screen opens the
   keyboard, which corrects, predicts and dictates there as in any other app. To
   edit what is there, move along it with the arrows, which go on while you hold

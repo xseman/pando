@@ -50,7 +50,10 @@ private fun App(settings: SharedPreferences) {
 	var opened by rememberSaveable { mutableStateOf<String?>(null) }
 
 	val remote = remember(host) { Remote(host) }
-	val place = rememberLazyListState()
+	val place = key(host) { rememberLazyListState() } // the list of another machine starts at its top
+
+	/** The rows folded the other way than at the daemon, whose folds are those of its TUIs. */
+	var toggled by remember { mutableStateOf(settings.getStringSet("toggled", null).orEmpty()) }
 
 	if (host.isNotEmpty()) {
 		WhileShown(remote) {
@@ -58,11 +61,11 @@ private fun App(settings: SharedPreferences) {
 		}
 	}
 
-	LaunchedEffect(remote, opened) {
-		remote.watch(opened)
-	}
-
 	val session = remote.sessions?.find { it.id == opened }
+
+	LaunchedEffect(remote, session?.id) {
+		remote.watch(session?.id)
+	}
 
 	if (session != null) {
 		BackHandler { opened = null }
@@ -74,6 +77,11 @@ private fun App(settings: SharedPreferences) {
 		SessionList(
 			remote = remote,
 			place = place,
+			toggled = toggled,
+			onToggle = {
+				toggled = if (it in toggled) toggled - it else toggled + it
+				settings.edit { putStringSet("toggled", toggled) }
+			},
 			onOpen = { opened = it },
 			onHost = {
 				settings.edit { putString("host", it) }
