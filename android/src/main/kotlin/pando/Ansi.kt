@@ -50,7 +50,7 @@ private data class Pen(
 )
 
 /** The escapes the daemon draws a line with: SGR with its parameters, and OSC 8 with the address of a link. */
-private val ESCAPE = Regex("\u001b\\[([0-9;:]*)m|\u001b]8;[^;]*;([^\u0007\u001b]*)(?:\u0007|\u001b\\\\)")
+val ESCAPE = Regex("\u001b\\[([0-9;:]*)m|\u001b]8;[^;]*;([^\u0007\u001b]*)(?:\u0007|\u001b\\\\)")
 private const val HYPERLINK = "\u001b]8;"
 
 /** What a line has before the text to edit: what a shell or an agent waits behind, or an agent's label of a paste or a picture. */
@@ -129,13 +129,16 @@ fun charactersOf(text: CharSequence): List<String> {
 }
 
 /** Finds each match in [text] by one matcher: findAll sets up another for each, which was a fifth of what a phone did for a screen. */
-private inline fun Regex.each(text: CharSequence, onMatch: (Matcher) -> Unit) {
+inline fun Regex.each(text: CharSequence, onMatch: (Matcher) -> Unit) {
 	val matcher = toPattern().matcher(text)
 
 	while (matcher.find()) {
 		onMatch(matcher)
 	}
 }
+
+/** The columns of a terminal [text] takes. */
+fun columnsOf(text: CharSequence): Int = charactersOf(text).sumOf { if (WIDE in it) 2L else 1L }.toInt()
 
 /** Where the [column] of a terminal is in [text], past its end too. */
 fun offsetOf(text: CharSequence, column: Int): Int {

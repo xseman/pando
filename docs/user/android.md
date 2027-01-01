@@ -2,8 +2,8 @@
 
 An app for the phone with [Sessions](sessions.md) of a machine and of its
 [hosts](machines.md): start a session in a project, move it, put it to sleep or
-end it. Open one to read its screen, answer its question and type or dictate into
-it.
+end it. Open one to read its screen, look at its images, answer its question and
+type or dictate into it.
 
 ## Let the phone in
 
@@ -72,6 +72,10 @@ asks for the machine's name in Tailscale; a tap on the name later changes it.
   Somebody who works in it at the PC takes it back.
 - **Scroll** goes back in a shell's history, with a button to its end, and
   scrolls claude or vim as the wheel does.
+- **Images** an agent shows [in its session](terminal.md#images) show here too. A
+  tap opens one over the whole phone, where two fingers or a double tap zoom it
+  and a tap closes it. An agent that started while no client drew images sends
+  none until it is restarted.
 - **Copy:** hold a finger on a word, and the screen stands still until you are
   done. **Paste** is in the menu. A tap on a web address opens it.
 - **Not there yet:** a notification when a session waits for you, adding a

@@ -5,6 +5,7 @@
 	<application
 		android:icon="@mipmap/icon"
 		android:label="pando"
+		android:largeHeap="true"
 		android:theme="@style/Theme">
 		<activity
 			android:name=".MainActivity"

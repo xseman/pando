@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -93,6 +95,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 
 /**
  * The text of a session that takes the phone's size, and the largest in one that
@@ -289,6 +292,7 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 	val measurer = rememberTextMeasurer()
 	val selection = rememberSelectionState()
 	val selecting = selection.selectedTexts.isNotEmpty()
+	var opened by remember { mutableStateOf<Pair<Int, Picture>?>(null) } // as it was, should its program delete it meanwhile
 
 	val hundred = remember(measurer, density) {
 		measurer.measure("0".repeat(100), TEXT, softWrap = false).size.width // of a hundred columns
@@ -332,18 +336,31 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 		val scale = minOf(1f, width * 100f / (screen.size.width * hundred))
 		val style = remember(scale, palette) { TEXT.copy(color = palette.ink, fontSize = TEXT.fontSize * scale) }
 		val row = remember(measurer, style, density) { rowOf(style) }
+		val cell = Size(hundred * scale / 100, row.toFloat())
+		val drawn = drawnOf(screen, view.pictures, cell)
 		val hidden = screen.lines.size * row - height // above the top, 0 and less when all of it is in sight
 		val top = if (screen.cursor < 0) hidden else minOf(hidden, screen.cursor * row) // the cursor stays in sight over the keyboard
+
+		SideEffect {
+			view.cell = IntSize(cell.width.roundToInt(), row)
+		}
+
+		fun open(image: Int) {
+			opened = view.pictures[image]?.let { image to it }
+		}
 
 		SelectionContainer(
 			state = selection,
 			modifier = Modifier.tapping(selection) { at ->
-				if (keyboard.getBottom(density) == 0) {
-					type()
-				} else if (screen.mouse && at.y + top >= 0) { // not over its first row, where a short one leaves room
-					val x = (at.x / (hundred * scale / 100)).toInt()
-					val y = (at.y.toInt() + top) / row
+				val x = (at.x / cell.width).toInt()
+				val y = (at.y.toInt() + top).floorDiv(row) // less than 0 over its first row, where a short one leaves room
+				val image = screen.strips.getOrNull(y)?.find { x in it }?.id?.takeIf { it in view.pictures }
 
+				if (image != null && !(screen.mouse && session.shell)) { // a browser in a terminal is one image, whose clicks are its own
+					open(image)
+				} else if (keyboard.getBottom(density) == 0) {
+					type()
+				} else if (screen.mouse && y >= 0) {
 					typist.press(Input.Mouse("click", button = 1, x, y))
 					typist.press(Input.Mouse("release", button = 1, x, y))
 				}
@@ -357,11 +374,28 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 					.offset { IntOffset(0, -top) },
 			) {
 				for ((y, line) in screen.lines.withIndex()) {
+					val image = screen.strips[y].find { it.row == 0 && it.from == 0 }?.id // one that starts here
+
 					key(screen.top + y) {
-						TextRow(line, screen.size.width, if (y == screen.cursor) screen.cursorX else -1, palette, style, row)
+						TextRow(
+							line = line,
+							columns = screen.size.width,
+							cursor = if (y == screen.cursor) screen.cursorX else -1,
+							palette = palette,
+							style = style,
+							modifier = Modifier
+								.height(with(density) { row.toDp() })
+								.graphicsLayer() // or a row that changes has all of them drawn anew
+								.drawing(screen.strips[y], drawn, cell)
+								.then(if (image == null) Modifier else Modifier.asImage { open(image) }),
+						)
 					}
 				}
 			}
+		}
+
+		opened?.let { (id, picture) ->
+			Viewer(view.pictures[id] ?: picture, onClose = { opened = null })
 		}
 
 		if (view.back > 0) {
@@ -374,6 +408,16 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 				Icon(painterResource(R.drawable.arrow_downward), "To the end")
 			}
 		}
+	}
+}
+
+/** Has a screen reader say that an image is here, which is but spaces to it, and open that by [onOpen]. */
+private fun Modifier.asImage(onOpen: () -> Unit): Modifier = semantics {
+	contentDescription = "Image"
+
+	onClick("Open") {
+		onOpen()
+		true
 	}
 }
 
@@ -404,7 +448,7 @@ private fun held(screen: Screen?, selecting: Boolean): Screen? {
 	return if (selecting) then else screen
 }
 
-/** A row of a screen of [columns], [height] pixels high, its cursor in column [cursor], -1 for none. It is drawn anew when it changes. */
+/** A row of a screen of [columns], its cursor in column [cursor], -1 for none. It is drawn anew when it changes. */
 @Composable
 private fun TextRow(
 	line: String,
@@ -412,7 +456,7 @@ private fun TextRow(
 	cursor: Int,
 	palette: Palette,
 	style: TextStyle,
-	height: Int,
+	modifier: Modifier,
 ) {
 	val text = remember(line, columns, cursor, palette) {
 		buildAnnotatedString {
@@ -440,10 +484,7 @@ private fun TextRow(
 		text = text,
 		style = style,
 		softWrap = false,
-		modifier = Modifier
-			.fillMaxWidth()
-			.height(with(LocalDensity.current) { height.toDp() })
-			.graphicsLayer(), // or a row that changes has all of them drawn anew
+		modifier = modifier.fillMaxWidth(),
 	)
 }
 

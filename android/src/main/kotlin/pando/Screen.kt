@@ -7,6 +7,9 @@ import org.json.JSONObject
 class Screen(json: JSONObject, back: Int, from: Int) {
 	val size: IntSize
 	val lines: List<String>
+
+	/** The parts of images on each line, which has spaces there. */
+	val strips: List<List<Strip>>
 	val cursor = if (json.optBoolean("cursor_visible")) json.optInt("cursor_y") else -1
 	val cursorX = json.optInt("cursor_x")
 
@@ -33,9 +36,11 @@ class Screen(json: JSONObject, back: Int, from: Int) {
 		val rows = json.getJSONArray("lines")
 		val drawn = List(rows.length()) { rows.getString(it).trimEnd(' ') } // they come as wide as the screen
 		val last = maxOf(cursor, drawn.indexOfLast { it.isNotBlank() })
+		val shown = drawn.take(last + 1)
 
-		field = if (back == 0) field(drawn.getOrElse(json.optInt("cursor_y")) { "" }, cursorX) else null
 		size = IntSize(json.optInt("cols"), drawn.size)
-		lines = drawn.take(last + 1)
+		lines = shown.map(::withoutStrips)
+		strips = shown.map(::stripsOf)
+		field = if (back == 0) field(lines.getOrElse(json.optInt("cursor_y")) { "" }, cursorX) else null
 	}
 }

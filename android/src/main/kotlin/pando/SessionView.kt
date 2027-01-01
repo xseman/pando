@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -29,6 +30,16 @@ const val WHEEL = 3
 class SessionView(private val id: String, private val remote: Remote) {
 	var screen by mutableStateOf<Screen?>(null)
 		private set
+
+	/** The images its programs drew, by their id. */
+	var pictures by mutableStateOf<Map<Int, Picture>>(emptyMap())
+		private set
+
+	/** The change of them the phone is up to, null before it asked for any. */
+	private var changes: Long? = null
+
+	/** The pixels of a cell, by which a program sizes its images. */
+	var cell = IntSize.Zero
 
 	/** Whether the session has the size of the phone, which a PC that shows it too sees as a narrow one. */
 	var fits by mutableStateOf(false)
@@ -81,6 +92,10 @@ class SessionView(private val id: String, private val remote: Remote) {
 				do {
 					try {
 						var shown = bring(sizing)
+
+						if (changes == null) {
+							shown = bring(sizing) // with its images, for which the text would have waited
+						}
 
 						while (shown.version != 0L) {
 							shown = bring(sizing, fetch(after = shown.version))
@@ -159,9 +174,24 @@ class SessionView(private val id: String, private val remote: Remote) {
 			"after" to after,
 		)
 
+		if (screen != null) {
+			params.put("graphics", true).put("cell_width", cell.width).put("cell_height", cell.height).put("graphics_from", changes ?: 0)
+		}
+
 		val answer = watching.call("session.screen", params, patience = if (after == 0L) PATIENCE else Int.MAX_VALUE.toLong())
 
-		return reading { Screen(answer.getJSONObject("result"), scroll, from) }
+		return withContext(Dispatchers.Default) {
+			reading {
+				val result = answer.getJSONObject("result")
+
+				if (params.has("graphics")) {
+					pictures = pictures.after(result.optString("graphics"))
+					changes = result.optLong("graphics_next")
+				}
+
+				Screen(result, scroll, from)
+			}
+		}
 	}
 
 	/** Types [input] after all that was before it, waking the session when it sleeps. */
