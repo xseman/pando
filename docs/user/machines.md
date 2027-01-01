@@ -135,7 +135,9 @@ Before anything stops, pando checks the other machine:
   files stay here, the project has to be made there, a session from a host makes
   a new folder here, the conversation cannot go along, the agent's current turn
   stops, shells opened from the session stop with it, other sessions go on in
-  its worktree, or its profile gives way to the default config there.
+  its worktree, or its profile gives way to the default config there. For a
+  session that runs a command of its own, no agent pando knows, it names the
+  command that goes along.
 
 A session you move here goes on as yours, with the files, commits and
 conversation its host sends: move one only from a machine you trust.
