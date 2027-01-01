@@ -77,7 +77,7 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 		add(Choice("New session…") { start(session.workspace) })
 
 		add(Choice("Rename…") {
-			question = Question("Rename ${session.name}", "Empty names it by what runs.", field = session.name, yes = "Rename") {
+			question = Question("Rename ${session.name}", "Empty names it by what runs.", field = session.given, yes = "Rename") {
 				tell("session.rename", "name" to it)
 			}
 		})

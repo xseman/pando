@@ -38,6 +38,8 @@ class Setup(
 	val home: String = "",
 	/** The agents a session can run, A to Z. The daemon does not say which are installed: one that is not says so when it is started. */
 	val agents: List<String> = emptyList(),
+	/** What they are started by, which tells one typed into a terminal. */
+	private val programs: Set<String> = emptySet(),
 	/** By agent, what brings its last conversation back. */
 	val resume: Map<String, List<String>> = emptyMap(),
 	/** The agents that continue a conversation named to them, and so in another profile. */
@@ -54,13 +56,17 @@ class Setup(
 		pinned = state.optJSONArray("spaces_pinned").strings(),
 		hosts = hosts,
 		home = home,
-		agents = state.optJSONObject("agents").lists().filterValues { it.isNotEmpty() }.keys.filter { it != "shell" && it != "terminal" }.sorted(),
-		resume = state.optJSONObject("resume").lists() + state.optJSONObject("resume_id").lists().mapValues { it.value - "{id}" },
-		moves = state.optJSONObject("resume_id").lists().filterValues { it.isNotEmpty() }.keys,
+		agents = state.optJSONObject("agents").commands().keys.filter { it != "shell" && it != "terminal" }.sorted(),
+		programs = state.optJSONObject("agents").commands().filterKeys { it !in TERMINALS }.values.map { it.first().substringAfterLast('/') }.toSet(),
+		resume = state.optJSONObject("resume").commands() + state.optJSONObject("resume_id").commands().mapValues { it.value - "{id}" },
+		moves = state.optJSONObject("resume_id").commands().keys,
 		variables = state.optJSONObject("resume_env").lists(),
 		profiles = profilesOf(state, home),
 		active = state.optJSONObject("active_profile").lists(),
 	)
+
+	/** Whether [session] is an agent's, or a terminal with one in front: what else draws in a terminal waits for nobody (harness in internal/ui). */
+	fun harness(session: Session): Boolean = session.agent in agents && session.agent !in TERMINALS || session.program in programs
 
 	/** The profiles of [agent] on [host], the one a new session starts in first. */
 	fun profiles(agent: String, host: String): List<Profile> {
@@ -96,6 +102,9 @@ class Setup(
 
 private val DEFAULT = Profile("default", emptyList())
 
+/** The agents that are none (plainTerms in internal/ui). */
+private val TERMINALS = setOf("shell", "terminal", "browser")
+
 /** By agent: its default, those the user named, then the configs pando saw it run in (profiles in internal/ui). */
 private fun profilesOf(state: JSONObject, home: String): Map<String, List<Profile>> {
 	val named = state.optJSONObject("settings")?.optJSONObject("profiles")
@@ -127,6 +136,9 @@ private fun configName(agent: String, dir: String, taken: List<String>): String 
 private fun Iterator<String>?.orEmpty(): Set<String> = this?.asSequence().orEmpty().toSet()
 
 private fun JSONObject?.lists(): Map<String, List<String>> = this?.keys().orEmpty().associateWith { this?.optJSONArray(it).strings() }
+
+/** Those of them that run something: an empty one is how the user has none. */
+private fun JSONObject?.commands(): Map<String, List<String>> = lists().filterValues { it.isNotEmpty() }
 
 fun JSONArray?.strings(): List<String> = List(this?.length() ?: 0) { this!!.getString(it) }
 

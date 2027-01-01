@@ -2,13 +2,17 @@ package pando
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SetupTest {
 	private val main = Profile("default", emptyList())
 	private val work = Profile("work", listOf("CLAUDE_CONFIG_DIR=/home/me/.claude-work"))
 
 	private val setup = Setup(
+		agents = listOf("browser", "claude"),
+		programs = setOf("claude"),
 		moves = setOf("claude"),
 		variables = mapOf("claude" to listOf("CLAUDE_CONFIG_DIR")),
 		profiles = mapOf("claude" to listOf(main, work), "gemini" to listOf(main)),
@@ -36,6 +40,16 @@ class SetupTest {
 		assertEquals(listOf(work), setup.moves(claude()))
 		assertEquals(emptyList(), setup.moves(claude().copy(talks = "gemini")))
 		assertEquals(emptyList(), setup.moves(claude().copy(talks = ""))) // nothing was said in it yet
+	}
+
+	@Test
+	fun `tells an agent from what else runs in a terminal`() {
+		val terminal = claude().copy(agent = "shell")
+
+		assertTrue(setup.harness(claude()))
+		assertTrue(setup.harness(terminal.copy(program = "claude")))
+		assertFalse(setup.harness(terminal.copy(program = "npm")))
+		assertFalse(setup.harness(terminal.copy(agent = "browser", program = "electron")))
 	}
 
 	private fun claude(env: List<String> = emptyList(), talksIn: List<String> = emptyList()) = Session(

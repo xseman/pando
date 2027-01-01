@@ -92,6 +92,14 @@ fun SessionList(
 		}
 	}
 
+	fun fold(project: Row.Project) {
+		onToggle(project.key)
+
+		if (project.folded && !project.top && (project.path in setup?.folded.orEmpty()) != (project.path in toggled)) {
+			onToggle(project.path) // or it would be folded once it goes on top
+		}
+	}
+
 	Scaffold(
 		topBar = {
 			Column {
@@ -111,16 +119,16 @@ fun SessionList(
 				}
 			}
 		},
-		floatingActionButton = { Calling(sessions.orEmpty(), onOpen) },
+		floatingActionButton = { Calling(sessions.orEmpty().filter { setup?.harness(it) == true }, onOpen) },
 		snackbarHost = { SnackbarHost(remote.messages) },
 	) { room ->
 		LazyColumn(state = place, contentPadding = room) {
 			items(rows, key = { it.row.key }, contentType = { it.row::class }) { placed ->
 				when (val row = placed.row) {
-					is Row.Project -> ProjectRow(row, placed, setup, onFold = { onToggle(row.key) }, onAdd = { actions.start(row.path) }) {
-						val onTop = rows.mapNotNull { it.row as? Row.Project }.filter { it.top && !it.part && hostOf(it.path).isEmpty() }
+					is Row.Project -> ProjectRow(row, placed, setup, onFold = { fold(row) }, onAdd = { actions.start(row.path) }) {
+						val onTop = rows.mapNotNull { it.row as? Row.Project }.filter { it.top && !it.part }.map { it.path }
 
-						actions.menu = actions.of(row, onTop.map { it.path })
+						actions.menu = actions.of(row, onTop.filter { it in setup?.projects.orEmpty() })
 					}
 
 					is Row.Worktree -> WorktreeRow(row.workspace, placed, setup, onAdd = { actions.start(row.workspace) }) {
@@ -175,14 +183,15 @@ private fun ProjectRow(
 	val signs = signs()
 	val quiet = MaterialTheme.colorScheme.onSurfaceVariant
 	val host = setup?.hosts?.indexOfFirst { it.name == project.host } ?: -1
-	val urgent = project.sessions.minByOrNull { it.state }.takeIf { project.folded }
+	val urgent = project.sessions.minByOrNull { it.rank }.takeIf { project.folded }
+	val calling = project.sessions.find { it.state.calls }.takeIf { project.folded } // one may though another works
 
 	TreeRow(
 		placed = placed,
 		line = if (project.host.isEmpty()) signs.line else signs.host(host),
-		tint = if (urgent == null) Color.Transparent else signs.under(urgent.state),
+		tint = if (calling == null) Color.Transparent else signs.under(calling.state),
 		onClick = onFold,
-		onActions = onActions,
+		onActions = onActions.takeIf { project.path.isNotEmpty() },
 	) {
 		if (urgent != null) {
 			Mark(urgent)

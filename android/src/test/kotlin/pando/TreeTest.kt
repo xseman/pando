@@ -2,6 +2,7 @@ package pando
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class TreeTest {
 	private val shop = checkout("/home/me/shop")
@@ -126,6 +127,32 @@ class TreeTest {
 
 		assertEquals("shop ▸ 1\ndocs\n└ write", draw(sessions, listOf(shop, docs), setup))
 		assertEquals("shop\n└ plan\ndocs ▸ 1", draw(sessions, listOf(shop, docs), setup, toggled = setOf("/home/me/shop", "/home/me/docs")))
+	}
+
+	@Test
+	fun `keeps a project that was opened behind the count open once it is on top`() {
+		val opened = setOf("more:", "open:/home/me/docs")
+
+		assertEquals("1 more project\ndocs\n└ write", draw(listOf(session("write", docs, State.ASLEEP)), listOf(docs), toggled = opened))
+		assertEquals("docs\n└ write", draw(listOf(session("write", docs)), listOf(docs), toggled = opened))
+	}
+
+	@Test
+	fun `has a session in one place, whatever its worktree was and became`() {
+		val fix = session("fix", Workspace(login.path, project = ""))
+
+		assertEquals("shop\n└ ⎇ login\n  └ fix", draw(listOf(fix), listOf(shop, login)))
+		assertEquals("shop\n└ ⎇ login\n  └ fix\n1 more project", draw(listOf(fix), listOf(shop, login, checkout(login.path))))
+	}
+
+	@Test
+	fun `ranks an exit somebody saw under a quiet session, one nobody saw and a flag with what is done`() {
+		val exit = session("build", shop, State.EXITED)
+		val done = session("fix", shop, State.DONE)
+
+		assertTrue(exit.rank > session("plan", shop).rank)
+		assertEquals(done.rank, exit.copy(unseen = true).rank)
+		assertEquals(done.rank, session("later", shop, State.FLAG).rank)
 	}
 
 	@Test

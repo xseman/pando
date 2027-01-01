@@ -78,7 +78,7 @@ class Remote(val host: String) {
 		launch {
 			for (change in stale) {
 				val moved = changed.remove("workspaces")
-				val set = (watched == null || setup == null) && changed.remove("state") // the list alone shows it
+				val set = changed.remove("state")
 
 				val here = async { if (moved) line.workspaces() else workspaces }
 				val now = async { if (set) line.setup() else setup }
@@ -92,8 +92,9 @@ class Remote(val host: String) {
 
 		launch {
 			while (true) {
-				delay(15_000)
-				line.call("ping") // nothing else tells that the machine fell asleep
+				delay(30_000)
+				changed += "workspaces" // no event tells of those git made, nor that the machine fell asleep
+				stale.send(Unit)
 			}
 		}
 

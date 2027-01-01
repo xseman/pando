@@ -61,12 +61,16 @@ data class Session(
 	val agent: String,
 	val workspace: Workspace,
 	val state: State,
+	/** The name the user gave it, empty for none. */
+	val given: String = "",
+	/** What runs in front there, empty for unknown. */
+	val program: String = "",
 	val asleep: Boolean = false,
 	val flagged: Boolean = false,
+	/** Whether it ended and nobody saw that yet. */
+	val unseen: Boolean = false,
 	/** Whether it works on a command its agent left running. */
 	val commands: Boolean = false,
-	/** Whether something runs in it, which a shell at its prompt reads as too. */
-	val works: Boolean = false,
 	val created: Long = 0,
 	val updated: Long = 0,
 	val exit: Int = 0,
@@ -86,16 +90,24 @@ data class Session(
 	val shell get() = agent == "shell"
 	val host get() = hostOf(id)
 
+	/** How much it wants the user, the least for the most: by its state, a flag and an exit nobody saw as much as what is done. */
+	val rank get() = if (state == State.FLAG || unseen && state == State.EXITED) State.DONE.ordinal else state.ordinal
+
+	/** Whether something runs in it, which a shell at its prompt reads as too. */
+	val works get() = !shell || program.isNotEmpty() && program !in SHELLS
+
 	constructor(json: JSONObject, workspace: Workspace) : this(
 		id = json.getString("id"),
 		name = nameOf(json),
 		agent = json.getString("agent"),
 		workspace = workspace,
 		state = stateOf(json),
+		given = json.optString("name"),
+		program = json.optString("program"),
 		asleep = json.getString("status") == "asleep",
 		flagged = json.optBoolean("flagged"),
+		unseen = json.optBoolean("attention"),
 		commands = json.optBoolean("shell"),
-		works = json.getString("agent") != "shell" || json.optString("program").let { it.isNotEmpty() && it !in SHELLS },
 		created = timeOf(json.optString("created")),
 		updated = timeOf(json.optString("updated")),
 		exit = json.optInt("exit_code"),

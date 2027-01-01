@@ -27,7 +27,11 @@ sealed interface Row {
 		val path get() = paths.first()
 		val name get() = path.substringAfterLast('/').ifEmpty { "other" }
 		val dozes get() = sessions.all { it.state == State.ASLEEP }
-		override val key get() = if (part) "machine:$path" else path
+		override val key get() = when {
+			part -> "machine:$path"
+			top -> path
+			else -> "open:$path" // opened there, it is not folded once it comes on top
+		}
 	}
 
 	data class Worktree(val workspace: Workspace) : Row {
@@ -74,7 +78,9 @@ private class Tree(
 	private val toggled: Set<String>,
 ) {
 	private val sessions = sessions.sortedWith(compareBy({ it.created }, { it.id })) // none moves by itself
-	private val byProject = this.sessions.groupBy { it.workspace.project }
+	private val byProject = this.sessions.groupBy { session -> // as its workspace is by now, or it is in two places
+		workspaces.find { it.path == session.workspace.path }?.project.orEmpty()
+	}
 	private val byWorktree = this.sessions.groupBy { it.workspace.path }
 	private val worktrees = workspaces.groupBy { it.project }
 	private val origins = workspaces.associate { it.project to it.origin }
@@ -122,7 +128,7 @@ private class Tree(
 			host = if (machines.size == 1) hostOf(lead) else "",
 			branch = if (own.isEmpty()) "" else branchOf(lead),
 			sessions = all,
-			folded = bare || if (top) (lead in setup.folded) != (lead in toggled) else lead !in toggled,
+			folded = bare || if (top) (lead in setup.folded) != (lead in toggled) else "open:$lead" !in toggled,
 			bare = bare,
 			pinned = machines.any { it in setup.pinned },
 			top = top,
