@@ -5,12 +5,14 @@ package daemon
 import (
 	"bytes"
 	"cmp"
+	"compress/zlib"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"os"
@@ -644,11 +646,13 @@ func (d *Daemon) handle(conn net.Conn) {
 
 	answers, written := make(chan func() []byte, 64), make(chan struct{})
 
+	var out io.Writer = conn // set for good before the first answer
+
 	go func() {
 		defer close(written)
 
 		for answer := range answers {
-			_, _ = conn.Write(answer()) // the client may already have hung up
+			_, _ = out.Write(answer()) // the client may already have hung up
 		}
 	}()
 
@@ -665,10 +669,14 @@ func (d *Daemon) handle(conn net.Conn) {
 	kept, last := false, ""
 
 	for req := range readRequests(ctx, conn, hungUp) {
+		if last == "" && req.Zlib {
+			out = packed{zlib.NewWriter(conn)}
+		}
+
 		kept, last = kept || req.Keep, req.Method
 
 		if last == "subscribe" {
-			answers <- func() []byte { d.stream(ctx, conn); return nil }
+			answers <- func() []byte { return d.stream(ctx, out, req.Params) }
 		} else {
 			answers <- d.answer(req, host)
 		}
@@ -686,9 +694,28 @@ func (d *Daemon) handle(conn net.Conn) {
 	}
 }
 
-// stream sends conn the events until its caller, whom ctx is about, hangs up
-// or falls behind (broadcast).
-func (d *Daemon) stream(ctx context.Context, conn net.Conn) {
+// packed is a zlib stream whose reader gets each write as it comes. One much
+// like a write before it, as most screens are, takes a few bytes.
+type packed struct{ *zlib.Writer }
+
+func (p packed) Write(b []byte) (int, error) {
+	n, err := p.Writer.Write(b)
+	if err != nil {
+		return n, err
+	}
+
+	return n, p.Flush()
+}
+
+// stream sends out the events its params ask for until the caller, whom ctx is
+// about, hangs up or falls behind (broadcast). What it returns is the answer to
+// params it cannot read.
+func (d *Daemon) stream(ctx context.Context, out io.Writer, params json.RawMessage) []byte {
+	p, err := parse[proto.SubscribeParams](params)
+	if err != nil {
+		return encode(nil, err, false)
+	}
+
 	ch := make(chan proto.Event, 256)
 
 	d.mu.Lock()
@@ -704,17 +731,21 @@ func (d *Daemon) stream(ctx context.Context, conn net.Conn) {
 		d.mu.Unlock()
 	}()
 
-	enc := json.NewEncoder(conn)
+	enc := json.NewEncoder(out)
 
 	for {
 		select {
 		case ev, ok := <-ch:
+			if ok && len(p.Kinds) > 0 && !slices.Contains(p.Kinds, ev.Kind) {
+				continue
+			}
+
 			if !ok || enc.Encode(ev) != nil {
-				return
+				return nil
 			}
 
 		case <-ctx.Done():
-			return
+			return nil
 		}
 	}
 }

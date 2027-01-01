@@ -62,6 +62,10 @@ They go out without waiting for the answers, which come in their order: dialing 
 host and waiting for it each cost a trip there. A daemon older than `keep` hangs
 up after the first answer, and each call has its own connection again.
 
+With `zlib` in its first request all that comes back on a connection, events too,
+is one zlib stream. Most of a screen was on the one before, so it shrinks about
+fifty times.
+
 ```text
 → {"method":"session.new","params":{"workspace":"/repo","agent":"claude"}}
 ← {"result":{"id":"a1b2c3","agent":"claude","status":"running",…}}
@@ -83,7 +87,8 @@ asks for the default.
 
 ### Events
 
-An event is a notification; the client re-reads what changed.
+An event is a notification; the client re-reads what changed. `kinds` in the
+params of `subscribe` names the events it wants, without it they all come.
 
 | Event                      | Client calls                                                 |
 | -------------------------- | ------------------------------------------------------------ |
