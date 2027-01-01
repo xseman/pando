@@ -1918,16 +1918,16 @@ func TestDiscardMany(t *testing.T) {
 	root := repo(t)
 	name := func(i int) string { return fmt.Sprintf("many/%d.txt", i) }
 
-	for i := range maxPaths + 2 {
+	for i := range maxPaths {
 		mustWrite(t, filepath.Join(root, name(i)), "one\n")
 	}
 
 	mustGit(t, root, "add", ".")
 	mustGit(t, root, "commit", "-qm", "files")
 
-	es := []Entry{{Path: "new.txt", Letter: 'A'}, {Path: "untracked.txt", Letter: 'U'}, {Path: "left.txt", Letter: 'A'}}
+	es := []Entry{{Path: "new.txt", Letter: 'A'}, {Path: "untracked.txt", Letter: 'U'}}
 
-	for i := range maxPaths + 2 {
+	for i := range maxPaths {
 		mustWrite(t, filepath.Join(root, name(i)), "two\n")
 
 		if i > 0 {
@@ -1939,7 +1939,7 @@ func TestDiscardMany(t *testing.T) {
 	mustWrite(t, filepath.Join(root, "left.txt"), "mine\n")
 	mustWrite(t, filepath.Join(root, "untracked.txt"), "")
 	mustGit(t, root, "add", "-N", "new.txt")
-	must(t, "discard", Discard(root, es...))
+	must(t, "discard", Discard(root, append(es, Entry{Path: "left.txt", Letter: 'A'})...)) // alone in the last command
 
 	st, err := Stat(root)
 	if want := []Entry{{Path: name(0), Letter: 'M'}, {Path: "left.txt", Letter: 'U'}, {Path: "new.txt", Letter: 'U'}}; err != nil || !slices.Equal(st.Changes, want) {

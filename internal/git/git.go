@@ -726,7 +726,7 @@ func Discard(root string, es ...Entry) error {
 // nothing: git would delete it to make room, and what is in it may be nowhere
 // else.
 func restore(root string, pathspecs ...string) error {
-	out, err := Run(root, append([]string{"diff", "--name-status", "--no-renames", "-z", "--"}, pathspecs...)...)
+	out, err := Run(root, append([]string{"diff", "--relative", "--name-status", "--no-renames", "-z", "--"}, pathspecs...)...)
 	if err != nil {
 		return err
 	}
@@ -766,17 +766,17 @@ func restore(root string, pathspecs ...string) error {
 
 	if len(added) > 0 {
 		names := strings.NewReader(strings.Join(added, "\x00")) // a generated folder's are too many for arguments, and for git rm to match
-		if _, err = run(root, names, nil, "update-index", "--force-remove", "-z", "--stdin"); err != nil || len(changed) == 0 {
+		if _, err = run(root, names, nil, "update-index", "--force-remove", "-z", "--stdin"); err != nil {
 			return err
 		}
 	}
 
-	if len(pathspecs) == 1 {
-		return do(root, "checkout", "--", pathspecs[0])
-	}
-
 	if len(changed) == 0 {
 		return nil
+	}
+
+	if len(pathspecs) == 1 {
+		return do(root, "checkout", "--", pathspecs[0])
 	}
 
 	// Of several, git checkout would do none when the index has no more of one.
