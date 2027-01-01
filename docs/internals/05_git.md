@@ -108,11 +108,12 @@ changed costs as much as git's: a stat per file either way.
   together.
 - `Continue` goes on with a rebase, or commits a merge or cherry-pick, with
   git's own message when the box is empty.
-- `Discard` brings a file or folder back as the index has it, `DiscardTracked`
-  every tracked file. Both refuse where a folder took a file's place, or a file
-  its folder's, because git would delete it and what is in it may be nowhere
-  else. A file the index has by name alone (`git add -N`) becomes untracked, its
-  text left, also when all its lines are reverted.
+- `Discard` brings files or a folder back as the index has them, `maxPaths` to a
+  git command, `DiscardTracked` every tracked file. Both refuse where a folder
+  took a file's place, or a file its folder's, because git would delete it and
+  what is in it may be nowhere else. A file the index has by name alone
+  (`git add -N`) becomes untracked, its text left, also when all its lines are
+  reverted.
 - `DeleteUntracked`, also what `Discard` does to an untracked file, cannot be
   undone. It refuses such a folder too, a repository of its own (`Nested`) and a
   path outside the root.

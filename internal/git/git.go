@@ -693,30 +693,47 @@ func Remove(root string, e Entry) error {
 	return do(root, "rm", "-q", "--", literal(e.Path))
 }
 
-// Discard reverts an unstaged change; untracked files are deleted.
-func Discard(root string, e Entry) error {
-	if e.Letter == 'U' {
-		return DeleteUntracked(root, []string{e.Path})
+// maxPaths is how many paths one git command takes: a command line on Windows
+// has room for 32,767 characters.
+const maxPaths = 50
+
+// Discard reverts the unstaged changes of the entries; untracked files are
+// deleted.
+func Discard(root string, es ...Entry) error {
+	var paths, untracked []string
+
+	for _, e := range es {
+		if e.Letter == 'U' {
+			untracked = append(untracked, e.Path)
+		} else {
+			paths = append(paths, literal(e.Path))
+		}
 	}
 
-	return restore(root, literal(e.Path))
+	for some := range slices.Chunk(paths, maxPaths) {
+		if err := restore(root, some...); err != nil {
+			return err
+		}
+	}
+
+	return DeleteUntracked(root, untracked)
 }
 
-// restore brings the files under pathspec back as the index has them. One the
+// restore brings the files under pathspecs back as the index has them. One the
 // index has by name alone (git add -N) goes back to untracked with its text,
 // which is in no commit and no blob: git would leave it empty. Where a folder
 // took a file's place, a repository among them, or a file its folder's, it does
 // nothing: git would delete it to make room, and what is in it may be nowhere
 // else.
-func restore(root, pathspec string) error {
-	out, err := Run(root, "diff", "--name-status", "--no-renames", "-z", "--", pathspec)
+func restore(root string, pathspecs ...string) error {
+	out, err := Run(root, append([]string{"diff", "--name-status", "--no-renames", "-z", "--"}, pathspecs...)...)
 	if err != nil {
 		return err
 	}
 
 	var (
 		added   []string
-		tracked bool
+		changed []string
 	)
 
 	for out != "" {
@@ -730,7 +747,7 @@ func restore(root, pathspec string) error {
 			continue
 		}
 
-		tracked = true
+		changed = append(changed, literal(path))
 
 		if letter != "D" && letter != "T" {
 			continue
@@ -749,12 +766,23 @@ func restore(root, pathspec string) error {
 
 	if len(added) > 0 {
 		names := strings.NewReader(strings.Join(added, "\x00")) // a generated folder's are too many for arguments, and for git rm to match
-		if _, err = run(root, names, nil, "update-index", "--force-remove", "-z", "--stdin"); err != nil || !tracked {
+		if _, err = run(root, names, nil, "update-index", "--force-remove", "-z", "--stdin"); err != nil || len(changed) == 0 {
 			return err
 		}
 	}
 
-	return do(root, "checkout", "--", pathspec)
+	if len(pathspecs) == 1 {
+		return do(root, "checkout", "--", pathspecs[0])
+	}
+
+	if len(changed) == 0 {
+		return nil
+	}
+
+	// Of several, git checkout would do none when the index has no more of one.
+	_, err = run(root, strings.NewReader(strings.Join(changed, "\x00")), nil, "checkout", "--pathspec-from-file=-", "--pathspec-file-nul")
+
+	return err
 }
 
 // Nested reports an untracked path as a repository of its own, a worktree

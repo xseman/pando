@@ -2207,13 +2207,7 @@ func (s *scmView) confirmDiscard(m *Model, root, what string, entries ...git.Ent
 	m.modal = newDialog("Discard changes in "+what+"?",
 		item{label: "Discard", run: func(_ *Model) tea.Cmd {
 			return s.run(root, "discarding", func(root string) scmMsg {
-				for _, e := range entries {
-					if err := git.Discard(root, e); err != nil {
-						return scmMsg{err: err}
-					}
-				}
-
-				return scmMsg{text: "discarded " + what}
+				return scmMsg{text: "discarded " + what, err: git.Discard(root, entries...)}
 			})
 		}},
 		cancelItem())
