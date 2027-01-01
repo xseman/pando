@@ -1,19 +1,28 @@
 package pando
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 import java.io.IOException
 
-/** The pando of [host] as the phone last heard of it. */
+/** The pando of [host] as the phone last heard of it, and the way to ask it for things. */
 class Remote(val host: String) {
-	private val daemon = Daemon(host)
-	private val line = Line(daemon)
-	private val stale = Channel<Unit>(Channel.CONFLATED) // once for all that changed while it asked
+	val daemon = Daemon(host)
+
+	/** Of the process: what the user asked for goes out though the screen it was asked on is gone. */
+	private val scope = MainScope()
+	private val turn = Mutex()
 
 	/** Null until it told them. */
 	var sessions by mutableStateOf<List<Session>?>(null)
@@ -22,6 +31,17 @@ class Remote(val host: String) {
 	/** Why it is out of reach, null when it is not. */
 	var lost by mutableStateOf<String?>(null)
 		private set
+
+	/** The session in front of the list. Of the others nothing is asked meanwhile: all of them are a hundred times as much. */
+	private var watched: String? = null
+	private val stale = Channel<Unit>(Channel.CONFLATED) // once for all that changed while it asked
+	private val line = Line(daemon)
+
+	/** The session that drew, or none when any may have. */
+	val drawn = MutableSharedFlow<String?>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+	/** Why it did not do what it was asked. */
+	val messages = SnackbarHostState()
 
 	/** Keeps [sessions] as they are there, connecting again whenever that breaks. */
 	suspend fun follow() {
@@ -37,6 +57,12 @@ class Remote(val host: String) {
 		}
 	}
 
+	/** Keeps session [id] up to date, all of them for null. */
+	fun watch(id: String?) {
+		watched = id
+		stale.trySend(Unit)
+	}
+
 	private suspend fun listen() = coroutineScope {
 		var moved = true
 		var workspaces = emptyMap<String, Workspace>()
@@ -48,7 +74,7 @@ class Remote(val host: String) {
 					workspaces = line.workspaces()
 				}
 
-				sessions = line.sessions(workspaces)
+				sessions = news(workspaces)
 				lost = null
 			}
 		}
@@ -62,12 +88,44 @@ class Remote(val host: String) {
 
 		daemon.events().collect { event ->
 			when (event.kind) {
+				"screen" -> drawn.emit(event.id)
 				"sessions" -> stale.send(Unit)
 
 				"connected", "workspaces" -> {
 					moved = true
 					stale.send(Unit)
 				}
+			}
+
+			if (event.kind == "connected") {
+				drawn.emit(null)
+			}
+		}
+	}
+
+	/** The sessions as they are, but the others as they were while one is watched. */
+	private suspend fun news(workspaces: Map<String, Workspace>): List<Session> {
+		val known = sessions.orEmpty()
+		val before = known.find { it.id == watched } ?: return line.sessions(workspaces)
+
+		try {
+			val answer = line.call("session.get", json("id" to before.id))
+			val now = reading { sessionOf(answer.getJSONObject("result"), workspaces) }
+
+			return known.map { if (it === before) now.copy(fg = before.fg, bg = before.bg) else it }
+		} catch (_: Refused) { // it is gone
+			return line.sessions(workspaces)
+		}
+	}
+
+	/** Runs [block], one after another as the user asked for them, and says why it failed. */
+	fun ask(block: suspend (Daemon) -> Unit) {
+		scope.launch {
+			try {
+				turn.withLock { block(daemon) }
+			} catch (e: IOException) {
+				messages.currentSnackbarData?.dismiss()
+				messages.showSnackbar(e.reason())
 			}
 		}
 	}
@@ -84,11 +142,18 @@ private suspend fun Line.workspaces(): Map<String, Workspace> {
 private suspend fun Line.sessions(workspaces: Map<String, Workspace>): List<Session> {
 	val answer = call("session.list")
 
-	return reading {
-		answer.optJSONArray("result").objects().filter { it.getString("agent") != "terminal" }.map { json ->
-			val path = json.getString("workspace")
-
-			Session(json, workspaces[path] ?: Workspace(path, path.substringAfterLast('/'), branch = ""))
-		}
+	val sessions = reading {
+		answer.optJSONArray("result").objects().filter { it.getString("agent") != "terminal" }.map { sessionOf(it, workspaces) }
 	}
+
+	val colored = sessions.find { it.bg.isNotEmpty() } ?: return sessions
+
+	// One made by a script has no terminal's colors, and its agent is set up for those of the others.
+	return sessions.map { if (it.bg.isEmpty()) it.copy(fg = colored.fg, bg = colored.bg) else it }
+}
+
+private fun sessionOf(json: JSONObject, workspaces: Map<String, Workspace>): Session {
+	val path = json.getString("workspace")
+
+	return Session(json, workspaces[path] ?: Workspace(path, path.substringAfterLast('/'), branch = ""))
 }

@@ -3,6 +3,7 @@ package pando
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -42,11 +43,14 @@ class MainActivity : ComponentActivity() {
 	}
 }
 
-/** The sessions of the machine the user named. */
+/** The sessions of the machine the user named, and over them the one they opened. */
 @Composable
 private fun App(settings: SharedPreferences) {
 	var host by rememberSaveable { mutableStateOf(settings.getString("host", "").orEmpty()) }
+	var opened by rememberSaveable { mutableStateOf<String?>(null) }
+
 	val remote = remember(host) { Remote(host) }
+	val place = rememberLazyListState()
 
 	if (host.isNotEmpty()) {
 		WhileShown(remote) {
@@ -54,15 +58,29 @@ private fun App(settings: SharedPreferences) {
 		}
 	}
 
-	SessionList(
-		remote = remote,
-		place = rememberLazyListState(),
-		onOpen = {},
-		onHost = {
-			settings.edit { putString("host", it) }
-			host = it
-		},
-	)
+	LaunchedEffect(remote, opened) {
+		remote.watch(opened)
+	}
+
+	val session = remote.sessions?.find { it.id == opened }
+
+	if (session != null) {
+		BackHandler { opened = null }
+
+		key(session.id) {
+			SessionScreen(session, remote, onOpen = { opened = it })
+		}
+	} else {
+		SessionList(
+			remote = remote,
+			place = place,
+			onOpen = { opened = it },
+			onHost = {
+				settings.edit { putString("host", it) }
+				host = it
+			},
+		)
+	}
 }
 
 /** Runs [block] while the app is in front: it asks for nothing in a pocket. */

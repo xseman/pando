@@ -1,0 +1,37 @@
+package pando
+
+import androidx.compose.ui.unit.IntSize
+import org.json.JSONObject
+
+/** A session's screen as session.screen has it, without the empty rows under it: [back] lines up in its history, which then had [from]. */
+class Screen(json: JSONObject, back: Int, from: Int) {
+	val size: IntSize
+	val lines: List<String>
+	val cursor = if (json.optBoolean("cursor_visible")) json.optInt("cursor_y") else -1
+	val cursorX = json.optInt("cursor_x")
+
+	/** Whether its program takes the mouse. */
+	val mouse = json.optBoolean("mouse")
+
+	/** Whether its program scrolls by itself, with no history in the daemon. */
+	val scrollsItself = mouse || json.optBoolean("alt_screen")
+
+	/** The lines above it the daemon keeps, and all there ever were. */
+	val history = json.optInt("scrollback")
+	val pushed = json.optInt("pushed")
+
+	/** The number of its first row among all there ever were: a row keeps its own while the text moves up. */
+	val top = if (back == 0) pushed else from - back
+
+	/** Changes as it draws, 0 when the daemon does not wait for that: the program ended, or the daemon is an old one. */
+	val version = json.optLong("version")
+
+	init {
+		val rows = json.getJSONArray("lines")
+		val drawn = List(rows.length()) { rows.getString(it).trimEnd(' ') } // they come as wide as the screen
+		val last = maxOf(cursor, drawn.indexOfLast { it.isNotBlank() })
+
+		size = IntSize(json.optInt("cols"), drawn.size)
+		lines = drawn.take(last + 1)
+	}
+}
