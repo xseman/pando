@@ -46,7 +46,9 @@ sudo tailscale serve --bg --tcp=7337 unix:$XDG_RUNTIME_DIR/pando/pando.sock
 
 `make android` builds it, with a JDK and the Android SDK, and names the APK to
 install: `adb install android/build/outputs/apk/release/pando-release.apk`. It
-asks for the machine's name in Tailscale; a tap on the name later changes it.
+asks for the name of a machine once, as the phone's Tailscale tells other apps of
+none. A tap on that name lists the machines that let the phone in, of those this
+one knows: its [hosts](machines.md) and the rest of the tailnet.
 
 - **The list** has the tree, the marks, the words and the tints of Sessions, and
   the plain shells too. A tap opens a session and folds a project: what is folded

@@ -15,8 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -25,6 +27,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 	@OptIn(ExperimentalComposeUiApi::class)
@@ -52,14 +55,33 @@ private fun App(settings: SharedPreferences) {
 	val remote = remember(host) { Remote(host) }
 	val actions = remember(remote) { Actions(remote, onOpen = { opened = it }) }
 	val place = key(host) { rememberLazyListState() } // the list of another machine starts at its top
+	val scope = rememberCoroutineScope()
 
 	/** The rows folded the other way than at the daemon, whose folds are those of its TUIs. */
 	var toggled by remember { mutableStateOf(settings.getStringSet("toggled", null).orEmpty()) }
 
-	fun askMachine() {
-		actions.question = Question("Machine", "Its name in Tailscale.", field = host, yes = "Connect") { name ->
-			settings.edit { putString("host", name) }
-			host = name
+	fun connect(name: String) {
+		settings.edit { putString("host", name) }
+		host = name
+	}
+
+	fun nameMachine() {
+		actions.question = Question("Machine", "Its name in Tailscale.", field = host, yes = "Connect", onYes = ::connect)
+	}
+
+	/** The machines that let the phone in before: they are found though the one it is connected to is off. */
+	fun known(): Set<String> = settings.getStringSet("machines", null).orEmpty() + host
+
+	fun pickMachine() {
+		val choices = mutableStateListOf(Choice("Another…", run = ::nameMachine))
+
+		actions.menu = Menu("Machines that let this phone in", choices)
+
+		scope.launch {
+			machines(known(), remote).collect { name ->
+				choices.add(0, Choice(name, note = if (name == host) "connected" else "") { connect(name) }) // what is there stays in place
+				settings.edit { putStringSet("machines", known() + name) }
+			}
 		}
 	}
 
@@ -77,7 +99,7 @@ private fun App(settings: SharedPreferences) {
 
 	LaunchedEffect(Unit) {
 		if (host.isEmpty()) {
-			askMachine()
+			nameMachine()
 		}
 	}
 
@@ -98,7 +120,7 @@ private fun App(settings: SharedPreferences) {
 				settings.edit { putStringSet("toggled", toggled) }
 			},
 			onOpen = { opened = it },
-			onMachine = ::askMachine,
+			onMachine = { if (host.isEmpty()) nameMachine() else pickMachine() },
 		)
 	}
 
