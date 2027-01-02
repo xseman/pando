@@ -364,6 +364,14 @@ func TestCallsRefused(t *testing.T) {
 	if len(calls) != 1 {
 		t.Fatalf("a worktree that cannot go costs its sessions: %q", calls)
 	}
+
+	calls = nil
+
+	killThen([]string{"live"}, "project.remove", map[string]string{"path": "/p"})()
+
+	if len(calls) != 2 || !strings.HasPrefix(calls[1], "session.kill") {
+		t.Fatalf("a project closed at once leaves its session running: %q", calls)
+	}
 }
 
 // TestMoveHostAsks: a move to a host asks the daemon first. What refuses it

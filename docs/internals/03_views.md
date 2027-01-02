@@ -312,7 +312,8 @@ state (`sessionGlyph`, `sessionState`); the table is in
 
 - **The menu's groups** go by action (`menuGroups`): create, the row's own, go
   to, then remove.
-- **`x`** kills the sessions in the way first (`killThen`), after asking.
+- **`x`**, after asking, kills the sessions in the way (`killThen`), none when
+  the daemon refuses for anything else.
 - **`w`** offers a random branch (`workspace.new`).
 - **_Split Sessions_** (`splitSessions`) gives a worktree's sessions a group
   each, side by side. The files of the groups it had go to the first.
