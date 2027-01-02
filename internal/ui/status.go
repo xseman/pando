@@ -426,8 +426,17 @@ func firstHints(hints string, n int) string {
 	return hints[:at-2]
 }
 
+// boxKeys are the keys under a box a click presses, by their hints.
+var boxKeys = map[string]tea.KeyPressMsg{
+	"⏎":     {Code: tea.KeyEnter},
+	"alt+⏎": {Code: tea.KeyEnter, Mod: tea.ModAlt},
+	"⇥":     {Code: tea.KeyTab},
+	"esc":   {Code: tea.KeyEscape},
+	"y":     {Code: 'y', Text: "y"},
+}
+
 // hintKey is the key a click on cell x of a box's last row presses, w cells
-// wide: ⏎ or esc, whose hint is drawn there (hintRow).
+// wide: one of boxKeys, whose hint is drawn there (hintRow).
 func hintKey(hints string, w, x int) (tea.KeyPressMsg, bool) {
 	segs, at := keySegs(hints, w-2), 1 // past the blank before them
 
@@ -435,12 +444,8 @@ func hintKey(hints string, w, x int) (tea.KeyPressMsg, bool) {
 		end := at + strWidth(segs[i].s) + strWidth(segs[i+1].s)
 
 		if x >= at && x < min(end, w) {
-			switch segs[i].s {
-			case "⏎":
-				return tea.KeyPressMsg{Code: tea.KeyEnter}, true
-			case "esc":
-				return tea.KeyPressMsg{Code: tea.KeyEscape}, true
-			}
+			k, ok := boxKeys[segs[i].s]
+			return k, ok
 		}
 
 		at = end + 3

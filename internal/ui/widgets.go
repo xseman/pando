@@ -1538,6 +1538,7 @@ type modal struct {
 	tab    int
 	setTab func(m *Model, i int) tea.Cmd
 	alt    func(m *Model) tea.Cmd // alt+⏎
+	altRow bool                   // alt acts on the selected row
 	note   string                 // dim at the right end of the title row
 	copies string                 // what y copies, in a box that only shows text
 	hints  string                 // keys in the bottom edge, the last dropped where they do not fit
@@ -3787,6 +3788,12 @@ func (md *modal) choose(m *Model, i int) tea.Cmd {
 	return cmd
 }
 
+// onRow reports a key that acts on the selected row: by mouse that is the last
+// one the pointer crossed on its way to the key's hint, not the one picked.
+func (md *modal) onRow(k tea.KeyPressMsg) bool {
+	return k.Code == tea.KeyEnter && ifElse(k.Mod == tea.ModAlt, md.altRow, md.submit == nil)
+}
+
 func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 	if b, ok := md.form.(*imageBox); ok { // it has the pointer wherever that is
 		b.mouse(m, msg)
@@ -3880,8 +3887,7 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		}
 
 		if md.x < 0 && mo.Y == y+h-2 {
-			// In a list ⏎ would run the last row the pointer crossed on its way here.
-			if k, ok := hintKey(md.keysHint(), w-2, mo.X-x-1); ok && (md.submit != nil || k.Code == tea.KeyEscape) {
+			if k, ok := hintKey(md.keysHint(), w-2, mo.X-x-1); ok && !md.onRow(k) {
 				return md.key(m, k)
 			}
 		}
