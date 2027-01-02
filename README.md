@@ -43,10 +43,6 @@ colony with thousands of trunks on one root: many sessions, one daemon.
 curl -fsSL https://raw.githubusercontent.com/xseman/pando/master/install.sh | sh
 ```
 
-Linux and macOS. The script verifies the binary against `CHECKSUMS.txt` and
-installs it to `~/.local/bin` (`PANDO_VERSION` pins a release,
-`PANDO_INSTALL_DIR` moves it). From source: `make install` (Go 1.26).
-
 Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
 `agy`, `grok`, `opencode`) or a shell. Optional, each for one feature:
 
@@ -87,6 +83,33 @@ and every session; the next `pando` starts them again.
 What you type goes down to the agent. Its screen, and whether it waits for you,
 come back up to every client at once. The [phone](docs/user/android.md) talks to
 one machine, which passes on [those it follows](docs/user/machines.md) over ssh.
+
+## On your phone
+
+The same sessions in an Android app, which reaches your machine over Tailscale. `make android` builds it.
+
+[Docs →](docs/user/android.md)
+
+<table>
+<tr>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-new.png" alt="a new session in a worktree: claude in one of two profiles, codex, gemini, opencode or a terminal" width="100%"><br>
+    <b>Start</b> an agent or a terminal in any project or worktree.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-type.png" alt="a claude session fitted to the phone, its next prompt being typed on the phone's keyboard" width="100%"><br>
+    <b>Type</b> or dictate straight into the session.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-image.png" alt="a claude session showing the picture of a menu it read, and the table it made of it" width="100%"><br>
+    <b>See</b> the images an agent shows; a tap opens one full screen.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-answer.png" alt="claude asking whether it may run a command, with the keys 1 to 5 under it" width="100%"><br>
+    <b>Answer</b> with one key when an agent asks.
+</td>
+</tr>
+</table>
 
 ## Features
 
@@ -205,33 +228,6 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 </td>
 <td width="50%">
     <img src="docs/demo/quickopen.gif" alt="quick open listing files, lines for a word, the Sessions tree and the commands" width="100%">
-</td>
-</tr>
-</table>
-
-### On your phone
-
-The same sessions in an Android app, which reaches your machine over Tailscale. `make android` builds it.
-
-[Docs →](docs/user/android.md)
-
-<table>
-<tr>
-<td width="25%" valign="top">
-    <img src="docs/demo/phone-new.png" alt="a new session in a worktree: claude in one of two profiles, codex, gemini, opencode or a terminal" width="100%"><br>
-    <b>Start</b> an agent or a terminal in any project or worktree.
-</td>
-<td width="25%" valign="top">
-    <img src="docs/demo/phone-type.png" alt="a claude session fitted to the phone, its next prompt being typed on the phone's keyboard" width="100%"><br>
-    <b>Type</b> or dictate straight into the session.
-</td>
-<td width="25%" valign="top">
-    <img src="docs/demo/phone-image.png" alt="a claude session showing the picture of a menu it read, and the table it made of it" width="100%"><br>
-    <b>See</b> the images an agent shows; a tap opens one full screen.
-</td>
-<td width="25%" valign="top">
-    <img src="docs/demo/phone-answer.png" alt="claude asking whether it may run a command, with the keys 1 to 5 under it" width="100%"><br>
-    <b>Answer</b> with one key when an agent asks.
 </td>
 </tr>
 </table>
