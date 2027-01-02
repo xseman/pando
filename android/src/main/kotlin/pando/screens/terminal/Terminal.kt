@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
+import kotlinx.coroutines.flow.drop
 import pando.R
 import pando.data.Frame
 import pando.data.Input
@@ -106,9 +108,11 @@ fun Terminal(
 		keyboard.open()
 	}
 
-	LaunchedEffect(selecting) {
-		if (!selecting && ime.getBottom(density) > 0) {
-			keyboard.open() // the selection had taken the keyboard from it
+	LaunchedEffect(Unit) {
+		snapshotFlow { selection.selectedTexts.isEmpty() }.drop(1).collect { ended ->
+			if (ended && ime.getBottom(density) > 0) {
+				keyboard.open() // the selection had taken the keyboard from it
+			}
 		}
 	}
 

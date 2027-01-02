@@ -3,6 +3,7 @@ package pando.screens.sessions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -109,7 +110,7 @@ fun ProjectRow(
 }
 
 @Composable
-fun WorktreeRow(workspace: Workspace, node: TreeNode, setup: Setup, onAdd: () -> Unit, onActions: () -> Unit) {
+fun WorktreeRow(workspace: Workspace, node: TreeNode, setup: Setup, onActions: () -> Unit) {
 	TreeRow(node, lineOf(hostOf(workspace.path), setup), onClick = onActions, onActions = onActions) {
 		Icon(
 			painter = painterResource(R.drawable.fork),
@@ -120,8 +121,7 @@ fun WorktreeRow(workspace: Workspace, node: TreeNode, setup: Setup, onAdd: () ->
 				.padding(3.dp),
 		)
 
-		Faint(workspace.name, Modifier.weight(1f))
-		AddButton(workspace.name, onAdd)
+		Faint(workspace.name, Modifier.padding(end = 16.dp))
 	}
 }
 
@@ -159,7 +159,13 @@ fun SessionRow(
 
 		val profile = setup.profileOf(session)?.name.takeIf { session.state != SessionState.ASLEEP }
 
-		Faint("  " + listOf(profile, session.mode).filter { !it.isNullOrEmpty() }.joinToString(" · "))
+		Text(
+			text = listOf(profile, session.mode).filter { !it.isNullOrEmpty() }.joinToString("") { "$it · " },
+			color = quiet,
+			maxLines = 1,
+			style = MaterialTheme.typography.bodySmall,
+			modifier = Modifier.padding(start = 8.dp),
+		)
 
 		if (session.flagged && session.state != SessionState.FLAG) {
 			Glyph(listOf(SessionState.FLAG.mark), signs.attention)
@@ -171,7 +177,7 @@ fun SessionRow(
 				color = MaterialTheme.colorScheme.surface,
 				style = MaterialTheme.typography.labelMedium,
 				modifier = Modifier
-					.padding(start = 8.dp, end = 16.dp)
+					.padding(end = 16.dp)
 					.background(signs.of(session), MaterialTheme.shapes.extraSmall)
 					.padding(horizontal = 6.dp, vertical = 2.dp),
 			)
@@ -180,7 +186,7 @@ fun SessionRow(
 				text = word,
 				color = if (session.state == SessionState.RUNNING) signs.of(session) else quiet,
 				style = MaterialTheme.typography.bodySmall,
-				modifier = Modifier.padding(start = 8.dp, end = 16.dp),
+				modifier = Modifier.padding(end = 16.dp),
 			)
 		}
 	}
@@ -249,7 +255,12 @@ fun Faint(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun AddButton(where: String, onAdd: () -> Unit) {
-	IconButton(onClick = onAdd) {
-		Icon(painterResource(R.drawable.add), "New session in $where", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+	IconButton(onClick = onAdd, modifier = Modifier.height(ROW_HEIGHT)) {
+		Icon(
+			painter = painterResource(R.drawable.add),
+			contentDescription = "New session in $where",
+			tint = MaterialTheme.colorScheme.onSurfaceVariant,
+			modifier = Modifier.size(20.dp),
+		)
 	}
 }

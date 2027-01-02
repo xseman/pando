@@ -6,6 +6,7 @@ import pando.data.Session
 import pando.data.SessionState
 import pando.data.Workspace
 import pando.data.hostOf
+import java.text.Normalizer
 
 /** A row of the list. */
 @Immutable
@@ -54,22 +55,28 @@ sealed interface TreeItem {
 
 /**
  * A row with where it hangs: [depth] levels in, -1 for a heading. Of the lines that lead to the rows, [on] has a bit for each level
- * whose line goes on below this one.
+ * whose line goes on below this one. One that stands [apart] starts what has nothing to do with the rows before it.
  */
 data class TreeNode(
 	val item: TreeItem,
 	val depth: Int,
 	val on: Int,
+	val apart: Boolean = false,
 )
 
 /**
  * Lays what a [machine] has out as Sessions of the TUI does (treeRows in internal/ui): a project over the sessions in its own checkout
  * and its worktrees over theirs. Those with a session awake and the pinned ones are on top as the user ordered them, the rest A to Z
- * behind a row that counts them. A project is open or folded as it is there, unless the phone [toggled] it.
+ * behind a row that counts them. A project is open or folded as it is there, unless the phone [toggled] it. A [search] leaves the rows
+ * it finds, whatever they are folded in.
  */
-fun treeOf(machine: Machine, toggled: Set<String>): List<TreeNode> = Tree(machine, toggled).lay()
+fun treeOf(machine: Machine, toggled: Set<String>, search: String): List<TreeNode> {
+	val rows = Tree(machine, toggled, unfolded = search.isNotEmpty()).lay()
 
-private class Tree(machine: Machine, private val toggled: Set<String>) {
+	return lined(found(rows, search))
+}
+
+private class Tree(machine: Machine, private val toggled: Set<String>, private val unfolded: Boolean) {
 	private val setup = machine.setup
 	private val sessions = machine.sessions.sortedWith(compareBy({ it.created }, { it.id })) // none moves by itself
 	private val byWorktree = sessions.groupBy { it.workspace.path }
@@ -84,7 +91,8 @@ private class Tree(machine: Machine, private val toggled: Set<String>) {
 	private val homes = setup.hosts.associate { it.name to it.home } + ("" to setup.home)
 	private val rows = mutableListOf<Pair<TreeItem, Int>>()
 
-	fun lay(): List<TreeNode> {
+	/** The rows, each with its depth. */
+	fun lay(): List<Pair<TreeItem, Int>> {
 		val hosts = worktrees.keys.filter { hostOf(it).isNotEmpty() }
 		val outside = byProject.keys.filter { it.isEmpty() } // of sessions in no known worktree
 		val projects = (setup.projects + hosts + outside).distinct()
@@ -96,17 +104,17 @@ private class Tree(machine: Machine, private val toggled: Set<String>) {
 			project(machines, top = true)
 		}
 
-		if (rest.isNotEmpty()) {
+		if (rest.isNotEmpty() && !unfolded) {
 			rows += TreeItem.More("more:", rest.size, "project") to -1
 		}
 
-		if ("more:" in toggled) {
+		if (unfolded || "more:" in toggled) {
 			for (machines in rest.sortedBy { it.first().substringAfterLast('/').lowercase() }) {
 				project(machines, top = false)
 			}
 		}
 
-		return lined(rows)
+		return rows
 	}
 
 	private fun onTop(machines: List<String>): Boolean =
@@ -125,7 +133,7 @@ private class Tree(machine: Machine, private val toggled: Set<String>) {
 			host = if (machines.size == 1) hostOf(lead) else "",
 			branch = if (own.isEmpty()) "" else branchOf(lead),
 			sessions = all,
-			folded = bare || if (top) (lead in setup.folded) != (lead in toggled) else "open:$lead" !in toggled,
+			folded = !unfolded && (bare || if (top) (lead in setup.folded) != (lead in toggled) else "open:$lead" !in toggled),
 			pinned = machines.any { it in setup.pinned },
 			top = top,
 		)
@@ -149,7 +157,7 @@ private class Tree(machine: Machine, private val toggled: Set<String>) {
 				host = hostOf(path),
 				branch = branchOf(path),
 				sessions = byProject[path].orEmpty(),
-				folded = (key in setup.folded) != (key in toggled),
+				folded = !unfolded && (key in setup.folded) != (key in toggled),
 				pinned = false,
 				top = top,
 			)
@@ -171,7 +179,7 @@ private class Tree(machine: Machine, private val toggled: Set<String>) {
 	/** Adds what [project] has: the sessions in its own checkout, the worktrees in use, and those that are not. */
 	private fun inside(project: String) {
 		val linked = worktrees[project].orEmpty().filter { !it.main }
-		val (used, empty) = linked.partition { it.path in byWorktree }
+		val (used, empty) = linked.partition { unfolded || it.path in byWorktree }
 
 		for (session in byProject[project].orEmpty()) {
 			if (linked.none { it.path == session.workspace.path }) {
@@ -266,14 +274,73 @@ private class Tree(machine: Machine, private val toggled: Set<String>) {
 	}
 }
 
+/**
+ * Those of [rows] with every word of [search] in them or in what they hang under, whatever their case, accents and separators, and what
+ * those hang under (matching in internal/ui).
+ */
+private fun found(rows: List<Pair<TreeItem, Int>>, search: String): List<Pair<TreeItem, Int>> {
+	val words = loose(search).split(' ')
+	var texts = emptyList<String>() // of the row at hand and of those it hangs under, by their levels
+
+	val hits = rows.map { row ->
+		texts = List(levelOf(row)) { texts.getOrElse(it) { "" } } + loose(textOf(row.first))
+
+		val text = texts.joinToString(" ")
+
+		words.all { it in text }
+	}
+
+	var below = 0 // the level of the row kept last
+
+	val kept = rows.indices.reversed().filter { i ->
+		val level = levelOf(rows[i])
+		val keeps = hits[i] || level < below
+
+		if (keeps) {
+			below = level
+		}
+
+		keeps
+	}
+
+	return kept.asReversed().map { rows[it] }
+}
+
+/** How deep a row hangs, where what a project has on a host hangs under the project too. */
+private fun levelOf(row: Pair<TreeItem, Int>): Int {
+	val (item, depth) = row
+
+	if (item is TreeItem.Project) {
+		return if (item.part) 1 else 0
+	}
+
+	return depth + 2
+}
+
+/** What [item] is found by: what its row says, and the folder a project is in. */
+private fun textOf(item: TreeItem): String = when (item) {
+	is TreeItem.Project -> item.path.split('/').takeLast(2).joinToString(" ") + " " + item.branch
+	is TreeItem.Worktree -> item.workspace.name
+	is TreeItem.Leaf -> item.session.name
+	is TreeItem.Started -> item.text
+	is TreeItem.More -> ""
+}
+
+/** [text] without its case and accents and without what parts the words of a name (loose in internal/ui). */
+private fun loose(text: String): String =
+	Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).filter { it !in "/_-." && it.category != CharCategory.NON_SPACING_MARK }
+
 /** [rows], each with its depth, and the lines of the tree they are on (treeLines in internal/ui). */
 private fun lined(rows: List<Pair<TreeItem, Int>>): List<TreeNode> {
 	var on = 0 // a bit for each level a row further down hangs on
 
-	val nodes = rows.asReversed().map { (item, depth) ->
+	val nodes = rows.indices.reversed().map { i ->
+		val (item, depth) = rows[i]
+
 		if (depth < 0) {
-			val heading = TreeNode(item, depth, on and 1)
-			on = if (item is TreeItem.Project && item.part) 1 else 0 // the line above leads on to it
+			val part = item is TreeItem.Project && item.part
+			val heading = TreeNode(item, depth, on and 1, apart = !part && i > 0 && rows[i - 1].second >= 0)
+			on = if (part) 1 else 0 // the line above leads on to it
 
 			return@map heading
 		}

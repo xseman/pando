@@ -1,33 +1,51 @@
 package pando.screens.sessions
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import pando.R
 import pando.components.ConnectionLost
 import pando.data.Session
 import pando.theme.pandoColors
@@ -39,6 +57,8 @@ fun SessionsScreen(viewModel: SessionsViewModel, place: LazyListState, snackbar:
 	val actions = viewModel.actions
 	val machine = viewModel.machine
 	val lost = viewModel.lost
+	val query = viewModel.query
+	val results = remember(query) { LazyListState() } // each from its top, and the list stays where it was
 
 	SideEffect {
 		if (!place.canScrollBackward) {
@@ -54,30 +74,31 @@ fun SessionsScreen(viewModel: SessionsViewModel, place: LazyListState, snackbar:
 	}
 
 	Scaffold(
+		modifier = Modifier.imePadding(),
 		topBar = {
-			Column {
-				TopAppBar(
-					title = { Text("Sessions") },
-					actions = {
-						TextButton(onClick = viewModel::pickMachine) {
-							Text(viewModel.host.ifEmpty { "Machine" })
-						}
-					},
-				)
+			// the rows pass under it
+			Surface {
+				Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
+					SearchField(viewModel.search, viewModel.host, onGo = viewModel::openFound, onMachine = viewModel::pickMachine)
 
-				if (lost != null) {
-					ConnectionLost(viewModel.host, lost)
-				} else if (machine == null && viewModel.host.isNotEmpty()) {
-					LinearProgressIndicator(Modifier.fillMaxWidth())
+					if (lost != null) {
+						ConnectionLost(viewModel.host, lost)
+					} else if (machine == null && viewModel.host.isNotEmpty()) {
+						LinearProgressIndicator(Modifier.fillMaxWidth())
+					}
 				}
 			}
 		},
-		floatingActionButton = { WaitingButton(viewModel.waiting, viewModel::open) },
+		floatingActionButton = {
+			if (query.isEmpty()) {
+				WaitingButton(viewModel.waiting, viewModel::open)
+			}
+		},
 		snackbarHost = { SnackbarHost(snackbar) },
 	) { room ->
 		val setup = machine?.setup ?: return@Scaffold
 
-		LazyColumn(state = place, contentPadding = room) {
+		LazyColumn(state = if (query.isEmpty()) place else results, contentPadding = room) {
 			items(viewModel.rows, key = { it.item.key }, contentType = { it.item::class }) { node ->
 				when (val item = node.item) {
 					is TreeItem.Project -> ProjectRow(
@@ -89,9 +110,7 @@ fun SessionsScreen(viewModel: SessionsViewModel, place: LazyListState, snackbar:
 						onActions = { viewModel.ask(item) },
 					)
 
-					is TreeItem.Worktree -> WorktreeRow(item.workspace, node, setup, onAdd = { actions.start(item.workspace) }) {
-						viewModel.ask(item.workspace)
-					}
+					is TreeItem.Worktree -> WorktreeRow(item.workspace, node, setup) { viewModel.ask(item.workspace) }
 
 					is TreeItem.Leaf -> SessionRow(item.session, node, setup, now, viewModel::open) { viewModel.ask(item.session) }
 
@@ -107,6 +126,44 @@ fun SessionsScreen(viewModel: SessionsViewModel, place: LazyListState, snackbar:
 			item { Spacer(Modifier.size(88.dp)) } // what floats at the bottom covers no row
 		}
 	}
+}
+
+/** What the list is searched for, [onGo] what to do with what that found, and beside it the machine of the list. */
+@Composable
+private fun SearchField(search: TextFieldState, host: String, onGo: () -> Unit, onMachine: () -> Unit) {
+	val container = MaterialTheme.colorScheme.surfaceContainerHigh
+
+	BackHandler(enabled = search.text.isNotEmpty(), onBack = search::clearText)
+
+	TextField(
+		state = search,
+		placeholder = { Text("Search sessions") },
+		leadingIcon = { Icon(painterResource(R.drawable.search), contentDescription = null) },
+		trailingIcon = {
+			if (search.text.isEmpty()) {
+				TextButton(onClick = onMachine) {
+					Text(host.ifEmpty { "Machine" })
+				}
+			} else {
+				IconButton(onClick = search::clearText) {
+					Icon(painterResource(R.drawable.close), "Clear")
+				}
+			}
+		},
+		lineLimits = TextFieldLineLimits.SingleLine,
+		keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Go),
+		onKeyboardAction = { onGo() },
+		shape = CircleShape,
+		colors = TextFieldDefaults.colors(
+			focusedContainerColor = container,
+			unfocusedContainerColor = container,
+			focusedIndicatorColor = Color.Transparent,
+			unfocusedIndicatorColor = Color.Transparent,
+		),
+		modifier = Modifier
+			.fillMaxWidth()
+			.padding(horizontal = 16.dp, vertical = 8.dp),
+	)
 }
 
 /** The first of the sessions [waiting] for the user, and how many more there are. */

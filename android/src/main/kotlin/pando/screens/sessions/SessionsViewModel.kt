@@ -1,5 +1,7 @@
 package pando.screens.sessions
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -43,7 +45,11 @@ class SessionsViewModel(private val settings: Settings, private val saved: Saved
 
 	private var toggled by mutableStateOf(settings.toggled)
 
-	val rows by derivedStateOf { machine?.let { treeOf(it, toggled) }.orEmpty() }
+	/** What the list is searched for, as it is typed. */
+	val search = TextFieldState()
+	val query by derivedStateOf { search.text.trim().toString() }
+
+	val rows by derivedStateOf { machine?.let { treeOf(it, toggled, query) }.orEmpty() }
 
 	/** The sessions that wait for the user, blocked ones first and the longest before the others (alarms in internal/ui). */
 	val waiting by derivedStateOf {
@@ -70,7 +76,15 @@ class SessionsViewModel(private val settings: Settings, private val saved: Saved
 		}
 	}
 
-	fun open(id: String) = front(id)
+	fun open(id: String) {
+		search.clearText() // what was looked for is found
+		front(id)
+	}
+
+	/** Opens the first session the search found. */
+	fun openFound() {
+		rows.firstNotNullOfOrNull { it.item as? TreeItem.Leaf }?.let { open(it.session.id) }
+	}
 
 	fun close() = front(null)
 
@@ -79,8 +93,14 @@ class SessionsViewModel(private val settings: Settings, private val saved: Saved
 		saved["front"] = id
 	}
 
-	/** Folds [project], or opens it. */
+	/** Folds [project], or opens it. All the search found is open: there it asks what to do with it. */
 	fun fold(project: TreeItem.Project) {
+		if (query.isNotEmpty()) {
+			ask(project)
+
+			return
+		}
+
 		val folds = machine?.setup?.folded.orEmpty()
 
 		toggle(project.key)

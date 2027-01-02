@@ -137,6 +137,37 @@ class SessionTreeTest {
 	}
 
 	@Test
+	fun `sets a project apart from the rows that hang above it, not from a folded one`() {
+		val blog = checkout("/home/me/blog")
+		val sessions = listOf(session("plan", shop), session("write", docs), session("post", blog))
+		val setup = setup("projects" to listOf(shop.path, docs.path, blog.path), "spaces_folded" to listOf(docs.path))
+		val rows = treeOf(machine(sessions, listOf(shop, docs, blog), setup), toggled = emptySet(), search = "")
+
+		assertEquals(listOf(docs.path), rows.filter { it.apart }.map { it.item.key })
+	}
+
+	@Test
+	fun `finds what has every word, whatever its accents and separators, in what is folded too`() {
+		val sessions = listOf(session("Zmazané_pravidlá", login), session("plan", shop), session("write", docs, SessionState.ASLEEP))
+		val setup = setup("projects" to listOf(shop.path, docs.path), "spaces_folded" to listOf(shop.path))
+		val machine = machine(sessions, listOf(shop, login, docs), setup)
+
+		assertEquals("shop\n└ ⎇ login\n  └ Zmazané_pravidlá", draw(machine, search = "pravidla zmaz"))
+		assertEquals("docs\n└ write", draw(machine, search = "WRI-te"))
+		assertEquals("", draw(machine, search = "plan write"))
+	}
+
+	@Test
+	fun `finds all that hangs under what has the words`() {
+		val spare = worktree(shop, "spare")
+		val sessions = listOf(session("plan", shop), session("fix", login), session("shopping", docs))
+		val machine = machine(sessions, listOf(shop, login, spare, docs))
+
+		assertEquals("shop\n├ plan\n├ ⎇ login\n│ └ fix\n└ ⎇ spare\ndocs\n└ shopping", draw(machine, search = "shop"))
+		assertEquals("shop\n└ ⎇ login\n  └ fix", draw(machine, search = "shop login"))
+	}
+
+	@Test
 	fun `keeps a project that was opened behind the count open once it is on top`() {
 		val opened = setOf("more:", "open:/home/me/docs")
 		val asleep = machine(listOf(session("write", docs, SessionState.ASLEEP)), listOf(docs))
@@ -227,7 +258,10 @@ class SessionTreeTest {
 	) = Machine(sessions, workspaces, setup)
 
 	/** The rows as the TUI draws them, and a folded project with how many sessions it hides. */
-	private fun draw(machine: Machine, toggled: Set<String> = emptySet()): String = treeOf(machine, toggled).joinToString("\n") { (row, depth, on) ->
+	private fun draw(machine: Machine, toggled: Set<String> = emptySet(), search: String = ""): String =
+		treeOf(machine, toggled, search).joinToString("\n") { (row, depth, on) -> lineOf(row, depth, on) }
+
+	private fun lineOf(row: TreeItem, depth: Int, on: Int): String {
 		val lines = (0..depth).joinToString("") { level ->
 			val goesOn = on shr level and 1 != 0
 
@@ -248,6 +282,6 @@ class SessionTreeTest {
 			is TreeItem.More -> "${row.count} more ${row.things}${if (row.count == 1) "" else "s"}"
 		}
 
-		lines + text
+		return lines + text
 	}
 }

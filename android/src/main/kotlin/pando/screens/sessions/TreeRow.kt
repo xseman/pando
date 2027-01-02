@@ -20,6 +20,12 @@ import pando.theme.pandoColors
 /** How far a level of the tree is from the one it hangs on. */
 val LEVEL = 20.dp
 
+/** As low as a finger still hits the row it means. */
+val ROW_HEIGHT = 36.dp
+
+/** What is between two projects, so much more than between their rows that the eye tells them apart. */
+private val GAP = 24.dp
+
 /** A row that hangs on the lines of the tree before it. */
 @Composable
 fun TreeRow(
@@ -36,11 +42,11 @@ fun TreeRow(
 	Row(
 		verticalAlignment = Alignment.CenterVertically,
 		modifier = Modifier
-			.padding(top = if (node.depth < 0 && (node.item as? TreeItem.Project)?.part != true) 8.dp else 0.dp)
+			.padding(top = if (node.apart) GAP else 0.dp)
 			.fillMaxWidth()
 			.background(tint)
 			.then(touch)
-			.heightIn(min = if (node.item is TreeItem.Started) 32.dp else 48.dp)
+			.heightIn(min = if (node.item is TreeItem.Started) 28.dp else ROW_HEIGHT)
 			.drawBehind { tree(node, line, above) }
 			.padding(start = 12.dp + LEVEL * (node.depth + 1)),
 		content = content,
