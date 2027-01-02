@@ -3001,6 +3001,11 @@ func TestWelcomeOffersKeys(t *testing.T) {
 			t.Fatalf("the empty main area lacks %q:\n%s", want, out)
 		}
 	}
+
+	narrow := ansi.Strip(strings.Join(welcome(welcomeKeys, 28, len(welcomeKeys)), "\n"))
+	if !strings.Contains(narrow, "Keyboard shortcuts") {
+		t.Fatalf("a narrow main area cuts the longest key:\n%s", narrow)
+	}
 }
 
 // ⌃` and ⌃space are one byte on a terminal that does not disambiguate keys,
