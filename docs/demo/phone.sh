@@ -8,7 +8,7 @@
 set -euo pipefail
 export PANDO_RUNTIME_DIR=$1/run PANDO_CONFIG_DIR=$1/cfg PANDO_DATA_DIR=$1/data # all three: a daemon started by mistake is the scene's too
 
-if [ "$(adb shell getprop ro.boot.qemu 2>/dev/null)" != 1 ]; then
+if [ "$(adb shell getprop ro.boot.qemu)" != 1 ]; then
 	echo "phone.sh: no emulator on adb, the pictures of the phone stay as they are" >&2
 	exit
 fi
@@ -16,7 +16,7 @@ fi
 demo=$(dirname "$0")
 app=io.github.xseman.pando
 shots=$(mktemp -d)
-trap 'rm -rf "${shots:?}"' EXIT
+trap 'rm -rf "${shots:?}"; adb shell "umount /system/etc/hosts; am broadcast -a com.android.systemui.demo -e command exit" > /dev/null' EXIT # its own names and clock again
 
 # tap TEXT: what shows TEXT or is described by it, once it is on the screen.
 tap() {

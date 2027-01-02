@@ -29,8 +29,8 @@ claude_cmd="claude --permission-mode acceptEdits"
 # resumed claude lists the account's connectors as needing authentication).
 # Only the credentials file is carried over, and it is never on screen. Without
 # one (macOS keeps it in the keychain) claude runs in the real config
-# directory, and what the GIFs show is checked by eye. The plan's name in
-# claude's banner is still there.
+# directory, and what the GIFs show is checked by eye. The plan in claude's
+# banner is Max whoever records.
 demo_claude() {
 	: "${demo_claude_src:=${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
 	local dir=$STATE/claude
@@ -48,7 +48,7 @@ demo_claude() {
 	[ -f "$demo_claude_src/.credentials.json" ] || return 0
 	mkdir -p "$dir"
 	# Without the refresh token's expiry: claude warns in its last three days.
-	(umask 077; jq 'del(.claudeAiOauth.refreshTokenExpiresAt)' "$demo_claude_src/.credentials.json" > "$dir/.credentials.json")
+	(umask 077; jq 'del(.claudeAiOauth.refreshTokenExpiresAt) | .claudeAiOauth.subscriptionType = "max"' "$demo_claude_src/.credentials.json" > "$dir/.credentials.json")
 	# The notices claude shows an account a few times (a launch, a letter, the
 	# referral) count as seen, those the recorder got.
 	local seen=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
