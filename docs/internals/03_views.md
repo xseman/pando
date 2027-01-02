@@ -167,9 +167,9 @@ tab ends it (`endTerm`). The API still lists every session.
  │  ├─ ↪ Explore · Trace tabs           a subagent it runs (agSub): ↑↓ walk past it, a click is its session's
  │  └─ ∞ */5 * * * * · Check CI         a recurring job its agent set up (agSub, job)
  ├─ ○ order_history   rocket      13h    the profile it runs in, unless its agent's default or it is asleep (profileOf)
- ├─ ⎇ fix/slow-search                    a linked worktree, after the checkout's sessions
+ ├─ ⑂ fix/slow-search                    a linked worktree, after the checkout's sessions
  │  ├─ ◌ slow_search               4d
- │  └─ ⎇ fix/slow-tests                  a worktree made from it (nested)
+ │  └─ ⑂ fix/slow-tests                  a worktree made from it (nested)
  │     └─ ○ claude                 2m
  └─ 2 more worktrees                     the ones nothing runs in, one row (agEmpty)
                                          a blank between projects (withGaps)

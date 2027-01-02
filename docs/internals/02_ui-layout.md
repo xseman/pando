@@ -36,7 +36,7 @@ tick (2 s) ─▶ tickGit, reloadIfLive, saveDrafts, saveEditors, …
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
 │ ● pando                       │ session / editor / diff / page              │
 │ ├─ ○ scroll_bug            4m │                                             │
-│ └─ ⎇ feat/tabs                ├┬────────┬───────────────────────────────────┤
+│ └─ ⑂ feat/tabs                ├┬────────┬───────────────────────────────────┤
 │    └─ ◌ tab_bar           11h ││ bash ✕ │ +                      Problems 2 │
 │                               ├╯        ╰───────────────────────────────────┤
 │                               │ $                                           │
@@ -479,7 +479,7 @@ the status row opens it.
 │─────────────────────────────────────────────│
 │ + Create new branch…                        │  always
 │ + Create new branch from…                   │  always
-│ ◇ Checkout detached…                        │  always
+│ ∅ Checkout detached…                        │  always
 │                                             │
 │ branches                                    │  group heading
 │ ⎇ feat/one 42 seconds ago                   │  selected, inline note
