@@ -85,7 +85,9 @@ one machine, which passes on [those it follows](docs/user/machines.md) over ssh.
 
 ## On your phone
 
-The same sessions in an Android app, which reaches your machine over Tailscale. `make android` builds it.
+The same sessions in an Android app, which reaches your machine over Tailscale.
+It is not on Google Play yet: download `pando-android.apk` from the
+[latest release](https://github.com/xseman/pando/releases/latest) and install it by hand.
 
 [Docs →](docs/user/android.md)
 

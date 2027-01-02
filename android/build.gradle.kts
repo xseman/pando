@@ -3,6 +3,10 @@ plugins {
 	id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
 }
 
+// The release workflow sets both, a build by hand neither.
+val version = providers.environmentVariable("PANDO_VERSION").getOrElse("0.0.1")
+val keystore = providers.environmentVariable("PANDO_KEYSTORE").orNull
+
 android {
 	namespace = "pando"
 
@@ -16,8 +20,19 @@ android {
 		applicationId = "io.github.xseman.pando"
 		minSdk = 31 // the colors of the phone's wallpaper
 		targetSdk = 36
-		versionCode = 1
-		versionName = "1"
+		versionCode = version.split(".").fold(0) { code, part -> code * 1000 + part.toInt() } // 0.24.1 is 24001
+		versionName = version
+	}
+
+	signingConfigs {
+		if (keystore != null) {
+			create("release") {
+				storeFile = file(keystore)
+				storePassword = System.getenv("PANDO_KEYSTORE_PASSWORD")
+				keyAlias = "pando"
+				keyPassword = storePassword
+			}
+		}
 	}
 
 	buildTypes {
@@ -25,7 +40,7 @@ android {
 			isMinifyEnabled = true
 			isShrinkResources = true
 			proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-			signingConfig = signingConfigs.getByName("debug") // installed by hand, from no store
+			signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
 		}
 	}
 }
