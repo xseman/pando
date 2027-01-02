@@ -38,3 +38,10 @@ dependencies {
 	testImplementation(kotlin("test-junit"))
 	testImplementation("org.json:json:20261213") // which Android has only on a phone
 }
+
+tasks.withType<Test>().configureEach {
+	testLogging.quiet { // make runs Gradle quiet, which says only how many failed
+		events("failed")
+		setExceptionFormat("full")
+	}
+}
