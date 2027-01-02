@@ -1599,8 +1599,12 @@ func (d *Daemon) removeWorkspace(path string) error {
 
 		// Before the sessions: who kills them for a worktree git then keeps has
 		// lost them for nothing.
-		if git.Dirty(path) {
-			return errors.New("it has uncommitted files: commit or delete them first")
+		if err := git.CheckRemovable(path); err != nil {
+			return err
+		}
+
+		if err := foreignLock(w.Project, path); err != nil {
+			return err
 		}
 
 		if d.hasSessions(path) {
@@ -1627,10 +1631,28 @@ func (d *Daemon) removeWorkspace(path string) error {
 // "claude session NAME (pid N start T)", T the process's start time.
 var claudeLock = regexp.MustCompile(`^claude session (.*) \(pid (\d+) start (\d+)\)$`)
 
+// foreignLock refuses worktree path for a lock that is not Claude's. Claude's
+// own is unlockStale's to judge once the sessions are gone: its claude may run
+// in one of them.
+func foreignLock(project, path string) error {
+	wts, err := git.Worktrees(project)
+	if err != nil {
+		return err
+	}
+
+	for _, w := range wts {
+		if w.Path == path && w.Locked && !claudeLock.MatchString(w.Lock) {
+			return fmt.Errorf("it is locked (%s): git worktree unlock it first", cmp.Or(w.Lock, "no reason given"))
+		}
+	}
+
+	return nil
+}
+
 // unlockStale unlocks worktree path when the claude that locked it is gone,
 // which a claude killed mid-session leaves behind, so `git worktree remove`
 // takes it. A claude still running in it is an error naming it; any other
-// lock is left for git to refuse.
+// lock is foreignLock's.
 func unlockStale(project, path string) error {
 	wts, err := git.Worktrees(project)
 	if err != nil {

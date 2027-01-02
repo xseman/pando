@@ -2160,12 +2160,33 @@ func AddWorktree(root, path, branch string) error {
 	return do(root, "worktree", "add", "-b", branch, path)
 }
 
-// Dirty reports whether worktree path has changed or untracked files, for
-// which git refuses to remove it. Ignored ones do not count.
-func Dirty(path string) bool {
-	out, err := Run(path, "status", "--porcelain")
+// CheckRemovable is why RemoveWorktree would refuse worktree path for what is
+// in it, nil when it would not: git has no dry run of that. Ignored files are
+// no reason, nor is a directory that is gone.
+func CheckRemovable(path string) error {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil
+	}
 
-	return err == nil && out != ""
+	out, err := Run(path, "status", "--porcelain")
+	if err != nil {
+		return err
+	}
+
+	if out != "" {
+		return errors.New("it has uncommitted files: commit or delete them first")
+	}
+
+	dir, err := gitDir(path)
+	if err != nil {
+		return err
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "modules")); err == nil { // what git goes by
+		return errors.New("it has submodules: git worktree remove --force removes it")
+	}
+
+	return nil
 }
 
 // RemoveWorktree runs `git worktree remove`, which refuses a worktree with

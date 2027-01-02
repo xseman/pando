@@ -43,7 +43,9 @@ or macOS's `/var` symlink and Windows' short names would not compare equal.
 - `workspace.list` keeps the order `workspace.move` saved, git's for the rest.
 - `workspace.new` creates a missing branch; without a name it takes
   `RandomBranch`.
-- `workspace.remove` refuses the main worktree and one with sessions.
+- `workspace.remove` refuses the main worktree, then one git would keep
+  (`CheckRemovable`, `foreignLock`), then one with sessions: a client kills
+  those on `ErrHasSessions`, and only when nothing else is in the way.
 - `Discover` finds nested repositories up to two levels down.
 
 **Parent:** a linked worktree's `parent` is the one its branch was made from,
@@ -54,8 +56,7 @@ remote's, has none, nor one made from a worktree before its first commit.
 
 **Locks:** Claude Code locks a worktree it enters, and `git worktree remove`
 refuses a locked one. `unlockStale` unlocks it when that claude is gone (its pid
-too, or reused). One still running refuses the removal; any other lock is left
-to git.
+too, or reused). One still running refuses the removal, as any other lock does.
 
 ## Status
 
