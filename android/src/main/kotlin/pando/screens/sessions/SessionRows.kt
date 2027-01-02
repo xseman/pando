@@ -67,7 +67,7 @@ fun ProjectRow(
 		onActions = onActions.takeIf { project.path.isNotEmpty() },
 	) {
 		if (urgent != null) {
-			StateMark(urgent)
+			StateMark(urgent, pandoColors().of(urgent))
 		} else {
 			Spacer(Modifier.width(LEVEL))
 		}
@@ -138,6 +138,7 @@ fun SessionRow(
 	val signs = pandoColors()
 	val quiet = MaterialTheme.colorScheme.onSurfaceVariant
 	val word = session.word(now)
+	val sign = if (session.state == SessionState.EXITED) signs.error else signs.of(session) // beside its exit code only: alone it would pass for one that waits
 
 	TreeRow(
 		node = node,
@@ -146,7 +147,7 @@ fun SessionRow(
 		onClick = { onOpen(session.id) },
 		onActions = onActions,
 	) {
-		StateMark(session)
+		StateMark(session, sign)
 
 		Text(
 			text = session.name,
@@ -178,13 +179,13 @@ fun SessionRow(
 				style = MaterialTheme.typography.labelMedium,
 				modifier = Modifier
 					.padding(end = 16.dp)
-					.background(if (session.state == SessionState.EXITED) quiet else signs.of(session), MaterialTheme.shapes.extraSmall)
+					.background(sign, MaterialTheme.shapes.extraSmall)
 					.padding(horizontal = 6.dp, vertical = 2.dp),
 			)
 		} else {
 			Text(
 				text = word,
-				color = if (session.state == SessionState.RUNNING) signs.of(session) else quiet,
+				color = if (session.state == SessionState.RUNNING) sign else quiet,
 				style = MaterialTheme.typography.bodySmall,
 				modifier = Modifier.padding(end = 16.dp),
 			)
@@ -197,9 +198,9 @@ fun SessionRow(
 private fun lineOf(host: String, setup: Setup): Color =
 	if (host.isEmpty()) pandoColors().line else pandoColors().host(setup.hosts.indexOfFirst { it.name == host })
 
-/** The mark of a [session]'s state, which goes round while it works. */
+/** The mark of a [session]'s state in [color], which goes round while it works. */
 @Composable
-private fun StateMark(session: Session) {
+private fun StateMark(session: Session, color: Color) {
 	val spins = session.state == SessionState.RUNNING && session.works
 
 	val turn by produceState(0, spins) {
@@ -213,7 +214,7 @@ private fun StateMark(session: Session) {
 
 	Glyph(
 		glyphs = if (spins) SPIN else listOf(session.state.mark),
-		color = pandoColors().of(session),
+		color = color,
 		modifier = Modifier.semantics { contentDescription = session.state.label },
 		turn = { turn },
 	)

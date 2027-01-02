@@ -8,7 +8,7 @@ import pando.data.SessionState
 
 /** The colors of the TUI that say something (internal/ui/theme.go), as a phone's own may all be gray. */
 class PandoColors(
-	private val error: Color,
+	val error: Color,
 	private val warn: Color,
 	val attention: Color,
 	private val accent: Color,
