@@ -177,7 +177,7 @@ the background, which is the terminal's own, or for the colors of code.
 | `description` `list_highlight`                                                          | secondary text, the letters a query matched                                                                      |
 | `match_bg` `match_fg`                                                                   | a match in Search and References                                                                                 |
 | `accent` `header_accent`                                                                | marks and running shell commands; links and headings                                                             |
-| `ok` `warn` `error` `attention`                                                         | session states: idle, working or at a limit, waiting for you, finished or flagged; also messages and problems    |
+| `ok` `warn` `error` `attention`                                                         | session states: idle, working or at a limit, waiting or failed, finished or flagged; also messages and problems  |
 | `blocked_bg` `limit_bg` `done_bg`, `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`     | `session_highlight`'s colors: full, and soft for a tab behind and the pulse; `limit_*` is a working tab's too    |
 | `blocked_front_bg` `limit_front_bg` `done_front_bg` `idle_front_bg`                     | the row of the session on screen in Sessions, by its state                                                       |
 | `panel_border` `focus_border` `box_border`                                              | lines around the panels, around the front tab of the panel with the keyboard, the frame of a dialog, menu or tip |
