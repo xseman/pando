@@ -285,7 +285,8 @@ name selected up to its extension.
   them under the box.
 - **Interrupted sessions:** `↑` `↓` `j` `k` move, `space` ticks, `a` ticks all or
   none, `⏎` continues the ticked, `esc` `q` not now.
-- **The last error:** `↑` `↓` `PgUp` `PgDn` scroll, `y` copies, `esc` `q` close.
+- **The last error:** `↑` `↓` `PgUp` `PgDn` scroll, `y` copies, by key or by
+  a click on it under the box, `esc` `q` close.
 - **An image:** the wheel or `+` `-` zoom, a drag or the arrows move it, `0` fits
   it to the box, `space` pauses a moving one, `esc` `q` or a click closes.
 - **References and Problems:** `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎`

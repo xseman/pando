@@ -1971,6 +1971,7 @@ func commitList(title, root, shown string, l git.Log) *modal {
 
 	md := newPicker(title, items)
 	md.hints = "⏎ diff  alt+⏎ copy hash  esc close"
+	md.altRow = true
 	md.alt = func(m *Model) tea.Cmd {
 		hash, _, ok := strings.Cut(md.disp[md.l.sel].label, "  ")
 		if !ok || hash == "" { // the whole branch, or nothing found
