@@ -160,7 +160,9 @@ class Typist(
 		val now = Field(line.toString(), Selection.getSelectionEnd(line))
 		val inputs = edit(sent, now)
 
-		inputs.forEach(onInput)
+		for (input in inputs) {
+			onInput(input)
+		}
 
 		fresh = fresh && inputs.isEmpty()
 		sent = now
@@ -288,13 +290,11 @@ class Typist(
 		/** What the keyboard was composing is in the line by now, its newlines too. */
 		private val composing get() = getComposingSpanStart(line) >= 0
 
-		override fun commitText(text: CharSequence, cursor: Int): Boolean {
-			return !composing && pressed(text.toString()) || super.commitText(text, cursor)
-		}
+		override fun commitText(text: CharSequence, cursor: Int): Boolean =
+			(!composing && pressed(text.toString())) || super.commitText(text, cursor)
 
-		override fun setComposingText(text: CharSequence, cursor: Int): Boolean {
-			return '\n' !in text && pressed(text.toString()) || super.setComposingText(text, cursor)
-		}
+		override fun setComposingText(text: CharSequence, cursor: Int): Boolean =
+			('\n' !in text && pressed(text.toString())) || super.setComposingText(text, cursor)
 
 		override fun setSelection(start: Int, end: Int): Boolean {
 			beginBatchEdit()

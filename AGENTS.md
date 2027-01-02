@@ -12,6 +12,8 @@ make test               # go vet + go test -race ./... + TestAllocBudgets withou
 make lint               # golangci-lint, config in .golangci.yml — must be clean
 make vuln               # govulncheck: known vulnerabilities the code reaches
 make fmt                # gofumpt -w .
+make android-lint       # the app's Kotlin: ktlint with android/rules, then Android's own lint
+make android-fmt        # ktlint --format
 go test -short ./...    # skip the PTY end-to-end test (main_test.go)
 go test ./internal/ui -run TestName
 make bench-cmp          # benchmarks: working tree vs HEAD, through benchstat
@@ -20,7 +22,8 @@ make demo               # re-record docs/demo/*.gif with vhs v2 (needs claude, g
 ```
 
 `make test`, `make lint` and `make vuln` are what CI runs
-(`.github/workflows/ci.yml`), `make test` on macOS too.
+(`.github/workflows/ci.yml`), `make test` on macOS too. For the app it runs
+`make android-lint android`.
 
 Go 1.26, stdlib + charm (bubbletea v2, lipgloss v2, cvt), goldmark, chroma,
 BurntSushi/toml, creack/pty (ConPTY through x/sys on Windows), gopsutil (a
@@ -131,6 +134,9 @@ machine's load). No cgo, no libgit2: git is shelled out.
   the reason is not obvious.
 - Format with `make fmt` (gofumpt). Tabs everywhere: Go, Makefile. Markdown
   tables are aligned with spaces.
+- Kotlin follows the same patterns: `make android-fmt` formats it and
+  `make android-lint` stays clean. `android/rules` holds the patterns ktlint has
+  no rule for; one that changes in `.golangci.yml` changes there too.
 - Code reads in paragraphs: a step and its check sit together; a blank line
   separates it from the next step, from a `case` longer than two lines and from
   a closing `return`. A block (`if`, `for`, `switch`) cuddles only with the one

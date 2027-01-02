@@ -49,7 +49,7 @@ class Setup(state: JSONObject, val hosts: List<Host>, val home: String) {
 	private val active = state.optJSONObject("active_profile").lists()
 
 	/** Whether [session] is an agent's, or a terminal with one in front: what else draws in a terminal waits for nobody (harness in internal/ui). */
-	fun harness(session: Session): Boolean = session.agent in agents && session.agent !in TERMINALS || session.program in programs
+	fun harness(session: Session): Boolean = (session.agent in agents && session.agent !in TERMINALS) || session.program in programs
 
 	/** The profiles of [agent] on [host], the one a new session starts in first. */
 	fun profiles(agent: String, host: String): List<Profile> {

@@ -79,7 +79,7 @@ class AnsiTest {
 	fun `a character is what a terminal counts as one`() {
 		val characters = listOf("a", "ž", "│", "❯", "⠿", "e\u0301", "✔\ufe0f", "👍🏿", "👨\u200d👩\u200d👧", "\r\n")
 
-		characters.forEach { assertEquals(listOf(it), charactersOf(it)) }
+		assertEquals(characters.map { listOf(it) }, characters.map { charactersOf(it) })
 		assertEquals(characters, charactersOf(characters.joinToString("")))
 	}
 

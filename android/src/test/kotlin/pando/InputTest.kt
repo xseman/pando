@@ -6,7 +6,9 @@ import kotlin.test.assertNull
 
 class InputTest {
 	private fun typed(text: String, deleted: Int = 0) = Input.Text(backspace(deleted) + text)
+
 	private fun left(times: Int) = Input.Key(LEFT, times = times)
+
 	private fun right(times: Int) = Input.Key(RIGHT, times = times)
 
 	/** What makes [to] of [from], the cursor at the | of each. */

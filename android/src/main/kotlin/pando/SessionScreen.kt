@@ -320,7 +320,12 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 			.fillMaxWidth()
 			.background(palette.paper)
 			.clipToBounds()
-			.semantics { onClick("Type") { type(); true } }
+			.semantics {
+				onClick("Type") {
+					type()
+					true
+				}
+			}
 			.padding(horizontal = 4.dp),
 	) {
 		val width = constraints.maxWidth

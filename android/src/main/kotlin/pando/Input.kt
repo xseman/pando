@@ -97,6 +97,5 @@ fun edit(from: Field, to: Field): List<Input> {
 	return moves(before, old.size - end) + Input.Text(typed) + moves(new.size - end, after)
 }
 
-private fun moves(from: Int, to: Int): List<Input> {
-	return if (from == to) emptyList() else listOf(Input.Key(if (to < from) LEFT else RIGHT, times = abs(to - from)))
-}
+private fun moves(from: Int, to: Int): List<Input> =
+	if (from == to) emptyList() else listOf(Input.Key(if (to < from) LEFT else RIGHT, times = abs(to - from)))

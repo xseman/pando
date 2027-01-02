@@ -83,7 +83,7 @@ class SessionView(private val id: String, private val remote: Remote) {
 	/** Brings what the session draws until cancelled, and gives it back the size it had. */
 	suspend fun follow() = coroutineScope {
 		val sizing = Sizing()
-		val drawn = remote.drawn.filter { it == null || it == id && (screen?.version ?: 0L) == 0L }
+		val drawn = remote.drawn.filter { it == null || (it == id && (screen?.version ?: 0L) == 0L) }
 		val asked = snapshotFlow { listOf(back, fits, room, session?.state, session?.asleep, behind) }
 
 		val seen = flow {
@@ -132,7 +132,8 @@ class SessionView(private val id: String, private val remote: Remote) {
 			if (sizing.given.isNotEmpty()) {
 				val size = sized(sizing.own, screen)
 
-				remote.ask { daemon -> // ponytail: once, as the PC that shows it next gives it its own size anyway
+				// ponytail: once, as the PC that shows it next gives it its own size anyway
+				remote.ask { daemon ->
 					try {
 						daemon.call("session.screen", json("id" to id, "cols" to size.width, "rows" to size.height))
 					} catch (_: Refused) {
@@ -318,7 +319,8 @@ class SessionView(private val id: String, private val remote: Remote) {
 				val wheel = Input.Mouse("wheel", if (notches > 0) 4 else 5, shown.size.width / 2, shown.size.height / 2)
 
 				coroutineScope {
-					repeat(abs(notches)) { // all at once: they are the same, and each would wait for the one before it
+					// all at once: they are the same, and each would wait for the one before it
+					repeat(abs(notches)) {
 						launch { typing.call("session.input", wheel.fields().put("id", id)) }
 					}
 				}

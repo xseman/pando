@@ -91,10 +91,10 @@ data class Session(
 	val host get() = hostOf(id)
 
 	/** How much it wants the user, the least for the most: by its state, a flag and an exit nobody saw as much as what is done. */
-	val rank get() = if (state == State.FLAG || unseen && state == State.EXITED) State.DONE.ordinal else state.ordinal
+	val rank get() = if (state == State.FLAG || (unseen && state == State.EXITED)) State.DONE.ordinal else state.ordinal
 
 	/** Whether something runs in it, which a shell at its prompt reads as too. */
-	val works get() = !shell || program.isNotEmpty() && program !in SHELLS
+	val works get() = !shell || (program.isNotEmpty() && program !in SHELLS)
 
 	constructor(json: JSONObject, workspace: Workspace) : this(
 		id = json.getString("id"),

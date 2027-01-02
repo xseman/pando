@@ -233,8 +233,10 @@ private class Tree(machine: Machine, private val toggled: Set<String>) {
 			val like = projects.take(i).filter { other ->
 				val theirs = origins[other].orEmpty()
 
-				hostOf(other) != host && (origin == theirs || origin.isEmpty() || theirs.isEmpty()) &&
-					leads.getOrDefault(other, other) == other && (other to host) !in taken
+				hostOf(other) != host &&
+					(origin == theirs || origin.isEmpty() || theirs.isEmpty()) &&
+					leads.getOrDefault(other, other) == other &&
+					(other to host) !in taken
 			}
 
 			val lead = like.find { placeOf(it) == placeOf(project) } ?: like.find { origin.isNotEmpty() && origins[it] == origin }

@@ -56,6 +56,13 @@ jobs:
                   cache: true
             - run: make vuln
 
+    # The machine brings a JDK and the Android SDK.
+    android:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - run: make android-lint android
+
     # Only the tests written for Windows: the rest drive sh, a pty and /proc.
     windows:
         runs-on: windows-latest

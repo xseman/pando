@@ -51,6 +51,7 @@ class PicturesTest {
 			),
 			stripsOf(line),
 		)
+
 		assertEquals("\u001b[1m日本\u001b[m \u001b[38;5;20m   \u001b[38;5;21;48;5;236m  \u001b[m end", withoutStrips(line))
 	}
 

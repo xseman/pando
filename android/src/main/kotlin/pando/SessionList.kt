@@ -350,8 +350,8 @@ private fun TreeRow(
 private fun DrawScope.tree(placed: Placed, color: Color, above: Color) {
 	fun x(level: Int) = (22.dp + LEVEL * level).toPx()
 
-	fun down(level: Int, from: Float, to: Float, ink: Color = color) {
-		drawLine(ink, Offset(x(level), from), Offset(x(level), to), 1.dp.toPx())
+	fun down(level: Int, span: ClosedFloatingPointRange<Float>, ink: Color = color) {
+		drawLine(ink, Offset(x(level), span.start), Offset(x(level), span.endInclusive), 1.dp.toPx())
 	}
 
 	val middle = size.height / 2
@@ -361,11 +361,11 @@ private fun DrawScope.tree(placed: Placed, color: Color, above: Color) {
 		val open = placed.on and 1 != 0
 
 		if (part) {
-			down(0, 0f, middle, above)
+			down(0, 0f..middle, above)
 		}
 
 		if (open) {
-			down(0, middle, size.height)
+			down(0, middle..size.height)
 		}
 
 		if (open || part) {
@@ -379,7 +379,7 @@ private fun DrawScope.tree(placed: Placed, color: Color, above: Color) {
 		val goesOn = placed.on shr level and 1 != 0
 
 		if (goesOn || level == placed.depth) {
-			down(level, 0f, if (goesOn) size.height else middle)
+			down(level, 0f..(if (goesOn) size.height else middle))
 		}
 	}
 
