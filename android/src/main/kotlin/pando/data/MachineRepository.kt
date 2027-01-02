@@ -221,16 +221,32 @@ class MachineRepository(val host: String) {
 		}
 	}
 
-	/** Deletes [worktree] once its [sessions] are killed, which keep it from going. */
-	suspend fun deleteWorktree(worktree: Workspace, sessions: List<String>) {
-		kill(sessions)
-		daemon.call("workspace.remove", json("path" to worktree.path), patience = LONG)
-	}
+	/** Deletes [worktree], and kills its [sessions] for that. */
+	suspend fun deleteWorktree(worktree: Workspace, sessions: List<String>) = remove("workspace.remove", worktree.path, sessions)
 
-	/** Closes [project] once its [sessions] are killed, which keep it from going. */
-	suspend fun closeProject(project: String, sessions: List<String>) {
+	/** Closes [project], and kills its [sessions] for that. */
+	suspend fun closeProject(project: String, sessions: List<String>) = remove("project.remove", project, sessions)
+
+	/** Calls [method] to remove [path]. Its [sessions] are killed only where nothing else keeps it (killThen in internal/ui). */
+	private suspend fun remove(method: String, path: String, sessions: List<String>) {
+		suspend fun call() = daemon.call(method, json("path" to path), patience = LONG)
+
+		val kept = try {
+			call()
+			false
+		} catch (e: Refused) {
+			if (!e.message.orEmpty().startsWith("kill the sessions in")) {
+				throw e
+			}
+
+			true
+		}
+
 		kill(sessions)
-		daemon.call("project.remove", json("path" to project), patience = LONG)
+
+		if (kept) {
+			call()
+		}
 	}
 
 	private suspend fun kill(ids: List<String>) {
