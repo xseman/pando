@@ -40,18 +40,33 @@ back() {
 	done
 }
 
-# take NAME: the phone's screen, a window on a white plate as the GIFs are.
+# rounded RADIUS: the alpha of a box with such corners.
+rounded() {
+	echo "255*clip($1+0.5-hypot(max(abs(X-(W-1)/2)-W/2+$1,0),max(abs(Y-(H-1)/2)-H/2+$1,0)),0,1)"
+}
+
+# part COLOR SIZE RADIUS: a box the phone is drawn of.
+part() {
+	echo "color=$1:s=$2,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='$(rounded "$3")'"
+}
+
+# take NAME: the screen in its phone, on a white plate as the GIFs are. The camera is a hole in it.
 take() {
-	local corner="hypot(max(abs(X-(W-1)/2)-W/2+60,0),max(abs(Y-(H-1)/2)-H/2+60,0))"
 	sleep 2 # until nothing moves
 	adb exec-out screencap -p > "$shots/$1.png"
-	ffmpeg -v error -y -i "$shots/plate.png" -i "$shots/$1.png" -filter_complex "
-		[1]scale=726:-1,crop=726:1612:0:0,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*clip(60.5-$corner,0,1)'[window];
-		[0][window]overlay=64:64,split[whole][colors];[colors]palettegen[palette];[whole][palette]paletteuse=dither=none
+	ffmpeg -v error -y -i "$shots/phone.png" -i "$shots/$1.png" -filter_complex "
+		[1]scale=680:-1,crop=680:1511:0:0,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='$(rounded 61)*clip(hypot(X-(W-1)/2,Y-19)-12,0,1)'[screen];
+		[0][screen]overlay=87:87:format=gbrp,split[whole][colors];[colors]palettegen[palette];[whole][palette]paletteuse=dither=none
 	" -frames:v 1 "$demo/$1.png"
 }
 
-"$demo/bg.sh" "$shots/plate.png" 854 1740 64 60
+# The phone: two buttons at its side, a metal rim and a black bezel.
+metal=0x80858d
+"$demo/bg.sh" "$shots/plate.png" 854 1685 64 84
+ffmpeg -v error -i "$shots/plate.png" -f lavfi -i "$(part $metal 726x1557 84)" -f lavfi -i "$(part 0x0c0d0f 716x1547 79)" -filter_complex "
+	[0]drawbox=786:400:9:92:$metal:fill,drawbox=786:540:9:180:$metal:fill[sides];
+	[sides][1]overlay=64:64:format=gbrp[rim];[rim][2]overlay=69:69:format=gbrp
+" -frames:v 1 "$shots/phone.png"
 
 # The phone has the daemon at a port of its own, as the machine "laptop".
 adb root > /dev/null

@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-    <img src="docs/demo/hero.png" width="78%" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
-    <img src="docs/demo/phone-sessions.png" width="21%" alt="the same sessions in pando's app on a phone">
+    <img src="docs/demo/hero.png" width="77.5%" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
+    <img src="docs/demo/phone-sessions.png" width="21.5%" alt="the same sessions in pando's app on a phone">
 </p>
 
 ---
