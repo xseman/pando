@@ -84,7 +84,7 @@ func TestContinueBox(t *testing.T) {
 		"[ ] a1              claude   waiting for an answer",
 		"[ ] a2              claude   background command",
 		"[ ] a5              claude   limit",
-		"Not Now   Continue (2)",
+		"Not Now    Continue (2)",
 	} {
 		if !strings.Contains(out, row) {
 			t.Fatalf("no %q in\n%s", row, out)

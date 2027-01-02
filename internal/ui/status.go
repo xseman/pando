@@ -426,6 +426,29 @@ func firstHints(hints string, n int) string {
 	return hints[:at-2]
 }
 
+// hintKey is the key a click on cell x of a box's last row presses, w cells
+// wide: ⏎ or esc, whose hint is drawn there (hintRow).
+func hintKey(hints string, w, x int) (tea.KeyPressMsg, bool) {
+	segs, at := keySegs(hints, w-2), 1 // past the blank before them
+
+	for i := 0; i+1 < len(segs); i += 3 { // a key, what it does, the blanks after
+		end := at + strWidth(segs[i].s) + strWidth(segs[i+1].s)
+
+		if x >= at && x < min(end, w) {
+			switch segs[i].s {
+			case "⏎":
+				return tea.KeyPressMsg{Code: tea.KeyEnter}, true
+			case "esc":
+				return tea.KeyPressMsg{Code: tea.KeyEscape}, true
+			}
+		}
+
+		at = end + 3
+	}
+
+	return tea.KeyPressMsg{}, false
+}
+
 // keySegs draws hints in w cells, three blanks apart, the keys darker; the ones
 // that do not fit are left out whole (fitHints).
 func keySegs(hints string, w int) []seg {

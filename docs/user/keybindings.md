@@ -281,6 +281,8 @@ name selected up to its extension.
 
 - **A question:** `←` `→` `h` `l` `tab` pick a button, `⏎` `space` run it, `esc`
   `q` cancel.
+- **A prompt:** `⏎` takes what is typed, `esc` cancels, by key or by a click on
+  them under the box.
 - **Interrupted sessions:** `↑` `↓` `j` `k` move, `space` ticks, `a` ticks all or
   none, `⏎` continues the ticked, `esc` `q` not now.
 - **The last error:** `↑` `↓` `PgUp` `PgDn` scroll, `y` copies, `esc` `q` close.

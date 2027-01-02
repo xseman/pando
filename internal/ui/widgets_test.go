@@ -214,6 +214,72 @@ func TestDialogButtonsGap(t *testing.T) {
 	t.Fatalf("no button row:\n%s", checkWidths(t, m))
 }
 
+// TestPromptKeysByMouse: a click on ⏎ or esc under a prompt presses it, one on
+// the blanks beside them does nothing.
+func TestPromptKeysByMouse(t *testing.T) {
+	m := testModel(t)
+
+	for _, c := range []struct {
+		hint   string
+		dx     int // cells from the hint's first
+		answer string
+		open   bool
+	}{
+		{"⏎ ok", 0, "fix", false},
+		{"⏎ ok", 3, "fix", false},
+		{"esc cancel", 0, "", false},
+		{"esc cancel", 9, "", false},
+		{"⏎ ok", -1, "", true},
+		{"⏎ ok", 4, "", true},
+		{"esc cancel", -1, "", true},
+		{"esc cancel", 10, "", true},
+	} {
+		answer := ""
+		m.modal = newPrompt("Branch", "fix", func(_ *Model, v string) tea.Cmd {
+			answer = v
+			return nil
+		})
+
+		x, y := at(t, m, c.hint)
+		click(m, x+c.dx, y, tea.MouseLeft)
+
+		if open := m.modal != nil; answer != c.answer || open != c.open {
+			t.Errorf("a click %d cells from %q: answered %q, open %v, want %q, %v", c.dx, c.hint, answer, open, c.answer, c.open)
+		}
+	}
+}
+
+// TestListKeysByMouse: the pointer takes a list's selection along on its way to
+// the keys under it, so a click on ⏎ runs no row there. One on esc closes.
+func TestListKeysByMouse(t *testing.T) {
+	m := testModel(t)
+	ran := ""
+	row := func(name string) item {
+		return item{label: name, run: func(*Model) tea.Cmd {
+			ran = name
+			return nil
+		}}
+	}
+	m.modal = newPicker("Select a branch to delete", []item{row("fix-login"), row("fix-logout")})
+
+	x, last := at(t, m, "fix-logout")
+	m.Update(tea.MouseMotionMsg{X: x, Y: last})
+
+	x, y := at(t, m, "⏎ choose")
+	click(m, x, y, tea.MouseLeft)
+
+	if ran != "" || m.modal == nil {
+		t.Fatalf("a click on ⏎ ran %q, the last row the pointer crossed", ran)
+	}
+
+	x, y = at(t, m, "esc close")
+	click(m, x, y, tea.MouseLeft)
+
+	if ran != "" || m.modal != nil {
+		t.Fatalf("a click on esc ran %q, open %v", ran, m.modal != nil)
+	}
+}
+
 // FuzzStyle holds a style to lipgloss: the text Render makes of s, cell for
 // cell, for any colors and attributes, and byte for byte where lipgloss
 // does not write the spaces apart, as it does under a line. The colors
