@@ -95,14 +95,15 @@ pando session wait store_docs --until running > /dev/null
 pando session wait coffee_page --until running > /dev/null
 take phone-sessions
 
-tap "New session in menu"
+tap menu # the worktree
+tap "New session…"
 take phone-new
 
 # Claude draws images in its fullscreen renderer only, which the GIFs do without.
 settings=$PANDO_CONFIG_DIR/claude.json
 jq '.tui = "fullscreen" | .env.CLAUDE_CODE_IMAGE_THUMBNAILS = "1"' "$settings" > "$settings.new"
 mv "$settings.new" "$settings"
-tap default
+tap claude
 tap "Fit to this phone"
 new=$(pando session ls | jq -r 'max_by(.created).id')
 pando session wait "$new" --until idle > /dev/null
