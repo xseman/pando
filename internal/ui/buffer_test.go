@@ -874,7 +874,7 @@ func TestTabMark(t *testing.T) {
 
 // An empty file opens as a buffer to type into. Its "" matched a fresh
 // preview's raw, so the first load counted as unchanged and the file never
-// became editable: New File and New Prompt opened a dead tab.
+// became editable: New file and New Prompt opened a dead tab.
 func TestEmptyFileEditable(t *testing.T) {
 	m := testModel(t)
 	m.focus = onMain

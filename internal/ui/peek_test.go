@@ -472,7 +472,7 @@ func TestCodeActions(t *testing.T) {
 
 	// The menu offers it wherever a server is configured, and [keys] can bind it.
 	if !slices.ContainsFunc(m.commands(), func(it item) bool { return commandID(it.label) == "editor.quickFix" }) {
-		t.Fatal("Editor: Quick Fix… is missing from the commands")
+		t.Fatal("Editor: Quick fix… is missing from the commands")
 	}
 
 	// No server for the language: the flash says what to put in config.toml.
@@ -510,7 +510,7 @@ func TestCodeActions(t *testing.T) {
 		labels = append(labels, ansi.Strip(it.label))
 	}
 
-	want := []string{"Extract", "Extract function", "More Actions…", "Browse documentation"}
+	want := []string{"Extract", "Extract function", "More actions…", "Browse documentation"}
 	if !slices.Equal(labels, want) {
 		t.Fatalf("menu rows = %q, want %q", labels, want)
 	}
@@ -556,7 +556,7 @@ func TestRenameSymbol(t *testing.T) {
 	}
 
 	if !slices.ContainsFunc(m.commands(), func(it item) bool { return commandID(it.label) == "editor.renameSymbol" }) {
-		t.Fatal("Editor: Rename Symbol… is missing from the commands")
+		t.Fatal("Editor: Rename symbol… is missing from the commands")
 	}
 }
 

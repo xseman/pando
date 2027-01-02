@@ -17,8 +17,8 @@ this machine's, the host's name after theirs. A host says `offline` while it is
 not reached.
 
 Rest the mouse on a host's name, underlined under it, and a card by it says how
-busy the machine is, or why it is not reached. _Machine Details_ on it opens the
-host in the [Machines tab](#the-machines-tab), _Add Project…_ lists another of
+busy the machine is, or why it is not reached. _Machine details_ on it opens the
+host in the [Machines tab](#the-machines-tab), _Add project…_ lists another of
 its folders. For a host with an older pando that is _Update to …_ with the
 version it gets, for one out of reach _Reconnect_. _Host card_ in
 [Settings](settings.md) picks what it shows of CPU, GPU, memory and disk; with
@@ -45,7 +45,7 @@ projects, `⏎` on a project opens it and `n` starts a session in it. `←` and 
 go from machine to machine; `m` or a right click opens a machine's menu.
 
 - **Add** (`a`) lists the machines Tailscale and `~/.ssh/config` know, or takes
-  `user@host`. Where pando is missing, _Install and Add_ copies this one to
+  `user@host`. Where pando is missing, _Install and add_ copies this one to
   `~/.local/bin`. Another system gets this release from `install.sh` (Linux and
   macOS); a build of your own installs nothing there.
 - **Update** (`u`): a machine with an older pando has `↑` after its name, and
@@ -62,7 +62,7 @@ same worktree there, else in the project's checkout there: one with the same
 `origin`, wherever it is, or one made at the same place under the home
 directory from this one's history. pando finds or makes such a checkout only
 between this machine and a host. One it does not find you add with _Add
-Project…_ in the host's menu in the Machines tab.
+project…_ in the host's menu in the Machines tab.
 
 Text you type there shows at once, before the host has it, and is put right
 should the program make something else of it. The first character of a prompt,
@@ -71,7 +71,7 @@ should the program make something else of it. The first character of a prompt,
 ## Dictate on a host
 
 An agent on a host records that machine's microphone. To be heard from here,
-pick _Share Microphone…_ in the host's menu in the Machines tab. While the host
+pick _Share microphone…_ in the host's menu in the Machines tab. While the host
 is connected, its default input is then this machine's microphone, and
 dictation such as Claude Code's `/voice` works in a session there as it does
 here.
@@ -92,7 +92,7 @@ here.
 ## Files on a host
 
 - Files lists a host's worktree; its files open, edit and save as files here
-  do. New File, New Folder, Rename and Delete work there too. What changes there
+  do. New file, New folder, Rename and Delete work there too. What changes there
   shows within two seconds.
 - Files dropped from the desktop on Files are copied into the selected folder,
   here or on the host. Over `upload_limit` (10 MB) a drop to a host asks first.
@@ -106,15 +106,15 @@ here.
   Machines.
 - **Not there yet:** Changes does not show a host's files, ctrl+click on a path
   in its session opens nothing, Save as writes under this machine's home, and
-  Edit in $EDITOR and Open with Default App stay off.
+  Edit in $EDITOR and Open with default app stay off.
 
 ## Move or copy a session
 
-- **_Move to Machine › box_** in a session's menu takes it there. The session here ends;
+- **_Move to machine › box_** in a session's menu takes it there. The session here ends;
   its worktree stays.
-- **_Copy to Machine › box_** leaves it running and starts a copy there on a branch of its
+- **_Copy to machine › box_** leaves it running and starts a copy there on a branch of its
   own, `feat-box`, with a fork of the conversation.
-- **Back:** a host's session has _This Machine_ in both.
+- **Back:** a host's session has _This machine_ in both.
 - **From a shell:** `pando session host ID box [--copy]`, with `local` for this
   machine. `--check` prints what the move would meet.
 

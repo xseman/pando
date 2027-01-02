@@ -25,7 +25,7 @@ var failTitles = map[string]string{"-c": "Rebase", "repo": "Publish", "switch": 
 // gitFailed says a git command the user ran failed: in the status bar, and
 // in the window when it printed more than that line, or a hook stopped it.
 // note is a sentence to add. A box that is open stays: the palette's Show
-// Last Error has the rest.
+// last error has the rest.
 func (m *Model) gitFailed(err error, note string) {
 	m.flash(err.Error(), true)
 

@@ -11,7 +11,7 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// The tab strips a tab moves along, by a drag or by Move Tab Left/Right, as
+// The tab strips a tab moves along, by a drag or by Move tab left / right, as
 // herdr's tabs do.
 const (
 	stripEditor = iota + 1 // the files and sessions over the main area
@@ -228,7 +228,7 @@ func (m *Model) stripActive(s int) string {
 	return ""
 }
 
-// focusedStrip is the strip Move Tab Left/Right acts on: the Terminal's with
+// focusedStrip is the strip Move tab left / right acts on: the Terminal's with
 // the keyboard in it, else the editor area's.
 func (m *Model) focusedStrip() int {
 	if m.termFocused() {

@@ -50,5 +50,5 @@ worktrees and diffs need git. [Install](../../README.md#install) and
 ### Reference
 
 - [Settings](settings.md): files, every setting, colors, updates and icons.
-- [Keys](keybindings.md): every key, per view and in a file.
+- [Keyboard shortcuts](keybindings.md): every key, per view and in a file.
 - [Command line](cli.md): the CLI, scripting, separate instances.

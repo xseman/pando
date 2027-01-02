@@ -36,7 +36,7 @@ tick (2 s) ─▶ tickGit, reloadIfLive, saveDrafts, saveEditors, …
 ├───────────────────────────────┼╯                ╰──────────────────────────╮
 │ ● pando                       │ session / editor / diff / page              │
 │ ├─ ○ scroll_bug            4m │                                             │
-│ └─ ⎇ feat/tabs                ├┬────────┬───────────────────────────────────┤
+│ └─ ⑂ feat/tabs                ├┬────────┬───────────────────────────────────┤
 │    └─ ◌ tab_bar           11h ││ bash ✕ │ +                      Problems 2 │
 │                               ├╯        ╰───────────────────────────────────┤
 │                               │ $                                           │
@@ -186,19 +186,19 @@ A tab dragged over a group's body (`gridDrop`):
 | ------------------------------------------------ | -------------------------------------------------------------------------- |
 | a group's edge, a quarter of its width or height | splits the group there                                                     |
 | a group's tabs or its middle                     | moves into that group                                                      |
-| the bottom edge of the area, its middle third    | _New Row_: a group under them all, with two or more groups along that edge |
+| the bottom edge of the area, its middle third    | _New row_: a group under them all, with two or more groups along that edge |
 
 - A group's only tab offers nothing over its own group. A split is refused
   without room: a group keeps `minGroupW` × `minGroupH` (20 × 5).
 - `ctrl+\` moves the active tab into a new group on the right (`splitEditor`),
-  the palette's _Move Editor into …_ into a neighbour or a new group
+  the palette's _Move editor into …_ into a neighbour or a new group
   (`moveEditor`).
 
 ### Sizes and closing
 
 - A group added or closed shares the room out evenly again (`even`). A double
   click on a divider does so for the two beside it (`evenPair`).
-- _Toggle Maximized Editor Group_ draws the focused group alone until chosen
+- _Toggle maximized editor group_ draws the focused group alone until chosen
   again.
 - A group left empty closes (`prune`). One kept only by the tab of a session
   that ended closes on `ctrl+w` or `ctrl+d` (`idleGroup`).
@@ -431,7 +431,7 @@ One at a time (`Model.modal`): a menu, a picker (fuzzy), a prompt, a dialog
 sessions, an image).
 
 - **In the middle** of the screen, over the frame dimmed halfway to the
-  background (`dims`), unless the box previews there, as Go to Line does.
+  background (`dims`), unless the box previews there, as Go to line does.
 - **Anchored** (`x`, `y`) where the thing it acts on is: rename over a symbol,
   an editor's menu by key under the cursor's row (`menuAt`). A menu that does
   not fit below its line opens above it.
@@ -452,15 +452,17 @@ sessions, an image).
   clicks of its first second were for what it came over, and do nothing.
 - **Drawing:** a list box is drawn once while nothing it shows changes
   (`boxKey`), and joined into the frame as that is written (`joinRows`).
+- **Labels** of commands, menus, buttons and tips are in sentence case. The name of
+  a view or a page keeps its capital: _Open Settings_, _Reveal in Files_.
 - **Context menus** have a rule between groups (`menuGroups`), in the frame's
   color and joined to its sides as every rule in a box (`boxFrame.rule`). The
-  editor's go in VS Code's order: code, formatting, undo, clipboard, Select All,
+  editor's go in VS Code's order: code, formatting, undo, clipboard, Select all,
   find, then the file's own.
 - **Hints** too long for the bottom edge drop whole, the closing one kept
   (`fitHints`). A click on a key there presses it (`hintKey`), but none that acts
   on the selected row (`onRow`): the pointer took the selection along on its way
   there.
-- **Keys** (`?`) has one grid for all its sections (`gridOf`).
+- **Keyboard shortcuts** (`?`) has one grid for all its sections (`gridOf`).
 
 ### The last error
 
@@ -468,7 +470,7 @@ sessions, an image).
 it in a box: what happened in a sentence, then the output; `y` copies it. The
 box opens by itself when a git command the user ran printed more than one line
 or a hook stopped it, unless another box is open (`gitFailed`). Everything else
-only flashes, and the palette's _Show Last Error_ or a click on the error in
+only flashes, and the palette's _Show last error_ or a click on the error in
 the status row opens it.
 
 ### Pickers
@@ -480,7 +482,7 @@ the status row opens it.
 │─────────────────────────────────────────────│
 │ + Create new branch…                        │  always
 │ + Create new branch from…                   │  always
-│ ◇ Checkout detached…                        │  always
+│ ∅ Checkout detached…                        │  always
 │                                             │
 │ branches                                    │  group heading
 │ ⎇ feat/one 42 seconds ago                   │  selected, inline note

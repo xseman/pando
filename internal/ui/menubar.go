@@ -137,7 +137,7 @@ func (m *Model) openMenus() tea.Cmd {
 		menus = append(menus, submenu(b.title, "", func(m *Model) *modal { return newMenu("", 0, 0, b.items(m)...) }))
 	}
 
-	all := newMenu("", 0, 0, menuGroups(menus, named(m.viewItems(), "Open Settings", "Keyboard Shortcuts"), named(m.viewItems(), "Quit"))...)
+	all := newMenu("", 0, 0, menuGroups(menus, named(m.viewItems(), "Open Settings", "Keyboard shortcuts"), named(m.viewItems(), "Quit"))...)
 
 	if f := m.panels(); m.st.Settings.Menu == menuButton && f.side.w+f.right.w > 0 {
 		all.x, all.y = ifElse(f.side.w > 0, f.side, f.right).x+1, tabsAt+1
@@ -311,11 +311,11 @@ func (m *Model) barFile() []item {
 	all := m.editorItems()
 
 	return menuGroups(
-		named(all, "New Untitled File", "Quick Open…", "Reopen Closed File"),
-		named(all, "Save File", "Save As…"),
-		named(m.pathItems(), "Copy Path", "Copy Relative Path", "Reveal in Files"),
-		named(all, "Edit in $EDITOR", "Show File History"),
-		named(all, "Close Editor", "Close Other Editors", "Close All Editors"))
+		named(all, "New untitled file", "Quick open…", "Reopen closed file"),
+		named(all, "Save file", "Save as…"),
+		named(m.pathItems(), "Copy path", "Copy relative path", "Reveal in Files"),
+		named(all, "Edit in $EDITOR", "Show file history"),
+		named(all, "Close editor", "Close other editors", "Close all editors"))
 }
 
 func (m *Model) barEdit() []item {
@@ -323,20 +323,20 @@ func (m *Model) barEdit() []item {
 
 	return menuGroups(
 		named(all, "Undo", "Redo"),
-		named(all, "Cut", "Copy", "Paste", "Select All"),
+		named(all, "Cut", "Copy", "Paste", "Select all"),
 		named(all, "Find", "Replace", "Show Search"),
-		named(all, "Toggle Line Comment", "Format Document", "Rename Symbol…", "Quick Fix…"),
-		named(all, "Duplicate Line", "Delete Line", "Move Line Up", "Move Line Down"))
+		named(all, "Toggle line comment", "Format document", "Rename symbol…", "Quick fix…"),
+		named(all, "Duplicate line", "Delete line", "Move line up", "Move line down"))
 }
 
 func (m *Model) barGo() []item {
 	all := slices.Concat(m.editorItems(), m.ag.items(m))
 
 	return menuGroups(
-		named(all, "Go to Session…", "Go to Next Waiting"),
-		named(all, "Go Back", "Go Forward", "Next Editor", "Previous Editor"),
-		named(all, "Go to Symbol…", "Go to Definition", "Find References", "Go to Line…"),
-		named(all, "Go to Next Problem", "Go to Previous Problem", "Show Problems"))
+		named(all, "Go to session…", "Go to next waiting"),
+		named(all, "Go back", "Go forward", "Next editor", "Previous editor"),
+		named(all, "Go to symbol…", "Go to definition", "Find references", "Go to line…"),
+		named(all, "Go to next problem", "Go to previous problem", "Show Problems"))
 }
 
 // barView is what is on screen, a ✓ before each that shows.
@@ -362,22 +362,22 @@ func (m *Model) barView() []item {
 	split := st.DiffView == "split"
 	row, button := st.Menu == menuRow, st.Menu == menuButton
 
-	rest := named(m.viewItems(), "Split Editor Right", "Split Editor Down", "Toggle Maximized Editor Group", "Open Settings", "Keyboard Shortcuts")
+	rest := named(m.viewItems(), "Split editor right", "Split editor down", "Toggle maximized editor group", "Open Settings", "Keyboard shortcuts")
 	for i := range rest {
 		rest[i].label = checked(false, rest[i].label)
 	}
 
 	return menuGroups(tools,
 		[]item{
-			{label: checked(m.sidesShown(), "Side Panels"), hint: "^b", run: (*Model).toggleSidebar},
+			{label: checked(m.sidesShown(), "Side panels"), hint: "^b", run: (*Model).toggleSidebar},
 			{label: checked(m.termOpen(), "Terminal"), hint: "^`", run: (*Model).toggleTerminal},
 		},
 		rest[:3],
 		[]item{
-			set(st.Wrap, "Word Wrap", "alt+z", "word_wrap", !st.Wrap),
-			set(split, "Diff Side by Side", "", "diff_view", ifElse(split, "inline", "split")),
-			set(button, "Menu Button", "", "menu", ifElse(button, "off", menuButton)),
-			set(row, "Menu Row", "", "menu", ifElse(row, "off", menuRow)),
+			set(st.Wrap, "Word wrap", "alt+z", "word_wrap", !st.Wrap),
+			set(split, "Diff side by side", "", "diff_view", ifElse(split, "inline", "split")),
+			set(button, "Menu button", "", "menu", ifElse(button, "off", menuButton)),
+			set(row, "Menu row", "", "menu", ifElse(row, "off", menuRow)),
 		},
 		rest[3:])
 }

@@ -130,6 +130,17 @@ machine's load). No cgo, no libgit2: git is shelled out.
 - `// ponytail:` marks a deliberate shortcut left for later. They are harvested
   as a debt ledger, so keep them true: a stale one is worse than none.
 
+**Pull requests**
+
+- The description follows `.github/pull_request_template.md`. A change to what is
+  on screen, a label, a color or an icon included, shows it in Screenshots, so it
+  can be judged at a glance: a picture before and a picture after of the same
+  scene, from the base build and from this one, cropped to what changed.
+- Take them with vhs (`docs/operations/00_demo-recordings.md`, "Still") on an
+  isolated instance, with no private path or name in view, and upload them to
+  GitHub, not to the branch. An agent that cannot upload them gives its user the
+  files to drop into the description, never a table of words in their place.
+
 **Style**
 
 - `make lint` stays clean, never by silencing a linter: fix the code, or write

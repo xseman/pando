@@ -176,7 +176,7 @@ func TestMenuOfGoneShell(t *testing.T) {
 		t.Fatalf("cleared %q", in.ID)
 	}
 
-	if _ = pickItem(t, m, md, "Kill Terminal"); m.modal != nil {
+	if _ = pickItem(t, m, md, "Kill terminal"); m.modal != nil {
 		t.Fatal("asks to kill the shell in its place")
 	}
 }
@@ -191,7 +191,7 @@ func TestPinMenuPinnedMeanwhile(t *testing.T) {
 	_ = pickItem(t, m, &modal{items: items}, "Pin")
 
 	if !m.pinned(m.ws, m.leads()) {
-		t.Fatal("Pin Project unpinned it")
+		t.Fatal("Pin project unpinned it")
 	}
 }
 
@@ -203,7 +203,7 @@ func TestMachineMenuOfGoneProject(t *testing.T) {
 
 	m.mp.sel = "m:box" // as rows leaves it once the project is gone
 
-	if _ = pickItem(t, m, md, "New Session"); m.modal != nil {
+	if _ = pickItem(t, m, md, "New session"); m.modal != nil {
 		t.Fatalf("a session in another project: %q", m.modal.note)
 	}
 }

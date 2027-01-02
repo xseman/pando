@@ -177,7 +177,7 @@ the background, which is the terminal's own, or for the colors of code.
 | `description` `list_highlight`                                                          | secondary text, the letters a query matched                                                                      |
 | `match_bg` `match_fg`                                                                   | a match in Search and References                                                                                 |
 | `accent` `header_accent`                                                                | marks and running shell commands; links and headings                                                             |
-| `ok` `warn` `error` `attention`                                                         | session states: idle, working or at a limit, waiting for you, finished or flagged; also messages and problems    |
+| `ok` `warn` `error` `attention`                                                         | session states: idle, working or at a limit, waiting or failed, finished or flagged; also messages and problems  |
 | `blocked_bg` `limit_bg` `done_bg`, `blocked_soft_bg` `limit_soft_bg` `done_soft_bg`     | `session_highlight`'s colors: full, and soft for a tab behind and the pulse; `limit_*` is a working tab's too    |
 | `blocked_front_bg` `limit_front_bg` `done_front_bg` `idle_front_bg`                     | the row of the session on screen in Sessions, by its state                                                       |
 | `panel_border` `focus_border` `box_border`                                              | lines around the panels, around the front tab of the panel with the keyboard, the frame of a dialog, menu or tip |
@@ -191,7 +191,7 @@ the background, which is the terminal's own, or for the colors of code.
 | `md_code` `md_code_bg`                                                                  | code in rendered Markdown                                                                                        |
 | `text_sel_bg` `word_hi_bg`                                                              | selected text; the word at the cursor, wherever the file has it                                                  |
 | `find_hit_bg` `find_match_bg`                                                           | find's current match, the others                                                                                 |
-| `range_hi_bg` `line_highlight_bg`                                                       | the line Go to Line is on, the cursor's line                                                                     |
+| `range_hi_bg` `line_highlight_bg`                                                       | the line Go to line is on, the cursor's line                                                                     |
 | `line_number` `line_number_active`                                                      | line numbers, the cursor's                                                                                       |
 | `indent_guide` `whitespace`                                                             | the indent guide around the cursor or selected row; the other guides, blanks in a selection                      |
 | `diff_del_bg` `diff_add_bg`, `diff_del_word_bg` `diff_add_word_bg`                      | removed and added lines, the words changed in them                                                               |

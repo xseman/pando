@@ -10,7 +10,7 @@
 
 <p align="center">
     <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/user/README.md">User guide</a> ·
-    <a href="docs/user/android.md">Android</a> · <a href="docs/user/keybindings.md">Keys</a> · <a href="docs/README.md">Docs</a>
+    <a href="docs/user/android.md">Android</a> · <a href="docs/user/keybindings.md">Keyboard shortcuts</a> · <a href="docs/README.md">Docs</a>
 </p>
 
 <p align="center">
@@ -231,7 +231,7 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 
 - [User guide](docs/user/README.md)
 - [Settings](docs/user/settings.md)
-- [Keys](docs/user/keybindings.md)
+- [Keyboard shortcuts](docs/user/keybindings.md)
 - [Command line](docs/user/cli.md)
 - [Agent guide](skills/pando/SKILL.md), which `pando skill` prints
 - [Architecture](docs/internals/01_architecture.md)

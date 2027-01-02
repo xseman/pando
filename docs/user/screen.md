@@ -67,6 +67,6 @@ there closes it and returns.
   narrow to use, the panel dims, and let go it is hidden. `◧` or `◨` beside the
   tabs brings it back, and so does dragging the edge of the screen.
 - **Right panel:** drag a tab of the left panel to the right edge of the screen,
-  and back the same way, or right click it and pick _Move to the Right_.
+  and back the same way, or right click it and pick _Move to the right_.
 - **Under 80 columns** the panels give the main area their room: `alt+e`,
   `alt+g` or `ctrl+0` open them over the session.

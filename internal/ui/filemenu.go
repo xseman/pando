@@ -36,10 +36,10 @@ func (m *Model) barButtons() []barButton {
 
 	if m.showsPreview() {
 		if m.pv.kind == pvFile && isMarkdown(m.pv.path) && w >= minPreviewBtn {
-			out = append(out, barButton{label: " Preview ", tip: "Toggle Rendered Markdown  ^⇧v", on: m.pv.md == 1, run: (*Model).toggleRendered})
+			out = append(out, barButton{label: " Preview ", tip: "Toggle rendered Markdown  ^⇧v", on: m.pv.md == 1, run: (*Model).toggleRendered})
 		}
 
-		out = append(out, barButton{label: " ⋮ ", tip: "More Actions…", run: (*Model).fileMenu})
+		out = append(out, barButton{label: " ⋮ ", tip: "More actions…", run: (*Model).fileMenu})
 	}
 
 	if b.y == 0 && b.x+b.w == m.w && m.folded(1) {
@@ -109,18 +109,18 @@ func (m *Model) fileItems() []item {
 	var tabs, split, find, code []item
 
 	view := m.viewItems()
-	tabs = pick(view, "Close Editor", "Close")
+	tabs = pick(view, "Close editor", "Close")
 
 	if len(m.editors) > 1 {
-		tabs = append(tabs, pick(view, "Close Other Editors", "Close Others", "Close All Editors", "Close All")...)
+		tabs = append(tabs, pick(view, "Close other editors", "Close others", "Close all editors", "Close all")...)
 	}
 
 	if m.lastClosed() >= 0 {
-		tabs = append(tabs, pick(view, "Reopen Closed File", "")...)
+		tabs = append(tabs, pick(view, "Reopen closed file", "")...)
 	}
 
 	if len(m.editors)+len(m.stripSessions()) > 1 {
-		split = pick(view, "Split Editor Right", "Split Right", "Split Editor Down", "Split Down")
+		split = pick(view, "Split editor right", "Split right", "Split editor down", "Split down")
 	}
 
 	p := m.pv
@@ -133,8 +133,8 @@ func (m *Model) fileItems() []item {
 
 	if p.editable() {
 		edit := p.items(m)
-		find = pick(edit, "Go to Symbol…", "", "Go to Line…", "", "Find", "", "Replace", "")
-		code = pick(edit, "Format Document", "", "Rename Symbol…", "", "Quick Fix…", "")
+		find = pick(edit, "Go to symbol…", "", "Go to line…", "", "Find", "", "Replace", "")
+		code = pick(edit, "Format document", "", "Rename symbol…", "", "Quick fix…", "")
 	}
 
 	return m.pv.own(menuGroups(tabs, m.pathItems(), split, find, code))
@@ -149,8 +149,8 @@ func (m *Model) pathItems() []item {
 	}
 
 	paths := []item{
-		{label: "Copy Path", run: func(*Model) tea.Cmd { return copyEach([]string{path}, filepath.Clean) }},
-		{label: "Copy Relative Path", run: func(m *Model) tea.Cmd { return copyEach([]string{path}, m.relative) }},
+		{label: "Copy path", run: func(*Model) tea.Cmd { return copyEach([]string{path}, filepath.Clean) }},
+		{label: "Copy relative path", run: func(m *Model) tea.Cmd { return copyEach([]string{path}, m.relative) }},
 	}
 
 	if m.viewOn(viewFiles) && within(path, m.ex.root) {

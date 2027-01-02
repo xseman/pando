@@ -202,7 +202,7 @@ func TestSplitDiffSelection(t *testing.T) {
 		t.Fatalf("footer = %q", out[m.h-1])
 	}
 
-	if !slices.ContainsFunc(m.pv.items(m), func(it item) bool { return it.label == "Stage Selected Ranges" }) {
+	if !slices.ContainsFunc(m.pv.items(m), func(it item) bool { return it.label == "Stage selected ranges" }) {
 		t.Fatal("the menu offers the line actions side by side too")
 	}
 
@@ -339,7 +339,7 @@ func TestDiffFullToggle(t *testing.T) {
 
 	m := diffModel(t, 100, 20)
 	offered := func() bool {
-		return slices.ContainsFunc(m.pv.items(m), func(it item) bool { return it.label == "Toggle Collapse Unchanged Regions" })
+		return slices.ContainsFunc(m.pv.items(m), func(it item) bool { return it.label == "Toggle collapse unchanged regions" })
 	}
 
 	if !offered() {

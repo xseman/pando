@@ -63,7 +63,7 @@ func TestMoveTab(t *testing.T) {
 	}
 
 	if !slices.ContainsFunc(m.commands(), func(it item) bool { return commandID(it.label) == "view.moveTabLeft" }) {
-		t.Fatal("Move Tab Left is a command [keys] can bind")
+		t.Fatal("Move tab left is a command [keys] can bind")
 	}
 
 	shell := func(id string) proto.Session {
@@ -833,19 +833,19 @@ func TestTerminalFrame(t *testing.T) {
 		md.choose(m, i)
 	}
 
-	pick("Toggle Terminal Maximized")
+	pick("Toggle terminal maximized")
 
 	if !m.termMax {
 		t.Fatal("not maximized")
 	}
 
-	pick("Toggle Terminal Maximized")
+	pick("Toggle terminal maximized")
 
 	if m.termMax {
 		t.Fatal("not restored")
 	}
 
-	pick("Close Terminal")
+	pick("Close terminal")
 
 	if m.termOpen() {
 		t.Fatal("the panel did not close")
@@ -939,25 +939,25 @@ func TestNewTabMenu(t *testing.T) {
 		t.Fatalf("the menu is not under the end of the tabs: %+v", m.modal)
 	}
 
-	pick("New Session")
+	pick("New session")
 
 	if m.modal == nil || m.modal.under == nil || !slices.Contains(itemLabels(m.modal.items), "terminal") {
-		t.Fatalf("New Session asks %+v", m.modal)
+		t.Fatalf("New session asks %+v", m.modal)
 	}
 
 	m.st.Agents = map[string][]string{"shell": {"sh"}, "claude": {"sh"}, "codex": {"sh"}}
 	m.st.Resume = map[string][]string{"claude": {"claude", "--continue"}, "codex": {"codex", "resume", "--last"}}
 
-	pick("Resume Session")
+	pick("Resume session")
 
 	if m.modal == nil || m.modal.under == nil || !slices.Equal(itemLabels(m.modal.items), []string{"claude", "codex"}) {
-		t.Fatalf("Resume Session asks %+v", m.modal)
+		t.Fatalf("Resume session asks %+v", m.modal)
 	}
 
-	pick("Open Session")
+	pick("Open session")
 
 	if m.modal == nil || len(m.modal.items) != 1 || !strings.Contains(m.modal.items[0].label, "here") {
-		t.Fatalf("Open Session lists %+v", m.modal)
+		t.Fatalf("Open session lists %+v", m.modal)
 	}
 
 	m.modal.choose(m, 0)
@@ -966,17 +966,17 @@ func TestNewTabMenu(t *testing.T) {
 		t.Fatalf("the session did not open: %q", m.sess)
 	}
 
-	fire(m, pick("Open File…"))
+	fire(m, pick("Open file…"))
 
 	if m.modal == nil || m.modal.tabs == nil || m.modal.tab != qoAll {
-		t.Fatalf("Open File asks %+v", m.modal)
+		t.Fatalf("Open file asks %+v", m.modal)
 	}
 
 	m.sessions, m.sess = m.sessions[1:], "" // none left in this space
 
 	openMenu()
 
-	if m.modal == nil || slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Open Session" }) {
+	if m.modal == nil || slices.ContainsFunc(m.modal.items, func(it item) bool { return it.label == "Open session" }) {
 		t.Fatalf("a space without sessions offers them: %+v", m.modal)
 	}
 }

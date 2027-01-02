@@ -131,7 +131,7 @@ func (f *contForm) count() int {
 // leaves.
 const (
 	contHints = "space tick  a all"
-	contLater = " Not Now "
+	contLater = " Not now "
 )
 
 // goLabel is the button that tells them, with how many.

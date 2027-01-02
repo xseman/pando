@@ -131,7 +131,7 @@ func TestQuickOpenAll(t *testing.T) {
 
 	press(m, "ctrl+u", "s", "p", "l", "i", "t") // the commands with the word, not every one with its letters
 
-	if got := labels(m); !slices.Contains(got, "Actions") || !slices.Contains(got, "View: Split Editor Right") || slices.Contains(got, "View: Show Explorer") {
+	if got := labels(m); !slices.Contains(got, "Actions") || !slices.Contains(got, "View: Split editor right") || slices.Contains(got, "View: Show Explorer") {
 		t.Fatalf("commands under a query: %q", got)
 	}
 
@@ -725,7 +725,7 @@ func TestQuickOpenNames(t *testing.T) {
 
 	press(m, "ctrl+u", ">", "s", "p")
 
-	if m.modal.tab != qoActions || m.modal.input.Value() != "sp" || !slices.Contains(labels(m), "View: Split Editor Right") {
+	if m.modal.tab != qoActions || m.modal.input.Value() != "sp" || !slices.Contains(labels(m), "View: Split editor right") {
 		t.Fatalf("> goes to the commands: tab %d, %q", m.modal.tab, m.modal.input.Value())
 	}
 

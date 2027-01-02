@@ -71,7 +71,7 @@ func TestMachinesOverview(t *testing.T) {
 		}
 	}
 
-	wants(170, `^   This Machine .* ─+ +–   ─+ +–   ─+ +–   ─+ +– `) // before the first answer
+	wants(170, `^   This machine .* ─+ +–   ─+ +–   ─+ +–   ─+ +– `) // before the first answer
 
 	gpu := 41.2
 	load := proto.Load{CPU: 23.4, GPU: &gpu, MemUsed: 38 * gb, MemTotal: 62 * gb, DiskFree: 86 * gb, DiskTotal: 1000 * gb}
@@ -80,31 +80,31 @@ func TestMachinesOverview(t *testing.T) {
 
 	wants(170,
 		`^ +CPU +GPU +Memory +Disk +Sessions *$`,
-		`^   This Machine +\S+ · \S+ +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `,
+		`^   This machine +\S+ · \S+ +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `,
 		`^   box +linux/arm64 · v1\.2\.0 +its pando is older and cannot measure · u updates it +⠴ 1 `,
-		`^   beast +unreachable · port 22: timed out *$`, `^   \+ Add Machine… *$`,
-		`^ Projects on This Machine ─+ *$`)
-	wants(124, `^   This Machine +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `, `^   box .* ⠴ 1 `)
-	wants(80, `^   This Machine +[━╾]+─* +23%   [━╾]+─* +41%   [━╾]+─* +61%   [━╾]+─* +91% `, `^   box .* ⠴ 1 `)
-	wants(38, `^   This Machine +23%  41%  61%  91%`)
+		`^   beast +unreachable · port 22: timed out *$`, `^   \+ Add machine… *$`,
+		`^ Projects on this machine ─+ *$`)
+	wants(124, `^   This machine +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `, `^   box .* ⠴ 1 `)
+	wants(80, `^   This machine +[━╾]+─* +23%   [━╾]+─* +41%   [━╾]+─* +61%   [━╾]+─* +91% `, `^   box .* ⠴ 1 `)
+	wants(38, `^   This machine +23%  41%  61%  91%`)
 	wants(minSideW,
-		`^   CPU  GPU  Mem  Disk *$`, `^   This Machine *\n    23%  41%  61%  91% *$`,
+		`^   CPU  GPU  Mem  Disk *$`, `^   This machine *\n    23%  41%  61%  91% *$`,
 		`^   box *\n   its pando is older.*$`, `^   beast *\n   unreachable · port 22… *$`)
 
 	press(m, "m")
 
 	if m.modal == nil || m.modal.y != m.bodyTop(viewMachines)+4 {
-		t.Fatalf("This Machine's menu is not under both its rows: %+v", m.modal)
+		t.Fatalf("This machine's menu is not under both its rows: %+v", m.modal)
 	}
 
 	m.modal = nil
 
 	load.GPU = nil
 	m.Update(loadMsg{host: "", load: load})
-	wants(170, `^   This Machine .* 23%   ─+ +–   ━+`)
+	wants(170, `^   This machine .* 23%   ─+ +–   ━+`)
 
 	m.Update(loadMsg{host: "", err: errors.New("no answer")})
-	wants(170, `^   This Machine .* no answer `)
+	wants(170, `^   This machine .* no answer `)
 
 	clickOn := func(text string) {
 		y := bodyY(t, m, text)
@@ -126,15 +126,15 @@ func TestMachinesOverview(t *testing.T) {
 	clickOn("unreachable")
 	wants(170, `^ Projects on beast ─+ *$`, `^   Reconnect *$`)
 
-	clickOn("+ Add Machine…")
+	clickOn("+ Add machine…")
 
 	if m.modal == nil || m.modal.title != addMachineTitle {
-		t.Fatalf("+ Add Machine opened %+v", m.modal)
+		t.Fatalf("+ Add machine opened %+v", m.modal)
 	}
 
 	m.modal = nil
 
-	wants(170, `^ Projects on beast ─+ *$`) // Add Machine keeps the machine
+	wants(170, `^ Projects on beast ─+ *$`) // Add machine keeps the machine
 
 	for w := shutSideW; w < 200; w++ {
 		for _, r := range m.mp.rows(m, w) {
@@ -288,7 +288,7 @@ func TestAddMachine(t *testing.T) {
 	machinesTab(m, "")
 	_ = m.splitEditor(sideRight) // in a group of its own beside another tab it still draws the page
 
-	if out := checkWidths(t, m); !strings.Contains(out, "This Machine") || !strings.Contains(out, "+ Add Machine") || m.grid.g != nil {
+	if out := checkWidths(t, m); !strings.Contains(out, "This machine") || !strings.Contains(out, "+ Add machine") || m.grid.g != nil {
 		t.Fatalf("the page split off is blank:\n%s", out)
 	}
 }
@@ -355,7 +355,7 @@ func TestShareMicrophone(t *testing.T) {
 	}
 
 	press(m, "m")
-	pick("Share Microphone…")
+	pick("Share microphone…")
 
 	if len(m.st.Settings.Mic) != 0 {
 		t.Fatal("shared before the answer")
@@ -370,7 +370,7 @@ func TestShareMicrophone(t *testing.T) {
 	m.hosts[0].State = "unreachable"
 
 	press(m, "m")
-	pick("Stop Sharing Microphone")
+	pick("Stop sharing microphone")
 
 	if len(m.st.Settings.Mic) != 0 {
 		t.Fatalf("still shared with %q", m.st.Settings.Mic)
@@ -436,7 +436,7 @@ func TestUpdateBehind(t *testing.T) {
 }
 
 // TestMachinesPage: the arrows go from machine to machine, the menu and keys
-// are the selected one's, and New Session starts in a project of it.
+// are the selected one's, and New session starts in a project of it.
 func TestMachinesPage(t *testing.T) {
 	m := machinesModel(t)
 	machinesTab(m, "box")
@@ -448,7 +448,7 @@ func TestMachinesPage(t *testing.T) {
 
 	press(m, "m")
 
-	if m.modal == nil || !has("Reconnect") || !has("Add Project…") {
+	if m.modal == nil || !has("Reconnect") || !has("Add project…") {
 		t.Fatalf("m on box: %+v", m.modal)
 	}
 
@@ -462,7 +462,7 @@ func TestMachinesPage(t *testing.T) {
 
 	press(m, "m")
 
-	if m.modal == nil || !has("Reconnect") || has("Add Project…") || has("New Session…") {
+	if m.modal == nil || !has("Reconnect") || has("Add project…") || has("New session…") {
 		t.Fatalf("m on beast: %+v", m.modal)
 	}
 
@@ -524,7 +524,7 @@ func TestMachinesPage(t *testing.T) {
 		t.Fatalf("the last row: %q", m.mp.sel)
 	}
 
-	// New Session starts in a project of the machine, never in the one
+	// New session starts in a project of the machine, never in the one
 	// Sessions has selected here.
 	machinesTab(m, "box")
 	m.ag.l.sel = -1 // nothing selected in Sessions: the machine has its own projects
@@ -552,7 +552,7 @@ func TestNewSessionOnMachine(t *testing.T) {
 	m.modal.focus(len(m.modal.items) - 1)
 	press(m, "right")
 
-	if ls := labels(m); m.modal.under == nil || !strings.Contains(ls[0], "on box") || slices.Contains(ls, "On "+thisMachine) {
+	if ls := labels(m); m.modal.under == nil || !strings.Contains(ls[0], "on box") || slices.Contains(ls, "On this machine") {
 		t.Fatalf("box's menu: %q", ls)
 	}
 
@@ -611,7 +611,7 @@ func TestMachinesClicks(t *testing.T) {
 	right(func(h pageHit) bool { return h.key == "p:"+zeta }).choose(m, 0)
 
 	if m.modal.title != "New session in zeta on box" {
-		t.Fatalf("New Session… over zeta: %q", m.modal.title)
+		t.Fatalf("New session… over zeta: %q", m.modal.title)
 	}
 
 	menu := right(func(h pageHit) bool { return h.key == "m:beast" })

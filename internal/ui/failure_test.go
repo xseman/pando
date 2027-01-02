@@ -83,7 +83,7 @@ func TestHookFailureWindow(t *testing.T) {
 	runCommand(t, m, "view.showLastError")
 
 	if m.modal == nil || m.modal.title != "Commit failed" {
-		t.Fatalf("Show Last Error: %+v", m.modal)
+		t.Fatalf("Show last error: %+v", m.modal)
 	}
 
 	m.modal = nil

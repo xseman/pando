@@ -64,12 +64,12 @@ func TestSpacesMergedCheckout(t *testing.T) {
 	var menu []string
 
 	for _, it := range m.ag.items(m) {
-		if slices.Contains([]string{"New Session…", "Resume Session…", "New Worktree…", "Pin Project"}, it.label) {
+		if slices.Contains([]string{"New session…", "Resume session…", "New worktree…", "Pin project"}, it.label) {
 			menu = append(menu, it.label+" "+it.hint)
 		}
 	}
 
-	if want := []string{"New Session… n", "Resume Session… ", "New Worktree… w", "Pin Project p"}; !slices.Equal(menu, want) {
+	if want := []string{"New session… n", "Resume session… ", "New worktree… w", "Pin project p"}; !slices.Equal(menu, want) {
 		t.Fatalf("the heading's menu: %q want %q", menu, want)
 	}
 
@@ -238,7 +238,7 @@ func TestSpacesEmptyWorktrees(t *testing.T) {
 	}
 
 	deletes := func() bool {
-		return slices.ContainsFunc(m.ag.items(m), func(it item) bool { return it.label == "Delete Worktree…" })
+		return slices.ContainsFunc(m.ag.items(m), func(it item) bool { return it.label == "Delete worktree…" })
 	}
 
 	m.ag.l.sel = 0
@@ -947,13 +947,13 @@ func TestSpacesPinProject(t *testing.T) {
 		t.Fatalf("the pin takes the home's place before the branch: %q", l)
 	}
 
-	if ls := labels(); !slices.Contains(ls, "Unpin Project") {
+	if ls := labels(); !slices.Contains(ls, "Unpin project") {
 		t.Fatalf("the pinned project's menu: %q", ls)
 	}
 
 	press(m, "p")
 
-	if ls := labels(); len(m.st.Pinned) != 0 || !slices.Contains(ls, "Pin Project") {
+	if ls := labels(); len(m.st.Pinned) != 0 || !slices.Contains(ls, "Pin project") {
 		t.Fatalf("p unpins it: %v, menu %q", m.st.Pinned, ls)
 	}
 

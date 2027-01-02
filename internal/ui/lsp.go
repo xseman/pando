@@ -675,7 +675,7 @@ func (m *Model) onActions(msg actionsMsg) tea.Cmd {
 }
 
 // actionGroups head the code action menu, as VS Code groups its own.
-var actionGroups = []string{"Quick Fix", "Extract", "Inline", "Rewrite", "Refactor", "More Actions…"}
+var actionGroups = []string{"Quick fix", "Extract", "Inline", "Rewrite", "Refactor", "More actions…"}
 
 func groupOf(kind string) int {
 	for i, prefix := range []string{"quickfix", "refactor.extract", "refactor.inline", "refactor.rewrite", "refactor"} {

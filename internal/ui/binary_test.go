@@ -71,7 +71,7 @@ func TestBinaryCard(t *testing.T) {
 	bx, by := -1, -1
 
 	for y, l := range strings.Split(out, "\n") {
-		if before, _, ok := strings.Cut(l, "Open with Default App"); ok {
+		if before, _, ok := strings.Cut(l, "Open with default app"); ok {
 			bx, by = ansi.StringWidth(before), y
 		}
 	}

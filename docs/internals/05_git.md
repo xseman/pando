@@ -151,7 +151,7 @@ or a merge's combined diff, is fetched again with git's three lines
 
 An editor's gutter compares the file with its staged text, and with its
 committed text too when it has staged changes (`FileAt`). An untracked file, one
-in conflict or a symlink has neither. The quick diff's Stage Change is
+in conflict or a symlink has neither. The quick diff's Stage is
 `StageChange`: the change's lines go in with the file's own endings and through
 its filters (`hash-object --path`), the others as they were staged.
 
@@ -165,14 +165,14 @@ checkout: branch → git switch NAME
 rename:   git branch -m NAME                 (the branch HEAD is on)
 delete:   git branch -d NAME, "not fully merged" → a dialog, then -D
 merge:    git merge REF, CONFLICT lines on stdout → "there are merge conflicts"
-abort:    git merge --abort                  (Abort Merge, while a merge is in progress)
+abort:    git merge --abort                  (Abort merge, while a merge is in progress)
 ```
 
 A branch checked out in another worktree opens that worktree instead.
 
-_Rename Branch…_ and _Create new branch…_ clean the typed name
-(`SanitizeBranch`): "fix the login?" makes `fix-the-login-`. _Delete Branch…_
-leaves out the checked-out one, _Merge Branch…_ HEAD's branch and its upstream.
+_Rename branch…_ and _Create new branch…_ clean the typed name
+(`SanitizeBranch`): "fix the login?" makes `fix-the-login-`. _Delete branch…_
+leaves out the checked-out one, _Merge branch…_ HEAD's branch and its upstream.
 
 ## Commit and sync
 
@@ -180,7 +180,7 @@ leaves out the checked-out one, _Merge Branch…_ HEAD's branch and its upstream
   uncommitted changes conflict on their way back.
 - `Publish` pushes the branch shown when `S` was pressed, or `HEAD` right after
   a commit, and sets the upstream.
-- Commit & Push syncs, or publishes while the branch has no upstream. Without
+- Commit & push syncs, or publishes while the branch has no upstream. Without
   any remote (`NoRemote`) there is nothing to press.
 - `ReadLog` is the commit list. A branch's own commits are those not on the main
   branch (`mainBranch`), local or on any remote; what the branch changed is

@@ -10,7 +10,7 @@
 
 ### Screenshots
 
-<!-- Only when something on screen changes: the same scene before and after, with its size and theme. -->
+<!-- Whenever something on screen changes, a label or a color too: pictures, not words, of the same scene before and after, cropped to the change, with its size and theme. Otherwise delete this section. -->
 
 | Before | After |
 | ------ | ----- |
