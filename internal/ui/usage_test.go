@@ -623,7 +623,7 @@ func TestRowButtons(t *testing.T) {
 	off()
 
 	rest := line(agSession)
-	if strings.ContainsAny(rest, "⇆◇") || !strings.Contains(rest, " work ") || strings.Contains(line(agProject), "○") {
+	if strings.ContainsAny(rest, "⇆◇") || !strings.Contains(rest, " work ") || strings.Contains(line(agProject), "⊕") {
 		t.Fatalf("at rest there is no button: %q, %q", rest, line(agProject))
 	}
 
@@ -681,7 +681,7 @@ func TestRowButtons(t *testing.T) {
 		t.Fatalf("a session asleep says its profile: %q", l)
 	}
 
-	x = over(agProject, "○")
+	x = over(agProject, "⊕")
 	if !strings.HasPrefix(m.tip, "Pin Project") {
 		t.Fatalf("the pin's tip: %q in %q", m.tip, line(agProject))
 	}
