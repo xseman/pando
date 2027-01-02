@@ -80,7 +80,7 @@ A host's worktree (`box:/path`) is read and changed through its pando
   since. A host's file has no language server.
 - **A call from the UI loop** gives up after `hostWait` (3 s, `callHost`),
   because a host the network lost would hold the frame until ssh notices.
-- **Changing files:** New file and Folder, Rename and Delete work
+- **Changing files:** New file and folder, Rename and Delete work
   (`fs.change`), and so do the menu's copies of a name or path, Refresh, the
   dotfiles toggle and Collapse all. The rest says it is not there yet
   (`hostActions`).
@@ -398,7 +398,7 @@ The panel's tabs and size are in
 
 ## Search
 
-workspace search, 250 ms after the last key, capped at `maxSearchMatches`
+Workspace search, 250 ms after the last key, capped at `maxSearchMatches`
 (2000). The engine is `rg --json --max-columns=1000 --max-columns-preview`, else
 `git grep`, else `grep -rnIZ`. A line of its output over 4 MiB (`maxSearchOut`),
 a minified file's, is left out and the count gets its `+`. The results show

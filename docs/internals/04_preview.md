@@ -162,7 +162,7 @@ goes to one.
 
 | Command                   | How it works                                                |
 | ------------------------- | ----------------------------------------------------------- |
-| Copy / Move line up, Down | one splice, one undo step                                   |
+| Copy / Move line up, down | one splice, one undo step                                   |
 | Toggle line comment       | the language's token, else a block; `toggleComment`         |
 | Sort lines ascending      | the selected lines or the whole file; palette and menu only |
 | Expand / Shrink selection | word, trimmed line, line, bracket pairs, file; `smartSel`   |

@@ -40,6 +40,15 @@ const pickFor = 5 * time.Minute
 // thisMachine names this machine where hosts are listed beside it.
 const thisMachine = "This machine"
 
+// hostInPhrase is a machine's name inside a phrase, "" being this one.
+func hostInPhrase(name string) string {
+	if name == "" || name == thisMachine {
+		return "this machine"
+	}
+
+	return name
+}
+
 type agRow struct {
 	kind    int
 	project string
@@ -2616,7 +2625,7 @@ func (m *Model) harnessMenu(ws, host string) *modal {
 		items = append(items, separator())
 
 		for _, h := range others {
-			items = append(items, submenu("On "+cmp.Or(h, thisMachine), "", func(m *Model) *modal { return m.harnessMenu(ws, h) }))
+			items = append(items, submenu("On "+hostInPhrase(h), "", func(m *Model) *modal { return m.harnessMenu(ws, h) }))
 		}
 	}
 
@@ -3074,8 +3083,8 @@ func (m *Model) moveItems(id string) []item {
 func (m *Model) hostMoves(id string) []item {
 	to, copies := m.machineItems(id, false), m.machineItems(id, true)
 	for i := range to {
-		to[i].label = "Move to " + to[i].label
-		copies[i].label = "Copy to " + copies[i].label
+		to[i].label = "Move to " + hostInPhrase(to[i].label)
+		copies[i].label = "Copy to " + hostInPhrase(copies[i].label)
 	}
 
 	return append(to, copies...)
@@ -3093,7 +3102,7 @@ func (m *Model) machineItems(id string, copied bool) []item {
 			return nil
 		}
 
-		return []item{{label: "This machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: copied}, "this machine")}}
+		return []item{{label: thisMachine, run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: copied}, hostInPhrase(""))}}
 	}
 
 	var out []item

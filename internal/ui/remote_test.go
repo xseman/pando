@@ -93,7 +93,7 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a session here: %q", labels)
 	}
 
-	if labels := menuOf("box:r1"); !slices.Contains(labels, "Move to This machine") || !slices.Contains(labels, "Copy to This machine") || slices.Contains(labels, "Move to box") {
+	if labels := menuOf("box:r1"); !slices.Contains(labels, "Move to this machine") || !slices.Contains(labels, "Copy to this machine") || slices.Contains(labels, "Move to box") {
 		t.Fatalf("a session of box's: %q", labels)
 	}
 

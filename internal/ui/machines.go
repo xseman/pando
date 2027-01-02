@@ -809,7 +809,7 @@ func (mp *machinesPage) layRows(m *Model, w int) []pgRow {
 // projectRows are mc's projects under a heading: those with a session awake,
 // then a caption that counts the rest and unfolds them.
 func (mp *machinesPage) projectRows(m *Model, mc machine, by map[string][]*proto.Session, w int) []pgRow {
-	head := truncate(" Projects on "+cmp.Or(mc.host, thisMachine), max(w-2, 0), "…") + " "
+	head := truncate(" Projects on "+hostInPhrase(mc.host), max(w-2, 0), "…") + " "
 	rows := []pgRow{{left: []seg{sg(head, dim), sg(strings.Repeat(frameLine, max(w-strWidth(head)-1, 0)), fg(pal.panelBorder))}}}
 
 	action := func(key, label string, act func(*Model) tea.Cmd) {

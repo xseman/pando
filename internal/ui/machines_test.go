@@ -83,7 +83,7 @@ func TestMachinesOverview(t *testing.T) {
 		`^   This machine +\S+ · \S+ +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `,
 		`^   box +linux/arm64 · v1\.2\.0 +its pando is older and cannot measure · u updates it +⠴ 1 `,
 		`^   beast +unreachable · port 22: timed out *$`, `^   \+ Add machine… *$`,
-		`^ Projects on This machine ─+ *$`)
+		`^ Projects on this machine ─+ *$`)
 	wants(124, `^   This machine +━+╾?─+ +23%   ━+╾?─+ +41%   ━+╾?─+ +38 / 62 GB   ━+╾?─+ +86\.0 GB free `, `^   box .* ⠴ 1 `)
 	wants(80, `^   This machine +[━╾]+─* +23%   [━╾]+─* +41%   [━╾]+─* +61%   [━╾]+─* +91% `, `^   box .* ⠴ 1 `)
 	wants(38, `^   This machine +23%  41%  61%  91%`)
@@ -552,7 +552,7 @@ func TestNewSessionOnMachine(t *testing.T) {
 	m.modal.focus(len(m.modal.items) - 1)
 	press(m, "right")
 
-	if ls := labels(m); m.modal.under == nil || !strings.Contains(ls[0], "on box") || slices.Contains(ls, "On "+thisMachine) {
+	if ls := labels(m); m.modal.under == nil || !strings.Contains(ls[0], "on box") || slices.Contains(ls, "On this machine") {
 		t.Fatalf("box's menu: %q", ls)
 	}
 

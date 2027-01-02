@@ -4242,7 +4242,7 @@ var welcomeKeys = [][2]string{{"n", "New session"}, {"w", "New worktree"}, {"a",
 
 // welcome fills the empty main area, w by h, with keys in its middle.
 func welcome(keys [][2]string, w, h int) []string {
-	const keyW, blockW = 9, 22
+	const keyW, blockW = 9, 27
 
 	above := max((h-len(keys))/2, 0)
 	out := make([]string, above, above+len(keys))
