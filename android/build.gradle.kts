@@ -39,8 +39,9 @@ dependencies {
 	testImplementation("org.json:json:20261213") // which Android has only on a phone
 }
 
+// make runs Gradle quiet, which says only how many tests failed.
 tasks.withType<Test>().configureEach {
-	testLogging.quiet { // make runs Gradle quiet, which says only how many failed
+	testLogging.quiet {
 		events("failed")
 		setExceptionFormat("full")
 	}
