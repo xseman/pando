@@ -425,7 +425,7 @@ func busiestGPU(out []byte) *float64 {
 
 // hostFind is host.find: the machines Tailscale and ~/.ssh/config know that
 // hosts does not name, this one left out, by name.
-func (d *Daemon) hostFind() []proto.HostCandidate {
+func (d *Daemon) hostFind(p proto.HostFindParams) []proto.HostCandidate {
 	d.mu.Lock()
 	hosts := slices.Clone(d.state.Settings.Hosts)
 	d.mu.Unlock()
@@ -469,7 +469,10 @@ func (d *Daemon) hostFind() []proto.HostCandidate {
 	}
 
 	slices.SortStableFunc(out, func(a, b proto.HostCandidate) int { return cmp.Compare(a.Name, b.Name) })
-	d.findPandos(out)
+
+	if !p.Names {
+		d.findPandos(out)
+	}
 
 	return out
 }

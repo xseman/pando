@@ -45,6 +45,7 @@ worktrees and diffs need git. [Install](../../README.md#install) and
   session between them.
 - [Usage and limits](usage.md): the plan limits of every sign-in.
 - [Other machines](machines.md): sessions and files over ssh, moving a session.
+- [Android](android.md): the sessions on your phone, over Tailscale.
 
 ### Reference
 

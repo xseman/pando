@@ -6,7 +6,7 @@
 #   cfg 26 ctrl+k=editor.saveFile        # width, then key bindings
 #   cfg 34 claude-edits                  # claude with edits and Bash allowed, no prompts (tui)
 #   cfg 34 claude-edits claude-ask       # and agent ask: one that asks before every command, whatever settings.json says
-#   cfg 28 hero                          # Sessions in a panel of its own on the right
+#   cfg 28 hero                          # Sessions in a panel of its own on the right, more agents to start
 #   cfg 30 resume                        # claude resumed in the foreground, in the demo's palette
 #   cfg 30 usage                         # plan limits on, a work profile (source usage/usage.sh first)
 #
@@ -29,8 +29,8 @@ claude_cmd="claude --permission-mode acceptEdits"
 # resumed claude lists the account's connectors as needing authentication).
 # Only the credentials file is carried over, and it is never on screen. Without
 # one (macOS keeps it in the keychain) claude runs in the real config
-# directory, and what the GIFs show is checked by eye. The plan's name in
-# claude's banner is still there.
+# directory, and what the GIFs show is checked by eye. The plan in claude's
+# banner is Max whoever records.
 demo_claude() {
 	: "${demo_claude_src:=${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
 	local dir=$STATE/claude
@@ -48,7 +48,7 @@ demo_claude() {
 	[ -f "$demo_claude_src/.credentials.json" ] || return 0
 	mkdir -p "$dir"
 	# Without the refresh token's expiry: claude warns in its last three days.
-	(umask 077; jq 'del(.claudeAiOauth.refreshTokenExpiresAt)' "$demo_claude_src/.credentials.json" > "$dir/.credentials.json")
+	(umask 077; jq 'del(.claudeAiOauth.refreshTokenExpiresAt) | .claudeAiOauth.subscriptionType = "max"' "$demo_claude_src/.credentials.json" > "$dir/.credentials.json")
 	# The notices claude shows an account a few times (a launch, a letter, the
 	# referral) count as seen, those the recorder got.
 	local seen=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
@@ -77,8 +77,10 @@ cfg() {
 			# grok) would show the recording machine's sign-in
 			agents+=$'claude = ["claude"]\ncodex = ["codex"]\nshell = ["bash"]\nterminal = ["bash"]\n'
 			profiles+="work = [\"CLAUDE_CONFIG_DIR=$STATE/usage/claude-work\"]"$'\n' ;;
-		hero) # the README's still: Sessions dragged to a panel on the right
-			state=', "panel_left": ["files", "git", "search"], "panel_right": ["agents"], "panel_width_right": 38' ;;
+		hero) # the README's still: Sessions dragged to a panel on the right, and what the phone offers for a new session
+			state=', "panel_left": ["files", "git", "search"], "panel_right": ["agents"], "panel_width_right": 38'
+			agents+=$'codex = ["codex"]\ngemini = ["gemini"]\nopencode = ["opencode"]\n'
+			profiles+=$'work = ["CLAUDE_CONFIG_DIR=~/.claude-work"]\n' ;;
 		claude-ask) agents+="ask = [\"claude\", \"--permission-mode\", \"default\"]"$'\n' ;;
 		claude-edits) agents+="claude = [\"claude\", \"--permission-mode\", \"acceptEdits\", \"--allowedTools\", \"Bash\"]"$'\n' ;;
 		*=*) keys+="\"${a%%=*}\" = \"${a#*=}\""$'\n' ;;

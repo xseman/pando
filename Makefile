@@ -23,7 +23,7 @@ BASE ?= HEAD
 PROF ?= ViewFile
 PROF_PKG ?= ./internal/ui
 
-.PHONY: build install test lint vuln fmt bench bench-cmp profile clean demo $(addprefix demo-,$(TAPES))
+.PHONY: build install test lint vuln fmt bench bench-cmp profile android android-lint android-fmt clean demo $(addprefix demo-,$(TAPES))
 
 build:
 	go build -ldflags "-X github.com/xseman/pando/internal/update.Version=$(VERSION)" -o pando .
@@ -73,6 +73,22 @@ profile:
 	@echo "go tool pprof -http=: prof/cpu.out"
 	@echo "go tool pprof -http=: -sample_index=alloc_space prof/mem.out"
 
+# The Android app, tested and built into the APK the last line names. Needs a
+# JDK, 21 or newer, and the Android SDK in ANDROID_HOME.
+APK := android/build/outputs/apk/release/pando-release.apk
+
+android:
+	cd android && ./gradlew --quiet testDebugUnitTest assembleRelease
+	@echo $(APK)
+
+# The style gate of its Kotlin: ktlint, with the patterns of .golangci.yml it
+# has no rule for in android/rules, then Android's own lint.
+android-lint:
+	cd android && ./gradlew --quiet :rules:test :rules:ktlint lintRelease
+
+android-fmt:
+	cd android && ./gradlew --quiet :rules:ktlintFormat
+
 # Needs vhs v2, ffmpeg, jq, gopls and claude. One tape: make demo-lsp.
 demo: install $(PLATES)
 	$(MAKE) -j$(JOBS) $(addprefix demo-,$(TAPES))
@@ -85,10 +101,12 @@ docs/demo/bg.png: docs/demo/bg.sh
 docs/demo/bg-hero.png: docs/demo/bg.sh
 	$< $@ 1593 870 32
 
-# A tape leaves its daemon running; each recipe stops it, pass or fail.
+# A tape leaves its daemon running; each recipe stops it, pass or fail. That of
+# the hero is first on a phone, when adb has an emulator to picture it on.
 $(addprefix demo-,$(TAPES)): demo-%: install $(PLATES)
 	t=$(if $(BWRAP),/tmp/pando-rec/$*,/tmp); $(if $(BWRAP),rm -rf "$${t:?}" && mkdir -p $$t &&) \
-	$(if $(BWRAP),bwrap --dev-bind / / --bind $$t /tmp) vhs docs/demo/$*.tape; \
+	$(if $(BWRAP),bwrap --dev-bind / / --bind $$t /tmp) vhs docs/demo/$*.tape \
+	$(if $(filter hero,$*),&& docs/demo/phone.sh $$t/pando-state); \
 	s=$$?; PANDO_RUNTIME_DIR=$$t/pando-state/run pando stop >/dev/null 2>&1; exit $$s
 
 clean:

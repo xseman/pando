@@ -12,6 +12,8 @@ make test               # go vet + go test -race ./... + TestAllocBudgets withou
 make lint               # golangci-lint, config in .golangci.yml — must be clean
 make vuln               # govulncheck: known vulnerabilities the code reaches
 make fmt                # gofumpt -w .
+make android-lint       # the app's Kotlin: ktlint with android/rules, then Android's own lint
+make android-fmt        # ktlint --format
 go test -short ./...    # skip the PTY end-to-end test (main_test.go)
 go test ./internal/ui -run TestName
 make bench-cmp          # benchmarks: working tree vs HEAD, through benchstat
@@ -20,7 +22,8 @@ make demo               # re-record docs/demo/*.gif with vhs v2 (needs claude, g
 ```
 
 `make test`, `make lint` and `make vuln` are what CI runs
-(`.github/workflows/ci.yml`), `make test` on macOS too.
+(`.github/workflows/ci.yml`), `make test` on macOS too. For the app it runs
+`make android-lint android`.
 
 Go 1.26, stdlib + charm (bubbletea v2, lipgloss v2, cvt), goldmark, chroma,
 BurntSushi/toml, creack/pty (ConPTY through x/sys on Windows), gopsutil (a
@@ -40,6 +43,7 @@ machine's load). No cgo, no libgit2: git is shelled out.
 | `internal/font`   | Nerd Font detection, pando's own icons font               |
 | `internal/ui`     | Bubble Tea model (`app.go`), views, preview/editor, theme |
 | `skills/pando`    | `SKILL.md`, the agent guide `pando skill` prints          |
+| `android`         | the Android app, Kotlin and Compose: `make android`       |
 
 ## Docs (read on demand)
 
@@ -56,6 +60,7 @@ machine's load). No cgo, no libgit2: git is shelled out.
 | GIFs, tapes                                                         | `docs/operations/00_demo-recordings.md` |
 | releases, install script, self-update                               | `docs/operations/01_release.md`         |
 | driving pando from an agent, session lifecycle over the CLI         | `skills/pando/SKILL.md`                 |
+| the Android app, how it reaches the daemon                          | `docs/user/android.md`                  |
 | every setting, config tables, colors                                | `docs/user/settings.md`                 |
 | every key, per view and in a file                                   | `docs/user/keybindings.md`              |
 | what a user sees and does, a page per feature                       | `docs/user/README.md`                   |
@@ -67,6 +72,10 @@ machine's load). No cgo, no libgit2: git is shelled out.
 - Views share one shape: build rows → render into a windowed list → handle keys
   and mouse. Follow the existing view in `internal/ui` before inventing.
 - UI never blocks: long work runs in `tea.Cmd`s, results come back as messages.
+- The Android app is MVVM. A folder in `screens` has a screen's composables, its
+  ViewModel and what only they use, `components` and `theme` what screens share,
+  `data` all that speaks to the daemon. A screen's outermost composable takes the
+  ViewModel, those under it state and lambdas.
 
 **API**
 
@@ -83,6 +92,11 @@ machine's load). No cgo, no libgit2: git is shelled out.
   it. Keep it behavioural (states, waits, safety), not a flag dump.
 - Config changes go through the daemon, so `config.toml` keeps its comments and
   every attached TUI gets the `state` event.
+- The Android app reads the wire JSON by field name, from daemons older and newer
+  than itself: a field it uses (`grep -rn '"field"' android/src`) keeps its name.
+- The list of the Android app is Sessions of the TUI: a change to the tree or to a
+  state's mark, word or tint in `internal/ui` goes into `android` too
+  (`SessionTree.kt`, `Session.kt`, `PandoColors.kt`).
 
 **Harnesses**
 
@@ -135,6 +149,9 @@ machine's load). No cgo, no libgit2: git is shelled out.
   the reason is not obvious.
 - Format with `make fmt` (gofumpt). Tabs everywhere: Go, Makefile. Markdown
   tables are aligned with spaces.
+- Kotlin follows the same patterns: `make android-fmt` formats it and
+  `make android-lint` stays clean. `android/rules` holds the patterns ktlint has
+  no rule for; one that changes in `.golangci.yml` changes there too.
 - Code reads in paragraphs: a step and its check sit together; a blank line
   separates it from the next step, from a `case` longer than two lines and from
   a closing `return`. A block (`if`, `for`, `switch`) cuddles only with the one

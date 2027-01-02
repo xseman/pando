@@ -93,6 +93,12 @@ type HostAddParams struct {
 // Install would put one there.
 const NoPando = "pando is not installed there"
 
+// HostFindParams is host.find. With Names no machine is asked over ssh: each
+// comes at once, without its System and Version.
+type HostFindParams struct {
+	Names bool `json:"names,omitempty"`
+}
+
 // HostCandidate is a machine host.find found that hosts does not name yet:
 // a Tailscale peer or a Host of ~/.ssh/config. Addr is how ssh reaches it.
 type HostCandidate struct {

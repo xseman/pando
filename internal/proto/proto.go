@@ -22,11 +22,13 @@ import (
 
 // Request is one call: a method name and the params that method expects,
 // sent as a single JSON line. Keep, on the first of a connection, asks the
-// daemon to read on for more after it (Conn).
+// daemon to read on for more after it (Conn). Zlib there asks for all its
+// answers as one zlib stream, which a daemon older than it sends as they are.
 type Request struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`
 	Keep   bool            `json:"keep,omitempty"`
+	Zlib   bool            `json:"zlib,omitempty"`
 }
 
 // Response is the JSON line answering a Request: Result or Error, never both.
@@ -58,6 +60,13 @@ type Event struct {
 	Kind string          `json:"event"`
 	ID   string          `json:"id,omitempty"`
 	Data json.RawMessage `json:"data,omitempty"`
+}
+
+// SubscribeParams is subscribe: Kinds are the events the caller hears of,
+// every one for none. A busy session has a screen event for each thing it
+// draws, tens a second, and a phone that waits for its screen needs none.
+type SubscribeParams struct {
+	Kinds []string `json:"kinds,omitempty"`
 }
 
 // Settings live in config.toml; the JSON names are the same as the TOML keys.

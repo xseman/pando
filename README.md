@@ -10,11 +10,12 @@
 
 <p align="center">
     <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/user/README.md">User guide</a> ·
-    <a href="docs/user/keybindings.md">Keyboard shortcuts</a> · <a href="docs/README.md">Docs</a>
+    <a href="docs/user/android.md">Android</a> · <a href="docs/user/keybindings.md">Keyboard shortcuts</a> · <a href="docs/README.md">Docs</a>
 </p>
 
 <p align="center">
-    <img src="docs/demo/hero.png" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
+    <img src="docs/demo/hero.png" width="77.5%" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
+    <img src="docs/demo/phone-sessions.png" width="21.5%" alt="the same sessions in pando's app on a phone">
 </p>
 
 > [!WARNING]
@@ -60,9 +61,60 @@ pando main.go:42:5 # the project holding main.go, the file open at line 42
 `pando` again brings the TUI back where it was. `pando stop` stops the daemon
 and every session; the next `pando` starts them again.
 
+## How it connects
+
+```text
+  phone                this machine                   another machine
+
+┌───────┐          ┌───────┐    ┌───────┐                ┌───────┐
+│  app  │          │  TUI  │    │  CLI  │                │  TUI  │
+└───┬───┘          └───┬───┘    └───┬───┘                └───┬───┘
+    │                  ▼            ▼                        ▼
+    │              ┌────────────────────┐                ┌────────┐
+    └─ Tailscale ─>│       daemon       ├───── ssh ─────>│ daemon │
+                   └───┬────────────┬───┘                └───┬────┘
+                       ▼            ▼                        ▼
+                   ┌────────┐   ┌───────┐                ┌───────┐
+                   │ claude │   │ shell │                │ codex │
+                   └────────┘   └───────┘                └───────┘
+```
+
+What you type goes down to the agent. Its screen, and whether it waits for you,
+come back up to every client at once. The [phone](docs/user/android.md) talks to
+one machine, which passes on [those it follows](docs/user/machines.md) over ssh.
+
+## On your phone
+
+The same sessions in an Android app, which reaches your machine over Tailscale.
+It is not on Google Play yet: download `pando-android.apk` from the
+[latest release](https://github.com/xseman/pando/releases/latest) and install it by hand.
+
+[Docs →](docs/user/android.md)
+
+<table>
+<tr>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-new.png" alt="a new session in a worktree: claude in one of two profiles, codex, gemini, opencode or a terminal" width="100%"><br>
+    <b>Start</b> an agent or a terminal in any project or worktree.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-type.png" alt="a claude session fitted to the phone, its next prompt being typed on the phone's keyboard" width="100%"><br>
+    <b>Type</b> or dictate straight into the session.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-image.png" alt="a claude session showing the picture of a menu it read, and the table it made of it" width="100%"><br>
+    <b>See</b> the images an agent shows; a tap opens one full screen.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-answer.png" alt="claude asking whether it may run a command, with the keys 1 to 5 under it" width="100%"><br>
+    <b>Answer</b> with one key when an agent asks.
+</td>
+</tr>
+</table>
+
 ## Features
 
-Every GIF below is pando itself, recorded by `make demo`.
+Every picture below is pando itself, recorded by `make demo`.
 
 <table>
 <tr>

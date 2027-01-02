@@ -9,3 +9,16 @@ trim_trailing_whitespace = true
 [*.{md,toml,yml,yaml}]
 indent_style = space
 indent_size = 4
+
+# ktlint, which android/rules adds to: make android-fmt, make android-lint
+[*.{kt,kts}]
+ktlint_code_style = intellij_idea
+ktlint_standard_blank-line-before-declaration = enabled
+ktlint_standard_expression-operand-wrapping = enabled
+ktlint_standard_no-empty-first-line-in-class-body = enabled
+ktlint_standard_no-unused-imports = enabled
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# the author breaks a line, by what it says
+ktlint_standard_function-signature = disabled
+# pando:paragraphs sets the entries of several lines apart
+ktlint_standard_blank-line-between-when-conditions = disabled

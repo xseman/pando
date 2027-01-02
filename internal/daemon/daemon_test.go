@@ -1,6 +1,9 @@
 package daemon
 
 import (
+	"bufio"
+	"bytes"
+	"compress/zlib"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -817,7 +820,7 @@ func TestConfig(t *testing.T) {
 
 	// An edit outside pando reloads and notifies clients.
 	events := make(chan proto.Event, 4)
-	d.subs[events] = struct{}{}
+	d.subs[events] = nil
 
 	mustWrite(t, path, strings.Replace(b, "hidden = true", "hidden = false", 1))
 	touch(t, path)
@@ -1631,6 +1634,88 @@ func TestScreenWaits(t *testing.T) {
 
 	for scr.Version != 0 { // drawn before the sleep: the last one of a process has none to wait for
 		hears(next(proto.ScreenParams{}), "x")
+	}
+}
+
+// TestThinLine is a client on a slow link: the answers and events of its
+// connection come as one zlib stream, each in full and one like the one before
+// in next to nothing, and of the events only those it asked for.
+func TestThinLine(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	conn, err := net.Dial("unix", proto.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+
+	ask := func(request string) {
+		t.Helper()
+
+		if _, err := conn.Write([]byte(request + "\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const ping = `{"method":"ping","keep":true,"zlib":true}`
+
+	ask(ping)
+
+	var came bytes.Buffer // over the socket
+
+	z, err := zlib.NewReader(io.TeeReader(conn, &came))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lines := bufio.NewReader(z)
+	hear := func() (line string, size int) {
+		t.Helper()
+
+		line, err := lines.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		size = came.Len()
+		came.Reset() // not before the line: the first can come along with zlib's header
+
+		return line, size
+	}
+
+	first, size := hear()
+
+	ask(ping)
+
+	if again, small := hear(); again != first || small > size/4 {
+		t.Fatalf("%q took %d bytes, then %q %d", first, size, again, small)
+	}
+
+	ask(`{"method":"subscribe","params":{"kinds":["sessions"]}}`)
+	waitFor(t, "the events to start", func() bool { d.mu.Lock(); defer d.mu.Unlock(); return len(d.subs) == 1 })
+	d.broadcast(proto.Event{Kind: "screen", ID: "a1b2c3"})
+	d.broadcast(proto.Event{Kind: "sessions"})
+
+	if event, _ := hear(); event != `{"event":"sessions"}`+"\n" {
+		t.Fatalf("heard %q", event)
+	}
+}
+
+// What a subscriber did not ask for takes no room in its queue: a busy session
+// would cost a phone on a slow network the events it waits for.
+func TestBroadcastKinds(t *testing.T) {
+	events := make(chan proto.Event, 1)
+	d := &Daemon{subs: map[chan proto.Event][]string{events: {"sessions"}}}
+
+	for _, kind := range []string{"screen", "screen", "sessions"} {
+		d.broadcast(proto.Event{Kind: kind})
+	}
+
+	if ev := <-events; ev.Kind != "sessions" || len(d.subs) != 1 {
+		t.Fatalf("heard %q, subscribed still: %t", ev.Kind, len(d.subs) == 1)
 	}
 }
 

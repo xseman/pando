@@ -65,6 +65,18 @@ jobs:
                   cp install.sh artifacts/install.sh
                   ls -lah artifacts
 
+            # Android updates an app only by one signed with the same key. The
+            # machine brings a JDK and the Android SDK.
+            - name: Build the Android app
+              env:
+                  PANDO_KEYSTORE: ${{ runner.temp }}/pando.keystore
+                  PANDO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+                  KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
+              run: |
+                  echo "$KEYSTORE_BASE64" | base64 -d > "$PANDO_KEYSTORE"
+                  PANDO_VERSION="${TAG#v}" make android
+                  cp android/build/outputs/apk/release/pando-release.apk artifacts/pando-android.apk
+
             # install.sh and `pando update` both refuse a binary this file
             # does not cover, so it ships with every release.
             - name: Checksums
