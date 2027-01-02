@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.25.0](https://github.com/xseman/pando/compare/v0.24.1...v0.25.0) (2027-01-02)
+
+
+### Features
+
+* **android:** drive sessions from a phone over Tailscale ([#96](https://github.com/xseman/pando/issues/96)) ([e56b11b](https://github.com/xseman/pando/commit/e56b11b68e7c8f213357ce321b1855c73052b114))
+* **usage:** leave switching profiles to the user ([51b1f24](https://github.com/xseman/pando/commit/51b1f24cc0b76cdfcdbd71445489992232ba4ffd))
+
+
+### Bug Fixes
+
+* **sessions:** keep the sessions of a locked worktree ([#103](https://github.com/xseman/pando/issues/103)) ([11288c6](https://github.com/xseman/pando/commit/11288c6ad76f9427fa1b243b3e7fe1bf546a6476))
+* **sessions:** keep the sessions of a worktree that cannot be deleted ([#102](https://github.com/xseman/pando/issues/102)) ([9b050bc](https://github.com/xseman/pando/commit/9b050bcc181d97e5fc0ab93b842e0dce06d2311b))
+* **ui:** answer a box by mouse and give all boxes one spacing ([#100](https://github.com/xseman/pando/issues/100)) ([0d07756](https://github.com/xseman/pando/commit/0d07756a5d370774a124abaca88d5b0b6a628225))
+* **ui:** make failed sessions readable and tell worktrees from branches ([#105](https://github.com/xseman/pando/issues/105)) ([9eb50a0](https://github.com/xseman/pando/commit/9eb50a048f11f86d0eb48a72f1b145256edce20a))
+* **ui:** press the keys named under a box by mouse ([7d49c99](https://github.com/xseman/pando/commit/7d49c996aa48b41fc3bad9d73536d36918e66349))
+* **ui:** write every label in sentence case ([#106](https://github.com/xseman/pando/issues/106)) ([d980083](https://github.com/xseman/pando/commit/d980083d570a1909bf01dedae8922392dbc29ee1))
+* **usage:** read claude's limits through its own CLI ([63a5600](https://github.com/xseman/pando/commit/63a5600f06144130a4e18fcb9e499beb463ceecb))
+* **usage:** stop offering the key that no longer switches profiles ([b5132af](https://github.com/xseman/pando/commit/b5132af8947ff999f7a101c4124703d03917b9f5))
+
+
+### Documentation
+
+* add a pull request template ([#99](https://github.com/xseman/pando/issues/99)) ([92537a4](https://github.com/xseman/pando/commit/92537a4a6b770ca410f03b81b4bd65387f290d68))
+* ask for before and after pictures in pull requests ([2839e25](https://github.com/xseman/pando/commit/2839e25a6f134beb949021bcc2835748244f24a0))
+* **readme:** cut Install to the command and what is good to have ([345c901](https://github.com/xseman/pando/commit/345c901477dc5121f43eac0be545efc0c3b8bee8))
+* **readme:** warn that pando is a pre-release ([535b91c](https://github.com/xseman/pando/commit/535b91cef2084f2f0c4c3ad787069290033b00bf))
+
+
+### Testing
+
+* **daemon:** have the killed child name itself on Windows ([15265ab](https://github.com/xseman/pando/commit/15265ab19a0c3ddd73fbf0e4562264b245b74de9))
+* **daemon:** open the shell as wide as the test reads it ([592bda0](https://github.com/xseman/pando/commit/592bda09996933d37e7295bf507960b55f972554))
+* **ui:** click the keys named under a box ([3967200](https://github.com/xseman/pando/commit/3967200c3b40d1da3f6bc6f3d60859d464e45535))
+
 ## [0.24.1](https://github.com/xseman/pando/compare/v0.24.0...v0.24.1) (2027-01-01)
 
 
