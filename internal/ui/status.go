@@ -434,7 +434,7 @@ func hintKey(hints string, w, x int) (tea.KeyPressMsg, bool) {
 	for i := 0; i+1 < len(segs); i += 3 { // a key, what it does, the blanks after
 		end := at + strWidth(segs[i].s) + strWidth(segs[i+1].s)
 
-		if x >= at && x < end {
+		if x >= at && x < min(end, w) {
 			switch segs[i].s {
 			case "⏎":
 				return tea.KeyPressMsg{Code: tea.KeyEnter}, true

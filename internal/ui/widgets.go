@@ -3130,11 +3130,16 @@ func (md *modal) itemRows(m *Model, lines []string, k *boxKey) []string {
 // boxRow is it, a row of the box, drawn between the box's sides, its bar's
 // cell after it.
 func (md *modal) boxRow(m *Model, it *item, k *boxRowKey) string {
-	if k.kind == ruleKind && k.bar == "" {
-		return md.edges.rule
+	side := md.edges.side
+
+	if k.kind == ruleKind {
+		if strings.TrimSpace(ansi.Strip(k.bar)) == "" && pal.trackBg == 0 { // no slider on it
+			return md.edges.rule
+		}
+
+		return fg(pal.boxBorder).Render("├"+strings.Repeat(frameLine, k.w)) + k.bar + side
 	}
 
-	side := md.edges.side
 	b := md.rowBuf[:0]
 	b = append(b, side...)
 
@@ -3198,8 +3203,6 @@ func (md *modal) listRow(it *item, k *boxRowKey) string {
 	case detailKind:
 		return row(k.w, bg, []seg{sg("   "+it.label, dim)})
 
-	case ruleKind:
-		return fg(pal.boxBorder).Render(strings.Repeat(frameLine, k.w))
 	case dashKind:
 		return " " + fg(pal.whitespace).Render(strings.Repeat("╌", max(k.w-2, 0))) + " "
 
@@ -3212,7 +3215,7 @@ func (md *modal) listRow(it *item, k *boxRowKey) string {
 
 	case styledKind:
 		return fit(" "+it.label, k.w)
-	case itemKind, ownKind:
+	case itemKind, ownKind, ruleKind:
 	}
 
 	left := append([]seg{sg(" ", plain)}, it.segs...)

@@ -4276,19 +4276,23 @@ type keyGrid struct{ key, does, cols int }
 // gridOf is the grid of sections in w cells: two pairs a row, one where w
 // does not hold them.
 func gridOf(sections [][][2]string, w int) keyGrid {
-	g := keyGrid{cols: 1}
+	g, right := keyGrid{cols: 1}, 0 // right is the widest description in the right column
 
 	for _, pairs := range sections {
 		for i, p := range pairs {
 			g.key = max(g.key, strWidth(p[0]))
 			if i%2 == 0 {
 				g.does = max(g.does, strWidth(p[1]))
+			} else {
+				right = max(right, strWidth(p[1]))
 			}
 		}
 	}
 
-	if 2*(g.key+2+g.does)+3 <= w {
+	if 2*(g.key+2)+g.does+3+right <= w {
 		g.cols = 2
+	} else {
+		g.does = max(g.does, right)
 	}
 
 	return g
@@ -4731,7 +4735,7 @@ func (m *Model) helpModal() *modal {
 	}
 
 	titles, sections = append(titles, "A file"), append(sections, previewKeys)
-	grid := gridOf(sections, m.w-6) // the box's gap, its sides and a blank in them
+	grid := gridOf(sections, m.w-7) // the box's gap, its sides, a blank in them and the scrollbar
 
 	var items []item
 
