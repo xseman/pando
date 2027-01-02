@@ -93,7 +93,7 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a session here: %q", labels)
 	}
 
-	if labels := menuOf("box:r1"); !slices.Contains(labels, "Move to This Machine") || !slices.Contains(labels, "Copy to This Machine") || slices.Contains(labels, "Move to box") {
+	if labels := menuOf("box:r1"); !slices.Contains(labels, "Move to This machine") || !slices.Contains(labels, "Copy to This machine") || slices.Contains(labels, "Move to box") {
 		t.Fatalf("a session of box's: %q", labels)
 	}
 
@@ -109,15 +109,15 @@ func TestHostSessions(t *testing.T) {
 	} {
 		_ = open()
 
-		if l := itemLabels(m.modal.items); !slices.Contains(l, "Copy to Machine") || slices.Contains(l, "Move to box") {
+		if l := itemLabels(m.modal.items); !slices.Contains(l, "Copy to machine") || slices.Contains(l, "Move to box") {
 			t.Fatalf("the menu of a session here: %q", l)
 		}
 
-		x, y := at(t, m, "Move to Machine")
+		x, y := at(t, m, "Move to machine")
 		pointAt(m, x, y)
 
 		if m.modal.under == nil || !slices.Equal(itemLabels(m.modal.items), []string{"box", "beast"}) {
-			t.Fatalf("beside Move to Machine: %q", labels(m))
+			t.Fatalf("beside Move to machine: %q", labels(m))
 		}
 	}
 
@@ -343,10 +343,10 @@ func TestCallsRefused(t *testing.T) {
 
 	calls = nil
 
-	fire(m, flagSession(proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Flagged: true}})(m)) // "Remove Flag", taken off by a script since
+	fire(m, flagSession(proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Flagged: true}})(m)) // "Remove flag", taken off by a script since
 
 	if want := []string{`session.flag {"flagged":false,"id":"s1"}`}; !slices.Equal(calls, want) || m.sessions[0].Flagged {
-		t.Fatalf("Remove Flag: %q, flagged %v", calls, m.sessions[0].Flagged)
+		t.Fatalf("Remove flag: %q, flagged %v", calls, m.sessions[0].Flagged)
 	}
 
 	calls = nil
@@ -685,7 +685,7 @@ func TestHostExplorer(t *testing.T) {
 
 	card := preview{kind: pvFile, path: "box:/w/large.bin", err: err.Error(), bin: true}
 	if msg := card.key(m, tea.KeyPressMsg{Code: 'o', Text: "o"})(); msg != (flashMsg{"not on box's files yet", true}) {
-		t.Fatalf("Open with Default App on box's file says %+v", msg)
+		t.Fatalf("Open with default app on box's file says %+v", msg)
 	}
 
 	p.ready, p.buf = true, newBuffer("hello from box\n", time.Time{})

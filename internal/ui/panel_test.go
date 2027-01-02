@@ -77,16 +77,16 @@ func TestPanelTabs(t *testing.T) {
 	}
 
 	click(m, x, y, tea.MouseRight)
-	choose(t, m, "Kill Terminal…")
+	choose(t, m, "Kill terminal…")
 
 	if m.modal == nil || !strings.Contains(m.modal.title, "Kill") {
-		t.Fatalf("Kill Terminal… asks first: %+v", m.modal)
+		t.Fatalf("Kill terminal… asks first: %+v", m.modal)
 	}
 
 	m.modal = nil
 	click(m, x, y, tea.MouseRight)
 
-	i := slices.Index(labels(m), "New Terminal")
+	i := slices.Index(labels(m), "New terminal")
 	if i < 0 {
 		t.Fatalf("the menu starts no shell: %q", labels(m))
 	}
@@ -95,7 +95,7 @@ func TestPanelTabs(t *testing.T) {
 	m.modal = nil
 
 	if md.choose(m, i) == nil {
-		t.Fatal("New Terminal starts no shell")
+		t.Fatal("New terminal starts no shell")
 	}
 
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
@@ -261,7 +261,7 @@ func TestPanelTabsRoom(t *testing.T) {
 }
 
 // TestNewShellTakesNoKeyboard: a shell the panel starts for itself leaves the
-// keyboard where it is; New Terminal has it, starts one shell and shows it.
+// keyboard where it is; New terminal has it, starts one shell and shows it.
 func TestNewShellTakesNoKeyboard(t *testing.T) {
 	started := 0
 
@@ -288,7 +288,7 @@ func TestNewShellTakesNoKeyboard(t *testing.T) {
 	press(m, "ctrl+shift+`")
 
 	if m.focus != onPanel || m.ptab != ptTerm {
-		t.Fatalf("New Terminal over the Problems: focus %d, tab %d", m.focus, m.ptab)
+		t.Fatalf("New terminal over the Problems: focus %d, tab %d", m.focus, m.ptab)
 	}
 
 	m.sessions = agentsOnly(m)
@@ -297,16 +297,16 @@ func TestNewShellTakesNoKeyboard(t *testing.T) {
 	runAll(m.key(keyMsg("ctrl+shift+`")))
 
 	if started != 1 {
-		t.Fatalf("New Terminal with the panel shut started %d shells", started)
+		t.Fatalf("New terminal with the panel shut started %d shells", started)
 	}
 }
 
 // TestCloseShortPanel: with no room over the terminal, the last shell ending
-// shuts the panel, and so does Close Terminal: neither starts a shell.
+// shuts the panel, and so does Close terminal: neither starts a shell.
 func TestCloseShortPanel(t *testing.T) {
 	for _, step := range []func(m *Model){
 		func(m *Model) { m.Update(sessionsMsg(m.sessions[:1])) },
-		func(m *Model) { _ = pickItem(t, m, &modal{items: m.terminalItems()}, "Close Terminal") },
+		func(m *Model) { _ = pickItem(t, m, &modal{items: m.terminalItems()}, "Close terminal") },
 	} {
 		m := panelModel(t)
 		m.Update(tea.WindowSizeMsg{Width: 120, Height: 9})
@@ -325,7 +325,7 @@ func TestCloseShortPanel(t *testing.T) {
 }
 
 // TestProblemsAreNoShell: with the Problems in front the shell behind them
-// takes no key, and Focus Terminal brings it back.
+// takes no key, and Focus terminal brings it back.
 func TestProblemsAreNoShell(t *testing.T) {
 	m := panelModel(t)
 	_ = m.openPeek("Problems", nil)
@@ -336,7 +336,7 @@ func TestProblemsAreNoShell(t *testing.T) {
 		t.Fatalf("the find of a shell not on screen: %v, context %d", m.tv.find.on, m.keyContext())
 	}
 
-	_ = pickItem(t, m, &modal{items: m.terminalItems()}, "Focus Terminal")
+	_ = pickItem(t, m, &modal{items: m.terminalItems()}, "Focus terminal")
 
 	if !m.termFocused() {
 		t.Fatal("the keyboard stays in the Problems")

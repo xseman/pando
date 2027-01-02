@@ -64,7 +64,7 @@ func TestKeyContexts(t *testing.T) {
 		}
 	}
 
-	// An editable file is text; in a list Go Back is on VS Code's keys.
+	// An editable file is text; in a list Go back is on VS Code's keys.
 	ed, _ := editorModel(t, "a.go", "package x\n")
 	if c := ed.keyContext(); c != ctxText {
 		t.Fatalf("an editable file is text: %b", c)
@@ -82,7 +82,7 @@ func TestKeyContexts(t *testing.T) {
 	}
 
 	if _, ok := ed.bindingFor(ctxInput, "ctrl+p"); !ok {
-		t.Error("ctrl+p is not Quick Open in a text box")
+		t.Error("ctrl+p is not Quick open in a text box")
 	}
 
 	// [keys] takes no key of the terminal's own; a chord of pando's it unbinds

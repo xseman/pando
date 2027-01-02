@@ -228,20 +228,20 @@ func (m *Model) pressTool(id string, mo tea.Mouse) tea.Cmd {
 }
 
 // sideNames are the sides as commands and drop labels name them.
-var sideNames = [2]string{"Left", "Right"}
+var sideNames = [2]string{"left", "right"}
 
 // moveToolItems is the menu of the tab id: out into the main area, and to the
 // other side.
 func (m *Model) moveToolItems(id string) []item {
 	to := 1 - b2i(slices.Contains(m.docked()[1], id))
-	items := []item{{label: "Hide Side Panels", hint: "^b", run: (*Model).toggleSidebar}}
+	items := []item{{label: "Hide side panels", hint: "^b", run: (*Model).toggleSidebar}}
 
 	if !m.narrow() {
 		items = slices.Insert(items, 0, item{label: "Move to the " + sideNames[to], run: func(m *Model) tea.Cmd { return m.moveTool(id, to, "") }})
 	}
 
 	if v := viewOf(id); v != viewAgents && m.inPanel(id) {
-		items = slices.Insert(items, 0, item{label: "Open as a Tab", run: func(m *Model) tea.Cmd { return m.viewToTab(v, m.cur, sideInto) }})
+		items = slices.Insert(items, 0, item{label: "Open as a tab", run: func(m *Model) tea.Cmd { return m.viewToTab(v, m.cur, sideInto) }})
 	}
 
 	return items

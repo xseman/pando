@@ -75,7 +75,7 @@ func TestSessionsStaysInPanel(t *testing.T) {
 		t.Fatalf("%d tabs, Sessions at side %d", len(m.editors), m.sideOf(viewAgents))
 	}
 
-	if items := m.moveToolItems("agents"); slices.ContainsFunc(items, func(it item) bool { return it.label == "Open as a Tab" }) {
+	if items := m.moveToolItems("agents"); slices.ContainsFunc(items, func(it item) bool { return it.label == "Open as a tab" }) {
 		t.Fatal("its menu opens a tab")
 	}
 }

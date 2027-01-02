@@ -446,23 +446,23 @@ type linkAct struct {
 func linkActs(h linkHover) []linkAct {
 	web := h.url != "" && !strings.HasPrefix(h.url, "file:")
 
-	follow := linkAct{item{label: "Open File in Editor"}, "Open"}
+	follow := linkAct{item{label: "Open file in editor"}, "Open"}
 
 	switch {
 	case h.search:
-		follow = linkAct{item{label: "Search Workspace"}, "Search"}
+		follow = linkAct{item{label: "Search workspace"}, "Search"}
 	case web:
-		follow = linkAct{item{label: "Follow Link"}, "Follow"}
+		follow = linkAct{item{label: "Follow link"}, "Follow"}
 	}
 
 	follow.hint = "ctrl+click"
 	follow.run = func(m *Model) tea.Cmd { return m.followLink(h) }
 	acts := []linkAct{follow}
 
-	label, text := "Copy Path", cmp.Or(h.target, h.path)
+	label, text := "Copy path", cmp.Or(h.target, h.path)
 	if web {
-		label, text = "Copy Link", h.url
-		acts = append(acts, linkAct{item{label: "Open in Default Browser", run: func(*Model) tea.Cmd { return openURL(h.url) }}, "Default Browser"})
+		label, text = "Copy link", h.url
+		acts = append(acts, linkAct{item{label: "Open in default browser", run: func(*Model) tea.Cmd { return openURL(h.url) }}, "Default browser"})
 	}
 
 	return append(acts, linkAct{item{label: label, run: func(*Model) tea.Cmd { return setClipboard(text, "copied "+text) }}, "Copy"})

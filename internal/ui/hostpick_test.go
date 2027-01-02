@@ -22,11 +22,11 @@ func TestHostPick(t *testing.T) {
 	down, space, enter := tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeySpace}, tea.KeyPressMsg{Code: tea.KeyEnter}
 
 	install := false
-	m := newHostPick("Add Machines", rows, &install)
+	m := newHostPick("Add machines", rows, &install)
 	keys(m, space, down, down, space, tea.KeyPressMsg{Code: 'i', Text: "i"})
 
 	view := ansi.Strip(m.View().Content)
-	for _, want := range []string{"Add Machines", "✓ build  linux/amd64   pando 0.19.0", "  nas    –             no pando", "✓ mac    darwin/arm64  –", "✓ Install pando where it is missing", "i install"} {
+	for _, want := range []string{"Add machines", "✓ build  linux/amd64   pando 0.19.0", "  nas    –             no pando", "✓ mac    darwin/arm64  –", "✓ Install pando where it is missing", "i install"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("the picker lacks %q:\n%s", want, view)
 		}

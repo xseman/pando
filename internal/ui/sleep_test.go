@@ -27,7 +27,7 @@ func TestAsleepSession(t *testing.T) {
 
 	// Asleep: nothing to put to sleep, so no z and no menu item.
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession })
-	if cmd := m.ag.key(m, keyMsg("z")); cmd != nil || slices.Contains(itemLabels(m.ag.items(m)), "Sleep Session") {
+	if cmd := m.ag.key(m, keyMsg("z")); cmd != nil || slices.Contains(itemLabels(m.ag.items(m)), "Sleep session") {
 		t.Fatal("an asleep session offers to sleep")
 	}
 
@@ -35,7 +35,7 @@ func TestAsleepSession(t *testing.T) {
 	m.sessions[0].Status = "idle"
 
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession }) // awake, on top
-	if !slices.Contains(itemLabels(m.ag.items(m)), "Sleep Session") {
+	if !slices.Contains(itemLabels(m.ag.items(m)), "Sleep session") {
 		t.Fatalf("menu %q", itemLabels(m.ag.items(m)))
 	}
 

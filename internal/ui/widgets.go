@@ -2671,13 +2671,13 @@ func (md *modal) titleTabs(w int) []frameTab {
 
 // dims reports whether the frame under the box goes dim: a box in the middle
 // of the screen, not one at the thing it acts on, nor one that previews in
-// that frame (Go to Line, a theme).
+// that frame (Go to line, a theme).
 func (md *modal) dims() bool {
 	return md.form != nil || md.x < 0 && md.still()
 }
 
 // still reports whether a key leaves the frame under the box as it was: no
-// move or change hook (a theme's preview, Go to Line's) and no item run with
+// move or change hook (a theme's preview, Go to line's) and no item run with
 // the box kept open; a form draws the frame anew. Quick open's change hook
 // only ever swaps it for another box.
 func (md *modal) still() bool {

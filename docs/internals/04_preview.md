@@ -25,8 +25,8 @@ editable, and not when truncated or shown as a rendering (`editable`).
 | `file`     | a file, chroma-highlighted; or an untitled one | Files ⏎, quick open, search hit    |
 | `diff`     | working tree or index diff of one file         | Changes: a click, `o`              |
 | `show`     | a commit, or a range of them (`git.Show`)      | `H`'s list                         |
-| `rev`      | what one revision changed in the open file     | `H` in a diff, _Show File History_ |
-| `all`      | everything uncommitted (`git.Uncommitted`)     | `v` in Changes, _Open All Changes_ |
+| `rev`      | what one revision changed in the open file     | `H` in a diff, _Show file history_ |
+| `all`      | everything uncommitted (`git.Uncommitted`)     | `v` in Changes, _Open all changes_ |
 
 - **Loading:** `load` fetches and renders in a `tea.Cmd`; `onLoad` drops an
   answer whose `id` no longer matches. Keys and pastes that come meanwhile wait
@@ -37,10 +37,10 @@ editable, and not when truncated or shown as a rendering (`editable`).
 - **Live reload:** every 2 s, `reloadIfLive` reloads a clean `file`, a `diff` or
   `all` whose file or git state moved (`stamp`). Unsaved text wins over the
   disk.
-- **An emptied `diff`**, as after Stage All, follows its changes to the other
+- **An emptied `diff`**, as after Stage all, follows its changes to the other
   side, index or working tree, with its tab (`previewMsg.flipped`).
 - **Binary files:** a file with a NUL in its first 8000 bytes is a card with its
-  name, type, size and an Open with Default App button (`binaryCard`).
+  name, type, size and an Open with default app button (`binaryCard`).
 - **Images:** a terminal with kitty images draws PNG, JPEG and GIF files up to
   32 MiB under the card (`showImage`), a host's from memory, read over ssh
   (`imageData`). A JPEG or GIF past `maxStillPixels` keeps only its card. The
@@ -121,7 +121,7 @@ Files only:
 
 - **Whitespace** shows as `·` and `→` in a selection (`blankMarks`).
 - **The cursor's line** is lit in `line_highlight_bg` (`lineHi`), not while text
-  is selected. A diff tint, a conflict or Go to Line's line wins.
+  is selected. A diff tint, a conflict or Go to line's line wins.
 - **Indent guides** step by what most lines indent by, else `tabW`; the cursor's
   block is lit (`indentGuides`).
 
@@ -147,7 +147,7 @@ goes to one.
 - **Transient editors:** Files, Search and Changes open a `transient` editor
   (italic), whose tab the next one takes. An edit or a double click keeps it
   (`pin`). Quick open, F12 and menus open pinned.
-- **History:** every jump is an entry for Go Back with cursor and scroll. It
+- **History:** every jump is an entry for Go back with cursor and scroll. It
   keeps the file's text only while that has unsaved edits (`historyEntry`).
 - **Reopen closed:** `ctrl+shift+t` brings back the last closed file at its
   cursor, without discarded edits. It remembers 20 per worktree, in memory only
@@ -155,17 +155,17 @@ goes to one.
 - **Restart:** `saveEditors` sends the groups to the daemon, `restoreEditors`
   reopens them, pinned. A `rev` comes back as its file, diffs and commits not at
   all.
-- **Go to Line** takes `:120`, `:120:5`, `:120,5`. In a diff it counts the
+- **Go to line** takes `:120`, `:120:5`, `:120,5`. In a diff it counts the
   file's lines.
 - **Keys:** `preview.key` offers a key to `compKey` (suggest), `findKey`, then
   `editKey`; the first to claim it wins.
 
 | Command                   | How it works                                                |
 | ------------------------- | ----------------------------------------------------------- |
-| Copy / Move Line Up, Down | one splice, one undo step                                   |
-| Toggle Line Comment       | the language's token, else a block; `toggleComment`         |
-| Sort Lines Ascending      | the selected lines or the whole file; palette and menu only |
-| Expand / Shrink Selection | word, trimmed line, line, bracket pairs, file; `smartSel`   |
+| Copy / Move line up, Down | one splice, one undo step                                   |
+| Toggle line comment       | the language's token, else a block; `toggleComment`         |
+| Sort lines ascending      | the selected lines or the whole file; palette and menu only |
+| Expand / Shrink selection | word, trimmed line, line, bracket pairs, file; `smartSel`   |
 | Save                      | asks before overwriting a newer file; `errChangedOnDisk`    |
 | Find (`ctrl+f`)           | case, word, regex; read-only kinds have it too              |
 | Replace (`ctrl+h`)        | `$1` in regex mode, preserve case; all is one undo          |
@@ -173,7 +173,7 @@ goes to one.
 - `commentOf` finds the comment syntax by file name, extension, then lexer.
   Inside a `<script>`, a `<style>` or a code fence `commentIn` takes that
   language's.
-- Expand Selection finds brackets without a lexer, so one in a string counts.
+- Expand selection finds brackets without a lexer, so one in a string counts.
 - `hlWord` paints the other places of the identifier under the cursor, but not
   while it is being typed.
 
@@ -202,7 +202,7 @@ inline                                side by side (diff_view = "split")
 - Diffs of a tracked file, a commit and _Current changes_ are fetched with full
   context (`unfolds`) and folded in the view: three lines around each change,
   the rest a row `N hidden lines` (`shownRows`).
-- ⏎, a click, Go to Line or a find match unfolds a gap in place. It stays
+- ⏎, a click, Go to line or a find match unfolds a gap in place. It stays
   unfolded over a reload, even with a new change inside (`gapLines`).
 - `z` shows a file's diff whole, or folds every gap again (`refull`).
 - A diff over `maxPreviewLines` and a merge's combined diff are `fixed`: fetched
@@ -245,7 +245,7 @@ inline                                side by side (diff_view = "split")
 
 ### File history
 
-`H` in a diff, and _Show File History_ anywhere, lists the file's revisions
+`H` in a diff, and _Show file history_ anywhere, lists the file's revisions
 (`pickRev`). Each opens as a `rev` diff, entry 0 is the uncommitted change. In a
 commit's diff `H` lists commits instead.
 
@@ -266,7 +266,7 @@ one under another.
   then the staged ones. A file staged in part is there twice (`fileKey`).
 - **Limits:** `maxPreviewLines` rows a file, 50 000 in all (`maxDiffRows`). A
   last row says how many are left out.
-- **Folding a file:** a click or `space` on its heading, Collapse All Files, or
+- **Folding a file:** a click or `space` on its heading, Collapse all files, or
   the button beside the tabs (`foldFile`, `foldAll`). Find unfolds it for a
   match, a copy takes what it hides, `}` stops on it and `]` goes past it.
 - **Reload:** when git's state or a changed file's time or size moved, one load
@@ -332,7 +332,7 @@ than its header, so a closing brace stays in view (`foldRanges`).
   folded one always. A click there folds or unfolds.
 - `ctrl+shift+[` folds the innermost block at the cursor, `ctrl+shift+]` unfolds
   the one it heads. Both need the kitty keyboard protocol; the palette has the
-  same commands, and Fold All and Unfold All.
+  same commands, and Fold all and Unfold all.
 - The cursor steps over a folded block. A jump into one opens it (`follow`).
 - An edit moves the folds below it along (`shiftFolds`).
 - Folds stay with the tab, not across a restart.
@@ -353,7 +353,7 @@ than its header, so a closing brace stays in view (`foldRanges`).
   over what the daemon lists, and quitting asks first (`onQuit`).
 - **Newer file on disk:** a draft keeps its mtime, so saving still asks after a
   restart.
-- **Closing** unsaved text asks; Close All Editors skips dirty tabs.
+- **Closing** unsaved text asks; Close all editors skips dirty tabs.
 - **Deleted file:** its unsaved text stays open, survives a restart, and
   `ctrl+s` writes the file again.
 - **Encoding:** a file keeps its line endings. One that is not UTF-8 opens
@@ -364,9 +364,9 @@ than its header, so a closing brace stays in view (`foldRanges`).
 `conflict.go` finds conflict blocks in the text alone, by VS Code's rules, so
 git need not know of them (`parseConflicts`).
 
-- The header line has Accept Current, Incoming and Both, with shorter labels
+- The header line has Accept current, Incoming and Both, with shorter labels
   where the full ones do not fit (`conflictSuffix`). The menu has them for the
-  conflict under the cursor, and Accept All.
+  conflict under the cursor, and Accept all current, incoming and both.
 - `1/2 ▲ ▼` beside the tabs counts the conflicts and steps through them.
 - An accept is one undo step.
 
@@ -411,8 +411,8 @@ F12, shift+F12 ─▶ lspGo ─▶ tea.Cmd ─▶ lspPool.get(root, path, lang, 
 - **Columns** convert through `UTF16Col`/`RuneCol` and `docCol`/`displayCol`.
 - **Text:** every request syncs the editor's text first (`Sync`).
 - **Failure:** the status row says that a server stopped or would not start;
-  _Show Last Error_ adds the last 20 lines of its stderr.
-- **Go to Symbol** needs no server in Markdown; it knows ATX headings only
+  _Show last error_ adds the last 20 lines of its stderr.
+- **Go to symbol** needs no server in Markdown; it knows ATX headings only
   (`mdSymbols`).
 
 ### Diagnostics

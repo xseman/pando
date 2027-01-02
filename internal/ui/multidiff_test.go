@@ -437,7 +437,7 @@ func inTitle(t *testing.T, m *Model, text string) (x, y int) {
 	return strWidth(edge[:i]), m.stripY()
 }
 
-// TestFoldAllFiles: Collapse All and Expand All in the menu, and the word
+// TestFoldAllFiles: Collapse all and Expand All in the menu, and the word
 // beside the tabs, which names the other once every file is folded. A cursor
 // in a file goes to its heading, and } goes over folded files.
 func TestFoldAllFiles(t *testing.T) {
@@ -445,7 +445,7 @@ func TestFoldAllFiles(t *testing.T) {
 	p := &m.pv
 	p.setLine(m, textRow(t, m, 1, "line 20 changed"))
 	press(m, "m")
-	choose(t, m, "Collapse All Files")
+	choose(t, m, "Collapse all files")
 
 	if got := shutFiles(m); got != "xxxx" || len(p.meta) != 4 || p.at().line != 1 {
 		t.Fatalf("%s, %d rows, cursor on %d", got, len(p.meta), p.at().line)
@@ -587,7 +587,7 @@ func TestAllChangesLines(t *testing.T) {
 
 	p.setLine(m, textRow(t, m, 0, "line 35 changed"))
 	press(m, "m")
-	fire(m, menuItem(t, m, "Stage Selected Ranges").run(m))
+	fire(m, menuItem(t, m, "Stage selected ranges").run(m))
 	seeGit(m)
 
 	if got := index(t, m, "a.txt"); got != numbered(40, 5, 35) || index(t, m, "dir/b.txt") != numbered(40) {
@@ -598,7 +598,7 @@ func TestAllChangesLines(t *testing.T) {
 	p.setLine(m, textRow(t, m, last, "line 5 changed"))
 	press(m, "m")
 
-	if labels(m)[0] != "Unstage Selected Ranges" {
+	if labels(m)[0] != "Unstage selected ranges" {
 		t.Fatalf("a staged block's menu: %v", labels(m))
 	}
 
@@ -694,7 +694,7 @@ func TestUnstageLinesOfRename(t *testing.T) {
 
 		p.setLine(m, row)
 		press(m, "m")
-		fire(m, menuItem(t, m, "Unstage Selected Ranges").run(m))
+		fire(m, menuItem(t, m, "Unstage selected ranges").run(m))
 		seeGit(m)
 
 		if got := index(t, m, "new.txt"); got != want {

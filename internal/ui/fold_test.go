@@ -217,7 +217,7 @@ func TestGapHover(t *testing.T) {
 	}
 }
 
-// TestGotoLineUnfolds: Go to Line to a line hidden in a gap unfolds it and
+// TestGotoLineUnfolds: Go to line to a line hidden in a gap unfolds it and
 // lands there.
 func TestGotoLineUnfolds(t *testing.T) {
 	m := foldModel(t)
@@ -226,7 +226,7 @@ func TestGotoLineUnfolds(t *testing.T) {
 	press(m, "enter")
 
 	if l := m.pv.meta[m.pv.at().line]; l.b != 150 || len(gapRows(m)) != 2 {
-		t.Fatalf("Go to Line 150 went to %+v, gaps %v", l, gapRows(m))
+		t.Fatalf("Go to line 150 went to %+v, gaps %v", l, gapRows(m))
 	}
 }
 

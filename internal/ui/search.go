@@ -159,7 +159,7 @@ func (s *searchView) focus() tea.Cmd {
 	return s.query.Focus()
 }
 
-// findInFolder is Files' Find in Folder: Search scoped to dir through
+// findInFolder is Files' Find in folder: Search scoped to dir through
 // files to include, opened so it shows, with the caret in the query.
 // ponytail: a comma in a folder name still splits the include box (globs).
 func (m *Model) findInFolder(dir string) tea.Cmd {
@@ -900,7 +900,7 @@ func (s *searchView) lines(m *Model, w, h int) []string {
 	out = append(out, s.summary(m, w, over), ruleRow(-1, func() string { return row(w, 0, []seg{rule(w)}) }))
 
 	if over == 1 && m.mouseX-m.viewRect(viewSearch).x >= w-3 {
-		m.tip = "Toggle Files to Include  ^i"
+		m.tip = "Toggle files to include  ^i"
 	}
 
 	rows := s.rows()
@@ -981,9 +981,9 @@ func (s *searchView) inputRow(m *Model, in *textBox, w, hover, y int, label stri
 // and regex.
 func (s *searchView) toggles(w int) []rowAction {
 	return placeRight(w, []rowAction{
-		{g: icCase, tip: "Match Case  alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
-		{g: icWord, tip: "Match Whole Word  alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
-		{g: icRegex, tip: "Use Regular Expression  alt+r", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+r") }},
+		{g: icCase, tip: "Match case  alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
+		{g: icWord, tip: "Match whole word  alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
+		{g: icRegex, tip: "Use regular expression  alt+r", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+r") }},
 	})
 }
 
@@ -997,8 +997,8 @@ func (s *searchView) sumActs(w int) []rowAction {
 	other := ifElse(s.tree, "list", "tree")
 
 	return placeRight(w, []rowAction{
-		{g: glyph{nerd: other, text: other}, tip: ifElse(s.tree, "View as List  t", "View as Tree  t"), run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
-		{g: icClose, tip: "Clear Results  x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
+		{g: glyph{nerd: other, text: other}, tip: ifElse(s.tree, "View as list  t", "View as tree  t"), run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
+		{g: icClose, tip: "Clear results  x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
 	})
 }
 
@@ -1221,15 +1221,15 @@ func matchSegs(ln searchLine, w int, base, rest style) []seg {
 // items are the Search commands for the command palette.
 func (s *searchView) items(_ *Model) []item {
 	return []item{
-		{label: "Focus Query", hint: showKeys[viewSearch], run: (*Model).openSearch},
-		{label: "Toggle Match Case", hint: "alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
-		{label: "Toggle Whole Word", hint: "alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
-		{label: "Toggle Regular Expression", hint: "alt+r", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+r") }},
-		{label: "Rerun Search", hint: "^r", run: func(m *Model) tea.Cmd { return s.restart(m) }},
-		{label: "Clear Results", hint: "x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
-		{label: "Collapse All", hint: "C", run: func(*Model) tea.Cmd { s.collapseAll(); return nil }},
-		{label: "Toggle Results as Tree", hint: "t", run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
-		{label: "Toggle Files to Include", hint: "^i", run: func(*Model) tea.Cmd { return s.toggleDetails() }},
+		{label: "Focus query", hint: showKeys[viewSearch], run: (*Model).openSearch},
+		{label: "Toggle match case", hint: "alt+c", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+c") }},
+		{label: "Toggle whole word", hint: "alt+w", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+w") }},
+		{label: "Toggle regular expression", hint: "alt+r", run: func(m *Model) tea.Cmd { return s.toggle(m, "alt+r") }},
+		{label: "Rerun search", hint: "^r", run: func(m *Model) tea.Cmd { return s.restart(m) }},
+		{label: "Clear results", hint: "x", run: func(*Model) tea.Cmd { s.query.Reset(); s.clear(); return nil }},
+		{label: "Collapse all", hint: "C", run: func(*Model) tea.Cmd { s.collapseAll(); return nil }},
+		{label: "Toggle results as tree", hint: "t", run: func(*Model) tea.Cmd { s.toggleTree(); return nil }},
+		{label: "Toggle files to include", hint: "^i", run: func(*Model) tea.Cmd { return s.toggleDetails() }},
 	}
 }
 

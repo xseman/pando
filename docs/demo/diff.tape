@@ -2,7 +2,7 @@
 # the change, staging the rest, the commit, then a merge that conflicts: Merge
 # Changes, the conflict resolved in the editor, Continue.
 # VHS cannot send ctrl+s or a palette command: the demo binds save, Accept
-# Incoming Change and Merge Branch… to ctrl letters in its config.
+# incoming change and Merge branch… to ctrl letters in its config.
 # Record with: make demo   (needs vhs v2 and ffmpeg)
 Output docs/demo/diff.gif
 
@@ -69,7 +69,7 @@ Sleep 500ms
 Enter
 Sleep 1500ms
 
-# A merge that conflicts: Merge Branch… (ctrl+y here) picks the branch.
+# A merge that conflicts: Merge branch… (ctrl+y here) picks the branch.
 # Merge Changes shows up above the others with ! after the branch, and
 # Commit waits as Continue.
 Ctrl+y
@@ -80,7 +80,7 @@ Enter
 Sleep 1500ms
 
 # O on the conflicted file opens it: the sides are tinted and the <<<<<<<
-# line carries Accept Current | Incoming | Both. Accept Incoming Change
+# line carries Accept current | Incoming | Both. Accept incoming change
 # (ctrl+e here) on the block, then save (ctrl+k).
 Type "g"
 Down

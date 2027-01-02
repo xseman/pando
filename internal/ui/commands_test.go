@@ -234,9 +234,9 @@ func TestMergeBranch(t *testing.T) {
 		t.Fatalf("merge clash: %q, op %q", m.msg, st.Op)
 	}
 
-	// Abort Merge is there while a merge is in progress, as VS Code's.
+	// Abort merge is there while a merge is in progress, as VS Code's.
 	if hasCommand(m, "git.abortMerge") {
-		t.Fatal("Abort Merge with no merge in progress")
+		t.Fatal("Abort merge with no merge in progress")
 	}
 
 	st, err := git.Stat(root)
@@ -252,7 +252,7 @@ func TestMergeBranch(t *testing.T) {
 	}
 }
 
-// TestRenameDeleteBranch: VS Code's Rename Branch… and Delete Branch…, a
+// TestRenameDeleteBranch: VS Code's Rename Branch… and Delete branch…, a
 // branch not fully merged going only after a dialog.
 func TestRenameDeleteBranch(t *testing.T) {
 	m := testModel(t)
@@ -366,8 +366,8 @@ func TestCommandPalette(t *testing.T) {
 	m := testModel(t)
 	pressFire(m, "ctrl+shift+p") // quick open on Actions, once the files are listed
 
-	if m.modal == nil || m.modal.tab != qoActions || !slices.Contains(labels(m), "View: Quick Open…") ||
-		!slices.Contains(labels(m), "Preferences: Color theme") || slices.Contains(labels(m), "Editor: Stage Selected Ranges") {
+	if m.modal == nil || m.modal.tab != qoActions || !slices.Contains(labels(m), "View: Quick open…") ||
+		!slices.Contains(labels(m), "Preferences: Color theme") || slices.Contains(labels(m), "Editor: Stage selected ranges") {
 		t.Fatalf("palette %v", labels(m))
 	}
 	// ⌃p is ↑ in a list; over a prompt both chords reach the palettes.
@@ -387,7 +387,7 @@ func TestCommandPalette(t *testing.T) {
 	m = diffModel(t, 100, 20)
 	pressFire(m, "f1")
 
-	if !slices.Contains(labels(m), "Editor: Stage Selected Ranges") {
+	if !slices.Contains(labels(m), "Editor: Stage selected ranges") {
 		t.Fatalf("a diff adds its line commands: %v", labels(m))
 	}
 
@@ -1204,7 +1204,7 @@ func TestSpacesNewSession(t *testing.T) {
 	m.ag.l.sel = 0
 	press(m, "n")
 
-	if m.modal == nil || !slices.Equal(labels(m), []string{"⌂ main", "⑂ feat", "", "New Worktree…"}) {
+	if m.modal == nil || !slices.Equal(labels(m), []string{"⌂ main", "⑂ feat", "", "New worktree…"}) {
 		t.Fatalf("n on a project asks for the worktree: %v", labels(m))
 	}
 
@@ -1302,7 +1302,7 @@ func TestSpacesResume(t *testing.T) {
 
 	offered := func() func(*Model) tea.Cmd {
 		for _, it := range m.ag.items(m) {
-			if it.label == "Resume Session…" {
+			if it.label == "Resume session…" {
 				return it.run
 			}
 		}
@@ -1314,7 +1314,7 @@ func TestSpacesResume(t *testing.T) {
 	resume := offered()
 
 	if resume == nil {
-		t.Fatalf("the project's menu lacks Resume Session…: %+v", m.ag.items(m))
+		t.Fatalf("the project's menu lacks Resume session…: %+v", m.ag.items(m))
 	}
 
 	resume(m)
@@ -1348,7 +1348,7 @@ func TestSpacesResume(t *testing.T) {
 
 		m.ag.l.sel = i
 		if offered() == nil {
-			t.Errorf("row %d (%+v) does not offer Resume Session…", i, r)
+			t.Errorf("row %d (%+v) does not offer Resume session…", i, r)
 		}
 	}
 	// A folded project resumes in its checkout, as it does open.
@@ -1356,7 +1356,7 @@ func TestSpacesResume(t *testing.T) {
 	m.ag.l.sel = 0
 
 	if offered() == nil {
-		t.Error("a folded project does not offer Resume Session…")
+		t.Error("a folded project does not offer Resume session…")
 	}
 }
 
@@ -1385,7 +1385,7 @@ func TestSpacesNoHandSorting(t *testing.T) {
 			t.Fatalf("alt+down moves row %d: sel %d", i, m.ag.l.sel)
 		}
 
-		if slices.ContainsFunc(m.ag.items(m), func(it item) bool { return strings.HasPrefix(it.label, "Move ") && it.label != "Move to Profile…" }) {
+		if slices.ContainsFunc(m.ag.items(m), func(it item) bool { return strings.HasPrefix(it.label, "Move ") && it.label != "Move to profile…" }) {
 			t.Fatalf("the menu of row %d offers to move it", i)
 		}
 	}
@@ -1605,9 +1605,9 @@ func TestDialogButtons(t *testing.T) {
 	// A long question wraps in a narrow terminal, its buttons still inside the box.
 	m = testModelSized(t, 40, 20)
 	m.modal = newDialog("Delete worktree feat/very-long-branch-name and its folder? Its session is killed.",
-		item{label: "Delete Worktree", run: func(*Model) tea.Cmd { return nil }}, cancelItem())
+		item{label: "Delete worktree", run: func(*Model) tea.Cmd { return nil }}, cancelItem())
 
-	row("Cancel", "Delete Worktree")
+	row("Cancel", "Delete worktree")
 }
 
 func TestTerminalPanel(t *testing.T) {
@@ -1660,9 +1660,9 @@ func TestTerminalPanel(t *testing.T) {
 		t.Fatal("a right click on the panel's tabs opens its menu")
 	}
 
-	k := slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == "New Terminal" })
+	k := slices.IndexFunc(m.modal.items, func(it item) bool { return it.label == "New terminal" })
 	if k < 0 || m.modal.items[k].run(m) == nil {
-		t.Fatalf("New Terminal opens a shell: %v", labels(m))
+		t.Fatalf("New terminal opens a shell: %v", labels(m))
 	}
 
 	m.modal = nil
@@ -1946,7 +1946,7 @@ func TestKeyCommands(t *testing.T) {
 
 	m.st.Settings.Keys = nil
 
-	// Files' Collapse All has C; Source Control's commit variants are commands.
+	// Files' Collapse all has C; Source Control's commit variants are commands.
 	m.focus = 0
 	m.ex.expanded = map[string]bool{filepath.Join(m.ws, "src"): true}
 	press(m, "C")
@@ -2162,12 +2162,12 @@ func TestStatusProjects(t *testing.T) {
 
 	click(m, project.x+1, m.h-1, tea.MouseLeft)
 
-	if m.modal == nil || m.modal.title != "Open Project" {
+	if m.modal == nil || m.modal.title != "Open project" {
 		t.Fatalf("clicking the project: %+v", m.modal)
 	}
 
 	rows := labels(m)
-	if len(rows) != 3 || rows[0] != "+ Add Project…" || !slices.Contains(rows, filepath.Base(other)) {
+	if len(rows) != 3 || rows[0] != "+ Add project…" || !slices.Contains(rows, filepath.Base(other)) {
 		t.Fatalf("rows %q", rows)
 	}
 
@@ -2200,7 +2200,7 @@ func TestStatusProjects(t *testing.T) {
 	if m.ag.l.sel != i || m.ws != other {
 		t.Fatalf("session click: sel %d want %d, ws %s", m.ag.l.sel, i, m.ws)
 	}
-	// A typed name picks the project, not Add Project….
+	// A typed name picks the project, not Add project….
 	m.projectPicker()
 
 	for _, r := range filepath.Base(g0) {
@@ -2224,11 +2224,11 @@ func TestStatusProjects(t *testing.T) {
 	press(m, "enter")
 
 	if m.modal == nil {
-		t.Fatal("+ Add Project… opens nothing")
+		t.Fatal("+ Add project… opens nothing")
 	}
 
 	if _, ok := m.modal.form.(*dirForm); !ok {
-		t.Fatal("+ Add Project… opens the folder picker")
+		t.Fatal("+ Add project… opens the folder picker")
 	}
 }
 
@@ -2312,7 +2312,7 @@ func TestProjectPicker(t *testing.T) {
 
 	f, ok := m.modal.form.(*dirForm)
 	if !ok {
-		t.Fatalf("Add Project opens %+v", m.modal)
+		t.Fatalf("Add project opens %+v", m.modal)
 	}
 
 	f.goTo(dir)
@@ -2334,7 +2334,7 @@ func TestProjectPicker(t *testing.T) {
 	}
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"Add Project", " " + dir + "/.", ".hidden", "Home", "Cancel", "Add"} {
+	for _, want := range []string{"Add project", " " + dir + "/.", ".hidden", "Home", "Cancel", "Add"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("no %q in the picker:\n%s", want, out)
 		}
@@ -2425,7 +2425,7 @@ func TestProjectPickerKeys(t *testing.T) {
 
 	f, ok := m.modal.form.(*dirForm)
 	if !ok {
-		t.Fatalf("Add Project opens %+v", m.modal)
+		t.Fatalf("Add project opens %+v", m.modal)
 	}
 
 	value := func(want string) {
@@ -2569,7 +2569,7 @@ func TestTerminalMenu(t *testing.T) {
 	y := m.panelInner().y + 1
 	m.Update(tea.MouseClickMsg{X: c.x + 5, Y: y, Button: tea.MouseRight}) // on the screen
 
-	if m.modal == nil || !slices.Equal(labels(m), []string{"Copy All", "Paste", "", "Clear", "", "Rename…", "Kill Terminal…", "", "Toggle Size to Content Width"}) {
+	if m.modal == nil || !slices.Equal(labels(m), []string{"Copy all", "Paste", "", "Clear", "", "Rename…", "Kill terminal…", "", "Toggle size to content width"}) {
 		t.Fatalf("menu %+v", m.modal)
 	}
 
@@ -2648,7 +2648,7 @@ func TestSessionNames(t *testing.T) {
 
 	m.Update(tea.MouseClickMsg{X: m.mainX() + tabs[0].x + 1, Y: 0, Button: tea.MouseRight})
 
-	if m.modal == nil || !slices.Equal(labels(m), []string{"Rename…", "Flag to Come Back To", "", "Sleep Session", "Kill Session…"}) {
+	if m.modal == nil || !slices.Equal(labels(m), []string{"Rename…", "Flag to come back to", "", "Sleep session", "Kill session…"}) {
 		t.Fatalf("tab menu %+v", m.modal)
 	}
 
@@ -2996,7 +2996,7 @@ func TestWelcomeOffersKeys(t *testing.T) {
 	m := testModelSized(t, 140, 30)
 	out := checkWidths(t, m)
 
-	for _, want := range []string{"n        New session", "w        New worktree", "a        Add project", "alt+e    Files", "alt+g    Changes", "^p       Anything", "?        Keys"} {
+	for _, want := range []string{"n        New session", "w        New worktree", "a        Add project", "alt+e    Files", "alt+g    Changes", "^p       Anything", "?        Keyboard shortcuts"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the empty main area lacks %q:\n%s", want, out)
 		}
@@ -3126,8 +3126,8 @@ func TestTerminalTabsBelongToTheWorktree(t *testing.T) {
 	}
 }
 
-// TestTerminalSelectsWideLines: on a window wider than Toggle Size to Content
-// Width makes a shell, a selected line is copied and drawn to its end.
+// TestTerminalSelectsWideLines: on a window wider than Toggle size to content
+// width makes a shell, a selected line is copied and drawn to its end.
 func TestTerminalSelectsWideLines(t *testing.T) {
 	m := testModelSized(t, 400, 30)
 	m.sessions = append(m.sessions, termSession(m.ws, "t1"))
@@ -3327,8 +3327,8 @@ func TestSpacesCloseOrDelete(t *testing.T) {
 		r            agRow
 		label, title string
 	}{
-		{project, "Close Project…", "Close project " + filepath.Base(m.ws) + "? It leaves Sessions, nothing on disk changes. Its 2 sessions are killed."},
-		{linked, "Delete Worktree…", "Delete worktree feat? The checkout " + wt + " is removed, the branch stays. Its session is killed."},
+		{project, "Close project…", "Close project " + filepath.Base(m.ws) + "? It leaves Sessions, nothing on disk changes. Its 2 sessions are killed."},
+		{linked, "Delete worktree…", "Delete worktree feat? The checkout " + wt + " is removed, the branch stays. Its session is killed."},
 	} {
 		if got := removeLabel(&c.r); got != c.label {
 			t.Errorf("x on %s is %q, want %q", agLabel(c.r), got, c.label)
@@ -3638,9 +3638,9 @@ func TestSpacesFlag(t *testing.T) {
 	m.ag.l.sel = i
 	items := m.ag.items(m)
 
-	k := slices.IndexFunc(items, func(it item) bool { return it.label == "Remove Flag" && it.hint == "f" })
+	k := slices.IndexFunc(items, func(it item) bool { return it.label == "Remove flag" && it.hint == "f" })
 	if k < 0 {
-		t.Fatalf("the row's menu lacks Remove Flag: %+v", items)
+		t.Fatalf("the row's menu lacks Remove flag: %+v", items)
 	}
 
 	_ = items[k].run(m) // the daemon call fails without one; the row turns at once

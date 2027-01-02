@@ -477,7 +477,7 @@ func pickHostsToAdd(install bool) error {
 		rows = append(rows, ui.HostRow{Name: c.Name, System: c.System, Pando: pando})
 	}
 
-	names, err := ui.PickHosts("Add Machines", rows, &install)
+	names, err := ui.PickHosts("Add machines", rows, &install)
 	if err != nil {
 		return err
 	}

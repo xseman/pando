@@ -884,7 +884,7 @@ func TestGitLayoutTreeAndPanes(t *testing.T) {
 
 	m.modal.choose(m, slices.Index(labels(m), "Commit"))
 
-	for _, want := range []string{"Commit", "Commit (Amend)", "Commit & Push"} {
+	for _, want := range []string{"Commit", "Commit (amend)", "Commit & push"} {
 		if m.modal == nil || !slices.Contains(labels(m), want) {
 			t.Fatalf("no %q in the menu: %+v", want, m.modal)
 		}
@@ -1690,7 +1690,7 @@ func TestStatusAndDialogHover(t *testing.T) {
 		t.Fatalf("the project under the pointer is not lit: %q", lit)
 	}
 
-	if out := checkWidths(t, m); !strings.Contains(out, "│ Open Project… │") {
+	if out := checkWidths(t, m); !strings.Contains(out, "│ Open project… │") {
 		t.Fatalf("no tip over the status row:\n%s", out)
 	}
 
@@ -1805,7 +1805,7 @@ func TestTips(t *testing.T) {
 
 	rest(1, m.h-1)
 
-	if out := checkWidths(t, m); !tip("Open Project…") {
+	if out := checkWidths(t, m); !tip("Open project…") {
 		t.Fatalf("no tip on the status row's project:\n%s", out)
 	}
 
@@ -1827,7 +1827,7 @@ func TestTips(t *testing.T) {
 	_, fa := m.pv.findActs(bw)
 	rest(m.mainX()+x0+fa[0].x, m.mainY()+1)
 
-	if out := checkWidths(t, m); !ok || !tip("Match Case  alt+c") {
+	if out := checkWidths(t, m); !ok || !tip("Match case  alt+c") {
 		t.Fatalf("no tip on the find widget's match case:\n%s", out)
 	}
 }
@@ -1870,14 +1870,14 @@ func TestChangesDiscardAndStage(t *testing.T) {
 	m.scm.sel = scmRowAt(m, rowSection, secChanges, "")
 	press(m, "d")
 
-	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Delete the untracked file a/c.go?") || m.modal.items[0].label != "Delete File" {
+	if m.modal == nil || !strings.HasPrefix(m.modal.title, "Delete the untracked file a/c.go?") || m.modal.items[0].label != "Delete file" {
 		t.Fatalf("d on untracked files asks first: %+v", m.modal)
 	}
 
 	fire(m, m.modal.choose(m, 0))
 
 	if _, err := os.Stat(filepath.Join(root, "a", "c.go")); !os.IsNotExist(err) {
-		t.Fatalf("Delete File deletes it: %v", err)
+		t.Fatalf("Delete file deletes it: %v", err)
 	}
 }
 
@@ -1909,11 +1909,11 @@ func TestDiscardFolder(t *testing.T) {
 	mustWrite(t, filepath.Join(m.ws, "a", "b.go"), "package c\n")
 	m.scm.sel = slices.IndexFunc(m.scm.rows, func(r scmRow) bool { return r.kind == rowSection && r.title == secChanges })
 	press(m, "m")
-	choose(t, m, "Discard All Changes…")
+	choose(t, m, "Discard all changes…")
 	fire(m, m.modal.choose(m, 0))
 
 	if got := mustRead(t, filepath.Join(m.ws, "a", "b.go")); got != "package a\n" {
-		t.Fatalf("Discard All Changes leaves %q", got)
+		t.Fatalf("Discard all changes leaves %q", got)
 	}
 }
 
@@ -2068,8 +2068,8 @@ func TestDiffLineMenu(t *testing.T) {
 	click(m, m.mainX()+m.pv.gutter()+2, m.mainY()+1, tea.MouseRight)
 
 	if m.modal == nil || m.pv.anchor == nil || !slices.Equal(labels(m), []string{
-		"Stage Selected Ranges", "Revert Selected Ranges…", "", "Write Note…", "", "Copy", "", "Select All", "", "Find", "Go to Line…",
-		"", "Open File at This Line", "Toggle Collapse Unchanged Regions", "Edit in $EDITOR",
+		"Stage selected ranges", "Revert selected ranges…", "", "Write note…", "", "Copy", "", "Select all", "", "Find", "Go to line…",
+		"", "Open file at this line", "Toggle collapse unchanged regions", "Edit in $EDITOR",
 	}) {
 		t.Fatalf("menu = %v, selection kept = %v", m.modal, m.pv.anchor != nil)
 	}
@@ -2084,14 +2084,14 @@ func TestDiffLineMenu(t *testing.T) {
 	m.pv.entry.Staged = true
 	m.pv.menu(m, 0, 0)
 
-	if labels(m)[0] != "Unstage Selected Ranges" {
+	if labels(m)[0] != "Unstage selected ranges" {
 		t.Fatalf("staged diff menu = %v", labels(m))
 	}
 
 	m.pv.entry = git.Entry{Path: "new.ts", Letter: 'U'}
 	m.pv.menu(m, 0, 0)
 
-	if labels(m)[0] != "Write Note…" || slices.Contains(labels(m), "Stage Selected Ranges") {
+	if labels(m)[0] != "Write note…" || slices.Contains(labels(m), "Stage selected ranges") {
 		t.Fatalf("untracked files have no stage/revert actions: %v", labels(m))
 	}
 }
@@ -2337,7 +2337,7 @@ func TestMergeChanges(t *testing.T) {
 	}
 
 	if !hasCommand(m, "git.stageAllConflicts") {
-		t.Fatal("Stage All Conflicts is a command")
+		t.Fatal("Stage all conflicts is a command")
 	}
 
 	// No discard on a conflicted file or its group.
@@ -2399,13 +2399,13 @@ func TestMergeChanges(t *testing.T) {
 	m.scm.sel = scmRowAt(m, rowFile, secConflicts, "lib/gone.go")
 	press(m, "enter")
 
-	if m.modal == nil || !strings.Contains(m.modal.title, "deleted by them and modified by us") || m.modal.items[0].label != "Keep Our Version" {
+	if m.modal == nil || !strings.Contains(m.modal.title, "deleted by them and modified by us") || m.modal.items[0].label != "Keep our version" {
 		t.Fatalf("⏎ on a deletion conflict: %+v", m.modal)
 	}
 
 	m.modal = nil
 
-	// Stage All Conflicts counts the files that still hold markers.
+	// Stage all conflicts counts the files that still hold markers.
 	run(m.scm.stageConflicts(m, root, ""))
 
 	if m.modal == nil || m.modal.title != "Stage a.go with merge conflicts?" {
@@ -2571,7 +2571,7 @@ func TestModalsTiny(t *testing.T) {
 			m.modal = newDialog("Quit pando?", item{label: "Quit", hint: "sessions run on"}, item{label: "Cancel"})
 		},
 		"menu":       func() { m.modal = newMenu("Files", 3, 1, item{label: "Open"}, item{sep: true}, item{label: "Delete"}) },
-		"picker":     func() { m.modal = newPicker("Open Project", []item{{label: "one"}, {label: "two"}}) },
+		"picker":     func() { m.modal = newPicker("Open project", []item{{label: "one"}, {label: "two"}}) },
 		"prompt":     func() { m.modal = newPrompt("Rename", "a_long_name", nil) },
 		"quick open": func() { press(m, "ctrl+p") },
 		"keys":       func() { press(m, "f1") },
@@ -2728,8 +2728,8 @@ func TestEditorMenuGroups(t *testing.T) {
 	m.pv.menu(m, 50, 5)
 
 	want := []string{
-		"Go to Symbol…", "", "Format Document", "Toggle Line Comment", "", "Undo", "Redo", "", "Cut", "Copy", "Paste",
-		"", "Select All", "", "Find", "Replace", "Go to Line…", "", "Save File", "Save As…", "Edit in $EDITOR",
+		"Go to symbol…", "", "Format document", "Toggle line comment", "", "Undo", "Redo", "", "Cut", "Copy", "Paste",
+		"", "Select all", "", "Find", "Replace", "Go to line…", "", "Save file", "Save as…", "Edit in $EDITOR",
 	}
 	if got := labels(m); !slices.Equal(got, want) {
 		t.Fatalf("menu %q", got)

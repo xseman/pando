@@ -90,7 +90,7 @@ func (m *Model) openSymbols(msg symbolsMsg) tea.Cmd {
 		}}
 	}
 
-	md := newPicker("Go to Symbol", nil)
+	md := newPicker("Go to symbol", nil)
 	md.items, md.prefix = items, "@"
 	md.input.SetValue(query)
 	md.input.CursorEnd()
@@ -174,7 +174,7 @@ func (m *Model) gotoLineQuery(query string) tea.Cmd {
 		}
 	}
 
-	md := newPicker("Go to Line", nil)
+	md := newPicker("Go to line", nil)
 	row := func(v string) item {
 		line, col := parseLineCol(strings.ReplaceAll(strings.TrimPrefix(v, ":"), ",", ":"))
 		if line <= 0 {

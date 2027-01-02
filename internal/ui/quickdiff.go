@@ -139,8 +139,8 @@ func (q *quickDiff) actions(m *Model, w int) []rowAction {
 	}
 
 	acts = append(acts,
-		rowAction{g: icDown, tip: "Next Change  alt+F3", run: func(m *Model) tea.Cmd { return m.pv.qd.step(m, 1) }},
-		rowAction{g: icUp, tip: "Previous Change  ⇧alt+F3", run: func(m *Model) tea.Cmd { return m.pv.qd.step(m, -1) }},
+		rowAction{g: icDown, tip: "Next change  alt+F3", run: func(m *Model) tea.Cmd { return m.pv.qd.step(m, 1) }},
+		rowAction{g: icUp, tip: "Previous change  ⇧alt+F3", run: func(m *Model) tea.Cmd { return m.pv.qd.step(m, -1) }},
 		rowAction{g: icClose, tip: "Close  esc", run: func(m *Model) tea.Cmd { m.pv.closeQuickDiff(); return nil }})
 
 	x := w
@@ -177,7 +177,7 @@ func (q *quickDiff) row(m *Model, k, w, y int) string {
 		return row(w, pal.sectionBg, []seg{
 			sg(" "+filepath.Base(p.path), bold),
 			sg(fmt.Sprintf("  %d of %d changes", q.i+1, len(p.changes)), plain), // before the label, which a narrow header cuts
-			sg("  "+ifElse(c.staged, "Git Local Changes (Index)", "Git Local Changes (Working Tree)"), dim),
+			sg("  "+ifElse(c.staged, "Git local changes (index)", "Git local changes (working tree)"), dim),
 		}, right...)
 
 	case q.h - 1:

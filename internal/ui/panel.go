@@ -47,7 +47,7 @@ func (m *Model) termTabs() []frameTab {
 	for _, s := range m.termSessions() {
 		tabs = append(tabs, frameTab{
 			id: s.ID, i: -1, icon: icon, name: truncate(shellName(s), 16, "…"), mark: tabEnd(s.ID == m.overTab, false),
-			active: onTerm && s.ID == m.tv.id, closes: true, tip: ifElse(s.ID == m.overX, "Kill Terminal…", ""),
+			active: onTerm && s.ID == m.tv.id, closes: true, tip: ifElse(s.ID == m.overX, "Kill terminal…", ""),
 		})
 	}
 
@@ -60,7 +60,7 @@ func (m *Model) termTabs() []frameTab {
 		name += " " + strconv.Itoa(errs+warns)
 	}
 
-	add := frameTab{id: newShellTab, i: -1, name: icAdd.s(), tip: "New Terminal  ^⇧`"}
+	add := frameTab{id: newShellTab, i: -1, name: icAdd.s(), tip: "New terminal  ^⇧`"}
 	probs := frameTab{id: problemsTab, i: -1, name: name, active: !onTerm}
 	add.w, probs.w = add.width(), probs.width()
 

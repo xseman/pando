@@ -287,7 +287,7 @@ func (p *preview) foldFiles(m *Model, shut map[fileKey]bool) {
 	}
 }
 
-// foldAll is Collapse All and, without shut, Expand All.
+// foldAll is Collapse all and, without shut, Expand All.
 func (p *preview) foldAll(m *Model, shut bool) {
 	keys := map[fileKey]bool{}
 	for i := 0; shut && i < len(p.files); i++ {

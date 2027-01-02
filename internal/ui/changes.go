@@ -69,7 +69,7 @@ func stepTo(starts []int, c, d int) (int, bool) {
 	return starts[len(starts)-1], true
 }
 
-// gotoChange is VS Code's Go to Next Change (d 1) or Previous Change (d -1)
+// gotoChange is VS Code's Go to Next Change (d 1) or Previous change (d -1)
 // in a diff: the cursor goes to the change's first line, in the middle of
 // the view.
 func (p *preview) gotoChange(m *Model, d int) tea.Cmd {

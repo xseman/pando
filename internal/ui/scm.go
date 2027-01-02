@@ -581,7 +581,7 @@ func entriesIn(entries []git.Entry, dir string) []git.Entry {
 	return slices.DeleteFunc(slices.Clone(entries), func(e git.Entry) bool { return !within(e.Path, dir) })
 }
 
-// stageAll is Stage All: like VS Code's it leaves Merge Changes alone.
+// stageAll is Stage all: like VS Code's it leaves Merge Changes alone.
 func (s *scmView) stageAll(m *Model, root string) tea.Cmd {
 	st, filtered := s.inView(m, root)
 	if len(st.Conflicts) == 0 && !filtered {
@@ -602,14 +602,14 @@ func (s *scmView) stageConflict(m *Model, root string, e git.Entry) tea.Cmd {
 
 	switch e.XY {
 	case "UD", "DU":
-		who, keep := "them and modified by us", "Keep Our Version"
+		who, keep := "them and modified by us", "Keep our version"
 		if e.XY == "DU" {
-			who, keep = "us and modified by them", "Keep Their Version"
+			who, keep = "us and modified by them", "Keep their version"
 		}
 
 		m.modal = newDialog(`File "`+e.Path+`" was deleted by `+who+`. What would you like to do?`,
 			item{label: keep, run: stage},
-			item{label: "Delete File", run: func(_ *Model) tea.Cmd {
+			item{label: "Delete file", run: func(_ *Model) tea.Cmd {
 				return s.run(root, "staging", func(root string) scmMsg { return scmMsg{err: git.Remove(root, e)} })
 			}}, cancel)
 
@@ -628,7 +628,7 @@ func (s *scmView) stageConflict(m *Model, root string, e git.Entry) tea.Cmd {
 	return stage(m)
 }
 
-// stageConflicts is Stage All Merge Changes, or the Merge Changes folder
+// stageConflicts is Stage all Merge Changes, or the Merge Changes folder
 // dir: one question when any file still holds conflict markers. Deletion
 // conflicts keep whatever the working tree has.
 func (s *scmView) stageConflicts(m *Model, root, dir string) tea.Cmd {
@@ -1144,11 +1144,11 @@ func (s *scmView) buttons(r scmRow, w int) []rowAction {
 	}
 
 	if r.kind == rowFile && r.entry.Letter != 'D' && r.entry.XY != "DD" {
-		add(icOpen, "Open File  O", func(m *Model) tea.Cmd { return s.openFile(m, r) })
+		add(icOpen, "Open file  O", func(m *Model) tea.Cmd { return s.openFile(m, r) })
 	}
 
 	if r.title == secChanges {
-		add(icDiscard, ifElse(r.kind == rowSection, "Discard All Changes…", ifElse(r.entry.Letter == 'U', "Delete File…", "Discard Changes…"))+"  d",
+		add(icDiscard, ifElse(r.kind == rowSection, "Discard all changes…", ifElse(r.entry.Letter == 'U', "Delete file…", "Discard changes…"))+"  d",
 			func(m *Model) tea.Cmd { return s.discard(m, r) })
 	}
 
@@ -1157,15 +1157,15 @@ func (s *scmView) buttons(r scmRow, w int) []rowAction {
 
 	switch {
 	case all && staged:
-		add(icUnstage, "Unstage All  u", stage)
+		add(icUnstage, "Unstage all  u", stage)
 	case all && r.title == secChanges:
-		add(icStage, "Stage All  a", stage)
+		add(icStage, "Stage all  a", stage)
 	case all:
-		add(icStage, "Stage All Conflicts", stage)
+		add(icStage, "Stage all conflicts", stage)
 	case staged:
-		add(icUnstage, "Unstage"+ifElse(r.kind == rowFile, "  ⏎", " Folder"), stage)
+		add(icUnstage, "Unstage"+ifElse(r.kind == rowFile, "  ⏎", " folder"), stage)
 	default:
-		add(icStage, "Stage"+ifElse(r.kind == rowFile, "  ⏎", " Folder"), stage)
+		add(icStage, "Stage"+ifElse(r.kind == rowFile, "  ⏎", " folder"), stage)
 	}
 
 	for i := range out {
@@ -1359,8 +1359,8 @@ func (s *scmView) messageRows(hint string, w int) []string {
 func (s *scmView) commitItems() []item {
 	return []item{
 		{label: "Commit", hint: "C", run: s.commit},
-		{label: "Commit (Amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
-		{label: "Commit & Push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }},
+		{label: "Commit (amend)", run: func(*Model) tea.Cmd { return s.commitWith(true, false) }},
+		{label: "Commit & push", run: func(*Model) tea.Cmd { return s.commitWith(false, true) }},
 	}
 }
 
@@ -1388,9 +1388,9 @@ func (s *scmView) commitButton(root string) commitButton {
 		return commitButton{"✓ Continue", "Continue the " + st.Op + "  C", false, busy || len(st.Conflicts) > 0, s.commit}
 	case len(st.Staged)+len(st.Changes)+len(st.Conflicts) > 0:
 	case st.Branch != "" && st.Branch != detached && st.Upstream == "":
-		return commitButton{"Publish Branch", "Publish Branch  S", false, busy, s.sync}
+		return commitButton{"Publish branch", "Publish branch  S", false, busy, s.sync}
 	case moves(st) != "":
-		return commitButton{"Sync Changes" + moves(st), "Pull, then push  S", false, busy, s.sync}
+		return commitButton{"Sync changes" + moves(st), "Pull, then push  S", false, busy, s.sync}
 	}
 
 	return commitButton{"✓ Commit", "Commit  C", true, busy || len(st.Staged) == 0, s.commit}
@@ -1420,7 +1420,7 @@ func (s *scmView) commitRow(m *Model, b commitButton, root string, w int, hovere
 	switch {
 	case !hovered:
 	case onMenu:
-		more, m.tip = hot, "More Ways to Commit"
+		more, m.tip = hot, "More ways to commit"
 	default:
 		face, m.tip = hot, b.tip
 	}
@@ -1513,7 +1513,7 @@ func (s *scmView) commitWith(amend, sync bool) tea.Cmd {
 			text = st.Op + " continued"
 		}
 
-		if sync && st.Upstream == "" { // VS Code's Sync offers Publish Branch instead
+		if sync && st.Upstream == "" { // VS Code's Sync offers Publish branch instead
 			rs, err := git.Remotes(root)
 			if err != nil {
 				return scmMsg{err: err, clear: true}
@@ -1835,13 +1835,13 @@ func (s *scmView) activate(m *Model, r *scmRow, click bool) tea.Cmd {
 // branchPicker loads refs for VS Code's "Select a branch or tag to checkout".
 func (s *scmView) branchPicker(_ *Model) tea.Cmd { return s.loadRefs(s.onCheckoutRefs) }
 
-// detachPicker loads refs for VS Code's "Checkout to (Detached)…".
+// detachPicker loads refs for VS Code's "Checkout to (detached)…".
 func (s *scmView) detachPicker(_ *Model) tea.Cmd { return s.loadRefs(s.onDetachRefs) }
 
-// branchFromPicker loads refs for VS Code's "Create Branch From…".
+// branchFromPicker loads refs for VS Code's "Create branch from…".
 func (s *scmView) branchFromPicker(_ *Model) tea.Cmd { return s.loadRefs(s.onBranchFromRefs) }
 
-// newBranch is VS Code's "Create Branch…": a name, then a branch at HEAD.
+// newBranch is VS Code's "Create branch…": a name, then a branch at HEAD.
 func (s *scmView) newBranch(m *Model) tea.Cmd {
 	if s.root() == "" {
 		return flash("no git repository in this workspace", true)
@@ -1850,7 +1850,7 @@ func (s *scmView) newBranch(m *Model) tea.Cmd {
 	return s.createBranch(m, s.root(), "", "")
 }
 
-// renameBranch is VS Code's "Rename Branch…": the branch HEAD is on takes
+// renameBranch is VS Code's "Rename branch…": the branch HEAD is on takes
 // the name typed, sanitized as a new branch's.
 func (s *scmView) renameBranch(m *Model) tea.Cmd {
 	root := s.root()
@@ -1878,7 +1878,7 @@ func (s *scmView) renameBranch(m *Model) tea.Cmd {
 	return nil
 }
 
-// deletePicker loads refs for VS Code's "Delete Branch…".
+// deletePicker loads refs for VS Code's "Delete branch…".
 func (s *scmView) deletePicker(_ *Model) tea.Cmd { return s.loadRefs(s.onDeleteRefs) }
 
 // onDeleteRefs picks a local branch to delete, the checked-out one left out.
@@ -1896,7 +1896,7 @@ func (s *scmView) deleteBranch(root, name string, force bool) tea.Cmd {
 		err := git.DeleteBranch(root, name, force)
 		if errors.Is(err, git.ErrNotMerged) {
 			return scmMsg{menu: newDialog(fmt.Sprintf("The branch %q is not fully merged. Delete anyway?", name),
-				item{label: "Delete Branch", run: func(*Model) tea.Cmd { return s.deleteBranch(root, name, true) }},
+				item{label: "Delete branch", run: func(*Model) tea.Cmd { return s.deleteBranch(root, name, true) }},
 				cancelItem())}
 		}
 
@@ -2229,10 +2229,10 @@ func (s *scmView) confirmDeleteUntracked(m *Model, root, dir string) tea.Cmd {
 	}
 
 	where := cmp.Or(dir, filepath.Base(root))
-	title, label := fmt.Sprintf("Delete %d untracked files in %s? They are in no commit: this cannot be undone.", len(paths), where), "Delete Files"
+	title, label := fmt.Sprintf("Delete %d untracked files in %s? They are in no commit: this cannot be undone.", len(paths), where), "Delete files"
 
 	if len(paths) == 1 {
-		title, label = "Delete the untracked file "+paths[0]+"? It is in no commit: this cannot be undone.", "Delete File"
+		title, label = "Delete the untracked file "+paths[0]+"? It is in no commit: this cannot be undone.", "Delete file"
 	}
 
 	m.modal = newDialog(title,
@@ -2248,7 +2248,7 @@ func (s *scmView) confirmDeleteUntracked(m *Model, root, dir string) tea.Cmd {
 
 func (s *scmView) confirmDiscardAll(m *Model, root string) tea.Cmd {
 	m.modal = newDialog("Discard all changes to tracked files in "+filepath.Base(root)+"?",
-		item{label: "Discard All Changes", run: func(_ *Model) tea.Cmd {
+		item{label: "Discard all changes", run: func(_ *Model) tea.Cmd {
 			return s.run(root, "discarding", func(root string) scmMsg {
 				return scmMsg{text: "discarded changes", err: git.DiscardTracked(root)}
 			})
@@ -2267,8 +2267,8 @@ func (s *scmView) rowItems() []item {
 	if r != nil && r.kind == rowFile {
 		e, root, row := r.entry, r.root, *r
 
-		items = append(items, item{label: "Open Changes", hint: "o", run: func(m *Model) tea.Cmd { return m.openDiff(root, e, false) }},
-			item{label: "Open File", hint: "O", run: func(m *Model) tea.Cmd { return m.openFile(filepath.Join(root, e.Path), false) }})
+		items = append(items, item{label: "Open changes", hint: "o", run: func(m *Model) tea.Cmd { return m.openDiff(root, e, false) }},
+			item{label: "Open file", hint: "O", run: func(m *Model) tea.Cmd { return m.openFile(filepath.Join(root, e.Path), false) }})
 
 		switch {
 		case e.Letter == '!':
@@ -2277,7 +2277,7 @@ func (s *scmView) rowItems() []item {
 			items = append(items, item{label: "Unstage", hint: "⏎", run: func(m *Model) tea.Cmd { return s.activate(m, &row, false) }})
 		default:
 			items = append(items, item{label: "Stage", hint: "⏎", run: func(m *Model) tea.Cmd { return s.activate(m, &row, false) }},
-				item{label: ifElse(e.Letter == 'U', "Delete File…", "Discard Changes…"), hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
+				item{label: ifElse(e.Letter == 'U', "Delete file…", "Discard changes…"), hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 		}
 
 		if e.Letter != 'D' {
@@ -2288,17 +2288,17 @@ func (s *scmView) rowItems() []item {
 	if r != nil && r.kind == rowDir {
 		row := *r
 
-		items = append(items, item{label: ifElse(r.title == secStaged, "Unstage Folder", "Stage Folder"), run: func(m *Model) tea.Cmd { return s.stageRow(m, row) }})
+		items = append(items, item{label: ifElse(r.title == secStaged, "Unstage folder", "Stage folder"), run: func(m *Model) tea.Cmd { return s.stageRow(m, row) }})
 
 		if r.title == secChanges {
-			items = append(items, item{label: "Discard Folder…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
+			items = append(items, item{label: "Discard folder…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 		}
 	}
 
 	if r != nil && r.kind == rowSection && r.title == secChanges {
 		row := *r
 
-		items = append(items, item{label: "Discard All Changes…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
+		items = append(items, item{label: "Discard all changes…", hint: "d", run: func(m *Model) tea.Cmd { return s.discard(m, row) }})
 	}
 
 	return items
@@ -2307,10 +2307,10 @@ func (s *scmView) rowItems() []item {
 // stageItems stage and unstage the whole repository.
 func (s *scmView) stageItems() []item {
 	return []item{
-		{label: "Stage All", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
-		{label: "Unstage All", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
-		{label: "Stage Untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
-		{label: "Stage All Conflicts", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }},
+		{label: "Stage all", hint: "a", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
+		{label: "Unstage all", hint: "u", run: func(m *Model) tea.Cmd { return s.key(m, tea.KeyPressMsg{Code: 'u', Text: "u"}) }},
+		{label: "Stage untracked", hint: "U", run: func(m *Model) tea.Cmd { return s.stageUntracked(s.root())(m) }},
+		{label: "Stage all conflicts", run: func(m *Model) tea.Cmd { return s.stageConflicts(m, s.root(), "") }},
 	}
 }
 
@@ -2318,12 +2318,12 @@ func (s *scmView) stageItems() []item {
 func (s *scmView) branchItems() []item {
 	return []item{
 		{label: "Checkout to…", hint: "B", run: s.branchPicker},
-		{label: "Checkout to (Detached)…", run: s.detachPicker},
-		{label: "Merge Branch…", run: s.mergePicker},
-		{label: "Create Branch…", run: s.newBranch},
-		{label: "Create Branch From…", run: s.branchFromPicker},
-		{label: "Rename Branch…", run: s.renameBranch},
-		{label: "Delete Branch…", run: s.deletePicker},
+		{label: "Checkout to (detached)…", run: s.detachPicker},
+		{label: "Merge branch…", run: s.mergePicker},
+		{label: "Create branch…", run: s.newBranch},
+		{label: "Create branch from…", run: s.branchFromPicker},
+		{label: "Rename branch…", run: s.renameBranch},
+		{label: "Delete branch…", run: s.deletePicker},
 	}
 }
 
@@ -2334,7 +2334,7 @@ func (s *scmView) mergeItems() []item {
 		return nil
 	}
 
-	return []item{{label: "Abort Merge", run: func(*Model) tea.Cmd {
+	return []item{{label: "Abort merge", run: func(*Model) tea.Cmd {
 		return s.run(root, "aborting the merge", func(root string) scmMsg { return scmMsg{text: "merge aborted", err: git.MergeAbort(root)} })
 	}}}
 }
@@ -2342,9 +2342,9 @@ func (s *scmView) mergeItems() []item {
 // viewItems show the repository's changes and commits, and fold the list.
 func (s *scmView) viewItems() []item {
 	return []item{
-		{label: "Open All Changes", hint: "v", run: func(m *Model) tea.Cmd { return m.openAll(s.root()) }},
-		{label: "Show Commits", hint: "H", run: s.commitPicker},
-		{label: "Collapse All", run: s.collapseAll},
+		{label: "Open all changes", hint: "v", run: func(m *Model) tea.Cmd { return m.openAll(s.root()) }},
+		{label: "Show commits", hint: "H", run: s.commitPicker},
+		{label: "Collapse all", run: s.collapseAll},
 	}
 }
 

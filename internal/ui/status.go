@@ -74,7 +74,7 @@ func (m *Model) statusLine(w int) (string, []rowAction) {
 		}
 	}
 
-	mid := statusItem{segs: note, run: noteRun, tip: ifElse(noteRun != nil, "Show Last Error", "")}
+	mid := statusItem{segs: note, run: noteRun, tip: ifElse(noteRun != nil, "Show last error", "")}
 	if room := room(); note != nil {
 		mid.segs = cutSegs(note, room)
 	} else {
@@ -187,7 +187,7 @@ func (m *Model) statusLeft() []statusItem {
 		return out
 	}
 
-	out = append(out, statusItem{segs: []seg{sg(" "+m.projectName()+" ", bold)}, tip: "Open Project…", run: (*Model).projectPicker})
+	out = append(out, statusItem{segs: []seg{sg(" "+m.projectName()+" ", bold)}, tip: "Open project…", run: (*Model).projectPicker})
 
 	root := m.scm.root()
 	if root == "" || !m.viewOn(viewGit) {
@@ -199,12 +199,12 @@ func (m *Model) statusLeft() []statusItem {
 
 	out = append(out, statusItem{
 		segs: []seg{sg(" "+icBranch.s()+" "+truncate(branch, 32, "…")+" ", dim)},
-		tip:  "Checkout Branch/Tag…  " + branch,
+		tip:  "Checkout branch/tag…  " + branch,
 		run:  func(m *Model) tea.Cmd { return m.scm.branchPicker(m) },
 	})
 
 	if n := moves(st); n != "" {
-		out = append(out, statusItem{segs: []seg{sg(n+" ", dim)}, tip: "Synchronize Changes  S in Changes", run: func(m *Model) tea.Cmd { return m.scm.sync(m) }})
+		out = append(out, statusItem{segs: []seg{sg(n+" ", dim)}, tip: "Synchronize changes  S in Changes", run: func(m *Model) tea.Cmd { return m.scm.sync(m) }})
 	}
 
 	return out
@@ -259,10 +259,10 @@ func cutSegs(ss []seg, w int) []seg {
 const usageTip = "Usage"
 
 // posTip names the cursor's position there.
-const posTip = "Go to Line…  ^g"
+const posTip = "Go to line…  ^g"
 
 // position is the cursor's line and column in the file or the diff with the
-// keyboard, counted as Go to Line counts them; "" where there is none: a
+// keyboard, counted as Go to line counts them; "" where there is none: a
 // commit's many files, a rendering, a page, the References inline.
 func (m *Model) position() string {
 	p := &m.pv
@@ -314,7 +314,7 @@ func (m *Model) statusRight() []statusItem {
 	}
 
 	if chip, run := m.updateChip(); chip != nil {
-		out = append(out, statusItem{segs: chip, tip: map[string]string{"available": "Install pando v" + m.upd.Latest, "ready": "Restart to Update"}[m.upd.State], run: run})
+		out = append(out, statusItem{segs: chip, tip: map[string]string{"available": "Install pando v" + m.upd.Latest, "ready": "Restart to update"}[m.upd.State], run: run})
 	}
 
 	if chip, agent := m.usageChip(); chip != nil {
@@ -377,7 +377,7 @@ func (m *Model) hints() string {
 		return views + "alt+t sessions  alt+a next waiting  ^p anything"
 	}
 
-	return "n new session  ^p anything  ? keys"
+	return "n new session  ^p anything  ? shortcuts"
 }
 
 // viewHints are hints with the keyboard in view v.

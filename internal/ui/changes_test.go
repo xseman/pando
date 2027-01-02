@@ -550,7 +550,7 @@ func TestSplitCursorRow(t *testing.T) {
 
 // TestDiffCursorChange stages and reverts the whole change under a cursor
 // with no selection, its deletion with its addition, as VS Code's Stage
-// Selected Ranges does; Go to Line counts the file's lines, not the diff's
+// selected ranges does; Go to line counts the file's lines, not the diff's
 // rows.
 func TestDiffCursorChange(t *testing.T) {
 	m := testModelSized(t, 100, 30)
@@ -568,11 +568,11 @@ func TestDiffCursorChange(t *testing.T) {
 	press(m, "enter")
 
 	if l := m.pv.meta[m.pv.at().line]; l.b != 149 {
-		t.Fatalf("Go to Line 149 went to %+v", l)
+		t.Fatalf("Go to line 149 went to %+v", l)
 	}
 }
 
-// TestDiffEdges: a commit with no file names to step, and Go to Line in a
+// TestDiffEdges: a commit with no file names to step, and Go to line in a
 // deleted file's diff, which has only old lines.
 func TestDiffEdges(t *testing.T) {
 	m := testModelSized(t, 100, 20)
@@ -596,7 +596,7 @@ func TestDiffEdges(t *testing.T) {
 	press(m, "enter")
 
 	if l := m.pv.meta[m.pv.at().line]; l.a != 6 {
-		t.Fatalf("Go to Line 6 in a deleted file went to %+v", l)
+		t.Fatalf("Go to line 6 in a deleted file went to %+v", l)
 	}
 
 	if got := findPlace(m.pv.meta, lineMeta{a: 99}); got != len(m.pv.meta)-1 {

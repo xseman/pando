@@ -51,7 +51,7 @@ on a profile in Usage. Sessions already running stay on their profile.
 
 ## Move a session to another profile
 
-_Move to Profile ›_ in a session's menu, or a click on the profile in its row,
+_Move to profile ›_ in a session's menu, or a click on the profile in its row,
 moves a running claude session. `●` marks the one it runs in. The agent ends and continues the same conversation under the other profile, whose
 settings, skills and MCP servers it loads from then on.
 
@@ -62,7 +62,7 @@ settings, skills and MCP servers it loads from then on.
   earlier thinking: claude says so, and its next answers are slower and use
   more tokens.
 
-_Move Sessions to Profile…_ in a project's menu, or `⇆` on its row under the
+_Move sessions to profile…_ in a project's menu, or `⇆` on its row under the
 pointer, moves every claude session awake in it, worktrees included. One that
 is working stops its turn: the menu's title says how many are. Sessions asleep
 stay on their profile, and so does the one new sessions start with. A project on

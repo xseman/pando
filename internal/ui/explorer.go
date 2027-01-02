@@ -596,7 +596,7 @@ func copyEach(paths []string, f func(string) string) tea.Cmd {
 	return setClipboard(text, done)
 }
 
-// relative is path from the worktree in view, as Copy Relative Path has it.
+// relative is path from the worktree in view, as Copy relative path has it.
 func (m *Model) relative(path string) string {
 	rel, _ := filepath.Rel(m.ws, path)
 	return rel
@@ -1127,7 +1127,7 @@ func (e *explorer) items(m *Model) []item {
 		}}
 	}
 
-	groups := [][]item{{mk("New File…", "n", "n"), mk("New Folder…", "N", "N")}}
+	groups := [][]item{{mk("New file…", "n", "n"), mk("New folder…", "N", "N")}}
 
 	paste := mk("Paste", "^v", "ctrl+v")
 	if len(e.clip) == 0 {
@@ -1137,9 +1137,9 @@ func (e *explorer) items(m *Model) []item {
 	switch {
 	case n == nil:
 		groups = append(groups,
-			[]item{mk("Open Containing Folder", "O", "O"), mk("Find in Folder…", "F", "F")},
+			[]item{mk("Open containing folder", "O", "O"), mk("Find in folder…", "F", "F")},
 			[]item{paste},
-			[]item{mk("Copy Name", "c", "c"), mk("Copy Path", "y", "y")},
+			[]item{mk("Copy name", "c", "c"), mk("Copy path", "y", "y")},
 			[]item{
 				{label: "Refresh", hint: "r", run: func(m *Model) tea.Cmd { return m.ex.reread(m) }},
 				{label: hiddenLabel(m), hint: ".", run: func(m *Model) tea.Cmd {
@@ -1148,23 +1148,23 @@ func (e *explorer) items(m *Model) []item {
 			})
 
 	case n.dir:
-		groups = append(groups, []item{mk("Open Containing Folder", "O", "O"), mk("Find in Folder…", "F", "F")})
+		groups = append(groups, []item{mk("Open containing folder", "O", "O"), mk("Find in folder…", "F", "F")})
 	default:
 		groups = append(groups, []item{
-			mk("Open Containing Folder", "O", "O"), mk("Open with Default App", "o", "o"), mk("Edit in $EDITOR", "e", "e"),
+			mk("Open containing folder", "O", "O"), mk("Open with default app", "o", "o"), mk("Edit in $EDITOR", "e", "e"),
 		})
 	}
 
 	if n != nil {
 		groups = append(groups,
 			[]item{mk("Cut", "^x", "ctrl+x"), mk("Copy", "^c", "ctrl+c"), paste},
-			[]item{mk("Copy Name", "c", "c"), mk("Copy Path", "y", "y"), mk("Copy Relative Path", "Y", "Y")},
+			[]item{mk("Copy name", "c", "c"), mk("Copy path", "y", "y"), mk("Copy relative path", "Y", "Y")},
 			[]item{mk("Duplicate…", "d", "d"), mk("Rename…", "R", "R"), mk("Delete…", "D", "D")},
-			[]item{mk("Stage Changes", "s", "s")})
+			[]item{mk("Stage changes", "s", "s")})
 	}
 
 	last := &groups[len(groups)-1]
-	*last = append(*last, item{label: "Collapse All", hint: "C", run: func(m *Model) tea.Cmd { m.ex.collapseAll(m); return nil }})
+	*last = append(*last, item{label: "Collapse all", hint: "C", run: func(m *Model) tea.Cmd { m.ex.collapseAll(m); return nil }})
 
 	var items []item
 
@@ -1182,10 +1182,10 @@ func (e *explorer) items(m *Model) []item {
 // hiddenLabel names the dotfile toggle by what it will do.
 func hiddenLabel(m *Model) string {
 	if m.st.Settings.Hidden {
-		return "Hide Hidden Files"
+		return "Hide hidden files"
 	}
 
-	return "Show Hidden Files"
+	return "Show hidden files"
 }
 
 func (e *explorer) menu(m *Model, x, y int) tea.Cmd { return m.menuOf(e.items(m), x, y) }

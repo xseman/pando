@@ -38,7 +38,7 @@ const (
 const pickFor = 5 * time.Minute
 
 // thisMachine names this machine where hosts are listed beside it.
-const thisMachine = "This Machine"
+const thisMachine = "This machine"
 
 type agRow struct {
 	kind    int
@@ -1223,10 +1223,10 @@ func (a *agents) bar(m *Model, y int) (listBar, bool) {
 // pinLabel is the menu item that pins a project, or unpins one pinned.
 func pinLabel(pinned bool) string {
 	if pinned {
-		return "Unpin Project"
+		return "Unpin project"
 	}
 
-	return "Pin Project"
+	return "Pin project"
 }
 
 // unfold opens heading k.
@@ -1857,8 +1857,8 @@ func (a *agents) buttonSeg(m *Model, r agRow, b rowAction, x int, st style) seg 
 // as the cells left of them, room, hold.
 func (a *agents) startSegs(m *Model, r agRow, end, room int) []seg {
 	acts := []rowAction{
-		{g: icAdd, tip: "New Session  n", run: func(m *Model) tea.Cmd { return a.newSession(m, &r) }},
-		{g: icResume, tip: "Resume Session", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }},
+		{g: icAdd, tip: "New session  n", run: func(m *Model) tea.Cmd { return a.newSession(m, &r) }},
+		{g: icResume, tip: "Resume session", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }},
 	}
 
 	const each = 3 // a glyph in a space either side
@@ -1875,7 +1875,7 @@ func (a *agents) startSegs(m *Model, r agRow, end, room int) []seg {
 
 // moveButton moves session id, in profile now, to another one.
 func moveButton(id, profile string) rowAction {
-	return rowAction{g: icProfile, text: profile, tip: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }}
+	return rowAction{g: icProfile, text: profile, tip: "Move to profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }}
 }
 
 // flagButton flags session s, or takes its flag off.
@@ -1939,7 +1939,7 @@ func (a *agents) headRow(m *Model, r *agRow, k *agKey) (ink, []seg, []seg) {
 			return a.startSegs(m, *r, x, room)
 		}
 
-		b := rowAction{g: icProfile, tip: "Move Sessions to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfiles(ids) }}
+		b := rowAction{g: icProfile, tip: "Move sessions to profile…", run: func(m *Model) tea.Cmd { return m.moveProfiles(ids) }}
 
 		return append(a.startSegs(m, *r, x-3, room-3), a.buttonSeg(m, *r, b, x-3, dim))
 	}
@@ -2539,7 +2539,7 @@ func (m *Model) worktreeMenu(project string) *modal {
 		}
 	}
 
-	return newMenu("", 0, 0, append(items, separator(), item{label: "New Worktree…", run: func(m *Model) tea.Cmd {
+	return newMenu("", 0, 0, append(items, separator(), item{label: "New worktree…", run: func(m *Model) tea.Cmd {
 		m.promptWorktree(project, git.RandomBranch(), true)
 
 		return nil
@@ -3011,7 +3011,7 @@ func (m *Model) movesMenu(ids []string) *modal {
 		return nil
 	}
 
-	title := "Move " + plural(len(ids), "Session") + " to Profile"
+	title := "Move " + plural(len(ids), "session") + " to profile"
 	if len(working) > 0 {
 		title += fmt.Sprintf(" (%d working)", len(working))
 	}
@@ -3048,7 +3048,7 @@ func (m *Model) movesMenu(ids []string) *modal {
 func (m *Model) moveCommands(id string) []item {
 	var out []item
 	if m.canMove(m.session(id)) {
-		out = append(out, item{label: "Move to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
+		out = append(out, item{label: "Move to profile…", run: func(m *Model) tea.Cmd { return m.moveProfile(id) }})
 	}
 
 	return append(out, m.hostMoves(id)...)
@@ -3059,11 +3059,11 @@ func (m *Model) moveCommands(id string) []item {
 func (m *Model) moveItems(id string) []item {
 	var out []item
 	if m.canMove(m.session(id)) {
-		out = append(out, submenu("Move to Profile", "", func(m *Model) *modal { return m.moveMenu(id) }))
+		out = append(out, submenu("Move to profile", "", func(m *Model) *modal { return m.moveMenu(id) }))
 	}
 
 	if to := m.machineItems(id, false); len(to) > 0 {
-		out = append(out, listed("Move to Machine", to), listed("Copy to Machine", m.machineItems(id, true)))
+		out = append(out, listed("Move to machine", to), listed("Copy to machine", m.machineItems(id, true)))
 	}
 
 	return out
@@ -3093,7 +3093,7 @@ func (m *Model) machineItems(id string, copied bool) []item {
 			return nil
 		}
 
-		return []item{{label: "This Machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: copied}, "this machine")}}
+		return []item{{label: "This machine", run: moveHost(proto.SessionHostParams{ID: id, Host: "local", Copy: copied}, "this machine")}}
 	}
 
 	var out []item
@@ -3159,7 +3159,7 @@ func (m *Model) onHostChecked(msg hostCheckedMsg) tea.Cmd {
 
 	case len(c.Warns) > 0:
 		m.modal = newDialog(verb+" "+name+" to "+msg.where+"?\n"+m.homeShort(bullets(c.Warns)),
-			item{label: verb + " Session", run: func(m *Model) tea.Cmd { return m.carryHost(msg.p, msg.where) }},
+			item{label: verb + " session", run: func(m *Model) tea.Cmd { return m.carryHost(msg.p, msg.where) }},
 			cancelItem())
 
 		return nil
@@ -3393,14 +3393,14 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 
 	switch {
 	case r.kind == agSession:
-		title, label = "Kill "+sessionName(*r.s)+" session?", "Kill Session"
+		title, label = "Kill "+sessionName(*r.s)+" session?", "Kill session"
 		method, params = "session.kill", killParams(r.s.ID)
 
 	case r.kind == agWorkspace && !r.ws.Main:
 		kill = m.sessionsIn(r.ws.Path)
 		title = fmt.Sprintf("Delete worktree %s? The checkout %s is removed, the branch stays.%s",
 			cmp.Or(r.ws.Branch, filepath.Base(r.ws.Path)), r.ws.Path, killedText(len(kill)))
-		label, method, params = "Delete Worktree", "workspace.remove", map[string]string{"path": r.ws.Path}
+		label, method, params = "Delete worktree", "workspace.remove", map[string]string{"path": r.ws.Path}
 
 	case r.kind == agEmpty: // a count, nothing to close
 		return nil
@@ -3422,7 +3422,7 @@ func (a *agents) remove(m *Model, r *agRow) tea.Cmd {
 		kill = m.sessionsIn(paths...)
 		title = fmt.Sprintf("Close project %s? It leaves Sessions, nothing on disk changes.%s",
 			name, killedText(len(kill)))
-		label, method, params = "Close Project", "project.remove", map[string]string{"path": r.project}
+		label, method, params = "Close project", "project.remove", map[string]string{"path": r.project}
 
 	default:
 		return nil
@@ -3469,13 +3469,13 @@ func removeLabel(r *agRow) string {
 	case r == nil:
 		return ""
 	case r.kind == agSession:
-		return "Kill Session…"
+		return "Kill session…"
 	case r.kind == agWorkspace && !r.ws.Main:
-		return "Delete Worktree…"
+		return "Delete worktree…"
 	case r.kind == agEmpty:
 		return ""
 	case r.project != "":
-		return "Close Project…"
+		return "Close project…"
 	}
 
 	return ""
@@ -3553,22 +3553,22 @@ func (a *agents) items(m *Model) []item {
 	r := a.selected(m)
 
 	create := []item{
-		{label: "New Session…", hint: "n", run: func(m *Model) tea.Cmd { return a.newSession(m, r) }},
-		{label: "New Worktree…", hint: "w", run: func(m *Model) tea.Cmd { return a.newWorktree(m, r) }},
-		{label: "Add Project…", hint: "a", run: func(m *Model) tea.Cmd { return a.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
-		{label: "Open Project…", run: func(m *Model) tea.Cmd { return m.projectPicker() }},
+		{label: "New session…", hint: "n", run: func(m *Model) tea.Cmd { return a.newSession(m, r) }},
+		{label: "New worktree…", hint: "w", run: func(m *Model) tea.Cmd { return a.newWorktree(m, r) }},
+		{label: "Add project…", hint: "a", run: func(m *Model) tea.Cmd { return a.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"}) }},
+		{label: "Open project…", run: func(m *Model) tea.Cmd { return m.projectPicker() }},
 	}
 	goTo := []item{
-		{label: "Go to Session…", hint: "alt+t", run: func(m *Model) tea.Cmd { return m.openQuick(qoSessions) }},
-		{label: "Go to Next Waiting", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
+		{label: "Go to session…", hint: "alt+t", run: func(m *Model) tea.Cmd { return m.openQuick(qoSessions) }},
+		{label: "Go to next waiting", hint: "alt+a", run: func(m *Model) tea.Cmd { return m.nextAlarm() }},
 	}
 
 	if len(m.interrupted()) > 0 {
-		goTo = append(goTo, item{label: "Continue Interrupted…", run: func(m *Model) tea.Cmd { m.openContinue(time.Time{}); return nil }})
+		goTo = append(goTo, item{label: "Continue interrupted…", run: func(m *Model) tea.Cmd { m.openContinue(time.Time{}); return nil }})
 	}
 
 	if r != nil && (r.kind == agWorkspace || r.kind == agSession || r.heads() && r.project != "") { // a worktree to resume in
-		create = slices.Insert(create, 1, item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }})
+		create = slices.Insert(create, 1, item{label: "Resume session…", run: func(m *Model) tea.Cmd { return m.resumePicker(r.checkout()) }})
 	}
 
 	var row, remove []item // what the selected row can do, and its end
@@ -3586,13 +3586,13 @@ func (a *agents) items(m *Model) []item {
 
 	if r != nil {
 		if host, _ := proto.SplitHost(cmp.Or(r.project, r.ws.Path)); host != "" && m.viewOn(viewMachines) { // a host's row: what that machine is like
-			row = append(row, item{label: "Machine Details", run: func(m *Model) tea.Cmd { return m.openMachines(host) }})
+			row = append(row, item{label: "Machine details", run: func(m *Model) tea.Cmd { return m.openMachines(host) }})
 		}
 	}
 
 	if r != nil {
 		if ids := m.movable(r); len(ids) > 0 {
-			row = append(row, item{label: "Move Sessions to Profile…", run: func(m *Model) tea.Cmd { return m.moveProfiles(ids) }})
+			row = append(row, item{label: "Move sessions to profile…", run: func(m *Model) tea.Cmd { return m.moveProfiles(ids) }})
 		}
 	}
 
@@ -3600,18 +3600,18 @@ func (a *agents) items(m *Model) []item {
 		// What a drag does, for the keyboard: the project keeps its place in
 		// config, so the order survives a restart either way.
 		row = append(row,
-			item{label: "Move Project Up", hint: "alt+↑", run: func(m *Model) tea.Cmd { return a.shiftProject(m, r.project, -1) }},
-			item{label: "Move Project Down", hint: "alt+↓", run: func(m *Model) tea.Cmd { return a.shiftProject(m, r.project, 1) }})
+			item{label: "Move project up", hint: "alt+↑", run: func(m *Model) tea.Cmd { return a.shiftProject(m, r.project, -1) }},
+			item{label: "Move project down", hint: "alt+↓", run: func(m *Model) tea.Cmd { return a.shiftProject(m, r.project, 1) }})
 	}
 
 	if r != nil && r.kind == agSession {
 		id := r.s.ID
 
 		row = append(row,
-			item{label: "Rename Session…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
+			item{label: "Rename session…", hint: "R", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
 			item{label: flagLabel(*r.s), hint: "f", run: flagSession(*r.s)})
 		if canSleep(*r.s) {
-			row = append(row, item{label: "Sleep Session", hint: "z", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
+			row = append(row, item{label: "Sleep session", hint: "z", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 		}
 
 		row = append(row, m.moveCommands(id)...)
@@ -3622,7 +3622,7 @@ func (a *agents) items(m *Model) []item {
 	}
 
 	if r != nil && (r.kind == agWorkspace || r.merged()) && m.sessionCount(r.ws.Path) > 1 {
-		row = append(row, item{label: "Split Sessions", run: func(m *Model) tea.Cmd { return m.splitSessions(r.ws.Path) }})
+		row = append(row, item{label: "Split sessions", run: func(m *Model) tea.Cmd { return m.splitSessions(r.ws.Path) }})
 	}
 
 	return menuGroups(create, row, goTo, remove)
@@ -3637,7 +3637,7 @@ func (a *agents) menuItems(m *Model) []item {
 	items := a.items(m)
 
 	if ws := m.workspaceFor(r); ws != "" || m.asksWorktree(r) {
-		beside(items, "New Session…", func(m *Model) *modal {
+		beside(items, "New session…", func(m *Model) *modal {
 			if m.asksWorktree(r) {
 				return m.worktreeMenu(r.project)
 			}
@@ -3655,7 +3655,7 @@ func (a *agents) menuItems(m *Model) []item {
 	m.besideResume(items, r.checkout())
 
 	if ids := m.movable(r); len(ids) > 0 {
-		beside(items, "Move Sessions to Profile…", func(m *Model) *modal { return m.movesMenu(ids) })
+		beside(items, "Move sessions to profile…", func(m *Model) *modal { return m.movesMenu(ids) })
 	}
 
 	if r.kind == agSession {
@@ -3668,12 +3668,12 @@ func (a *agents) menuItems(m *Model) []item {
 	return items
 }
 
-// besideResume gives Resume Session… of items the agents that can resume in ws
+// besideResume gives Resume session… of items the agents that can resume in ws
 // beside it, where there is a choice.
 func (m *Model) besideResume(items []item, ws string) {
 	agents := m.resumeItems(ws)
 	if m.resumeMenu(agents) != nil {
-		beside(items, "Resume Session…", func(m *Model) *modal { return m.resumeMenu(agents) })
+		beside(items, "Resume session…", func(m *Model) *modal { return m.resumeMenu(agents) })
 	}
 }
 
@@ -4091,7 +4091,7 @@ func (m *Model) addProjectPrompt() tea.Cmd {
 		start, _ = os.UserHomeDir()
 	}
 
-	m.modal = newDirPicker(m, "Add Project", "Add", start, func(_ *Model, dir string) tea.Cmd {
+	m.modal = newDirPicker(m, "Add project", "Add", start, func(_ *Model, dir string) tea.Cmd {
 		return func() tea.Msg {
 			var root string
 			if err := proto.Call("project.add", map[string]string{"path": dir}, &root); err != nil {
@@ -4652,9 +4652,9 @@ func cleanTitle(t string) string {
 
 // sessionMenu is a session tab's right click menu.
 func (m *Model) sessionMenu(id string) tea.Cmd {
-	end := []item{{label: "Kill Session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }}}
+	end := []item{{label: "Kill session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }}}
 	if s := m.session(id); s != nil && canSleep(*s) {
-		end = slices.Insert(end, 0, item{label: "Sleep Session", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
+		end = slices.Insert(end, 0, item{label: "Sleep session", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 	}
 
 	top := []item{{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }}}
@@ -4685,7 +4685,7 @@ func (m *Model) sleepSession(id string) tea.Cmd {
 	}
 
 	m.modal = newDialog("Put "+sessionName(*s)+" to sleep? It is working: the turn stops, the conversation is kept.",
-		item{label: "Sleep Session", run: run}, cancelItem())
+		item{label: "Sleep session", run: run}, cancelItem())
 
 	return nil
 }
@@ -4722,10 +4722,10 @@ func (m *Model) wake(id string) tea.Cmd {
 // flagLabel is the menu item that puts session s's flag on or takes it off.
 func flagLabel(s proto.Session) string {
 	if s.Flagged {
-		return "Remove Flag"
+		return "Remove flag"
 	}
 
-	return "Flag to Come Back To"
+	return "Flag to come back to"
 }
 
 // flagSession puts s's flag on, or takes it off, as flagLabel says, whatever a
@@ -5065,12 +5065,12 @@ const termAgent = "terminal"
 type termPanel struct {
 	term
 	id   string
-	wide bool // Toggle Size to Content Width: the shell runs wider than the panel
+	wide bool // Toggle size to content width: the shell runs wider than the panel
 	left int  // the first column shown while it does
 }
 
-// wideCols is the width the Terminal's shell gets with Toggle Size to Content
-// Width on. ponytail: a fixed width where VS Code measures the longest line;
+// wideCols is the width the Terminal's shell gets with Toggle size to content
+// width on. ponytail: a fixed width where VS Code measures the longest line;
 // the daemon's emulator cannot reflow what already wrapped.
 const wideCols = 240
 
@@ -5162,15 +5162,15 @@ func (m *Model) termMenu(x, y int) tea.Cmd {
 
 	m.modal = newMenu("", x, y, menuGroups(
 		[]item{
-			{label: "Copy All", run: func(*Model) tea.Cmd { return copyTerminal(id) }},
+			{label: "Copy all", run: func(*Model) tea.Cmd { return copyTerminal(id) }},
 			{label: "Paste", run: func(m *Model) tea.Cmd { return m.pasteInto(id) }},
 		},
 		[]item{{label: "Clear", run: func(m *Model) tea.Cmd { return m.clearTerm(id) }}},
 		[]item{
 			{label: "Rename…", run: func(m *Model) tea.Cmd { return m.renameSession(id) }},
-			{label: "Kill Terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},
+			{label: "Kill terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},
 		},
-		[]item{{label: "Toggle Size to Content Width", hint: "alt+z", run: func(m *Model) tea.Cmd { return m.toggleTermWide() }}})...)
+		[]item{{label: "Toggle size to content width", hint: "alt+z", run: func(m *Model) tea.Cmd { return m.toggleTermWide() }}})...)
 
 	return nil
 }
@@ -5294,7 +5294,7 @@ func (m *Model) newTerm() tea.Cmd {
 	return m.spawn(m.ws, termAgent, nil, nil) // the daemon picks the shell
 }
 
-// openNewTerm is New Terminal: one more shell, in front with the keyboard.
+// openNewTerm is New terminal: one more shell, in front with the keyboard.
 func (m *Model) openNewTerm() tea.Cmd { return tea.Batch(m.showPanel(ptTerm), m.newTerm()) }
 
 // toggleTerminal is ⌃`: it opens the terminal and focuses it, and closes it

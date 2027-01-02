@@ -32,7 +32,7 @@ type palette struct {
 	keycapBg, keycapFg                                                           ink
 	textSelBg, matchBg, wordHiBg                                                 ink
 	matchFg                                                                      ink // a search match's text over matchBg; nil keeps the text's own
-	rangeHiBg, findMatchBg, findHitBg                                            ink // Go to Line's line; find's other and current matches
+	rangeHiBg, findMatchBg, findHitBg                                            ink // Go to line's line; find's other and current matches
 	lineHiBg                                                                     ink // the cursor's line in a file, VS Code's editor.lineHighlightBackground; nil for none
 	diffDelBg, diffDelWordBg, diffAddBg, diffAddWordBg, diffDelMark, diffAddMark ink
 	diffModMark                                                                  ink // a line changed, in the gutter and on the scrollbar: yellow, apart from the added green and the text

@@ -1,4 +1,4 @@
-# Keys
+# Keyboard shortcuts
 
 Each command is in the palette (`ctrl+shift+p`) under an id that `[keys]`
 rebinds ([settings.md](settings.md#keys)). `?` shows a summary.

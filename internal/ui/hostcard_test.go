@@ -82,7 +82,7 @@ func TestHostCard(t *testing.T) {
 				t.Fatalf("the card at %+v is not over the name at %d,%d", card, x, y)
 			}
 
-			bx, by := at(t, m, "Machine Details")
+			bx, by := at(t, m, "Machine details")
 			for ; y != by; y-- {
 				pointAt(m, x, y)
 			}
@@ -99,7 +99,7 @@ func TestHostCard(t *testing.T) {
 			elapse(m, 2*tipLinger) // on the card it waits for the click
 			pointAt(m, bx, by)
 
-			if m.pointerShape() != "pointer" || !strings.Contains(m.View().Content, "Machine Details") {
+			if m.pointerShape() != "pointer" || !strings.Contains(m.View().Content, "Machine details") {
 				t.Fatal("the card went from under the pointer")
 			}
 
@@ -140,7 +140,7 @@ func TestHostCardPlaces(t *testing.T) {
 			m.hostCard = nil
 			restOnBox(t, m)
 
-			if got := checkWidths(t, m); !strings.Contains(got, "Machine Details") {
+			if got := checkWidths(t, m); !strings.Contains(got, "Machine details") {
 				t.Fatalf("no card:\n%s", got)
 			}
 
@@ -158,10 +158,10 @@ func TestHostCardSays(t *testing.T) {
 		host         proto.Host
 		says, button string
 	}{
-		"offline": {proto.Host{State: "unreachable", Error: "ssh: connect to host box port 22: timed out"}, "port 22: timed out", "│ Machine Details │ Reconnect "},
-		"behind":  {proto.Host{State: "connected", Version: "v1.1.0", Behind: true, Brings: "v1.2.0"}, "v1.1.0", "│ Machine Details │ Update to v1.2.0… "},
-		"long":    {proto.Host{State: "connected", Version: "v1.1.0", Behind: true, Brings: "v1.2.0-rc.1+build.5"}, "v1.1.0", "│ Machine Details │ Update to v1.2.0-rc.… "},
-		"too old": {proto.Host{State: "unreachable", Error: "too old", Old: true}, "too old", "│ Machine Details │ Update… "},
+		"offline": {proto.Host{State: "unreachable", Error: "ssh: connect to host box port 22: timed out"}, "port 22: timed out", "│ Machine details │ Reconnect "},
+		"behind":  {proto.Host{State: "connected", Version: "v1.1.0", Behind: true, Brings: "v1.2.0"}, "v1.1.0", "│ Machine details │ Update to v1.2.0… "},
+		"long":    {proto.Host{State: "connected", Version: "v1.1.0", Behind: true, Brings: "v1.2.0-rc.1+build.5"}, "v1.1.0", "│ Machine details │ Update to v1.2.0-rc.… "},
+		"too old": {proto.Host{State: "unreachable", Error: "too old", Old: true}, "too old", "│ Machine details │ Update… "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _, _ := hostCardModel(t, "right", tc.host)
@@ -273,13 +273,13 @@ func TestHostCardGoes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, x, y := hostCardModel(t, "right", boxUp)
-			if !strings.Contains(m.View().Content, "Add Project…") {
+			if !strings.Contains(m.View().Content, "Add project…") {
 				t.Fatal("no card for the host")
 			}
 
 			do(m, x, y)
 
-			if strings.Contains(ansi.Strip(m.View().Content), "Add Project…") {
+			if strings.Contains(ansi.Strip(m.View().Content), "Add project…") {
 				t.Fatal("the card is still up")
 			}
 		})
