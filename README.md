@@ -66,6 +66,28 @@ pando main.go:42:5 # the project holding main.go, the file open at line 42
 `pando` again brings the TUI back where it was. `pando stop` stops the daemon
 and every session; the next `pando` starts them again.
 
+## How it connects
+
+```text
+  phone                this machine                   another machine
+
+┌───────┐          ┌───────┐    ┌───────┐                ┌───────┐
+│  app  │          │  TUI  │    │  CLI  │                │  TUI  │
+└───┬───┘          └───┬───┘    └───┬───┘                └───┬───┘
+    │                  ▼            ▼                        ▼
+    │              ┌────────────────────┐                ┌────────┐
+    └─ Tailscale ─>│       daemon       ├───── ssh ─────>│ daemon │
+                   └───┬────────────┬───┘                └───┬────┘
+                       ▼            ▼                        ▼
+                   ┌────────┐   ┌───────┐                ┌───────┐
+                   │ claude │   │ shell │                │ codex │
+                   └────────┘   └───────┘                └───────┘
+```
+
+What you type goes down to the agent. Its screen, and whether it waits for you,
+come back up to every client at once. The [phone](docs/user/android.md) talks to
+one machine, which passes on [those it follows](docs/user/machines.md) over ssh.
+
 ## Features
 
 Every picture below is pando itself, recorded by `make demo`.
