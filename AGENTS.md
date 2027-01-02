@@ -91,8 +91,8 @@ machine's load). No cgo, no libgit2: git is shelled out.
 - The Android app reads the wire JSON by field name, from daemons older and newer
   than itself: a field it uses (`grep -rn '"field"' android/src`) keeps its name.
 - The list of the Android app is Sessions of the TUI: a change to the tree or to a
-  state's mark, word or tint in `internal/ui` goes into `android` too (`Tree.kt`,
-  `Session.kt`, `Signs.kt`).
+  state's mark, word or tint in `internal/ui` goes into `android` too
+  (`SessionTree.kt`, `Session.kt`, `PandoColors.kt`).
 
 **Harnesses**
 

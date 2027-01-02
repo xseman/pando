@@ -6,11 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +20,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.contentcapture.ContentCaptureManager
 import androidx.core.content.edit
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
+import pando.components.Choice
+import pando.components.Menu
+import pando.components.MenuSheet
+import pando.components.Question
+import pando.components.QuestionDialog
+import pando.components.WhileShown
+import pando.data.Remote
+import pando.data.findMachines
+import pando.screens.sessions.Actions
+import pando.screens.sessions.SessionsScreen
+import pando.screens.terminal.TerminalScreen
+import pando.theme.PandoTheme
 
 class MainActivity : ComponentActivity() {
 	@OptIn(ExperimentalComposeUiApi::class)
@@ -37,9 +42,7 @@ class MainActivity : ComponentActivity() {
 		ContentCaptureManager.isEnabled = false // or the system gets to read what the sessions show, all of it at each change
 
 		setContent {
-			val colors = if (isSystemInDarkTheme()) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
-
-			MaterialTheme(colorScheme = colors) {
+			PandoTheme {
 				App(getPreferences(MODE_PRIVATE))
 			}
 		}
@@ -78,7 +81,7 @@ private fun App(settings: SharedPreferences) {
 		actions.menu = Menu("Machines that let this phone in", choices)
 
 		scope.launch {
-			machines(known(), remote).collect { name ->
+			findMachines(known(), remote).collect { name ->
 				choices.add(0, Choice(name, note = if (name == host) "connected" else "") { connect(name) }) // what is there stays in place
 				settings.edit { putStringSet("machines", known() + name) }
 			}
@@ -107,10 +110,10 @@ private fun App(settings: SharedPreferences) {
 		BackHandler { opened = null }
 
 		key(session.id) {
-			SessionScreen(session, remote, actions, onBack = { opened = null })
+			TerminalScreen(session, remote, actions, onBack = { opened = null })
 		}
 	} else {
-		SessionList(
+		SessionsScreen(
 			remote = remote,
 			actions = actions,
 			place = place,
@@ -127,12 +130,16 @@ private fun App(settings: SharedPreferences) {
 	Asked(actions)
 }
 
-/** Runs [block] while the app is in front: it asks for nothing in a pocket. */
+/** What [actions] ask, over all else. */
 @Composable
-fun WhileShown(key: Any?, block: suspend () -> Unit) {
-	val owner = LocalLifecycleOwner.current
+private fun Asked(actions: Actions) {
+	actions.menu?.let { menu ->
+		MenuSheet(menu, onDismiss = { actions.menu = null })
+	}
 
-	LaunchedEffect(key) {
-		owner.repeatOnLifecycle(Lifecycle.State.STARTED) { block() }
+	actions.question?.let { question ->
+		key(question) {
+			QuestionDialog(question, onDismiss = { actions.question = null })
+		}
 	}
 }
