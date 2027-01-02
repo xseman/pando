@@ -9,14 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import pando.data.Remote
 
-/** That the machine is out of reach, and why, while the phone tries again. */
+/** That machine [host] is out of reach, and [why], while the phone tries again. */
 @Composable
-fun ConnectionLost(remote: Remote) {
+fun ConnectionLost(host: String, why: String) {
 	ListItem(
-		headlineContent = { Text("No connection to ${remote.host}") },
-		supportingContent = { Text(remote.lost.orEmpty()) },
+		headlineContent = { Text("No connection to $host") },
+		supportingContent = { Text(why) },
 		trailingContent = { CircularProgressIndicator(Modifier.size(24.dp)) },
 		colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
 	)

@@ -1,6 +1,5 @@
 package pando.screens.terminal
 
-import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -8,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntSize
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -21,60 +19,42 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import pando.data.DOWN
-import pando.data.ENTER
-import pando.data.FOREVER
 import pando.data.Frame
 import pando.data.Input
-import pando.data.Line
-import pando.data.PATIENCE
-import pando.data.Picture
-import pando.data.Refused
-import pando.data.Remote
+import pando.data.MachineRepository
+import pando.data.Place
 import pando.data.SessionState
 import pando.data.UP
-import pando.data.WAKING
-import pando.data.after
 import pando.data.and
-import pando.data.fields
-import pando.data.json
-import pando.data.reading
 import java.io.IOException
-import java.net.SocketTimeoutException
 import kotlin.math.abs
 
 /** The lines a program scrolls for one notch of the wheel. */
 const val WHEEL = 3
 
-/** What the phone shows of session [id], and how much of its size it takes over. */
-class SessionView(private val id: String, private val remote: Remote) {
+/** What the phone shows of session [id], how much of its size it takes over, and what is on its way there. */
+class SessionView(private val id: String, private val repository: MachineRepository) {
+	private val source = repository.session(id)
+
+	/** What the session shows, null until it came. */
 	var frame by mutableStateOf<Frame?>(null)
 		private set
 
-	/** The images its programs drew, by their id. */
-	var pictures by mutableStateOf<Map<Int, Picture>>(emptyMap())
-		private set
-
-	/** The change of them the phone is up to. */
-	private var changes = 0L
-
-	/** Whether there may be more of them than what it draws should wait for. */
-	private var behind by mutableStateOf(true)
-
-	/** The pixels of a cell, by which a program sizes its images. */
-	var cell = IntSize.Zero
+	/** The images in it, by their id. */
+	val pictures get() = source.pictures
 
 	/** Whether the session has the size of the phone, which a PC that shows it too sees as a narrow one. */
 	var fits by mutableStateOf(false)
 
 	/** The columns and rows the phone has room for. */
-	var room by mutableStateOf(IntSize.Zero)
+	private var room by mutableStateOf(IntSize.Zero)
 
-	/** The lines scrolled back into the history, counted from [pushed] of them. */
-	var back by mutableIntStateOf(0)
-		private set
-	private var pushed = 0
+	/** Where in its history it is. */
+	private var place by mutableStateOf(Place())
+
+	/** Whether that is above its end. */
+	val scrolled get() = place.back > 0
 
 	/** The notches of the wheel the session has not heard of yet. */
 	private var owed = 0
@@ -89,20 +69,13 @@ class SessionView(private val id: String, private val remote: Remote) {
 	/** What there is to edit in the session, null while something typed is on its way there. */
 	val field get() = frame?.field?.takeIf { typed.isEmpty() }
 
-	/** When the last text of it got there. */
-	private var texted = 0L
-
-	/** What it shows comes on a line of its own, where waiting for it holds up nothing. */
-	private val watching = Line(remote.daemon)
-	private val typing = Line(remote.daemon)
-
-	private val session get() = remote.machine?.sessions?.find { it.id == id }
+	private val session get() = repository.machine?.sessions?.find { it.id == id }
 
 	/** Brings what the session draws until cancelled, and gives it back the size it had. */
 	suspend fun follow() = coroutineScope {
 		val sizing = Sizing()
-		val drawn = remote.drawn.filter { it == null || (it == id && (frame?.version ?: 0L) == 0L) }
-		val asked = snapshotFlow { listOf(back, fits, room, session?.state, session?.asleep, behind) }
+		val drawn = repository.drawn.filter { it == null || (it == id && (frame?.version ?: 0L) == 0L) }
+		val asked = snapshotFlow { listOf(place, fits, room, session?.state, session?.asleep, source.behind) }
 
 		val seen = flow {
 			while (true) {
@@ -118,9 +91,9 @@ class SessionView(private val id: String, private val remote: Remote) {
 		}
 
 		launch {
-			snapshotFlow { behind && frame != null && remote.lost == null }.collectLatest { missing ->
+			snapshotFlow { source.behind && frame != null && repository.lost == null }.collectLatest { missing ->
 				if (missing) {
-					load()
+					source.loadPictures()
 				}
 			}
 		}
@@ -132,17 +105,15 @@ class SessionView(private val id: String, private val remote: Remote) {
 						var shown = bring(sizing)
 
 						while (shown.version != 0L) {
-							shown = bring(sizing, fetch(after = shown.version))
+							shown = bring(sizing, source.frame(place, after = shown.version))
 						}
-					} catch (_: SocketTimeoutException) {
-						behind = true // or it took too long for them
 					} catch (_: IOException) {
-						// Remote says why.
+						// MachineRepository says why.
 					}
 
 					delay(1_000) // ponytail: this late comes what draws on a host with a pando before v0.22, which has no versions
-					snapshotFlow { remote.lost }.first { it == null }
-				} while (remote.daemon.keeps && session?.asleep == false && session?.state != SessionState.EXITED)
+					snapshotFlow { repository.lost }.first { it == null }
+				} while (source.waits && session?.asleep == false && session?.state != SessionState.EXITED)
 			}
 		} finally {
 			hangUp() // or what it draws next counts as seen
@@ -150,57 +121,20 @@ class SessionView(private val id: String, private val remote: Remote) {
 			if (sizing.given.isNotEmpty()) {
 				val size = sized(sizing.own, frame)
 
-				// ponytail: once, as the PC that shows it next gives it its own size anyway
-				remote.ask { daemon ->
-					try {
-						daemon.call("session.screen", json("id" to id, "cols" to size.width, "rows" to size.height))
-					} catch (_: Refused) {
-						// It was killed.
-					}
-				}
+				repository.ask { source.resize(size) } // ponytail: once, as the PC that shows it next gives it its own size anyway
 			}
 		}
 	}
 
 	/** Closes the lines, that of what was typed once all of it got there. */
 	private fun hangUp() {
-		watching.close()
-		remote.ask { typing.close() }
-	}
-
-	/**
-	 * Brings the images there are by now, however long that takes: over a connection of its own, past which the text goes on.
-	 *
-	 * ponytail: all in one answer, up to 64 MB of them (kittyKeep in internal/daemon), which a phone with little memory may not stand.
-	 */
-	private suspend fun load() {
-		while (behind) {
-			try {
-				val answer = remote.daemon.call("session.screen", json("id" to id).askImages(), patience = FOREVER)
-
-				withContext(Dispatchers.Default) {
-					reading { take(answer.getJSONObject("result")) }
-				}
-
-				behind = false
-			} catch (_: IOException) {
-				delay(1_000) // Remote says why
-			}
-		}
-	}
-
-	/** Has the answer bring what became of the images since [changes], for [take]. */
-	private fun JSONObject.askImages(): JSONObject =
-		put("graphics", true).put("cell_width", cell.width).put("cell_height", cell.height).put("graphics_from", changes)
-
-	private fun take(result: JSONObject) {
-		pictures = pictures.after(result.optString("graphics"))
-		changes = result.optLong("graphics_next")
+		source.stopWatching()
+		repository.ask { source.stopTyping() }
 	}
 
 	/** Shows the session as it is now, or as it came in [seen], in the size it is to have. */
 	private suspend fun bring(sizing: Sizing, seen: Frame? = null): Frame = withContext(NonCancellable) {
-		var next = seen ?: fetch()
+		var next = seen ?: source.frame(place)
 		fits = sizing.keeps(next.size, System.currentTimeMillis()) && fits
 
 		if (fits && session?.asleep != true) { // until it wakes it has the few rows of its notice, none of its own
@@ -208,15 +142,15 @@ class SessionView(private val id: String, private val remote: Remote) {
 
 			if (next.size != size) {
 				sizing.given += size
-				next = fetch(size)
+				next = source.frame(place, size)
 			}
 		} else if (next.size != sizing.own) {
-			next = fetch(sized(sizing.own, next))
+			next = source.frame(place, sized(sizing.own, next))
 			sizing.given.clear()
 		}
 
 		if (next.history == 0) {
-			back = 0
+			live()
 		}
 
 		frame = next
@@ -232,37 +166,10 @@ class SessionView(private val id: String, private val remote: Remote) {
 		return IntSize(size.width, maxOf(size.height, frame.size.height)) // ponytail: until cvt 1.1.0, which moves them to the history
 	}
 
-	/** Asks for the screen in [size], its own for none, and only once it is another than [after]. */
-	private suspend fun fetch(size: IntSize = IntSize.Zero, after: Long = 0): Frame {
-		val scroll = back
-		val from = pushed
-
-		val params = json(
-			"id" to id,
-			"cols" to size.width,
-			"rows" to size.height,
-			"scroll" to scroll,
-			"pushed" to from,
-			"after" to after,
-		)
-
-		if (!behind) {
-			params.askImages() // ponytail: one drawn from now on comes with the text, which waits for it
-		}
-
-		val answer = watching.call("session.screen", params, patience = if (after == 0L) PATIENCE else FOREVER)
-
-		return withContext(Dispatchers.Default) {
-			reading {
-				val result = answer.getJSONObject("result")
-
-				if (params.has("graphics")) {
-					take(result)
-				}
-
-				Frame(result, scroll, from)
-			}
-		}
+	/** Takes in how many columns and rows the phone has [room] for, and the pixels of a [cell] of them. */
+	fun measured(room: IntSize, cell: IntSize) {
+		this.room = room
+		source.cell = cell
 	}
 
 	/** Types [input] after all that was before it, waking the session when it sleeps. */
@@ -281,10 +188,10 @@ class SessionView(private val id: String, private val remote: Remote) {
 			return // those before it take it along
 		}
 
-		remote.ask {
+		repository.ask {
 			try {
 				while (typed.isNotEmpty()) {
-					give(typed.first())
+					source.type(typed.first(), asleep = session?.asleep == true)
 					typed.removeAt(0)
 				}
 			} finally {
@@ -296,29 +203,16 @@ class SessionView(private val id: String, private val remote: Remote) {
 		}
 	}
 
-	private suspend fun give(input: Input) {
-		if (input == Input.Key(ENTER)) {
-			delay(texted + 150 - SystemClock.uptimeMillis()) // codex takes one within 120 ms of text for a newline of it
-		}
-
-		val waking = session?.asleep == true
-
-		typing.call("session.input", input.fields().put("id", id).put("wake", true), patience = if (waking) WAKING else PATIENCE)
-
-		if (input is Input.Text) {
-			texted = SystemClock.uptimeMillis()
-		}
-	}
-
 	/** Scrolls [steps] up, down for less than 0, by what scrolls the session: its history here, or its program (term.wheel in internal/ui). */
 	fun scroll(steps: Int) {
 		val shown = frame ?: return
 
 		if (!shown.scrollsItself) {
-			val now = if (back == 0) 0 else back + shown.pushed - pushed
+			val now = if (scrolled) place.back + shown.pushed - place.pushed else 0
 
-			back = (now + steps).coerceIn(0, shown.history)
-			pushed = shown.pushed
+			val back = (now + steps).coerceIn(0, shown.history)
+
+			place = if (back == 0) Place() else Place(back, shown.pushed)
 
 			return
 		}
@@ -329,7 +223,7 @@ class SessionView(private val id: String, private val remote: Remote) {
 			return // the request before it, still waiting, takes these too
 		}
 
-		remote.ask {
+		repository.ask {
 			val notches = owed
 			owed = 0
 
@@ -339,19 +233,17 @@ class SessionView(private val id: String, private val remote: Remote) {
 				coroutineScope {
 					// all at once: they are the same, and each would wait for the one before it
 					repeat(abs(notches)) {
-						launch { typing.call("session.input", wheel.fields().put("id", id)) }
+						launch { source.scroll(wheel) }
 					}
 				}
 			} else {
-				val arrows = Input.Key(if (notches > 0) UP else DOWN, times = abs(notches) * WHEEL)
-
-				typing.call("session.input", arrows.fields().put("id", id))
+				source.scroll(Input.Key(if (notches > 0) UP else DOWN, times = abs(notches) * WHEEL))
 			}
 		}
 	}
 
 	/** Back from the history to where typing goes. */
 	fun live() {
-		back = 0
+		place = Place()
 	}
 }

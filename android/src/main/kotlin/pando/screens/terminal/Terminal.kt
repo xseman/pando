@@ -120,8 +120,10 @@ fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: 
 		val whole = with(density) { window.height - insets.getTop(this) - insets.getBottom(this) - (BAR_HEIGHT + KEYS_HEIGHT).roundToPx() }
 
 		SideEffect {
-			view.room = IntSize(width * 100 / hundred, whole / rowOf(TERMINAL_TEXT))
-			view.cell = IntSize(hundred / 100, rowOf(TERMINAL_TEXT)) // in text of this size: a PC that shows the session too has its images by it
+			val room = IntSize(width * 100 / hundred, whole / rowOf(TERMINAL_TEXT))
+			val cell = IntSize(hundred / 100, rowOf(TERMINAL_TEXT)) // in text of this size: a PC that shows the session too has its images by it
+
+			view.measured(room, cell)
 		}
 
 		AndroidView({ keyboard }, Modifier.size(1.dp))
@@ -189,7 +191,7 @@ fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: 
 			ImageViewer(view.pictures[id] ?: picture, onClose = { opened = null })
 		}
 
-		if (view.back > 0) {
+		if (view.scrolled) {
 			SmallFloatingActionButton(
 				onClick = view::live,
 				modifier = Modifier

@@ -7,10 +7,10 @@ import org.json.JSONObject
 import java.io.IOException
 
 /**
- * The machines that let this phone in, each as soon as its pando answers: of those [known], and of those [remote] knows, since the
- * Tailscale of a phone tells other apps of none.
+ * The machines that let this phone in, each as soon as its pando answers: of those [known], and of those the machine of [repository]
+ * knows, since the Tailscale of a phone tells other apps of none.
  */
-fun findMachines(known: Set<String>, remote: Remote): Flow<String> = channelFlow {
+fun findMachines(known: Set<String>, repository: MachineRepository): Flow<String> = channelFlow {
 	val asked = mutableSetOf<String>()
 
 	fun ask(names: Collection<String>) {
@@ -28,18 +28,7 @@ fun findMachines(known: Set<String>, remote: Remote): Flow<String> = channelFlow
 	ask(known)
 
 	try {
-		ask(neighborsOf(remote))
+		ask(repository.neighbors())
 	} catch (_: IOException) { // it is out of reach, and those known are all there are
 	}
-}
-
-/** The other machines [remote] knows: its hosts, and those its Tailscale has (host.find). */
-private suspend fun neighborsOf(remote: Remote): List<String> {
-	val answer = remote.daemon.call("host.find", json("names" to true))
-
-	val found = reading {
-		answer.optJSONArray("result").objects().filter { "Tailscale" in it.getString("from") && !it.optBoolean("offline") }
-	}
-
-	return remote.machine?.setup?.hosts.orEmpty().map { it.name.substringAfter('@') } + found.map { it.getString("name") }
 }

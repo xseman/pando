@@ -16,6 +16,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -31,7 +32,7 @@ import kotlinx.coroutines.delay
 import pando.components.ConnectionLost
 import pando.components.Menu
 import pando.data.Machine
-import pando.data.Remote
+import pando.data.MachineRepository
 import pando.data.SessionState
 import pando.theme.pandoColors
 
@@ -39,15 +40,17 @@ import pando.theme.pandoColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionsScreen(
-	remote: Remote,
+	repository: MachineRepository,
 	actions: Actions,
 	place: LazyListState,
+	snackbar: SnackbarHostState,
 	toggled: Set<String>,
 	onToggle: (String) -> Unit,
 	onOpen: (String) -> Unit,
 	onMachine: () -> Unit,
 ) {
-	val machine = remote.machine
+	val machine = repository.machine
+	val lost = repository.lost
 	val rows = remember(machine, toggled) { machine?.let { treeOf(it, toggled) }.orEmpty() }
 
 	SideEffect {
@@ -70,20 +73,20 @@ fun SessionsScreen(
 					title = { Text("Sessions") },
 					actions = {
 						TextButton(onClick = onMachine) {
-							Text(remote.host.ifEmpty { "Machine" })
+							Text(repository.host.ifEmpty { "Machine" })
 						}
 					},
 				)
 
-				if (remote.lost != null) {
-					ConnectionLost(remote)
-				} else if (machine == null && remote.host.isNotEmpty()) {
+				if (lost != null) {
+					ConnectionLost(repository.host, lost)
+				} else if (machine == null && repository.host.isNotEmpty()) {
 					LinearProgressIndicator(Modifier.fillMaxWidth())
 				}
 			}
 		},
 		floatingActionButton = { machine?.let { WaitingButton(it, onOpen) } },
-		snackbarHost = { SnackbarHost(remote.messages) },
+		snackbarHost = { SnackbarHost(snackbar) },
 	) { room ->
 		val setup = machine?.setup ?: return@Scaffold
 

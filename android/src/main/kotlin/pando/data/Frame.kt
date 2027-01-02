@@ -3,8 +3,11 @@ package pando.data
 import androidx.compose.ui.unit.IntSize
 import org.json.JSONObject
 
-/** A session's screen as session.screen has it, without the empty rows under it: [back] lines up in its history, which then had [from]. */
-class Frame(json: JSONObject, back: Int, from: Int) {
+/** Where a session is scrolled to: so many lines [back] in its history, which then had [pushed] of them. */
+data class Place(val back: Int = 0, val pushed: Int = 0)
+
+/** What a session shows at a moment, as session.screen has it, at [place] of its history and without the empty rows under it. */
+class Frame(json: JSONObject, place: Place) {
 	val size: IntSize
 	val lines: List<String>
 
@@ -27,7 +30,7 @@ class Frame(json: JSONObject, back: Int, from: Int) {
 	val pushed = json.optInt("pushed")
 
 	/** The number of its first row among all there ever were: a row keeps its own while the text moves up. */
-	val top = if (back == 0) pushed else from - back
+	val top = if (place.back == 0) pushed else place.pushed - place.back
 
 	/** Changes as it draws, 0 when the daemon does not wait for that: the program ended, or the daemon is an old one. */
 	val version = json.optLong("version")
@@ -40,6 +43,6 @@ class Frame(json: JSONObject, back: Int, from: Int) {
 		size = IntSize(json.optInt("cols"), drawn.size)
 		lines = shown.map(::withoutStrips)
 		strips = shown.map(::stripsOf)
-		field = if (back == 0) field(lines.getOrElse(json.optInt("cursor_y")) { "" }, cursorX) else null
+		field = if (place.back == 0) field(lines.getOrElse(json.optInt("cursor_y")) { "" }, cursorX) else null
 	}
 }

@@ -3,66 +3,47 @@ package pando.screens.sessions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONArray
-import org.json.JSONObject
 import pando.components.Choice
 import pando.components.Menu
 import pando.components.Question
-import pando.data.Daemon
+import pando.data.MachineRepository
 import pando.data.Profile
-import pando.data.Refused
-import pando.data.Remote
+import pando.data.Run
 import pando.data.Session
 import pando.data.SessionState
-import pando.data.WAKING
 import pando.data.Workspace
 import pando.data.hostOf
-import pando.data.json
-import pando.data.objects
-import pando.data.reading
-import pando.data.strings
-
-/** What takes as long as the files it copies or deletes, in milliseconds. */
-private const val LONG = 10 * 60_000L
-
-private fun MutableList<Choice>.choice(label: String, run: () -> Unit) {
-	add(Choice(label, run = run))
-}
 
 /** What can be done with a row of the list, as the menus of the TUI have it (items in internal/ui/agents.go), and what is asked first. */
-class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) {
+class Actions(private val repository: MachineRepository, private val onOpen: (String) -> Unit) {
 	var menu by mutableStateOf<Menu?>(null)
 	var question by mutableStateOf<Question?>(null)
 
 	/** It has told by the time one of its rows is touched. */
-	private val machine get() = remote.machine!!
+	private val machine get() = repository.machine!!
 	private val setup get() = machine.setup
 
 	fun of(session: Session): List<Choice> = buildList {
-		fun tell(method: String, vararg more: Pair<String, Any>) {
-			remote.ask { it.call(method, json("id" to session.id, *more), patience = WAKING) }
-		}
-
 		choice("New session…") { start(session.workspace) }
 
 		choice("Rename…") {
 			question = Question("Rename ${session.name}", "Empty names it by what runs.", field = session.given, yes = "Rename") {
-				tell("session.rename", "name" to it)
+				repository.ask { rename(session, it) }
 			}
 		}
 
-		choice(if (session.flagged) "Remove flag" else "Flag") { tell("session.flag", "flagged" to !session.flagged) }
+		choice(if (session.flagged) "Remove flag" else "Flag") { repository.ask { flag(session, !session.flagged) } }
 
 		if (session.asleep) {
-			choice("Wake") { tell("session.wake") }
+			choice("Wake") { repository.ask { wake(session) } }
 		} else if (session.state != SessionState.EXITED) {
 			choice("Sleep") {
 				if (session.state == SessionState.RUNNING && session.works) {
 					question = Question("Put ${session.name} to sleep?", "It is working: the turn stops, the conversation is kept.", yes = "Sleep") {
-						tell("session.sleep")
+						repository.ask { sleep(session) }
 					}
 				} else {
-					tell("session.sleep")
+					repository.ask { sleep(session) }
 				}
 			}
 		}
@@ -87,7 +68,7 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 
 		choice("Kill…") {
 			question = Question("Kill ${session.name}?", "Its program ends. Its files stay.", yes = "Kill") {
-				tell("session.kill", "exact" to true)
+				repository.ask { kill(session) }
 			}
 		}
 	}
@@ -97,15 +78,12 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 		choice("Resume…") { resume(worktree) }
 
 		choice("Delete worktree…") {
-			remote.ask { daemon ->
-				val ids = sessionsIn(listOf(worktree.path), daemon)
+			repository.ask {
+				val ids = sessionsIn(listOf(worktree.path))
 				val text = "Its checkout is removed, the branch stays.${killed(ids)}"
 
 				question = Question("Delete worktree ${worktree.name}?", text, yes = "Delete") {
-					remote.ask("Deleting ${worktree.name}…") {
-						kill(ids, it)
-						it.call("workspace.remove", json("path" to worktree.path), patience = LONG)
-					}
+					repository.ask("Deleting ${worktree.name}…") { deleteWorktree(worktree, ids) }
 				}
 			}
 		}
@@ -114,7 +92,7 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 	/** The menu of [project], which goes up and down among those [onTop] of this machine. */
 	fun of(project: TreeItem.Project, onTop: List<String>): Menu {
 		val shared = project.part || project.paths.size > 1
-		val name = if (shared) "${project.name} on ${hostOf(project.path).ifEmpty { remote.host }}" else project.name
+		val name = if (shared) "${project.name} on ${hostOf(project.path).ifEmpty { repository.host }}" else project.name
 		val checkouts = machine.workspaces.filter { it.project == project.path }
 		val at = onTop.indexOf(project.path)
 
@@ -124,27 +102,24 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 			choice("New worktree…") { branch(project.path) }
 
 			if (!project.part) {
-				choice(if (project.pinned) "Unpin" else "Pin") { pin(project) }
+				choice(if (project.pinned) "Unpin" else "Pin") { repository.ask { pinProject(project.paths, !project.pinned) } }
 			}
 
 			if (at > 0) {
-				choice("Move up") { move(project.path, onTop[at - 1]) }
+				choice("Move up") { repository.ask { moveProject(project.path, setup.projects.indexOf(onTop[at - 1])) } }
 			}
 
 			if (at in 0..<onTop.lastIndex) {
-				choice("Move down") { move(project.path, onTop[at + 1]) }
+				choice("Move down") { repository.ask { moveProject(project.path, setup.projects.indexOf(onTop[at + 1])) } }
 			}
 
 			choice("Close project…") {
-				remote.ask { daemon ->
-					val ids = sessionsIn(checkouts.map { it.path }, daemon)
+				repository.ask {
+					val ids = sessionsIn(checkouts.map { it.path })
 					val text = "It leaves the list, nothing on disk changes.${killed(ids)}"
 
 					question = Question("Close project $name?", text, yes = "Close") {
-						remote.ask("Closing $name…") {
-							kill(ids, it)
-							it.call("project.remove", json("path" to project.path), patience = LONG)
-						}
+						repository.ask("Closing $name…") { closeProject(project.path, ids) }
 					}
 				}
 			}
@@ -169,7 +144,7 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 	/** Asks what a new session in [workspace] runs: an agent in one of its profiles, or a terminal. */
 	fun start(workspace: Workspace) {
 		val agents = agentsFor(workspace, setup.agents, commands = emptyMap())
-		val terminal = Choice("terminal") { start(workspace, json("agent" to "shell")) }
+		val terminal = Choice("terminal") { start(workspace, Run("shell")) }
 
 		menu = Menu("New session in ${placeOf(workspace)}", agents + terminal)
 	}
@@ -190,65 +165,23 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 
 		return agents.sortedByDescending { last[it] ?: 0 }.flatMap { agent ->
 			val profiles = setup.profiles(agent, hostOf(workspace.path))
-			val cmd = commands[agent]?.let(::JSONArray)
 
 			if (profiles.size < 2 || hostOf(workspace.path).isNotEmpty()) { // the daemon of a host picks the profile there
-				return@flatMap listOf(Choice(agent) { start(workspace, json("agent" to agent, "cmd" to cmd)) })
+				return@flatMap listOf(Choice(agent) { start(workspace, Run(agent, command = commands[agent])) })
 			}
 
-			profiles.map {
-				Choice(agent, note = it.name) { start(workspace, json("agent" to agent, "cmd" to cmd, "env" to JSONArray(it.env))) }
-			}
+			profiles.map { Choice(agent, note = it.name) { start(workspace, Run(agent, it, commands[agent])) } }
 		}
 	}
 
-	/** Starts a session in [workspace] with the [spec] of session.new, in which what is null is as usual, and shows it. */
-	private fun start(workspace: Workspace, spec: JSONObject) {
-		val colored = machine.sessions.find { it.bg.isNotEmpty() } // the terminal the agents are set up for
-
-		spec.put("workspace", workspace.path).put("fg", colored?.fg).put("bg", colored?.bg)
-
-		remote.ask {
-			val answer = it.call("session.new", spec, patience = WAKING)
-
-			onOpen(reading { answer.getJSONObject("result").getString("id") })
-		}
+	/** Starts a session in [workspace] and shows it. */
+	private fun start(workspace: Workspace, run: Run) {
+		repository.ask { onOpen(newSession(workspace, run)) }
 	}
 
 	private fun branch(project: String) {
 		question = Question("New worktree", "Its branch. Empty picks a name.", field = "", yes = "Create") { name ->
-			remote.ask {
-				val answer = it.call("workspace.new", json("project" to project, "branch" to name), patience = WAKING)
-
-				start(reading { Workspace(answer.getJSONObject("result")) })
-			}
-		}
-	}
-
-	/** Pins [project] to the top of the list, or lets it go: among the pins as they are there now, since they are saved as a whole. */
-	private fun pin(project: TreeItem.Project) {
-		remote.ask {
-			val answer = it.call("state.get", JSONObject())
-			val pins = reading { answer.getJSONObject("result").optJSONArray("spaces_pinned").strings() } - project.paths.toSet()
-
-			it.call("state.set", json("spaces_pinned" to JSONArray(if (project.pinned) pins else pins + project.path)))
-		}
-	}
-
-	/** Puts [project] where [other] is now. */
-	private fun move(project: String, other: String) {
-		remote.ask { it.call("project.move", json("path" to project, "to" to setup.projects.indexOf(other))) }
-	}
-
-	/** The sessions in [checkouts], those of the Terminal panel too, but for the ones that end with another of them. */
-	private suspend fun sessionsIn(checkouts: List<String>, daemon: Daemon): List<String> {
-		val answer = daemon.call("session.list", JSONObject())
-
-		return reading {
-			val there = answer.optJSONArray("result").objects().filter { it.getString("workspace") in checkouts }
-			val ids = there.map { it.getString("id") }
-
-			there.filter { it.optString("parent") !in ids }.map { it.getString("id") }
+			repository.ask { start(newWorktree(project, name)) }
 		}
 	}
 
@@ -258,33 +191,17 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 		else -> " Its ${ids.size} sessions are killed."
 	}
 
-	/** Kills the sessions [ids], which keep a worktree and a project from going. */
-	private suspend fun kill(ids: List<String>, daemon: Daemon) {
-		for (id in ids) {
-			try {
-				daemon.call("session.kill", json("id" to id, "exact" to true))
-			} catch (e: Refused) {
-				if (!e.message.orEmpty().startsWith("unknown session")) { // one that ended meanwhile is what was asked for
-					throw e
-				}
-			}
-		}
-	}
-
-	/** Has [session] go on in another [profile]. */
 	private fun move(session: Session, profile: Profile) {
-		remote.ask("Moving ${session.name} to ${profile.name}…") {
-			it.call("session.profile", json("id" to session.id, "env" to JSONArray(profile.env)), patience = WAKING)
-		}
+		repository.ask("Moving ${session.name} to ${profile.name}…") { setProfile(session, profile) }
 	}
 
-	/** The machines [session] can go to, by name and as session.host names them: the connected hosts, or back to the daemon's own. */
+	/** The machines [session] can go to, by name and as the daemon names them: the connected hosts, or back to its own. */
 	private fun machinesFor(session: Session): List<Pair<String, String>> {
 		val connected = setup.hosts.filter { it.connected }.map { it.name }
 
 		return when (session.host) {
 			"" -> connected.map { it to it }
-			in connected -> listOf(remote.host to "local")
+			in connected -> listOf(repository.host to "local")
 			else -> emptyList()
 		}
 	}
@@ -293,15 +210,11 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 	private fun carry(session: Session, machine: Pair<String, String>, copy: Boolean) {
 		val (name, host) = machine
 		val (verb, doing) = if (copy) "Copy" to "Copying" else "Move" to "Moving"
-		val params = json("id" to session.id, "host" to host, "copy" to copy)
 
-		fun go() = remote.ask("$doing ${session.name} to $name…") { it.call("session.host", params, patience = LONG) }
+		fun go() = repository.ask("$doing ${session.name} to $name…") { moveSession(session, host, copy) }
 
-		remote.ask("Checking $name…") {
-			val answer = it.call("session.host", JSONObject(params.toString()).put("check", true), patience = WAKING)
-			val met = answer.optJSONObject("result")
-			val blocks = met?.optJSONArray("blocks").strings()
-			val warns = met?.optJSONArray("warns").strings()
+		repository.ask("Checking $name…") {
+			val (blocks, warns) = checkMove(session, host, copy)
 
 			when {
 				blocks.isNotEmpty() -> question = Question("${session.name} cannot go to $name", blocks.joinToString("\n\n"), yes = "OK") {}
@@ -310,4 +223,8 @@ class Actions(private val remote: Remote, private val onOpen: (String) -> Unit) 
 			}
 		}
 	}
+}
+
+private fun MutableList<Choice>.choice(label: String, run: () -> Unit) {
+	add(Choice(label, run = run))
 }

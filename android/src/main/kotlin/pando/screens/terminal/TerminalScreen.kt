@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -25,7 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import pando.components.ConnectionLost
 import pando.components.WhileShown
-import pando.data.Remote
+import pando.data.MachineRepository
 import pando.data.Session
 import pando.data.SessionState
 import pando.screens.sessions.Actions
@@ -33,9 +34,9 @@ import pando.screens.sessions.Actions
 /** A session: its terminal as the daemon draws it, into which the phone's keyboard types, and the keys that lacks. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TerminalScreen(session: Session, remote: Remote, actions: Actions, onBack: () -> Unit) {
+fun TerminalScreen(session: Session, repository: MachineRepository, actions: Actions, snackbar: SnackbarHostState, onBack: () -> Unit) {
 	val context = LocalContext.current
-	val view = remember { SessionView(session.id, remote) }
+	val view = remember { SessionView(session.id, repository) }
 	val keyboard = remember { Keyboard(context, session.shell) { view.type(it) } }
 
 	WhileShown(view) {
@@ -66,7 +67,7 @@ fun TerminalScreen(session: Session, remote: Remote, actions: Actions, onBack: (
 				TerminalTopBar(session, view, keyboard, actions, onBack)
 			}
 		},
-		snackbarHost = { SnackbarHost(remote.messages, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))) },
+		snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))) },
 	) { room ->
 		Column(
 			Modifier
@@ -74,9 +75,7 @@ fun TerminalScreen(session: Session, remote: Remote, actions: Actions, onBack: (
 				.consumeWindowInsets(room)
 				.imePadding(),
 		) {
-			if (remote.lost != null) {
-				ConnectionLost(remote)
-			}
+			repository.lost?.let { ConnectionLost(repository.host, it) }
 
 			Terminal(session, view, keyboard, Modifier.weight(1f))
 
