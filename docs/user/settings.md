@@ -72,7 +72,7 @@ Instances: [Command line](cli.md#instances).
 | `changes`           | `true`   | module: the Changes tab, the Git commands, the bottom row's branch                                       |
 | `usage`             | `true`   | module: the Usage tab; ask each agent's service for its plan limits                                     |
 | `machines`          | `true`   | module: the Machines tab; hosts and their sessions stay                                                 |
-| `profile_switch`    | `notify` | the active profile near a limit: `notify` (offer another), `auto`, `off`                                 |
+| `profile_switch`    | `notify` | the active profile near a limit: `notify` (offer another), `off`                                         |
 | `profile_switch_at` | `95`     | percent of its fullest shared limit that is near, 50 to 100                                              |
 | `hosts`             | `[]`     | ssh destinations whose pando this one follows; `pando host add box` adds one                             |
 | `microphone`        | `[]`     | those of `hosts` that use this machine's microphone: [Dictate on a host](machines.md#dictate-on-a-host)  |

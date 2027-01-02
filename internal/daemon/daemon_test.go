@@ -404,8 +404,21 @@ func TestDaemon(t *testing.T) {
 		})
 	}
 
-	if err := proto.Call("workspace.remove", map[string]string{"path": ws.Path}, nil); err == nil {
-		t.Fatal("removing a workspace with live sessions must fail")
+	remove := func() error { return proto.Call("workspace.remove", map[string]string{"path": ws.Path}, nil) }
+	if err := remove(); err == nil || !strings.HasPrefix(err.Error(), proto.ErrHasSessions) {
+		t.Fatalf("removing a workspace with live sessions: %v", err)
+	}
+
+	// What git would not remove is refused for that, before its sessions are killed for it.
+	unsaved := filepath.Join(ws.Path, "unsaved")
+	mustWrite(t, unsaved, "x")
+
+	if err := remove(); err == nil || strings.HasPrefix(err.Error(), proto.ErrHasSessions) {
+		t.Fatalf("removing a workspace with an untracked file: %v", err)
+	}
+
+	if err := os.Remove(unsaved); err != nil {
+		t.Fatal(err)
 	}
 
 	// Screen events arrive for output.
@@ -2107,6 +2120,59 @@ func TestRemoveLockedWorkspace(t *testing.T) {
 	}
 }
 
+// TestRemoveRefusedBeforeSessions: what keeps a worktree however its sessions
+// end is said before they are asked for, as a client kills them next. Claude's
+// own lock is not among it: the claude may be one of them.
+func TestRemoveRefusedBeforeSessions(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	repo := t.TempDir()
+	id := []string{"-c", "user.email=t@t", "-c", "user.name=t", "-c", "protocol.file.allow=always"}
+
+	mustGit(t, repo, "init", "-q", "-b", "main")
+	mustGit(t, repo, append(id, "commit", "-q", "--allow-empty", "-m", "i")...)
+
+	var root string
+	call(t, "project.add", map[string]string{"path": repo}, &root)
+
+	for _, c := range []struct {
+		branch, want string
+		spoil        func(path string)
+	}{
+		{"clean", proto.ErrHasSessions, func(string) {}},
+		{"gone", proto.ErrHasSessions, func(path string) {
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"claude", proto.ErrHasSessions, func(path string) {
+			mustGit(t, root, "worktree", "lock", "--reason", "claude session s (pid 1 start 1)", path)
+		}},
+		{"untracked", "it has uncommitted files", func(path string) { mustWrite(t, filepath.Join(path, "new"), "x") }},
+		{"locked", "it is locked (on a usb stick)", func(path string) {
+			mustGit(t, root, "worktree", "lock", "--reason", "on a usb stick", path)
+		}},
+		{"submodule", "it has submodules", func(path string) {
+			mustGit(t, path, append(id, "submodule", "add", "-q", root, "sub")...)
+			mustGit(t, path, append(id, "commit", "-q", "-m", "sub")...)
+		}},
+		{"unreadable", "fatal: ", func(path string) {
+			mustWrite(t, filepath.Join(root, ".git", "worktrees", filepath.Base(path), "index"), "x")
+		}},
+	} {
+		var ws proto.Workspace
+		call(t, "workspace.new", map[string]string{"project": root, "branch": c.branch}, &ws)
+		call(t, "session.new", map[string]any{"workspace": ws.Path, "cmd": []string{"sleep", "60"}}, nil)
+		c.spoil(ws.Path)
+
+		err := proto.Call("workspace.remove", map[string]string{"path": ws.Path}, nil)
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.branch, err, c.want)
+		}
+	}
+}
+
 func TestMoveWorkspace(t *testing.T) {
 	boot := start(t)
 	d := boot()
@@ -2226,7 +2292,9 @@ func TestResumeKeepsConfigDir(t *testing.T) {
 	screen := func(id string) string { return screenOf(t, id, 100) }
 
 	var s proto.Session
-	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}}, &s)
+	// As wide as screen asks for: on a resize the shell draws the typed line anew,
+	// and what the agent says goes on behind it and wraps.
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}, "cols": 100, "rows": 8}, &s)
 	call(t, "session.input", proto.InputParams{ID: s.ID, Text: "CLAUDE_CONFIG_DIR='" + custom + "' ./myagent\r"}, nil)
 	waitFor(t, "the agent to start", func() bool { return strings.Contains(screen(s.ID), "AGENT IN "+custom) })
 

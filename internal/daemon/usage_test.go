@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,13 +21,17 @@ import (
 	"github.com/xseman/pando/internal/proto"
 )
 
-// claudeAnswer is what Anthropic's usage endpoint answered a Team seat, cut
-// to what is read and the buckets left null beside it.
-const claudeAnswer = `{"five_hour":{"utilization":40.0,"resets_at":"2026-11-10T22:19:59.585986+00:00","limit_dollars":null},
-"seven_day":{"utilization":28.0,"resets_at":"2026-11-11T12:59:59.586012+00:00"},"seven_day_opus":null,"extra_usage":{"is_enabled":false},
-"limits":[{"kind":"session","group":"session","percent":40,"resets_at":"2026-11-10T22:19:59.585986+00:00","scope":null},
-{"kind":"weekly_all","group":"weekly","percent":28,"resets_at":"2026-11-11T12:59:59.586012+00:00","scope":null},
-{"kind":"weekly_scoped","group":"weekly","percent":18,"resets_at":"2026-11-11T12:59:59.586232+00:00","scope":{"model":{"id":null,"display_name":"Fable"},"surface":null}}]}`
+// claudeAnswer is what claude 2.1.358 printed for /usage, cut after the limits.
+const claudeAnswer = `You are currently using your subscription to power your Claude Code usage
+
+Current session: 8% used · 2h 10m of 5h · resets 3:30am (Europe/Bratislava)
+Current week (all models): 64% used · day 7 of 7 · resets Jan 2, 3pm (Europe/Bratislava)
+Current week (Fable): 3% used · resets Jan 2, 3pm (Europe/Bratislava)
+
+What's contributing to your usage?
+Last 24h · 2014 requests · 8 sessions
+  94%  Check which models your subagents use
+`
 
 // codexAnswer is account/rateLimits/read's result for a free plan.
 const codexAnswer = `{"rateLimits":{"limitId":"codex","primary":{"usedPercent":0,"windowDurationMins":43200,"resetsAt":1795769865},"secondary":null,"planType":"free"},
@@ -34,88 +39,68 @@ const codexAnswer = `{"rateLimits":{"limitId":"codex","primary":{"usedPercent":0
 "secondary":{"usedPercent":51,"windowDurationMins":10080,"resetsAt":0},"planType":"plus"},
 "spark":{"limitId":"spark","limitName":"GPT-Spark","primary":{"usedPercent":140,"windowDurationMins":10080,"resetsAt":1795769865},"secondary":null}}}`
 
-// TestClaudeUsage holds what an account's sign-in gets from the endpoint: its
-// windows and each model's own, the plan named by subscription and tier, and
-// a token that lapsed or is missing never sent.
+// TestClaudeUsage asks the claude of each account's own config directory, safe
+// mode on: its limits and its plan by subscription and tier, a claude nobody
+// is signed in to, one that names no limits and one that was never run.
 func TestClaudeUsage(t *testing.T) {
-	asked, status := 0, http.StatusOK
+	if runtime.GOOS == "windows" {
+		t.Skip("the claude here is a shell script")
+	}
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked++
-
-		if got := r.Header.Get("Authorization"); got != "Bearer tok" {
-			t.Errorf("Authorization = %q", got)
-		}
-
-		w.WriteHeader(status)
-		_, _ = w.Write([]byte(claudeAnswer))
-	}))
-	defer srv.Close()
-
-	claudeUsageURL = srv.URL
-
-	t.Cleanup(func() { claudeUsageURL = "https://api.anthropic.com/api/oauth/usage" })
-
-	dir := t.TempDir()
+	bin, dir := t.TempDir(), t.TempDir()
 	env := []string{"CLAUDE_CONFIG_DIR=" + dir}
-	login := func(token string, expires time.Time) {
-		t.Helper()
-		mustWrite(t, filepath.Join(dir, ".credentials.json"), `{"claudeAiOauth":{"accessToken":"`+token+`","expiresAt":`+
-			strconv.FormatInt(expires.UnixMilli(), 10)+`,"subscriptionType":"team","rateLimitTier":"default_raven"}}`)
+
+	mustScript(t, filepath.Join(bin, "claude"), `#!/bin/sh
+[ "$*" = "--safe-mode --no-session-persistence -p /usage" ] && cat "$CLAUDE_CONFIG_DIR/answer"
+`)
+	mustWrite(t, filepath.Join(dir, ".claude.json"), `{"oauthAccount":{"organizationType":"claude_team","userRateLimitTier":"default_claude_max_5x","organizationRateLimitTier":"default_raven"}}`)
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	for _, c := range []struct {
+		answer, err string
+		limits      int
+	}{
+		{claudeAnswer, "", 3},
+		{"You are currently using your subscription to power your Claude Code usage\n", "unavailable: claude named no limits", 0},
+		{"Estimated cost:        $0.0000\n", errSignedOut.Error(), 0},
+	} {
+		mustWrite(t, filepath.Join(dir, "answer"), c.answer)
+
+		plan, limits, err := claudeUsage(context.Background(), env)
+		if plan != "Team 5x" || len(limits) != c.limits || (c.err == "") != (err == nil) || err != nil && err.Error() != c.err {
+			t.Errorf("%.30q: plan %q, limits %+v, err %v", c.answer, plan, limits, err)
+		}
 	}
 
-	login("tok", time.Now().Add(time.Hour))
-	mustWrite(t, filepath.Join(dir, ".claude.json"), `{"oauthAccount":{"userRateLimitTier":"default_claude_max_5x","organizationRateLimitTier":"default_raven"}}`)
+	if _, _, err := claudeUsage(context.Background(), []string{"CLAUDE_CONFIG_DIR=" + filepath.Join(dir, "none")}); !errors.Is(err, errSignedOut) {
+		t.Errorf("a claude never run: %v", err)
+	}
+}
 
-	plan, limits, err := claudeUsage(context.Background(), env)
-	if err != nil || plan != "Team 5x" {
-		t.Fatalf("plan %q, err %v", plan, err)
+// TestParseClaudeUsage reads a limit's window, model, share and reset, also
+// one claude repeats from before its reset, and one not used yet.
+func TestParseClaudeUsage(t *testing.T) {
+	now := time.Date(2027, 1, 2, 0, 20, 0, 0, time.UTC)
+
+	limits, err := parseClaudeUsage([]byte(claudeAnswer+`Current session: 0% used
+Current week (all models): 99.5% used · resets Jan 2, 1am (Europe/Bratislava)
+`), now)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	got := make([]string, len(limits))
-	for i, l := range limits {
-		got[i] = l.Window + " " + l.Model + " " + strconv.FormatFloat(l.Percent, 'f', -1, 64)
+	week := time.Date(2027, 1, 2, 14, 0, 0, 0, time.UTC)
+
+	want := []proto.Limit{
+		{Window: "5h", Percent: 8, Resets: time.Date(2027, 1, 2, 2, 30, 0, 0, time.UTC)},
+		{Window: "7d", Percent: 64, Resets: week},
+		{Window: "7d", Model: "Fable", Percent: 3, Resets: week},
+		{Window: "5h"},
+		{Window: "7d", Percent: 99.5, Resets: time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)},
 	}
-
-	if want := []string{"5h  40", "7d  28", "7d Fable 18"}; !slices.Equal(got, want) {
-		t.Fatalf("limits %q, want %q", got, want)
-	}
-
-	if want := time.Date(2026, 11, 10, 22, 19, 59, 585986000, time.UTC); !limits[0].Resets.Equal(want) {
-		t.Fatalf("resets %v, want %v", limits[0].Resets, want)
-	}
-
-	status = http.StatusUnauthorized
-
-	if _, _, err := claudeUsage(context.Background(), env); !errors.Is(err, errSignedOut) {
-		t.Fatalf("a refused sign-in: %v", err)
-	}
-
-	status = http.StatusTooManyRequests
-
-	if _, _, err := claudeUsage(context.Background(), env); err == nil || !strings.HasPrefix(err.Error(), "busy") {
-		t.Fatalf("a 429: %v", err)
-	}
-
-	asked = 0
-
-	login("tok", time.Now().Add(-time.Hour))
-
-	if plan, _, err := claudeUsage(context.Background(), env); !errors.Is(err, errPaused) || plan != "Team 5x" {
-		t.Fatalf("a lapsed token: plan %q, err %v", plan, err)
-	}
-
-	login("", time.Time{})
-
-	if _, _, err := claudeUsage(context.Background(), env); !errors.Is(err, errSignedOut) || asked != 0 {
-		t.Fatalf("no token: err %v, asked %d times", err, asked)
-	}
-
-	// A refresh token that lapsed too: nothing renews it, the sign-in is gone.
-	mustWrite(t, filepath.Join(dir, ".credentials.json"), `{"claudeAiOauth":{"accessToken":"tok","expiresAt":1,"refreshTokenExpiresAt":2}}`)
-
-	if _, _, err := claudeUsage(context.Background(), env); !errors.Is(err, errSignedOut) || asked != 0 {
-		t.Fatalf("a lapsed refresh token: err %v, asked %d times", err, asked)
+	if !reflect.DeepEqual(limits, want) {
+		t.Fatalf("limits %+v\nwant   %+v", limits, want)
 	}
 }
 
@@ -206,8 +191,8 @@ func TestRoomiest(t *testing.T) {
 }
 
 // TestProfileSwitch holds profile_switch over a refresh: "notify" offers the
-// account with room and leaves the active one, "auto" makes it the active
-// one, and only a profile with a config of its own is an account.
+// account with room and leaves the active one, "off" offers nothing, and only
+// a profile with a config of its own is an account.
 func TestProfileSwitch(t *testing.T) {
 	used := map[string]float64{"": 96, "D=b": 30}
 	usageSources["sh"] = func(_ context.Context, env []string) (string, []proto.Limit, error) {
@@ -341,26 +326,16 @@ func TestProfileSwitch(t *testing.T) {
 		t.Fatalf("a profile no longer there: started with %v", got)
 	}
 
-	// "auto" turned on moves at once; a profile picked by hand stands until
-	// the next refresh, which moves off it again.
-	call(t, "state.set", map[string]any{"active_profile": map[string][]string{"sh": {}}}, nil)
-	call(t, "state.set", map[string]any{"settings": map[string]any{"profile_switch": "auto"}}, nil)
-
-	u = proto.Usage{}
-	call(t, "usage.get", nil, &u)
-
-	if len(u.Offer) != 0 || !slices.Equal(active(), []string{"D=b"}) {
-		t.Fatalf("auto turned on: offer %v, active %v", u.Offer, active())
-	}
-
+	// "off" offers nothing; "auto", which a config.toml from before may still
+	// hold, offers and moves nothing.
 	call(t, "state.set", map[string]any{"active_profile": map[string][]string{"sh": {}}}, nil)
 
-	if active() != nil {
-		t.Fatalf("a profile picked by hand was moved off at once: %v", active())
-	}
+	for how, want := range map[string][]string{"off": nil, "auto": {"D=b"}} {
+		call(t, "state.set", map[string]any{"settings": map[string]any{"profile_switch": how}}, nil)
 
-	if u = refresh(); len(u.Offer) != 0 || !slices.Equal(active(), []string{"D=b"}) {
-		t.Fatalf("auto: offer %v, active %v", u.Offer, active())
+		if u = refresh(); !slices.Equal(u.Offer["sh"], want) || active() != nil {
+			t.Fatalf("%s: offer %v, active %v", how, u.Offer, active())
+		}
 	}
 
 	if err := proto.Call("session.profile", proto.SessionProfileParams{ID: "x", Env: []string{"=b"}}, nil); err == nil || !strings.Contains(err.Error(), "KEY=VALUE") {
@@ -659,7 +634,9 @@ func TestProfileSessionInShell(t *testing.T) {
 	d.mu.Unlock()
 
 	var s proto.Session
-	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}}, &s)
+	// As wide as running asks for: on a resize the shell draws the typed line anew,
+	// and what the agent says goes on behind it and wraps.
+	call(t, "session.new", map[string]any{"workspace": ws, "cmd": []string{"sh"}, "cols": 100, "rows": 8}, &s)
 	call(t, "session.wait", proto.WaitParams{ID: s.ID, Timeout: 30000}, nil) // its prompt, before a line is typed at it
 
 	// running waits for the agent in front of the shell saying want, and
@@ -712,11 +689,10 @@ func TestProfileSessionInShell(t *testing.T) {
 
 func FuzzParseClaudeUsage(f *testing.F) {
 	f.Add([]byte(claudeAnswer))
-	f.Add([]byte(`{"five_hour":{"utilization":-1},"seven_day":{"utilization":1e99},"limits":[{"kind":"x","percent":7,"scope":{"model":{"id":"m"}}}]}`))
-	f.Add([]byte(`{"limits":[{"scope":{"model":{"display_name":" "}}}]}`))
+	f.Add([]byte("Current week ( ): 140% used · resets Feb 31, 12am (Nowhere)"))
 
 	f.Fuzz(func(t *testing.T, b []byte) {
-		limits, err := parseClaudeUsage(b)
+		limits, err := parseClaudeUsage(b, time.Now())
 		if err == nil && len(limits) == 0 {
 			t.Fatal("no limits and no error")
 		}

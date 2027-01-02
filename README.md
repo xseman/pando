@@ -43,14 +43,9 @@ colony with thousands of trunks on one root: many sessions, one daemon.
 curl -fsSL https://raw.githubusercontent.com/xseman/pando/master/install.sh | sh
 ```
 
-Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
-`agy`, `grok`, `opencode`) or a shell. Optional, each for one feature:
-
-| Tool                               | For        |
-| ---------------------------------- | ---------- |
-| `rg`                               | search     |
-| `gopls` or another language server | the editor |
-| `ffmpeg`                           | video      |
+Runs on Linux and macOS. Good to have, though pando works without them: `git`
+for worktrees and diffs, `rg` for faster search, a language server such as
+`gopls` for the editor, `ffmpeg` for video.
 
 ## Quick start
 

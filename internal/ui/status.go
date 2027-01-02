@@ -403,7 +403,7 @@ func (m *Model) viewHints(v view) string {
 	case v == viewFiles:
 		return "⏎ open  n new file  R rename  / filter  " + back
 	case v == viewUsage:
-		return "⏎ use for new sessions  alt+↑↓ move  a switch automatically  r refresh  " + back
+		return "⏎ use for new sessions  alt+↑↓ move  r refresh  " + back
 	case v == viewMachines:
 		return "⏎ open  ←→ machine  n new session  a add machine  m more  " + back
 	}
@@ -424,6 +424,34 @@ func firstHints(hints string, n int) string {
 	}
 
 	return hints[:at-2]
+}
+
+// boxKeys are the keys under a box a click presses, by their hints.
+var boxKeys = map[string]tea.KeyPressMsg{
+	"⏎":     {Code: tea.KeyEnter},
+	"alt+⏎": {Code: tea.KeyEnter, Mod: tea.ModAlt},
+	"⇥":     {Code: tea.KeyTab},
+	"esc":   {Code: tea.KeyEscape},
+	"y":     {Code: 'y', Text: "y"},
+}
+
+// hintKey is the key a click on cell x of a box's last row presses, w cells
+// wide: one of boxKeys, whose hint is drawn there (hintRow).
+func hintKey(hints string, w, x int) (tea.KeyPressMsg, bool) {
+	segs, at := keySegs(hints, w-2), 1 // past the blank before them
+
+	for i := 0; i+1 < len(segs); i += 3 { // a key, what it does, the blanks after
+		end := at + strWidth(segs[i].s) + strWidth(segs[i+1].s)
+
+		if x >= at && x < min(end, w) {
+			k, ok := boxKeys[segs[i].s]
+			return k, ok
+		}
+
+		at = end + 3
+	}
+
+	return tea.KeyPressMsg{}, false
 }
 
 // keySegs draws hints in w cells, three blanks apart, the keys darker; the ones

@@ -45,13 +45,9 @@ profile has:
 ## Near a limit
 
 Once the active profile has used `profile_switch_at` percent of a limit (95),
-pando looks for the one with the most room. `profile_switch` says what then:
-`notify` offers it in the bottom row, `auto` makes it the active one, `off`
-does neither.
-
-Sessions already running stay on their profile. Under `auto` a profile over the
-limit that you pick by hand stands until the limits are next asked for: opening
-Usage, `r`, the 15-minute check, or a change of either setting.
+pando offers the one with the most room in the bottom row; `profile_switch`
+`off` turns that off. It never switches on its own: take the offer, or press `⏎`
+on a profile in Usage. Sessions already running stay on their profile.
 
 ## Move a session to another profile
 

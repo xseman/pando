@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# The claude usage.tape's daemon asks for its plan limits: it prints made-up
+# ones as /usage does, by the config directory it is started in.
+at() { LC_ALL=C TZ=UTC date -d "$*" '+resets %b %-d, %-I:%M%P (UTC)'; }
+echo 'You are currently using your subscription to power your Claude Code usage'
+echo
+case $CLAUDE_CONFIG_DIR in
+*/claude-work)
+	echo "Current session: 12% used · $(at '4 hours 12 minutes')"
+	echo "Current week (all models): 31% used · $(at '4 days 6 hours')"
+	;;
+*)
+	echo "Current session: 38% used · $(at '3 hours 4 minutes')"
+	echo "Current week (all models): 96% used · $(at '9 hours 44 minutes')"
+	echo "Current week (Opus): 64% used · $(at '9 hours 44 minutes')"
+	;;
+esac

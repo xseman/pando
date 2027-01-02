@@ -1538,6 +1538,7 @@ type modal struct {
 	tab    int
 	setTab func(m *Model, i int) tea.Cmd
 	alt    func(m *Model) tea.Cmd // alt+⏎
+	altRow bool                   // alt acts on the selected row
 	note   string                 // dim at the right end of the title row
 	copies string                 // what y copies, in a box that only shows text
 	hints  string                 // keys in the bottom edge, the last dropped where they do not fit
@@ -2063,6 +2064,9 @@ func newDialog(msg string, items ...item) *modal {
 	return md
 }
 
+// buttonGap is the blank cells between two buttons of a box.
+const buttonGap = 2
+
 // buttons are the dialog's item indices in the row's order, VS Code's on
 // Linux and macOS: Cancel moves next to the primary button, then the row
 // reverses, so the primary one is rightmost with Cancel before it.
@@ -2085,7 +2089,7 @@ func (md *modal) buttons() []int {
 // label and first column, in the row's order.
 func (md *modal) buttonRow(iw int) (order []int, labels []string, xs []int) {
 	order = md.buttons()
-	total := 2 * (len(order) - 1)
+	total := buttonGap * (len(order) - 1)
 
 	for _, i := range order {
 		labels = append(labels, md.items[i].label)
@@ -2093,8 +2097,8 @@ func (md *modal) buttonRow(iw int) (order []int, labels []string, xs []int) {
 	}
 	// ponytail: a row too wide cuts every label to an equal share; wrap the row if dialogs grow buttons.
 	if total > iw-1 {
-		each := max((iw-1-2*(len(order)-1))/len(order)-2, 1)
-		total = 2 * (len(order) - 1)
+		each := max((iw-1-buttonGap*(len(order)-1))/len(order)-2, 1)
+		total = buttonGap * (len(order) - 1)
 
 		for k, l := range labels {
 			labels[k] = truncate(l, each, "…")
@@ -2105,7 +2109,7 @@ func (md *modal) buttonRow(iw int) (order []int, labels []string, xs []int) {
 	x := max(iw-1-total, 0)
 	for _, l := range labels {
 		xs = append(xs, x)
-		x += strWidth(l) + 4
+		x += strWidth(l) + 2 + buttonGap
 	}
 
 	return order, labels, xs
@@ -2711,7 +2715,7 @@ func (md *modal) rect(m *Model) (x, y, w, h, rows int) {
 
 	if md.dialog {
 		_, labels, _ := md.buttonRow(1 << 16)
-		row := 2 * (len(labels) - 1)
+		row := buttonGap * (len(labels) - 1)
 
 		for _, l := range labels {
 			row += strWidth(l) + 2
@@ -3128,6 +3132,15 @@ func (md *modal) itemRows(m *Model, lines []string, k *boxKey) []string {
 // cell after it.
 func (md *modal) boxRow(m *Model, it *item, k *boxRowKey) string {
 	side := md.edges.side
+
+	if k.kind == ruleKind {
+		if k.bar == "" || pal.trackBg == 0 && strings.TrimSpace(ansi.Strip(k.bar)) == "" { // no scrollbar, or none of it drawn here
+			return md.edges.rule
+		}
+
+		return fg(pal.boxBorder).Render("├"+strings.Repeat(frameLine, k.w)) + k.bar + side
+	}
+
 	b := md.rowBuf[:0]
 	b = append(b, side...)
 
@@ -3191,8 +3204,6 @@ func (md *modal) listRow(it *item, k *boxRowKey) string {
 	case detailKind:
 		return row(k.w, bg, []seg{sg("   "+it.label, dim)})
 
-	case ruleKind:
-		return dim.Render(strings.Repeat("─", k.w))
 	case dashKind:
 		return " " + fg(pal.whitespace).Render(strings.Repeat("╌", max(k.w-2, 0))) + " "
 
@@ -3205,7 +3216,7 @@ func (md *modal) listRow(it *item, k *boxRowKey) string {
 
 	case styledKind:
 		return fit(" "+it.label, k.w)
-	case itemKind, ownKind:
+	case itemKind, ownKind, ruleKind:
 	}
 
 	left := append([]seg{sg(" ", plain)}, it.segs...)
@@ -3777,6 +3788,12 @@ func (md *modal) choose(m *Model, i int) tea.Cmd {
 	return cmd
 }
 
+// onRow reports a key that acts on the selected row: by mouse that is the last
+// one the pointer crossed on its way to the key's hint, not the one picked.
+func (md *modal) onRow(k tea.KeyPressMsg) bool {
+	return k.Code == tea.KeyEnter && ifElse(k.Mod == tea.ModAlt, md.altRow, md.submit == nil)
+}
+
 func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 	if b, ok := md.form.(*imageBox); ok { // it has the pointer wherever that is
 		b.mouse(m, msg)
@@ -3867,6 +3884,12 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		if md.hasInput() && mo.Y == y+1+b2i(md.x < 0) {
 			m.clickBox(&md.input, mo.X-x-2) // past the frame's side and a blank
 			return nil
+		}
+
+		if md.x < 0 && mo.Y == y+h-2 {
+			if k, ok := hintKey(md.keysHint(), w-2, mo.X-x-1); ok && !md.onRow(k) {
+				return md.key(m, k)
+			}
 		}
 
 		if i := md.rowAt(mo.Y-top, rows); i >= 0 {

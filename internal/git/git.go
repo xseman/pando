@@ -475,6 +475,10 @@ func parseStatus(raw string) Status {
 			continue
 		}
 
+		if !strings.HasPrefix(p, "!!") { // an entry outlives its status in an open diff: not with all of raw behind it
+			p = strings.Clone(p)
+		}
+
 		if strings.HasPrefix(p, "## ") {
 			parseBranch(&s, p[3:])
 			continue
@@ -486,6 +490,7 @@ func parseStatus(raw string) Status {
 
 		if x == 'R' || x == 'C' || y == 'R' || y == 'C' { // y: in the working tree alone, its new path known to the index by git add -N
 			orig, raw, _ = strings.Cut(raw, "\x00")
+			orig = strings.Clone(orig)
 		}
 
 		switch {
@@ -693,30 +698,47 @@ func Remove(root string, e Entry) error {
 	return do(root, "rm", "-q", "--", literal(e.Path))
 }
 
-// Discard reverts an unstaged change; untracked files are deleted.
-func Discard(root string, e Entry) error {
-	if e.Letter == 'U' {
-		return DeleteUntracked(root, []string{e.Path})
+// maxPaths is how many paths one git command takes: a command line on Windows
+// has room for 32,767 characters.
+const maxPaths = 50
+
+// Discard reverts the unstaged changes of the entries; untracked files are
+// deleted.
+func Discard(root string, es ...Entry) error {
+	var paths, untracked []string
+
+	for _, e := range es {
+		if e.Letter == 'U' {
+			untracked = append(untracked, e.Path)
+		} else {
+			paths = append(paths, literal(e.Path))
+		}
 	}
 
-	return restore(root, literal(e.Path))
+	for some := range slices.Chunk(paths, maxPaths) {
+		if err := restore(root, some...); err != nil {
+			return err
+		}
+	}
+
+	return DeleteUntracked(root, untracked)
 }
 
-// restore brings the files under pathspec back as the index has them. One the
+// restore brings the files under pathspecs back as the index has them. One the
 // index has by name alone (git add -N) goes back to untracked with its text,
 // which is in no commit and no blob: git would leave it empty. Where a folder
 // took a file's place, a repository among them, or a file its folder's, it does
 // nothing: git would delete it to make room, and what is in it may be nowhere
 // else.
-func restore(root, pathspec string) error {
-	out, err := Run(root, "diff", "--name-status", "--no-renames", "-z", "--", pathspec)
+func restore(root string, pathspecs ...string) error {
+	out, err := Run(root, append([]string{"diff", "--relative", "--name-status", "--no-renames", "-z", "--"}, pathspecs...)...)
 	if err != nil {
 		return err
 	}
 
 	var (
 		added   []string
-		tracked bool
+		changed []string
 	)
 
 	for out != "" {
@@ -730,7 +752,7 @@ func restore(root, pathspec string) error {
 			continue
 		}
 
-		tracked = true
+		changed = append(changed, literal(path))
 
 		if letter != "D" && letter != "T" {
 			continue
@@ -749,12 +771,23 @@ func restore(root, pathspec string) error {
 
 	if len(added) > 0 {
 		names := strings.NewReader(strings.Join(added, "\x00")) // a generated folder's are too many for arguments, and for git rm to match
-		if _, err = run(root, names, nil, "update-index", "--force-remove", "-z", "--stdin"); err != nil || !tracked {
+		if _, err = run(root, names, nil, "update-index", "--force-remove", "-z", "--stdin"); err != nil {
 			return err
 		}
 	}
 
-	return do(root, "checkout", "--", pathspec)
+	if len(changed) == 0 {
+		return nil
+	}
+
+	if len(pathspecs) == 1 {
+		return do(root, "checkout", "--", pathspecs[0])
+	}
+
+	// Of several, git checkout would do none when the index has no more of one.
+	_, err = run(root, strings.NewReader(strings.Join(changed, "\x00")), nil, "checkout", "--pathspec-from-file=-", "--pathspec-file-nul")
+
+	return err
 }
 
 // Nested reports an untracked path as a repository of its own, a worktree
@@ -1642,6 +1675,7 @@ func splitPatches(out string) map[string][]string {
 			part = strings.Join(slices.DeleteFunc(strings.SplitAfter(part, "\n"), func(l string) bool { return strings.HasPrefix(l, note) }), "")
 		}
 
+		part = strings.Clone(part) // a patch is kept for as long as its file is unchanged: not with all of out behind it
 		path := patchPath(part)
 		ps[path] = append(ps[path], part)
 	}
@@ -2124,6 +2158,35 @@ func AddWorktree(root, path, branch string) error {
 	}
 
 	return do(root, "worktree", "add", "-b", branch, path)
+}
+
+// CheckRemovable is why RemoveWorktree would refuse worktree path for what is
+// in it, nil when it would not: git has no dry run of that. Ignored files are
+// no reason, nor is a directory that is gone.
+func CheckRemovable(path string) error {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil
+	}
+
+	out, err := Run(path, "status", "--porcelain")
+	if err != nil {
+		return err
+	}
+
+	if out != "" {
+		return errors.New("it has uncommitted files: commit or delete them first")
+	}
+
+	dir, err := gitDir(path)
+	if err != nil {
+		return err
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "modules")); err == nil { // what git goes by
+		return errors.New("it has submodules: git worktree remove --force removes it")
+	}
+
+	return nil
 }
 
 // RemoveWorktree runs `git worktree remove`, which refuses a worktree with

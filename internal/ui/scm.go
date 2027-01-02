@@ -1971,6 +1971,7 @@ func commitList(title, root, shown string, l git.Log) *modal {
 
 	md := newPicker(title, items)
 	md.hints = "⏎ diff  alt+⏎ copy hash  esc close"
+	md.altRow = true
 	md.alt = func(m *Model) tea.Cmd {
 		hash, _, ok := strings.Cut(md.disp[md.l.sel].label, "  ")
 		if !ok || hash == "" { // the whole branch, or nothing found
@@ -2207,13 +2208,7 @@ func (s *scmView) confirmDiscard(m *Model, root, what string, entries ...git.Ent
 	m.modal = newDialog("Discard changes in "+what+"?",
 		item{label: "Discard", run: func(_ *Model) tea.Cmd {
 			return s.run(root, "discarding", func(root string) scmMsg {
-				for _, e := range entries {
-					if err := git.Discard(root, e); err != nil {
-						return scmMsg{err: err}
-					}
-				}
-
-				return scmMsg{text: "discarded " + what}
+				return scmMsg{text: "discarded " + what, err: git.Discard(root, entries...)}
 			})
 		}},
 		cancelItem())
