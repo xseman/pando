@@ -178,7 +178,7 @@ fun SessionRow(
 				style = MaterialTheme.typography.labelMedium,
 				modifier = Modifier
 					.padding(end = 16.dp)
-					.background(signs.of(session), MaterialTheme.shapes.extraSmall)
+					.background(if (session.state == SessionState.EXITED) quiet else signs.of(session), MaterialTheme.shapes.extraSmall)
 					.padding(horizontal = 6.dp, vertical = 2.dp),
 			)
 		} else {

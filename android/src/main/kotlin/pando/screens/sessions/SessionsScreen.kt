@@ -126,6 +126,12 @@ fun SessionsScreen(viewModel: SessionsViewModel, place: LazyListState, snackbar:
 				}
 			}
 
+			if (viewModel.rows.isEmpty()) {
+				item {
+					Faint(if (query.isEmpty()) "No projects. On the machine, pando DIR adds one." else "No results", Modifier.padding(start = 32.dp))
+				}
+			}
+
 			item { Spacer(Modifier.size(88.dp)) } // what floats at the bottom covers no row
 		}
 	}

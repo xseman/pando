@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -38,17 +40,20 @@ import pando.theme.TERMINAL_TEXT
 
 val KEYS_HEIGHT = 56.dp
 
-/** The keys a phone's keyboard lacks, and those an agent is answered with while it is closed. */
+/**
+ * The keys a phone's keyboard lacks, and those an agent is answered with while it is closed, each with its name for a screen reader. ^C
+ * is far from the arrows, where a finger that slips would interrupt the agent.
+ */
 val KEYS = listOf(
-	"esc" to Input.Key(ESC),
-	"tab" to Input.Key(TAB),
-	"⇧tab" to Input.Key(TAB, SHIFT),
-	"^C" to Input.Key('c'.code, CTRL),
-	"←" to Input.Key(LEFT),
-	"↓" to Input.Key(DOWN),
-	"↑" to Input.Key(UP),
-	"→" to Input.Key(RIGHT),
-	"⏎" to Input.Key(ENTER),
+	Triple("^C", "Control C", Input.Key('c'.code, CTRL)),
+	Triple("esc", "Escape", Input.Key(ESC)),
+	Triple("tab", "Tab", Input.Key(TAB)),
+	Triple("⇧tab", "Shift tab", Input.Key(TAB, SHIFT)),
+	Triple("←", "Left", Input.Key(LEFT)),
+	Triple("↓", "Down", Input.Key(DOWN)),
+	Triple("↑", "Up", Input.Key(UP)),
+	Triple("→", "Right", Input.Key(RIGHT)),
+	Triple("⏎", "Enter", Input.Key(ENTER)),
 )
 
 /** The keys that go on while they are held. */
@@ -74,6 +79,7 @@ fun KeyBar(keys: @Composable RowScope.() -> Unit) {
 @Composable
 fun RowScope.KeyButton(
 	label: String,
+	name: String = label,
 	held: Boolean = false,
 	goesOn: Boolean = false,
 	onPress: () -> Unit,
@@ -109,7 +115,9 @@ fun RowScope.KeyButton(
 		contentPadding = PaddingValues(0.dp),
 		interactionSource = touch,
 		shape = MaterialTheme.shapes.small,
-		modifier = Modifier.weight(1f),
+		modifier = Modifier
+			.weight(1f)
+			.semantics { contentDescription = name },
 	) {
 		Text(
 			text = label,

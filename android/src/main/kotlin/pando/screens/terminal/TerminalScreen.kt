@@ -109,10 +109,10 @@ fun TerminalScreen(
 			}
 
 			KeyBar {
-				KeyButton("ctrl", held = keyboard.ctrl, onPress = keyboard::hold)
+				KeyButton("ctrl", "Control", held = keyboard.ctrl, onPress = keyboard::hold)
 
-				for ((label, key) in KEYS) {
-					KeyButton(label, goesOn = key.code in ARROWS, onPress = { keyboard.press(key) })
+				for ((label, name, key) in KEYS) {
+					KeyButton(label, name, goesOn = key.code in ARROWS, onPress = { keyboard.press(key) })
 				}
 			}
 		}
