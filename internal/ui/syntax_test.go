@@ -10,6 +10,7 @@ import (
 
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/lexers"
+	"github.com/xseman/pando/internal/proto"
 )
 
 // colorOf is the foreground the styled line gives word, "" for none.
@@ -117,6 +118,37 @@ func TestSimpleDarkContrast(t *testing.T) {
 		for bg, least := range map[color.Color]float64{hex("#121314"): 4, vscodeDark.findHitBg: 3, vscodeDark.findMatchBg: 3, vscodeDark.matchBg: 3, vscodeDark.diffAddBg: 4, vscodeDark.diffDelBg: 4} {
 			if r := contrast(c, bg); r < least {
 				t.Errorf("%v %s on %v: %.2f, want %.1f", tt, e.Colour, bg, r, least)
+			}
+		}
+	}
+}
+
+// Every session that tints its row in Sessions has its mark, and the plate its
+// state stands on, read on both shades of the tint at 4:1: an exited one's was
+// grey.
+func TestSessionTintContrast(t *testing.T) {
+	m := testModel(t)
+
+	t.Cleanup(func() { applyLook("vscode", true, "ascii", nil) })
+
+	for _, theme := range []string{"vscode-dark", "vscode-light"} {
+		applyLook(theme, theme == "vscode-dark", "ascii", nil)
+
+		for _, s := range []proto.Session{
+			{Status: "blocked"},
+			{Status: "exited", ExitCode: 3},
+			{Status: "idle", HitLimit: &proto.HitLimit{}},
+			{Status: "idle", Attention: true},
+		} {
+			var k agKey
+
+			m.sessKey(&s, &k)
+
+			tint, soft := sessionTint(s)
+			for _, bg := range []ink{tint, soft} {
+				if r := contrast(k.c, bg); r < 4 {
+					t.Errorf("%s, a session %s: %.2f, want 4", theme, sessionState(s), r)
+				}
 			}
 		}
 	}

@@ -3,8 +3,11 @@ package ui
 import (
 	"encoding/binary"
 	"os"
+	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/xseman/pando/internal/proto"
 )
 
 // cmap12 is the code points a TrueType font draws, by its format 12 table.
@@ -60,5 +63,42 @@ func TestIconsCovered(t *testing.T) {
 		if r, _ := utf8.DecodeRuneInString(icon); !has[r] {
 			t.Errorf("%s, U+%04X, is not in PandoIcons.ttf", name, r)
 		}
+	}
+}
+
+// TestSignsApart keeps one sign for one thing, with the font and without it: a
+// pin was an idle session's ○, and a worktree had a branch's icon. An exited
+// session is left out, as its ✕ is the one that closes a tab too, and so is a
+// flagged one, which has the flag's own.
+func TestSignsApart(t *testing.T) {
+	signs := map[string]string{}
+	sign := func(s, of string) {
+		if was := signs[s]; was != "" && was != of {
+			t.Errorf("%q is %s and %s", s, was, of)
+		}
+
+		signs[s] = of
+	}
+
+	for _, s := range []proto.Session{
+		{Status: "asleep"},
+		{Status: "blocked"},
+		{Status: "running"},
+		{Status: "idle"},
+		{Status: "idle", Attention: true},
+		{Status: "idle", HitLimit: &proto.HitLimit{}},
+		{Status: "idle", Schedules: []proto.Schedule{{}}},
+	} {
+		glyph, _ := sessionGlyph(s)
+		sign(strings.TrimSpace(glyph), "a session "+sessionState(s))
+	}
+
+	for _, g := range allGlyphs {
+		if g == icGit { // the branch's icon, as in VS Code
+			continue
+		}
+
+		sign(g.nerd, g.name+" as "+g.text)
+		sign(g.text, g.name+" as "+g.text)
 	}
 }
