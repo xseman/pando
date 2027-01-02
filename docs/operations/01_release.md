@@ -9,7 +9,7 @@ feat:/fix: commits on master
 release PR ──merge──▶ tag vX.Y.Z, CHANGELOG.md, draft GitHub release
                               │ artifacts job: upload, then publish
                               ▼
-          pando-{linux,darwin}-{amd64,arm64}, install.sh,
+          pando-{linux,darwin}-{amd64,arm64}, pando-android.apk, install.sh,
           CHECKSUMS.txt (sha256sum pando-*)
                               │
               ┌───────────────┴────────────────┐
@@ -30,6 +30,10 @@ release PR ──merge──▶ tag vX.Y.Z, CHANGELOG.md, draft GitHub release
 - The workflow needs a `RELEASE_PLEASE_TOKEN` secret (PAT with `contents` and
   `pull-requests` write), because pull requests opened with `GITHUB_TOKEN` start
   no CI.
+- The secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEYSTORE_PASSWORD` sign
+  the app. A lost key cannot be replaced: every phone would have to uninstall the
+  app before the next version. Keep a copy outside GitHub, which shows no secret
+  again.
 - `CGO_ENABLED=0` lets one runner cross-compile every target.
 - `-X …/internal/update.Version` links the version in.
 - A `dev` build skips the daily check. `pando update` still installs the latest
