@@ -4261,7 +4261,7 @@ var hotkeys = map[view][][2]string{
 	viewGit:      {{"↑↓", "move"}, {"⏎", "stage, unstage"}, {"o", "diff"}, {"v", "all changes"}, {"O", "open file"}, {"a u", "stage, unstage all"}, {"U", "stage untracked"}, {"c", "message"}, {"C", "commit"}, {"d", "discard"}, {"S", "push and pull"}, {"B", "branches"}, {"H", "history"}, {"/", "filter"}, {"m", "menu"}},
 	viewSearch:   {{"/", "query"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^i", "files to include"}, {"t", "tree"}, {"^r", "search again"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents:   {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n", "new session"}, {"w", "new worktree"}, {"a", "add project"}, {"R", "rename"}, {"f", "flag"}, {"z", "sleep"}, {"x", "kill, delete"}, {"p", "pin project"}, {"alt+↑↓", "move project"}, {"/", "filter"}, {"m", "menu"}},
-	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"alt+↑↓", "move profile"}, {"alt+⇧↑↓", "move agent"}, {"a", "switch automatically"}, {"r", "refresh"}},
+	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"alt+↑↓", "move profile"}, {"alt+⇧↑↓", "move agent"}, {"r", "refresh"}},
 	viewMachines: {{"↑↓", "move"}, {"←→", "machine"}, {"⏎", "open"}, {"n", "new session"}, {"a", "add machine"}, {"u", "update pando"}, {"r", "reconnect"}, {"x", "remove"}, {"m", "menu"}},
 }
 

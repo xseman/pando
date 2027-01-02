@@ -403,7 +403,7 @@ func (m *Model) viewHints(v view) string {
 	case v == viewFiles:
 		return "⏎ open  n new file  R rename  / filter  " + back
 	case v == viewUsage:
-		return "⏎ use for new sessions  alt+↑↓ move  a switch automatically  r refresh  " + back
+		return "⏎ use for new sessions  alt+↑↓ move  r refresh  " + back
 	case v == viewMachines:
 		return "⏎ open  ←→ machine  n new session  a add machine  m more  " + back
 	}
