@@ -17,6 +17,10 @@
     <img src="docs/demo/hero.png" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
 </p>
 
+> [!WARNING]
+> pando is a pre-release in active development. Breaking changes are frequent,
+> so use it at your own risk.
+
 ---
 
 ## Why pando
