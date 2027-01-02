@@ -1674,14 +1674,16 @@ func TestThinLine(t *testing.T) {
 	lines := bufio.NewReader(z)
 	hear := func() (line string, size int) {
 		t.Helper()
-		came.Reset()
 
 		line, err := lines.ReadString('\n')
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		return line, came.Len()
+		size = came.Len()
+		came.Reset() // not before the line: the first can come along with zlib's header
+
+		return line, size
 	}
 
 	first, size := hear()
