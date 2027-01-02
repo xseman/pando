@@ -8,7 +8,8 @@ type or dictate into it.
 ## Let the phone in
 
 The app speaks to the daemon itself, through [Tailscale](https://tailscale.com)
-and nothing else. The phone and the machine, with pando 0.21 or newer, are in one
+and nothing else: with Tailscale off it talks to no machine, whatever answers to
+the name. The phone and the machine, with pando 0.21 or newer, are in one
 tailnet, and on the machine something passes port 7337 on to the daemon's socket.
 
 > [!WARNING]

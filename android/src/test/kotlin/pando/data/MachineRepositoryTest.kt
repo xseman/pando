@@ -2,7 +2,10 @@ package pando.data
 
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import java.io.IOException
+import java.net.BindException
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
@@ -41,6 +44,27 @@ class MachineRepositoryTest {
 		}
 
 		assertEquals(listOf("workspace.remove"), asked)
+	}
+
+	@Test
+	fun `says nothing to a machine it does not reach through a VPN`() {
+		val ways = NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") }
+		val stranger = ways.flatMap { it.inetAddresses.asSequence() }.firstNotNullOfOrNull(::listen) ?: return // the machine is offline
+
+		stranger.use {
+			assertFailsWith<IOException> {
+				runBlocking { MachineRepository(it.inetAddress.hostAddress!!).sessionsIn(listOf(login.path)) }
+			}
+
+			assertEquals(-1, it.accept().getInputStream().read())
+		}
+	}
+
+	/** Listens as a daemon does, unless one is let in there already. */
+	private fun listen(address: InetAddress): ServerSocket? = try {
+		ServerSocket(7337, 50, address)
+	} catch (_: BindException) {
+		null
 	}
 
 	/** Answers as a daemon that removes nothing while it has a [refusal]. */

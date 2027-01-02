@@ -22,6 +22,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.ConnectException
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.NoRouteToHostException
 import java.net.Socket
 import java.net.SocketException
@@ -186,6 +187,14 @@ class Connection(host: String) : Closeable {
 	init {
 		socket.connect(InetSocketAddress(host, PORT), 5_000)
 		socket.tcpNoDelay = true // a key does not wait until the one before it is acknowledged
+
+		// Tailscale alone encrypts what goes there. With it off, whoever runs the Wi-Fi can answer to the machine's name.
+		val way = NetworkInterface.getByInetAddress(socket.localAddress)?.name.orEmpty()
+
+		if (way != "lo" && !way.startsWith("tun")) { // as Android names a VPN's
+			socket.close()
+			throw IOException("The way there is not through Tailscale. Is that on?")
+		}
 	}
 
 	fun ask(method: String, params: JSONObject) {
