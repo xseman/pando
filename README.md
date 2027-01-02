@@ -18,6 +18,10 @@
     <img src="docs/demo/phone-sessions.png" width="21.5%" alt="the same sessions in pando's app on a phone">
 </p>
 
+> [!WARNING]
+> pando is a pre-release in active development. Breaking changes are frequent,
+> so use it at your own risk.
+
 ---
 
 ## Why pando
