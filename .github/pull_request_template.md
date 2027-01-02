@@ -41,6 +41,7 @@ Upload assets here, never commit them. Long output or numbers: `gh pr-artifact p
 - [ ] what to look at, and what the correct result is
 -->
 
-<!-- End with one line in italics: who or which model wrote it and in which app, then every model or person who really reviewed it:
-_Written by <model> in <app>, reviewed by <model>, <model>._
-Nobody reviewed it: leave that part out. -->
+<!-- End with one short line: who or which model wrote it and in which harness, then every model or person who really reviewed it, and the app that ran the harness last:
+<sub><model> in <harness>, reviewed by <model> and <model>, via <app>.</sub>
+Example: <sub>Claude Opus 5.6 in Claude Code, reviewed by Gemini 4 Neon, via T3 Code.</sub>
+Leave out a part that doesn't apply: no reviewer, or a harness run on its own. -->
