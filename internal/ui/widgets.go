@@ -3133,7 +3133,7 @@ func (md *modal) boxRow(m *Model, it *item, k *boxRowKey) string {
 	side := md.edges.side
 
 	if k.kind == ruleKind {
-		if strings.TrimSpace(ansi.Strip(k.bar)) == "" && pal.trackBg == 0 { // no slider on it
+		if k.bar == "" || pal.trackBg == 0 && strings.TrimSpace(ansi.Strip(k.bar)) == "" { // no scrollbar, or none of it drawn here
 			return md.edges.rule
 		}
 
