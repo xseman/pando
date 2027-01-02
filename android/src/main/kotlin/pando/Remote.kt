@@ -18,6 +18,13 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.IOException
 
+/** What a machine has: its sessions, the checkouts of its projects in the user's order, and how pando is set up there. */
+data class Machine(
+	val sessions: List<Session>,
+	val workspaces: List<Workspace>,
+	val setup: Setup,
+)
+
 /** The pando of [host] as the phone last heard of it, and the way to ask it for things. */
 class Remote(val host: String) {
 	val daemon = Daemon(host)
@@ -26,15 +33,8 @@ class Remote(val host: String) {
 	private val scope = MainScope()
 	private val turn = Mutex()
 
-	/** Null until it told them. */
-	var sessions by mutableStateOf<List<Session>?>(null)
-		private set
-
-	/** The checkouts of its projects, in the user's order. */
-	var workspaces by mutableStateOf<List<Workspace>>(emptyList())
-		private set
-
-	var setup by mutableStateOf<Setup?>(null)
+	/** Null until it told. */
+	var machine by mutableStateOf<Machine?>(null)
 		private set
 
 	/** Why it is out of reach, null when it is not. */
@@ -52,7 +52,7 @@ class Remote(val host: String) {
 	/** Why it did not do what it was asked. */
 	val messages = SnackbarHostState()
 
-	/** Keeps [sessions] as they are there, connecting again whenever that breaks. */
+	/** Keeps the [machine] as it is there, connecting again whenever that breaks. */
 	suspend fun follow() {
 		while (true) {
 			try {
@@ -68,8 +68,10 @@ class Remote(val host: String) {
 
 	/** Keeps session [id] up to date, all of them for null. */
 	fun watch(id: String?) {
-		watched = id
-		stale.trySend(Unit)
+		if (id != watched) {
+			watched = id
+			stale.trySend(Unit)
+		}
 	}
 
 	private suspend fun listen() = coroutineScope {
@@ -77,15 +79,14 @@ class Remote(val host: String) {
 
 		launch {
 			for (change in stale) {
+				val known = machine
 				val moved = changed.remove("workspaces")
 				val set = changed.remove("state")
 
-				val here = async { if (moved) line.workspaces() else workspaces }
-				val now = async { if (set) line.setup() else setup }
+				val setup = async { if (known == null || set) line.setup() else known.setup }
+				val workspaces = if (known == null || moved) line.workspaces() else known.workspaces
 
-				workspaces = here.await()
-				setup = now.await()
-				sessions = news()
+				machine = Machine(news(workspaces), workspaces, setup.await())
 				lost = null
 			}
 		}
@@ -121,8 +122,8 @@ class Remote(val host: String) {
 	}
 
 	/** The sessions as they are, but the others as they were while one is watched. */
-	private suspend fun news(): List<Session> {
-		val known = sessions.orEmpty()
+	private suspend fun news(workspaces: List<Workspace>): List<Session> {
+		val known = machine?.sessions.orEmpty()
 		val before = known.find { it.id == watched } ?: return line.sessions(workspaces)
 
 		try {

@@ -1,6 +1,5 @@
 package pando
 
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** A config an agent can run in, as the environment that picks it: none for its default. */
@@ -10,60 +9,44 @@ data class Profile(
 )
 
 /** Another machine the daemon reaches, whose sessions are in its lists too. */
-class Host(
-	val name: String,
-	val connected: Boolean,
-	val home: String,
+class Host(json: JSONObject) {
+	val name: String = json.getString("name")
+	val connected = json.getString("state") == "connected"
+	val home: String = json.optString("home")
+
 	/** By agent, as the host's own daemon lists them. */
-	val profiles: Map<String, List<Profile>> = emptyMap(),
-) {
-	constructor(json: JSONObject) : this(
-		name = json.getString("name"),
-		connected = json.getString("state") == "connected",
-		home = json.optString("home"),
-		profiles = json.optJSONArray("accounts").objects().groupBy(
-			{ it.getString("agent") },
-			{ Profile(it.getString("name"), it.optJSONArray("env").strings()) },
-		),
+	val profiles = json.optJSONArray("accounts").objects().groupBy(
+		{ it.getString("agent") },
+		{ Profile(it.getString("name"), it.optJSONArray("env").strings()) },
 	)
 }
 
-/** How the user has pando set up: state.get, and the [hosts] of host.list. */
-class Setup(
-	val projects: List<String> = emptyList(),
-	val folded: List<String> = emptyList(),
-	val pinned: List<String> = emptyList(),
-	val hosts: List<Host> = emptyList(),
-	/** The home directory of the daemon's machine. */
-	val home: String = "",
+/** How the user has pando set up, by the [state] of state.get: with the [hosts] of host.list, and the [home] directory of the daemon. */
+class Setup(state: JSONObject, val hosts: List<Host>, val home: String) {
+	val projects = state.optJSONArray("projects").strings()
+	val folded = state.optJSONArray("spaces_folded").strings()
+	val pinned = state.optJSONArray("spaces_pinned").strings()
+
+	private val commands = state.optJSONObject("agents").commands()
+
 	/** The agents a session can run, A to Z. The daemon does not say which are installed: one that is not says so when it is started. */
-	val agents: List<String> = emptyList(),
+	val agents = commands.keys.filter { it != "shell" && it != "terminal" }.sorted()
+
 	/** What they are started by, which tells one typed into a terminal. */
-	private val programs: Set<String> = emptySet(),
+	private val programs = (commands - TERMINALS).values.map { it.first().substringAfterLast('/') }
+
+	/** By agent, what continues a conversation named to it, and so in another profile. */
+	private val moves = state.optJSONObject("resume_id").commands()
+
 	/** By agent, what brings its last conversation back. */
-	val resume: Map<String, List<String>> = emptyMap(),
-	/** The agents that continue a conversation named to them, and so in another profile. */
-	private val moves: Set<String> = emptySet(),
+	val resume = state.optJSONObject("resume").commands() + moves.mapValues { it.value - "{id}" }
+
 	/** By agent, the variables that pick its config. */
-	private val variables: Map<String, List<String>> = emptyMap(),
-	private val profiles: Map<String, List<Profile>> = emptyMap(),
+	private val variables = state.optJSONObject("resume_env").lists()
+	private val profiles = profilesOf(state, home)
+
 	/** By agent, the profile a new session of it starts in. */
-	private val active: Map<String, List<String>> = emptyMap(),
-) {
-	constructor(state: JSONObject, hosts: List<Host>, home: String) : this(
-		projects = state.optJSONArray("projects").strings(),
-		folded = state.optJSONArray("spaces_folded").strings(),
-		pinned = state.optJSONArray("spaces_pinned").strings(),
-		hosts = hosts,
-		home = home,
-		agents = state.optJSONObject("agents").commands().keys.filter { it != "shell" && it != "terminal" }.sorted(),
-		programs = state.optJSONObject("agents").commands().filterKeys { it !in TERMINALS }.values.map { it.first().substringAfterLast('/') }.toSet(),
-		resume = state.optJSONObject("resume").commands() + state.optJSONObject("resume_id").commands().mapValues { it.value - "{id}" },
-		moves = state.optJSONObject("resume_id").commands().keys,
-		variables = state.optJSONObject("resume_env").lists(),
-		profiles = profilesOf(state, home),
-		active = state.optJSONObject("active_profile").lists(),
-	)
+	private val active = state.optJSONObject("active_profile").lists()
 
 	/** Whether [session] is an agent's, or a terminal with one in front: what else draws in a terminal waits for nobody (harness in internal/ui). */
 	fun harness(session: Session): Boolean = session.agent in agents && session.agent !in TERMINALS || session.program in programs
@@ -139,7 +122,3 @@ private fun JSONObject?.lists(): Map<String, List<String>> = this?.keys().orEmpt
 
 /** Those of them that run something: an empty one is how the user has none. */
 private fun JSONObject?.commands(): Map<String, List<String>> = lists().filterValues { it.isNotEmpty() }
-
-fun JSONArray?.strings(): List<String> = List(this?.length() ?: 0) { this!!.getString(it) }
-
-private fun JSONArray?.arrays(): List<JSONArray> = List(this?.length() ?: 0) { this!!.getJSONArray(it) }

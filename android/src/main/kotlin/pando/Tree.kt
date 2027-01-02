@@ -18,8 +18,6 @@ sealed interface Row {
 		val branch: String,
 		val sessions: List<Session>,
 		val folded: Boolean,
-		/** Whether it has nothing to fold. */
-		val bare: Boolean,
 		val pinned: Boolean,
 		/** Whether it is among those on top, in the user's order, not among the rest. */
 		val top: Boolean,
@@ -60,30 +58,24 @@ data class Placed(
 )
 
 /**
- * Lays [sessions] out as Sessions of the TUI does (treeRows in internal/ui): a project over the sessions in its own checkout and its
- * worktrees over theirs. Those with a session awake and the pinned ones are on top as the user ordered them, the rest A to Z behind a
- * row that counts them. A project is open or folded as it is there, unless the phone [toggled] it.
+ * Lays what a [machine] has out as Sessions of the TUI does (treeRows in internal/ui): a project over the sessions in its own checkout
+ * and its worktrees over theirs. Those with a session awake and the pinned ones are on top as the user ordered them, the rest A to Z
+ * behind a row that counts them. A project is open or folded as it is there, unless the phone [toggled] it.
  */
-fun treeOf(
-	sessions: List<Session>,
-	workspaces: List<Workspace>,
-	setup: Setup,
-	toggled: Set<String>,
-): List<Placed> = Tree(sessions, workspaces, setup, toggled).lay()
+fun treeOf(machine: Machine, toggled: Set<String>): List<Placed> = Tree(machine, toggled).lay()
 
-private class Tree(
-	sessions: List<Session>,
-	workspaces: List<Workspace>,
-	private val setup: Setup,
-	private val toggled: Set<String>,
-) {
-	private val sessions = sessions.sortedWith(compareBy({ it.created }, { it.id })) // none moves by itself
-	private val byProject = this.sessions.groupBy { session -> // as its workspace is by now, or it is in two places
-		workspaces.find { it.path == session.workspace.path }?.project.orEmpty()
+private class Tree(machine: Machine, private val toggled: Set<String>) {
+	private val setup = machine.setup
+	private val sessions = machine.sessions.sortedWith(compareBy({ it.created }, { it.id })) // none moves by itself
+	private val byWorktree = sessions.groupBy { it.workspace.path }
+
+	/** As their workspace is by now, or one is in two places. */
+	private val byProject = sessions.groupBy { session ->
+		machine.workspaces.find { it.path == session.workspace.path }?.project.orEmpty()
 	}
-	private val byWorktree = this.sessions.groupBy { it.workspace.path }
-	private val worktrees = workspaces.groupBy { it.project }
-	private val origins = workspaces.associate { it.project to it.origin }
+
+	private val worktrees = machine.workspaces.groupBy { it.project }
+	private val origins = machine.workspaces.associate { it.project to it.origin }
 	private val homes = setup.hosts.associate { it.name to it.home } + ("" to setup.home)
 	private val rows = mutableListOf<Pair<Row, Int>>()
 
@@ -118,7 +110,7 @@ private class Tree(
 	/** Adds a project as it is on all of its [machines], the one that leads them first. */
 	private fun project(machines: List<String>, top: Boolean) {
 		val lead = machines.first()
-		val own = machines.filter { machines.size == 1 || hostOf(it).isEmpty() } // what has no row of its own under the heading
+		val (own, parts) = machines.partition { machines.size == 1 || hostOf(it).isEmpty() } // without and with a row under the heading
 		val all = machines.flatMap { byProject[it].orEmpty() }
 		val bare = lead.isNotEmpty() && all.isEmpty() && !top && machines.size == 1
 
@@ -129,7 +121,6 @@ private class Tree(
 			branch = if (own.isEmpty()) "" else branchOf(lead),
 			sessions = all,
 			folded = bare || if (top) (lead in setup.folded) != (lead in toggled) else "open:$lead" !in toggled,
-			bare = bare,
 			pinned = machines.any { it in setup.pinned },
 			top = top,
 		)
@@ -144,9 +135,7 @@ private class Tree(
 			inside(path)
 		}
 
-		for (path in machines - own.toSet()) {
-			val there = byProject[path].orEmpty()
-			val linked = worktrees[path].orEmpty().any { !it.main }
+		for (path in parts) {
 			val key = "machine:$path"
 
 			val part = Row.Project(
@@ -154,16 +143,15 @@ private class Tree(
 				part = true,
 				host = hostOf(path),
 				branch = branchOf(path),
-				sessions = there,
+				sessions = byProject[path].orEmpty(),
 				folded = (key in setup.folded) != (key in toggled),
-				bare = there.isEmpty() && !linked,
 				pinned = false,
 				top = top,
 			)
 
 			rows += part to -1
 
-			if (!part.folded && !part.bare) {
+			if (!part.folded) {
 				inside(path)
 			}
 		}

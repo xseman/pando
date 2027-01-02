@@ -35,4 +35,5 @@ dependencies {
 	implementation("androidx.compose.material3:material3")
 	implementation("androidx.activity:activity-compose:1.13.1")
 	testImplementation(kotlin("test-junit"))
+	testImplementation("org.json:json:20261213") // which Android has only on a phone
 }

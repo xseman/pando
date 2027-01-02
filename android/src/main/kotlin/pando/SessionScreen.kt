@@ -99,7 +99,6 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlin.math.roundToInt
 
 /**
  * The text of a session that takes the phone's size, and the largest in one that
@@ -337,7 +336,8 @@ private fun Terminal(session: Session, view: SessionView, typist: Typist, modifi
 
 		AndroidView({ typist }, Modifier.size(1.dp))
 
-		val screen = held(view.screen, selecting) ?: return@BoxWithConstraints
+		val then = remember(selecting) { view.screen }
+		val screen = (if (selecting) then else view.screen) ?: return@BoxWithConstraints // a row that changes would clear the selection
 		val scale = minOf(1f, width * 100f / (screen.size.width * hundred))
 		val style = remember(scale, palette) { TEXT.copy(color = palette.ink, fontSize = TEXT.fontSize * scale) }
 		val row = remember(measurer, style, density) { rowOf(style) }
@@ -439,14 +439,6 @@ private fun Modifier.tapping(selection: SelectionState, onTap: (Offset) -> Unit)
 			},
 		)
 	}
-}
-
-/** The [screen], as it was when a part of it was selected: a row that changes clears the selection. */
-@Composable
-private fun held(screen: Screen?, selecting: Boolean): Screen? {
-	val then = remember(selecting) { screen }
-
-	return if (selecting) then else screen
 }
 
 /** A row of a screen of [columns], its cursor in column [cursor], -1 for none. It is drawn anew when it changes. */

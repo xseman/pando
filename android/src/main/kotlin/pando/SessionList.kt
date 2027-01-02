@@ -71,13 +71,8 @@ fun SessionList(
 	onOpen: (String) -> Unit,
 	onMachine: () -> Unit,
 ) {
-	val sessions = remote.sessions
-	val workspaces = remote.workspaces
-	val setup = remote.setup
-
-	val rows = remember(sessions, workspaces, setup, toggled) {
-		if (sessions == null || setup == null) emptyList() else treeOf(sessions, workspaces, setup, toggled)
-	}
+	val machine = remote.machine
+	val rows = remember(machine, toggled) { machine?.let { treeOf(it, toggled) }.orEmpty() }
 
 	SideEffect {
 		if (!place.canScrollBackward) {
@@ -89,14 +84,6 @@ fun SessionList(
 		while (true) {
 			delay(DateUtils.MINUTE_IN_MILLIS)
 			value = System.currentTimeMillis()
-		}
-	}
-
-	fun fold(project: Row.Project) {
-		onToggle(project.key)
-
-		if (project.folded && !project.top && (project.path in setup?.folded.orEmpty()) != (project.path in toggled)) {
-			onToggle(project.path) // or it would be folded once it goes on top
 		}
 	}
 
@@ -114,21 +101,31 @@ fun SessionList(
 
 				if (remote.lost != null) {
 					Lost(remote)
-				} else if (sessions == null && remote.host.isNotEmpty()) {
+				} else if (machine == null && remote.host.isNotEmpty()) {
 					LinearProgressIndicator(Modifier.fillMaxWidth())
 				}
 			}
 		},
-		floatingActionButton = { Calling(sessions.orEmpty().filter { setup?.harness(it) == true }, onOpen) },
+		floatingActionButton = { machine?.let { Calling(it, onOpen) } },
 		snackbarHost = { SnackbarHost(remote.messages) },
 	) { room ->
+		val setup = machine?.setup ?: return@Scaffold
+
+		fun fold(project: Row.Project) {
+			onToggle(project.key)
+
+			if (project.folded && !project.top && (project.path in setup.folded) != (project.path in toggled)) {
+				onToggle(project.path) // or it would be folded once it goes on top
+			}
+		}
+
 		LazyColumn(state = place, contentPadding = room) {
 			items(rows, key = { it.row.key }, contentType = { it.row::class }) { placed ->
 				when (val row = placed.row) {
 					is Row.Project -> ProjectRow(row, placed, setup, onFold = { fold(row) }, onAdd = { actions.start(row.path) }) {
 						val onTop = rows.mapNotNull { it.row as? Row.Project }.filter { it.top && !it.part }.map { it.path }
 
-						actions.menu = actions.of(row, onTop.filter { it in setup?.projects.orEmpty() })
+						actions.menu = actions.of(row, onTop.filter { it in setup.projects })
 					}
 
 					is Row.Worktree -> WorktreeRow(row.workspace, placed, setup, onAdd = { actions.start(row.workspace) }) {
@@ -153,11 +150,12 @@ fun SessionList(
 	}
 }
 
-/** The session that waits for the user the longest, blocked ones first, and how many more there are (alarms in internal/ui). */
+/** The session of a [machine] that waits for the user the longest, blocked ones first, and how many more there are (alarms in internal/ui). */
 @Composable
-private fun Calling(sessions: List<Session>, onOpen: (String) -> Unit) {
+private fun Calling(machine: Machine, onOpen: (String) -> Unit) {
 	val order = listOf(State.BLOCKED, State.LIMIT, State.EXITED, State.DONE)
-	val calling = sessions.filter { it.state in order }.sortedWith(compareBy({ order.indexOf(it.state) }, { it.updated }))
+	val waiting = machine.sessions.filter { it.state in order && machine.setup.harness(it) }
+	val calling = waiting.sortedWith(compareBy({ order.indexOf(it.state) }, { it.updated }))
 	val first = calling.firstOrNull() ?: return
 	val more = if (calling.size > 1) " +${calling.size - 1}" else ""
 
@@ -175,21 +173,20 @@ private fun Calling(sessions: List<Session>, onOpen: (String) -> Unit) {
 private fun ProjectRow(
 	project: Row.Project,
 	placed: Placed,
-	setup: Setup?,
+	setup: Setup,
 	onFold: () -> Unit,
 	onAdd: () -> Unit,
 	onActions: () -> Unit,
 ) {
-	val signs = signs()
 	val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-	val host = setup?.hosts?.indexOfFirst { it.name == project.host } ?: -1
+	val line = lineOf(project.host, setup)
 	val urgent = project.sessions.minByOrNull { it.rank }.takeIf { project.folded }
 	val calling = project.sessions.find { it.state.calls }.takeIf { project.folded } // one may though another works
 
 	TreeRow(
 		placed = placed,
-		line = if (project.host.isEmpty()) signs.line else signs.host(host),
-		tint = if (calling == null) Color.Transparent else signs.under(calling.state),
+		line = line,
+		tint = if (calling == null) Color.Transparent else signs().under(calling.state),
 		onClick = onFold,
 		onActions = onActions.takeIf { project.path.isNotEmpty() },
 	) {
@@ -210,10 +207,10 @@ private fun ProjectRow(
 			)
 
 			if (project.host.isNotEmpty()) {
-				Text(" │ ", color = signs.line)
-				Text(project.host, color = signs.host(host), fontWeight = FontWeight.Bold, maxLines = 1)
+				Text(" │ ", color = signs().line)
+				Text(project.host, color = line, fontWeight = FontWeight.Bold, maxLines = 1)
 
-				if (setup?.hosts?.getOrNull(host)?.connected != true) {
+				if (setup.hosts.none { it.name == project.host && it.connected }) {
 					Faint(" offline")
 				}
 			}
@@ -237,8 +234,8 @@ private fun ProjectRow(
 }
 
 @Composable
-private fun WorktreeRow(workspace: Workspace, placed: Placed, setup: Setup?, onAdd: () -> Unit, onActions: () -> Unit) {
-	TreeRow(placed, lineOf(workspace, setup), onClick = onActions, onActions = onActions) {
+private fun WorktreeRow(workspace: Workspace, placed: Placed, setup: Setup, onAdd: () -> Unit, onActions: () -> Unit) {
+	TreeRow(placed, lineOf(hostOf(workspace.path), setup), onClick = onActions, onActions = onActions) {
 		Icon(
 			painter = painterResource(R.drawable.fork),
 			contentDescription = "Worktree",
@@ -258,7 +255,7 @@ private fun WorktreeRow(workspace: Workspace, placed: Placed, setup: Setup?, onA
 private fun SessionRow(
 	session: Session,
 	placed: Placed,
-	setup: Setup?,
+	setup: Setup,
 	now: Long,
 	onOpen: (String) -> Unit,
 	onActions: () -> Unit,
@@ -269,7 +266,7 @@ private fun SessionRow(
 
 	TreeRow(
 		placed = placed,
-		line = lineOf(session.workspace, setup),
+		line = lineOf(hostOf(session.workspace.path), setup),
 		tint = signs.under(session.state),
 		onClick = { onOpen(session.id) },
 		onActions = onActions,
@@ -285,7 +282,7 @@ private fun SessionRow(
 			modifier = Modifier.weight(1f),
 		)
 
-		val profile = setup?.profileOf(session)?.name.takeIf { session.state != State.ASLEEP }
+		val profile = setup.profileOf(session)?.name.takeIf { session.state != State.ASLEEP }
 
 		Faint("  " + listOf(profile, session.mode).filter { !it.isNullOrEmpty() }.joinToString(" · "))
 
@@ -314,13 +311,10 @@ private fun SessionRow(
 	}
 }
 
-/** The color of the tree's lines to [workspace]: a host's own. */
+/** The color of the tree's lines to what is on [host], its own one. */
 @Composable
-private fun lineOf(workspace: Workspace, setup: Setup?): Color {
-	val host = hostOf(workspace.path)
-
-	return if (host.isEmpty()) signs().line else signs().host(setup?.hosts?.indexOfFirst { it.name == host } ?: 0)
-}
+private fun lineOf(host: String, setup: Setup): Color =
+	if (host.isEmpty()) signs().line else signs().host(setup.hosts.indexOfFirst { it.name == host })
 
 /** A row that hangs on the lines of the tree before it. */
 @Composable

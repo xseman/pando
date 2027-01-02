@@ -91,7 +91,7 @@ private fun App(settings: SharedPreferences) {
 		}
 	}
 
-	val session = remote.sessions?.find { it.id == opened }
+	val session = remote.machine?.sessions?.find { it.id == opened }
 
 	LaunchedEffect(remote, session?.id) {
 		remote.watch(session?.id)

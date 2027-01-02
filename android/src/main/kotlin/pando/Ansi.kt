@@ -9,6 +9,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import java.util.regex.Matcher
 
 /** The colors of a terminal: its text, its background and the 16 a program names by number. */
@@ -78,16 +79,14 @@ fun styled(line: String, columns: Int, palette: Palette): AnnotatedString = buil
 	var start = 0
 
 	fun write(end: Int) {
-		if (link.isNotEmpty()) {
-			pushLink(LinkAnnotation.Url(link))
+		val from = length
+
+		withStyle(pen.style(palette)) {
+			append(line, start, end)
 		}
 
-		pushStyle(pen.style(palette))
-		append(line, start, end)
-		pop()
-
 		if (link.isNotEmpty()) {
-			pop()
+			addLink(LinkAnnotation.Url(link), from, length)
 		}
 	}
 

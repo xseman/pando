@@ -36,7 +36,7 @@ private const val PORT = 7337
 /** How long an answer may take, in milliseconds, and how long when an agent has to come up for it (wakeWait in internal/daemon). */
 const val PATIENCE = 10_000L
 const val WAKING = 30_000L
-const val FOREVER = Int.MAX_VALUE.toLong()
+const val FOREVER = Long.MAX_VALUE
 
 /** What the daemon would not do, in its words. */
 class Refused(message: String) : IOException(message)
@@ -60,26 +60,26 @@ class Daemon(private val host: String) {
 		private set
 
 	/** Asks over a connection of its own, which closes as soon as nobody waits for the answer. */
-	suspend fun call(method: String, params: JSONObject, patience: Long = PATIENCE): JSONObject = heard(
-		withContext(Dispatchers.IO) {
-			Kept(connect(silence = patience)).use { it.ask(method, params).await() }
-		},
-	)
+	suspend fun call(method: String, params: JSONObject, patience: Long = PATIENCE): JSONObject = withContext(Dispatchers.IO) {
+		Kept(connect()).use { heard(it.ask(method, params), patience) }
+	}
 
-	/** The [answer] to a call, when it is no refusal. */
-	fun heard(answer: JSONObject): JSONObject {
-		keeps = answer.optBoolean("kept") // each tells: another daemon may run there by now
+	/** The [answer] to a call, when it comes in time and is no refusal. */
+	suspend fun heard(answer: Deferred<JSONObject>, patience: Long): JSONObject {
+		val told = withTimeoutOrNull(patience) { answer.await() } ?: throw SocketTimeoutException()
 
-		if (answer.has("error")) {
-			throw Refused(answer.getString("error"))
+		keeps = told.optBoolean("kept") // each tells: another daemon may run there by now
+
+		if (told.has("error")) {
+			throw Refused(told.getString("error"))
 		}
 
-		return answer
+		return told
 	}
 
 	/** What changes from now on, until the connection breaks. A machine that fell asleep does not break it. */
 	fun events(): Flow<Event> = callbackFlow {
-		val connection = connect(silence = FOREVER)
+		val connection = connect()
 
 		launch {
 			connection.ask("subscribe", json("kinds" to JSONArray(KINDS)))
@@ -95,7 +95,7 @@ class Daemon(private val host: String) {
 		awaitClose { connection.close() } // the read waiting on it hears of nothing else
 	}.flowOn(Dispatchers.IO)
 
-	fun connect(silence: Long) = Connection(host, silence)
+	fun connect() = Connection(host)
 }
 
 /**
@@ -113,20 +113,18 @@ class Line(private val daemon: Daemon) : Closeable {
 
 		val answer = turn.withLock {
 			withContext(Dispatchers.IO) {
-				val open = kept?.takeIf { it.open } ?: Kept(daemon.connect(silence = FOREVER)).also { kept = it }
+				val open = kept?.takeIf { it.open } ?: Kept(daemon.connect()).also { kept = it }
 
 				open.ask(method, params)
 			}
 		}
 
-		val answered = withTimeoutOrNull(patience) { answer.await() }
-
-		if (answered == null) {
+		try {
+			return daemon.heard(answer, patience)
+		} catch (e: SocketTimeoutException) {
 			close()
-			throw SocketTimeoutException()
+			throw e
 		}
-
-		return daemon.heard(answered)
 	}
 
 	override fun close() {
@@ -168,11 +166,8 @@ private class Kept(private val connection: Connection) : Closeable by connection
 	}
 }
 
-/**
- * A connection to the daemon of [host]: questions go out a line each, and the answers come back as lines. It breaks when nothing comes
- * for a [silence], in milliseconds.
- */
-class Connection(host: String, silence: Long) : Closeable {
+/** A connection to the daemon of [host]: questions go out a line each, and the answers come back as lines. */
+class Connection(host: String) : Closeable {
 	private val socket = Socket()
 
 	/** Packed into one zlib stream by a daemon that knows Request.Zlib: most screens are much like the one before. */
@@ -191,7 +186,6 @@ class Connection(host: String, silence: Long) : Closeable {
 	init {
 		socket.connect(InetSocketAddress(host, PORT), 5_000)
 		socket.tcpNoDelay = true // a key does not wait until the one before it is acknowledged
-		socket.soTimeout = silence.toInt()
 	}
 
 	fun ask(method: String, params: JSONObject) {
@@ -237,10 +231,8 @@ fun IOException.reason(): String = when (this) {
 
 fun json(vararg fields: Pair<String, Any?>) = JSONObject(fields.toMap())
 
-fun JSONArray?.objects(): List<JSONObject> {
-	if (this == null) {
-		return emptyList()
-	}
+fun JSONArray?.strings(): List<String> = List(this?.length() ?: 0) { this!!.getString(it) }
 
-	return List(length()) { getJSONObject(it) }
-}
+fun JSONArray?.objects(): List<JSONObject> = List(this?.length() ?: 0) { this!!.getJSONObject(it) }
+
+fun JSONArray?.arrays(): List<JSONArray> = List(this?.length() ?: 0) { this!!.getJSONArray(it) }

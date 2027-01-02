@@ -78,7 +78,7 @@ class SessionView(private val id: String, private val remote: Remote) {
 	private val watching = Line(remote.daemon)
 	private val typing = Line(remote.daemon)
 
-	private val session get() = remote.sessions?.find { it.id == id }
+	private val session get() = remote.machine?.sessions?.find { it.id == id }
 
 	/** Brings what the session draws until cancelled, and gives it back the size it had. */
 	suspend fun follow() = coroutineScope {

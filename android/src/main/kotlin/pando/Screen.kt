@@ -33,8 +33,7 @@ class Screen(json: JSONObject, back: Int, from: Int) {
 	val version = json.optLong("version")
 
 	init {
-		val rows = json.getJSONArray("lines")
-		val drawn = List(rows.length()) { rows.getString(it).trimEnd(' ') } // they come as wide as the screen
+		val drawn = json.getJSONArray("lines").strings().map { it.trimEnd(' ') } // they come as wide as the screen
 		val last = maxOf(cursor, drawn.indexOfLast { it.isNotBlank() })
 		val shown = drawn.take(last + 1)
 

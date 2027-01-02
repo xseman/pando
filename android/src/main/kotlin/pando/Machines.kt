@@ -41,5 +41,5 @@ private suspend fun neighborsOf(remote: Remote): List<String> {
 		answer.optJSONArray("result").objects().filter { "Tailscale" in it.getString("from") && !it.optBoolean("offline") }
 	}
 
-	return remote.setup?.hosts.orEmpty().map { it.name.substringAfter('@') } + found.map { it.getString("name") }
+	return remote.machine?.setup?.hosts.orEmpty().map { it.name.substringAfter('@') } + found.map { it.getString("name") }
 }

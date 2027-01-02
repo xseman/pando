@@ -1,5 +1,6 @@
 package pando
 
+import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,15 +11,38 @@ class SetupTest {
 	private val main = Profile("default", emptyList())
 	private val work = Profile("work", listOf("CLAUDE_CONFIG_DIR=/home/me/.claude-work"))
 
+	private val box = Host(JSONObject("""{"name": "box", "state": "connected", "accounts": [{"agent": "claude", "name": "default"}]}"""))
+
 	private val setup = Setup(
-		agents = listOf("browser", "claude"),
-		programs = setOf("claude"),
-		moves = setOf("claude"),
-		variables = mapOf("claude" to listOf("CLAUDE_CONFIG_DIR")),
-		profiles = mapOf("claude" to listOf(main, work), "gemini" to listOf(main)),
-		active = mapOf("claude" to work.env),
-		hosts = listOf(Host("box", connected = true, home = "/home/it", profiles = mapOf("claude" to listOf(main)))),
+		state = JSONObject(
+			"""
+			{
+				"agents": {"gemini": [], "claude": ["/usr/bin/claude"], "browser": ["electron"], "shell": ["bash"]},
+				"resume": {"codex": ["codex", "resume", "--last"]},
+				"resume_id": {"claude": ["claude", "--resume", "{id}"]},
+				"resume_env": {"claude": ["CLAUDE_CONFIG_DIR"]},
+				"settings": {"profiles": {"claude": {"work": ["CLAUDE_CONFIG_DIR=~/.claude-work"]}}},
+				"active_profile": {"claude": ["CLAUDE_CONFIG_DIR=/home/me/.claude-work"]}
+			}
+			""",
+		),
+		hosts = listOf(box),
+		home = "/home/me",
 	)
+
+	@Test
+	fun `offers the agents that have a command, and resumes those that can go on`() {
+		assertEquals(listOf("browser", "claude"), setup.agents)
+		assertEquals(mapOf("codex" to listOf("codex", "resume", "--last"), "claude" to listOf("claude", "--resume")), setup.resume)
+	}
+
+	@Test
+	fun `names a config pando saw an agent in by its directory, in full where that name is taken`() {
+		val seen = """{"seen_env": {"claude": [["CLAUDE_CONFIG_DIR=/home/me/.claude-work"], ["CLAUDE_CONFIG_DIR=/srv/.claude-work"]]}}"""
+		val profiles = Setup(JSONObject(seen), hosts = emptyList(), home = "/home/me").profiles("claude", host = "")
+
+		assertEquals(listOf("default", "work", ".claude-work"), profiles.map { it.name })
+	}
 
 	@Test
 	fun `offers the profile a new session starts in first`() {
