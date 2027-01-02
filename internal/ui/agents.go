@@ -1333,7 +1333,7 @@ func sessionGlyph(s proto.Session) (string, ink) {
 	case s.Status == "running":
 		return "⠴ ", pal.warn
 	case s.Status == "exited":
-		return "✕ ", pal.ignored
+		return "✕ ", pal.errc
 	case limited(s):
 		return "⊘ ", pal.warn
 	case watching(&s) && !s.Flagged:
@@ -2170,7 +2170,7 @@ func (m *Model) sessionWord(s *proto.Session) (word, unit string, st style) {
 	case state == "done", state == "watch", state == "flag":
 		return state, "", dim
 	case state == "exited":
-		return "exit ", strconv.Itoa(s.ExitCode), dim
+		return "exit ", strconv.Itoa(s.ExitCode), fg(c)
 	case s.Shell:
 		return "shell", "", fg(c)
 	case state == "running":
