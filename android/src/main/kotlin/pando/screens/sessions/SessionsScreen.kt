@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -74,7 +75,9 @@ fun SessionsScreen(viewModel: SessionsViewModel, place: LazyListState, snackbar:
 	}
 
 	Scaffold(
-		modifier = Modifier.imePadding(),
+		modifier = Modifier
+			.focusTarget() // or what nobody has yet goes to the search, and opens the keyboard
+			.imePadding(),
 		topBar = {
 			// the rows pass under it
 			Surface {
