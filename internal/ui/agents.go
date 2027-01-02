@@ -1333,7 +1333,7 @@ func sessionGlyph(s proto.Session) (string, ink) {
 	case s.Status == "running":
 		return "⠴ ", pal.warn
 	case s.Status == "exited":
-		return "✕ ", pal.errc
+		return "✕ ", pal.ignored
 	case limited(s):
 		return "⊘ ", pal.warn
 	case watching(&s) && !s.Flagged:
@@ -1773,6 +1773,11 @@ func (m *Model) headKey(r *agRow, k *agKey) {
 func (m *Model) sessKey(s *proto.Session, k *agKey) {
 	k.name, k.mode, k.profile = fullName(*s), s.Mode, m.profileOf(s)
 	k.glyph, k.c = m.stateGlyph(*s)
+
+	if s.Status == "exited" { // red beside its exit code only: alone it would pass for ×, waiting for an answer
+		k.c = pal.errc
+	}
+
 	k.dozes, k.on = dozing(s), m.sess == s.ID
 	k.word, k.unit, k.wordC = m.sessionWord(s)
 	k.flagged = s.Flagged && sessionState(*s) != "flag"
@@ -2170,7 +2175,7 @@ func (m *Model) sessionWord(s *proto.Session) (word, unit string, st style) {
 	case state == "done", state == "watch", state == "flag":
 		return state, "", dim
 	case state == "exited":
-		return "exit ", strconv.Itoa(s.ExitCode), fg(c)
+		return "exit ", strconv.Itoa(s.ExitCode), fg(pal.errc)
 	case s.Shell:
 		return "shell", "", fg(c)
 	case state == "running":
