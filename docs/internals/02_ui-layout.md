@@ -452,11 +452,13 @@ sessions, an image).
   clicks of its first second were for what it came over, and do nothing.
 - **Drawing:** a list box is drawn once while nothing it shows changes
   (`boxKey`), and joined into the frame as that is written (`joinRows`).
-- **Context menus** have a rule between groups (`menuGroups`). The editor's go
-  in VS Code's order: code, formatting, undo, clipboard, Select All, find, then
-  the file's own.
+- **Context menus** have a rule between groups (`menuGroups`), in the frame's
+  color and joined to its sides as every rule in a box (`boxFrame.rule`). The
+  editor's go in VS Code's order: code, formatting, undo, clipboard, Select All,
+  find, then the file's own.
 - **Hints** too long for the bottom edge drop whole, the closing one kept
-  (`fitHints`).
+  (`fitHints`). A click on `⏎` or `esc` presses it (`hintKey`).
+- **Keys** (`?`) has one grid for all its sections (`gridOf`).
 
 ### The last error
 
@@ -518,4 +520,5 @@ path ending in `/` it picks that folder, as the primary button does.
 
 `items[0]` is the primary button, focused and drawn rightmost, with
 `cancelItem()` before it. `←→` `tab` walk, `⏎` runs, `esc` cancels. The button
-under the pointer lights without taking the focus.
+under the pointer lights without taking the focus. Buttons stand `buttonGap`
+apart, those of the forms too.

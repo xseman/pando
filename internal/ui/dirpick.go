@@ -360,7 +360,7 @@ func (f *dirForm) buttonSegs() ([]seg, []int) {
 		}
 
 		if i > 0 {
-			segs, at = append(segs, sg(" ", plain)), at+1
+			segs, at = append(segs, sg(blank(buttonGap), plain)), at+buttonGap
 		}
 
 		segs, xs = append(segs, sgOwn(" "+l+" ", st)), append(xs, at)

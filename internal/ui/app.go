@@ -4269,31 +4269,42 @@ var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t",
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"m", "stage, revert lines"}, {"c", "note to the agent"}, {"C", "send notes"}, {"s", "side by side"}, {"H", "history"}, {"O", "open file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"w", "wrap"}, {"F12", "definition"}, {"⇧F12", "references"}, {"F2", "rename"}, {"^.", "quick fix"}, {"^k", "hover"}, {"e", "$EDITOR"}, {"esc", "close"}}
 
-// keyRows lays key and description pairs out in two columns, in one where w
-// cells do not hold them.
-func keyRows(pairs [][2]string, w int) []item {
-	kw, dw := 5, 10 // the widest key and the widest left-column description
-	for i, p := range pairs {
-		kw = max(kw, strWidth(p[0]))
-		if i%2 == 0 {
-			dw = max(dw, strWidth(p[1]))
+// keyGrid is the columns every section of the keys shares: the widest key, the
+// widest description in the left one, and how many pairs stand in a row.
+type keyGrid struct{ key, does, cols int }
+
+// gridOf is the grid of sections in w cells: two pairs a row, one where w
+// does not hold them.
+func gridOf(sections [][][2]string, w int) keyGrid {
+	g := keyGrid{cols: 1}
+
+	for _, pairs := range sections {
+		for i, p := range pairs {
+			g.key = max(g.key, strWidth(p[0]))
+			if i%2 == 0 {
+				g.does = max(g.does, strWidth(p[1]))
+			}
 		}
 	}
 
-	cell := func(p [2]string, dw int) string {
-		return bold.Render(pad(p[0], kw+2, false)) + dim.Render(pad(p[1], dw, false))
+	if 2*(g.key+2+g.does)+3 <= w {
+		g.cols = 2
 	}
 
-	cols := 1
-	if 2*(kw+2+dw)+3 <= w {
-		cols = 2
+	return g
+}
+
+// rows lays key and description pairs out in the grid.
+func (g keyGrid) rows(pairs [][2]string) []item {
+	cell := func(p [2]string, does int) string {
+		return bold.Render(pad(p[0], g.key+2, false)) + dim.Render(pad(p[1], does, false))
 	}
 
 	var out []item
 
-	for i := 0; i < len(pairs); i += cols {
-		label := cell(pairs[i], dw)
-		if cols == 2 && i+1 < len(pairs) {
+	for i := 0; i < len(pairs); i += g.cols {
+		label := cell(pairs[i], g.does)
+		if g.cols == 2 && i+1 < len(pairs) {
 			label += "   " + cell(pairs[i+1], strWidth(pairs[i+1][1]))
 		}
 
@@ -4711,20 +4722,27 @@ func staleModal(sessions int) *modal {
 
 // helpModal is the keys of every view.
 func (m *Model) helpModal() *modal {
-	items, w := []item{heading("Everywhere")}, m.w-6 // the box's gap, its sides and a blank in them
+	titles, sections := []string{"Everywhere"}, [][][2]string{m.keysOn(globalKeys)}
 
-	items = append(items, keyRows(m.keysOn(globalKeys), w)...)
 	for v := range viewTitles {
-		if !m.viewOn(view(v)) {
-			continue
+		if m.viewOn(view(v)) {
+			titles, sections = append(titles, viewTitles[v]), append(sections, hotkeys[view(v)])
 		}
-
-		items = append(items, item{}, heading(viewTitles[v]))
-		items = append(items, keyRows(hotkeys[view(v)], w)...)
 	}
 
-	items = append(items, item{}, heading("A file"))
-	items = append(items, keyRows(previewKeys, w)...)
+	titles, sections = append(titles, "A file"), append(sections, previewKeys)
+	grid := gridOf(sections, m.w-6) // the box's gap, its sides and a blank in them
+
+	var items []item
+
+	for i, pairs := range sections {
+		if i > 0 {
+			items = append(items, item{})
+		}
+
+		items = append(items, heading(titles[i]))
+		items = append(items, grid.rows(pairs)...)
+	}
 
 	return newMenu("Keys", -1, 0, items...)
 }
