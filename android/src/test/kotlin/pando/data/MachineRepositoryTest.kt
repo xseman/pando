@@ -7,6 +7,7 @@ import java.net.BindException
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.net.SocketException
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -18,13 +19,18 @@ private const val HOST = "127.0.0.2"
 
 class MachineRepositoryTest {
 	private val server = ServerSocket(7337, 50, InetAddress.getByName(HOST))
+	private var serving: Thread? = null
 	private val asked = mutableListOf<String>()
 
 	private val login = Workspace("/home/me/trees/login", "/home/me/shop", "login")
 	private val repository = MachineRepository(HOST)
 
+	/** The port is free for the next test only once nothing waits in accept. */
 	@AfterTest
-	fun close() = server.close()
+	fun close() {
+		server.close()
+		serving?.join()
+	}
 
 	@Test
 	fun `kills the sessions of a worktree when nothing else keeps it`() {
@@ -69,9 +75,15 @@ class MachineRepositoryTest {
 
 	/** Answers as a daemon that removes nothing while it has a [refusal]. */
 	private fun serve(refusal: () -> String?) {
-		thread(isDaemon = true) {
-			while (!server.isClosed) {
-				server.accept().use { socket ->
+		serving = thread(isDaemon = true) {
+			while (true) {
+				val caller = try {
+					server.accept()
+				} catch (_: SocketException) { // the test is over
+					break
+				}
+
+				caller.use { socket ->
 					val method = JSONObject(socket.getInputStream().bufferedReader().readLine()).getString("method")
 					val error = if (method == "workspace.remove") refusal() else null
 
