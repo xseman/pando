@@ -628,7 +628,7 @@ func (s *scmView) stageConflict(m *Model, root string, e git.Entry) tea.Cmd {
 	return stage(m)
 }
 
-// stageConflicts is Stage all Merge Changes, or the Merge Changes folder
+// stageConflicts is Stage all conflicts, or the Merge Changes folder
 // dir: one question when any file still holds conflict markers. Deletion
 // conflicts keep whatever the working tree has.
 func (s *scmView) stageConflicts(m *Model, root, dir string) tea.Cmd {

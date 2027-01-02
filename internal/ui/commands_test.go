@@ -252,7 +252,7 @@ func TestMergeBranch(t *testing.T) {
 	}
 }
 
-// TestRenameDeleteBranch: VS Code's Rename Branch… and Delete branch…, a
+// TestRenameDeleteBranch: VS Code's Rename Branch… and Delete Branch…, a
 // branch not fully merged going only after a dialog.
 func TestRenameDeleteBranch(t *testing.T) {
 	m := testModel(t)

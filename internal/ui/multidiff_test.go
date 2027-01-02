@@ -437,7 +437,7 @@ func inTitle(t *testing.T, m *Model, text string) (x, y int) {
 	return strWidth(edge[:i]), m.stripY()
 }
 
-// TestFoldAllFiles: Collapse all and Expand All in the menu, and the word
+// TestFoldAllFiles: Collapse all and Expand all in the menu, and the word
 // beside the tabs, which names the other once every file is folded. A cursor
 // in a file goes to its heading, and } goes over folded files.
 func TestFoldAllFiles(t *testing.T) {

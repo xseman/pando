@@ -13,8 +13,8 @@ import (
 // with <<<<<<< / ======= / >>>>>>> blocks (and diff3's |||||||) gets its
 // current and incoming lines tinted, the header carries the CodeLens actions
 // Accept current change | Accept incoming change | Accept both changes, and
-// the menu adds Accept All and next / previous conflict. It works on the text
-// alone: git need not know about the conflict.
+// the menu adds Accept all current, incoming and both, and next / previous
+// conflict. It works on the text alone: git need not know about the conflict.
 
 type conflict struct {
 	start, split, end int   // the <<<<<<<, ======= and >>>>>>> lines
