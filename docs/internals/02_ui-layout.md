@@ -457,7 +457,8 @@ sessions, an image).
   editor's go in VS Code's order: code, formatting, undo, clipboard, Select All,
   find, then the file's own.
 - **Hints** too long for the bottom edge drop whole, the closing one kept
-  (`fitHints`). A click on `⏎` or `esc` presses it (`hintKey`).
+  (`fitHints`). A click on `esc` presses it, one on `⏎` only in a prompt
+  (`hintKey`): in a list the pointer took the selection along on its way there.
 - **Keys** (`?`) has one grid for all its sections (`gridOf`).
 
 ### The last error

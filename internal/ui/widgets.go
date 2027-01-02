@@ -3880,7 +3880,8 @@ func (md *modal) mouse(m *Model, msg tea.MouseMsg) tea.Cmd {
 		}
 
 		if md.x < 0 && mo.Y == y+h-2 {
-			if k, ok := hintKey(md.keysHint(), w-2, mo.X-x-1); ok {
+			// In a list ⏎ would run the last row the pointer crossed on its way here.
+			if k, ok := hintKey(md.keysHint(), w-2, mo.X-x-1); ok && (md.submit != nil || k.Code == tea.KeyEscape) {
 				return md.key(m, k)
 			}
 		}

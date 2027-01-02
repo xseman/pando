@@ -249,6 +249,37 @@ func TestPromptKeysByMouse(t *testing.T) {
 	}
 }
 
+// TestListKeysByMouse: the pointer takes a list's selection along on its way to
+// the keys under it, so a click on ⏎ runs no row there. One on esc closes.
+func TestListKeysByMouse(t *testing.T) {
+	m := testModel(t)
+	ran := ""
+	row := func(name string) item {
+		return item{label: name, run: func(*Model) tea.Cmd {
+			ran = name
+			return nil
+		}}
+	}
+	m.modal = newPicker("Select a branch to delete", []item{row("fix-login"), row("fix-logout")})
+
+	x, last := at(t, m, "fix-logout")
+	m.Update(tea.MouseMotionMsg{X: x, Y: last})
+
+	x, y := at(t, m, "⏎ choose")
+	click(m, x, y, tea.MouseLeft)
+
+	if ran != "" || m.modal == nil {
+		t.Fatalf("a click on ⏎ ran %q, the last row the pointer crossed", ran)
+	}
+
+	x, y = at(t, m, "esc close")
+	click(m, x, y, tea.MouseLeft)
+
+	if ran != "" || m.modal != nil {
+		t.Fatalf("a click on esc ran %q, open %v", ran, m.modal != nil)
+	}
+}
+
 // FuzzStyle holds a style to lipgloss: the text Render makes of s, cell for
 // cell, for any colors and attributes, and byte for byte where lipgloss
 // does not write the spaces apart, as it does under a line. The colors
