@@ -55,7 +55,7 @@ func TestMenuOpensAbove(t *testing.T) {
 	}
 }
 
-// TestPickerKeepsWidth keeps Go to Line's box as wide as its hint row once a
+// TestPickerKeepsWidth keeps Go to line's box as wide as its hint row once a
 // number replaces that row with a shorter one.
 func TestPickerKeepsWidth(t *testing.T) {
 	m, _ := editorModel(t, "a.go", strings.Repeat("total := 1 + 2 + 3\n", 29))
@@ -861,7 +861,7 @@ func TestItemRowParts(t *testing.T) {
 
 	run := func(*Model) tea.Cmd { return nil }
 	items := []item{
-		{label: "View: Split Editor Right", hint: `^\`, run: run},
+		{label: "View: Split editor right", hint: `^\`, run: run},
 		{label: "Git: Commit", inline: "staged", run: run},
 		{label: "dimmed, no run"},
 		{label: "internal/ui/quickopen.go", file: "internal/ui/quickopen.go", run: run},

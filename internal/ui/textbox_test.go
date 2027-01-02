@@ -46,7 +46,7 @@ func TestTextBoxesEditAsAFile(t *testing.T) {
 			return &m.term.find.input
 		},
 		"the folder picker's path": func(m *Model) *textBox {
-			m.modal = newDirPicker(m, "Add Project", "Add", m.ws, func(*Model, string) tea.Cmd { return nil })
+			m.modal = newDirPicker(m, "Add project", "Add", m.ws, func(*Model, string) tea.Cmd { return nil })
 			press(m, "ctrl+a")
 
 			f, ok := m.modal.form.(*dirForm)
@@ -138,7 +138,7 @@ func cellOf(t *testing.T, m *Model, text string) (x, y int) {
 // typing goes, and still does as the window narrows and widens.
 func TestPromptShowsItsEnd(t *testing.T) {
 	m := testModelSized(t, 80, 24)
-	m.modal = newPrompt("Save As", strings.Repeat("folder/", 12)+"main.go", func(*Model, string) tea.Cmd { return nil })
+	m.modal = newPrompt("Save as", strings.Repeat("folder/", 12)+"main.go", func(*Model, string) tea.Cmd { return nil })
 
 	for _, w := range []int{80, 40, 120} {
 		m.Update(tea.WindowSizeMsg{Width: w, Height: 24})

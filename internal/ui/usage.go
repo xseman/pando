@@ -734,7 +734,7 @@ func (u *usagePage) block(m *Model, a usAccount, c usCols, cw int) []pgRow {
 func tickTip(l usLimit) string {
 	tips := make([]string, len(l.ticks))
 	for i, t := range l.ticks {
-		tips[i] = fmt.Sprintf("┃ %s's Own %s Limit  %.0f%%", t.Model, l.lim.Window, t.Percent)
+		tips[i] = fmt.Sprintf("┃ %s's own %s limit  %.0f%%", t.Model, l.lim.Window, t.Percent)
 	}
 
 	return strings.Join(tips, "   ")

@@ -313,18 +313,18 @@ func TestProfileRoom(t *testing.T) {
 	m.modal = nil
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == id })
 	offered := func() int {
-		return slices.IndexFunc(m.ag.items(m), func(it item) bool { return it.label == "Move to Profile…" })
+		return slices.IndexFunc(m.ag.items(m), func(it item) bool { return it.label == "Move to profile…" })
 	}
 
 	at := offered()
 	if at < 0 {
-		t.Fatal("a movable session's menu has no Move to Profile")
+		t.Fatal("a movable session's menu has no Move to profile")
 	}
 
 	m.ag.items(m)[at].run(m)
 
 	if !opened() {
-		t.Fatalf("the row's Move to Profile opened %+v", m.modal)
+		t.Fatalf("the row's Move to profile opened %+v", m.modal)
 	}
 
 	// A profile is told by all it sets, not by its config alone: one that
@@ -349,7 +349,7 @@ func TestProfileRoom(t *testing.T) {
 	}
 
 	if offered() >= 0 {
-		t.Fatal("an unmovable session's menu offers Move to Profile")
+		t.Fatal("an unmovable session's menu offers Move to profile")
 	}
 }
 
@@ -483,7 +483,7 @@ func TestUsageTickTip(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: m.mainX() + 10, Y: bodyY(t, m, " 96% ")})
 	m.View()
 
-	if want := "┃ Fable's Own 7d Limit  18%"; m.tip != want {
+	if want := "┃ Fable's own 7d limit  18%"; m.tip != want {
 		t.Fatalf("the weekly line says %q, want %q", m.tip, want)
 	}
 }
@@ -628,7 +628,7 @@ func TestRowButtons(t *testing.T) {
 	}
 
 	x := over(agSession, "work")
-	if l := line(agSession); column(l, "work") != column(rest, "work") || column(l, "idle") != column(rest, "idle") || !strings.Contains(l, "⇆ work") || m.tip != "Move to Profile…" {
+	if l := line(agSession); column(l, "work") != column(rest, "work") || column(l, "idle") != column(rest, "idle") || !strings.Contains(l, "⇆ work") || m.tip != "Move to profile…" {
 		t.Fatalf("the button stands where the profile does: %q, then %q, tip %q", rest, l, m.tip)
 	}
 
@@ -641,13 +641,13 @@ func TestRowButtons(t *testing.T) {
 	m.modal = nil
 
 	x = over(agSession, "◇")
-	if m.tip != "Flag to Come Back To  f" {
+	if m.tip != "Flag to come back to  f" {
 		t.Fatalf("the flag's tip: %q in %q", m.tip, line(agSession))
 	}
 
 	click(m, x, y(agSession), tea.MouseLeft)
 
-	if l := line(agSession); !m.session(id).Flagged || strings.Contains(l, "◇") || column(l, "◆") != x-m.sideRect().x || m.tip != "Remove Flag  f" {
+	if l := line(agSession); !m.session(id).Flagged || strings.Contains(l, "◇") || column(l, "◆") != x-m.sideRect().x || m.tip != "Remove flag  f" {
 		t.Fatalf("a click flags the session: %q, tip %q", l, m.tip)
 	}
 
@@ -682,7 +682,7 @@ func TestRowButtons(t *testing.T) {
 	}
 
 	x = over(agProject, "⊕")
-	if !strings.HasPrefix(m.tip, "Pin Project") {
+	if !strings.HasPrefix(m.tip, "Pin project") {
 		t.Fatalf("the pin's tip: %q in %q", m.tip, line(agProject))
 	}
 
@@ -729,7 +729,7 @@ func TestMoveProjectProfile(t *testing.T) {
 
 	m.ag.l.sel = 0
 
-	at := slices.IndexFunc(m.ag.items(m), func(it item) bool { return it.label == "Move Sessions to Profile…" })
+	at := slices.IndexFunc(m.ag.items(m), func(it item) bool { return it.label == "Move sessions to profile…" })
 	if at < 0 {
 		t.Fatalf("the project's menu: %q", itemLabels(m.ag.items(m)))
 	}
@@ -748,7 +748,7 @@ func TestMoveProjectProfile(t *testing.T) {
 
 	click(m, rc.x+ansi.StringWidth(before), y, tea.MouseLeft)
 
-	if m.modal == nil || m.modal.title != "Move 3 Sessions to Profile (1 working)" || !slices.Equal(itemLabels(m.modal.items), []string{"default", "work"}) {
+	if m.modal == nil || m.modal.title != "Move 3 sessions to profile (1 working)" || !slices.Equal(itemLabels(m.modal.items), []string{"default", "work"}) {
 		t.Fatalf("the picker: %+v", m.modal)
 	}
 
@@ -780,7 +780,7 @@ func TestMoveProjectProfile(t *testing.T) {
 	m.sessions = m.sessions[2:3]
 	m.ag.laid = nil
 
-	if ls := itemLabels(m.ag.items(m)); slices.Contains(ls, "Move Sessions to Profile…") {
+	if ls := itemLabels(m.ag.items(m)); slices.Contains(ls, "Move sessions to profile…") {
 		t.Fatalf("a project with none awake offers the move: %q", ls)
 	}
 }

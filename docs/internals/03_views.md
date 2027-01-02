@@ -38,8 +38,8 @@ items(m) ──▶ context menu + command palette
 
 ## Files
 
-- **Several rows** (`explorer.marked`) go together into Cut, Copy, Copy Name /
-  Path / Relative Path, Delete and Stage (`picks`). The rest acts on the
+- **Several rows** (`explorer.marked`) go together into Cut, Copy, Copy name /
+  path / relative path, Delete and Stage (`picks`). The rest acts on the
   cursor's row.
 - **Indent guides** (`guides.at`, `activeGuide`) are the same in Search, Changes
   and the references peek.
@@ -52,12 +52,12 @@ items(m) ──▶ context menu + command palette
 
 | Group     | File                                                           | Folder                                  |
 | --------- | -------------------------------------------------------------- | --------------------------------------- |
-| create    | New File…, New Folder… beside it                               | New File…, New Folder… inside           |
-| open      | Open Containing Folder, Open with Default App, Edit in $EDITOR | Open Containing Folder, Find in Folder… |
+| create    | New file…, New folder… beside it                               | New file…, New folder… inside           |
+| open      | Open containing folder, Open with default app, Edit in $EDITOR | Open containing folder, Find in folder… |
 | clipboard | Cut, Copy, Paste                                               | the same                                |
-| copy      | Copy Name, Copy Path, Copy Relative Path                       | the same                                |
+| copy      | Copy name, Copy path, Copy relative path                       | the same                                |
 | change    | Duplicate…, Rename…, Delete…                                   | the same                                |
-| git, view | Stage Changes, Collapse All                                    | the same                                |
+| git, view | Stage changes, Collapse all                                    | the same                                |
 
 - **Cut and Copy** fill pando's own clipboard (`explorer.clip`), not the
   system's.
@@ -65,7 +65,7 @@ items(m) ──▶ context menu + command palette
   and falls back to copy + delete across file systems.
 - **A rename or a move** takes the files open from it along, unsaved text too,
   in every group (`followMove`).
-- **Find in Folder** opens Search with `dir/**`, globs escaped.
+- **Find in folder** opens Search with `dir/**`, globs escaped.
 
 ### On a host
 
@@ -80,9 +80,9 @@ A host's worktree (`box:/path`) is read and changed through its pando
   since. A host's file has no language server.
 - **A call from the UI loop** gives up after `hostWait` (3 s, `callHost`),
   because a host the network lost would hold the frame until ssh notices.
-- **Changing files:** New File and Folder, Rename and Delete work
+- **Changing files:** New file and folder, Rename and Delete work
   (`fs.change`), and so do the menu's copies of a name or path, Refresh, the
-  dotfiles toggle and Collapse All. The rest says it is not there yet
+  dotfiles toggle and Collapse all. The rest says it is not there yet
   (`hostActions`).
 
 ### Dropped files
@@ -142,7 +142,7 @@ and removes what it began there.
   remote pushes, several open a picker, none warns.
 - **The button** (`commitButton`) is what comes next: _Commit_ with amend and
   push in its `▾`, _Continue_ during a merge, rebase or cherry-pick, and with
-  nothing to commit _Publish Branch_ or _Sync Changes 2↓ 1↑_. It is grey with
+  nothing to commit _Publish branch_ or _Sync changes 2↓ 1↑_. It is grey with
   nothing staged, while git works and in a repository not the active one, but
   says why when clicked.
 
@@ -293,8 +293,8 @@ state (`sessionGlyph`, `sessionState`); the table is in
   terminal's bell with no player for it.
 - **Row buttons** (`buttonSeg`) show under the pointer, nothing else moving: a
   session's flag (`flagButton`), which may cut its name, and its profile (_Move
-  to Profile…_), new and resume on a project and a worktree (`startSegs`), a
-  project's _Move Sessions to Profile…_ (`moveProfiles`), and its pin. At rest
+  to profile…_), new and resume on a project and a worktree (`startSegs`), a
+  project's _Move sessions to profile…_ (`moveProfiles`), and its pin. At rest
   too: a pinned project's pin, and the flag of a session whose state is not
   `flag`.
 
@@ -315,7 +315,7 @@ state (`sessionGlyph`, `sessionState`); the table is in
 - **`x`**, after asking, kills the sessions in the way (`killThen`), none when
   the daemon refuses for anything else.
 - **`w`** offers a random branch (`workspace.new`).
-- **_Split Sessions_** (`splitSessions`) gives a worktree's sessions a group
+- **_Split sessions_** (`splitSessions`) gives a worktree's sessions a group
   each, side by side. The files of the groups it had go to the first.
 - **Moving by hand:** only a project on top moves. Sessions and worktrees never
   do here; `session.move` and `workspace.move` stay for scripts, the first for
@@ -354,7 +354,7 @@ asks for:
   the id, which for claude lists the worktree's conversations, else its
   `[resume]`. It asks for the agent when more than one can, then for the
   profile, whose config holds the conversations.
-- **_Move to Profile…_** (`moveProfile`, `session.profile`) shows where the
+- **_Move to profile…_** (`moveProfile`, `session.profile`) shows where the
   daemon knows the session's conversation and its agent has a `[resume_id]` and
   another profile (`canMove`), never on a host's session, which runs with its
   own config there.
@@ -547,7 +547,7 @@ state in the model as there is one of each: Settings, or a view
 
 ## Machines
 
-`machines.go`. A table of the machines, _This Machine_ first, over the projects
+`machines.go`. A table of the machines, _This machine_ first, over the projects
 of the one selected.
 
 - **A machine's row** (`machineRow`) has its system and pando version, its load
@@ -560,7 +560,7 @@ of the one selected.
   on top (`machineProjects`); the rest are behind a caption that counts them, as
   in Sessions.
 - **The keys act on the machine of the selected row**, which the row's key names
-  (`host`); Add Machine keeps the one before it. When the row goes, the
+  (`host`); Add machine keeps the one before it. When the row goes, the
   selection moves to its machine.
 - **The load** is `host.load`, asked per machine every `loadEvery` (5 s) while the
   view is on screen (`measure`), never twice at once of one machine. The
@@ -568,11 +568,11 @@ of the one selected.
   error, as from a daemon older than the method, is said in their place
   (`unmeasured`).
 - **One behind** (`proto.Host.Behind`) has `↑` after its name, and a row under Add
-  Machine updates all of them at once (`updateHosts`).
+  machine updates all of them at once (`updateHosts`).
 - **The rows** are made anew after every message but a motion of the mouse
   (`laid`): what one shows hangs on the model, never on the pointer or the time.
 - **Adding** (`addMachine`) picks from `host.find`'s machines, or takes what is
-  typed as it is. One with no pando (`proto.NoPando`) asks to _Install and Add_
+  typed as it is. One with no pando (`proto.NoPando`) asks to _Install and add_
   (`onAdded`).
 
 ## Settings

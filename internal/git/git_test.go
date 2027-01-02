@@ -1166,7 +1166,7 @@ func TestRefLikeAnOption(t *testing.T) {
 }
 
 // TestPublish pushes a branch without an upstream and sets it, as VS Code's
-// Publish Branch.
+// Publish branch.
 func TestPublish(t *testing.T) {
 	root := repo(t)
 	mustWrite(t, filepath.Join(root, "f"), "1\n")
@@ -2153,7 +2153,7 @@ func TestUncommitted(t *testing.T) {
 		}
 	}
 
-	for _, i := range []int{2, 5, 6} { // as Stage Selected Ranges reads it again
+	for _, i := range []int{2, 5, 6} { // as Stage selected ranges reads it again
 		if text, err := EntryPatch(root, ps[i].Entry, true); err != nil || text != ps[i].Text {
 			t.Errorf("%s read alone: %v\n%s", got[i], err, text)
 		}

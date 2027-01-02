@@ -29,7 +29,7 @@ func TestGotoSymbol(t *testing.T) {
 	}
 
 	if !slices.ContainsFunc(m.commands(), func(it item) bool { return commandID(it.label) == "editor.goToSymbol" }) {
-		t.Fatal("Editor: Go to Symbol… is missing from the commands")
+		t.Fatal("Editor: Go to symbol… is missing from the commands")
 	}
 
 	open := func() {
@@ -83,7 +83,7 @@ func TestGotoSymbol(t *testing.T) {
 	if a, b, ok := m.pv.selection(); m.modal != nil || !ok || a != (pos{10, 5}) || b != (pos{10, 8}) {
 		t.Fatalf("enter: modal=%v %+v..%+v", m.modal != nil, a, b)
 	}
-	// Deleting the @ goes back to Quick Open, and the editor back where it was.
+	// Deleting the @ goes back to Quick open, and the editor back where it was.
 	m.pv.setCursor(m, pos{0, 0})
 	open()
 	press(m, "down")
@@ -138,7 +138,7 @@ func TestMarkdownSymbols(t *testing.T) {
 	}
 }
 
-// Go to Line and Go to Symbol put the cursor back on esc only in the file
+// Go to line and Go to symbol put the cursor back on esc only in the file
 // they were opened over: one pando open showed meanwhile keeps its own,
 // which the old cursor may lie past the end of.
 func TestGotoLineCancelAfterAnotherFile(t *testing.T) {
@@ -164,8 +164,8 @@ func TestGotoLineCancelAfterAnotherFile(t *testing.T) {
 	checkWidths(t, m)
 }
 
-// TestPickerCancelInShorterFile: an agent cuts the file short while Go to Line
-// or Go to Symbol is open; esc brings the cursor back inside it.
+// TestPickerCancelInShorterFile: an agent cuts the file short while Go to line
+// or Go to symbol is open; esc brings the cursor back inside it.
 func TestPickerCancelInShorterFile(t *testing.T) {
 	m, path := editorModel(t, "a.go", "a\nb\nc\nd\n")
 

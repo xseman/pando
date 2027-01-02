@@ -192,7 +192,7 @@ func TestQuickDiff(t *testing.T) {
 	}
 
 	out := ansi.Strip(checkWidths(t, m))
-	if kinds.String() != "cdaccc" || !strings.Contains(out, "1 of 2 changes  Git Local Changes (Working Tree)") || !strings.Contains(out, "Stage") {
+	if kinds.String() != "cdaccc" || !strings.Contains(out, "1 of 2 changes  Git local changes (working tree)") || !strings.Contains(out, "Stage") {
 		t.Fatalf("the change as a diff, %q:\n%s", kinds.String(), out)
 	}
 

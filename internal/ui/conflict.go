@@ -12,9 +12,9 @@ import (
 // Merge conflicts in an editor, VS Code's merge-conflict extension: a file
 // with <<<<<<< / ======= / >>>>>>> blocks (and diff3's |||||||) gets its
 // current and incoming lines tinted, the header carries the CodeLens actions
-// Accept Current Change | Accept Incoming Change | Accept Both Changes, and
-// the menu adds Accept All and next / previous conflict. It works on the text
-// alone: git need not know about the conflict.
+// Accept current change | Accept incoming change | Accept both changes, and
+// the menu adds Accept all current, incoming and both, and next / previous
+// conflict. It works on the text alone: git need not know about the conflict.
 
 type conflict struct {
 	start, split, end int   // the <<<<<<<, ======= and >>>>>>> lines
@@ -39,9 +39,9 @@ const (
 )
 
 var (
-	acceptLabels      = [...]string{"Accept Current Change", "Accept Incoming Change", "Accept Both Changes"}
-	acceptShortLabels = [...]string{"Accept Current", "Incoming", "Both"} // a narrow editor's
-	acceptAllLabels   = [...]string{"Accept All Current", "Accept All Incoming", "Accept All Both"}
+	acceptLabels      = [...]string{"Accept current change", "Accept incoming change", "Accept both changes"}
+	acceptShortLabels = [...]string{"Accept current", "Incoming", "Both"} // a narrow editor's
+	acceptAllLabels   = [...]string{"Accept all current", "Accept all incoming", "Accept all both"}
 )
 
 func startsWith(l []rune, marker string) bool {
@@ -153,8 +153,8 @@ func (p *preview) conflictBg(line int) ink {
 	return pal.mergeCommonBg
 }
 
-// confNote is what a marker line shows after its text: "(Current Change)" and
-// the three actions on <<<<<<<, "(Incoming Change)" on >>>>>>>. Where the
+// confNote is what a marker line shows after its text: "(current change)" and
+// the three actions on <<<<<<<, "(incoming change)" on >>>>>>>. Where the
 // line and all that do not fit, the short labels go without the note.
 type confNote byte
 
@@ -184,9 +184,9 @@ func (p *preview) conflictNote(line, tw int) confNote {
 func (n confNote) parts() (note string, labels []string) {
 	switch n {
 	case noteIncoming:
-		return " (Incoming Change)", nil
+		return " (incoming change)", nil
 	case noteCurrent:
-		return " (Current Change)  ", acceptLabels[:]
+		return " (current change)  ", acceptLabels[:]
 	case noteShort:
 	}
 
@@ -328,7 +328,7 @@ func (p *preview) acceptAtCursor(m *Model, which int) tea.Cmd {
 	return p.acceptConflict(m, c, which)
 }
 
-// acceptAllConflicts is Accept All Current / Incoming / Both: one edit, one undo.
+// acceptAllConflicts is Accept all current / Incoming / Both: one edit, one undo.
 func (p *preview) acceptAllConflicts(m *Model, which int) tea.Cmd {
 	if len(p.conf) == 0 {
 		return flash("No merge conflicts found in this file", true)
@@ -345,7 +345,7 @@ func (p *preview) acceptAllConflicts(m *Model, which int) tea.Cmd {
 }
 
 // gotoConflict moves to the next (d = 1) or previous conflict, wrapping
-// around, as VS Code's Next / Previous Conflict do.
+// around, as VS Code's Next / Previous conflict do.
 func (p *preview) gotoConflict(m *Model, d int) tea.Cmd {
 	if len(p.conf) == 0 {
 		return flash("No merge conflicts found in this file", true)
@@ -391,8 +391,8 @@ func (p *preview) conflictItems() []item {
 	}
 
 	return append(items,
-		item{label: "Next Conflict", run: func(m *Model) tea.Cmd { return m.pv.gotoConflict(m, 1) }},
-		item{label: "Previous Conflict", run: func(m *Model) tea.Cmd { return m.pv.gotoConflict(m, -1) }})
+		item{label: "Next conflict", run: func(m *Model) tea.Cmd { return m.pv.gotoConflict(m, 1) }},
+		item{label: "Previous conflict", run: func(m *Model) tea.Cmd { return m.pv.gotoConflict(m, -1) }})
 }
 
 // conflictTitle counts the conflicts beside the tabs: the one the cursor is
@@ -410,8 +410,8 @@ func (p *preview) conflictTitle() []titlePart {
 
 	return []titlePart{
 		{s: fmt.Sprintf(" %d/%d ", min(i+1, n), n)},
-		{" ▲ ", "Previous Conflict", step(-1)},
-		{" ▼ ", "Next Conflict", step(1)},
+		{" ▲ ", "Previous conflict", step(-1)},
+		{" ▼ ", "Next conflict", step(1)},
 	}
 }
 

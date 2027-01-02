@@ -56,7 +56,7 @@ func TestLinkBar(t *testing.T) {
 	}
 
 	rows := strings.Split(ansi.Strip(checkWidths(t, m)), "\n")
-	if got := rows[y-2]; !strings.Contains(got, "│ Follow │ Default Browser │ Copy │") {
+	if got := rows[y-2]; !strings.Contains(got, "│ Follow │ Default browser │ Copy │") {
 		t.Fatalf("over the link: %q", got)
 	}
 
@@ -121,13 +121,13 @@ func TestLinkBarGoes(t *testing.T) {
 			m := linkBarModel(t)
 
 			x, y := restOn(t, m, "https://")
-			if !strings.Contains(m.View().Content, "Default Browser") {
+			if !strings.Contains(m.View().Content, "Default browser") {
 				t.Fatal("no buttons over the link")
 			}
 
 			do(m, x, y)
 
-			if strings.Contains(m.View().Content, "Default Browser") {
+			if strings.Contains(m.View().Content, "Default browser") {
 				t.Fatal("the buttons are still up")
 			}
 		})

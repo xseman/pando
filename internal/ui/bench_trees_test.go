@@ -373,7 +373,7 @@ func BenchmarkDirPicker(b *testing.B) {
 
 		return func() *Model {
 			m := testModelSized(b, 220, 55)
-			m.modal = newDirPicker(m, "Add Project", "Add", dir, func(*Model, string) tea.Cmd { return nil })
+			m.modal = newDirPicker(m, "Add project", "Add", dir, func(*Model, string) tea.Cmd { return nil })
 			press(m, "down")
 
 			return m

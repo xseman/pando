@@ -188,7 +188,7 @@ func (m *Model) foldCmd(what string) tea.Cmd {
 	return nil
 }
 
-// unfoldAt opens every fold that hides line: a jump, a find hit, Go to Line
+// unfoldAt opens every fold that hides line: a jump, a find hit, Go to line
 // landing in one shows it.
 func (p *preview) unfoldAt(line int) {
 	for h := p.hiddenBy(line); h >= 0; h = p.hiddenBy(line) {

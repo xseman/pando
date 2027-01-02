@@ -13,7 +13,7 @@ import (
 
 // TestStatusPosition: the bottom row says the cursor's line and column, a tab
 // one character, while a file or its diff has the keyboard; a click on it opens
-// Go to Line.
+// Go to line.
 func TestStatusPosition(t *testing.T) {
 	m := testModelSized(t, 160, 30)
 	path := filepath.Join(m.ws, "x.go")
@@ -34,8 +34,8 @@ func TestStatusPosition(t *testing.T) {
 	before, _, _ := strings.Cut(status(), " 3:4 ")
 	click(m, ansi.StringWidth(before)+2, m.h-1, tea.MouseLeft)
 
-	if m.modal == nil || m.modal.title != "Go to Line" {
-		t.Fatal("a click opens Go to Line")
+	if m.modal == nil || m.modal.title != "Go to line" {
+		t.Fatal("a click opens Go to line")
 	}
 
 	m.modal, m.focus = nil, onSide

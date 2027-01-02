@@ -49,7 +49,7 @@ type binaryError string
 func (e binaryError) Error() string { return string(e) }
 
 // openDefaultLabel is the binary card's button.
-const openDefaultLabel = " Open with Default App "
+const openDefaultLabel = " Open with default app "
 
 // fileSize is n bytes as a person reads it, in steps of 1024.
 func fileSize(n int64) string {

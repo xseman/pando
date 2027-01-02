@@ -118,12 +118,12 @@ func (m *Model) checkUpdate() tea.Cmd {
 
 // updateItems are the self-update commands, the palette's "Pando:" entries.
 func (m *Model) updateItems() []item {
-	items := []item{{label: "Check for Updates", hint: "v" + m.upd.Current, run: (*Model).checkUpdate}}
+	items := []item{{label: "Check for updates", hint: "v" + m.upd.Current, run: (*Model).checkUpdate}}
 	switch m.upd.State {
 	case "available":
 		items = append(items, item{label: "Install pando v" + m.upd.Latest, run: (*Model).startUpdate})
 	case "ready":
-		items = append(items, item{label: "Restart to Update", run: (*Model).finishUpdate})
+		items = append(items, item{label: "Restart to update", run: (*Model).finishUpdate})
 	}
 
 	return items

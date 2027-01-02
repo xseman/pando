@@ -191,7 +191,7 @@ the background, which is the terminal's own, or for the colors of code.
 | `md_code` `md_code_bg`                                                                  | code in rendered Markdown                                                                                        |
 | `text_sel_bg` `word_hi_bg`                                                              | selected text; the word at the cursor, wherever the file has it                                                  |
 | `find_hit_bg` `find_match_bg`                                                           | find's current match, the others                                                                                 |
-| `range_hi_bg` `line_highlight_bg`                                                       | the line Go to Line is on, the cursor's line                                                                     |
+| `range_hi_bg` `line_highlight_bg`                                                       | the line Go to line is on, the cursor's line                                                                     |
 | `line_number` `line_number_active`                                                      | line numbers, the cursor's                                                                                       |
 | `indent_guide` `whitespace`                                                             | the indent guide around the cursor or selected row; the other guides, blanks in a selection                      |
 | `diff_del_bg` `diff_add_bg`, `diff_del_word_bg` `diff_add_word_bg`                      | removed and added lines, the words changed in them                                                               |

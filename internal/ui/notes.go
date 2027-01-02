@@ -364,7 +364,7 @@ func (m *Model) noteTargets(ws string, ss []proto.Session) []item {
 }
 
 // sendNotesLabel names the command that sends n notes.
-func sendNotesLabel(n int) string { return "Send " + plural(n, "Note") }
+func sendNotesLabel(n int) string { return "Send " + plural(n, "note") }
 
 // notesSentMsg is what became of notes sent to a session.
 type notesSentMsg struct {
@@ -465,11 +465,11 @@ func (p *preview) noteItems(m *Model) []item {
 		return nil
 	}
 
-	items := []item{{label: "Write Note…", hint: "c", run: func(m *Model) tea.Cmd { return m.pv.writeNote(m) }}}
+	items := []item{{label: "Write note…", hint: "c", run: func(m *Model) tea.Cmd { return m.pv.writeNote(m) }}}
 	if n := len(m.notes(m.ws)); n > 0 {
 		items = append(items,
 			item{label: sendNotesLabel(n), hint: "C", run: (*Model).sendNotes},
-			item{label: "Discard Notes…", run: (*Model).dropNotes})
+			item{label: "Discard notes…", run: (*Model).dropNotes})
 	}
 
 	return items

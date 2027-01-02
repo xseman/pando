@@ -693,7 +693,7 @@ func UnstageAll(root string) error {
 }
 
 // Remove deletes a path from the index and the working tree: VS Code's
-// "Delete File" answer to a deletion conflict.
+// "Delete file" answer to a deletion conflict.
 func Remove(root string, e Entry) error {
 	return do(root, "rm", "-q", "--", literal(e.Path))
 }

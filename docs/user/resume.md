@@ -37,8 +37,8 @@ them go on:
   ticked.
 - **Continue** tells each, once it is at its prompt, to go on where it stopped
   and to check first what the interrupted command already did.
-- **Not Now** asks no more until the next restart; _Sessions: Continue
-  Interrupted…_ in the palette opens the list again. What you type into a session
+- **Not now** asks no more until the next restart; _Sessions: Continue
+  interrupted…_ in the palette opens the list again. What you type into a session
   takes it off.
 - **Without the TUI,** `pando session continue` tells all that were in a turn,
   `pando session continue ID…` the ones you name. `interrupted` in

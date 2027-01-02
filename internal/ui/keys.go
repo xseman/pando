@@ -61,7 +61,7 @@ var keybindings = []keybinding{
 	// Ways out of a terminal and the chords VS Code keeps from its shell.
 	{keys: []string{"ctrl+]"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.cycleFocus() }},
 	{keys: []string{"ctrl+shift+p"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoActions) }},
-	// VS Code skips the shell and a text box for Quick Open too. Outside the
+	// VS Code skips the shell and a text box for Quick open too. Outside the
 	// kitty protocol ⌃⇧p arrives as ⌃p, so this keeps a palette in reach.
 	{keys: []string{"ctrl+p"}, when: ctxAny, run: func(m *Model, _ string) tea.Cmd { return m.openQuick(qoAll) }},
 	// VS Code's terminal find: ⌃f opens it over the shell, F3 walks its
@@ -184,7 +184,7 @@ var keybindings = []keybinding{
 	// editor, and a shell's ctrl+d.
 	{keys: []string{"ctrl+w", "ctrl+d"}, when: ctxEditor, cond: (*Model).idleGroup, run: func(m *Model, _ string) tea.Cmd { return m.closeGroup() }},
 	{keys: []string{"ctrl+w"}, when: ctxEditor | ctxText, run: func(m *Model, _ string) tea.Cmd { return m.closeEditor(m.edIdx) }},
-	// Go Back / Go Forward: VS Code's Linux ctrl+alt+- and ctrl+shift+-, its
+	// Go back / Go forward: VS Code's Linux ctrl+alt+- and ctrl+shift+-, its
 	// Mac ctrl+-, and alt+, alt+. ctrl+← ctrl+→ move by words in an editor and
 	// a shell, as they do everywhere else.
 	{keys: []string{"ctrl+alt+-", "ctrl+-", "alt+,", "super+left"}, when: ctxPanels, run: func(m *Model, _ string) tea.Cmd { return m.navGo(-1) }},

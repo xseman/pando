@@ -86,9 +86,9 @@ func TestChangesButtons(t *testing.T) {
 	}{
 		{"stage a file", rowFile, secChanges, "two.txt", " ↗  " + icDiscard.s() + "  + ", 2, "Stage  ⏎", "two.txt up.txt | d/one.txt d/new.txt"},
 		{"unstage a file", rowFile, secStaged, "up.txt", "  ↗  − ", 2, "Unstage  ⏎", " | d/one.txt two.txt up.txt d/new.txt"},
-		{"stage a folder", rowDir, secChanges, "d", "  " + icDiscard.s() + "  + ", 2, "Stage Folder", "d/new.txt d/one.txt up.txt | two.txt"},
-		{"stage all", rowSection, secChanges, "", "  " + icDiscard.s() + "  + ", 2, "Stage All  a", "d/new.txt d/one.txt two.txt up.txt | "},
-		{"unstage all", rowSection, secStaged, "", "   − ", 2, "Unstage All  u", " | d/one.txt two.txt up.txt d/new.txt"},
+		{"stage a folder", rowDir, secChanges, "d", "  " + icDiscard.s() + "  + ", 2, "Stage folder", "d/new.txt d/one.txt up.txt | two.txt"},
+		{"stage all", rowSection, secChanges, "", "  " + icDiscard.s() + "  + ", 2, "Stage all  a", "d/new.txt d/one.txt two.txt up.txt | "},
+		{"unstage all", rowSection, secStaged, "", "   − ", 2, "Unstage all  u", " | d/one.txt two.txt up.txt d/new.txt"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := buttonsModel(t)
@@ -115,10 +115,10 @@ func TestChangesDiscardButtons(t *testing.T) {
 		kind             int
 		file, tip, title string
 	}{
-		{rowFile, "two.txt", "Discard Changes…  d", "Discard changes in two.txt?"},
-		{rowFile, "d/new.txt", "Delete File…  d", "Delete the untracked file d/new.txt?"},
-		{rowDir, "d", "Discard Changes…  d", "Discard changes in d?"},
-		{rowSection, "", "Discard All Changes…  d", "Discard all changes to tracked files"},
+		{rowFile, "two.txt", "Discard changes…  d", "Discard changes in two.txt?"},
+		{rowFile, "d/new.txt", "Delete file…  d", "Delete the untracked file d/new.txt?"},
+		{rowDir, "d", "Discard changes…  d", "Discard changes in d?"},
+		{rowSection, "", "Discard all changes…  d", "Discard all changes to tracked files"},
 	} {
 		m := buttonsModel(t)
 		_, x, y := overRow(t, m, c.kind, secChanges, c.file, 5)
@@ -145,7 +145,7 @@ func TestChangesOpenFileButton(t *testing.T) {
 	m := buttonsModel(t)
 
 	_, x, y := overRow(t, m, rowFile, secChanges, "two.txt", 8)
-	if m.tip != "Open File  O" {
+	if m.tip != "Open file  O" {
 		t.Fatalf("tip %q", m.tip)
 	}
 
@@ -170,7 +170,7 @@ func TestChangesConflictButtons(t *testing.T) {
 	m.scm.onGit(m, gitMsg{ws: root, repos: []string{root}, status: map[string]git.Status{root: {Branch: "main", Op: "merge", Conflicts: []git.Entry{{Path: "a.go", Letter: '!', XY: "UD"}}}}})
 	press(m, "ctrl+shift+g")
 
-	if drawn, _, _ := overRow(t, m, rowSection, secConflicts, "", 2); !strings.HasSuffix(drawn, "   + ") || m.tip != "Stage All Conflicts" {
+	if drawn, _, _ := overRow(t, m, rowSection, secConflicts, "", 2); !strings.HasSuffix(drawn, "   + ") || m.tip != "Stage all conflicts" {
 		t.Fatalf("%q, tip %q", drawn, m.tip)
 	}
 
@@ -313,9 +313,9 @@ func TestCommitButton(t *testing.T) {
 		{git.Status{Branch: "main", Upstream: "o/main", Changes: file}, "✓ Commit ▾", "Commit  C", true},
 		{git.Status{Branch: "main", Upstream: "o/main", Staged: file}, "✓ Commit ▾", "Commit  C", false},
 		{git.Status{Branch: "main", Upstream: "o/main"}, "✓ Commit ▾", "Commit  C", true},
-		{git.Status{Branch: "main"}, "Publish Branch", "Publish Branch  S", false},
+		{git.Status{Branch: "main"}, "Publish branch", "Publish branch  S", false},
 		{git.Status{Branch: detached}, "✓ Commit ▾", "Commit  C", true},
-		{git.Status{Branch: "main", Upstream: "o/main", Ahead: 1, Behind: 2}, "Sync Changes 2↓ 1↑", "Pull, then push  S", false},
+		{git.Status{Branch: "main", Upstream: "o/main", Ahead: 1, Behind: 2}, "Sync changes 2↓ 1↑", "Pull, then push  S", false},
 		{git.Status{Branch: "main", Op: "merge", Staged: file}, "✓ Continue", "Continue the merge  C", false},
 		{git.Status{Branch: "main", Op: "rebase", Conflicts: file}, "✓ Continue", "Continue the rebase  C", true},
 	} {
@@ -347,7 +347,7 @@ func TestCommitButtonClick(t *testing.T) {
 	_, x, y := buttonRow(t, m, 3)
 	click(m, x, y, tea.MouseLeft)
 
-	if m.modal == nil || strings.Join(labels(m), ",") != "Commit,Commit (Amend),Commit & Push" {
+	if m.modal == nil || strings.Join(labels(m), ",") != "Commit,Commit (amend),Commit & push" {
 		t.Fatalf("the ∨: %+v", m.modal)
 	}
 
@@ -369,7 +369,7 @@ func TestCommitButtonClick(t *testing.T) {
 	seeGit(m)
 
 	drawn, x, y := buttonRow(t, m, 15)
-	if drawn != "Publish Branch" {
+	if drawn != "Publish branch" {
 		t.Fatalf("nothing to commit, no upstream: %q", drawn)
 	}
 

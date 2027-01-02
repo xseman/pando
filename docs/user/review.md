@@ -55,11 +55,11 @@ the file, and `O` opens it on the line.
    each with its file, line and the code. With several sessions it asks which.
 
 An agent that waits for your answer gets them only after you gave it one. Notes
-not sent yet are kept when you close pando; _Discard Notes…_ in the diff's menu
+not sent yet are kept when you close pando; _Discard notes…_ in the diff's menu
 drops them.
 
 ## When git fails
 
 A window shows all that a failed commit, push, pull or checkout printed, its
 hooks' output too. A commit that a hook stopped made nothing and keeps your
-message. _Show Last Error_ in the palette brings back the last one.
+message. _Show last error_ in the palette brings back the last one.

@@ -64,7 +64,7 @@ func TestMenuRowMouse(t *testing.T) {
 
 	click(m, 11, 0, tea.MouseLeft)
 
-	if m.modal == nil || labels(m)[0] != "New Untitled File" {
+	if m.modal == nil || labels(m)[0] != "New untitled file" {
 		t.Fatalf("a click on File: %+v", m.modal)
 	}
 
@@ -133,7 +133,7 @@ func TestMenuButton(t *testing.T) {
 
 	pointAt(m, x, y+1)
 
-	if m.modal.under == nil || labels(m)[0] != "Go to Session…" {
+	if m.modal.under == nil || labels(m)[0] != "Go to session…" {
 		t.Fatalf("the pointer on Go: %q", labels(m))
 	}
 
@@ -193,10 +193,10 @@ func TestMenuRowKeys(t *testing.T) {
 		t.Fatalf("F10: %+v", m.modal)
 	}
 
-	press(m, "right") // New Session has a menu beside it: into that, not along the row
+	press(m, "right") // New session has a menu beside it: into that, not along the row
 
 	if m.modal.under == nil || m.openedBar() != 0 {
-		t.Fatalf("→ on New Session: %q", labels(m))
+		t.Fatalf("→ on New session: %q", labels(m))
 	}
 
 	press(m, "left", "left") // out of it, then round to the last
@@ -205,20 +205,20 @@ func TestMenuRowKeys(t *testing.T) {
 		t.Fatalf("← from the first: menu %d of %d", m.modal.bar, n)
 	}
 
-	for !strings.HasSuffix(m.modal.disp[m.modal.l.sel].label, "Word Wrap") {
+	for !strings.HasSuffix(m.modal.disp[m.modal.l.sel].label, "Word wrap") {
 		press(m, "down")
 	}
 
 	press(m, "enter")
 
 	if !m.st.Settings.Wrap || m.modal != nil {
-		t.Fatalf("Word Wrap: %v, open %v", m.st.Settings.Wrap, m.modal != nil)
+		t.Fatalf("Word wrap: %v, open %v", m.st.Settings.Wrap, m.modal != nil)
 	}
 
 	// The check stands before what is on.
 	m.openBar(len(m.barMenus()) - 1)
 
-	if l := labels(m); !slices.Contains(l, "✓ Word Wrap") || !slices.Contains(l, "✓ Files") || !slices.Contains(l, "  Changes") {
+	if l := labels(m); !slices.Contains(l, "✓ Word wrap") || !slices.Contains(l, "✓ Files") || !slices.Contains(l, "  Changes") {
 		t.Fatalf("checks: %q", l)
 	}
 }
@@ -234,7 +234,7 @@ func TestMenusPickCommands(t *testing.T) {
 
 	for _, b := range m.barMenus() {
 		for _, it := range b.items(m) {
-			if it.run == nil && !it.sep && it.label != "Close Other Editors" && !strings.HasSuffix(it.label, "Maximized Editor Group") {
+			if it.run == nil && !it.sep && it.label != "Close other editors" && !strings.HasSuffix(it.label, "maximized editor group") {
 				t.Errorf("%s: no command %q", b.title, it.label)
 			}
 		}
@@ -268,7 +268,7 @@ func TestNewSessionCascade(t *testing.T) {
 		t.Fatalf("claude's profiles: %+v", m.modal)
 	}
 
-	at(t, m, "New Worktree…") // the first menu is still there
+	at(t, m, "New worktree…") // the first menu is still there
 	at(t, m, "work ›")
 	at(t, m, "Max 5x")
 

@@ -392,7 +392,7 @@ func TestLinkMenu(t *testing.T) {
 		t.Fatal("a right click on the link opens its menu")
 	}
 
-	if got := labels(m); !slices.Equal(got, []string{"Follow Link", "Open in Default Browser", "Copy Link"}) {
+	if got := labels(m); !slices.Equal(got, []string{"Follow link", "Open in default browser", "Copy link"}) {
 		t.Fatalf("the link's menu: %q", got)
 	}
 
@@ -619,7 +619,7 @@ func TestLinkInBrowserSession(t *testing.T) {
 	_ = os.Remove(opened)
 
 	m.linkMenu(link, 0, 0)
-	runAll(m.modal.choose(m, 1)) // Open in Default Browser, terminal-browser or not
+	runAll(m.modal.choose(m, 1)) // Open in default browser, terminal-browser or not
 
 	got = nil
 	for start := time.Now(); len(got) == 0 && time.Since(start) < time.Second; time.Sleep(10 * time.Millisecond) {
@@ -627,7 +627,7 @@ func TestLinkInBrowserSession(t *testing.T) {
 	}
 
 	if string(got) != link.url || len(asked) > 0 {
-		t.Fatalf("Open in Default Browser opens %q in the system's browser, sessions asked %d", got, len(asked))
+		t.Fatalf("Open in default browser opens %q in the system's browser, sessions asked %d", got, len(asked))
 	}
 
 	m.modal = nil

@@ -105,7 +105,7 @@ func TestUpdateCommands(t *testing.T) {
 		labels = append(labels, it.label)
 	}
 
-	for _, want := range []string{"Pando: Check for Updates", "Pando: Install pando v0.2.0"} {
+	for _, want := range []string{"Pando: Check for updates", "Pando: Install pando v0.2.0"} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("no %q in the palette", want)
 		}

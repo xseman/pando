@@ -28,7 +28,7 @@ each worktree.
   a lock stays, and so do its sessions. Closing a project never removes its
   checkout.
 - A worktree made from another one hangs under it, after its sessions.
-- _Split Sessions_, in the menu of a worktree with two sessions or more, opens
+- _Split sessions_, in the menu of a worktree with two sessions or more, opens
   them side by side.
 
 ## Order of the list

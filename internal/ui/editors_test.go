@@ -90,7 +90,7 @@ func TestGoToLine(t *testing.T) {
 	m.pv.setCursor(m, pos{4, 2})
 	press(m, "ctrl+g")
 
-	if m.modal == nil || m.modal.title != "Go to Line" || m.modal.input.Value() != ":" {
+	if m.modal == nil || m.modal.title != "Go to line" || m.modal.input.Value() != ":" {
 		t.Fatalf("ctrl+g opens the : picker: %+v", m.modal)
 	}
 
@@ -109,7 +109,7 @@ func TestGoToLine(t *testing.T) {
 	}
 
 	if !strings.Contains(m.View().Content, bgParams(pal.rangeHiBg)) {
-		t.Fatal("the line Go to Line shows is not highlighted")
+		t.Fatal("the line Go to line shows is not highlighted")
 	}
 
 	press(m, "backspace")
@@ -147,7 +147,7 @@ func TestGoToLine(t *testing.T) {
 	m.quickOpen(indexMsg{ws: m.ws, files: []string{"a.go"}}, qoAll)
 	press(m, ":")
 
-	if m.modal == nil || m.modal.title != "Go to Line" || m.modal.input.Value() != ":" {
+	if m.modal == nil || m.modal.title != "Go to line" || m.modal.input.Value() != ":" {
 		t.Fatalf(": in quick open: %+v", m.modal)
 	}
 
@@ -564,7 +564,7 @@ func TestGoBackDropsDiscardedEdits(t *testing.T) {
 	}
 }
 
-// TestRevisionBackKeepsEdits brings unsaved edits back with Go Back after the
+// TestRevisionBackKeepsEdits brings unsaved edits back with Go back after the
 // tab showed a revision out of its history: the history held the only copy of them.
 func TestRevisionBackKeepsEdits(t *testing.T) {
 	m := testModelSized(t, 120, 30)

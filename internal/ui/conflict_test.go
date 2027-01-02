@@ -49,7 +49,7 @@ func TestMergeConflictNarrow(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 
 	p := &m.pv
-	if out := checkWidths(t, m); !strings.Contains(out, "Accept Current | Incoming | Both") || strings.Contains(out, "Accept Current Change") {
+	if out := checkWidths(t, m); !strings.Contains(out, "Accept current | Incoming | Both") || strings.Contains(out, "Accept current change") {
 		t.Fatalf("short actions at %d cells:\n%s", m.pvW(), out)
 	}
 
@@ -106,7 +106,7 @@ func TestMergeConflictEditor(t *testing.T) {
 	}
 
 	out := checkWidths(t, m)
-	for _, want := range []string{"(Current Change)", "Accept Current Change | Accept Incoming Change", "(Incoming Change)", "2 merge conflicts"} {
+	for _, want := range []string{"(current change)", "Accept current change | Accept incoming change", "(incoming change)", "2 merge conflicts"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}
@@ -122,7 +122,7 @@ func TestMergeConflictEditor(t *testing.T) {
 		t.Fatal("conflict commands in the palette")
 	}
 
-	// A click on Accept Incoming Change resolves the first block only.
+	// A click on Accept incoming change resolves the first block only.
 	acts := p.conflictActs(1, m.pvW()-1-p.gutter())
 	row := p.lineRow[1] - p.top
 	click(m, m.mainX()+p.gutter()+acts[acceptIncoming].x+1, m.mainY()+row, tea.MouseLeft)
@@ -141,7 +141,7 @@ func TestMergeConflictEditor(t *testing.T) {
 		t.Fatalf("undo restores the conflict: %q %+v", p.buf.text(), p.conf)
 	}
 
-	// Accept Current on the second block drops its lone empty line, as VS Code does.
+	// Accept current on the second block drops its lone empty line, as VS Code does.
 	p.cur = pos{8, 0}
 
 	runCommand(t, m, "editor.acceptCurrentChange")
@@ -185,7 +185,7 @@ func TestMergeConflictEditor(t *testing.T) {
 		t.Fatalf("previous wraps: line %d", p.cur.line)
 	}
 
-	// Accept All Both keeps both sides of every block in one undo step.
+	// Accept all both keeps both sides of every block in one undo step.
 	runCommand(t, m, "editor.acceptAllBoth")
 
 	if got := p.buf.text(); got != "top\nours\ntheirs\nmid\n\nt2\nend" || len(p.conf) != 0 {
