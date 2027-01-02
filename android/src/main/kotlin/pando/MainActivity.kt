@@ -81,7 +81,7 @@ private fun App(settings: Settings) {
 @Composable
 private fun Asked(actions: Actions) {
 	actions.menu?.let { menu ->
-		MenuSheet(menu, onDismiss = { actions.menu = null })
+		MenuSheet(menu, onMore = { actions.menu = it }, onDismiss = { actions.menu = null })
 	}
 
 	actions.question?.let { question ->

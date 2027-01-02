@@ -14,6 +14,8 @@ class Host(json: JSONObject) {
 	val connected = json.getString("state") == "connected"
 	val home: String = json.optString("home")
 
+	val accounts = json.optJSONArray("accounts").objects().map { Account(it) }
+
 	/** By agent, as the host's own daemon lists them. */
 	val profiles = json.optJSONArray("accounts").objects().groupBy(
 		{ it.getString("agent") },
@@ -21,8 +23,9 @@ class Host(json: JSONObject) {
 	)
 }
 
-/** How the user has pando set up, by the [state] of state.get: with the [hosts] of host.list, and the [home] directory of the daemon. */
-class Setup(state: JSONObject, val hosts: List<Host>, val home: String) {
+/** How the user has pando set up, by the [state] of state.get: with the [hosts] of host.list, and what [here] is of the daemon's own machine. */
+class Setup(state: JSONObject, val hosts: List<Host>, private val here: Here) {
+	val home = here.home
 	val projects = state.optJSONArray("projects").strings()
 	val folded = state.optJSONArray("spaces_folded").strings()
 	val pinned = state.optJSONArray("spaces_pinned").strings()
@@ -31,6 +34,14 @@ class Setup(state: JSONObject, val hosts: List<Host>, val home: String) {
 
 	/** The agents a session can run, A to Z. The daemon does not say which are installed: one that is not says so when it is started. */
 	val agents = commands.keys.filter { it != "shell" && it != "terminal" }.sorted()
+
+	/** The name of the shell a terminal opens, empty where the daemon picks it. */
+	val shell = state.optJSONObject("settings")?.optString("shell").orEmpty()
+		.ifEmpty { commands["shell"]?.first().orEmpty() }
+		.substringBefore(' ').substringAfterLast('/')
+
+	/** The sign-ins of its own machine, none while the user has their limits off: what it has is then as old as that. */
+	private val measured = here.accounts.takeIf { state.optJSONObject("settings")?.optBoolean("usage") == true }.orEmpty()
 
 	/** What they are started by, which tells one typed into a terminal. */
 	private val programs = (commands - TERMINALS).values.map { it.first().substringAfterLast('/') }
@@ -62,6 +73,15 @@ class Setup(state: JSONObject, val hosts: List<Host>, val home: String) {
 		return profiles[agent].orEmpty().ifEmpty { listOf(DEFAULT) }.sortedByDescending { it.env == now }
 	}
 
+	/** The sign-in [agent] spends in [profile] on [host]: the default's, where the profile picks no config of its own. Null where none is known. */
+	fun account(agent: String, profile: Profile, host: String): Account? {
+		val accounts = if (host.isEmpty()) measured else hosts.find { it.name == host }?.accounts.orEmpty()
+		val own = profile.env.any { it.substringBefore('=') in variables[agent].orEmpty() }
+
+		return accounts.find { it.agent == agent && it.env == profile.env }
+			?: accounts.find { it.agent == agent && it.env.isEmpty() && !own }
+	}
+
 	/** The profile [session] runs in, null for its agent's default or one of no name. */
 	fun profileOf(session: Session): Profile? = profiles(session.talks, session.host).find { it.env.isNotEmpty() && it.env.sorted() == configOf(session) }
 
@@ -82,6 +102,9 @@ class Setup(state: JSONObject, val hosts: List<Host>, val home: String) {
 		return session.env.filter { it.substringBefore('=') in keys }.ifEmpty { session.talksIn }.sorted()
 	}
 }
+
+/** The machine of the daemon: its [home] directory, and the [accounts] of usage.get. */
+class Here(val home: String, val accounts: List<Account> = emptyList())
 
 private val DEFAULT = Profile("default", emptyList())
 

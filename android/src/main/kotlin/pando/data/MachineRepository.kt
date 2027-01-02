@@ -105,7 +105,7 @@ class MachineRepository(val host: String) {
 					stale.send(Unit)
 				}
 
-				"state", "hosts" -> {
+				"state", "hosts", "usage" -> {
 					changed += "state"
 					stale.send(Unit)
 				}
@@ -303,13 +303,16 @@ private suspend fun Line.workspaces(): List<Workspace> {
 }
 
 private suspend fun Line.setup(): Setup = coroutineScope {
-	val (state, hosts, about) = listOf("state.get", "host.list", "ping").map { async { call(it) } }.awaitAll()
+	val (state, hosts, about, usage) = listOf("state.get", "host.list", "ping", "usage.get").map { async { call(it) } }.awaitAll()
 
 	reading {
 		Setup(
 			state = state.getJSONObject("result"),
 			hosts = hosts.optJSONArray("result").objects().map { Host(it) },
-			home = about.getJSONObject("result").getString("home"),
+			here = Here(
+				home = about.getJSONObject("result").getString("home"),
+				accounts = usage.getJSONObject("result").optJSONArray("accounts").objects().map { Account(it) },
+			),
 		)
 	}
 }

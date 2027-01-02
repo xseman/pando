@@ -59,9 +59,10 @@ knows: its [hosts](machines.md) and the rest of the tailnet.
 - **Search** over the list leaves the rows with every word in them or in what they
   hang under, whatever is folded, as `/` does in Sessions: a project brings all it
   has. The keyboard's `→` opens the first session found.
-- **`+`** starts a session in that project: an agent in one of its
-  [profiles](profiles.md), or a terminal. It asks for the worktree first, where
-  there is more than one, and can make a new one.
+- **`+`** starts a session in that project: an agent or a terminal. It asks for the
+  worktree first, where there is more than one, and can make a new one. An agent
+  starts in its active [profile](profiles.md), named at the end of its row; a tap
+  on that name has them all, with what is used of their limits.
 - **Hold a finger on a row** for what else there is: rename a session, flag it,
   put it to sleep, wake it, move it to another profile or machine, kill it; pin a
   project, move it up and down, close it. A worktree has its menu on a tap too:

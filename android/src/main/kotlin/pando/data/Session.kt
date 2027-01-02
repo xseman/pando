@@ -135,7 +135,7 @@ data class Session(
 /** The shells of a terminal, whose name says nothing (shells in internal/ui). */
 private val SHELLS = setOf("bash", "zsh", "fish", "sh", "dash", "ksh", "tcsh", "nu", "elvish", "xonsh")
 
-private fun timeOf(text: String): Long = if (text.isEmpty()) 0 else OffsetDateTime.parse(text).toInstant().toEpochMilli()
+internal fun timeOf(text: String): Long = if (text.isEmpty()) 0 else OffsetDateTime.parse(text).toInstant().toEpochMilli()
 
 /** What the TUI calls it too (fullName in internal/ui). */
 private fun nameOf(json: JSONObject): String {

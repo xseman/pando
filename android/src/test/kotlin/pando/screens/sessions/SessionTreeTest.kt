@@ -1,5 +1,6 @@
 package pando.screens.sessions
 
+import pando.data.Here
 import pando.data.Host
 import pando.data.Machine
 import pando.data.Session
@@ -249,7 +250,7 @@ class SessionTreeTest {
 
 	private fun box(home: String) = Host(json("name" to "box", "state" to "connected", "home" to home))
 
-	private fun setup(vararg state: Pair<String, List<String>>, hosts: List<Host> = emptyList()) = Setup(json(*state), hosts, home = "/home/me")
+	private fun setup(vararg state: Pair<String, List<String>>, hosts: List<Host> = emptyList()) = Setup(json(*state), hosts, Here("/home/me"))
 
 	private fun machine(
 		sessions: List<Session>,

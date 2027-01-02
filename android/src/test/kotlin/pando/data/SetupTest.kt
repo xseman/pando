@@ -21,13 +21,19 @@ class SetupTest {
 				"resume": {"codex": ["codex", "resume", "--last"]},
 				"resume_id": {"claude": ["claude", "--resume", "{id}"]},
 				"resume_env": {"claude": ["CLAUDE_CONFIG_DIR"]},
-				"settings": {"profiles": {"claude": {"work": ["CLAUDE_CONFIG_DIR=~/.claude-work"]}}},
+				"settings": {"usage": true, "profiles": {"claude": {"work": ["CLAUDE_CONFIG_DIR=~/.claude-work"]}}},
 				"active_profile": {"claude": ["CLAUDE_CONFIG_DIR=/home/me/.claude-work"]}
 			}
 			""",
 		),
 		hosts = listOf(box),
-		home = "/home/me",
+		here = Here(
+			home = "/home/me",
+			accounts = listOf(
+				Account(JSONObject("""{"agent": "claude", "name": "default", "plan": "Max"}""")),
+				Account(JSONObject("""{"agent": "claude", "name": "work", "plan": "Team", "env": ["CLAUDE_CONFIG_DIR=/home/me/.claude-work"]}""")),
+			),
+		),
 	)
 
 	@Test
@@ -39,7 +45,7 @@ class SetupTest {
 	@Test
 	fun `names a config pando saw an agent in by its directory, in full where that name is taken`() {
 		val seen = """{"seen_env": {"claude": [["CLAUDE_CONFIG_DIR=/home/me/.claude-work"], ["CLAUDE_CONFIG_DIR=/srv/.claude-work"]]}}"""
-		val profiles = Setup(JSONObject(seen), hosts = emptyList(), home = "/home/me").profiles("claude", host = "")
+		val profiles = Setup(JSONObject(seen), hosts = emptyList(), Here("/home/me")).profiles("claude", host = "")
 
 		assertEquals(listOf("default", "work", ".claude-work"), profiles.map { it.name })
 	}
@@ -49,6 +55,14 @@ class SetupTest {
 		assertEquals(listOf(work, main), setup.profiles("claude", host = ""))
 		assertEquals(listOf(main), setup.profiles("claude", host = "box"))
 		assertEquals(listOf(main), setup.profiles("codex", host = ""))
+	}
+
+	@Test
+	fun `a profile spends its own sign-in, the default's where it picks no config`() {
+		assertEquals("Team", setup.account("claude", work, host = "")?.plan)
+		assertEquals("Max", setup.account("claude", Profile("loud", listOf("DEBUG=1")), host = "")?.plan)
+		assertNull(setup.account("claude", Profile("new", listOf("CLAUDE_CONFIG_DIR=/home/me/.claude-new")), host = ""))
+		assertNull(setup.account("codex", main, host = ""))
 	}
 
 	@Test

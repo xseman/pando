@@ -48,7 +48,7 @@ class Refused(message: String) : IOException(message)
  */
 data class Event(val kind: String, val id: String)
 
-private val KINDS = listOf("sessions", "workspaces", "state", "hosts")
+private val KINDS = listOf("sessions", "workspaces", "state", "hosts", "usage")
 
 /** The pando daemon of [host], asked in a JSON object a line and answered in another (internal/proto). */
 class Daemon(private val host: String) {

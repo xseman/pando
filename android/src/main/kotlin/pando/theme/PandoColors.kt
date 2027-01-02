@@ -12,7 +12,7 @@ class PandoColors(
 	private val warn: Color,
 	val attention: Color,
 	private val accent: Color,
-	private val rest: Color,
+	val rest: Color,
 	private val ignored: Color,
 	/** The rows of sessions that call, by the color of their mark. */
 	private val errorRow: Color,
@@ -40,6 +40,13 @@ class PandoColors(
 		SessionState.LIMIT -> warnRow
 		SessionState.DONE, SessionState.FLAG -> attentionRow
 		else -> Color.Transparent
+	}
+
+	/** The color of a limit that is used to [percent]. */
+	fun level(percent: Float): Color = when {
+		percent >= 90 -> error
+		percent >= 75 -> warn
+		else -> accent
 	}
 
 	/** The color of host number [place] in the setting. */

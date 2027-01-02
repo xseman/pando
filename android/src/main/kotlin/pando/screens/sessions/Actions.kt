@@ -52,7 +52,11 @@ class Actions(private val repository: MachineRepository, private val onOpen: (St
 
 		if (profiles.isNotEmpty()) {
 			choice("Move to profile…") {
-				menu = Menu("Move ${session.name} to profile", profiles.map { Choice(it.name) { move(session, it) } })
+				val offered = profiles.map { profile ->
+					Choice(profile.name, account = setup.account(session.talks, profile, session.host), active = false) { move(session, profile) }
+				}
+
+				menu = Menu("Move ${session.name} to profile", offered)
 			}
 		}
 
@@ -138,13 +142,13 @@ class Actions(private val repository: MachineRepository, private val onOpen: (St
 
 		val choices = checkouts.map { Choice(it.name, note = if (it.main) "checkout" else "") { start(it) } }
 
-		menu = Menu("New session in ${project.substringAfterLast('/')}", choices + Choice("New worktree…") { branch(project) })
+		menu = Menu("New session in ${project.substringAfterLast('/')}", choices + Choice("New worktree…", apart = true) { branch(project) })
 	}
 
 	/** Asks what a new session in [workspace] runs: an agent in one of its profiles, or a terminal. */
 	fun start(workspace: Workspace) {
 		val agents = agentsFor(workspace, setup.agents, commands = emptyMap())
-		val terminal = Choice("terminal") { start(workspace, Run("shell")) }
+		val terminal = Choice("terminal", note = setup.shell, apart = true) { start(workspace, Run("shell")) }
 
 		menu = Menu("New session in ${placeOf(workspace)}", agents + terminal)
 	}
@@ -159,18 +163,29 @@ class Actions(private val repository: MachineRepository, private val onOpen: (St
 	/** What [workspace] goes by where nothing around tells its project: a project's own checkout by that. */
 	private fun placeOf(workspace: Workspace): String = if (workspace.main) workspace.projectName else workspace.name
 
-	/** The [agents] with their profiles, the one started last first, each to run what [commands] have for it, else its usual one. */
+	/**
+	 * The [agents], the one started last first, each to run what [commands] have for it, else its usual one.
+	 * One with profiles starts in its active one, and has them all behind its name (agentItem in internal/ui).
+	 */
 	private fun agentsFor(workspace: Workspace, agents: List<String>, commands: Map<String, List<String>>): List<Choice> {
 		val last = machine.sessions.groupBy { it.agent }.mapValues { (_, sessions) -> sessions.maxOf { it.created } }
 
-		return agents.sortedByDescending { last[it] ?: 0 }.flatMap { agent ->
+		return agents.sortedByDescending { last[it] ?: 0 }.map { agent ->
 			val profiles = setup.profiles(agent, hostOf(workspace.path))
 
 			if (profiles.size < 2 || hostOf(workspace.path).isNotEmpty()) { // the daemon of a host picks the profile there
-				return@flatMap listOf(Choice(agent) { start(workspace, Run(agent, command = commands[agent])) })
+				return@map Choice(agent) { start(workspace, Run(agent, command = commands[agent])) }
 			}
 
-			profiles.map { Choice(agent, note = it.name) { start(workspace, Run(agent, it, commands[agent])) } }
+			fun start(profile: Profile) = start(workspace, Run(agent, profile, commands[agent]))
+
+			val offered = profiles.map { profile ->
+				Choice(profile.name, account = setup.account(agent, profile, host = ""), active = profile == profiles.first()) { start(profile) }
+			}
+
+			Choice(agent, note = profiles.first().name, more = Menu("$agent in ${placeOf(workspace)}", offered)) {
+				start(profiles.first())
+			}
 		}
 	}
 
