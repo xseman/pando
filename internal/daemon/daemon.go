@@ -1409,7 +1409,7 @@ func (d *Daemon) addProject(path string) (string, error) {
 func (d *Daemon) removeProject(path string) error {
 	for _, w := range workspaces([]string{path}, nil) {
 		if d.hasSessions(w.Path) {
-			return fmt.Errorf("kill the sessions in %s first", w.Path)
+			return fmt.Errorf(proto.ErrHasSessions+" %s first", w.Path)
 		}
 	}
 
@@ -1597,8 +1597,14 @@ func (d *Daemon) removeWorkspace(path string) error {
 			return errors.New("cannot remove a project's main worktree")
 		}
 
+		// Before the sessions: who kills them for a worktree git then keeps has
+		// lost them for nothing.
+		if git.Dirty(path) {
+			return errors.New("it has uncommitted files: commit or delete them first")
+		}
+
 		if d.hasSessions(path) {
-			return errors.New("kill the sessions in this workspace first")
+			return errors.New(proto.ErrHasSessions + " this workspace first")
 		}
 
 		if err := unlockStale(w.Project, path); err != nil {

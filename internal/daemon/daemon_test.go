@@ -401,8 +401,21 @@ func TestDaemon(t *testing.T) {
 		})
 	}
 
-	if err := proto.Call("workspace.remove", map[string]string{"path": ws.Path}, nil); err == nil {
-		t.Fatal("removing a workspace with live sessions must fail")
+	remove := func() error { return proto.Call("workspace.remove", map[string]string{"path": ws.Path}, nil) }
+	if err := remove(); err == nil || !strings.HasPrefix(err.Error(), proto.ErrHasSessions) {
+		t.Fatalf("removing a workspace with live sessions: %v", err)
+	}
+
+	// What git would not remove is refused for that, before its sessions are killed for it.
+	unsaved := filepath.Join(ws.Path, "unsaved")
+	mustWrite(t, unsaved, "x")
+
+	if err := remove(); err == nil || strings.HasPrefix(err.Error(), proto.ErrHasSessions) {
+		t.Fatalf("removing a workspace with an untracked file: %v", err)
+	}
+
+	if err := os.Remove(unsaved); err != nil {
+		t.Fatal(err)
 	}
 
 	// Screen events arrive for output.

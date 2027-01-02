@@ -3513,15 +3513,25 @@ func killedText(n int) string {
 // session its id happens to name.
 func killParams(id string) map[string]any { return map[string]any{"id": id, "exact": true} }
 
-// killThen kills sessions ids, then calls method: the daemon removes no
-// workspace or project that still has a session in it.
+// killThen calls method, which removes a workspace or a project, then kills
+// sessions ids, and calls again where the daemon refused for them. Any other
+// refusal kills none.
 func killThen(ids []string, method string, params any) tea.Cmd {
 	return func() tea.Msg {
+		refused := proto.Call(method, params, nil)
+		if refused != nil && !strings.HasPrefix(refused.Error(), proto.ErrHasSessions) {
+			return flashMsg{method + ": " + refused.Error(), true}
+		}
+
 		for _, id := range ids {
 			err := proto.Call("session.kill", killParams(id), nil)
 			if err != nil && !strings.HasPrefix(err.Error(), proto.ErrUnknownSession) { // one that ended meanwhile is what was asked for
 				return flashMsg{"session.kill: " + err.Error(), true}
 			}
+		}
+
+		if refused == nil { // ids were in a worktree git no longer has: no reason for the daemon to refuse its project
+			return nil
 		}
 
 		return do(method, params)()
