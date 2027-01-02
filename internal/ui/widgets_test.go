@@ -15,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/lsp"
 )
 
@@ -277,6 +278,60 @@ func TestListKeysByMouse(t *testing.T) {
 
 	if ran != "" || m.modal != nil {
 		t.Fatalf("a click on esc ran %q, open %v", ran, m.modal != nil)
+	}
+}
+
+// TestBoxKeysByMouse: a click on ⇥ or alt+⏎ under quick open and on y under an
+// error does what the key does, the query kept.
+func TestBoxKeysByMouse(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	hit := func(hint string) tea.Cmd {
+		t.Helper()
+
+		x, y := at(t, m, hint)
+		_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+
+		return cmd
+	}
+
+	m.quickOpen(indexMsg{ws: m.ws, files: []string{"README.md"}}, qoAll)
+	press(m, "r", "e")
+	hit("⇥ tab")
+
+	if m.modal.tab != qoFiles || m.modal.input.Value() != "re" {
+		t.Fatalf("a click on ⇥: tab %d, query %q", m.modal.tab, m.modal.input.Value())
+	}
+
+	press(m, "shift+tab")
+	hit("alt+⏎ Search")
+
+	if m.modal != nil || m.sr.query.Value() != "re" {
+		t.Fatalf("a click on alt+⏎: open %v, Search %q", m.modal != nil, m.sr.query.Value())
+	}
+
+	m.modal = newMenu("Commit failed", -1, 0, item{label: "bad", styled: true})
+	m.modal.copies, m.modal.hints = "a.txt:1: bad", "y copy  esc close"
+
+	if cmd := hit("y copy"); cmd == nil || m.modal == nil {
+		t.Fatalf("a click on y: copies %v, open %v", cmd != nil, m.modal != nil)
+	}
+}
+
+// TestCommitHashNotByMouse: alt+⏎ copies the selected commit's hash, so by mouse
+// it would be the last one the pointer crossed.
+func TestCommitHashNotByMouse(t *testing.T) {
+	m := testModel(t)
+	m.modal = commitList("Commits", m.ws, "", git.Log{Rest: []git.LogCommit{
+		{Short: "1111111", Subject: "the one picked"},
+		{Short: "2222222", Subject: "the last one"},
+	}})
+
+	x, last := at(t, m, "the last one")
+	m.Update(tea.MouseMotionMsg{X: x, Y: last})
+
+	x, y := at(t, m, "alt+⏎ copy hash")
+	if _, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}); cmd != nil || m.modal == nil {
+		t.Fatalf("a click on alt+⏎: copies %v, open %v", cmd != nil, m.modal != nil)
 	}
 }
 
