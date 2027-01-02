@@ -307,8 +307,8 @@ func TestFullSessionSaysSoOnce(t *testing.T) {
 }
 
 // TestCallsRefused: what the daemon refuses, or a script did first, leaves the
-// list as the daemon has it, and a session that ended meanwhile keeps no
-// worktree from being deleted.
+// list as the daemon has it, a session that ended meanwhile keeps no worktree
+// from being deleted, and none is killed for a worktree that stays anyway.
 func TestCallsRefused(t *testing.T) {
 	var calls []string
 
@@ -322,6 +322,10 @@ func TestCallsRefused(t *testing.T) {
 			return proto.Response{Result: json.RawMessage(`[{"id":"s1","name":"old_name"}]`)}
 		case strings.Contains(params, "gone"):
 			return proto.Response{Error: proto.ErrUnknownSession + ` "gone"`}
+		case strings.Contains(params, "/dirty"):
+			return proto.Response{Error: "it has uncommitted files: commit or delete them first"}
+		case method == "workspace.remove" && len(calls) == 1:
+			return proto.Response{Error: proto.ErrHasSessions + " this workspace first"}
 		}
 
 		return proto.Response{}
@@ -349,8 +353,16 @@ func TestCallsRefused(t *testing.T) {
 
 	killThen([]string{"gone", "live"}, "workspace.remove", map[string]string{"path": "/w"})()
 
-	if len(calls) != 3 || !strings.HasPrefix(calls[2], "workspace.remove") {
+	if len(calls) != 4 || !strings.HasPrefix(calls[3], "workspace.remove") {
 		t.Fatalf("a session that ended stops the rest: %q", calls)
+	}
+
+	calls = nil
+
+	killThen([]string{"live"}, "workspace.remove", map[string]string{"path": "/dirty"})()
+
+	if len(calls) != 1 {
+		t.Fatalf("a worktree that cannot go costs its sessions: %q", calls)
 	}
 }
 

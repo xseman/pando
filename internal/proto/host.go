@@ -41,6 +41,10 @@ const ErrChanged = "the file changed on disk"
 // none, one that ended among them.
 const ErrUnknownSession = "unknown session"
 
+// ErrHasSessions starts the refusal to remove a worktree or a project that
+// sessions are in, when nothing else keeps it.
+const ErrHasSessions = "kill the sessions in"
+
 // ErrInputFull is session.input's refusal of keys the session has no room
 // for: its program reads none. None of them was sent.
 const ErrInputFull = "nothing was sent: too much input already waits for the session's program to read"

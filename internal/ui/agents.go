@@ -3513,10 +3513,19 @@ func killedText(n int) string {
 // session its id happens to name.
 func killParams(id string) map[string]any { return map[string]any{"id": id, "exact": true} }
 
-// killThen kills sessions ids, then calls method: the daemon removes no
-// workspace or project that still has a session in it.
+// killThen calls method, which removes a workspace or a project, and where the
+// daemon refuses only for the sessions ids in it, kills them and calls again.
 func killThen(ids []string, method string, params any) tea.Cmd {
 	return func() tea.Msg {
+		err := proto.Call(method, params, nil)
+		if err == nil {
+			return nil
+		}
+
+		if len(ids) == 0 || !strings.HasPrefix(err.Error(), proto.ErrHasSessions) {
+			return flashMsg{method + ": " + err.Error(), true}
+		}
+
 		for _, id := range ids {
 			err := proto.Call("session.kill", killParams(id), nil)
 			if err != nil && !strings.HasPrefix(err.Error(), proto.ErrUnknownSession) { // one that ended meanwhile is what was asked for

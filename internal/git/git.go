@@ -2160,6 +2160,14 @@ func AddWorktree(root, path, branch string) error {
 	return do(root, "worktree", "add", "-b", branch, path)
 }
 
+// Dirty reports whether worktree path has changed or untracked files, for
+// which git refuses to remove it. Ignored ones do not count.
+func Dirty(path string) bool {
+	out, err := Run(path, "status", "--porcelain")
+
+	return err == nil && out != ""
+}
+
 // RemoveWorktree runs `git worktree remove`, which refuses a worktree with
 // changes in it.
 func RemoveWorktree(root, path string) error {
