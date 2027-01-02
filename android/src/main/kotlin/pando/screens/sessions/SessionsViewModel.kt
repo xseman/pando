@@ -83,6 +83,10 @@ class SessionsViewModel(private val settings: Settings, private val saved: Saved
 
 	/** Opens the first session the search found. */
 	fun openFound() {
+		if (query.isEmpty()) {
+			return
+		}
+
 		rows.firstNotNullOfOrNull { it.item as? TreeItem.Leaf }?.let { open(it.session.id) }
 	}
 
