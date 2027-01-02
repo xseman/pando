@@ -252,7 +252,7 @@ func TestDragTabToGroup(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: left.x + left.w/2, Y: left.y + left.h/2, Button: tea.MouseLeft})
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "Move Here") {
+	if !strings.Contains(out, "Move here") {
 		t.Fatalf("the drop target says where it goes:\n%s", out)
 	}
 
@@ -291,14 +291,14 @@ func TestDragTabUnderAllGroups(t *testing.T) {
 	a := m.area()
 	x, y := a.x+a.w/2, a.y+a.h-1
 
-	if _, _, drop := m.gridDrop(x, y, "held"); drop.label == "New Row" {
+	if _, _, drop := m.gridDrop(x, y, "held"); drop.label == "New row" {
 		t.Fatalf("one group offers no row: %+v", drop)
 	}
 
 	press(m, `ctrl+\`) // x.go on the right
 
 	for dx := -1; dx <= 1; dx++ {
-		if dst, _, drop := m.gridDrop(x+dx, y, "held"); dst != m.grid || drop.label != "New Row" {
+		if dst, _, drop := m.gridDrop(x+dx, y, "held"); dst != m.grid || drop.label != "New row" {
 			t.Fatalf("two groups offer a row at %d from the middle: %+v", dx, drop)
 		}
 	}
@@ -307,11 +307,11 @@ func TestDragTabUnderAllGroups(t *testing.T) {
 	press(m, `ctrl+\`) // .env between README.md and x.go
 
 	mid := m.grid.leaves()[1].boxIn(a)
-	if _, side, drop := m.gridDrop(x, mid.y+mid.h-mid.h/4, "held"); side != sideDown || drop.label != "Split Down" {
+	if _, side, drop := m.gridDrop(x, mid.y+mid.h-mid.h/4, "held"); side != sideDown || drop.label != "Split down" {
 		t.Fatalf("above the last rows it splits the group under it: %d, %+v", side, drop)
 	}
 
-	if _, _, drop := m.gridDrop(a.x+1, y, "held"); drop.label == "New Row" {
+	if _, _, drop := m.gridDrop(a.x+1, y, "held"); drop.label == "New row" {
 		t.Fatalf("off the middle it stays with the group under it: %+v", drop)
 	}
 
@@ -322,7 +322,7 @@ func TestDragTabUnderAllGroups(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseLeft})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "New Row") || m.drag.drop.rc != (rect{a.x, a.w}) {
+	if out := checkWidths(t, m); !strings.Contains(out, "New row") || m.drag.drop.rc != (rect{a.x, a.w}) {
 		t.Fatalf("the bottom's middle offers a row under them all:\n%s", out)
 	}
 
@@ -367,13 +367,13 @@ func TestMotionFrames(t *testing.T) {
 
 	m.Update(redrawMsg{})
 
-	if out := checkWidths(t, m); !strings.Contains(out, "Split Right") || m.redrawDue {
+	if out := checkWidths(t, m); !strings.Contains(out, "Split right") || m.redrawDue {
 		t.Fatalf("the redraw draws the drag where the pointer stopped:\n%s", out)
 	}
 
 	m.Update(tea.MouseReleaseMsg{X: a.x + a.w - 2, Y: a.y + a.h/2, Button: tea.MouseLeft})
 
-	if out := checkWidths(t, m); strings.Contains(out, "Split Right") || len(m.grid.leaves()) != 2 {
+	if out := checkWidths(t, m); strings.Contains(out, "Split right") || len(m.grid.leaves()) != 2 {
 		t.Fatalf("the release draws at once, split: %d groups\n%s", len(m.grid.leaves()), out)
 	}
 }
@@ -399,7 +399,7 @@ func TestDragBase(t *testing.T) {
 	for _, msg := range []tea.Msg{tea.MouseMotionMsg{X: a.x + a.w - 2, Y: a.y + a.h/2, Button: tea.MouseLeft}, redrawMsg{}} {
 		m.Update(msg)
 
-		if out := checkWidths(t, m); m.base != b || !strings.Contains(out, "Split Right") {
+		if out := checkWidths(t, m); m.base != b || !strings.Contains(out, "Split right") {
 			t.Fatalf("%T keeps the base and draws the drop box over it:\n%s", msg, out)
 		}
 	}
@@ -456,7 +456,7 @@ func TestDragOnlyTab(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: m.stripX() + tab.x + 1, Y: m.stripY(), Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: a.x + a.w - 2, Y: a.y + a.h/2, Button: tea.MouseLeft})
 
-	if out := checkWidths(t, m); strings.Contains(out, "Split Right") || m.drag.drop != nil {
+	if out := checkWidths(t, m); strings.Contains(out, "Split right") || m.drag.drop != nil {
 		t.Fatalf("no drop target over its own edge:\n%s", out)
 	}
 
@@ -853,7 +853,7 @@ func TestCloseIdleGroup(t *testing.T) {
 	}
 }
 
-// TestSplitSessions: a worktree's Split Sessions in Sessions' menu puts each of its
+// TestSplitSessions: a worktree's Split sessions in Sessions' menu puts each of its
 // sessions in a group of its own, side by side and as wide as each other,
 // the files of both groups open before in the first, which takes the keyboard.
 func TestSplitSessions(t *testing.T) {
@@ -873,14 +873,14 @@ func TestSplitSessions(t *testing.T) {
 	m.ag.l.sel = i
 	items := m.ag.items(m)
 
-	j := slices.IndexFunc(items, func(it item) bool { return it.label == "Split Sessions" })
+	j := slices.IndexFunc(items, func(it item) bool { return it.label == "Split sessions" })
 	if j < 0 {
 		var labels []string
 		for _, it := range items {
 			labels = append(labels, it.label)
 		}
 
-		t.Fatalf("row %+v of the worktree with three sessions has Split Sessions: %q", rows[i].kind, labels)
+		t.Fatalf("row %+v of the worktree with three sessions has Split sessions: %q", rows[i].kind, labels)
 	}
 
 	fire(m, items[j].run(m))
@@ -915,7 +915,7 @@ func TestDragFileFromExplorer(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: a.x + a.w - 2, Y: a.y + a.h/2, Button: tea.MouseLeft})
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "Split Right") {
+	if !strings.Contains(out, "Split right") {
 		t.Fatalf("the drop target says where it goes:\n%s", out)
 	}
 
@@ -958,7 +958,7 @@ func TestDragSessionFromSpaces(t *testing.T) {
 	m.Update(tea.MouseMotionMsg{X: a.x + a.w - 2, Y: a.y + a.h/2, Button: tea.MouseLeft})
 
 	out := checkWidths(t, m)
-	if !strings.Contains(out, "Split Right") || m.drag.to != "" {
+	if !strings.Contains(out, "Split right") || m.drag.to != "" {
 		t.Fatalf("the drop target over the editor area, no slot in Spaces:\n%s", out)
 	}
 
@@ -1017,7 +1017,7 @@ func TestDragSessionOntoSession(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: x, Y: top + o, Button: tea.MouseLeft})
 	m.Update(tea.MouseMotionMsg{X: a.x + a.w/2, Y: a.y + a.h/2, Button: tea.MouseLeft})
 
-	if out := checkWidths(t, m); strings.Contains(out, "Move Here") || m.sess != "s2" {
+	if out := checkWidths(t, m); strings.Contains(out, "Move here") || m.sess != "s2" {
 		t.Fatalf("the press brought it to the front: the middle has nothing to take:\n%s", out)
 	}
 

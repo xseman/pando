@@ -33,27 +33,27 @@ func TestExplorerContextMenu(t *testing.T) {
 		want []string
 	}{
 		{"file", top + 1, []string{
-			"New File…", "New Folder…", "",
-			"Open Containing Folder", "Open with Default App", "Edit in $EDITOR", "",
+			"New file…", "New folder…", "",
+			"Open containing folder", "Open with default app", "Edit in $EDITOR", "",
 			"Cut", "Copy", "Paste", "",
-			"Copy Name", "Copy Path", "Copy Relative Path", "",
+			"Copy name", "Copy path", "Copy relative path", "",
 			"Duplicate…", "Rename…", "Delete…", "",
-			"Stage Changes", "Collapse All",
+			"Stage changes", "Collapse all",
 		}},
 		{"folder", top, []string{
-			"New File…", "New Folder…", "",
-			"Open Containing Folder", "Find in Folder…", "",
+			"New file…", "New folder…", "",
+			"Open containing folder", "Find in folder…", "",
 			"Cut", "Copy", "Paste", "",
-			"Copy Name", "Copy Path", "Copy Relative Path", "",
+			"Copy name", "Copy path", "Copy relative path", "",
 			"Duplicate…", "Rename…", "Delete…", "",
-			"Stage Changes", "Collapse All",
+			"Stage changes", "Collapse all",
 		}},
 		{"below the tree", top + 5, []string{
-			"New File…", "New Folder…", "",
-			"Open Containing Folder", "Find in Folder…", "",
+			"New file…", "New folder…", "",
+			"Open containing folder", "Find in folder…", "",
 			"Paste", "",
-			"Copy Name", "Copy Path", "",
-			"Refresh", "Show Hidden Files", "Collapse All",
+			"Copy name", "Copy path", "",
+			"Refresh", "Show hidden files", "Collapse all",
 		}},
 	} {
 		click(m, 5, c.y, tea.MouseRight)
@@ -79,8 +79,8 @@ func TestExplorerContextMenu(t *testing.T) {
 	click(m, 5, top+1, tea.MouseRight)
 	press(m, "down", "down")
 
-	if got := m.modal.disp[m.modal.l.sel].label; got != "Open Containing Folder" {
-		t.Fatalf("down from New Folder… lands on %q", got)
+	if got := m.modal.disp[m.modal.l.sel].label; got != "Open containing folder" {
+		t.Fatalf("down from New folder… lands on %q", got)
 	}
 }
 
@@ -222,7 +222,7 @@ func TestFindInFolder(t *testing.T) {
 	press(m, "F")
 
 	if v := m.side; v != viewSearch || !m.sr.query.Focused() || !m.sr.showDetails || m.sr.include.Value() != "src/deep/**" {
-		t.Fatalf("Find in Folder: view=%d include=%q details=%v", v, m.sr.include.Value(), m.sr.showDetails)
+		t.Fatalf("Find in folder: view=%d include=%q details=%v", v, m.sr.include.Value(), m.sr.showDetails)
 	}
 
 	press(m, "esc") // back to the tree, the keyboard with it
@@ -519,7 +519,7 @@ func TestExplorerNewFolder(t *testing.T) {
 	submit(m)
 
 	if st, err := os.Stat(filepath.Join(m.ws, "made")); err != nil || !st.IsDir() {
-		t.Fatalf("New Folder made %v, %v", st, err)
+		t.Fatalf("New folder made %v, %v", st, err)
 	}
 }
 

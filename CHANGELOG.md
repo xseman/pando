@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.24.1](https://github.com/xseman/pando/compare/v0.24.0...v0.24.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **git:** let go of old diffs while Current changes is open ([317ba9c](https://github.com/xseman/pando/commit/317ba9c37c32aa29bc3825a630f72753c07bf5c2))
+* **lsp:** close a language server that stopped reading ([7b7ee24](https://github.com/xseman/pando/commit/7b7ee24aa8f08e14fad73ae9cf41f59c552b83ed))
+
+
+### Performance Improvements
+
+* **git:** discard many files with a few git commands ([#93](https://github.com/xseman/pando/issues/93)) ([ef0d333](https://github.com/xseman/pando/commit/ef0d333cbec3f06ff3b54a06b1daeb0b8db201c1))
+
+
+### Build System
+
+* **deps:** bump the actions group with 3 updates ([a3b9396](https://github.com/xseman/pando/commit/a3b9396ed07adbf6f23eaf1d64d0fdbc40bfcdcc))
+
+
+### Testing
+
+* **git:** hold kept patches and entries to their own size ([d0ad922](https://github.com/xseman/pando/commit/d0ad92280e6cfc60d832a1621dbf36c02251de6e))
+* **lsp:** close a stuck server, read past a long stderr line ([da9d111](https://github.com/xseman/pando/commit/da9d111051d31bbef5021511dcee9b3031171156))
+
 ## [0.24.0](https://github.com/xseman/pando/compare/v0.23.0...v0.24.0) (2027-01-01)
 
 

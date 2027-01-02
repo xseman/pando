@@ -536,7 +536,7 @@ func TestUnopenedDraftTabKeepsItsText(t *testing.T) {
 	}
 }
 
-// Close All Editors keeps what is unsaved, as Close Other Editors does.
+// Close all editors keeps what is unsaved, as Close other editors does.
 func TestCloseAllKeepsUnsavedEditors(t *testing.T) {
 	m := untitledModel(t, "wip")
 	untitled := m.pv.name
@@ -611,7 +611,7 @@ func TestShorterDraftUnderTheCursor(t *testing.T) {
 	}
 }
 
-// TestSaveAsNoSuggestions: ↑ in Save As with nothing suggested, then a name no
+// TestSaveAsNoSuggestions: ↑ in Save as with nothing suggested, then a name no
 // file has and →, which would take a suggestion.
 func TestSaveAsNoSuggestions(t *testing.T) {
 	m := untitledModel(t, "wip")
@@ -619,12 +619,12 @@ func TestSaveAsNoSuggestions(t *testing.T) {
 	press(m, "up", "q", "right")
 
 	if m.modal == nil || !strings.HasSuffix(m.modal.input.Value(), "q") {
-		t.Fatalf("Save As after ↑: %+v", m.modal)
+		t.Fatalf("Save as after ↑: %+v", m.modal)
 	}
 }
 
 // TestSaveAsAfterAnotherWorktree: an agent switches the worktree under an open
-// Save As; what the other worktree has open is not written to the path typed.
+// Save as; what the other worktree has open is not written to the path typed.
 func TestSaveAsAfterAnotherWorktree(t *testing.T) {
 	m := untitledModel(t, "wip")
 	runCommand(t, m, "editor.saveAs")
@@ -642,7 +642,7 @@ func TestSaveAsAfterAnotherWorktree(t *testing.T) {
 	fire(m, m.key(keyMsg("enter")))
 
 	if raw, err := os.ReadFile(to); err == nil {
-		t.Fatalf("Save As wrote %q", raw)
+		t.Fatalf("Save as wrote %q", raw)
 	}
 
 	if m.modal != nil || !strings.Contains(m.msg, "no longer open") {
@@ -650,7 +650,7 @@ func TestSaveAsAfterAnotherWorktree(t *testing.T) {
 	}
 }
 
-// Save As picks the formatter from the name just given, so a buffer typed
+// Save as picks the formatter from the name just given, so a buffer typed
 // without one still lands on disk formatted, as an ordinary ⌃s would.
 func TestSaveAsFormatsWithTheNewName(t *testing.T) {
 	if _, err := exec.LookPath("gofmt"); err != nil {
@@ -722,7 +722,7 @@ func TestSaveAsSuggestsOnceAsked(t *testing.T) {
 }
 
 // TestSaveAsFromHost: with a host's worktree open, Save as starts in it, as
-// its files save there, and a path here typed in saves here; Add Project
+// its files save there, and a path here typed in saves here; Add project
 // starts at the home folder here, and $EDITOR stays off.
 func TestSaveAsFromHost(t *testing.T) {
 	m := untitledModel(t, "x")
@@ -744,12 +744,12 @@ func TestSaveAsFromHost(t *testing.T) {
 		t.Fatalf("notes under home reads %q", got)
 	}
 
-	// Add Project picks among this machine's folders.
+	// Add project picks among this machine's folders.
 	m.modal = nil
 	_ = m.addProjectPrompt()
 
 	if f, ok := m.modal.form.(*dirForm); !ok || f.in.Value() != home+"/" {
-		t.Fatalf("Add Project on box starts at %+v", m.modal)
+		t.Fatalf("Add project on box starts at %+v", m.modal)
 	}
 
 	// $EDITOR would run on box, at this machine's path.
@@ -816,7 +816,7 @@ func TestDoubleClickStripShowsWelcome(t *testing.T) {
 	}
 
 	for _, it := range m.commands() {
-		if it.label == "Close Other Editors" {
+		if it.label == "Close other editors" {
 			t.Fatal("no tab is active: there are no others")
 		}
 	}

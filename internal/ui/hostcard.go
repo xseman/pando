@@ -73,7 +73,7 @@ func (m *Model) hostActs(h proto.Host) []linkAct {
 
 	var acts []linkAct
 	if m.viewOn(viewMachines) {
-		acts = append(acts, act("Machine Details", func(m *Model) tea.Cmd { return m.openMachines(h.Name) }))
+		acts = append(acts, act("Machine details", func(m *Model) tea.Cmd { return m.openMachines(h.Name) }))
 	}
 
 	switch {
@@ -89,7 +89,7 @@ func (m *Model) hostActs(h proto.Host) []linkAct {
 		return append(acts, act("Reconnect", func(*Model) tea.Cmd { return reconnectHost(h.Name) }))
 	}
 
-	return append(acts, act("Add Project…", func(m *Model) tea.Cmd { return m.addProjectOn(h.Name) }))
+	return append(acts, act("Add project…", func(m *Model) tea.Cmd { return m.addProjectOn(h.Name) }))
 }
 
 // hostLines are the card's rows over its buttons, their left and right end.

@@ -10,13 +10,17 @@
 
 <p align="center">
     <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/user/README.md">User guide</a> ·
-    <a href="docs/user/android.md">Android</a> · <a href="docs/user/keybindings.md">Keys</a> · <a href="docs/README.md">Docs</a>
+    <a href="docs/user/android.md">Android</a> · <a href="docs/user/keybindings.md">Keyboard shortcuts</a> · <a href="docs/README.md">Docs</a>
 </p>
 
 <p align="center">
     <img src="docs/demo/hero.png" width="77.5%" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
     <img src="docs/demo/phone-sessions.png" width="21.5%" alt="the same sessions in pando's app on a phone">
 </p>
+
+> [!WARNING]
+> pando is a pre-release in active development. Breaking changes are frequent,
+> so use it at your own risk.
 
 ---
 
@@ -43,14 +47,9 @@ colony with thousands of trunks on one root: many sessions, one daemon.
 curl -fsSL https://raw.githubusercontent.com/xseman/pando/master/install.sh | sh
 ```
 
-Needs git, and the agents you run in sessions (`claude`, `codex`, `gemini`,
-`agy`, `grok`, `opencode`) or a shell. Optional, each for one feature:
-
-| Tool                               | For        |
-| ---------------------------------- | ---------- |
-| `rg`                               | search     |
-| `gopls` or another language server | the editor |
-| `ffmpeg`                           | video      |
+Runs on Linux and macOS. Good to have, though pando works without them: `git`
+for worktrees and diffs, `rg` for faster search, a language server such as
+`gopls` for the editor, `ffmpeg` for video.
 
 ## Quick start
 
@@ -238,7 +237,7 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 
 - [User guide](docs/user/README.md)
 - [Settings](docs/user/settings.md)
-- [Keys](docs/user/keybindings.md)
+- [Keyboard shortcuts](docs/user/keybindings.md)
 - [Command line](docs/user/cli.md)
 - [Agent guide](skills/pando/SKILL.md), which `pando skill` prints
 - [Architecture](docs/internals/01_architecture.md)

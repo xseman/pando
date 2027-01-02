@@ -8,7 +8,8 @@ type or dictate into it.
 ## Let the phone in
 
 The app speaks to the daemon itself, through [Tailscale](https://tailscale.com)
-and nothing else. The phone and the machine, with pando 0.21 or newer, are in one
+and nothing else: with Tailscale off it talks to no machine, whatever answers to
+the name. The phone and the machine, with pando 0.21 or newer, are in one
 tailnet, and on the machine something passes port 7337 on to the daemon's socket.
 
 > [!WARNING]
@@ -61,12 +62,17 @@ those this one knows: its [hosts](machines.md) and the rest of the tailnet.
   the plain shells too. A tap opens a session and folds a project: what is folded
   on the PC starts folded, and what you fold here stays on the phone. The button
   at the bottom opens the session that waits for you the longest.
-- **`+`** starts a session in that project or worktree: an agent in one of its
-  [profiles](profiles.md), or a terminal. In a project it asks for the worktree
-  first, where there is more than one, and can make a new one.
+- **Search** over the list leaves the rows with every word in them or in what they
+  hang under, whatever is folded, as `/` does in Sessions: a project brings all it
+  has. The keyboard's `→` opens the first session found.
+- **`+`** starts a session in that project: an agent or a terminal. It asks for the
+  worktree first, where there is more than one, and can make a new one. An agent
+  starts in its active [profile](profiles.md), named at the end of its row; a tap
+  on that name has them all, with what is used of their limits.
 - **Hold a finger on a row** for what else there is: rename a session, flag it,
-  put it to sleep, wake it, move it to another profile or machine, kill it; resume
-  one in a worktree or delete that; pin a project, move it up and down, close it.
+  put it to sleep, wake it, move it to another profile or machine, kill it; pin a
+  project, move it up and down, close it. A worktree has its menu on a tap too:
+  start or resume a session there, or delete it.
 - **Typing** goes straight into the session: a tap on its screen opens the
   keyboard, which corrects, predicts and dictates there as in any other app. To
   edit what is there, move along it with the arrows, which go on while you hold
@@ -88,4 +94,4 @@ those this one knows: its [hosts](machines.md) and the rest of the tailnet.
 - **Copy:** hold a finger on a word, and the screen stands still until you are
   done. **Paste** is in the menu. A tap on a web address opens it.
 - **Not there yet:** a notification when a session waits for you, adding a
-  project, and Files, Changes and Search.
+  project, and Files, Changes and the search in files.

@@ -151,7 +151,7 @@ func TestChangesOffGit(t *testing.T) {
 }
 
 // TestPageModules: a page switched off closes in whatever group it is, Go
-// Back included, under the Settings page that did it; its command goes too.
+// back included, under the Settings page that did it; its command goes too.
 func TestPageModules(t *testing.T) {
 	for _, c := range []struct {
 		kind, key, command string
@@ -237,7 +237,7 @@ func TestMachineDetailsOff(t *testing.T) {
 	m := machinesModel(t)
 	m.ag.l.sel = slices.IndexFunc(m.ag.rows(m), func(r agRow) bool { return r.kind == agSession && r.s.ID == "box:r1" })
 	details := func() bool {
-		return slices.ContainsFunc(m.ag.items(m), func(it item) bool { return it.label == "Machine Details" })
+		return slices.ContainsFunc(m.ag.items(m), func(it item) bool { return it.label == "Machine details" })
 	}
 
 	if m.ag.l.sel < 0 || !details() {

@@ -72,6 +72,10 @@ machine's load). No cgo, no libgit2: git is shelled out.
 - Views share one shape: build rows → render into a windowed list → handle keys
   and mouse. Follow the existing view in `internal/ui` before inventing.
 - UI never blocks: long work runs in `tea.Cmd`s, results come back as messages.
+- The Android app is MVVM. A folder in `screens` has a screen's composables, its
+  ViewModel and what only they use, `components` and `theme` what screens share,
+  `data` all that speaks to the daemon. A screen's outermost composable takes the
+  ViewModel, those under it state and lambdas.
 
 **API**
 
@@ -91,8 +95,8 @@ machine's load). No cgo, no libgit2: git is shelled out.
 - The Android app reads the wire JSON by field name, from daemons older and newer
   than itself: a field it uses (`grep -rn '"field"' android/src`) keeps its name.
 - The list of the Android app is Sessions of the TUI: a change to the tree or to a
-  state's mark, word or tint in `internal/ui` goes into `android` too (`Tree.kt`,
-  `Session.kt`, `Signs.kt`).
+  state's mark, word or tint in `internal/ui` goes into `android` too
+  (`SessionTree.kt`, `Session.kt`, `PandoColors.kt`).
 
 **Harnesses**
 
@@ -125,6 +129,17 @@ machine's load). No cgo, no libgit2: git is shelled out.
   gets one; so does anything whose behaviour the name does not give away.
 - `// ponytail:` marks a deliberate shortcut left for later. They are harvested
   as a debt ledger, so keep them true: a stale one is worse than none.
+
+**Pull requests**
+
+- The description follows `.github/pull_request_template.md`. A change to what is
+  on screen, a label, a color or an icon included, shows it in Screenshots, so it
+  can be judged at a glance: a picture before and a picture after of the same
+  scene, from the base build and from this one, cropped to what changed.
+- Take them with vhs (`docs/operations/00_demo-recordings.md`, "Still") on an
+  isolated instance, with no private path or name in view, and upload them to
+  GitHub, not to the branch. An agent that cannot upload them gives its user the
+  files to drop into the description, never a table of words in their place.
 
 **Style**
 

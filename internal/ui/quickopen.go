@@ -1040,7 +1040,8 @@ func withSessions(rows []agRow) []agRow {
 }
 
 // qoStatus is a session's right side in quick open: what it is doing in its
-// glyph's color c, the Sessions panel's word; asleep, since when, dimmed.
+// glyph's color c, the Sessions panel's word; failed, in the error's; asleep,
+// since when, dimmed.
 func qoStatus(s proto.Session, c ink, now time.Time) seg {
 	switch state := sessionState(s); {
 	case state == "asleep":
@@ -1050,7 +1051,7 @@ func qoStatus(s proto.Session, c ink, now time.Time) seg {
 	case state == "limit":
 		return sg(limitWord(s, now), fg(c))
 	case s.Status == "exited":
-		return sg(fmt.Sprintf("exit %d", s.ExitCode), fg(c))
+		return sg(fmt.Sprintf("exit %d", s.ExitCode), fg(pal.errc))
 	case s.Shell:
 		return sg("shell", fg(c))
 	default:

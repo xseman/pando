@@ -1385,16 +1385,11 @@ func (d *Daemon) setState(raw json.RawMessage) (any, error) {
 	now := d.state.Settings
 	switched := was.Switch != now.Switch || was.SwitchAt != now.SwitchAt
 
-	// The offer follows the profile in use and profile_switch. A profile
-	// picked by hand stands until the next refresh; "auto" turned on, or its
-	// threshold lowered, moves at once.
-	switch {
+	switch { // the offer follows the profile in use and the settings
 	case p.Active != nil:
 		d.setActive(p.Active)
-	case switched:
-		d.advise(true)
-	case was.Usage != now.Usage: // off: nothing to offer; on: the refresh below moves
-		d.advise(false)
+	case switched, was.Usage != now.Usage:
+		d.advise()
 	}
 
 	if p.Active != nil || p.Order != nil || p.AgentOrder != nil || switched || was.Usage != now.Usage {
@@ -1445,7 +1440,7 @@ func (d *Daemon) addProject(path string) (string, error) {
 func (d *Daemon) removeProject(path string) error {
 	for _, w := range workspaces([]string{path}, nil) {
 		if d.hasSessions(w.Path) {
-			return fmt.Errorf("kill the sessions in %s first", w.Path)
+			return fmt.Errorf(proto.ErrHasSessions+" %s first", w.Path)
 		}
 	}
 
@@ -1633,8 +1628,18 @@ func (d *Daemon) removeWorkspace(path string) error {
 			return errors.New("cannot remove a project's main worktree")
 		}
 
+		// Before the sessions: who kills them for a worktree git then keeps has
+		// lost them for nothing.
+		if err := git.CheckRemovable(path); err != nil {
+			return err
+		}
+
+		if err := foreignLock(w.Project, path); err != nil {
+			return err
+		}
+
 		if d.hasSessions(path) {
-			return errors.New("kill the sessions in this workspace first")
+			return errors.New(proto.ErrHasSessions + " this workspace first")
 		}
 
 		if err := unlockStale(w.Project, path); err != nil {
@@ -1657,10 +1662,28 @@ func (d *Daemon) removeWorkspace(path string) error {
 // "claude session NAME (pid N start T)", T the process's start time.
 var claudeLock = regexp.MustCompile(`^claude session (.*) \(pid (\d+) start (\d+)\)$`)
 
+// foreignLock refuses worktree path for a lock that is not Claude's. Claude's
+// own is unlockStale's to judge once the sessions are gone: its claude may run
+// in one of them.
+func foreignLock(project, path string) error {
+	wts, err := git.Worktrees(project)
+	if err != nil {
+		return err
+	}
+
+	for _, w := range wts {
+		if w.Path == path && w.Locked && !claudeLock.MatchString(w.Lock) {
+			return fmt.Errorf("it is locked (%s): git worktree unlock it first", cmp.Or(w.Lock, "no reason given"))
+		}
+	}
+
+	return nil
+}
+
 // unlockStale unlocks worktree path when the claude that locked it is gone,
 // which a claude killed mid-session leaves behind, so `git worktree remove`
 // takes it. A claude still running in it is an error naming it; any other
-// lock is left for git to refuse.
+// lock is foreignLock's.
 func unlockStale(project, path string) error {
 	wts, err := git.Worktrees(project)
 	if err != nil {

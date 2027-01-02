@@ -52,24 +52,24 @@ func TestFileMenu(t *testing.T) {
 	clickButton(t, m, "⋮")
 
 	want := []string{
-		"Close", "Close Others", "Close All", "",
-		"Copy Path", "Copy Relative Path", "Reveal in Files", "",
-		"Split Right", "Split Down", "",
-		"Go to Symbol…", "Go to Line…", "Find", "Replace", "",
-		"Format Document",
+		"Close", "Close others", "Close all", "",
+		"Copy path", "Copy relative path", "Reveal in Files", "",
+		"Split right", "Split down", "",
+		"Go to symbol…", "Go to line…", "Find", "Replace", "",
+		"Format document",
 	}
 	if got := labels(m); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}
 
 	checkWidths(t, m)
-	chooseItem(t, m, "Close Others")
+	chooseItem(t, m, "Close others")
 
 	m.st.Settings.Files = false
 
 	clickButton(t, m, "⋮")
 
-	want = []string{"Close", "Reopen Closed File", "", "Copy Path", "Copy Relative Path", "", "Go to Symbol…", "Go to Line…", "Find", "Replace", "", "Format Document"}
+	want = []string{"Close", "Reopen closed file", "", "Copy path", "Copy relative path", "", "Go to symbol…", "Go to line…", "Find", "Replace", "", "Format document"}
 	if got := labels(m); !slices.Equal(got, want) {
 		t.Fatalf("one tab, Files switched off: %q, want %q", got, want)
 	}
@@ -189,7 +189,7 @@ func TestSessionTabMenuStays(t *testing.T) {
 	tab := tabs[slices.IndexFunc(tabs, func(x frameTab) bool { return x.id == "s1" })]
 	click(m, m.stripX()+tab.x+2, m.stripY(), tea.MouseRight)
 
-	if m.modal == nil || slices.Contains(labels(m), "Copy Path") {
+	if m.modal == nil || slices.Contains(labels(m), "Copy path") {
 		t.Fatal("the session's menu, not a file's")
 	}
 }
@@ -217,7 +217,7 @@ func TestReopenClosedFile(t *testing.T) {
 		}
 	}
 
-	if slices.Contains(itemLabels(m.fileItems()), "Reopen Closed File") {
+	if slices.Contains(itemLabels(m.fileItems()), "Reopen closed file") {
 		t.Fatal("nothing closed yet")
 	}
 
@@ -239,7 +239,7 @@ func TestReopenClosedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !slices.Contains(itemLabels(m.fileItems()), "Reopen Closed File") {
+	if !slices.Contains(itemLabels(m.fileItems()), "Reopen closed file") {
 		t.Fatal("the menu offers it")
 	}
 

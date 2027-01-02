@@ -345,11 +345,11 @@ func (t *term) findActs(id string, bw int) (field int, acts []rowAction) {
 	}
 
 	acts = []rowAction{
-		{g: icCase, tip: "Match Case  alt+c", run: toggle("alt+c")},
-		{g: icWord, tip: "Match Whole Word  alt+w", run: toggle("alt+w")},
-		{g: icRegex, tip: "Use Regular Expression  alt+r", run: toggle("alt+r")},
-		{g: icUp, tip: "Previous Match  ⏎", run: func(m *Model) tea.Cmd { return t.findGo(m, id, -1) }},
-		{g: icDown, tip: "Next Match  ⇧⏎", run: func(m *Model) tea.Cmd { return t.findGo(m, id, 1) }},
+		{g: icCase, tip: "Match case  alt+c", run: toggle("alt+c")},
+		{g: icWord, tip: "Match whole word  alt+w", run: toggle("alt+w")},
+		{g: icRegex, tip: "Use regular expression  alt+r", run: toggle("alt+r")},
+		{g: icUp, tip: "Previous match  ⏎", run: func(m *Model) tea.Cmd { return t.findGo(m, id, -1) }},
+		{g: icDown, tip: "Next match  ⇧⏎", run: func(m *Model) tea.Cmd { return t.findGo(m, id, 1) }},
 		{g: icClose, tip: "Close  esc", run: func(*Model) tea.Cmd { t.closeFind(); return nil }},
 	}
 

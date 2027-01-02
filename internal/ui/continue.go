@@ -131,14 +131,14 @@ func (f *contForm) count() int {
 // leaves.
 const (
 	contHints = "space tick  a all"
-	contLater = " Not Now "
+	contLater = " Not now "
 )
 
 // goLabel is the button that tells them, with how many.
 func (f *contForm) goLabel() string { return fmt.Sprintf(" Continue (%d) ", f.count()) }
 
 func (f *contForm) size(*Model) (w, h int) {
-	w = max(f.w[0]+f.w[1]+f.w[2]+14, strWidth(contHints+contLater+f.goLabel())+8)
+	w = max(f.w[0]+f.w[1]+f.w[2]+14, strWidth(contHints+contLater+f.goLabel())+7+buttonGap)
 
 	return w, len(f.rows) + 5
 }
@@ -164,7 +164,7 @@ func (f *contForm) lines(m *Model, w, h int) []string {
 	}
 
 	keys := append([]seg{sg(" ", plain)}, keySegs(contHints, f.iw)...)
-	buttons := row(f.iw, 0, keys, sgOwn(contLater, later), sg(" ", plain), sgOwn(f.goLabel(), goOn), sg(" ", plain))
+	buttons := row(f.iw, 0, keys, sgOwn(contLater, later), sg(blank(buttonGap), plain), sgOwn(f.goLabel(), goOn), sg(" ", plain))
 
 	return append(out, empty, side+buttons+side, edge.bottom(w))
 }
@@ -216,7 +216,7 @@ func (f *contForm) click(m *Model, r, cx int) tea.Cmd {
 	}
 
 	goOn := f.iw - 1 - strWidth(f.goLabel())
-	later := goOn - 1 - strWidth(contLater)
+	later := goOn - buttonGap - strWidth(contLater)
 
 	switch i := f.l.at(r-1, len(f.rows)); {
 	case r <= f.h && i >= 0:
@@ -225,7 +225,7 @@ func (f *contForm) click(m *Model, r, cx int) tea.Cmd {
 
 	case r == f.h+2 && cx >= goOn && cx < f.iw-1:
 		return f.tell(m)
-	case r == f.h+2 && cx >= later && cx < goOn-1:
+	case r == f.h+2 && cx >= later && cx < goOn-buttonGap:
 		return f.leave(m)
 	}
 

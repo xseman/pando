@@ -160,7 +160,7 @@ func TestEveryLayoutAtEverySize(t *testing.T) {
 		{"commands", func(m *Model) { m.quickOpen(indexMsg{ws: m.ws, files: []string{"main.go"}}, qoAll) }},
 		{"new session", func(m *Model) { m.harnessPicker(m.ws) }},
 		{"prompt", func(m *Model) {
-			m.modal = newPrompt("Save As", strings.Repeat("long/", 20), func(*Model, string) tea.Cmd { return nil })
+			m.modal = newPrompt("Save as", strings.Repeat("long/", 20), func(*Model, string) tea.Cmd { return nil })
 		}},
 		{"dialog", func(m *Model) {
 			m.modal = newDialog(strings.Repeat("Delete it? ", 9), item{label: "Delete"}, cancelItem())
@@ -230,7 +230,7 @@ func TestBoxesOnSmallScreens(t *testing.T) {
 	}
 
 	m = testModelSized(t, 40, 10)
-	m.modal = newPicker("New Session", []item{
+	m.modal = newPicker("New session", []item{
 		{label: "claude", group: "Recently opened", run: func(*Model) tea.Cmd { return nil }},
 		{label: "codex", group: "Recently opened", run: func(*Model) tea.Cmd { return nil }},
 	})

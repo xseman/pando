@@ -15,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/xseman/pando/internal/git"
 	"github.com/xseman/pando/internal/lsp"
 )
 
@@ -54,7 +55,7 @@ func TestMenuOpensAbove(t *testing.T) {
 	}
 }
 
-// TestPickerKeepsWidth keeps Go to Line's box as wide as its hint row once a
+// TestPickerKeepsWidth keeps Go to line's box as wide as its hint row once a
 // number replaces that row with a shorter one.
 func TestPickerKeepsWidth(t *testing.T) {
 	m, _ := editorModel(t, "a.go", strings.Repeat("total := 1 + 2 + 3\n", 29))
@@ -212,6 +213,126 @@ func TestDialogButtonsGap(t *testing.T) {
 	}
 
 	t.Fatalf("no button row:\n%s", checkWidths(t, m))
+}
+
+// TestPromptKeysByMouse: a click on ⏎ or esc under a prompt presses it, one on
+// the blanks beside them does nothing.
+func TestPromptKeysByMouse(t *testing.T) {
+	m := testModel(t)
+
+	for _, c := range []struct {
+		hint   string
+		dx     int // cells from the hint's first
+		answer string
+		open   bool
+	}{
+		{"⏎ ok", 0, "fix", false},
+		{"⏎ ok", 3, "fix", false},
+		{"esc cancel", 0, "", false},
+		{"esc cancel", 9, "", false},
+		{"⏎ ok", -1, "", true},
+		{"⏎ ok", 4, "", true},
+		{"esc cancel", -1, "", true},
+		{"esc cancel", 10, "", true},
+	} {
+		answer := ""
+		m.modal = newPrompt("Branch", "fix", func(_ *Model, v string) tea.Cmd {
+			answer = v
+			return nil
+		})
+
+		x, y := at(t, m, c.hint)
+		click(m, x+c.dx, y, tea.MouseLeft)
+
+		if open := m.modal != nil; answer != c.answer || open != c.open {
+			t.Errorf("a click %d cells from %q: answered %q, open %v, want %q, %v", c.dx, c.hint, answer, open, c.answer, c.open)
+		}
+	}
+}
+
+// TestListKeysByMouse: the pointer takes a list's selection along on its way to
+// the keys under it, so a click on ⏎ runs no row there. One on esc closes.
+func TestListKeysByMouse(t *testing.T) {
+	m := testModel(t)
+	ran := ""
+	row := func(name string) item {
+		return item{label: name, run: func(*Model) tea.Cmd {
+			ran = name
+			return nil
+		}}
+	}
+	m.modal = newPicker("Select a branch to delete", []item{row("fix-login"), row("fix-logout")})
+
+	x, last := at(t, m, "fix-logout")
+	m.Update(tea.MouseMotionMsg{X: x, Y: last})
+
+	x, y := at(t, m, "⏎ choose")
+	click(m, x, y, tea.MouseLeft)
+
+	if ran != "" || m.modal == nil {
+		t.Fatalf("a click on ⏎ ran %q, the last row the pointer crossed", ran)
+	}
+
+	x, y = at(t, m, "esc close")
+	click(m, x, y, tea.MouseLeft)
+
+	if ran != "" || m.modal != nil {
+		t.Fatalf("a click on esc ran %q, open %v", ran, m.modal != nil)
+	}
+}
+
+// TestBoxKeysByMouse: a click on ⇥ or alt+⏎ under quick open and on y under an
+// error does what the key does, the query kept.
+func TestBoxKeysByMouse(t *testing.T) {
+	m := testModelSized(t, 120, 30)
+	hit := func(hint string) tea.Cmd {
+		t.Helper()
+
+		x, y := at(t, m, hint)
+		_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+
+		return cmd
+	}
+
+	m.quickOpen(indexMsg{ws: m.ws, files: []string{"README.md"}}, qoAll)
+	press(m, "r", "e")
+	hit("⇥ tab")
+
+	if m.modal.tab != qoFiles || m.modal.input.Value() != "re" {
+		t.Fatalf("a click on ⇥: tab %d, query %q", m.modal.tab, m.modal.input.Value())
+	}
+
+	press(m, "shift+tab")
+	hit("alt+⏎ Search")
+
+	if m.modal != nil || m.sr.query.Value() != "re" {
+		t.Fatalf("a click on alt+⏎: open %v, Search %q", m.modal != nil, m.sr.query.Value())
+	}
+
+	m.modal = newMenu("Commit failed", -1, 0, item{label: "bad", styled: true})
+	m.modal.copies, m.modal.hints = "a.txt:1: bad", "y copy  esc close"
+
+	if cmd := hit("y copy"); cmd == nil || m.modal == nil {
+		t.Fatalf("a click on y: copies %v, open %v", cmd != nil, m.modal != nil)
+	}
+}
+
+// TestCommitHashNotByMouse: alt+⏎ copies the selected commit's hash, so by mouse
+// it would be the last one the pointer crossed.
+func TestCommitHashNotByMouse(t *testing.T) {
+	m := testModel(t)
+	m.modal = commitList("Commits", m.ws, "", git.Log{Rest: []git.LogCommit{
+		{Short: "1111111", Subject: "the one picked"},
+		{Short: "2222222", Subject: "the last one"},
+	}})
+
+	x, last := at(t, m, "the last one")
+	m.Update(tea.MouseMotionMsg{X: x, Y: last})
+
+	x, y := at(t, m, "alt+⏎ copy hash")
+	if _, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}); cmd != nil || m.modal == nil {
+		t.Fatalf("a click on alt+⏎: copies %v, open %v", cmd != nil, m.modal != nil)
+	}
 }
 
 // FuzzStyle holds a style to lipgloss: the text Render makes of s, cell for
@@ -740,7 +861,7 @@ func TestItemRowParts(t *testing.T) {
 
 	run := func(*Model) tea.Cmd { return nil }
 	items := []item{
-		{label: "View: Split Editor Right", hint: `^\`, run: run},
+		{label: "View: Split editor right", hint: `^\`, run: run},
 		{label: "Git: Commit", inline: "staged", run: run},
 		{label: "dimmed, no run"},
 		{label: "internal/ui/quickopen.go", file: "internal/ui/quickopen.go", run: run},

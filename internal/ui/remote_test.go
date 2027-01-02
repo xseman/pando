@@ -93,7 +93,7 @@ func TestHostSessions(t *testing.T) {
 		t.Fatalf("a session here: %q", labels)
 	}
 
-	if labels := menuOf("box:r1"); !slices.Contains(labels, "Move to This Machine") || !slices.Contains(labels, "Copy to This Machine") || slices.Contains(labels, "Move to box") {
+	if labels := menuOf("box:r1"); !slices.Contains(labels, "Move to this machine") || !slices.Contains(labels, "Copy to this machine") || slices.Contains(labels, "Move to box") {
 		t.Fatalf("a session of box's: %q", labels)
 	}
 
@@ -109,15 +109,15 @@ func TestHostSessions(t *testing.T) {
 	} {
 		_ = open()
 
-		if l := itemLabels(m.modal.items); !slices.Contains(l, "Copy to Machine") || slices.Contains(l, "Move to box") {
+		if l := itemLabels(m.modal.items); !slices.Contains(l, "Copy to machine") || slices.Contains(l, "Move to box") {
 			t.Fatalf("the menu of a session here: %q", l)
 		}
 
-		x, y := at(t, m, "Move to Machine")
+		x, y := at(t, m, "Move to machine")
 		pointAt(m, x, y)
 
 		if m.modal.under == nil || !slices.Equal(itemLabels(m.modal.items), []string{"box", "beast"}) {
-			t.Fatalf("beside Move to Machine: %q", labels(m))
+			t.Fatalf("beside Move to machine: %q", labels(m))
 		}
 	}
 
@@ -307,8 +307,8 @@ func TestFullSessionSaysSoOnce(t *testing.T) {
 }
 
 // TestCallsRefused: what the daemon refuses, or a script did first, leaves the
-// list as the daemon has it, and a session that ended meanwhile keeps no
-// worktree from being deleted.
+// list as the daemon has it, a session that ended meanwhile keeps no worktree
+// from being deleted, and none is killed for a worktree that stays anyway.
 func TestCallsRefused(t *testing.T) {
 	var calls []string
 
@@ -322,6 +322,10 @@ func TestCallsRefused(t *testing.T) {
 			return proto.Response{Result: json.RawMessage(`[{"id":"s1","name":"old_name"}]`)}
 		case strings.Contains(params, "gone"):
 			return proto.Response{Error: proto.ErrUnknownSession + ` "gone"`}
+		case strings.Contains(params, "/dirty"):
+			return proto.Response{Error: "it has uncommitted files: commit or delete them first"}
+		case method == "workspace.remove" && len(calls) == 1:
+			return proto.Response{Error: proto.ErrHasSessions + " this workspace first"}
 		}
 
 		return proto.Response{}
@@ -339,18 +343,34 @@ func TestCallsRefused(t *testing.T) {
 
 	calls = nil
 
-	fire(m, flagSession(proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Flagged: true}})(m)) // "Remove Flag", taken off by a script since
+	fire(m, flagSession(proto.Session{SessionSpec: proto.SessionSpec{ID: "s1", Flagged: true}})(m)) // "Remove flag", taken off by a script since
 
 	if want := []string{`session.flag {"flagged":false,"id":"s1"}`}; !slices.Equal(calls, want) || m.sessions[0].Flagged {
-		t.Fatalf("Remove Flag: %q, flagged %v", calls, m.sessions[0].Flagged)
+		t.Fatalf("Remove flag: %q, flagged %v", calls, m.sessions[0].Flagged)
 	}
 
 	calls = nil
 
 	killThen([]string{"gone", "live"}, "workspace.remove", map[string]string{"path": "/w"})()
 
-	if len(calls) != 3 || !strings.HasPrefix(calls[2], "workspace.remove") {
+	if len(calls) != 4 || !strings.HasPrefix(calls[3], "workspace.remove") {
 		t.Fatalf("a session that ended stops the rest: %q", calls)
+	}
+
+	calls = nil
+
+	killThen([]string{"live"}, "workspace.remove", map[string]string{"path": "/dirty"})()
+
+	if len(calls) != 1 {
+		t.Fatalf("a worktree that cannot go costs its sessions: %q", calls)
+	}
+
+	calls = nil
+
+	killThen([]string{"live"}, "project.remove", map[string]string{"path": "/p"})()
+
+	if len(calls) != 2 || !strings.HasPrefix(calls[1], "session.kill") {
+		t.Fatalf("a project closed at once leaves its session running: %q", calls)
 	}
 }
 
@@ -665,7 +685,7 @@ func TestHostExplorer(t *testing.T) {
 
 	card := preview{kind: pvFile, path: "box:/w/large.bin", err: err.Error(), bin: true}
 	if msg := card.key(m, tea.KeyPressMsg{Code: 'o', Text: "o"})(); msg != (flashMsg{"not on box's files yet", true}) {
-		t.Fatalf("Open with Default App on box's file says %+v", msg)
+		t.Fatalf("Open with default app on box's file says %+v", msg)
 	}
 
 	p.ready, p.buf = true, newBuffer("hello from box\n", time.Time{})

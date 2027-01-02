@@ -112,7 +112,7 @@ type preview struct {
 	rev     string
 	raw     string
 	err     string
-	bin     bool         // err is a binaryCard, with its Open with Default App button
+	bin     bool         // err is a binaryCard, with its Open with default app button
 	img     fileImage    // the image the binaryCard is about, as the terminal draws it; zero for none
 	binDown bool         // that button is held down: it opens on the release over it
 	code    *highlighter // what colored a file's lines, to color them again after an edit
@@ -242,7 +242,7 @@ type preview struct {
 	repl                          textBox    // the replace box under the query, shown while replOn
 	replOn                        bool       // ⌃h or the chevron opened the replace box
 	findPreserve                  bool       // replace keeps each match's case, VS Code's AB toggle
-	rangeHi                       int        // 1-based line Go to Line shows before it goes there, 0 for none
+	rangeHi                       int        // 1-based line Go to line shows before it goes there, 0 for none
 	typed                         bool       // the last thing to move the cursor was an edit: no occurrence highlight
 	smart                         *smartSel  // expand/shrink selection chain; nil until the first press
 	conf                          []conflict // <<<<<<< blocks in the text, VS Code's merge-conflict decorations
@@ -796,7 +796,7 @@ func (m *Model) closeTab(i int, drop func(i int) tea.Cmd) tea.Cmd {
 }
 
 // tabNow is where tab id stands: at i, where a box opened over it left it
-// (Save As can open a file twice), else where it moved to, -1 once it is gone:
+// (Save as can open a file twice), else where it moved to, -1 once it is gone:
 // closed, or left behind in another worktree.
 func (m *Model) tabNow(i int, id string) int {
 	if i >= 0 && i < len(m.editors) && m.editors[i].id() == id {
@@ -1196,19 +1196,19 @@ func (m *Model) afterTabs() int {
 // space in view, or a new or resumed session in it.
 func (m *Model) newTabMenu() tea.Cmd {
 	ws := m.ws
-	items := []item{{label: "Open File…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }}}
+	items := []item{{label: "Open file…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }}}
 
 	if ss := m.sessionItems(m.spaceSessions()); len(ss) > 0 {
-		items = append(items, listed("Open Session", ss))
+		items = append(items, listed("Open session", ss))
 	}
 
 	items = append(items,
-		submenu("New Session", "alt+s", func(m *Model) *modal {
+		submenu("New session", "alt+s", func(m *Model) *modal {
 			host, _ := proto.SplitHost(ws)
 
 			return m.harnessMenu(ws, host)
 		}),
-		item{label: "Resume Session…", run: func(m *Model) tea.Cmd { return m.resumePicker(ws) }})
+		item{label: "Resume session…", run: func(m *Model) tea.Cmd { return m.resumePicker(ws) }})
 	m.besideResume(items, ws)
 
 	return m.menuOf(items, m.afterTabs(), m.stripY()+1)
@@ -1296,7 +1296,7 @@ func (m *Model) showWelcome() {
 }
 
 // gotoLine moves the cursor to line and col (0-based), centering the view.
-// Go to Line, a search hit, a symbol and a definition all land here, and all
+// Go to line, a search hit, a symbol and a definition all land here, and all
 // of them are the cursor being moved somewhere on purpose.
 func (p *preview) gotoLine(m *Model, line, col int) {
 	p.typed = false
@@ -1955,7 +1955,7 @@ func (p *preview) gutter() int {
 }
 
 // underlay is the color under a row's text, the whole width, nil for none:
-// the line Go to Line is about to go to, a conflict block, the cursor's line
+// the line Go to line is about to go to, a conflict block, the cursor's line
 // in a file, faintly.
 func (p *preview) underlay(line int) ink {
 	switch {
@@ -3668,7 +3668,7 @@ func (p *preview) hints(m *Model) string {
 	case p.empty(), !p.ready: // nothing yet to move to or act on
 		return "esc close"
 	case p.kind == pvDiff:
-		return m.noteHint() + "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  ? keys"
+		return m.noteHint() + "] change  } file  " + p.stageHint() + "O open file  s " + ifElse(p.split(m), "inline", "side by side") + "  ? shortcuts"
 	case p.kind == pvRev: // one file's history: nothing to stage, no other file
 		return m.noteHint() + "] change  H history  s " + ifElse(p.split(m), "inline", "side by side") + "  y copy  esc close"
 	case p.kind == pvAll:
@@ -3759,7 +3759,7 @@ func revisions(path string) (repo string, revs []git.Revision, err error) {
 }
 
 // pickRev lists the revisions of the file shown, or whose diff is, to jump
-// to, like GitLens' Open Changes with Revision.
+// to, like GitLens' Open changes with revision.
 func (p *preview) pickRev(m *Model) tea.Cmd {
 	path := p.path
 
@@ -3801,7 +3801,7 @@ func revPicker(path, repo string, revs []git.Revision) *modal {
 		items[i] = item{label: label, hint: r.When, run: func(m *Model) tea.Cmd { return m.revAt(path, repo, revs, i) }}
 	}
 
-	return newPicker("Open Changes with Revision", items)
+	return newPicker("Open changes with revision", items)
 }
 
 // title is what a group's top edge says at its far end of the editor in
@@ -4689,11 +4689,11 @@ func (p *preview) findH() int { return 3 + b2i(p.replOn) }
 // field is the query's width; the replace box below it is as wide.
 func (p *preview) findActs(bw int) (field int, acts []rowAction) {
 	acts = []rowAction{
-		{g: icCase, tip: "Match Case  alt+c", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+c"); return nil }},
-		{g: icWord, tip: "Match Whole Word  alt+w", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+w"); return nil }},
-		{g: icRegex, tip: "Use Regular Expression  alt+r", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+r"); return nil }},
-		{g: icUp, tip: "Previous Match  ⇧⏎", run: func(m *Model) tea.Cmd { return m.pv.findGo(m, -1) }},
-		{g: icDown, tip: "Next Match  ⏎", run: func(m *Model) tea.Cmd { return m.pv.findGo(m, 1) }},
+		{g: icCase, tip: "Match case  alt+c", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+c"); return nil }},
+		{g: icWord, tip: "Match whole word  alt+w", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+w"); return nil }},
+		{g: icRegex, tip: "Use regular expression  alt+r", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+r"); return nil }},
+		{g: icUp, tip: "Previous match  ⇧⏎", run: func(m *Model) tea.Cmd { return m.pv.findGo(m, -1) }},
+		{g: icDown, tip: "Next match  ⏎", run: func(m *Model) tea.Cmd { return m.pv.findGo(m, 1) }},
 		{g: icClose, tip: "Close  esc", run: func(m *Model) tea.Cmd { m.pv.closeFind(); return nil }},
 	}
 
@@ -4745,9 +4745,9 @@ func findLayout(acts []rowAction, bw int) (field int) {
 // preserve case, then replace and replace all.
 func (p *preview) replActs(field, bw int) []rowAction {
 	acts := []rowAction{
-		{g: icPreserve, tip: "Preserve Case  alt+p", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+p"); return nil }},
+		{g: icPreserve, tip: "Preserve case  alt+p", run: func(m *Model) tea.Cmd { m.pv.toggleFind(m, "alt+p"); return nil }},
 		{g: icReplace, tip: "Replace  ⏎", run: func(m *Model) tea.Cmd { return m.pv.replaceOne(m) }},
-		{g: icReplaceAll, tip: "Replace All  ^alt+⏎", run: func(m *Model) tea.Cmd { return m.pv.replaceAll(m) }},
+		{g: icReplaceAll, tip: "Replace all  ^alt+⏎", run: func(m *Model) tea.Cmd { return m.pv.replaceAll(m) }},
 	}
 	x := 4 + field
 
@@ -4783,7 +4783,7 @@ func (p *preview) findBox(m *Model) (box []string, x, y int, ok bool) {
 	m.noteTip(acts, x, y+1)
 
 	if p.editable() { // the chevron before the query
-		m.noteTip([]rowAction{{x: 1, w: 3, tip: "Toggle Replace  ^h"}}, x, y+1) // where a click takes it
+		m.noteTip([]rowAction{{x: 1, w: 3, tip: "Toggle replace  ^h"}}, x, y+1) // where a click takes it
 	}
 
 	if p.replOn {
@@ -4998,9 +4998,9 @@ func (p *preview) items(m *Model) []item {
 
 	for _, op := range p.lineOps(p.at().line) {
 		review = append(review, map[git.LineOp]item{
-			git.StageLines:   {label: "Stage Selected Ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, op) }},
-			git.UnstageLines: {label: "Unstage Selected Ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, op) }},
-			git.RevertLines:  {label: "Revert Selected Ranges…", run: func(m *Model) tea.Cmd { return m.pv.confirmRevert(m) }},
+			git.StageLines:   {label: "Stage selected ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, op) }},
+			git.UnstageLines: {label: "Unstage selected ranges", run: func(m *Model) tea.Cmd { return m.pv.applyLines(m, op) }},
+			git.RevertLines:  {label: "Revert selected ranges…", run: func(m *Model) tea.Cmd { return m.pv.confirmRevert(m) }},
 		}[op])
 	}
 
@@ -5009,25 +5009,25 @@ func (p *preview) items(m *Model) []item {
 
 	if _, argv := m.lspCommand(p.path); p.kind == pvFile && len(argv) > 0 {
 		code = append(code,
-			item{label: "Go to Definition", hint: "f12", run: func(m *Model) tea.Cmd { return m.lspGo(false) }},
-			item{label: "Find References", hint: "⇧f12", run: func(m *Model) tea.Cmd { return m.lspGo(true) }})
+			item{label: "Go to definition", hint: "f12", run: func(m *Model) tea.Cmd { return m.lspGo(false) }},
+			item{label: "Find references", hint: "⇧f12", run: func(m *Model) tea.Cmd { return m.lspGo(true) }})
 	}
 
 	if file {
-		code = append(code, item{label: "Go to Symbol…", hint: "^⇧o", run: func(m *Model) tea.Cmd { return m.gotoSymbol("@") }})
+		code = append(code, item{label: "Go to symbol…", hint: "^⇧o", run: func(m *Model) tea.Cmd { return m.gotoSymbol("@") }})
 	}
 
 	if _, argv := m.lspCommand(p.path); p.kind == pvFile && len(argv) > 0 {
 		code = append(code,
-			item{label: "Rename Symbol…", hint: "F2", run: func(m *Model) tea.Cmd { return m.lspRename() }},
-			item{label: "Quick Fix…", hint: "^.", run: func(m *Model) tea.Cmd { return m.lspActions() }},
-			item{label: "Show Hover", hint: "^k", run: func(m *Model) tea.Cmd { return m.showHover() }})
+			item{label: "Rename symbol…", hint: "F2", run: func(m *Model) tea.Cmd { return m.lspRename() }},
+			item{label: "Quick fix…", hint: "^.", run: func(m *Model) tea.Cmd { return m.lspActions() }},
+			item{label: "Show hover", hint: "^k", run: func(m *Model) tea.Cmd { return m.showHover() }})
 	}
 
 	if edit {
 		format = []item{
-			{label: "Format Document", hint: "^⇧i", run: func(m *Model) tea.Cmd { return m.pv.formatDoc(m) }},
-			{label: "Toggle Line Comment", hint: "^/", run: func(m *Model) tea.Cmd { return m.pv.toggleComment(m) }},
+			{label: "Format document", hint: "^⇧i", run: func(m *Model) tea.Cmd { return m.pv.formatDoc(m) }},
+			{label: "Toggle line comment", hint: "^/", run: func(m *Model) tea.Cmd { return m.pv.toggleComment(m) }},
 		}
 		history = []item{
 			{label: "Undo", hint: "^z", run: func(m *Model) tea.Cmd { return m.pv.history(m, true) }},
@@ -5046,32 +5046,32 @@ func (p *preview) items(m *Model) []item {
 		find = append(find, item{label: "Replace", hint: "^h", run: editorChord('h', tea.ModCtrl)})
 	}
 
-	find = append(find, item{label: "Go to Line…", hint: "^g", run: func(m *Model) tea.Cmd { return m.gotoLineQuery(":") }})
+	find = append(find, item{label: "Go to line…", hint: "^g", run: func(m *Model) tea.Cmd { return m.gotoLineQuery(":") }})
 
 	if edit {
 		more = append(more,
-			item{label: "Save File", hint: "^s", run: func(m *Model) tea.Cmd { return m.pv.save(m, false) }},
-			item{label: "Save As…", run: func(m *Model) tea.Cmd { return m.saveAsPrompt(m.edIdx, nil) }})
+			item{label: "Save file", hint: "^s", run: func(m *Model) tea.Cmd { return m.pv.save(m, false) }},
+			item{label: "Save as…", run: func(m *Model) tea.Cmd { return m.saveAsPrompt(m.edIdx, nil) }})
 	}
 
 	if p.meta != nil {
-		more = append(more, item{label: "Open File at This Line", hint: "O", run: func(m *Model) tea.Cmd { return m.pv.openHere(m) }})
+		more = append(more, item{label: "Open file at this line", hint: "O", run: func(m *Model) tea.Cmd { return m.pv.openHere(m) }})
 	}
 
 	if len(p.files) > 1 {
 		more = append(more,
-			item{label: "Collapse All Files", run: func(m *Model) tea.Cmd { m.pv.foldAll(m, true); return nil }},
-			item{label: "Expand All Files", run: func(m *Model) tea.Cmd { m.pv.foldAll(m, false); return nil }})
+			item{label: "Collapse all files", run: func(m *Model) tea.Cmd { m.pv.foldAll(m, true); return nil }},
+			item{label: "Expand all files", run: func(m *Model) tea.Cmd { m.pv.foldAll(m, false); return nil }})
 	}
 
 	if p.fileDiff() {
-		more = append(more, item{label: "Toggle Collapse Unchanged Regions", hint: "z", run: key('z')})
+		more = append(more, item{label: "Toggle collapse unchanged regions", hint: "z", run: key('z')})
 	}
 
 	if p.kind == pvFile && isMarkdown(p.path) {
 		more = append(more,
-			item{label: "Toggle Rendered Markdown", hint: "^⇧v", run: func(m *Model) tea.Cmd { return m.toggleRendered() }},
-			item{label: "Markdown Side by Side", hint: "alt+v", run: editorChord('v', tea.ModAlt)})
+			item{label: "Toggle rendered Markdown", hint: "^⇧v", run: func(m *Model) tea.Cmd { return m.toggleRendered() }},
+			item{label: "Markdown side by side", hint: "alt+v", run: editorChord('v', tea.ModAlt)})
 	}
 
 	if !p.multi() && !p.untitled() {
@@ -5080,7 +5080,7 @@ func (p *preview) items(m *Model) []item {
 
 	// VS Code's groups: going somewhere in the code, changing it, history,
 	// the clipboard, the selection, finding; the file's own last.
-	return p.own(menuGroups(review, notes, code, format, history, clip, []item{{label: "Select All", hint: "^a", run: editorChord('a', tea.ModCtrl)}}, find, more))
+	return p.own(menuGroups(review, notes, code, format, history, clip, []item{{label: "Select all", hint: "^a", run: editorChord('a', tea.ModCtrl)}}, find, more))
 }
 
 // own binds items to the file they were made for: by the time one is picked,
@@ -5124,62 +5124,62 @@ func (p *preview) keyItems(_ *Model) []item {
 	chord := editorChord
 
 	items := []item{
-		{label: "Toggle Word Wrap", hint: "alt+z", run: chord('z', tea.ModAlt)},
-		{label: "Expand Selection", hint: "alt+⇧→", run: chord(tea.KeyRight, tea.ModAlt|tea.ModShift)},
-		{label: "Shrink Selection", hint: "alt+⇧←", run: chord(tea.KeyLeft, tea.ModAlt|tea.ModShift)},
+		{label: "Toggle word wrap", hint: "alt+z", run: chord('z', tea.ModAlt)},
+		{label: "Expand selection", hint: "alt+⇧→", run: chord(tea.KeyRight, tea.ModAlt|tea.ModShift)},
+		{label: "Shrink selection", hint: "alt+⇧←", run: chord(tea.KeyLeft, tea.ModAlt|tea.ModShift)},
 	}
 	if len(p.changes) > 0 && p.meta == nil {
 		items = append(items,
-			item{label: "Go to Next Change", hint: "alt+F5", run: func(m *Model) tea.Cmd { return m.gotoFileChange(1) }},
-			item{label: "Go to Previous Change", hint: "⇧alt+F5", run: func(m *Model) tea.Cmd { return m.gotoFileChange(-1) }},
-			item{label: "Show Next Change", hint: "alt+F3", run: func(m *Model) tea.Cmd { return m.showChange(m.pv.stepChange(m.pv.at().line, 1)) }},
-			item{label: "Show Previous Change", hint: "⇧alt+F3", run: func(m *Model) tea.Cmd { return m.showChange(m.pv.stepChange(m.pv.at().line, -1)) }})
+			item{label: "Go to next change", hint: "alt+F5", run: func(m *Model) tea.Cmd { return m.gotoFileChange(1) }},
+			item{label: "Go to previous change", hint: "⇧alt+F5", run: func(m *Model) tea.Cmd { return m.gotoFileChange(-1) }},
+			item{label: "Show next change", hint: "alt+F3", run: func(m *Model) tea.Cmd { return m.showChange(m.pv.stepChange(m.pv.at().line, 1)) }},
+			item{label: "Show previous change", hint: "⇧alt+F3", run: func(m *Model) tea.Cmd { return m.showChange(m.pv.stepChange(m.pv.at().line, -1)) }})
 	}
 
 	if p.kind == pvFile && !p.untitled() || p.kind == pvDiff || p.kind == pvRev {
-		items = append(items, item{label: "Show File History", hint: ifElse(p.editable(), "", "H"), run: func(m *Model) tea.Cmd { return m.pv.pickRev(m) }})
+		items = append(items, item{label: "Show file history", hint: ifElse(p.editable(), "", "H"), run: func(m *Model) tea.Cmd { return m.pv.pickRev(m) }})
 	}
 
 	if p.foldable() {
 		items = append(items,
 			item{label: "Fold", hint: "^⇧[", run: func(m *Model) tea.Cmd { return m.foldCmd("fold") }},
 			item{label: "Unfold", hint: "^⇧]", run: func(m *Model) tea.Cmd { return m.foldCmd("unfold") }},
-			item{label: "Toggle Fold", run: func(m *Model) tea.Cmd { return m.foldCmd("toggle") }},
-			item{label: "Fold All", run: func(m *Model) tea.Cmd { return m.foldCmd("all") }},
-			item{label: "Unfold All", run: func(m *Model) tea.Cmd { return m.foldCmd("none") }})
+			item{label: "Toggle fold", run: func(m *Model) tea.Cmd { return m.foldCmd("toggle") }},
+			item{label: "Fold all", run: func(m *Model) tea.Cmd { return m.foldCmd("all") }},
+			item{label: "Unfold all", run: func(m *Model) tea.Cmd { return m.foldCmd("none") }})
 	}
 
 	if p.diagPath() != "" {
 		items = append(items,
-			item{label: "Go to Next Problem", hint: "F8", run: func(m *Model) tea.Cmd { return m.gotoProblem(1) }},
-			item{label: "Go to Previous Problem", hint: "⇧F8", run: func(m *Model) tea.Cmd { return m.gotoProblem(-1) }})
+			item{label: "Go to next problem", hint: "F8", run: func(m *Model) tea.Cmd { return m.gotoProblem(1) }},
+			item{label: "Go to previous problem", hint: "⇧F8", run: func(m *Model) tea.Cmd { return m.gotoProblem(-1) }})
 	}
 
 	if p.meta != nil { // the palette's, as VS Code keeps them off the diff's context menu
 		items = append(items,
-			item{label: "Go to Next Change", hint: "]", run: chord(']', 0)},
-			item{label: "Go to Previous Change", hint: "[", run: chord('[', 0)})
+			item{label: "Go to next change", hint: "]", run: chord(']', 0)},
+			item{label: "Go to previous change", hint: "[", run: chord('[', 0)})
 	}
 
 	if p.kind == pvDiff || p.multi() {
 		items = append(items,
-			item{label: "Go to Next File", hint: "}", run: chord('}', 0)},
-			item{label: "Go to Previous File", hint: "{", run: chord('{', 0)})
+			item{label: "Go to next file", hint: "}", run: chord('}', 0)},
+			item{label: "Go to previous file", hint: "{", run: chord('{', 0)})
 	}
 
 	if p.editable() {
 		items = append(items,
-			item{label: "Duplicate Line", hint: "^d", run: chord('d', tea.ModCtrl)},
-			item{label: "Copy Line Up", hint: "alt+⇧↑", run: chord(tea.KeyUp, tea.ModAlt|tea.ModShift)},
-			item{label: "Copy Line Down", hint: "alt+⇧↓", run: chord(tea.KeyDown, tea.ModAlt|tea.ModShift)},
-			item{label: "Delete Line", hint: "^⇧k", run: chord('k', tea.ModCtrl|tea.ModShift)},
-			item{label: "Move Line Up", hint: "alt+↑", run: chord(tea.KeyUp, tea.ModAlt)},
-			item{label: "Move Line Down", hint: "alt+↓", run: chord(tea.KeyDown, tea.ModAlt)},
-			item{label: "Sort Lines Ascending", run: func(m *Model) tea.Cmd {
+			item{label: "Duplicate line", hint: "^d", run: chord('d', tea.ModCtrl)},
+			item{label: "Copy line up", hint: "alt+⇧↑", run: chord(tea.KeyUp, tea.ModAlt|tea.ModShift)},
+			item{label: "Copy line down", hint: "alt+⇧↓", run: chord(tea.KeyDown, tea.ModAlt|tea.ModShift)},
+			item{label: "Delete line", hint: "^⇧k", run: chord('k', tea.ModCtrl|tea.ModShift)},
+			item{label: "Move line up", hint: "alt+↑", run: chord(tea.KeyUp, tea.ModAlt)},
+			item{label: "Move line down", hint: "alt+↓", run: chord(tea.KeyDown, tea.ModAlt)},
+			item{label: "Sort lines ascending", run: func(m *Model) tea.Cmd {
 				m.focus = onMain
 				return m.pv.sortLines(m)
 			}},
-			item{label: "Trigger Suggest", hint: "^space", run: func(m *Model) tea.Cmd {
+			item{label: "Trigger suggest", hint: "^space", run: func(m *Model) tea.Cmd {
 				m.focus = onMain
 				return m.pv.suggest(m, "", true)
 			}})

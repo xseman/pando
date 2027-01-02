@@ -49,6 +49,14 @@ dependencies {
 	implementation(platform("androidx.compose:compose-bom:2026.12.00"))
 	implementation("androidx.compose.material3:material3")
 	implementation("androidx.activity:activity-compose:1.13.1")
+	implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
 	testImplementation(kotlin("test-junit"))
 	testImplementation("org.json:json:20261213") // which Android has only on a phone
+}
+
+tasks.withType<Test>().configureEach {
+	testLogging.quiet { // make runs Gradle quiet, which says only how many failed
+		events("failed")
+		setExceptionFormat("full")
+	}
 }

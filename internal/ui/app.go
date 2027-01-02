@@ -1402,7 +1402,7 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 	}
 
 	if canSleep(*s) {
-		end = append(end, item{label: "Sleep Session", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
+		end = append(end, item{label: "Sleep session", run: func(m *Model) tea.Cmd { return m.sleepSession(id) }})
 	}
 
 	return m.menuOf(menuGroups(
@@ -1412,7 +1412,7 @@ func (m *Model) sessionTitleMenu() tea.Cmd {
 		},
 		m.moveItems(id),
 		append(end,
-			item{label: "Kill Session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},
+			item{label: "Kill session…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }},
 		)), m.mouseX, m.mouseY)
 }
 
@@ -1450,23 +1450,23 @@ func (m *Model) terminalItems() []item {
 
 	if m.termOpen() {
 		items = append(items, item{
-			label: "Toggle Terminal Maximized", hint: "^⇧↑",
+			label: "Toggle terminal maximized", hint: "^⇧↑",
 			run: func(m *Model) tea.Cmd { return m.maximizeTerminal(!m.termMax) },
 		})
 	}
 
-	items = append(items, item{label: "Focus Terminal", run: func(m *Model) tea.Cmd { return m.focusTerminal() }},
-		item{label: "New Terminal", hint: "^⇧`", run: (*Model).openNewTerm})
+	items = append(items, item{label: "Focus terminal", run: func(m *Model) tea.Cmd { return m.focusTerminal() }},
+		item{label: "New terminal", hint: "^⇧`", run: (*Model).openNewTerm})
 	if id := m.tv.id; m.session(id) != nil {
-		items = append(items, item{label: "Kill Terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }})
+		items = append(items, item{label: "Kill terminal…", run: func(m *Model) tea.Cmd { return m.confirmKill(id) }})
 	}
 
 	if len(m.termSessions()) > 1 {
-		items = append(items, item{label: "Next Terminal", run: func(m *Model) tea.Cmd { return m.cycleTerm(1) }},
-			item{label: "Previous Terminal", run: func(m *Model) tea.Cmd { return m.cycleTerm(-1) }})
+		items = append(items, item{label: "Next terminal", run: func(m *Model) tea.Cmd { return m.cycleTerm(1) }},
+			item{label: "Previous terminal", run: func(m *Model) tea.Cmd { return m.cycleTerm(-1) }})
 	}
 
-	return append(items, item{label: "Close Terminal", hint: "^`", run: func(m *Model) tea.Cmd {
+	return append(items, item{label: "Close terminal", hint: "^`", run: func(m *Model) tea.Cmd {
 		if !m.termOpen() {
 			return nil
 		}
@@ -2058,7 +2058,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case quitMsg:
 		return m, m.onQuit()
 	case stateMsg:
-		still, active := m.ag.anchor(m), m.st.Active
+		still := m.ag.anchor(m)
 		was, barH := m.st, m.barH
 		m.st, m.profileOn = proto.State(msg), nil
 		// An older daemon leaves the panels out: they hold until this TUI ends.
@@ -2088,7 +2088,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			recolored = m.recolor()
 		}
 
-		return m, tea.Batch(m.leaveModules(), m.syncTabs(), m.movedProfile(active), resized, recolored)
+		return m, tea.Batch(m.leaveModules(), m.syncTabs(), resized, recolored)
 
 	case updateMsg:
 		return m, m.onUpdate(proto.Update(msg))
@@ -2912,7 +2912,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if m.modal != nil {
-		// The palette and Quick Open replace any modal; a list keeps ⌃p as ↑.
+		// The palette and Quick open replace any modal; a list keeps ⌃p as ↑.
 		switch s := k.String(); {
 		case s == "ctrl+shift+p" && slices.Equal(m.modal.tabs, qoTabs): // quick open: its Actions tab
 			return m.modal.setTab(m, qoActions)
@@ -4157,8 +4157,8 @@ func (m *Model) projectPicker() tea.Cmd {
 		}})
 	}
 
-	items = append(items, item{label: "+ Add Project…", always: true, run: func(m *Model) tea.Cmd { return m.addProjectPrompt() }})
-	m.modal = newPicker("Open Project", items)
+	items = append(items, item{label: "+ Add project…", always: true, run: func(m *Model) tea.Cmd { return m.addProjectPrompt() }})
+	m.modal = newPicker("Open project", items)
 
 	return nil
 }
@@ -4238,11 +4238,11 @@ func (m *Model) editorLines() []string {
 }
 
 // welcomeKeys are what an empty main area offers.
-var welcomeKeys = [][2]string{{"n", "New session"}, {"w", "New worktree"}, {"a", "Add project"}, {"alt+e", "Files"}, {"alt+g", "Changes"}, {"^p", "Anything"}, {"?", "Keys"}}
+var welcomeKeys = [][2]string{{"n", "New session"}, {"w", "New worktree"}, {"a", "Add project"}, {"alt+e", "Files"}, {"alt+g", "Changes"}, {"^p", "Anything"}, {"?", "Keyboard shortcuts"}}
 
 // welcome fills the empty main area, w by h, with keys in its middle.
 func welcome(keys [][2]string, w, h int) []string {
-	const keyW, blockW = 9, 22
+	const keyW, blockW = 9, 27
 
 	above := max((h-len(keys))/2, 0)
 	out := make([]string, above, above+len(keys))
@@ -4261,7 +4261,7 @@ var hotkeys = map[view][][2]string{
 	viewGit:      {{"↑↓", "move"}, {"⏎", "stage, unstage"}, {"o", "diff"}, {"v", "all changes"}, {"O", "open file"}, {"a u", "stage, unstage all"}, {"U", "stage untracked"}, {"c", "message"}, {"C", "commit"}, {"d", "discard"}, {"S", "push and pull"}, {"B", "branches"}, {"H", "history"}, {"/", "filter"}, {"m", "menu"}},
 	viewSearch:   {{"/", "query"}, {"⏎", "open"}, {"↑↓", "move"}, {"←→", "fold"}, {"alt+c", "case"}, {"alt+w", "word"}, {"alt+r", "regex"}, {"^i", "files to include"}, {"t", "tree"}, {"^r", "search again"}, {"x", "clear"}, {"C", "collapse"}},
 	viewAgents:   {{"↑↓", "move"}, {"←→", "fold"}, {"⏎", "open"}, {"n", "new session"}, {"w", "new worktree"}, {"a", "add project"}, {"R", "rename"}, {"f", "flag"}, {"z", "sleep"}, {"x", "kill, delete"}, {"p", "pin project"}, {"alt+↑↓", "move project"}, {"/", "filter"}, {"m", "menu"}},
-	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"alt+↑↓", "move profile"}, {"alt+⇧↑↓", "move agent"}, {"a", "switch automatically"}, {"r", "refresh"}},
+	viewUsage:    {{"↑↓", "move"}, {"⏎", "use for new sessions"}, {"alt+↑↓", "move profile"}, {"alt+⇧↑↓", "move agent"}, {"r", "refresh"}},
 	viewMachines: {{"↑↓", "move"}, {"←→", "machine"}, {"⏎", "open"}, {"n", "new session"}, {"a", "add machine"}, {"u", "update pando"}, {"r", "reconnect"}, {"x", "remove"}, {"m", "menu"}},
 }
 
@@ -4269,31 +4269,46 @@ var globalKeys = [][2]string{{"alt+e", "files"}, {"alt+g", "changes"}, {"alt+t",
 
 var previewKeys = [][2]string{{"↑↓", "move"}, {"⇧↑↓", "select"}, {"^a", "all"}, {"y", "copy"}, {"] [", "next, prev change"}, {"} {", "next, prev file"}, {"m", "stage, revert lines"}, {"c", "note to the agent"}, {"C", "send notes"}, {"s", "side by side"}, {"H", "history"}, {"O", "open file"}, {"F8 ⇧F8", "next, prev problem"}, {"^⇧[ ^⇧]", "fold, unfold"}, {"^f", "find"}, {"^h", "replace"}, {"^g", "go to line"}, {"w", "wrap"}, {"F12", "definition"}, {"⇧F12", "references"}, {"F2", "rename"}, {"^.", "quick fix"}, {"^k", "hover"}, {"e", "$EDITOR"}, {"esc", "close"}}
 
-// keyRows lays key and description pairs out in two columns, in one where w
-// cells do not hold them.
-func keyRows(pairs [][2]string, w int) []item {
-	kw, dw := 5, 10 // the widest key and the widest left-column description
-	for i, p := range pairs {
-		kw = max(kw, strWidth(p[0]))
-		if i%2 == 0 {
-			dw = max(dw, strWidth(p[1]))
+// keyGrid is the columns every section of the keys shares: the widest key, the
+// widest description in the left one, and how many pairs stand in a row.
+type keyGrid struct{ key, does, cols int }
+
+// gridOf is the grid of sections in w cells: two pairs a row, one where w
+// does not hold them.
+func gridOf(sections [][][2]string, w int) keyGrid {
+	g, right := keyGrid{cols: 1}, 0 // right is the widest description in the right column
+
+	for _, pairs := range sections {
+		for i, p := range pairs {
+			g.key = max(g.key, strWidth(p[0]))
+			if i%2 == 0 {
+				g.does = max(g.does, strWidth(p[1]))
+			} else {
+				right = max(right, strWidth(p[1]))
+			}
 		}
 	}
 
-	cell := func(p [2]string, dw int) string {
-		return bold.Render(pad(p[0], kw+2, false)) + dim.Render(pad(p[1], dw, false))
+	if 2*(g.key+2)+g.does+3+right <= w {
+		g.cols = 2
+	} else {
+		g.does = max(g.does, right)
 	}
 
-	cols := 1
-	if 2*(kw+2+dw)+3 <= w {
-		cols = 2
+	return g
+}
+
+// rows lays key and description pairs out in the grid.
+func (g keyGrid) rows(pairs [][2]string) []item {
+	cell := func(p [2]string, does int) string {
+		return bold.Render(pad(p[0], g.key+2, false)) + dim.Render(pad(p[1], does, false))
 	}
 
 	var out []item
 
-	for i := 0; i < len(pairs); i += cols {
-		label := cell(pairs[i], dw)
-		if cols == 2 && i+1 < len(pairs) {
+	for i := 0; i < len(pairs); i += g.cols {
+		label := cell(pairs[i], g.does)
+		if g.cols == 2 && i+1 < len(pairs) {
 			label += "   " + cell(pairs[i+1], strWidth(pairs[i+1][1]))
 		}
 
@@ -4312,15 +4327,15 @@ func (m *Model) viewItems() []item {
 	}
 
 	items := []item{
-		{label: "New Untitled File", hint: "^n", run: func(m *Model) tea.Cmd { return m.newUntitled() }},
-		{label: "Quick Open…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }},
-		{label: "Open in a New Tab…", hint: "alt+n", run: (*Model).newTabMenu},
-		{label: "Reopen Closed File", hint: "^⇧t", run: (*Model).reopenClosed},
+		{label: "New untitled file", hint: "^n", run: func(m *Model) tea.Cmd { return m.newUntitled() }},
+		{label: "Quick open…", hint: "^p", run: func(m *Model) tea.Cmd { return m.openQuick(qoAll) }},
+		{label: "Open in a new tab…", hint: "alt+n", run: (*Model).newTabMenu},
+		{label: "Reopen closed file", hint: "^⇧t", run: (*Model).reopenClosed},
 		{label: "Show Problems", hint: "^⇧m", run: (*Model).showProblems},
-		{label: "Show Last Error", run: (*Model).showFailure},
+		{label: "Show last error", run: (*Model).showFailure},
 		{label: "Show Sessions", hint: showKeys[viewAgents], run: show(viewAgents)},
 		{label: "Show Search", hint: showKeys[viewSearch], run: (*Model).openSearch},
-		{label: "Toggle Terminal", hint: "^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }},
+		{label: "Toggle terminal", hint: "^`", run: func(m *Model) tea.Cmd { return m.toggleTerminal() }},
 	}
 
 	for _, v := range []view{viewFiles, viewGit} {
@@ -4330,37 +4345,37 @@ func (m *Model) viewItems() []item {
 	}
 
 	for _, it := range m.terminalItems() {
-		if it.label != "Close Terminal" {
+		if it.label != "Close terminal" {
 			items = append(items, it)
 		}
 	}
 
 	if m.sess != "" {
-		items = append(items, item{label: "Close Session View", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(m.sess), m.hideSession()) }})
+		items = append(items, item{label: "Close session view", run: func(m *Model) tea.Cmd { return tea.Batch(m.endTerm(m.sess), m.hideSession()) }})
 	}
 	// VS Code's editor groups: a tab moves, a group splits off.
 	items = append(items,
-		item{label: "Split Editor Right", hint: `^\`, run: func(m *Model) tea.Cmd { return m.splitEditor(sideRight) }},
-		item{label: "Split Editor Down", run: func(m *Model) tea.Cmd { return m.splitEditor(sideDown) }},
-		item{label: "Move Editor into Left Group", run: func(m *Model) tea.Cmd { return m.moveEditor(sideLeft) }},
-		item{label: "Move Editor into Right Group", run: func(m *Model) tea.Cmd { return m.moveEditor(sideRight) }},
-		item{label: "Move Editor into Group Above", run: func(m *Model) tea.Cmd { return m.moveEditor(sideUp) }},
-		item{label: "Move Editor into Group Below", run: func(m *Model) tea.Cmd { return m.moveEditor(sideDown) }})
+		item{label: "Split editor right", hint: `^\`, run: func(m *Model) tea.Cmd { return m.splitEditor(sideRight) }},
+		item{label: "Split editor down", run: func(m *Model) tea.Cmd { return m.splitEditor(sideDown) }},
+		item{label: "Move editor into left group", run: func(m *Model) tea.Cmd { return m.moveEditor(sideLeft) }},
+		item{label: "Move editor into right group", run: func(m *Model) tea.Cmd { return m.moveEditor(sideRight) }},
+		item{label: "Move editor into group above", run: func(m *Model) tea.Cmd { return m.moveEditor(sideUp) }},
+		item{label: "Move editor into group below", run: func(m *Model) tea.Cmd { return m.moveEditor(sideDown) }})
 
 	if m.grid.g == nil {
-		items = append(items, item{label: "Toggle Maximized Editor Group", run: func(m *Model) tea.Cmd { return m.toggleMaxGroup() }})
+		items = append(items, item{label: "Toggle maximized editor group", run: func(m *Model) tea.Cmd { return m.toggleMaxGroup() }})
 	}
 
 	items = append(items, []item{
-		{label: "Focus Next Panel", hint: "^]", run: (*Model).cycleFocus},
-		{label: "Focus Sidebar", hint: "^0", run: (*Model).focusSidebar},
-		{label: "Toggle Sidebar", hint: "^b", run: (*Model).toggleSidebar},
-		{label: "Move View to the Other Side", run: func(m *Model) tea.Cmd {
+		{label: "Focus next panel", hint: "^]", run: (*Model).cycleFocus},
+		{label: "Focus sidebar", hint: "^0", run: (*Model).focusSidebar},
+		{label: "Toggle sidebar", hint: "^b", run: (*Model).toggleSidebar},
+		{label: "Move view to the other side", run: func(m *Model) tea.Cmd {
 			return m.moveTool(viewKeys[m.side], 1-m.sideOf(m.side), "")
 		}},
-		{label: "Open Menu", hint: "F10", run: (*Model).openMenus},
+		{label: "Open menu", hint: "F10", run: (*Model).openMenus},
 		{label: "Open Settings", hint: "^,", run: func(m *Model) tea.Cmd { return m.openSettings() }},
-		{label: "Keyboard Shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
+		{label: "Keyboard shortcuts", hint: "?", run: func(m *Model) tea.Cmd { m.modal = m.helpModal(); return nil }},
 		{label: "Quit", hint: "q", run: func(m *Model) tea.Cmd { return m.confirmQuit() }},
 	}...)
 
@@ -4373,26 +4388,26 @@ func (m *Model) viewItems() []item {
 	}
 
 	if m.pv.kind != "" || m.sess != "" {
-		items = append(items, item{label: "Focus Editor", hint: "^1", run: func(m *Model) tea.Cmd { m.focus = onMain; return m.fetchScreen() }})
+		items = append(items, item{label: "Focus editor", hint: "^1", run: func(m *Model) tea.Cmd { m.focus = onMain; return m.fetchScreen() }})
 	}
 
 	if m.pv.kind != "" {
 		items = append(items,
-			item{label: "Go Back", hint: "alt+,", run: func(m *Model) tea.Cmd { return m.navGo(-1) }},
-			item{label: "Go Forward", hint: "alt+.", run: func(m *Model) tea.Cmd { return m.navGo(1) }},
-			item{label: "Next Editor", hint: "^tab", run: func(m *Model) tea.Cmd { return m.cycleEditor(1) }},
-			item{label: "Previous Editor", hint: "^⇧tab", run: func(m *Model) tea.Cmd { return m.cycleEditor(-1) }},
-			item{label: "Close Editor", hint: "^w", run: func(m *Model) tea.Cmd { return m.closeEditor(m.edIdx) }},
-			item{label: "Close All Editors", run: func(m *Model) tea.Cmd { return m.closeEditors() }})
+			item{label: "Go back", hint: "alt+,", run: func(m *Model) tea.Cmd { return m.navGo(-1) }},
+			item{label: "Go forward", hint: "alt+.", run: func(m *Model) tea.Cmd { return m.navGo(1) }},
+			item{label: "Next editor", hint: "^tab", run: func(m *Model) tea.Cmd { return m.cycleEditor(1) }},
+			item{label: "Previous editor", hint: "^⇧tab", run: func(m *Model) tea.Cmd { return m.cycleEditor(-1) }},
+			item{label: "Close editor", hint: "^w", run: func(m *Model) tea.Cmd { return m.closeEditor(m.edIdx) }},
+			item{label: "Close all editors", run: func(m *Model) tea.Cmd { return m.closeEditors() }})
 	}
 
 	if len(m.editors) > 1 && m.pv.kind != "" {
-		items = append(items, item{label: "Close Other Editors", run: func(m *Model) tea.Cmd { return m.closeOtherEditors() }})
+		items = append(items, item{label: "Close other editors", run: func(m *Model) tea.Cmd { return m.closeOtherEditors() }})
 	}
 
 	if s := m.focusedStrip(); len(m.stripOrder(s)) > 1 && m.stripActive(s) != "" {
-		items = append(items, item{label: "Move Tab Left", hint: "^⇧pgup", run: func(m *Model) tea.Cmd { return m.moveTab(-1) }},
-			item{label: "Move Tab Right", hint: "^⇧pgdn", run: func(m *Model) tea.Cmd { return m.moveTab(1) }})
+		items = append(items, item{label: "Move tab left", hint: "^⇧pgup", run: func(m *Model) tea.Cmd { return m.moveTab(-1) }},
+			item{label: "Move tab right", hint: "^⇧pgdn", run: func(m *Model) tea.Cmd { return m.moveTab(1) }})
 	}
 
 	return items
@@ -4711,22 +4726,29 @@ func staleModal(sessions int) *modal {
 
 // helpModal is the keys of every view.
 func (m *Model) helpModal() *modal {
-	items, w := []item{heading("Everywhere")}, m.w-6 // the box's gap, its sides and a blank in them
+	titles, sections := []string{"Everywhere"}, [][][2]string{m.keysOn(globalKeys)}
 
-	items = append(items, keyRows(m.keysOn(globalKeys), w)...)
 	for v := range viewTitles {
-		if !m.viewOn(view(v)) {
-			continue
+		if m.viewOn(view(v)) {
+			titles, sections = append(titles, viewTitles[v]), append(sections, hotkeys[view(v)])
 		}
-
-		items = append(items, item{}, heading(viewTitles[v]))
-		items = append(items, keyRows(hotkeys[view(v)], w)...)
 	}
 
-	items = append(items, item{}, heading("A file"))
-	items = append(items, keyRows(previewKeys, w)...)
+	titles, sections = append(titles, "A file"), append(sections, previewKeys)
+	grid := gridOf(sections, m.w-7) // the box's gap, its sides, a blank in them and the scrollbar
 
-	return newMenu("Keys", -1, 0, items...)
+	var items []item
+
+	for i, pairs := range sections {
+		if i > 0 {
+			items = append(items, item{})
+		}
+
+		items = append(items, heading(titles[i]))
+		items = append(items, grid.rows(pairs)...)
+	}
+
+	return newMenu("Keyboard shortcuts", -1, 0, items...)
 }
 
 // indentation is how the active editor indents.

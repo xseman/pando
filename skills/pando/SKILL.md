@@ -274,9 +274,9 @@ pando session profile reviewer work
 pando session profile reviewer default --send 'Continue where you stopped.'
 ```
 
-- **New sessions** start in the agent's active profile, the one the user or
-  `profile_switch = "auto"` picked. `pando call session.new` with an `env` of
-  your own overrides it, `[]` for the default.
+- **New sessions** start in the agent's active profile, the one the user
+  picked. `pando call session.new` with an `env` of your own overrides it, `[]`
+  for the default.
 - **`pando session profile ID NAME`** moves a claude session to the profile
   `usage.get` calls NAME (`default` is the agent's own): the agent ends and
   resumes the same conversation there. That interrupts what it was doing, so

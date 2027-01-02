@@ -24,10 +24,11 @@ each worktree.
 | `alt+↑↓` | move a project, as a drag does                                                |
 | `m`      | everything else, as a right click                                             |
 
-- Deleting a worktree keeps its branch. Closing a project never removes its
+- Deleting a worktree keeps its branch. One with uncommitted files, submodules or
+  a lock stays, and so do its sessions. Closing a project never removes its
   checkout.
 - A worktree made from another one hangs under it, after its sessions.
-- _Split Sessions_, in the menu of a worktree with two sessions or more, opens
+- _Split sessions_, in the menu of a worktree with two sessions or more, opens
   them side by side.
 
 ## Order of the list

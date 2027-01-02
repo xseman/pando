@@ -1166,7 +1166,7 @@ func TestRefLikeAnOption(t *testing.T) {
 }
 
 // TestPublish pushes a branch without an upstream and sets it, as VS Code's
-// Publish Branch.
+// Publish branch.
 func TestPublish(t *testing.T) {
 	root := repo(t)
 	mustWrite(t, filepath.Join(root, "f"), "1\n")
@@ -1879,6 +1879,45 @@ func TestDeleteUntrackedReplaced(t *testing.T) {
 	must(t, "delete a file already gone", DeleteUntracked(root, []string{"gone.txt"}))
 }
 
+// TestOldOutputIsFreed: the patch and the entry that Current changes keeps of an
+// unchanged file do not keep all that git wrote with them, once per edit
+// elsewhere.
+func TestOldOutputIsFreed(t *testing.T) {
+	heap := func() uint64 {
+		runtime.GC()
+
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+
+		return ms.HeapAlloc
+	}
+
+	const edits = 32
+
+	rest := strings.Repeat("x", 1<<20)
+
+	for name, keep := range map[string]func() any{
+		"patch": func() any {
+			return splitPatches("diff --git a/a b/a\n@@ -1 +1 @@\n-1\n+2\ndiff --git a/b b/b\n@@ -0,0 +1 @@\n+" + rest + "\n")["a"]
+		},
+		"entry":   func() any { return parseStatus(" M a\x00!! " + rest + "\x00").Changes },
+		"renamed": func() any { return parseStatus("R  new\x00old\x00!! " + rest + "\x00").Staged },
+	} {
+		before := heap()
+
+		var kept [edits]any
+		for i := range kept {
+			kept[i] = keep()
+		}
+
+		if after := heap(); after > before+edits<<20/4 {
+			t.Errorf("%s: %d edits keep %.1f MiB", name, edits, float64(after-before)/(1<<20))
+		}
+
+		runtime.KeepAlive(kept)
+	}
+}
+
 // TestDiscardManyNewFiles: the names of a generated folder added with git add -N
 // are longer together than a command's arguments may be.
 func TestDiscardManyNewFiles(t *testing.T) {
@@ -1908,6 +1947,46 @@ func TestDiscardManyNewFiles(t *testing.T) {
 
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 10000 {
 		t.Fatalf("%d files left, %v", len(files), err)
+	}
+}
+
+// TestDiscardMany: more files than one git command takes go back at once, with
+// one the index has by name alone, an untracked one and one that left the index
+// since among them. A changed file that was not asked for stays as it is.
+func TestDiscardMany(t *testing.T) {
+	root := repo(t)
+	name := func(i int) string { return fmt.Sprintf("many/%d.txt", i) }
+
+	for i := range maxPaths {
+		mustWrite(t, filepath.Join(root, name(i)), "one\n")
+	}
+
+	mustGit(t, root, "add", ".")
+	mustGit(t, root, "commit", "-qm", "files")
+
+	es := []Entry{{Path: "new.txt", Letter: 'A'}, {Path: "untracked.txt", Letter: 'U'}}
+
+	for i := range maxPaths {
+		mustWrite(t, filepath.Join(root, name(i)), "two\n")
+
+		if i > 0 {
+			es = append(es, Entry{Path: name(i), Letter: 'M'})
+		}
+	}
+
+	mustWrite(t, filepath.Join(root, "new.txt"), "mine\n")
+	mustWrite(t, filepath.Join(root, "left.txt"), "mine\n")
+	mustWrite(t, filepath.Join(root, "untracked.txt"), "")
+	mustGit(t, root, "add", "-N", "new.txt")
+	must(t, "discard", Discard(root, append(es, Entry{Path: "left.txt", Letter: 'A'})...)) // alone in the last command
+
+	st, err := Stat(root)
+	if want := []Entry{{Path: name(0), Letter: 'M'}, {Path: "left.txt", Letter: 'U'}, {Path: "new.txt", Letter: 'U'}}; err != nil || !slices.Equal(st.Changes, want) {
+		t.Fatalf("left %v, %v, want %v", st.Changes, err, want)
+	}
+
+	if got := mustRead(t, filepath.Join(root, "new.txt")); got != "mine\n" {
+		t.Fatalf("the new file reads %q", got)
 	}
 }
 
@@ -2074,7 +2153,7 @@ func TestUncommitted(t *testing.T) {
 		}
 	}
 
-	for _, i := range []int{2, 5, 6} { // as Stage Selected Ranges reads it again
+	for _, i := range []int{2, 5, 6} { // as Stage selected ranges reads it again
 		if text, err := EntryPatch(root, ps[i].Entry, true); err != nil || text != ps[i].Text {
 			t.Errorf("%s read alone: %v\n%s", got[i], err, text)
 		}

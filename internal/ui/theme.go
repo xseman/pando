@@ -32,7 +32,7 @@ type palette struct {
 	keycapBg, keycapFg                                                           ink
 	textSelBg, matchBg, wordHiBg                                                 ink
 	matchFg                                                                      ink // a search match's text over matchBg; nil keeps the text's own
-	rangeHiBg, findMatchBg, findHitBg                                            ink // Go to Line's line; find's other and current matches
+	rangeHiBg, findMatchBg, findHitBg                                            ink // Go to line's line; find's other and current matches
 	lineHiBg                                                                     ink // the cursor's line in a file, VS Code's editor.lineHighlightBackground; nil for none
 	diffDelBg, diffDelWordBg, diffAddBg, diffAddWordBg, diffDelMark, diffAddMark ink
 	diffModMark                                                                  ink // a line changed, in the gutter and on the scrollbar: yellow, apart from the added green and the text
@@ -323,16 +323,16 @@ var (
 	icPreserve   = glyph{"preserve-case", "\ueb2e", "AB"}
 	icReplaceAll = glyph{"replace-all", "\ueb3c", "⇄"}
 	icTag        = glyph{"tag", "\uea66", "#"}
-	icDetach     = glyph{"debug-disconnect", "\uead0", "◇"}
-	icMainWt     = glyph{"home", "\ueb06", "⌂"}           // a project's own checkout
-	icLinkedWt   = glyph{"source-control", "\uea68", "⑂"} // a linked worktree of it
-	icPin        = glyph{"pin", "\ueb2b", "○"}            // the button that pins a project
-	icResume     = glyph{"history", "\uea82", "↺"}        // the one that resumes an earlier conversation
-	icProfile    = glyph{"account", "\ueb99", "⇆"}        // the one that moves a session to another profile
-	icPinned     = glyph{"pinned", "\ueba0", "⊙"}         // a pinned project's
-	icFlag       = glyph{"flag-o (fa)", "\uf11d", "◇"}    // the button that flags a session
-	icFlagged    = glyph{"flag (fa)", "\uf024", "◆"}      // a flagged session's
-	icRemote     = glyph{"remote", "\ueb3a", "@"}         // what runs on a host, before its name, as VS Code's remote indicator
+	icDetach     = glyph{"debug-disconnect", "\uead0", "∅"}
+	icMainWt     = glyph{"home", "\ueb06", "⌂"}        // a project's own checkout
+	icLinkedWt   = glyph{"repo-forked", "\uea63", "⑂"} // a linked worktree of it
+	icPin        = glyph{"pin", "\ueb2b", "⊕"}         // the button that pins a project
+	icResume     = glyph{"history", "\uea82", "↺"}     // the one that resumes an earlier conversation
+	icProfile    = glyph{"account", "\ueb99", "⇆"}     // the one that moves a session to another profile
+	icPinned     = glyph{"pinned", "\ueba0", "⊙"}      // a pinned project's
+	icFlag       = glyph{"flag-o (fa)", "\uf11d", "◇"} // the button that flags a session
+	icFlagged    = glyph{"flag (fa)", "\uf024", "◆"}   // a flagged session's
+	icRemote     = glyph{"remote", "\ueb3a", "@"}      // what runs on a host, before its name, as VS Code's remote indicator
 	icUsage      = glyph{"pulse", "\ueb31", "%"}
 	icSettings   = glyph{"config (seti)", "\ue615", "="}
 	icSideL      = glyph{"layout-sidebar-left", "\uebf3", "◧"}  // brings back the left panel, VS Code's layout controls

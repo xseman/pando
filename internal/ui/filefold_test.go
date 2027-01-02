@@ -123,7 +123,7 @@ func TestFileFolding(t *testing.T) {
 		t.Fatalf("up onto the fold went to line %d", m.pv.cur.line)
 	}
 
-	// Go to Line into it opens it.
+	// Go to line into it opens it.
 	m.pv.gotoLine(m, 4, 0)
 
 	if m.pv.shutEnd(2) > 2 || !strings.Contains(out(), "y()") {
@@ -152,7 +152,7 @@ func TestFileFolding(t *testing.T) {
 		t.Fatalf("unfold left %v", m.pv.fold.shut)
 	}
 
-	// Fold All, and wrapped lines fold too.
+	// Fold all, and wrapped lines fold too.
 	runCommand(t, m, "editor.foldAll")
 	m.toggleWrap()
 

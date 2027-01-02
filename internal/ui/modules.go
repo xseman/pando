@@ -40,7 +40,7 @@ func (m *Model) leaveModules() tea.Cmd {
 		return v != noView && !m.viewOn(v)
 	}
 	m.navAt = len(slices.DeleteFunc(slices.Clone(m.nav[:m.navAt+1]), off)) - 1
-	m.nav = slices.DeleteFunc(m.nav, off) // Go Back would open it again
+	m.nav = slices.DeleteFunc(m.nav, off) // Go back would open it again
 
 	var cmds []tea.Cmd
 

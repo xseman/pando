@@ -100,7 +100,7 @@ func runFormatter(argv []string, path, src string) (string, error) {
 }
 
 // format runs the file's formatter over the text the editor holds, VS Code's
-// Format Document. A tool that fails changes nothing: a file that does not
+// Format document. A tool that fails changes nothing: a file that does not
 // parse keeps its text and the complaint goes to the status bar.
 func (p *preview) format(m *Model) error {
 	if !p.editable() {
@@ -130,7 +130,7 @@ func (p *preview) format(m *Model) error {
 	return nil
 }
 
-// lspFormatWait is how long Format Document waits for a language server.
+// lspFormatWait is how long Format document waits for a language server.
 const lspFormatWait = 3 * time.Second
 
 // lspFormat formats text with the file's language server, for a file
@@ -218,7 +218,7 @@ func (p *preview) setText(m *Model, text string) {
 	p.setCursor(m, at)
 }
 
-// formatDoc is Format Document: the key and the menu entry both land here.
+// formatDoc is Format document: the key and the menu entry both land here.
 func (p *preview) formatDoc(m *Model) tea.Cmd {
 	if err := p.format(m); err != nil {
 		return flash(err.Error(), true)

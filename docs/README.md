@@ -25,7 +25,7 @@ what it needs, and what each page covers.
 
 ### Reference
 
-- [Settings](user/settings.md) · [Keys](user/keybindings.md) ·
+- [Settings](user/settings.md) · [Keyboard shortcuts](user/keybindings.md) ·
   [Command line](user/cli.md) · [Agent guide](../skills/pando/SKILL.md)
 
 ---

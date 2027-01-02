@@ -591,7 +591,7 @@ func (m *Model) splitEditor(side int) tea.Cmd {
 	return m.moveTabTo(id, m.cur, side)
 }
 
-// splitSessions is Sessions' Split Sessions on worktree path: its sessions a
+// splitSessions is Sessions' Split sessions on worktree path: its sessions a
 // group each, side by side and as wide as each other, the files of the
 // groups it had in the first, as they were, unsaved edits too.
 func (m *Model) splitSessions(path string) tea.Cmd {
@@ -801,7 +801,7 @@ func (m *Model) gridDrop(x, y int, id string) (dst *pane, side int, t dropTarget
 	if m.tiled() && m.grid.lowest() > 1 && x >= a.x+a.w/3 && x < a.x+a.w-a.w/3 && b.y+b.h == a.y+a.h && y >= a.y+a.h-max(qh/2, 1) {
 		h := a.h / (len(m.grid.units(false)) + 1)
 
-		return m.grid, sideDown, dropTarget{rc: rect{a.x, a.w}, y: a.y + a.h - h, h: h, label: "New Row"}
+		return m.grid, sideDown, dropTarget{rc: rect{a.x, a.w}, y: a.y + a.h - h, h: h, label: "New row"}
 	}
 
 	if x < b.x || x >= b.x+b.w || y < b.y || y >= b.y+b.h {
@@ -825,7 +825,7 @@ func (m *Model) gridDrop(x, y int, id string) (dst *pane, side int, t dropTarget
 		return nil, 0, t
 	}
 
-	label := []string{"Move Here", "Split Left", "Split Right", "Split Up", "Split Down"}[side]
+	label := []string{"Move here", "Split left", "Split right", "Split up", "Split down"}[side]
 
 	return dst, side, dropTarget{rc: rect{b.x, b.w}, y: b.y, h: b.h, label: label}
 }

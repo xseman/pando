@@ -85,19 +85,6 @@ func (m *Model) onUsage(u proto.Usage) tea.Cmd {
 	return nil
 }
 
-// movedProfile says a profile the daemon made active since before, as
-// profile_switch "auto" does; one picked here is in m.st already.
-func (m *Model) movedProfile(before map[string][]string) tea.Cmd {
-	for _, agent := range slices.Sorted(maps.Keys(m.st.Active)) {
-		a, ok := m.account(agent, m.st.Active[agent])
-		if ok && m.st.Settings.Switch == "auto" && !slices.Equal(before[agent], a.Env) {
-			return flash("new "+agent+" sessions start as "+a.Name, false)
-		}
-	}
-
-	return nil
-}
-
 // useProfile makes account a the one new sessions of its agent start with.
 func (m *Model) useProfile(a proto.Account) tea.Cmd {
 	if m.st.Active == nil {
@@ -598,8 +585,7 @@ func (u *usagePage) cols(accounts []usAccount, w int) usCols {
 	return c
 }
 
-// title is when the limits were measured last, and whether a session at one
-// goes on in another account.
+// title is when the limits were measured last.
 func (u *usagePage) title(m *Model) string {
 	var checked time.Time
 
@@ -609,12 +595,11 @@ func (u *usagePage) title(m *Model) string {
 		}
 	}
 
-	auto := ifElse(m.st.Settings.Switch == "auto", "switches automatically", "")
 	if checked.IsZero() {
-		return auto
+		return ""
 	}
 
-	return strings.TrimSpace(auto + "  updated " + ago(checked))
+	return "updated " + ago(checked)
 }
 
 // rows are the page's, and the cells they take of w: a group per agent, its
@@ -749,7 +734,7 @@ func (u *usagePage) block(m *Model, a usAccount, c usCols, cw int) []pgRow {
 func tickTip(l usLimit) string {
 	tips := make([]string, len(l.ticks))
 	for i, t := range l.ticks {
-		tips[i] = fmt.Sprintf("┃ %s's Own %s Limit  %.0f%%", t.Model, l.lim.Window, t.Percent)
+		tips[i] = fmt.Sprintf("┃ %s's own %s limit  %.0f%%", t.Model, l.lim.Window, t.Percent)
 	}
 
 	return strings.Join(tips, "   ")
@@ -805,11 +790,6 @@ func limitMeter(w int, pct float64, ticks []proto.Limit, tone style) []seg {
 	return cells
 }
 
-// toggleAuto flips profile_switch between "auto" and "notify".
-func (m *Model) toggleAuto() tea.Cmd {
-	return m.setSettings(map[string]any{"profile_switch": ifElse(m.st.Settings.Switch == "auto", "notify", "auto")})
-}
-
 // use makes the selected account the one new sessions start with.
 func (u *usagePage) use(m *Model) tea.Cmd {
 	i := u.selected(m)
@@ -837,8 +817,6 @@ func (u *usagePage) key(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return u.shiftAgent(m, 1)
 	case "enter", "space":
 		return u.use(m)
-	case "a":
-		return m.toggleAuto()
 	case "r", "ctrl+r":
 		return refreshUsage()
 	}
@@ -1106,7 +1084,6 @@ func (u *usagePage) shiftAgent(m *Model, d int) tea.Cmd {
 // usageItems are the palette's Usage commands.
 func (m *Model) usageItems() []item {
 	return []item{
-		{label: checked(m.st.Settings.Switch == "auto", "Switch Profiles Automatically"), hint: "a", run: (*Model).toggleAuto},
 		{label: "Refresh", hint: "r", run: func(*Model) tea.Cmd { return refreshUsage() }},
 	}
 }

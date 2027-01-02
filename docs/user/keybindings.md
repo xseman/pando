@@ -1,4 +1,4 @@
-# Keys
+# Keyboard shortcuts
 
 Each command is in the palette (`ctrl+shift+p`) under an id that `[keys]`
 rebinds ([settings.md](settings.md#keys)). `?` shows a summary.
@@ -148,7 +148,6 @@ A view [in a tab](screen.md#panels), as Settings, closes with `q` `esc` `ctrl+w`
 | Usage    | `⏎` `space`                | new sessions start with the profile                                  |
 |          | `alt+↑` `alt+↓`            | move it, with `shift` its group                                      |
 |          | `r` `ctrl+r`               | ask for the limits again                                             |
-|          | `a`                        | switch automatically                                                 |
 | Machines | `←` `→`                    | the other machines                                                   |
 |          | `⏎`, `n`                   | go to the machine's projects or the project, new session there       |
 |          | `m` `.`, `u`               | its other commands, update pando                                     |
@@ -282,9 +281,12 @@ name selected up to its extension.
 
 - **A question:** `←` `→` `h` `l` `tab` pick a button, `⏎` `space` run it, `esc`
   `q` cancel.
+- **A prompt:** `⏎` takes what is typed, `esc` cancels, by key or by a click on
+  them under the box.
 - **Interrupted sessions:** `↑` `↓` `j` `k` move, `space` ticks, `a` ticks all or
   none, `⏎` continues the ticked, `esc` `q` not now.
-- **The last error:** `↑` `↓` `PgUp` `PgDn` scroll, `y` copies, `esc` `q` close.
+- **The last error:** `↑` `↓` `PgUp` `PgDn` scroll, `y` copies, by key or by
+  a click on it under the box, `esc` `q` close.
 - **An image:** the wheel or `+` `-` zoom, a drag or the arrows move it, `0` fits
   it to the box, `space` pauses a moving one, `esc` `q` or a click closes.
 - **References and Problems:** `j` `k` `b` `f` `g` `G` move, `h` `l` fold, `⏎`

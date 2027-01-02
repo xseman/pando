@@ -43,7 +43,9 @@ or macOS's `/var` symlink and Windows' short names would not compare equal.
 - `workspace.list` keeps the order `workspace.move` saved, git's for the rest.
 - `workspace.new` creates a missing branch; without a name it takes
   `RandomBranch`.
-- `workspace.remove` refuses the main worktree and one with sessions.
+- `workspace.remove` refuses the main worktree, then one git would keep
+  (`CheckRemovable`, `foreignLock`), then one with sessions: a client kills
+  those on `ErrHasSessions`, and only when nothing else is in the way.
 - `Discover` finds nested repositories up to two levels down.
 
 **Parent:** a linked worktree's `parent` is the one its branch was made from,
@@ -54,8 +56,7 @@ remote's, has none, nor one made from a worktree before its first commit.
 
 **Locks:** Claude Code locks a worktree it enters, and `git worktree remove`
 refuses a locked one. `unlockStale` unlocks it when that claude is gone (its pid
-too, or reused). One still running refuses the removal; any other lock is left
-to git.
+too, or reused). One still running refuses the removal, as any other lock does.
 
 ## Status
 
@@ -108,11 +109,12 @@ changed costs as much as git's: a stat per file either way.
   together.
 - `Continue` goes on with a rebase, or commits a merge or cherry-pick, with
   git's own message when the box is empty.
-- `Discard` brings a file or folder back as the index has it, `DiscardTracked`
-  every tracked file. Both refuse where a folder took a file's place, or a file
-  its folder's, because git would delete it and what is in it may be nowhere
-  else. A file the index has by name alone (`git add -N`) becomes untracked, its
-  text left, also when all its lines are reverted.
+- `Discard` brings files or a folder back as the index has them, `maxPaths` to a
+  git command, `DiscardTracked` every tracked file. Both refuse where a folder
+  took a file's place, or a file its folder's, because git would delete it and
+  what is in it may be nowhere else. A file the index has by name alone
+  (`git add -N`) becomes untracked, its text left, also when all its lines are
+  reverted.
 - `DeleteUntracked`, also what `Discard` does to an untracked file, cannot be
   undone. It refuses such a folder too, a repository of its own (`Nested`) and a
   path outside the root.
@@ -149,7 +151,7 @@ or a merge's combined diff, is fetched again with git's three lines
 
 An editor's gutter compares the file with its staged text, and with its
 committed text too when it has staged changes (`FileAt`). An untracked file, one
-in conflict or a symlink has neither. The quick diff's Stage Change is
+in conflict or a symlink has neither. The quick diff's Stage is
 `StageChange`: the change's lines go in with the file's own endings and through
 its filters (`hash-object --path`), the others as they were staged.
 
@@ -163,14 +165,14 @@ checkout: branch → git switch NAME
 rename:   git branch -m NAME                 (the branch HEAD is on)
 delete:   git branch -d NAME, "not fully merged" → a dialog, then -D
 merge:    git merge REF, CONFLICT lines on stdout → "there are merge conflicts"
-abort:    git merge --abort                  (Abort Merge, while a merge is in progress)
+abort:    git merge --abort                  (Abort merge, while a merge is in progress)
 ```
 
 A branch checked out in another worktree opens that worktree instead.
 
-_Rename Branch…_ and _Create new branch…_ clean the typed name
-(`SanitizeBranch`): "fix the login?" makes `fix-the-login-`. _Delete Branch…_
-leaves out the checked-out one, _Merge Branch…_ HEAD's branch and its upstream.
+_Rename branch…_ and _Create new branch…_ clean the typed name
+(`SanitizeBranch`): "fix the login?" makes `fix-the-login-`. _Delete branch…_
+leaves out the checked-out one, _Merge branch…_ HEAD's branch and its upstream.
 
 ## Commit and sync
 
@@ -178,7 +180,7 @@ leaves out the checked-out one, _Merge Branch…_ HEAD's branch and its upstream
   uncommitted changes conflict on their way back.
 - `Publish` pushes the branch shown when `S` was pressed, or `HEAD` right after
   a commit, and sets the upstream.
-- Commit & Push syncs, or publishes while the branch has no upstream. Without
+- Commit & push syncs, or publishes while the branch has no upstream. Without
   any remote (`NoRemote`) there is nothing to press.
 - `ReadLog` is the commit list. A branch's own commits are those not on the main
   branch (`mainBranch`), local or on any remote; what the branch changed is

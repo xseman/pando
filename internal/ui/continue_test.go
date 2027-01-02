@@ -84,7 +84,7 @@ func TestContinueBox(t *testing.T) {
 		"[ ] a1              claude   waiting for an answer",
 		"[ ] a2              claude   background command",
 		"[ ] a5              claude   limit",
-		"Not Now   Continue (2)",
+		"Not now    Continue (2)",
 	} {
 		if !strings.Contains(out, row) {
 			t.Fatalf("no %q in\n%s", row, out)
@@ -119,7 +119,7 @@ func TestContinueBox(t *testing.T) {
 	}
 }
 
-// TestContinueLater: Not Now leaves them interrupted, to ask again from the
+// TestContinueLater: Not now leaves them interrupted, to ask again from the
 // palette or after the next restart, and answers for every TUI.
 func TestContinueLater(t *testing.T) {
 	m := testModelSized(t, 100, 24)
@@ -148,7 +148,7 @@ func TestContinueLater(t *testing.T) {
 		t.Fatal("answered elsewhere, the box stays")
 	}
 
-	i := slices.IndexFunc(m.commands(), func(it item) bool { return it.label == "Sessions: Continue Interrupted…" })
+	i := slices.IndexFunc(m.commands(), func(it item) bool { return it.label == "Sessions: Continue interrupted…" })
 	if i < 0 {
 		t.Fatal("no command in the palette")
 	}
@@ -174,7 +174,7 @@ func TestContinueLater(t *testing.T) {
 		t.Fatal("nothing left to ask, the box stays")
 	}
 
-	if slices.ContainsFunc(m.commands(), func(it item) bool { return it.label == "Sessions: Continue Interrupted…" }) {
+	if slices.ContainsFunc(m.commands(), func(it item) bool { return it.label == "Sessions: Continue interrupted…" }) {
 		t.Fatal("the palette offers to continue nothing")
 	}
 }
@@ -227,9 +227,9 @@ func TestContinueMouse(t *testing.T) {
 		t.Fatal("Continue runs with nothing ticked")
 	}
 
-	clickText("Not Now")
+	clickText("Not now")
 
 	if m.modal != nil {
-		t.Fatal("Not Now leaves the box")
+		t.Fatal("Not now leaves the box")
 	}
 }

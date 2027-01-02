@@ -182,7 +182,7 @@ func TestSettingsCloses(t *testing.T) {
 	}
 }
 
-// Settings is not kept in state.json, as no page is, and Go Back opens it
+// Settings is not kept in state.json, as no page is, and Go back opens it
 // again.
 func TestSettingsHistory(t *testing.T) {
 	m := testModelSized(t, 120, 30)
@@ -197,7 +197,7 @@ func TestSettingsHistory(t *testing.T) {
 	press(m, "alt+,")
 
 	if shownSettings(m) == nil || !strings.Contains(checkWidths(t, m), "Color theme") {
-		t.Fatalf("Go Back shows %q", m.pv.kind)
+		t.Fatalf("Go back shows %q", m.pv.kind)
 	}
 }
 

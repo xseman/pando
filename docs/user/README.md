@@ -14,8 +14,8 @@ them, and the next `pando` [resumes](resume.md) them.
 - **Profile:** one config of an agent, with its own sign-in and plan limits.
 - **Host:** another machine whose projects and sessions list among yours.
 
-pando runs the agents you have installed and signed in to; it needs git and at
-least one of them, or just a shell. [Install](../../README.md#install) and
+pando runs the agents you have installed and signed in to, or just a shell;
+worktrees and diffs need git. [Install](../../README.md#install) and
 [Quick start](../../README.md#quick-start) are in the README.
 
 ## Pages
@@ -50,5 +50,5 @@ least one of them, or just a shell. [Install](../../README.md#install) and
 ### Reference
 
 - [Settings](settings.md): files, every setting, colors, updates and icons.
-- [Keys](keybindings.md): every key, per view and in a file.
+- [Keyboard shortcuts](keybindings.md): every key, per view and in a file.
 - [Command line](cli.md): the CLI, scripting, separate instances.
