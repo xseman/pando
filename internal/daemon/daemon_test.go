@@ -2037,6 +2037,59 @@ func TestRemoveLockedWorkspace(t *testing.T) {
 	}
 }
 
+// TestRemoveRefusedBeforeSessions: what keeps a worktree however its sessions
+// end is said before they are asked for, as a client kills them next. Claude's
+// own lock is not among it: the claude may be one of them.
+func TestRemoveRefusedBeforeSessions(t *testing.T) {
+	d := start(t)()
+	defer d.Close()
+
+	repo := t.TempDir()
+	id := []string{"-c", "user.email=t@t", "-c", "user.name=t", "-c", "protocol.file.allow=always"}
+
+	mustGit(t, repo, "init", "-q", "-b", "main")
+	mustGit(t, repo, append(id, "commit", "-q", "--allow-empty", "-m", "i")...)
+
+	var root string
+	call(t, "project.add", map[string]string{"path": repo}, &root)
+
+	for _, c := range []struct {
+		branch, want string
+		spoil        func(path string)
+	}{
+		{"clean", proto.ErrHasSessions, func(string) {}},
+		{"gone", proto.ErrHasSessions, func(path string) {
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"claude", proto.ErrHasSessions, func(path string) {
+			mustGit(t, root, "worktree", "lock", "--reason", "claude session s (pid 1 start 1)", path)
+		}},
+		{"untracked", "it has uncommitted files", func(path string) { mustWrite(t, filepath.Join(path, "new"), "x") }},
+		{"locked", "it is locked (on a usb stick)", func(path string) {
+			mustGit(t, root, "worktree", "lock", "--reason", "on a usb stick", path)
+		}},
+		{"submodule", "it has submodules", func(path string) {
+			mustGit(t, path, append(id, "submodule", "add", "-q", root, "sub")...)
+			mustGit(t, path, append(id, "commit", "-q", "-m", "sub")...)
+		}},
+		{"unreadable", "fatal: ", func(path string) {
+			mustWrite(t, filepath.Join(root, ".git", "worktrees", filepath.Base(path), "index"), "x")
+		}},
+	} {
+		var ws proto.Workspace
+		call(t, "workspace.new", map[string]string{"project": root, "branch": c.branch}, &ws)
+		call(t, "session.new", map[string]any{"workspace": ws.Path, "cmd": []string{"sleep", "60"}}, nil)
+		c.spoil(ws.Path)
+
+		err := proto.Call("workspace.remove", map[string]string{"path": ws.Path}, nil)
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.branch, err, c.want)
+		}
+	}
+}
+
 func TestMoveWorkspace(t *testing.T) {
 	boot := start(t)
 	d := boot()
