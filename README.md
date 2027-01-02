@@ -10,11 +10,12 @@
 
 <p align="center">
     <a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="docs/user/README.md">User guide</a> ·
-    <a href="docs/user/keybindings.md">Keys</a> · <a href="docs/README.md">Docs</a>
+    <a href="docs/user/android.md">Android</a> · <a href="docs/user/keybindings.md">Keys</a> · <a href="docs/README.md">Docs</a>
 </p>
 
 <p align="center">
-    <img src="docs/demo/hero.png" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
+    <img src="docs/demo/hero.png" width="78%" alt="pando: Files on the left, the claude session that just added a method in the middle, Sessions on the right with three projects, two sessions running, one waiting for a yes and one done">
+    <img src="docs/demo/phone-sessions.png" width="21%" alt="the same sessions in pando's app on a phone">
 </p>
 
 ---
@@ -67,7 +68,7 @@ and every session; the next `pando` starts them again.
 
 ## Features
 
-Every GIF below is pando itself, recorded by `make demo`.
+Every picture below is pando itself, recorded by `make demo`.
 
 <table>
 <tr>
@@ -182,6 +183,33 @@ Sessions and files side by side in editor groups, shells in a panel under them. 
 </td>
 <td width="50%">
     <img src="docs/demo/quickopen.gif" alt="quick open listing files, lines for a word, the Sessions tree and the commands" width="100%">
+</td>
+</tr>
+</table>
+
+### On your phone
+
+The same sessions in an Android app, which reaches your machine over Tailscale. `make android` builds it.
+
+[Docs →](docs/user/android.md)
+
+<table>
+<tr>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-new.png" alt="a new session in a worktree: claude in one of two profiles, codex, gemini, opencode or a terminal" width="100%"><br>
+    <b>Start</b> an agent or a terminal in any project or worktree.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-type.png" alt="a claude session fitted to the phone, its next prompt being typed on the phone's keyboard" width="100%"><br>
+    <b>Type</b> or dictate straight into the session.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-image.png" alt="a claude session showing the picture of a menu it read, and the table it made of it" width="100%"><br>
+    <b>See</b> the images an agent shows; a tap opens one full screen.
+</td>
+<td width="25%" valign="top">
+    <img src="docs/demo/phone-answer.png" alt="claude asking whether it may run a command, with the keys 1 to 5 under it" width="100%"><br>
+    <b>Answer</b> with one key when an agent asks.
 </td>
 </tr>
 </table>

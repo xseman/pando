@@ -17,6 +17,10 @@ make demo ─▶ make install          overwrites $(PREFIX)/bin/pando
   JOBS=3`.
 - Private build: `env PATH=$P/bin:$PATH make demo PREFIX=$P`, with `$P`
   outside `/tmp`, because a tape does not see the real one.
+- The pictures of the Android app, `phone-*.png`, are of the sessions `hero.tape`
+  leaves running: after it `phone.sh` walks the APK of `make android` through them
+  on an emulator of 1080x2400 whose image has root (without the Play Store). With
+  no emulator on adb they stay as they are.
 
 A tape sources `settings.tape` (the terminal and its palette), then `setup.tape`
 (the hidden start), and calls `cfg` for its config; the presets are listed in

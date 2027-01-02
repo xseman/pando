@@ -101,10 +101,12 @@ docs/demo/bg.png: docs/demo/bg.sh
 docs/demo/bg-hero.png: docs/demo/bg.sh
 	$< $@ 1593 870 32
 
-# A tape leaves its daemon running; each recipe stops it, pass or fail.
+# A tape leaves its daemon running; each recipe stops it, pass or fail. That of
+# the hero is first on a phone, when adb has an emulator to picture it on.
 $(addprefix demo-,$(TAPES)): demo-%: install $(PLATES)
 	t=$(if $(BWRAP),/tmp/pando-rec/$*,/tmp); $(if $(BWRAP),rm -rf "$${t:?}" && mkdir -p $$t &&) \
-	$(if $(BWRAP),bwrap --dev-bind / / --bind $$t /tmp) vhs docs/demo/$*.tape; \
+	$(if $(BWRAP),bwrap --dev-bind / / --bind $$t /tmp) vhs docs/demo/$*.tape \
+	$(if $(filter hero,$*),&& docs/demo/phone.sh $$t/pando-state); \
 	s=$$?; PANDO_RUNTIME_DIR=$$t/pando-state/run pando stop >/dev/null 2>&1; exit $$s
 
 clean:
