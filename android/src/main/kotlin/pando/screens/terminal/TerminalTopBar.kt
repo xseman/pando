@@ -23,20 +23,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.flow.filter
 import pando.R
 import pando.components.Choice
 import pando.data.Session
-import pando.screens.sessions.Actions
 
 val BAR_HEIGHT = 64.dp
 
+/** What [session] it is, whether it [fits] the phone, and the menu of what there is to do with it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TerminalTopBar(
 	session: Session,
-	view: SessionView,
-	keyboard: Keyboard,
-	actions: Actions,
+	fits: Boolean,
+	onFit: () -> Unit,
+	offer: () -> List<Choice>,
 	onBack: () -> Unit,
 ) {
 	val place = listOf(session.state.label, session.workspace.projectName, session.workspace.branch, session.host)
@@ -68,8 +69,8 @@ fun TerminalTopBar(
 		},
 		actions = {
 			IconToggleButton(
-				checked = view.fits,
-				onCheckedChange = { view.fits = !view.fits }, // a second tap can come before the first one is drawn
+				checked = fits,
+				onCheckedChange = { onFit() },
 				colors = IconButtonDefaults.iconToggleButtonColors(
 					checkedContainerColor = colors.secondaryContainer,
 					checkedContentColor = colors.onSecondaryContainer,
@@ -78,7 +79,7 @@ fun TerminalTopBar(
 				Icon(painterResource(R.drawable.smartphone), "Fit to this phone")
 			}
 
-			MoreMenu(session, keyboard, actions)
+			MoreMenu(offer)
 		},
 	)
 }
@@ -86,9 +87,9 @@ fun TerminalTopBar(
 /** A menu that leaves the keyboard to the window under it, which would else lay itself out as if that closed. */
 private val OVER_KEYBOARD = PopupProperties(FLAG_WATCH_OUTSIDE_TOUCH or FLAG_LAYOUT_IN_SCREEN or FLAG_ALT_FOCUSABLE_IM)
 
-/** What can be done with a session besides typing into it. */
+/** The menu behind three dots, with what it is to [offer] by the time it opens. */
 @Composable
-private fun MoreMenu(session: Session, keyboard: Keyboard, actions: Actions) {
+private fun MoreMenu(offer: () -> List<Choice>) {
 	var opened by remember { mutableStateOf(false) }
 
 	IconButton(onClick = { opened = true }) {
@@ -96,7 +97,7 @@ private fun MoreMenu(session: Session, keyboard: Keyboard, actions: Actions) {
 	}
 
 	DropdownMenu(expanded = opened, onDismissRequest = { opened = false }, properties = OVER_KEYBOARD) {
-		for (choice in listOf(Choice("Paste") { keyboard.paste() }) + actions.of(session)) {
+		for (choice in offer()) {
 			DropdownMenuItem(
 				text = { Text(choice.label) },
 				onClick = {

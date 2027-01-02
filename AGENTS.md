@@ -72,6 +72,10 @@ machine's load). No cgo, no libgit2: git is shelled out.
 - Views share one shape: build rows → render into a windowed list → handle keys
   and mouse. Follow the existing view in `internal/ui` before inventing.
 - UI never blocks: long work runs in `tea.Cmd`s, results come back as messages.
+- The Android app is MVVM. A folder in `screens` has a screen's composables, its
+  ViewModel and what only they use, `components` and `theme` what screens share,
+  `data` all that speaks to the daemon. A screen's outermost composable takes the
+  ViewModel, those under it state and lambdas.
 
 **API**
 

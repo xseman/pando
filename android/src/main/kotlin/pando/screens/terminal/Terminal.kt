@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
 import pando.R
+import pando.data.Frame
 import pando.data.Input
 import pando.data.Picture
 import pando.data.Session
@@ -67,11 +68,22 @@ import pando.data.offsetOf
 import pando.theme.TERMINAL_TEXT
 
 /**
- * The session's screen, its last row at the bottom: in the phone's size, or in its own made as small as the phone is wide. A tap
- * makes it fit and opens the keyboard, and with that open it is a click for a program that takes the mouse.
+ * The [frame] a [session] shows with its [pictures], its last row at the bottom: in the phone's size, or in its own made as small as the
+ * phone is wide. A tap makes it fit and opens the [keyboard], and with that open it is a click for a program that takes the mouse.
  */
 @Composable
-fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: Modifier) {
+fun Terminal(
+	session: Session,
+	frame: Frame?,
+	pictures: Map<Int, Picture>,
+	scrolled: Boolean,
+	keyboard: Keyboard,
+	onMeasured: (room: IntSize, cell: IntSize) -> Unit,
+	onFit: () -> Unit,
+	onScroll: (Int) -> Unit,
+	onEnd: () -> Unit,
+	modifier: Modifier,
+) {
 	val palette = paletteOf(session)
 	val density = LocalDensity.current
 	val ime = WindowInsets.ime
@@ -90,7 +102,7 @@ fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: 
 	fun rowOf(style: TextStyle) = measurer.measure("0", style).size.height - 1
 
 	fun type() {
-		view.fits = true
+		onFit()
 		keyboard.open()
 	}
 
@@ -123,23 +135,23 @@ fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: 
 			val room = IntSize(width * 100 / hundred, whole / rowOf(TERMINAL_TEXT))
 			val cell = IntSize(hundred / 100, rowOf(TERMINAL_TEXT)) // in text of this size: a PC that shows the session too has its images by it
 
-			view.measured(room, cell)
+			onMeasured(room, cell)
 		}
 
 		AndroidView({ keyboard }, Modifier.size(1.dp))
 
-		val then = remember(selecting) { view.frame }
-		val frame = (if (selecting) then else view.frame) ?: return@BoxWithConstraints // a row that changes would clear the selection
-		val scale = minOf(1f, width * 100f / (frame.size.width * hundred))
+		val then = remember(selecting) { frame }
+		val shown = (if (selecting) then else frame) ?: return@BoxWithConstraints // a row that changes would clear the selection
+		val scale = minOf(1f, width * 100f / (shown.size.width * hundred))
 		val style = remember(scale, palette) { TERMINAL_TEXT.copy(color = palette.ink, fontSize = TERMINAL_TEXT.fontSize * scale) }
 		val row = remember(measurer, style, density) { rowOf(style) }
 		val cell = Size(hundred * scale / 100, row.toFloat())
-		val drawn = drawnOf(frame, view.pictures, cell)
-		val hidden = frame.lines.size * row - height // above the top, 0 and less when all of it is in sight
-		val top = if (frame.cursor < 0) hidden else minOf(hidden, frame.cursor * row) // the cursor stays in sight over the keyboard
+		val drawn = drawnOf(shown, pictures, cell)
+		val hidden = shown.lines.size * row - height // above the top, 0 and less when all of it is in sight
+		val top = if (shown.cursor < 0) hidden else minOf(hidden, shown.cursor * row) // the cursor stays in sight over the keyboard
 
 		fun open(image: Int) {
-			opened = view.pictures[image]?.let { image to it }
+			opened = pictures[image]?.let { image to it }
 		}
 
 		SelectionContainer(
@@ -147,13 +159,13 @@ fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: 
 			modifier = Modifier.tapping(selection) { at ->
 				val x = (at.x / cell.width).toInt()
 				val y = (at.y.toInt() + top).floorDiv(row) // less than 0 over its first row, where a short one leaves room
-				val image = frame.strips.getOrNull(y)?.find { x in it }?.id?.takeIf { it in view.pictures }
+				val image = shown.strips.getOrNull(y)?.find { x in it }?.id?.takeIf { it in pictures }
 
-				if (image != null && !(frame.mouse && session.shell)) { // a browser in a terminal is one image, whose clicks are its own
+				if (image != null && !(shown.mouse && session.shell)) { // a browser in a terminal is one image, whose clicks are its own
 					open(image)
 				} else if (ime.getBottom(density) == 0) {
 					type() // ponytail: at each tap with a keyboard of keys or a floating one, whose program hears of no click then
-				} else if (frame.mouse && y >= 0) {
+				} else if (shown.mouse && y >= 0) {
 					keyboard.press(Input.Mouse("click", button = 1, x, y))
 					keyboard.press(Input.Mouse("release", button = 1, x, y))
 				}
@@ -161,25 +173,25 @@ fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: 
 		) {
 			Column(
 				Modifier
-					.scrolling(if (frame.scrollsItself) row * WHEEL.toFloat() else row.toFloat(), view::scroll)
+					.scrolling(if (shown.scrollsItself) row * WHEEL.toFloat() else row.toFloat(), onScroll)
 					.fillMaxSize()
 					.wrapContentHeight(Alignment.Top, unbounded = true)
 					.offset { IntOffset(0, -top) },
 			) {
-				for ((y, line) in frame.lines.withIndex()) {
-					val image = frame.strips[y].find { it.row == 0 && it.from == 0 }?.id // one that starts here
+				for ((y, line) in shown.lines.withIndex()) {
+					val image = shown.strips[y].find { it.row == 0 && it.from == 0 }?.id // one that starts here
 
-					key(frame.top + y) {
+					key(shown.top + y) {
 						TextRow(
 							line = line,
-							columns = frame.size.width,
-							cursor = if (y == frame.cursor) frame.cursorX else -1,
+							columns = shown.size.width,
+							cursor = if (y == shown.cursor) shown.cursorX else -1,
 							palette = palette,
 							style = style,
 							modifier = Modifier
 								.height(with(density) { row.toDp() })
 								.graphicsLayer() // or a row that changes has all of them drawn anew
-								.drawing(frame.strips[y], drawn, cell)
+								.drawing(shown.strips[y], drawn, cell)
 								.then(if (image == null) Modifier else Modifier.asImage { open(image) }),
 						)
 					}
@@ -188,12 +200,12 @@ fun Terminal(session: Session, view: SessionView, keyboard: Keyboard, modifier: 
 		}
 
 		opened?.let { (id, picture) ->
-			ImageViewer(view.pictures[id] ?: picture, onClose = { opened = null })
+			ImageViewer(pictures[id] ?: picture, onClose = { opened = null })
 		}
 
-		if (view.scrolled) {
+		if (scrolled) {
 			SmallFloatingActionButton(
-				onClick = view::live,
+				onClick = onEnd,
 				modifier = Modifier
 					.align(Alignment.BottomEnd)
 					.padding(8.dp),

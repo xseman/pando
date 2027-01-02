@@ -24,37 +24,41 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import pando.components.Choice
 import pando.components.ConnectionLost
 import pando.components.WhileShown
-import pando.data.MachineRepository
 import pando.data.Session
 import pando.data.SessionState
-import pando.screens.sessions.Actions
 
-/** A session: its terminal as the daemon draws it, into which the phone's keyboard types, and the keys that lacks. */
+/** A session: its terminal as the daemon draws it, into which the phone's keyboard types, the keys that lacks, and a menu of what there is to [offer]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TerminalScreen(session: Session, repository: MachineRepository, actions: Actions, snackbar: SnackbarHostState, onBack: () -> Unit) {
+fun TerminalScreen(
+	session: Session,
+	viewModel: TerminalViewModel,
+	snackbar: SnackbarHostState,
+	offer: () -> List<Choice>,
+	onBack: () -> Unit,
+) {
 	val context = LocalContext.current
-	val view = remember { SessionView(session.id, repository) }
-	val keyboard = remember { Keyboard(context, session.shell) { view.type(it) } }
+	val keyboard = remember { Keyboard(context, session.shell, viewModel::type) }
 
-	WhileShown(view) {
-		view.follow()
+	WhileShown(viewModel) {
+		viewModel.follow()
 	}
 
-	LaunchedEffect(view.losses, session.state == SessionState.BLOCKED) {
+	LaunchedEffect(viewModel.losses, session.state == SessionState.BLOCKED) {
 		keyboard.forget() // what was typed got lost, or went to a question
 	}
 
-	LaunchedEffect(view) {
-		snapshotFlow { view.frame to keyboard.follows }.collect { view.field?.let(keyboard::follow) }
+	LaunchedEffect(viewModel) {
+		snapshotFlow { viewModel.frame to keyboard.follows }.collect { viewModel.field?.let(keyboard::follow) }
 	}
 
-	LaunchedEffect(view) {
-		snapshotFlow { view.field == null }.collectLatest {
+	LaunchedEffect(viewModel) {
+		snapshotFlow { viewModel.field == null }.collectLatest {
 			delay(300) // a key that changes nothing there brings no new frame
-			view.field?.let(keyboard::follow)
+			viewModel.field?.let(keyboard::follow)
 		}
 	}
 
@@ -64,7 +68,13 @@ fun TerminalScreen(session: Session, repository: MachineRepository, actions: Act
 	Scaffold(
 		topBar = {
 			if (!barless) {
-				TerminalTopBar(session, view, keyboard, actions, onBack)
+				TerminalTopBar(
+					session = session,
+					fits = viewModel.fits,
+					onFit = { viewModel.fits = !viewModel.fits }, // a second tap can come before the first one is drawn
+					offer = { listOf(Choice("Paste", run = keyboard::paste)) + offer() },
+					onBack = onBack,
+				)
 			}
 		},
 		snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))) },
@@ -75,9 +85,20 @@ fun TerminalScreen(session: Session, repository: MachineRepository, actions: Act
 				.consumeWindowInsets(room)
 				.imePadding(),
 		) {
-			repository.lost?.let { ConnectionLost(repository.host, it) }
+			viewModel.lost?.let { ConnectionLost(viewModel.host, it) }
 
-			Terminal(session, view, keyboard, Modifier.weight(1f))
+			Terminal(
+				session = session,
+				frame = viewModel.frame,
+				pictures = viewModel.pictures,
+				scrolled = viewModel.scrolled,
+				keyboard = keyboard,
+				onMeasured = viewModel::measured,
+				onFit = { viewModel.fits = true },
+				onScroll = viewModel::scroll,
+				onEnd = viewModel::live,
+				modifier = Modifier.weight(1f),
+			)
 
 			if (session.state == SessionState.BLOCKED) {
 				KeyBar {

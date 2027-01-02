@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -34,7 +35,7 @@ import kotlin.math.abs
 const val WHEEL = 3
 
 /** What the phone shows of session [id], how much of its size it takes over, and what is on its way there. */
-class SessionView(private val id: String, private val repository: MachineRepository) {
+class TerminalViewModel(private val id: String, private val repository: MachineRepository) : ViewModel() {
 	private val source = repository.session(id)
 
 	/** What the session shows, null until it came. */
@@ -69,6 +70,9 @@ class SessionView(private val id: String, private val repository: MachineReposit
 	/** What there is to edit in the session, null while something typed is on its way there. */
 	val field get() = frame?.field?.takeIf { typed.isEmpty() }
 
+	val host get() = repository.host
+	val lost get() = repository.lost
+
 	private val session get() = repository.machine?.sessions?.find { it.id == id }
 
 	/** Brings what the session draws until cancelled, and gives it back the size it had. */
@@ -91,7 +95,7 @@ class SessionView(private val id: String, private val repository: MachineReposit
 		}
 
 		launch {
-			snapshotFlow { source.behind && frame != null && repository.lost == null }.collectLatest { missing ->
+			snapshotFlow { source.behind && frame != null && lost == null }.collectLatest { missing ->
 				if (missing) {
 					source.loadPictures()
 				}
@@ -112,7 +116,7 @@ class SessionView(private val id: String, private val repository: MachineReposit
 					}
 
 					delay(1_000) // ponytail: this late comes what draws on a host with a pando before v0.22, which has no versions
-					snapshotFlow { repository.lost }.first { it == null }
+					snapshotFlow { lost }.first { it == null }
 				} while (source.waits && session?.asleep == false && session?.state != SessionState.EXITED)
 			}
 		} finally {
